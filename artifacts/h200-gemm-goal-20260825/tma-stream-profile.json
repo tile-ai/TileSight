@@ -1,0 +1,396 @@
+{
+  "experiment": "h200_tilelang_tma_stream_workload_calibration",
+  "modeling_note": "The affine intercept includes benchmark boundary work and is not silently applied as a periodic phase cost.",
+  "profiles": {
+    "mixed": {
+      "effective_total_bandwidth_tb_per_s": 6.101880351066939,
+      "points": [
+        {
+          "average_us": 7.6609,
+          "k_iterations": 16,
+          "median_us": 7.456,
+          "stddev_us": 0.5253
+        },
+        {
+          "average_us": 13.168000000000001,
+          "k_iterations": 32,
+          "median_us": 13.056,
+          "stddev_us": 0.4958000000000001
+        },
+        {
+          "average_us": 24.5393,
+          "k_iterations": 64,
+          "median_us": 24.256000000000004,
+          "stddev_us": 0.7857999999999999
+        },
+        {
+          "average_us": 46.8401,
+          "k_iterations": 128,
+          "median_us": 46.752500000000005,
+          "stddev_us": 0.9849000000000001
+        },
+        {
+          "average_us": 91.4529,
+          "k_iterations": 256,
+          "median_us": 91.248,
+          "stddev_us": 1.0203
+        },
+        {
+          "average_us": 183.6178,
+          "k_iterations": 512,
+          "median_us": 183.84,
+          "stddev_us": 2.3999
+        }
+      ],
+      "profile": {
+        "fit_iteration_max": 512,
+        "fit_iteration_min": 16,
+        "fitted_intercept_s": 1.6689666666666603e-06,
+        "key": {
+          "active_ctas": 132,
+          "architecture": "h200",
+          "boundary_mode": "minimal",
+          "bytes_per_request": 8192,
+          "consumer_flops_per_iteration": 256,
+          "consumer_mode": "minimal_dependency",
+          "consumer_smem_bytes_per_iteration": 512,
+          "consumer_threads": 128,
+          "pipeline_stages": 3,
+          "private_requests_per_iteration": 1,
+          "producer_threads": 128,
+          "requests_per_iteration": 2,
+          "resident_ctas_per_sm": 1
+        },
+        "provenance": {
+          "gpu_name": "NVIDIA H200",
+          "kind": "local_workload_microbenchmark",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": 1500,
+          "source": "TileLang warp-specialized TMA stream K-sweep",
+          "tags": {
+            "consumer": "minimal_dependency",
+            "disjoint_slab_per_launch": true,
+            "generated_cuda_audited": true
+          },
+          "timing_source": "CUPTI activity"
+        },
+        "r_squared": 0.999940998462269,
+        "repetitions_per_point": 20,
+        "statistic": "average",
+        "steady_service_s_per_iteration": 3.544297619047619e-07
+      }
+    },
+    "mixed_full_smem": {
+      "effective_total_bandwidth_tb_per_s": 5.662166337981485,
+      "points": [
+        {
+          "average_us": 9.328000000000001,
+          "k_iterations": 16,
+          "median_us": 9.216000000000001,
+          "stddev_us": 0.5337999999999999
+        },
+        {
+          "average_us": 15.928,
+          "k_iterations": 32,
+          "median_us": 15.840000000000002,
+          "stddev_us": 0.3629
+        },
+        {
+          "average_us": 28.688,
+          "k_iterations": 64,
+          "median_us": 28.608,
+          "stddev_us": 0.7397000000000001
+        },
+        {
+          "average_us": 53.26240000000001,
+          "k_iterations": 128,
+          "median_us": 53.184000000000005,
+          "stddev_us": 0.6068
+        },
+        {
+          "average_us": 101.4993,
+          "k_iterations": 256,
+          "median_us": 101.376,
+          "stddev_us": 0.8533000000000001
+        },
+        {
+          "average_us": 199.28660000000002,
+          "k_iterations": 512,
+          "median_us": 199.28,
+          "stddev_us": 1.1044000000000003
+        }
+      ],
+      "profile": {
+        "fit_iteration_max": 512,
+        "fit_iteration_min": 16,
+        "fitted_intercept_s": 3.830417412935321e-06,
+        "key": {
+          "active_ctas": 132,
+          "architecture": "h200",
+          "boundary_mode": "full_accumulator_and_epilogue_proxy",
+          "bytes_per_request": 8192,
+          "consumer_flops_per_iteration": 8192,
+          "consumer_mode": "full_tile_smem_read_proxy",
+          "consumer_smem_bytes_per_iteration": 16384,
+          "consumer_threads": 128,
+          "pipeline_stages": 3,
+          "private_requests_per_iteration": 1,
+          "producer_threads": 128,
+          "requests_per_iteration": 2,
+          "resident_ctas_per_sm": 1
+        },
+        "provenance": {
+          "gpu_name": "NVIDIA H200",
+          "kind": "local_workload_microbenchmark",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": 1500,
+          "source": "TileLang warp-specialized TMA stream K-sweep",
+          "tags": {
+            "consumer": "full_tile_smem_read_proxy",
+            "disjoint_slab_per_launch": true,
+            "generated_cuda_audited": true
+          },
+          "timing_source": "CUPTI activity"
+        },
+        "r_squared": 0.9999665351235736,
+        "repetitions_per_point": 20,
+        "statistic": "average",
+        "steady_service_s_per_iteration": 3.8195416222459133e-07
+      }
+    },
+    "mixed_full_smem_minimal_boundary": {
+      "effective_total_bandwidth_tb_per_s": 2.881371126088737,
+      "points": [
+        {
+          "average_us": 15.238500000000002,
+          "k_iterations": 16,
+          "median_us": 15.168000000000001,
+          "stddev_us": 0.44430000000000003
+        },
+        {
+          "average_us": 27.521700000000003,
+          "k_iterations": 32,
+          "median_us": 27.504,
+          "stddev_us": 0.1966
+        },
+        {
+          "average_us": 51.836800000000004,
+          "k_iterations": 64,
+          "median_us": 51.824000000000005,
+          "stddev_us": 0.2426
+        },
+        {
+          "average_us": 100.08330000000001,
+          "k_iterations": 128,
+          "median_us": 100.08050000000001,
+          "stddev_us": 0.2819
+        },
+        {
+          "average_us": 196.58100000000002,
+          "k_iterations": 256,
+          "median_us": 196.60800000000003,
+          "stddev_us": 0.6959
+        },
+        {
+          "average_us": 387.58770000000004,
+          "k_iterations": 512,
+          "median_us": 387.552,
+          "stddev_us": 1.5002
+        }
+      ],
+      "profile": {
+        "fit_iteration_max": 512,
+        "fit_iteration_min": 16,
+        "fitted_intercept_s": 3.7113995024875884e-06,
+        "key": {
+          "active_ctas": 132,
+          "architecture": "h200",
+          "boundary_mode": "minimal",
+          "bytes_per_request": 8192,
+          "consumer_flops_per_iteration": 8192,
+          "consumer_mode": "serial_dependency_diagnostic",
+          "consumer_smem_bytes_per_iteration": 16384,
+          "consumer_threads": 128,
+          "pipeline_stages": 3,
+          "private_requests_per_iteration": 1,
+          "producer_threads": 128,
+          "requests_per_iteration": 2,
+          "resident_ctas_per_sm": 1
+        },
+        "provenance": {
+          "gpu_name": "NVIDIA H200",
+          "kind": "local_workload_microbenchmark",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": 1500,
+          "source": "TileLang warp-specialized TMA stream K-sweep",
+          "tags": {
+            "consumer": "serial_dependency_diagnostic",
+            "disjoint_slab_per_launch": true,
+            "generated_cuda_audited": true
+          },
+          "timing_source": "CUPTI activity"
+        },
+        "r_squared": 0.9999894616578362,
+        "repetitions_per_point": 20,
+        "statistic": "average",
+        "steady_service_s_per_iteration": 7.505759950248756e-07
+      }
+    },
+    "mixed_gemm_boundary_minimal": {
+      "effective_total_bandwidth_tb_per_s": 6.062630687158707,
+      "points": [
+        {
+          "average_us": 9.416,
+          "k_iterations": 16,
+          "median_us": 9.312,
+          "stddev_us": 0.3834
+        },
+        {
+          "average_us": 15.680000000000001,
+          "k_iterations": 32,
+          "median_us": 15.584000000000001,
+          "stddev_us": 0.40570000000000006
+        },
+        {
+          "average_us": 27.289700000000003,
+          "k_iterations": 64,
+          "median_us": 26.976,
+          "stddev_us": 0.8081
+        },
+        {
+          "average_us": 50.006400000000006,
+          "k_iterations": 128,
+          "median_us": 49.808,
+          "stddev_us": 0.8720000000000001
+        },
+        {
+          "average_us": 94.52980000000001,
+          "k_iterations": 256,
+          "median_us": 94.64,
+          "stddev_us": 1.0437
+        },
+        {
+          "average_us": 187.0003,
+          "k_iterations": 512,
+          "median_us": 187.6,
+          "stddev_us": 2.4571
+        }
+      ],
+      "profile": {
+        "fit_iteration_max": 512,
+        "fit_iteration_min": 16,
+        "fitted_intercept_s": 4.057342288557224e-06,
+        "key": {
+          "active_ctas": 132,
+          "architecture": "h200",
+          "boundary_mode": "gemm_clear_and_epilogue",
+          "bytes_per_request": 8192,
+          "consumer_flops_per_iteration": 256,
+          "consumer_mode": "minimal_dependency",
+          "consumer_smem_bytes_per_iteration": 512,
+          "consumer_threads": 128,
+          "pipeline_stages": 3,
+          "private_requests_per_iteration": 1,
+          "producer_threads": 128,
+          "requests_per_iteration": 2,
+          "resident_ctas_per_sm": 1
+        },
+        "provenance": {
+          "gpu_name": "NVIDIA H200",
+          "kind": "local_workload_microbenchmark",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": 1500,
+          "source": "TileLang warp-specialized TMA stream K-sweep",
+          "tags": {
+            "consumer": "minimal_dependency",
+            "disjoint_slab_per_launch": true,
+            "generated_cuda_audited": true
+          },
+          "timing_source": "CUPTI activity"
+        },
+        "r_squared": 0.9999467530254675,
+        "repetitions_per_point": 20,
+        "statistic": "average",
+        "steady_service_s_per_iteration": 3.567243514570007e-07
+      }
+    },
+    "private": {
+      "effective_total_bandwidth_tb_per_s": 3.9090832874001795,
+      "points": [
+        {
+          "average_us": 10.404800000000002,
+          "k_iterations": 16,
+          "median_us": 10.208000000000002,
+          "stddev_us": 0.486
+        },
+        {
+          "average_us": 19.550400000000003,
+          "k_iterations": 32,
+          "median_us": 19.456000000000003,
+          "stddev_us": 0.9223
+        },
+        {
+          "average_us": 37.03680000000001,
+          "k_iterations": 64,
+          "median_us": 36.944500000000005,
+          "stddev_us": 0.9145000000000001
+        },
+        {
+          "average_us": 73.3857,
+          "k_iterations": 128,
+          "median_us": 73.52,
+          "stddev_us": 0.9993000000000001
+        },
+        {
+          "average_us": 143.22250000000003,
+          "k_iterations": 256,
+          "median_us": 142.4325,
+          "stddev_us": 1.9388
+        },
+        {
+          "average_us": 285.0628,
+          "k_iterations": 512,
+          "median_us": 284.6725,
+          "stddev_us": 2.2375000000000003
+        }
+      ],
+      "profile": {
+        "fit_iteration_max": 512,
+        "fit_iteration_min": 16,
+        "fitted_intercept_s": 1.8316965174129495e-06,
+        "key": {
+          "active_ctas": 132,
+          "architecture": "h200",
+          "boundary_mode": "minimal",
+          "bytes_per_request": 8192,
+          "consumer_flops_per_iteration": 256,
+          "consumer_mode": "minimal_dependency",
+          "consumer_smem_bytes_per_iteration": 512,
+          "consumer_threads": 128,
+          "pipeline_stages": 3,
+          "private_requests_per_iteration": 2,
+          "producer_threads": 128,
+          "requests_per_iteration": 2,
+          "resident_ctas_per_sm": 1
+        },
+        "provenance": {
+          "gpu_name": "NVIDIA H200",
+          "kind": "local_workload_microbenchmark",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": 1500,
+          "source": "TileLang warp-specialized TMA stream K-sweep",
+          "tags": {
+            "consumer": "minimal_dependency",
+            "disjoint_slab_per_launch": true,
+            "generated_cuda_audited": true
+          },
+          "timing_source": "CUPTI activity"
+        },
+        "r_squared": 0.9999868830542332,
+        "repetitions_per_point": 20,
+        "statistic": "average",
+        "steady_service_s_per_iteration": 5.532468461265102e-07
+      }
+    }
+  }
+}

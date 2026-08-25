@@ -218,10 +218,20 @@ TileSight 源码对此分支会用 `actual_tiles_per_sm=1` 重算报告中的 pe
 
 ### 尚未证明
 
-1. 低估是否主要来自单 consumer warpgroup 无法达到整机标定的 Tensor Core 吞吐；
-2. producer/TMA/barrier 与 WGMMA 的实际 overlap 是否不同于 TileSight pipeline 假设；
-3. register/occupancy 错误在多-wave case 中各自贡献多少误差；
-4. 这种偏差对其他 tile、stage、rasterization 和非 warp-specialized kernel 是否保持一致；
-5. 哪一种额外静态信息足以使物理执行和 pipeline 推断唯一化。
+1. producer/TMA/barrier 与 WGMMA 的实际 overlap 分别贡献多少误差；
+2. register/occupancy 错误在多-wave case 中各自贡献多少误差；
+3. 哪些 schedule/dependency 信息足以约束具体实现的 II；
+4. 新 API 的 shortest-feasible-II 上界与 TileLang 编译器实际选择的流水顺序应如何并存。
 
 不能把目标 kernel 的 NCU utilization 或实测延迟直接回填为输入，否则会形成循环论证。后续实验应逐项改变 K、grid、stage、warp-specialization 和 tile，在保持其他变量不变的条件下识别每个内部假设的误差。
+
+## 8. CUTLASS 大测例带来的更新
+
+后续实验使用 4096³ 和 8192³ GEMM，并完全采用 CUPTI activity 计时。详细配置和原始统计见 [TileLang / CUTLASS GEMM 对照实验](cutlass-tilelang-gemm-control-cn.md)。新证据修正了两个早期猜测：
+
+1. TileLang 与 CUTLASS auto K64 的实际延迟只差 +2.9% / -8.9%，所以约 46%–48% 的 TileSight 低估不是“TileLang 实现慢一倍”；
+2. 单 consumer warpgroup 本身也不是充分原因。严格 K32、3-stage、单 consumer 的 CUTLASS 比 TileLang 更慢，而 ping-pong/cluster2 CUTLASS 通过改变整个 schedule 才接近上界。
+
+在高度调优的 CUTLASS 上，4096³ 的 compute-side prediction 与 CUPTI 相差 4.3%。但 8192³ 使用实际 `AlongN/swizzle=2` 参数时，当前 cache model 预测 4.809 ms，CUPTI 只有 1.902 ms；kernel 同时使用 persistent physical grid、2x1x1 cluster 和 TMA multicast，而公开 WGMMA GEMM 入口没有这些字段。
+
+因此更准确的结论是：当前 TileSight GEMM 是从不完备的 schedule 描述推导 achievable bound，而不是重放任意已编译 kernel。物理资源 enrichment 可以揭示内部假设，但要预测实例，还需要 dependency、软件流水顺序、scheduler 和 cluster 数据。

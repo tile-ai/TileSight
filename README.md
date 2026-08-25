@@ -1,138 +1,150 @@
 # tilesight-for-tilelang
 
-`tilesight-for-tilelang` converts a specialized TileLang TIRX `PrimFunc` into a
-versioned, readable `KernelPlan`, then invokes the matching TileSight analytical
-model. The first supported vertical slice is a single GEMM with TileLang
-copy/fill prologue and epilogue operations.
+`tilesight-for-tilelang` 将 TileLang semantic TIRX 解码为与 kernel family
+无关的 primitive graph，再把 graph 交给 TileSight new API 做周期调度和执行时间建模。
 
-The architecture and data contracts are documented in
-[`docs/adapter-design-cn.md`](docs/adapter-design-cn.md).
-The audit of the paper's FA3 Table 4 and the archived public FA wrapper is in
-[`docs/table4-fa3-audit-cn.md`](docs/table4-fa3-audit-cn.md).
-The current TileSight GEMM input contract and the H100 inference mismatch are
-summarized in
-[`docs/tilesight-gemm-inference-gap-cn.md`](docs/tilesight-gemm-inference-gap-cn.md).
+当前唯一主路径是：
 
-## Current support
+```text
+TileLang PrimFunc
+  -> census
+  -> KernelPlan (primitive operations + semantic dependencies)
+  -> generic PrimitiveGraphBuilder
+  -> AnalysisPlanBundle
+  -> primitive cost binding
+  -> TileSight PeriodicDAG / RegionIR
+  -> model result
+```
 
-- TileLang v0.1.12 semantic TIRX produced by `kernel.get_tir(...)`;
-- full-tree IR census;
-- registry-driven launch, buffer, loop, annotation, fill, copy and GEMM
-  decoding;
-- global `(M, N, K)`, thread-block tile, software-pipeline stage and warp tile
-  recovery;
-- target-aware TileLang GEMM instruction selection (`wmma`, `wgmma`, or
-  `utcmma_cta1`) behind a version-sensitive compatibility boundary;
-- automatic TileSight GEMM model selection;
-- JSON-serializable `KernelPlan`, coverage, diagnostics and `ProfileOutcome`;
-- optional real-GPU benchmarking in the example runner.
+不再维护旧的 `calculate_matmul_pipeline_wave -> ProfileOutcome` whole-GEMM
+执行链。GEMM 只保留为通用 DAG 上的一种 cost-binding view。
 
-Unknown top-level TileLang operations are preserved as opaque operations. In
-strict mode they prevent a `complete` profiling result.
+## 当前实现
 
-## Dependencies
+- TileLang v0.1.12 semantic TIRX 全树 census；
+- registry-driven `copy`、`fill`、`gemm`、`reduce` decoder；
+- `BufferStore` expression-tree elementwise decoder，保留 scalar/SFU 指令组合；
+- buffer-level RAW/WAR/WAW 与 opaque barrier；
+- 通用 phase/actor/dependency/pipeline-buffer/state-carry graph builder；
+- mutable TileLang buffer 到 TileSight single-producer graph buffer 的 SSA versioning；
+- TileSight new API lowering、PeriodicDAG II search 与 RegionIR/grid composition；
+- generated CUDA 中的 physical block、warp specialization、非均匀寄存器与
+  occupancy enrichment；
+- general-GEMM oracle binding 与 H200 workload calibration 接口。
 
-TileLang and TileSight are source/runtime dependencies and are intentionally
-not vendored into this repository. The validated baselines are:
+未知 TileLang tile-op 会保留为 `OpaqueOp` 并生成 diagnostic，不会从图中静默丢失。
 
-- TileLang v0.1.12;
-- DeepStack branch `ae`, TileSight snapshot under `src/tilesight`.
+## 已验证切片
 
-Make both packages importable, along with this repository's `src` directory.
-For example on PowerShell:
+### GEMM
 
-```powershell
-$env:PYTHONPATH = "C:\tlprobe;C:\path\to\DeepStack\src\tilesight;C:\path\to\tilesight-for-tilelang\src"
+真实 TileLang Hopper GEMM 已打通 semantic TIR -> generic graph -> general-GEMM
+cost binding -> TileSight new API。锁频 H200 的最终验证结果为：
+
+- 模型 steady slope：`381.954 ns/K-tile`；
+- CUPTI steady slope：`387.409 ns/K-tile`；
+- steady slope 低估 `1.41%`；
+- K=8192 kernel body：模型 `99.219 us`，CUPTI `105.019 us`；
+- 尚未建模的固定边界差约 `4.565 us`，当前只记录，不注入经验 patch。
+
+详见 [H200 GEMM DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)。
+
+### Elementwise / reduction
+
+真实 TileLang v0.1.12 TIR 已验证：
+
+```text
+copy -> divide/tanh/multiply -> reduce_max -> copy
+```
+
+4/4 primitive 被识别，0 opaque，依赖完整；同一 graph contract 已经通过
+TileSight new API 调度测试。
+
+### Softcap Attention
+
+真实 TileLang softcap Attention semantic TIR 已抽取为 23 个 primitive，其中 KV
+mainloop 包含 16 个 phase、27 条显式依赖、2 个 pipeline buffer，以及
+`scores_max`、`logsum`、`acc_o` 三个 loop-carried state。softcap 只增加局部
+`divide -> tanh -> multiply` 节点，不依赖 Attention 分类器。
+
+自动抽取的 semantic graph 已成功 lower 到 TileSight，并通过公共入口得到带 coverage、
+witness 和 model-feasible order envelope 的 outcome；当前这条自动路径使用显式标注的
+capacity-bound cost，尚未自动恢复双 consumer-WG actor 分工。
+
+作为独立的数值验证，锁频 H200 上已经定标 QK SS、PV RS、单/双 consumer-WG softmax
+和 TMA tile service，并把人工审计出的真实双 consumer-WG 16-phase DAG 交给同一套
+TileSight lowering/search。`S=2048/4096/8192` 的 CUPTI body 均落在静态 order envelope
+内；model-best 只标作乐观模型界，不声称物理可达。该实验说明 DAG/cost/scheduler
+链条可用，但不能替代从 TileLang 编译产物自动恢复 actor/order 的 extractor。详见
+[H200 Attention 双 WG 验证](docs/h200-attention-dual-wg-validation-cn.md)。
+
+## 公共入口
+
+```python
+from tilesight_for_tilelang import profile_tilelang_kernel
+
+report = profile_tilelang_kernel(
+    prim_func,
+    kernel_id="kernel",
+    target_arch="sm_90a",
+    arch=arch,
+    cost_oracle=oracle,  # 可省略；省略时使用明确标注的 TileSight capacity bound
+)
+
+assert report.outcome.status in {"complete", "incomplete"}
+```
+
+唯一带 `num_stages` 的软件流水 loop 会自动成为 periodic region；没有软件流水的
+elementwise/reduction kernel 会按一次 finite CTA body 建模。多条候选流水不会猜测，
+而是返回需要显式 region selection 的诊断。公开 outcome 同时给出 model-best/model-worst
+及 witness，不默认取区间中点，也不把 model-best 自动标为物理可达。
+
+GEMM 的完整 GPU runner 是
+[`examples/profile_official_gemm_new_api.py`](examples/profile_official_gemm_new_api.py)。
+softcap Attention 图抽取和 TileSight contract run 是
+[`experiments/analyze_tilelang_softcap_attention_plan.py`](experiments/analyze_tilelang_softcap_attention_plan.py)。
+
+## 依赖与测试
+
+TileLang 和 TileSight 不 vendoring。当前验证基线：
+
+- TileLang v0.1.12；
+- [Hamerlate/TileSight](https://github.com/Hamerlate/TileSight) commit
+  `48e4158459bee5df830ae4ab7dda541edaa3dc4d`。
+
+将两个项目和本仓库的 `src` 放入 `PYTHONPATH` 后运行：
+
+```bash
 python -m unittest discover -s tests -v
 ```
 
-On Linux:
+本地没有 TileLang 时，真实 TIR vertical tests 会显式 skip；正式回归还必须在 TileLang
+环境运行一次。性能 ground truth 只采用 CUPTI CUDA kernel activity，不使用 CUDA
+event。当前回归为本地 33 项（4 项真实 TileLang case skip），远端真实 TileLang 与
+TileSight 环境 33/33 通过。
 
-```bash
-export PYTHONPATH=/path/to/tilelang/python/site:/path/to/DeepStack/src/tilesight:$PWD/src
-python -m unittest discover -s tests -v
-```
+## 文档
 
-TileSight's published snapshot imports the wider DeepStack analysis dependency
-set from its package `__init__`; use the dependency versions in DeepStack's
-`requirements.txt` when setting up a fresh environment.
+- [Graph-first adapter v1 实施 contract](docs/graph-first-adapter-design-cn.md)
+- [Adapter v1 交付状态](docs/adapter-v1-delivery-status-cn.md)
+- [DAG microbenchmark 计划](docs/dag-microbenchmark-plan-cn.md)
+- [TileSight new API 输入审计](docs/tilesight-new-api-input-audit-cn.md)
+- [H200 GEMM workload-DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)
+- [H200 Attention 双 consumer-WG DAG 验证](docs/h200-attention-dual-wg-validation-cn.md)
+- [早期 adapter 设计与决策历史](docs/adapter-design-cn.md)
 
-## Run the official-style GEMM
+最后一项是历史记录，不是当前 API 说明。
 
-The runner performs `get_tir → census → decode → KernelPlan → TileSight GEMM
-model → ProfileOutcome`:
+当前开发顺序以 v1 contract 中的七阶段计划为准：先定稿 Plan 形式和 semantic/physical
+抽取边界，再用 GEMM、elementwise/reduction、Attention 三个 case 完成统一入口闭环。
+TileOps 全仓 census 与完整 decoder/lowering coverage 是紧随其后的独立阶段；在完成该
+扫描前，本项目只声明 v1 vertical-slice coverage，不声明 TileOps-complete。
 
-```bash
-python examples/profile_official_gemm.py \
-  --tilesight-arch h200 \
-  --target-arch sm_90a \
-  --output artifacts/gemm-h200.json
-```
+## 已知边界
 
-Add `--benchmark` on a CUDA host to compile the same TileLang kernel, check its
-result against PyTorch and record CUPTI kernel-activity latency:
-
-```bash
-CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=2 \
-PATH=/path/to/conda/env/bin:$PATH \
-python examples/profile_official_gemm.py \
-  --tilesight-arch h200 \
-  --target-arch sm_90a \
-  --benchmark \
-  --benchmark-backend cupti \
-  --output artifacts/gemm-h200.json
-```
-
-The current `h200` name selects TileSight's `H200_SXM` profile because the
-published snapshot has no separate H200 NVL class. The outcome records that
-profile name, so an NVL/SXM calibration mismatch cannot be hidden.
-
-## Validated GEMM result
-
-The 1024×1024×1024 FP16 GEMM vertical slice was validated on an NVIDIA H200
-NVL and then cross-checked on an NVIDIA H100 PCIe with TileLang 0.1.12:
-
-| Field | Result |
-| --- | --- |
-| Decode coverage | 6/6 components, semantic complete |
-| Lowering family | `wgmma` |
-| TileSight warp shape | `32×128×32` |
-| PyTorch correctness | pass |
-| TileSight prediction | 6.871 µs |
-| CUPTI kernel activity | 14.155 µs mean, 0.021 µs stddev (5 trials) |
-| CUDA event cross-check | 17.146 µs |
-| Relative error against CUPTI mean | -51.46% |
-
-The matching `H100_PCIE` microbenchmark profile was additionally scanned over
-five GEMM shapes. TileSight predicted 7.298–74.434 µs while CUPTI measured
-14.675–118.965 µs (43.47% MAPE). NCU reports a physical 256-thread block and a
-register-limited one CTA/SM, whereas semantic TIR records 128 logical threads
-and the current TileSight resource model returns `tiles_per_sm=3`. This shows
-that the adapter needs a post-lowering physical-execution enrichment in
-addition to its semantic `KernelPlan`; it is not sufficient to change the H200
-architecture profile.
-
-For this small kernel, the CUDA event interval is 20.83% higher than CUPTI.
-Events can include a device-timeline gap while the host prepares TMA descriptors
-and enqueues the kernel; CUPTI activity measures the kernel itself and is the
-primary comparison against TileSight. The remaining latency gap is recorded
-rather than calibrated away. The available
-TileSight profile is H200 SXM while the measured device is H200 NVL, and the
-remaining difference may include TileLang warp-specialized producer overhead.
-See [`docs/gemm-validation-cn.md`](docs/gemm-validation-cn.md) for the exact
-environment, command and interpretation.
-
-## Known upstream boundaries
-
-- H200 code generation requires `sm_90a`; `sm_90` rejects TileLang's WGMMA
-  register-allocation instructions.
-- `CUDA_VISIBLE_DEVICES` follows CUDA runtime ordering unless
-  `CUDA_DEVICE_ORDER=PCI_BUS_ID` is set. Always verify the selected GPU before
-  comparing a hardware profile.
-- The DeepStack snapshot's `A100` class lacks the newer
-  `get_tensor_core_minimum_ptx` method required by the pipeline-wave model, so
-  A100 profiling currently returns an explicit unsupported outcome.
-- TileLang 0.1.12 can crash while destroying an FFI object after a standalone
-  WGMMA semantic query. The example runner flushes its completed report and
-  uses a narrowly scoped safe-exit workaround; the adapter library does not
-  alter process shutdown.
+- graph dependency 目前按 buffer ID 保守分析，尚未做 region-overlap 精化；
+- reduction execution scope 仍需从 layout/lowering enrichment；
+- 自动 Attention 路径尚未把编译产物中的双 consumer-WG actor/order 还原到 Plan；当前
+  公共入口完成结构与调度 contract，校准后的双-WG 数值验证仍使用显式审计事实；
+- TileLang v0.1.12 在部分独立脚本退出时可能在 TVM FFI object 析构阶段崩溃；JSON
+  已在崩溃前完整写出，但该上游问题仍需隔离处理。

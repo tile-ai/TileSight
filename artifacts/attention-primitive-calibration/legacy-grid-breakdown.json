@@ -1,0 +1,338 @@
+{
+  "case_family": {
+    "architecture": "H200_SXM.microbench",
+    "batch": 1,
+    "causal": true,
+    "dtype_bytes": 2,
+    "head_dim": 128,
+    "heads": 32,
+    "heads_kv": 32,
+    "max_util": 0.85
+  },
+  "points": [
+    {
+      "critical_kv_iterations": 34,
+      "critical_tiles": 4,
+      "epilogue_us": 4.846359663865545,
+      "fixed_launch_us": 2.0,
+      "ii_metadata": {
+        "cuda_time": 3.600236863696358e-07,
+        "ddr_time": 2.850799802273851e-07,
+        "l1_5_time": 0.0,
+        "l2_time": 9.116226526440028e-07,
+        "network_time": 0.0,
+        "periodic_best_ii_ns": 1404.1453635845912,
+        "periodic_best_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_best_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "periodic_credit_lb_ns": 753.5046359861219,
+        "periodic_infeasible_orderings": 1,
+        "periodic_orderings_explored": 2,
+        "periodic_overlap_spread_ns": 0.0,
+        "periodic_recurrence_lb_ns": 753.5046359861219,
+        "periodic_resource_lb_ns": 1404.1453635845912,
+        "periodic_search_complete": true,
+        "periodic_selection": "best",
+        "periodic_unsupported_orderings": 0,
+        "periodic_worst_ii_ns": 1404.1453635845912,
+        "periodic_worst_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_worst_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "sfu_time": 6.264362282605977e-07,
+        "smem_time": 3.7355358268278413e-07,
+        "tensor_time": 1.4041453635845912e-06,
+        "tmem_time": 0.0
+      },
+      "intra_wg_overlap": true,
+      "kernel_body_us": 63.79162503400825,
+      "kv_l2_hit_fraction": 0.8823529411764706,
+      "mma_pv_is_rs": true,
+      "physical_ctas": 132,
+      "prologue_us": 16.82090446260496,
+      "resource_ii_lower_bound_ns": 1404.1453635845912,
+      "scheduler": "dynamic_persistent_sectioned_lpt",
+      "selected_inner_ii_ns": 1404.1453635845912,
+      "sequence": 2048,
+      "serial_iteration_body_ns": 2993.6361996848536,
+      "steady_us": 42.124360907537735,
+      "total_including_fixed_launch_us": 65.79162503400825,
+      "work_tiles": 512
+    },
+    {
+      "critical_kv_iterations": 129,
+      "critical_tiles": 8,
+      "epilogue_us": 9.69271932773109,
+      "fixed_launch_us": 2.0,
+      "ii_metadata": {
+        "cuda_time": 3.600236863696358e-07,
+        "ddr_time": 1.468593837535014e-07,
+        "l1_5_time": 0.0,
+        "l2_time": 9.116226526440028e-07,
+        "network_time": 0.0,
+        "periodic_best_ii_ns": 1404.1453635845912,
+        "periodic_best_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_best_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "periodic_credit_lb_ns": 753.5046359861219,
+        "periodic_infeasible_orderings": 1,
+        "periodic_orderings_explored": 2,
+        "periodic_overlap_spread_ns": 0.0,
+        "periodic_recurrence_lb_ns": 753.5046359861219,
+        "periodic_resource_lb_ns": 1404.1453635845912,
+        "periodic_search_complete": true,
+        "periodic_selection": "best",
+        "periodic_unsupported_orderings": 0,
+        "periodic_worst_ii_ns": 1404.1453635845912,
+        "periodic_worst_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_worst_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "sfu_time": 6.264362282605977e-07,
+        "smem_time": 3.7355358268278413e-07,
+        "tensor_time": 1.4041453635845912e-06,
+        "tmem_time": 0.0
+      },
+      "intra_wg_overlap": true,
+      "kernel_body_us": 213.23611724667657,
+      "kv_l2_hit_fraction": 0.9393939393939394,
+      "mma_pv_is_rs": true,
+      "physical_ctas": 132,
+      "prologue_us": 33.64180892520992,
+      "resource_ii_lower_bound_ns": 1404.1453635845912,
+      "scheduler": "dynamic_persistent_sectioned_lpt",
+      "selected_inner_ii_ns": 1404.1453635845912,
+      "sequence": 4096,
+      "serial_iteration_body_ns": 2993.6361996848536,
+      "steady_us": 169.90158899373554,
+      "total_including_fixed_launch_us": 215.23611724667657,
+      "work_tiles": 1024
+    },
+    {
+      "critical_kv_iterations": 504,
+      "critical_tiles": 16,
+      "epilogue_us": 19.38543865546218,
+      "fixed_launch_us": 2.0,
+      "ii_metadata": {
+        "cuda_time": 3.600236863696358e-07,
+        "ddr_time": 7.455937944408534e-08,
+        "l1_5_time": 0.0,
+        "l2_time": 9.116226526440028e-07,
+        "network_time": 0.0,
+        "periodic_best_ii_ns": 1404.1453635845912,
+        "periodic_best_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_best_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "periodic_credit_lb_ns": 753.5046359861219,
+        "periodic_infeasible_orderings": 1,
+        "periodic_orderings_explored": 2,
+        "periodic_overlap_spread_ns": 0.0,
+        "periodic_recurrence_lb_ns": 753.5046359861219,
+        "periodic_resource_lb_ns": 1404.1453635845912,
+        "periodic_search_complete": true,
+        "periodic_selection": "best",
+        "periodic_unsupported_orderings": 0,
+        "periodic_worst_ii_ns": 1404.1453635845912,
+        "periodic_worst_phase_starts_ns": {
+          "gemm_PV": 2562.0293716988876,
+          "gemm_QK": 455.81132632200143,
+          "load_K": 0.0,
+          "load_V": 1859.9566899065926,
+          "online_softmax": 1157.8840081142969,
+          "rescale_O": 1859.9566899065921
+        },
+        "periodic_worst_resource_orders": {
+          "cuda": [
+            "online_softmax",
+            "rescale_O"
+          ],
+          "ddr": [
+            "load_K",
+            "load_V"
+          ],
+          "l2": [
+            "load_K",
+            "load_V"
+          ],
+          "sfu": [
+            "online_softmax"
+          ],
+          "smem": [
+            "load_K",
+            "load_V"
+          ],
+          "tensor": [
+            "gemm_QK",
+            "gemm_PV"
+          ]
+        },
+        "sfu_time": 6.264362282605977e-07,
+        "smem_time": 3.7355358268278413e-07,
+        "tensor_time": 1.4041453635845912e-06,
+        "tmem_time": 0.0
+      },
+      "intra_wg_overlap": true,
+      "kernel_body_us": 771.8919939351628,
+      "kv_l2_hit_fraction": 0.9692307692307692,
+      "mma_pv_is_rs": true,
+      "physical_ctas": 132,
+      "prologue_us": 67.28361785041984,
+      "resource_ii_lower_bound_ns": 1404.1453635845912,
+      "scheduler": "dynamic_persistent_sectioned_lpt",
+      "selected_inner_ii_ns": 1404.1453635845912,
+      "sequence": 8192,
+      "serial_iteration_body_ns": 2993.6361996848536,
+      "steady_us": 685.2229374292805,
+      "total_including_fixed_launch_us": 773.8919939351628,
+      "work_tiles": 2048
+    }
+  ]
+}

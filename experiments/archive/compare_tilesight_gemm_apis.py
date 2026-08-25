@@ -1,4 +1,4 @@
-"""Compare supported TileSight GEMM APIs without monkey-patching the model.
+"""Historical comparison of pre-new-API TileSight GEMM interfaces.
 
 The saved measurements are deliberately embedded as a small validation corpus:
 they were collected from the same TileLang GEMM schedule on an H200 NVL.  Every

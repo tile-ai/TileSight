@@ -1,0 +1,40 @@
+# 待统一清理项
+
+本文件只记录当前验证过程中发现的结构与产物问题。本轮 Attention
+建模/CUPTI 闭环完成前不穿插大规模清理，避免同时改变模型和实验口径。
+
+## Attention 验证轮
+
+- `experiments/analyze_tilelang_softcap_attention_plan.py` 当前同时包含 kernel
+  specimen、IR/physical 审计、TileSight 调用和 CUPTI capture。闭环后拆成共享
+  kernel definition、纯分析入口、纯测量入口。
+- `synthetic_contract` phase-cost 分支已经从 Attention 主分析入口删除；统一审计时确认
+  archive/旧 artifact 中的同名结果不会被 README 或正式报告引用。
+- `artifacts/attention-cupti-formal` 的单点 formal 记录将并入 size sweep；重复产物
+  在结果核对后删除。
+- 远端 `attention-cupti-smoke` 仅用于验证 capture range；formal sweep 完成后删除或
+  只保留一份最小 provenance。
+- TileLang v0.1.12 在脚本输出完成后可能于 `TVMFFIObjectDecRef` 退出段错误。
+  runner 中的容错仅是实验基础设施 workaround，不应进入 adapter/model library。
+- `.cache/tilesight-author` 是只读上游源码审计副本，不能提交进项目。
+- `artifacts/attention-size-sweep` 当前包含五个尺寸的完整 `.nsys-rep`、生成 CUDA、
+  临时 cubin/SASS 与汇总。验证闭环后只保留可复核所需的最小 CUPTI 结果、模型输入和
+  provenance；手工重编译产生的 cubin/SASS 属于诊断临时文件。
+- `artifacts/attention-bound-sweep` 是 roofline fallback 的五点趋势诊断，不是校准后
+  正式预测；后续生成 primitive-calibrated sweep 后应归档或替换，避免两套结果混用。
+
+## Adapter v1 交付审计新增项
+
+- **已处理：** `experiments/model_gemm_wave_scan.py` 是无调用方的 legacy GEMM wave
+  诊断脚本，已删除；v1 不再暴露旧 whole-GEMM 入口。
+- **已处理：** `experiments/compose_tileops_prefill_dag_grid.py` 的 JSON key 已从旧的
+  `achievable_best` 改为 `model_optimistic_best`，避免把求解器最优解误写成物理可达。
+- `GemmModelInput.raster_axis="legacy"` 与 `gemm_input.py` 仍服务 general-GEMM cost
+  adapter；在该 adapter 完成 primitive-cost 迁移前不能直接删除，但必须保持在可选
+  cost-binding boundary，不能回到公共 Plan。
+- `EventDependencyPlan.lag_s`、`StateCarryPlan.lag_s` 和
+  `PipelineBufferPlan.minimum_residence_s` 是 new API 早期兼容字段。v1 validator 已禁止
+  非零 timing 进入 Plan；下一次 schema major bump 直接移除这些字段。
+- `profile_official_gemm_new_api.py` 的 `--dynamic-smem-bytes` 仍是实验 runner 输入。
+  公共 API 已允许缺省；最终应由 binary/runtime metadata extractor 填充，不将 CLI
+  数值当作 semantic fact。

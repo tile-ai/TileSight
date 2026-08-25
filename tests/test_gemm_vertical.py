@@ -78,48 +78,53 @@ class GemmVerticalTest(unittest.TestCase):
 
         self.assertEqual(
             registered_tileop_names(),
-            ("tl.tileop.copy", "tl.tileop.fill", "tl.tileop.gemm"),
+            ("tl.tileop.copy", "tl.tileop.fill", "tl.tileop.gemm", "tl.tileop.reduce"),
         )
-
-    def test_tilesight_profile(self):
-        try:
-            import tilesight  # noqa: F401
-        except ImportError as error:
-            self.skipTest(f"TileSight is not importable: {error}")
-        from tilesight_for_tilelang import profile_tilelang_kernel
-        from tilesight_for_tilelang.models import ProfileStatus
-
-        _, _, plan, outcome = profile_tilelang_kernel(
-            self.kernel,
-            specialization=self.specialization,
-            kernel_id="test_gemm",
-            target_arch="sm_90a",
-            tilesight_arch="h200",
-        )
-        self.assertTrue(plan.coverage.semantic_complete)
-        self.assertEqual(outcome.status, ProfileStatus.COMPLETE)
-        self.assertEqual(outcome.model_input["op_shape"], [1024, 1024, 1024])
-        self.assertEqual(outcome.model_input["mma_type"], "wgmma")
-        self.assertGreater(outcome.metrics["total_latency"], 0)
 
     def test_h100_pcie_arch_profile(self):
         try:
             import tilesight  # noqa: F401
         except ImportError as error:
             self.skipTest(f"TileSight is not importable: {error}")
-        from tilesight_for_tilelang.tilesight_bridge import make_tilesight_arch
+        from tilesight_for_tilelang.architecture import make_tilesight_arch
 
         arch = make_tilesight_arch("h100_pcie", calibration="microbench")
         self.assertEqual(type(arch).__name__, "H100_PCIE")
         self.assertEqual(arch.sm_count, 114)
         self.assertAlmostEqual(arch.fp16_tensor_flops / 1e12, 662.96, places=2)
         self.assertEqual(arch.get_tensor_core_minimum_ptx(2), (8, 8, 16))
-        self.assertEqual(
-            arch.tilesight_compat_shims,
-            ("hopper_tensor_core_minimum_ptx", "hopper_ddr_wave_bytes"),
+        self.assertTrue(
+            {
+                "hopper_tensor_core_minimum_ptx",
+                "hopper_ddr_wave_bytes",
+            }.issubset(set(arch.tilesight_compat_shims))
         )
         self.assertEqual(arch.ddr_wave_bytes, 8196)
         self.assertFalse(arch.apply_dram_wave_quantization)
+
+    def test_public_profile_entry_reaches_tilesight(self):
+        try:
+            import tilesight  # noqa: F401
+        except ImportError as error:
+            self.skipTest(f"TileSight is not importable: {error}")
+
+        from tilesight_for_tilelang import profile_tilelang_kernel
+        from tilesight_for_tilelang.architecture import make_tilesight_arch
+
+        report = profile_tilelang_kernel(
+            self.kernel.get_tir(**self.specialization),
+            kernel_id="test_gemm_public_entry",
+            target_arch="sm_90a",
+            specialization=self.specialization,
+            arch=make_tilesight_arch("h100_pcie", calibration="microbench"),
+        )
+        self.assertEqual(report.outcome.status, "complete")
+        self.assertEqual(
+            report.outcome.model_semantics,
+            "model_feasible_order_envelope",
+        )
+        self.assertFalse(report.outcome.physical_attainability_validated)
+        self.assertTrue(report.lowering_summary["phase_to_semantic_op_ids"])
 
 
 if __name__ == "__main__":

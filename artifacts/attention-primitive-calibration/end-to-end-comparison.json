@@ -1,0 +1,85 @@
+{
+  "architecture": "locked H200, SM clock 1500 MHz",
+  "composition": {
+    "boundary_source": "TileSight legacy persistent-grid composer; periodic II replaced by the calibrated dual-consumer new API DAG",
+    "formula": "retained_prologue + (critical_kv_iterations - critical_tiles) * new_api_ii + retained_epilogue",
+    "launch_time_included": false,
+    "persistent_scheduler": "dynamic_persistent_sectioned_lpt",
+    "physical_ctas": 132
+  },
+  "dag_scope": "one CTA source-code KV-loop window covering both 64-row consumers",
+  "experiment": "tileops_h200_prefill_dual_wg_dag_grid_validation",
+  "interpretation": {
+    "best_is_achievable_bound_not_actual_point_prediction": true,
+    "order_envelope_is_static_without_whole_kernel_fitting": true,
+    "point_prediction_missing_fact": "actual consumer-compute arbitration or a calibrated shared warp-issue resource coupling tensor and CUDA/SFU work"
+  },
+  "periodic_ii_ns": {
+    "achievable_best": 1487.6433837890622,
+    "legal_order_worst": 2206.3883031063333,
+    "resource_lower_bound": 1487.6433837890622
+  },
+  "points": [
+    {
+      "actual_position_between_best_and_worst": 0.8846316148792888,
+      "cupti_kernel_body_us": 85.3713,
+      "cupti_within_predicted_envelope": true,
+      "inferred_actual_steady_ii_ns": 2123.467862450984,
+      "prediction_us": {
+        "achievable_best": 66.29656564014238,
+        "legal_order_worst": 87.85891321966051
+      },
+      "relative_error": {
+        "achievable_best": -0.22343263321347606,
+        "legal_order_worst": 0.02913875294929915
+      },
+      "retained_boundary_us": {
+        "epilogue": 4.846359663865545,
+        "prologue": 16.82090446260496
+      },
+      "sequence": 2048,
+      "steady_iterations_on_critical_sm": 30
+    },
+    {
+      "actual_position_between_best_and_worst": 0.7777023403337764,
+      "cupti_kernel_body_us": 290.9747,
+      "cupti_within_predicted_envelope": true,
+      "inferred_actual_steady_ii_ns": 2046.6129896451152,
+      "prediction_us": {
+        "achievable_best": 223.33937769141752,
+        "legal_order_worst": 310.30751292880734
+      },
+      "relative_error": {
+        "achievable_best": -0.23244399705054242,
+        "legal_order_worst": 0.06644155979474284
+      },
+      "retained_boundary_us": {
+        "epilogue": 9.69271932773109,
+        "prologue": 33.64180892520992
+      },
+      "sequence": 4096,
+      "steady_iterations_on_critical_sm": 121
+    },
+    {
+      "actual_position_between_best_and_worst": 0.7660503821235107,
+      "cupti_kernel_body_us": 1081.3293,
+      "cupti_within_predicted_envelope": true,
+      "inferred_actual_steady_ii_ns": 2038.2382038813896,
+      "prediction_us": {
+        "achievable_best": 812.6390277949445,
+        "legal_order_worst": 1163.3865484217729
+      },
+      "relative_error": {
+        "achievable_best": -0.2484814498275924,
+        "legal_order_worst": 0.07588553128244355
+      },
+      "retained_boundary_us": {
+        "epilogue": 19.38543865546218,
+        "prologue": 67.28361785041984
+      },
+      "sequence": 8192,
+      "steady_iterations_on_critical_sm": 488
+    }
+  ],
+  "timing_source": "CUPTI activity for kernel body; no CUDA events"
+}

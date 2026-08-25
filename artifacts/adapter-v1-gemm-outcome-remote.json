@@ -1,0 +1,601 @@
+{
+  "experiment": "real_tilelang_gemm_to_tilesight_new_api",
+  "model": {
+    "best_ii_ns": 354.4297619047619,
+    "boundary_strategy": "periodic_finite_witness",
+    "cache_hit_rates": {
+      "ddr_miss": 0.5062774861638722,
+      "l1_5": 0.4090909090909091,
+      "l2": 0.14322271572267764
+    },
+    "drain_ns": 206.59199538024214,
+    "first_completed_iteration_ns": 604.7389192013164,
+    "full_waves": 1,
+    "kernel_body_us": 12.780673239460548,
+    "per_iteration_service_ns": {
+      "ddr": 260.6952961897078,
+      "l1_5": 169.51622511365417,
+      "l2": 212.54677929028776,
+      "memory": 260.6952961897078,
+      "smem": 158.76027264018325,
+      "tensor": 149.1904448808628
+    },
+    "periodic_tma_service_ns": 354.4297619047619,
+    "post_loop_ns": 1188.611701211612,
+    "pre_loop_ns": 43.71716191631292,
+    "profile_outcome": {
+      "assumptions": [],
+      "coverage": {
+        "cost": null,
+        "occupancy_present": true,
+        "physical_present": true,
+        "schedule": {
+          "buffer_lifetime_complete": true,
+          "decoded_phases": 6,
+          "dependency_complete": true,
+          "diagnostics": [],
+          "resource_order_status": "unconstrained",
+          "total_phases": 6,
+          "unknown_phase_ids": []
+        },
+        "semantic": {
+          "decoded_components": 6,
+          "dependency_complete": true,
+          "opaque_components": 0,
+          "semantic_complete": true,
+          "total_components": 6,
+          "unconsumed_annotations": [],
+          "unknown_op_names": [],
+          "unsupported_components": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "code": "launch_bounds_min_blocks_not_occupancy",
+          "details": {
+            "min_blocks": 1
+          },
+          "message": "__launch_bounds__ second argument is a minimum-blocks compiler hint, not measured residency",
+          "severity": "info",
+          "source_path": null
+        },
+        {
+          "code": "LOGICAL_PHYSICAL_BLOCK_DIFFER",
+          "details": {
+            "logical_block": [
+              128,
+              1,
+              1
+            ],
+            "physical_block": [
+              256,
+              1,
+              1
+            ]
+          },
+          "message": "logical TIR launch intent and lowered physical block are both retained",
+          "severity": "info",
+          "source_path": null
+        }
+      ],
+      "estimates": [
+        {
+          "order_policy": "model_best",
+          "scope": "kernel_body",
+          "value_s": 1.2780673239460548e-05
+        },
+        {
+          "order_policy": "model_best",
+          "scope": "kernel_total",
+          "value_s": 1.4780673239460548e-05
+        },
+        {
+          "order_policy": "model_worst",
+          "scope": "kernel_body",
+          "value_s": 1.2780673239460548e-05
+        },
+        {
+          "order_policy": "model_worst",
+          "scope": "kernel_total",
+          "value_s": 1.4780673239460548e-05
+        }
+      ],
+      "model_semantics": "model_feasible_order_envelope",
+      "order_envelopes": [
+        {
+          "credit_lower_bound_s": 2.0659199438006493e-07,
+          "loop_id": "ko",
+          "optimistic": {
+            "ii_s": 3.544297619047619e-07,
+            "phase_starts_s": {
+              "load_A": 0.0,
+              "load_B": 1.7721488095238095e-07,
+              "mma": 3.544297619047619e-07
+            },
+            "resource_orders": {
+              "tensor": [
+                "mma"
+              ],
+              "tma": [
+                "load_A",
+                "load_B"
+              ]
+            }
+          },
+          "orderings_explored": 2,
+          "pessimistic": {
+            "ii_s": 3.544297619047619e-07,
+            "phase_starts_s": {
+              "load_A": 0.0,
+              "load_B": 1.7721488095238095e-07,
+              "mma": 3.544297619047619e-07
+            },
+            "resource_orders": {
+              "tensor": [
+                "mma"
+              ],
+              "tma": [
+                "load_A",
+                "load_B"
+              ]
+            }
+          },
+          "recurrence_lower_bound_s": 2.0659199438006493e-07,
+          "resource_lower_bound_s": 3.544297619047619e-07,
+          "search_complete": true
+        }
+      ],
+      "physical_attainability_validated": false,
+      "provenance": {
+        "plan_schema": "0.3",
+        "semantic_schema": "0.2",
+        "structural_hash": "-64b055470d5ab6d9",
+        "target_arch": "sm_90a"
+      },
+      "status": "complete"
+    },
+    "residency_source": "explicit_option",
+    "resident_ctas_per_sm": 1,
+    "resource_ii_ns": 354.4297619047619,
+    "steady_ii_ns": 354.4297619047619,
+    "steady_total_ns": 10987.322619047618,
+    "tail_context_binding": "not_applicable_no_tail",
+    "tail_work_units": 0,
+    "total_us": 14.780673239460548,
+    "warmup_to_first_mma_start_ns": 354.4297619047619,
+    "waves": 1,
+    "wgmma_phase_latency_ns": 206.59199538024168,
+    "worst_ii_ns": 354.4297619047619
+  },
+  "occupancy": {
+    "limiting_resources": [
+      "registers"
+    ],
+    "resident_ctas_per_sm": 1,
+    "resource_limits": {
+      "architecture": 32,
+      "registers": 1,
+      "shared_memory": 4,
+      "threads": 8
+    },
+    "source": {
+      "checkpoint": "generated_cuda",
+      "confidence": "medium",
+      "details": {
+        "preferred_source": "compiled_function_occupancy_query",
+        "register_allocation_granularity_modeled": false
+      },
+      "extractor_id": "physical_resource_resolver",
+      "extractor_version": "1",
+      "kind": "model_estimate",
+      "source_ref": null
+    }
+  },
+  "physical": {
+    "cluster": null,
+    "diagnostics": [
+      {
+        "code": "launch_bounds_min_blocks_not_occupancy",
+        "details": {
+          "min_blocks": 1
+        },
+        "message": "__launch_bounds__ second argument is a minimum-blocks compiler hint, not measured residency",
+        "severity": "info",
+        "source_path": null
+      }
+    ],
+    "dynamic_smem_bytes": 49152,
+    "extensions": {
+      "tilesight_for_tilelang.extraction_coverage": {
+        "instruction_fingerprints": true,
+        "launch_bounds": true,
+        "thread_groups": true
+      }
+    },
+    "instruction_groups": [
+      {
+        "accumulator_dtype": "float32",
+        "input_dtypes": [
+          "float16",
+          "float16"
+        ],
+        "instruction_shape": [
+          64,
+          128,
+          16
+        ],
+        "operand_mode": "shared_shared",
+        "operation": "wgmma",
+        "source": {
+          "checkpoint": "generated_cuda",
+          "confidence": "high",
+          "details": {},
+          "extractor_id": "tilelang_cuda_physical",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": null
+        },
+        "source_occurrences": 1,
+        "wait_group": 0
+      }
+    ],
+    "physical_block": [
+      256,
+      1,
+      1
+    ],
+    "physical_grid": [
+      1,
+      132,
+      1
+    ],
+    "sources": [
+      {
+        "checkpoint": "generated_cuda",
+        "confidence": "high",
+        "details": {},
+        "extractor_id": "tilelang_cuda_physical",
+        "extractor_version": "1",
+        "kind": "generated_cuda",
+        "source_ref": null
+      }
+    ],
+    "static_smem_bytes": null,
+    "thread_groups": [
+      {
+        "register_allocation_kind": "setmaxnreg",
+        "registers_per_thread": 24,
+        "role": "producer",
+        "source": {
+          "checkpoint": "generated_cuda",
+          "confidence": "high",
+          "details": {},
+          "extractor_id": "tilelang_cuda_physical",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": null
+        },
+        "threads": 128,
+        "warps": 4
+      },
+      {
+        "register_allocation_kind": "setmaxnreg",
+        "registers_per_thread": 240,
+        "role": "consumer",
+        "source": {
+          "checkpoint": "generated_cuda",
+          "confidence": "high",
+          "details": {},
+          "extractor_id": "tilelang_cuda_physical",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": null
+        },
+        "threads": 128,
+        "warps": 4
+      }
+    ]
+  },
+  "resource_profile": {
+    "architecture": "h200",
+    "capacities": [
+      {
+        "capacity_per_s": 927754000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "tensor.fp16",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 1855508000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "tensor.fp8",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 1855508000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "tensor.int8",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 49470000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "cuda.fp32",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 49417237000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "cuda.fp16",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 4093340000000.0005,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "sfu",
+        "work_unit": "flop"
+      },
+      {
+        "capacity_per_s": 4200000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "memory.ddr",
+        "work_unit": "byte"
+      },
+      {
+        "capacity_per_s": 11164000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "memory.l2",
+        "work_unit": "byte"
+      },
+      {
+        "capacity_per_s": 12758000000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "memory.l1_5",
+        "work_unit": "byte"
+      },
+      {
+        "capacity_per_s": 27244700000000.0,
+        "provenance": {
+          "gpu_name": null,
+          "kind": "upstream_fallback",
+          "memory_clock_mhz": null,
+          "sm_clock_mhz": null,
+          "source": "TileSight architecture microbenchmark table",
+          "tags": {
+            "not_measured_by_this_adapter_run": true
+          },
+          "timing_source": null
+        },
+        "resource": "memory.smem",
+        "work_unit": "byte"
+      }
+    ],
+    "metadata": {
+      "profile_granularity": "resource_workload_capacity"
+    },
+    "sm_count": 132
+  },
+  "schedule": {
+    "loop_iterations": 32,
+    "phase_ids": [
+      "load_A",
+      "load_B",
+      "mma"
+    ],
+    "resource_orders": {
+      "tensor": [
+        "mma"
+      ],
+      "tma": [
+        "load_A",
+        "load_B"
+      ]
+    },
+    "work_grid": [
+      1,
+      132,
+      1
+    ]
+  },
+  "semantic": {
+    "census_tileops": {
+      "tirx.tvm_tuple": 1,
+      "tl.tileop.copy": 4,
+      "tl.tileop.fill": 1,
+      "tl.tileop.gemm": 1,
+      "tl.tileop.region": 12
+    },
+    "checkpoint": "semantic_tir",
+    "coverage": {
+      "decoded_components": 6,
+      "dependency_complete": true,
+      "opaque_components": 0,
+      "semantic_complete": true,
+      "total_components": 6,
+      "unconsumed_annotations": [],
+      "unknown_op_names": [],
+      "unsupported_components": 0
+    },
+    "launch": {
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "cluster": null,
+      "grid": [
+        132,
+        1,
+        1
+      ]
+    }
+  },
+  "shape": [
+    128,
+    16896,
+    1024
+  ],
+  "tma_stream_calibration": {
+    "fit_iteration_max": 512,
+    "fit_iteration_min": 16,
+    "fitted_intercept_s": 1.6689666666666603e-06,
+    "key": {
+      "active_ctas": 132,
+      "architecture": "h200",
+      "boundary_mode": "minimal",
+      "bytes_per_request": 8192,
+      "consumer_flops_per_iteration": 256,
+      "consumer_mode": "minimal_dependency",
+      "consumer_smem_bytes_per_iteration": 512,
+      "consumer_threads": 128,
+      "pipeline_stages": 3,
+      "private_requests_per_iteration": 1,
+      "producer_threads": 128,
+      "requests_per_iteration": 2,
+      "resident_ctas_per_sm": 1
+    },
+    "provenance": {
+      "gpu_name": "NVIDIA H200",
+      "kind": "local_workload_microbenchmark",
+      "memory_clock_mhz": null,
+      "sm_clock_mhz": 1500,
+      "source": "TileLang warp-specialized TMA stream K-sweep",
+      "tags": {
+        "consumer": "minimal_dependency",
+        "disjoint_slab_per_launch": true,
+        "generated_cuda_audited": true
+      },
+      "timing_source": "CUPTI activity"
+    },
+    "r_squared": 0.999940998462269,
+    "repetitions_per_point": 20,
+    "statistic": "average",
+    "steady_service_s_per_iteration": 3.544297619047619e-07
+  },
+  "wgmma_workload_calibration": {
+    "dependent_latency_s_per_iteration": 2.0659199538024168e-07,
+    "fit_iteration_max": 256,
+    "fit_iteration_min": 8,
+    "fitted_intercept_s": 4.4361557213930315e-06,
+    "key": {
+      "accumulator_dtype": "float32",
+      "active_ctas": 132,
+      "architecture": "h200",
+      "consumer_warpgroups_per_cta": 1,
+      "input_dtype": "float16",
+      "instruction_k": 16,
+      "instruction_m": 64,
+      "instruction_n": 128,
+      "instructions_per_iteration": 4,
+      "operand_mode": "shared_shared",
+      "resident_ctas_per_sm": 1,
+      "wait_group": 0
+    },
+    "provenance": {
+      "gpu_name": "NVIDIA H200",
+      "kind": "local_workload_microbenchmark",
+      "memory_clock_mhz": null,
+      "sm_clock_mhz": 1500,
+      "source": "TileLang shared/shared WGMMA dependency-chain K-sweep",
+      "tags": {
+        "affine_intercept_not_applied": true,
+        "disjoint_slab_per_launch": true,
+        "generated_cuda_audited": true
+      },
+      "timing_source": "CUPTI activity"
+    },
+    "r_squared": 0.9999995884323202,
+    "repetitions_per_point": 20,
+    "statistic": "average"
+  }
+}

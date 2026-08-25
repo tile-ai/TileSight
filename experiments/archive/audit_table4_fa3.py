@@ -1,4 +1,4 @@
-"""Audit the public TileSight FA-prefill model against paper Table 4.
+"""Historical audit of the public TileSight FA-prefill model against Table 4.
 
 The paper reports batch=1, num_heads=64 and head_dim=128, but omits the
 sequence length and the number of KV heads.  This script therefore sweeps

@@ -1,0 +1,1295 @@
+{
+  "census": {
+    "annotation_key_counts": {},
+    "call_op_counts": {
+      "tirx.tanh": 1,
+      "tl.tileop.copy": 2,
+      "tl.tileop.reduce": 1,
+      "tl.tileop.region": 6
+    },
+    "memory_scope_counts": {
+      "global": 2,
+      "local.fragment": 3
+    },
+    "node_type_counts": {
+      "BufferLoad": 7,
+      "BufferStore": 1,
+      "Call": 10,
+      "Div": 1,
+      "Evaluate": 3,
+      "FloatImm": 2,
+      "For": 6,
+      "IntImm": 45,
+      "Mul": 1,
+      "SBlock": 2,
+      "SBlockRealize": 2,
+      "SeqStmt": 1,
+      "StringImm": 1,
+      "Var": 2
+    },
+    "occurrences": [
+      {
+        "field_summary": {},
+        "node_type": "SBlockRealize",
+        "op_name": null,
+        "source_path": "body.preorder[0000]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0001]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "SBlock",
+        "op_name": null,
+        "source_path": "body.preorder[0002]"
+      },
+      {
+        "field_summary": {
+          "extent": 1,
+          "kind": 4,
+          "thread_tag": "blockIdx.x"
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0003]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0004]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0005]"
+      },
+      {
+        "field_summary": {
+          "extent": 128,
+          "kind": 4,
+          "thread_tag": "threadIdx.x"
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0006]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0007]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0008]"
+      },
+      {
+        "field_summary": {
+          "extent": 1,
+          "kind": 4,
+          "thread_tag": "threadIdx.y"
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0009]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0010]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0011]"
+      },
+      {
+        "field_summary": {
+          "extent": 1,
+          "kind": 4,
+          "thread_tag": "threadIdx.z"
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0012]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0013]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0014]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "SBlockRealize",
+        "op_name": null,
+        "source_path": "body.preorder[0015]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0016]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "SBlock",
+        "op_name": null,
+        "source_path": "body.preorder[0017]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0018]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0019]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0020]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0021]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0022]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0023]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0024]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0025]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "SeqStmt",
+        "op_name": null,
+        "source_path": "body.preorder[0026]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Evaluate",
+        "op_name": null,
+        "source_path": "body.preorder[0027]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 2
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.copy",
+        "source_path": "body.preorder[0028]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 4
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0029]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0030]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0031]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0032]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0033]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0034]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0035]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 4
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0036]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0037]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0038]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0039]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0040]"
+      },
+      {
+        "field_summary": {
+          "extent": 128,
+          "kind": 1,
+          "thread_tag": null
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0041]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0042]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0043]"
+      },
+      {
+        "field_summary": {
+          "extent": 128,
+          "kind": 1,
+          "thread_tag": null
+        },
+        "node_type": "For",
+        "op_name": null,
+        "source_path": "body.preorder[0044]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0045]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0046]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferStore",
+        "op_name": null,
+        "source_path": "body.preorder[0047]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Mul",
+        "op_name": null,
+        "source_path": "body.preorder[0048]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 1
+        },
+        "node_type": "Call",
+        "op_name": "tirx.tanh",
+        "source_path": "body.preorder[0049]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Div",
+        "op_name": null,
+        "source_path": "body.preorder[0050]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0051]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Var",
+        "op_name": null,
+        "source_path": "body.preorder[0052]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Var",
+        "op_name": null,
+        "source_path": "body.preorder[0053]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "FloatImm",
+        "op_name": null,
+        "source_path": "body.preorder[0054]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "FloatImm",
+        "op_name": null,
+        "source_path": "body.preorder[0055]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Evaluate",
+        "op_name": null,
+        "source_path": "body.preorder[0056]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 5
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.reduce",
+        "source_path": "body.preorder[0057]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 4
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0058]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0059]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0060]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0061]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0062]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0063]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0064]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 3
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0065]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0066]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0067]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0068]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0069]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "StringImm",
+        "op_name": null,
+        "source_path": "body.preorder[0070]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0071]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0072]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "Evaluate",
+        "op_name": null,
+        "source_path": "body.preorder[0073]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 2
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.copy",
+        "source_path": "body.preorder[0074]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 3
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0075]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0076]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0077]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0078]"
+      },
+      {
+        "field_summary": {
+          "arg_count": 3
+        },
+        "node_type": "Call",
+        "op_name": "tl.tileop.region",
+        "source_path": "body.preorder[0079]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "BufferLoad",
+        "op_name": null,
+        "source_path": "body.preorder[0080]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0081]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0082]"
+      },
+      {
+        "field_summary": {},
+        "node_type": "IntImm",
+        "op_name": null,
+        "source_path": "body.preorder[0083]"
+      }
+    ],
+    "schema_version": "0.2"
+  },
+  "coverage": {
+    "decoded_components": 4,
+    "dependency_complete": true,
+    "opaque_components": 0,
+    "semantic_complete": true,
+    "total_components": 4,
+    "unconsumed_annotations": [],
+    "unknown_op_names": [],
+    "unsupported_components": 0
+  },
+  "diagnostics": [],
+  "operations": [
+    {
+      "annotations": {},
+      "destination": {
+        "buffer_id": "A_local",
+        "ranges": [
+          [
+            0,
+            128
+          ],
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "id": "op_000",
+      "kind": "copy",
+      "loop_ids": [
+        "loop_000",
+        "loop_001",
+        "loop_002",
+        "loop_003"
+      ],
+      "source": {
+        "buffer_id": "A",
+        "ranges": [
+          [
+            0,
+            128
+          ],
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "source_path": "body.tileop[000]",
+      "stable_id": "operation:21db53b008d0749c"
+    },
+    {
+      "attributes": {
+        "extraction": "buffer_store_expression_v0"
+      },
+      "element_count": 16384,
+      "expression_ops": [
+        "divide",
+        "tanh",
+        "multiply"
+      ],
+      "id": "op_001",
+      "inputs": [
+        {
+          "buffer_id": "A_local",
+          "ranges": [
+            [
+              0,
+              128
+            ],
+            [
+              0,
+              128
+            ]
+          ]
+        }
+      ],
+      "kind": "elementwise",
+      "loop_ids": [
+        "loop_000",
+        "loop_001",
+        "loop_002",
+        "loop_003",
+        "loop_004",
+        "loop_005"
+      ],
+      "output": {
+        "buffer_id": "scores",
+        "ranges": [
+          [
+            0,
+            128
+          ],
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "scalar_flops_per_element": 2.0,
+      "sfu_ops_per_element": 1.0,
+      "source_path": "body.store[001]",
+      "stable_id": "operation:abf6ade36a2a8550"
+    },
+    {
+      "attributes": {
+        "batch": 1,
+        "clear": true,
+        "dim": 1,
+        "execution_scope_status": "requires_layout_or_lowering_enrichment",
+        "nan_propagate": false
+      },
+      "cross_thread": null,
+      "destination": {
+        "buffer_id": "row_max",
+        "ranges": [
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "id": "op_002",
+      "kind": "reduction",
+      "loop_ids": [
+        "loop_000",
+        "loop_001",
+        "loop_002",
+        "loop_003"
+      ],
+      "output_elements": 128,
+      "reads_destination": false,
+      "reducer": "max",
+      "reduction_extent": 128,
+      "source": {
+        "buffer_id": "scores",
+        "ranges": [
+          [
+            0,
+            128
+          ],
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "source_path": "body.tileop[002]",
+      "stable_id": "operation:d515eca386ebae21"
+    },
+    {
+      "annotations": {},
+      "destination": {
+        "buffer_id": "O",
+        "ranges": [
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "id": "op_003",
+      "kind": "copy",
+      "loop_ids": [
+        "loop_000",
+        "loop_001",
+        "loop_002",
+        "loop_003"
+      ],
+      "source": {
+        "buffer_id": "row_max",
+        "ranges": [
+          [
+            0,
+            128
+          ]
+        ]
+      },
+      "source_path": "body.tileop[003]",
+      "stable_id": "operation:e812190b8a57f4e3"
+    }
+  ],
+  "profile_outcome": {
+    "assumptions": [
+      "physical launch falls back to semantic TIR intent",
+      "resident CTA/SM is delegated to TileSight auto policy"
+    ],
+    "coverage": {
+      "cost": {
+        "capacity_bound_count": 4,
+        "entries": [
+          {
+            "engine": "ldst",
+            "phase_id": "op_000",
+            "reason": null,
+            "source": "TileSight architecture microbenchmark table",
+            "status": "resource_capacity_bound",
+            "work_kind": "copy"
+          },
+          {
+            "engine": "sfu",
+            "phase_id": "op_001",
+            "reason": null,
+            "source": "TileSight architecture microbenchmark table",
+            "status": "resource_capacity_bound",
+            "work_kind": "compute"
+          },
+          {
+            "engine": "cuda",
+            "phase_id": "op_002",
+            "reason": null,
+            "source": "TileSight architecture microbenchmark table",
+            "status": "resource_capacity_bound",
+            "work_kind": "reduce"
+          },
+          {
+            "engine": "tma_store",
+            "phase_id": "op_003",
+            "reason": null,
+            "source": "TileSight architecture microbenchmark table",
+            "status": "resource_capacity_bound",
+            "work_kind": "store"
+          }
+        ],
+        "exact_count": 0,
+        "synthetic_contract_count": 0,
+        "unresolved_count": 0,
+        "user_supplied_untyped_count": 0
+      },
+      "occupancy_present": false,
+      "physical_present": false,
+      "schedule": {
+        "buffer_lifetime_complete": true,
+        "decoded_phases": 4,
+        "dependency_complete": true,
+        "diagnostics": [],
+        "resource_order_status": "unconstrained",
+        "total_phases": 4,
+        "unknown_phase_ids": []
+      },
+      "semantic": {
+        "decoded_components": 4,
+        "dependency_complete": true,
+        "opaque_components": 0,
+        "semantic_complete": true,
+        "total_components": 4,
+        "unconsumed_annotations": [],
+        "unknown_op_names": [],
+        "unsupported_components": 0
+      }
+    },
+    "diagnostics": [],
+    "estimates": [
+      {
+        "order_policy": "model_best",
+        "scope": "kernel_body",
+        "value_s": 1.0494840577099895e-06
+      },
+      {
+        "order_policy": "model_best",
+        "scope": "kernel_total",
+        "value_s": 3.0494840577099892e-06
+      },
+      {
+        "order_policy": "model_worst",
+        "scope": "kernel_body",
+        "value_s": 1.0494840577099895e-06
+      },
+      {
+        "order_policy": "model_worst",
+        "scope": "kernel_total",
+        "value_s": 3.0494840577099892e-06
+      }
+    ],
+    "model_semantics": "model_feasible_order_envelope",
+    "order_envelopes": [
+      {
+        "credit_lower_bound_s": 0.0,
+        "loop_id": "finite_cta_body",
+        "optimistic": {
+          "ii_s": 1.0465656703452803e-06,
+          "phase_starts_s": {
+            "op_000": 0.0,
+            "op_001": 3.735535826827841e-07,
+            "op_002": 9.95133716150664e-07,
+            "op_003": 1.0465656703452803e-06
+          },
+          "resource_orders": {
+            "cuda": [
+              "op_001",
+              "op_002"
+            ],
+            "ldst": [
+              "op_000"
+            ],
+            "sfu": [
+              "op_001"
+            ],
+            "tma_store": [
+              "op_003"
+            ]
+          }
+        },
+        "orderings_explored": 2,
+        "pessimistic": {
+          "ii_s": 1.0465656703452803e-06,
+          "phase_starts_s": {
+            "op_000": 0.0,
+            "op_001": 3.735535826827841e-07,
+            "op_002": 9.95133716150664e-07,
+            "op_003": 1.0465656703452803e-06
+          },
+          "resource_orders": {
+            "cuda": [
+              "op_001",
+              "op_002"
+            ],
+            "ldst": [
+              "op_000"
+            ],
+            "sfu": [
+              "op_001"
+            ],
+            "tma_store": [
+              "op_003"
+            ]
+          }
+        },
+        "recurrence_lower_bound_s": 1.0465656703452803e-06,
+        "resource_lower_bound_s": 6.215801334678799e-07,
+        "search_complete": true
+      }
+    ],
+    "physical_attainability_validated": false,
+    "provenance": {
+      "plan_schema": "0.3",
+      "semantic_schema": "0.2",
+      "structural_hash": "2051c208a9fe0d47",
+      "target_arch": "sm_90a"
+    },
+    "status": "complete"
+  },
+  "schedule": {
+    "cluster": [
+      1,
+      1,
+      1
+    ],
+    "coverage": {
+      "buffer_lifetime_complete": true,
+      "decoded_phases": 4,
+      "dependency_complete": true,
+      "diagnostics": [],
+      "resource_order_status": "unconstrained",
+      "total_phases": 4,
+      "unknown_phase_ids": []
+    },
+    "extensions": {
+      "graph_builder": "generic_primitive_graph_v0"
+    },
+    "launch_name": "elementwise_reduce",
+    "periodic_loops": [
+      {
+        "actors": [
+          {
+            "execution_domain": null,
+            "execution_scope": "cta",
+            "id": "consumer",
+            "phase_ids": [
+              "op_000",
+              "op_001",
+              "op_002",
+              "op_003"
+            ],
+            "role": "consumer",
+            "sequence": [
+              {
+                "phase_id": "op_000",
+                "window_offset": 0
+              },
+              {
+                "phase_id": "op_001",
+                "window_offset": 0
+              },
+              {
+                "phase_id": "op_002",
+                "window_offset": 0
+              },
+              {
+                "phase_id": "op_003",
+                "window_offset": 0
+              }
+            ],
+            "sequence_order": "issue"
+          }
+        ],
+        "buffers": [
+          {
+            "alias_group": null,
+            "dtype": "float32",
+            "execution_scope": "cta",
+            "id": "A",
+            "scope": "global",
+            "semantic_buffer_id": "A",
+            "shape": [
+              128,
+              128
+            ],
+            "slots": 1
+          },
+          {
+            "alias_group": null,
+            "dtype": "float32",
+            "execution_scope": "cta",
+            "id": "A_local",
+            "scope": "local.fragment",
+            "semantic_buffer_id": "A_local",
+            "shape": [
+              128,
+              128
+            ],
+            "slots": 1
+          },
+          {
+            "alias_group": null,
+            "dtype": "float32",
+            "execution_scope": "cta",
+            "id": "scores",
+            "scope": "local.fragment",
+            "semantic_buffer_id": "scores",
+            "shape": [
+              128,
+              128
+            ],
+            "slots": 1
+          },
+          {
+            "alias_group": null,
+            "dtype": "float32",
+            "execution_scope": "cta",
+            "id": "row_max",
+            "scope": "local.fragment",
+            "semantic_buffer_id": "row_max",
+            "shape": [
+              128
+            ],
+            "slots": 1
+          },
+          {
+            "alias_group": null,
+            "dtype": "float32",
+            "execution_scope": "cta",
+            "id": "O",
+            "scope": "global",
+            "semantic_buffer_id": "O",
+            "shape": [
+              128
+            ],
+            "slots": 1
+          }
+        ],
+        "carries": [],
+        "dependencies": [
+          {
+            "iteration_distance": 0,
+            "lag_s": 0.0,
+            "reason": "raw:A_local",
+            "source": {
+              "kind": "done",
+              "phase_id": "op_000"
+            },
+            "source_path": "body.store[001]",
+            "target": {
+              "kind": "start",
+              "phase_id": "op_001"
+            }
+          },
+          {
+            "iteration_distance": 0,
+            "lag_s": 0.0,
+            "reason": "raw:scores",
+            "source": {
+              "kind": "done",
+              "phase_id": "op_001"
+            },
+            "source_path": "body.tileop[002]",
+            "target": {
+              "kind": "start",
+              "phase_id": "op_002"
+            }
+          },
+          {
+            "iteration_distance": 0,
+            "lag_s": 0.0,
+            "reason": "raw:row_max",
+            "source": {
+              "kind": "done",
+              "phase_id": "op_002"
+            },
+            "source_path": "body.tileop[003]",
+            "target": {
+              "kind": "start",
+              "phase_id": "op_003"
+            }
+          }
+        ],
+        "fixed_resource_orders": [],
+        "id": "finite_cta_body",
+        "iterations": 1,
+        "phases": [
+          {
+            "actor_id": "consumer",
+            "id": "op_000",
+            "read_buffer_ids": [
+              "A"
+            ],
+            "semantic_op_ids": [
+              "op_000"
+            ],
+            "source_path": "body.tileop[000]",
+            "work": {
+              "attributes": {
+                "destination": "local.fragment",
+                "destination_scope": "local.fragment",
+                "dtype": "float32",
+                "source": "ddr",
+                "source_scope": "global"
+              },
+              "bytes": 65536.0,
+              "engine": "ldst",
+              "flops": 0.0,
+              "kind": "copy"
+            },
+            "write_buffer_ids": [
+              "A_local"
+            ]
+          },
+          {
+            "actor_id": "consumer",
+            "id": "op_001",
+            "read_buffer_ids": [
+              "A_local"
+            ],
+            "semantic_op_ids": [
+              "op_001"
+            ],
+            "source_path": "body.store[001]",
+            "work": {
+              "attributes": {
+                "cuda_flops": 32768.0,
+                "dtype": "float32",
+                "element_count": 16384,
+                "expression_ops": [
+                  "divide",
+                  "tanh",
+                  "multiply"
+                ],
+                "extraction": "buffer_store_expression_v0",
+                "op": "elementwise",
+                "output_scope": "local.fragment",
+                "sfu_ops": 16384.0
+              },
+              "bytes": 0.0,
+              "engine": "sfu",
+              "flops": 49152.0,
+              "kind": "compute"
+            },
+            "write_buffer_ids": [
+              "scores"
+            ]
+          },
+          {
+            "actor_id": "consumer",
+            "id": "op_002",
+            "read_buffer_ids": [
+              "scores"
+            ],
+            "semantic_op_ids": [
+              "op_002"
+            ],
+            "source_path": "body.tileop[002]",
+            "work": {
+              "attributes": {
+                "batch": 1,
+                "clear": true,
+                "cross_thread": null,
+                "destination_scope": "local.fragment",
+                "dim": 1,
+                "dtype": "float32",
+                "execution_scope_status": "requires_layout_or_lowering_enrichment",
+                "nan_propagate": false,
+                "op": "reduce",
+                "output_elements": 128,
+                "reducer": "max",
+                "reduction_extent": 128,
+                "source_scope": "local.fragment"
+              },
+              "bytes": 0.0,
+              "engine": "cuda",
+              "flops": 16384.0,
+              "kind": "reduce"
+            },
+            "write_buffer_ids": [
+              "row_max"
+            ]
+          },
+          {
+            "actor_id": "consumer",
+            "id": "op_003",
+            "read_buffer_ids": [
+              "row_max"
+            ],
+            "semantic_op_ids": [
+              "op_003"
+            ],
+            "source_path": "body.tileop[003]",
+            "work": {
+              "attributes": {
+                "destination": "global",
+                "destination_scope": "global",
+                "dtype": "float32",
+                "source": "local.fragment",
+                "source_scope": "local.fragment"
+              },
+              "bytes": 512.0,
+              "engine": "tma_store",
+              "flops": 0.0,
+              "kind": "store"
+            },
+            "write_buffer_ids": [
+              "O"
+            ]
+          }
+        ],
+        "pipeline_buffers": [],
+        "semantic_loop_id": "loop_000",
+        "stages": null,
+        "states": []
+      }
+    ],
+    "root_region": {
+      "body": {
+        "children": [
+          {
+            "id": "op_000_region",
+            "kind": "phase",
+            "label": "",
+            "phase_id": "op_000"
+          },
+          {
+            "id": "op_001_region",
+            "kind": "phase",
+            "label": "",
+            "phase_id": "op_001"
+          },
+          {
+            "id": "op_002_region",
+            "kind": "phase",
+            "label": "",
+            "phase_id": "op_002"
+          },
+          {
+            "id": "op_003_region",
+            "kind": "phase",
+            "label": "",
+            "phase_id": "op_003"
+          }
+        ],
+        "id": "finite_cta_body_body",
+        "kind": "sequence"
+      },
+      "epilogue": null,
+      "id": "finite_cta_body_region",
+      "kind": "loop",
+      "periodic_axis": {
+        "boundary_anchor_phase_id": "op_003",
+        "ii_mode": "periodic_best",
+        "loop_id": "finite_cta_body",
+        "summary_policy": "macro"
+      },
+      "prologue": null,
+      "trip_count": 1
+    },
+    "scheduler": "static",
+    "schema_version": "0.3",
+    "standalone_phases": [],
+    "swizzle": {},
+    "work_grid": [
+      1,
+      1,
+      1
+    ]
+  },
+  "semantic_dependencies": [
+    {
+      "buffer_id": "A_local",
+      "destination_op_id": "op_001",
+      "reason": "raw",
+      "source_op_id": "op_000"
+    },
+    {
+      "buffer_id": "scores",
+      "destination_op_id": "op_002",
+      "reason": "raw",
+      "source_op_id": "op_001"
+    },
+    {
+      "buffer_id": "row_max",
+      "destination_op_id": "op_003",
+      "reason": "raw",
+      "source_op_id": "op_002"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Test physical-execution hypotheses against saved GEMM reports.
+"""Historical test of physical-execution hypotheses against saved GEMM reports.
 
 This is deliberately an experiment rather than a stable adapter API.  It lets
 us separate occupancy information derivable from lowered code from an

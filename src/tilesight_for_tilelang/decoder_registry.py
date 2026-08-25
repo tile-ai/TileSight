@@ -12,6 +12,7 @@ from .models import OperationPlan
 @dataclass(frozen=True)
 class TileOpDecodeContext:
     operation_id: str
+    stable_id: str
     source_path: str
     loop_ids: tuple[str, ...]
     add_buffer: Callable[[Any, str], str]

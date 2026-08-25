@@ -1,4 +1,4 @@
-"""Model the validation GEMMs through TileSight's generic action-DAG API.
+"""Historical GEMM experiment using TileSight's retired action-DAG API.
 
 This intentionally does not call the GEMM convenience model.  It represents
 one CTA tile as load -> WGMMA inside a three-stage K loop, followed by store,
