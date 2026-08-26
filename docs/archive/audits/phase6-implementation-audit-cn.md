@@ -3,9 +3,8 @@
 > 状态：2026-08-26 Claude 已通过 Phase 6 实现验收；其 commit 前补强项已实现并复验，尚未
 > commit/push。
 >
-> 设计基线：[`phase6-cli-and-vertical-regression-design-cn.md`](phase6-cli-and-vertical-regression-design-cn.md)
-> v0.4。前次设计审计与维护者回应：
-> [`phase6-design-audit-response-cn.md`](phase6-design-audit-response-cn.md)。
+> 设计基线为 Phase 6 CLI/vertical regression v0.4，前次设计稿与审计回应已经完成使命并从
+> 工作树删除；需要时可从 Git 历史恢复。
 
 ## 1. 结论
 
@@ -296,9 +295,9 @@ tilesight_for_tilelang-0.2.0-py3-none-any.whl
 ## 8. 文档交付
 
 - 本文：实现证据与审计入口；
-- [`cli-user-guide-cn.md`](cli-user-guide-cn.md)：quickstart、CLI reference、退出码、错误模型、迁移、
+- [`cli-user-guide-cn.md`](../../cli-user-guide-cn.md)：quickstart、CLI reference、退出码、错误模型、迁移、
   troubleshooting、安全边界；
-- [`architecture-workflow-cn.md`](architecture-workflow-cn.md)：补充 CLI/worker 组件职责；
+- [`architecture-workflow-cn.md`](../../architecture-workflow-cn.md)：补充 CLI/worker 组件职责；
 - README：最小命令和 Phase 6 当前 gate；
 - v0.4 设计稿状态更新为“已实施并通过首轮实现审计”。
 

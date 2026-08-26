@@ -1,8 +1,8 @@
 # 用户入口重构 Phase 0–4：实现与审计交接
 
 本文记录 `tilesight-for-tilelang` v0.2.0 的 Phase 0–4 实际实现、验证证据和明确未完成
-边界，供外部审计使用。设计依据见
-[`user-entry-compilation-calibration-plan-cn.md`](user-entry-compilation-calibration-plan-cn.md)。
+边界，供外部审计使用。原始实施计划已被当前用户指南、架构说明和校准指南吸收，并从工作树删除；
+需要时可从 Git 历史恢复。
 
 ## 1. 本轮完成范围
 

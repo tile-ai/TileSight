@@ -293,10 +293,9 @@ docs/                current contracts, validation and historical audits
 - [完整文档导航与权威级别](docs/README.md)
 - [CLI 使用、退出码与排障](docs/cli-user-guide-cn.md)
 - [架构、组件职责与接口边界](docs/architecture-workflow-cn.md)
-- [Graph-first adapter 设计](docs/graph-first-adapter-design-cn.md)
-- [Phase 6 实现审计](docs/phase6-implementation-audit-cn.md)
+- [Microbenchmark 与 calibration pack 指南](docs/calibration-guide-cn.md)
+- [H200 数值验证](docs/validation/README.md)
 - [Experiment inventory](experiments/README.md)
-- [Artifact provenance 与保留策略](docs/artifact-provenance-cn.md)
 
 ## 上游资料
 

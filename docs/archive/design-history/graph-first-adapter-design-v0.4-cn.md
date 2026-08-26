@@ -1,7 +1,8 @@
 # Graph-first TileLang → TileSight 适配器设计（implementation contract v0.4）
 
-> 状态：本文件是 adapter v1 的权威设计与实施 contract。早期
-> `adapter-design-cn.md` 保留编译流程和决策历史；若二者冲突，以本文件为准。
+> 状态：这是 adapter v1 的历史设计快照，不再定义当前 contract。当前边界以
+> [架构与工作流程](../../architecture-workflow-cn.md)为准；更早的 `adapter-design-cn.md` 已从
+> 工作树删除，可从 Git 历史恢复。
 >
 > 核心决策：**适配器先忠实恢复 primitive graph，再把 graph 降成 TileSight
 > DAG；把整个 kernel 分类成 GEMM、Attention、FA3 或 FA4，不是通用分析的前置
@@ -417,8 +418,8 @@ Component registry 支持显式注入和 Python entry-point 延迟发现，并�
 version、target capability 和稳定 priority 确定性解析；重复/并列实现不使用 import
 order 覆盖。Registry 由可变 catalog 冻结成本次分析的不可变 snapshot；workload component
 与 evidence-to-model backend bridge 使用不同的 entry-point group，因此增加求解后端不要求
-component 重新解析 graph。完整数据类型、冲突规则和 H200 首个 gate 见
-[`user-entry-compilation-calibration-plan-cn.md`](user-entry-compilation-calibration-plan-cn.md#73-workload-model-component-库)。
+component 重新解析 graph。当前数据类型、冲突规则和扩展方式见
+[架构与工作流程](../../architecture-workflow-cn.md)，校准约束见[校准指南](../../calibration-guide-cn.md)。
 
 ## 7. softcap attention 如何被消费
 

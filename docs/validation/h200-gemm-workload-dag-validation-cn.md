@@ -173,13 +173,13 @@ GEMM vertical slice 的通过标准是：
 
 ## 8. 可复现产物
 
-- TMA profile：[`tma-stream-profile.json`](../artifacts/h200-gemm-goal-20260825/tma-stream-profile.json)
-- WGMMA profile：[`wgmma-chain-profile.json`](../artifacts/h200-gemm-goal-20260825/wgmma-chain-profile.json)
+- TMA profile：[`tma-stream-profile.json`](../../artifacts/h200-gemm-goal-20260825/tma-stream-profile.json)
+- WGMMA profile：[`wgmma-chain-profile.json`](../../artifacts/h200-gemm-goal-20260825/wgmma-chain-profile.json)
 - K=1024/2048/4096/8192 的最终模型报告：同目录下的 `model_grid132_k*.json`；
-- 最终对比：[`comparison-final.json`](../artifacts/h200-gemm-goal-20260825/comparison-final.json)
+- 最终对比：[`comparison-final.json`](../../artifacts/h200-gemm-goal-20260825/comparison-final.json)
 
 原始 WGMMA/GEMM CUPTI sweep、`.nsys-rep`、SQLite、生成 CUDA 和 GPU 状态快照体积较大，
 保留在实验机与本地工作区，不纳入 Git；仓库只提交重算模型所需 profile 和可复核汇总。
-- CUPTI harness：[`run_tilelang_gemm_k_sweep.sh`](../experiments/run_tilelang_gemm_k_sweep.sh)
-- TMA harness：[`run_tma_stream_sweep.sh`](../experiments/run_tma_stream_sweep.sh)
-- WGMMA harness：[`run_wgmma_chain_sweep.sh`](../experiments/run_wgmma_chain_sweep.sh)
+- CUPTI harness：[`run_tilelang_gemm_k_sweep.sh`](../../experiments/run_tilelang_gemm_k_sweep.sh)
+- TMA harness：[`run_tma_stream_sweep.sh`](../../experiments/run_tma_stream_sweep.sh)
+- WGMMA harness：[`run_wgmma_chain_sweep.sh`](../../experiments/run_wgmma_chain_sweep.sh)

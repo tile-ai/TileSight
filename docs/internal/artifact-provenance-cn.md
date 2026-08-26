@@ -16,7 +16,7 @@ generated CUDA、cubin/SASS、compiler log 和中间 sweep 不属于发布内容
 
 | Artifact | Producer | Consumer | 状态 |
 |---|---|---|---|
-| `phase6-vertical-summary-v1.json` | Phase 6 三类 CLI vertical commands、118 test suite 与 clean-wheel gate 的人工最小汇总 | `phase6-implementation-audit-cn.md` | gate |
+| `phase6-vertical-summary-v1.json` | Phase 6 三类 CLI vertical commands、118 test suite 与 clean-wheel gate 的人工最小汇总 | [`phase6-implementation-audit-cn.md`](../archive/audits/phase6-implementation-audit-cn.md) | gate |
 
 该 summary 没有保存 generated CUDA 或完整 report，避免提交绝对路径和外部编译日志。后续若字段继续增加，
 应增加一个只读取完整 report、输出 whitelist summary 的 producer，而不是手工复制任意 report subtree。
@@ -35,7 +35,7 @@ generated CUDA、cubin/SASS、compiler log 和中间 sweep 不属于发布内容
 
 | Artifact | 原始 producer | Consumer | 状态 |
 |---|---|---|---|
-| `adapter-v1-gemm-outcome-remote.json` | `examples/profile_official_gemm_new_api.py` | `adapter-v1-delivery-status-cn.md` | historical snapshot |
+| `adapter-v1-gemm-outcome-remote.json` | `examples/profile_official_gemm_new_api.py` | Phase 4 交付摘要（Git 历史） | historical snapshot |
 | `adapter-v1-elementwise-outcome-remote.json` | `experiments/analyze_tilelang_elementwise_reduce_plan.py` | 同上 | historical snapshot |
 | `adapter-v1-softcap-outcome-remote.json` | `experiments/analyze_tilelang_softcap_attention_plan.py` | 同上 | historical snapshot |
 

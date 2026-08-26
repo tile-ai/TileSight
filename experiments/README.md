@@ -3,7 +3,7 @@
 `experiments/` 只保存测量、拟合、对照与合同复现入口；生产分析逻辑必须位于
 `src/tilesight_for_tilelang/`，用户可直接传给 CLI 的最小 kernel 位于 `examples/`。实验结果不能因为
 文件名看起来“正式”就自动成为 calibration 或当前基线，只有进入版本化 calibration pack 或
-[`../docs/artifact-provenance-cn.md`](../docs/artifact-provenance-cn.md) 的 tracked evidence 才具有相应身份。
+[`../docs/internal/artifact-provenance-cn.md`](../docs/internal/artifact-provenance-cn.md) 的 tracked evidence 才具有相应身份。
 
 ## 运行约定
 

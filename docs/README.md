@@ -1,69 +1,36 @@
 # 文档导航
 
-本目录同时保留当前规范、数值验证、阶段审计和早期设计记录。它们的权威级别不同；如果文档之间出现
-冲突，应按下面的顺序解释，而不是从文件修改时间猜测。
+这里将“当前使用说明”与“历史研究记录”严格分开。第一次使用项目时，只需要阅读前三篇当前文档；
+验证数据、维护资料和历史方案不会定义公共接口。
 
-## 当前事实来源
+如果文档与实现冲突，权威顺序为：代码与版本化 JSON schema、当前文档、验证记录、归档材料。
 
-1. [`cli-user-guide-cn.md`](cli-user-guide-cn.md)：当前用户入口、参数、退出码、错误与版本合同；
-2. [`architecture-workflow-cn.md`](architecture-workflow-cn.md)：当前组件职责、事实流、TileLang/TileSight
-   边界；
-3. [`graph-first-adapter-design-cn.md`](graph-first-adapter-design-cn.md)：Kernel Plan、primitive graph 与
-   backend bridge 的实施合同；
-4. [`phase6-implementation-audit-cn.md`](phase6-implementation-audit-cn.md)：当前完整实现状态和 118 项
-   gate；
-5. [`pre-phase7-repository-cleanup-plan-cn.md`](pre-phase7-repository-cleanup-plan-cn.md)：Phase 7 前的
-   repository 整理边界。
+## 从这里开始
 
-代码、测试和版本化 JSON schema 仍然优先于叙述性文档。Phase audit 只冻结当时状态，不自动成为未来
-接口规范。
+1. [用户指南](cli-user-guide-cn.md)：安装后的 CLI/Python API、kernel factory 约定、参数、输出、
+   退出码和排障方法。
+2. [架构与工作流程](architecture-workflow-cn.md)：从 TileLang `PrimFunc` 到 primitive graph、cost
+   evidence、TileSight DAG 调度和最终报告的完整数据流，以及每个组件的职责和扩展边界。
+3. [校准指南](calibration-guide-cn.md)：如何设计和维护 workload-level microbenchmark、区分
+   latency/service、生成 calibration pack，并保证数据可迁移和可审计。
 
-## 用户与架构
+## 验证记录
 
-| 文档 | 身份 | 用途 |
-|---|---|---|
-| [`cli-user-guide-cn.md`](cli-user-guide-cn.md) | current | CLI/Python API 使用、迁移、排障 |
-| [`architecture-workflow-cn.md`](architecture-workflow-cn.md) | current | 工作流程、组件职责与接口边界 |
-| [`graph-first-adapter-design-cn.md`](graph-first-adapter-design-cn.md) | current contract | graph-first adapter v1 设计约束 |
-| [`tilesight-new-api-input-audit-cn.md`](tilesight-new-api-input-audit-cn.md) | reference | TileSight new API 的实际输入与能力边界 |
-| [`user-entry-compilation-calibration-plan-cn.md`](user-entry-compilation-calibration-plan-cn.md) | implemented plan | 文件入口、编译与 calibration registry 设计来源 |
+[validation/](validation/) 保存特定 GPU、频率、kernel 和 shape 下的数值验证。它们用于复核模型，
+不定义 API，也不能脱离各自声明的实验条件解释。
 
-## 数值与物理验证
+## 维护资料
 
-| 文档 | 当前用途 |
-|---|---|
-| [`h200-gemm-workload-dag-validation-cn.md`](h200-gemm-workload-dag-validation-cn.md) | 锁频 H200 GEMM workload-DAG 与 CUPTI 验证 |
-| [`h200-attention-dual-wg-validation-cn.md`](h200-attention-dual-wg-validation-cn.md) | Attention 双 consumer-WG 显式 DAG 验证 |
-| [`cutlass-tilelang-gemm-control-cn.md`](cutlass-tilelang-gemm-control-cn.md) | CUTLASS/TileLang GEMM 对照实验 |
-| [`tilesight-gemm-inference-gap-cn.md`](tilesight-gemm-inference-gap-cn.md) | legacy TileSight GEMM 输入不足的根因记录 |
-| [`dag-microbenchmark-plan-cn.md`](dag-microbenchmark-plan-cn.md) | primitive microbenchmark 的测量原则与扩充计划 |
+[internal/](internal/) 保存面向维护者的产物来源和保留策略。普通用户不需要阅读。
 
-验证文档中的数值只适用于其中声明的 GPU、频率、kernel、shape 和 calibration provenance。它们不能
-替代当前公共接口合同。
+## 历史归档
 
-## 实施与审计快照
+[archive/](archive/) 保存已经完成使命、但仍有研究或审计价值的材料，包括阶段审计、早期设计和
+问题定位记录。归档文档只用于追溯决策，不代表当前实现；纯 checklist、临时计划和重复交付摘要已从
+工作树删除，需要时可从 Git 历史恢复。
 
-| 阶段 | 文档 | 身份 |
-|---|---|---|
-| adapter v1 | [`adapter-v1-delivery-status-cn.md`](adapter-v1-delivery-status-cn.md) | Phase 4 交付快照 |
-| Phase 0–4 | [`phase0-4-implementation-audit-cn.md`](phase0-4-implementation-audit-cn.md) | 实现审计 |
-| Phase 5 | [`phase5-implementation-audit-cn.md`](phase5-implementation-audit-cn.md) | component/cost 实现审计 |
-| Phase 6 | [`phase6-cli-and-vertical-regression-design-cn.md`](phase6-cli-and-vertical-regression-design-cn.md) | 已实施设计 |
-| Phase 6 | [`phase6-design-audit-response-cn.md`](phase6-design-audit-response-cn.md) | 设计审计回应 |
-| Phase 6 | [`phase6-implementation-audit-cn.md`](phase6-implementation-audit-cn.md) | 当前实现与复验入口 |
+## 相关目录
 
-## 历史设计记录
-
-- [`adapter-design-cn.md`](adapter-design-cn.md)：最早的 IR/KernelPlan adapter 设计与讨论结论；
-- [`user-entry-phase0-checklist-cn.md`](user-entry-phase0-checklist-cn.md)：用户入口实施前 checklist；
-- [`cleanup-ledger-cn.md`](cleanup-ledger-cn.md)：历次验证中累计的问题记录。
-
-这些文档用于解释为什么形成当前设计，不能据此恢复已废弃的 whole-kernel classifier、旧 cost 路径或
-message-based error classification。
-
-## 实验与产物
-
-- 实验职责和运行条件见 [`../experiments/README.md`](../experiments/README.md)；
-- 已提交 artifact 的 producer、consumer 与保留策略见
-  [`artifact-provenance-cn.md`](artifact-provenance-cn.md)；
-- `calibration_packs/` 是可分发的产品输入，不属于临时 experiment artifacts。
+- [实验与复现入口](../experiments/README.md)
+- [`calibration_packs/`](../calibration_packs/)：可分发、版本化的校准数据
+- [`artifacts/`](../artifacts/)：被 gate 或审计消费的最小验证证据
