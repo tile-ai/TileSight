@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import math
 from typing import Any
 
 from .models import (
@@ -15,11 +16,36 @@ from .models import (
 )
 from .plan_validation import validate_analysis_plan
 from .tilesight_new_api_bridge import lower_analysis_plan
+from .errors import ARTIFACT_INVALID, ArtifactValidationError, diagnostic_from_exception
+
+
+def _positive_finite(value: Any, *, label: str, boundary: str) -> float:
+    number = float(value)
+    if not math.isfinite(number) or number <= 0.0:
+        raise ArtifactValidationError(
+            f"{label} must be finite and positive, got {number!r}",
+            boundary=boundary,
+        )
+    return number
+
+
+def _nonnegative_finite(value: Any, *, label: str, boundary: str) -> float:
+    number = float(value)
+    if not math.isfinite(number) or number < 0.0:
+        raise ArtifactValidationError(
+            f"{label} must be finite and non-negative, got {number!r}",
+            boundary=boundary,
+        )
+    return number
 
 
 def _witness(value: Any) -> ScheduleWitnessRecord:
     return ScheduleWitnessRecord(
-        ii_s=float(value.ii),
+        ii_s=_positive_finite(
+            value.ii,
+            label="TileSight schedule II",
+            boundary="tilesight.schedule",
+        ),
         phase_starts_s={
             str(name): float(offset)
             for name, offset in value.phase_starts.items()
@@ -105,6 +131,9 @@ def _profile_analysis_bundle_tilesight(
                     "SCHEDULE_PLAN_MISSING",
                     "warning",
                     "semantic graph is available but no scheduling region was selected",
+                    category="unsupported",
+                    stage="model",
+                    boundary="adapter.schedule_select",
                 ),
             ),
             **common,
@@ -142,9 +171,21 @@ def _profile_analysis_bundle_tilesight(
                     loop_id=loop_id,
                     optimistic=_witness(envelope.best),
                     pessimistic=_witness(envelope.worst),
-                    resource_lower_bound_s=float(envelope.lower_bounds.resource_ii),
-                    recurrence_lower_bound_s=float(envelope.lower_bounds.recurrence_ii),
-                    credit_lower_bound_s=float(envelope.lower_bounds.credit_ii),
+                    resource_lower_bound_s=_nonnegative_finite(
+                        envelope.lower_bounds.resource_ii,
+                        label="TileSight resource lower bound",
+                        boundary="tilesight.schedule",
+                    ),
+                    recurrence_lower_bound_s=_nonnegative_finite(
+                        envelope.lower_bounds.recurrence_ii,
+                        label="TileSight recurrence lower bound",
+                        boundary="tilesight.schedule",
+                    ),
+                    credit_lower_bound_s=_nonnegative_finite(
+                        envelope.lower_bounds.credit_ii,
+                        label="TileSight credit lower bound",
+                        boundary="tilesight.schedule",
+                    ),
                     search_complete=bool(envelope.search_complete),
                     orderings_explored=int(envelope.orderings_explored),
                 )
@@ -176,10 +217,26 @@ def _profile_analysis_bundle_tilesight(
             oracle=program.cost_oracle,
         )
         estimates = (
-            EstimateRecord("kernel_body", "model_best", float(best.kernel_body_s)),
-            EstimateRecord("kernel_total", "model_best", float(best.total_s)),
-            EstimateRecord("kernel_body", "model_worst", float(worst.kernel_body_s)),
-            EstimateRecord("kernel_total", "model_worst", float(worst.total_s)),
+            EstimateRecord("kernel_body", "model_best", _nonnegative_finite(
+                best.kernel_body_s,
+                label="TileSight best kernel body",
+                boundary="tilesight.model",
+            )),
+            EstimateRecord("kernel_total", "model_best", _nonnegative_finite(
+                best.total_s,
+                label="TileSight best kernel total",
+                boundary="tilesight.model",
+            )),
+            EstimateRecord("kernel_body", "model_worst", _nonnegative_finite(
+                worst.kernel_body_s,
+                label="TileSight worst kernel body",
+                boundary="tilesight.model",
+            )),
+            EstimateRecord("kernel_total", "model_worst", _nonnegative_finite(
+                worst.total_s,
+                label="TileSight worst kernel total",
+                boundary="tilesight.model",
+            )),
         )
         fixed = all(
             loop.fixed_resource_orders for loop in bundle.schedule.periodic_loops
@@ -206,6 +263,7 @@ def _profile_analysis_bundle_tilesight(
             **solved_common,
         )
     except Exception as error:
+        invalid_artifact = isinstance(error, ArtifactValidationError)
         return None, ProfileOutcome(
             status="incomplete",
             model_semantics="structure_only",
@@ -213,11 +271,18 @@ def _profile_analysis_bundle_tilesight(
             assumptions=tuple(assumptions),
             diagnostics=validation.diagnostics
             + (
-                Diagnostic(
-                    "MODELING_INCOMPLETE",
-                    "warning",
-                    "TileSight lowering/modeling could not complete with the available facts",
-                    details={"error": repr(error)},
+                diagnostic_from_exception(
+                    error,
+                    code=ARTIFACT_INVALID if invalid_artifact else "MODELING_INCOMPLETE",
+                    boundary=getattr(error, "boundary", "tilesight.schedule"),
+                    severity="error" if invalid_artifact else "warning",
+                    message=(
+                        "TileSight returned an invalid modeling artifact"
+                        if invalid_artifact
+                        else "TileSight lowering/modeling could not complete with the available facts"
+                    ),
+                    category="internal" if invalid_artifact else "unsupported",
+                    stage="model",
                 ),
             ),
             **common,

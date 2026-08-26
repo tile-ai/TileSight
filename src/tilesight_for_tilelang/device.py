@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .errors import diagnostic_from_exception
 from .models import DeviceInfo, Diagnostic
 
 
@@ -10,10 +11,12 @@ def query_cuda_device(ordinal: int = 0) -> tuple[DeviceInfo | None, tuple[Diagno
         import torch
     except Exception as exc:
         return None, (
-            Diagnostic(
-                "DEVICE_QUERY_BACKEND_UNAVAILABLE",
-                "warning",
-                f"PyTorch CUDA query backend is unavailable: {exc}",
+            diagnostic_from_exception(
+                exc,
+                code="DEVICE_QUERY_BACKEND_UNAVAILABLE",
+                boundary="cuda.device_query",
+                severity="error",
+                message="PyTorch CUDA query backend is unavailable",
                 category="environment",
                 stage="physical",
             ),
@@ -39,10 +42,12 @@ def query_cuda_device(ordinal: int = 0) -> tuple[DeviceInfo | None, tuple[Diagno
         raise
     except Exception as exc:
         return None, (
-            Diagnostic(
-                "DEVICE_QUERY_FAILED",
-                "warning",
-                f"CUDA device query failed: {type(exc).__name__}: {exc}",
+            diagnostic_from_exception(
+                exc,
+                code="DEVICE_QUERY_FAILED",
+                boundary="cuda.device_query",
+                severity="error",
+                message="CUDA device query failed",
                 category="environment",
                 stage="physical",
             ),

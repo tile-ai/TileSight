@@ -80,6 +80,22 @@ TileSight lowering/search。`S=2048/4096/8192` 的 CUPTI body 均落在静态 or
 
 ## 公共入口
 
+最简 CLI：
+
+```bash
+tilesight-tilelang profile examples/official_gemm_kernel.py:build_kernel \
+  --gpu h200 \
+  --factory-args @examples/configs/gemm-h200-shape.json \
+  --specialization @examples/configs/gemm-h200-schedule.json \
+  --device 0
+```
+
+CLI 只是下面 Python API 的短生命周期 worker 入口。`--format json` 的 stdout 只包含完整
+`AdapterProfileReport`；用户代码和外部库日志不会混入。默认 `capacity` 模式会明确显示
+exact/mixed/capacity/unresolved fidelity；`--fallback-policy strict` 在 cost 缺失时返回 partial，
+不会填伪 timing。退出码、错误边界、迁移和排障见
+[CLI 使用指南](docs/cli-user-guide-cn.md)。
+
 ```python
 from tilesight_for_tilelang import profile
 
@@ -145,8 +161,9 @@ python -m unittest discover -s tests -v
 
 本地没有 TileLang 时，真实 TIR vertical tests 会显式 skip；正式回归还必须在 TileLang
 环境运行一次。性能 ground truth 只采用 CUPTI CUDA kernel activity，不使用 CUDA
-event。Phase 5 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环境中为 82/82 通过；
-隔离 venv 的 wheel 安装 gate 同时验证了 v2 calibration pack 的 `sys.prefix/share` 发现。
+event。Phase 6 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环境中为 118/118 通过；
+隔离 venv 的 wheel 安装 gate 同时验证 console entry、真实 GEMM 和 v2 calibration pack 的
+`sys.prefix/share` 发现。
 
 ## 文档
 
@@ -156,6 +173,9 @@ event。Phase 5 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环�
 - [用户入口、自动编译与 Calibration Registry 实施计划](docs/user-entry-compilation-calibration-plan-cn.md)
 - [阶段 0–4 实现与 Claude 审计交接](docs/phase0-4-implementation-audit-cn.md)
 - [Phase 5 实现与数值 gate 审计](docs/phase5-implementation-audit-cn.md)
+- [CLI 使用、迁移与排障](docs/cli-user-guide-cn.md)
+- [Phase 6 CLI 与 vertical regression 设计](docs/phase6-cli-and-vertical-regression-design-cn.md)
+- [Phase 6 实现与 Claude 审计交接](docs/phase6-implementation-audit-cn.md)
 - [DAG microbenchmark 计划](docs/dag-microbenchmark-plan-cn.md)
 - [TileSight new API 输入审计](docs/tilesight-new-api-input-audit-cn.md)
 - [H200 GEMM workload-DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)

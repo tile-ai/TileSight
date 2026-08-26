@@ -4,9 +4,10 @@
 > 在哪里。本文不记录开发排期和阶段验收；实施顺序见
 > [`user-entry-compilation-calibration-plan-cn.md`](user-entry-compilation-calibration-plan-cn.md)。
 >
-> 状态（2026-08-26）：Phase 0–5 已实现。统一 facts、workload component registry、
-> calibration binding、cost composition 和 TileSight backend bridge 已进入公共路径；实现证据与
-> 数值 gate 见 [`phase5-implementation-audit-cn.md`](phase5-implementation-audit-cn.md)。
+> 状态（2026-08-26）：Phase 0–6 已实现。统一 facts、workload component registry、
+> calibration binding、cost composition、TileSight backend bridge、公共错误合同和 file:function CLI
+> 已进入公共路径；CLI/vertical gate 证据见
+> [`phase6-implementation-audit-cn.md`](phase6-implementation-audit-cn.md)。
 
 ## 1. 系统要解决什么问题
 
@@ -120,6 +121,18 @@ UserRequest(file, function, args, gpu)
 | `ProfileOutcome` | model backend | 用户 | CUPTI ground truth |
 
 ## 5. 组件职责、边界与接口
+
+### 5.0 CLI Controller 与 Worker
+
+职责：把 `FILE:FUNCTION` 和 JSON 参数转换为公开 `profile(...)` 调用；在短生命周期 worker 中隔离
+TileLang/TVM FFI 状态；通过 versioned request、原子 `report.json` 和私有 `failure.json` 传递结果；
+保证 human/JSON stdout、退出码和 bounded log 的稳定合同。
+
+边界：CLI 不解析 TIR/CUDA、不构造 graph、不匹配 calibration，也不读取日志文本推断错误。worker 是
+进程状态隔离而非权限沙箱。Python API 与 CLI 共用同一个 `AdapterProfileReport` schema；CLI 没有第二套
+分析实现。
+
+主要输入/输出：`CliProfileRequest/1.0 -> profile(...) -> AdapterProfileReport/0.3`。
 
 ### 5.1 用户入口：EntryLoader 与 PrimFuncResolver
 

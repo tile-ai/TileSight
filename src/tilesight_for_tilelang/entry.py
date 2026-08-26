@@ -37,6 +37,28 @@ class ResolvedPrimFunc:
     entry: KernelEntry
 
 
+def _entry_boundary(code: str) -> str:
+    if code.startswith("ENTRY_IMPORT") or code in {
+        "ENTRY_FILE_NOT_FOUND",
+        "ENTRY_MODULE_LOAD_UNSUPPORTED",
+    }:
+        return "tilelang.import"
+    if code.startswith("ENTRY_FACTORY") or code in {
+        "ENTRY_ARGUMENT_MISSING",
+        "ENTRY_SYMBOL_NOT_CALLABLE",
+        "ENTRY_FACTORY_ARGS_UNUSED",
+    }:
+        return "tilelang.factory"
+    if code.startswith("ENTRY_GET_TIR") or code in {
+        "ENTRY_SPECIALIZATION_UNUSED",
+        "ENTRY_TIR_UNAVAILABLE",
+    }:
+        return "tilelang.get_tir"
+    if "PRIMFUNC" in code or code == "ENTRY_NOT_TIR":
+        return "tilelang.select_primfunc"
+    return "adapter.entry.resolve"
+
+
 def _error(code: str, message: str, *, path: str | None = None, suggestion: str | None = None) -> EntryResolutionError:
     return EntryResolutionError(
         Diagnostic(
@@ -47,6 +69,7 @@ def _error(code: str, message: str, *, path: str | None = None, suggestion: str 
             category="user",
             stage="entry",
             suggestion=suggestion,
+            boundary=_entry_boundary(code),
         )
     )
 
@@ -152,13 +175,21 @@ def _invoke_factory(value: Any, args: dict[str, Any], path: Path) -> Any:
             path=str(path),
         )
     try:
-        inspect.signature(value).bind(**args)
+        signature = inspect.signature(value)
+        signature.bind(**args)
     except (TypeError, ValueError) as exc:
-        code = (
-            "ENTRY_ARGUMENT_MISSING"
-            if "missing a required" in str(exc)
-            else "ENTRY_FACTORY_ARGUMENT_MISMATCH"
-        )
+        missing = tuple(
+            parameter.name
+            for parameter in signature.parameters.values()
+            if parameter.default is inspect.Parameter.empty
+            and parameter.kind in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            )
+            and parameter.name not in args
+        ) if "signature" in locals() else ()
+        code = "ENTRY_ARGUMENT_MISSING" if missing else "ENTRY_FACTORY_ARGUMENT_MISMATCH"
         raise _error(
             code,
             f"factory arguments do not match {getattr(value, '__qualname__', value)!r}: {exc}",

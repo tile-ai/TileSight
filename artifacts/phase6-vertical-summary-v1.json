@@ -1,0 +1,105 @@
+{
+  "adapter_package_version": "0.2.0",
+  "calibration_manifest_digest": "9d8641e2993f6a5776a332deb528d55f83afd065d64b368f6f1abf1efb4ffa94",
+  "calibration_pack": "h200-sm90a-1500mhz-v2",
+  "cost_coverage_accounting": "unique_phases_cross_wave_fidelity",
+  "environment": {
+    "gpu": "NVIDIA H200",
+    "host": "183.166.183.33:40031",
+    "sm_clock_mhz": 1500,
+    "tilelang_version": "0.1.12",
+    "tilesight_commit": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+    "tvm_version": "0.25.dev0"
+  },
+  "report_schema_version": "0.3",
+  "specimens": {
+    "elementwise_reduction": {
+      "capacity": {
+        "cost_coverage": {
+          "capacity_bound_count": 4,
+          "exact_count": 0,
+          "mixed_evidence_count": 0,
+          "unresolved_count": 0
+        },
+        "kernel_body_s": 1.0494840577099895e-06,
+        "kernel_total_s": 3.0494840577099892e-06,
+        "status": "complete"
+      },
+      "facts_digest": "f81027e38768a8ac67a65ac354603b7faa9c50c3d31676e19854b03f97bc3512",
+      "op_counts": {
+        "copy": 2,
+        "elementwise": 1,
+        "reduction": 1
+      },
+      "physical_block": [128, 1, 1],
+      "strict": {
+        "estimate_count": 0,
+        "status": "partial",
+        "unresolved_count": 4
+      }
+    },
+    "gemm": {
+      "cost_coverage": {
+        "capacity_bound_count": 3,
+        "exact_count": 2,
+        "mixed_evidence_count": 1,
+        "unresolved_count": 0
+      },
+      "facts_digest": "391028b03e21594d2fa05d6ae6167c66d7e683b1fa84e3024437ae65c6ff6d91",
+      "kernel_body_s": 9.943665618737907e-05,
+      "kernel_total_s": 0.00010143665618737906,
+      "op_counts": {
+        "copy": 4,
+        "fill": 1,
+        "matmul": 1
+      },
+      "physical_block": [256, 1, 1],
+      "status": "complete"
+    },
+    "softcap_attention": {
+      "capacity": {
+        "cost_coverage": {
+          "capacity_bound_count": 23,
+          "exact_count": 0,
+          "mixed_evidence_count": 0,
+          "unresolved_count": 0
+        },
+        "kernel_body_s": 6.07164463564766e-06,
+        "kernel_total_s": 8.07164463564766e-06,
+        "status": "complete"
+      },
+      "facts_digest": "604dcec0596e8eb8f327236cb1b91d767a5e700ad425b7c3b7710ad85a367add",
+      "instruction_modes": [
+        "shared_shared",
+        "register_shared"
+      ],
+      "op_counts": {
+        "copy": 7,
+        "elementwise": 8,
+        "fill": 4,
+        "matmul": 2,
+        "reduction": 2
+      },
+      "physical_block": [256, 1, 1],
+      "strict": {
+        "capacity_bound_count": 2,
+        "estimate_count": 0,
+        "status": "partial",
+        "unresolved_count": 21
+      }
+    }
+  },
+  "tests": {
+    "local": {
+      "passed": 114,
+      "skipped": 4,
+      "total": 118
+    },
+    "locked_h200": {
+      "passed": 118,
+      "skipped": 0,
+      "total": 118
+    }
+  },
+  "worker_protocol_version": "1.0"
+}

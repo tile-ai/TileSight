@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "TileSight for TileLang contributors"}]
 
+[project.scripts]
+tilesight-tilelang = "tilesight_for_tilelang.cli:main"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 

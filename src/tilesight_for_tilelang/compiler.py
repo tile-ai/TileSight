@@ -28,6 +28,12 @@ from .contracts import (
 )
 from .ir_utils import structural_hash
 from .models import CompilationArtifact, CompilationCacheKey, Diagnostic
+from .errors import (
+    ARTIFACT_INVALID,
+    ArtifactValidationError,
+    diagnostic_from_exception,
+    is_confirmed_resource_exhaustion,
+)
 
 
 @dataclass(frozen=True)
@@ -151,6 +157,7 @@ class CompilationCache:
                         "no matching generated-source cache entry",
                         category="environment",
                         stage="compilation",
+                        boundary="adapter.compilation_cache.load",
                     ),
                 ),
             )
@@ -181,6 +188,7 @@ class CompilationCache:
                         f"cache entry was rejected: {exc}",
                         category="environment",
                         stage="compilation",
+                        boundary="adapter.compilation_cache.load",
                     ),
                 ),
             )
@@ -193,6 +201,7 @@ class CompilationCache:
                     "reused a verified generated-source cache entry",
                     category="environment",
                     stage="compilation",
+                    boundary="adapter.compilation_cache.load",
                 ),
             ),
         )
@@ -265,6 +274,7 @@ class TileLangCompiler:
                         "cached source has no persistent binary; recompiling to materialize artifact_dir",
                         category="environment",
                         stage="compilation",
+                        boundary="adapter.compilation_cache.load",
                     ),
                 )
         try:
@@ -274,6 +284,11 @@ class TileLangCompiler:
                 **options,
             )
             source = str(compiled.get_kernel_source(kernel_only=False))
+            if not source.strip():
+                raise ArtifactValidationError(
+                    "TileLang compilation returned empty device source",
+                    boundary="tilelang.compile",
+                )
             source_hash = text_digest(source)
             attributes = {
                 key: value
@@ -374,18 +389,50 @@ class TileLangCompiler:
         except KeyboardInterrupt:
             raise
         except Exception as exc:
-            environment_failure = isinstance(exc, (ImportError, OSError)) or any(
-                marker in str(exc).lower()
-                for marker in ("nvcc", "cuda toolkit", "no cuda", "driver not found")
-            )
-            diagnostic = Diagnostic(
-                "COMPILATION_ENVIRONMENT_UNAVAILABLE" if environment_failure else "COMPILATION_FAILED",
-                "warning",
-                f"TileLang compilation failed: {type(exc).__name__}: {exc}",
-                category="environment" if environment_failure else "compilation",
+            artifact_invalid = isinstance(exc, ArtifactValidationError)
+            environment_failure = isinstance(exc, (ImportError, FileNotFoundError))
+            diagnostic = diagnostic_from_exception(
+                exc,
+                code=(
+                    ARTIFACT_INVALID
+                    if artifact_invalid
+                    else "COMPILATION_ENVIRONMENT_UNAVAILABLE"
+                    if environment_failure
+                    else "COMPILATION_FAILED"
+                ),
+                boundary=getattr(exc, "boundary", "tilelang.compile"),
+                severity="error",
+                message=(
+                    "TileLang compilation returned an invalid artifact"
+                    if artifact_invalid
+                    else "TileLang compilation could not access a required environment component"
+                    if environment_failure
+                    else "TileLang compilation failed"
+                ),
+                category=(
+                    "environment"
+                    if environment_failure or is_confirmed_resource_exhaustion(exc)
+                    else "compilation"
+                ),
                 stage="compilation",
             )
             return CompilationResult(None, diagnostics=(*cache_diagnostics, diagnostic))
         if self.cache is not None:
-            self.cache.store(key, artifact)
+            try:
+                self.cache.store(key, artifact)
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                cache_diagnostics = (
+                    *cache_diagnostics,
+                    diagnostic_from_exception(
+                        exc,
+                        code="COMPILATION_CACHE_STORE_FAILED",
+                        boundary="adapter.compilation_cache.store",
+                        severity="warning",
+                        message="compiled artifact is valid, but its analysis cache could not be stored",
+                        category="environment",
+                        stage="compilation",
+                    ),
+                )
         return CompilationResult(artifact, runtime_kernel=compiled, diagnostics=cache_diagnostics)

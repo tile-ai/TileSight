@@ -7,12 +7,13 @@ object. That separation is the core maintenance boundary of the project.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import Any, Literal
 
 
 SCHEMA_VERSION = "0.2"
 PLAN_BUNDLE_SCHEMA_VERSION = "0.3"
-REPORT_SCHEMA_VERSION = "0.2"
+REPORT_SCHEMA_VERSION = "0.3"
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,14 @@ class Diagnostic:
     ] | None = None
     stage: str | None = None
     suggestion: str | None = None
+    boundary: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.boundary is not None:
+            if not self.boundary or self.boundary.strip() != self.boundary:
+                raise ValueError("diagnostic boundary must be a non-empty normalized string")
+            if re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", self.boundary) is None:
+                raise ValueError("diagnostic boundary must be a dotted namespace")
 
 
 @dataclass(frozen=True)

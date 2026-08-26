@@ -35,6 +35,109 @@ from .primitive_graph import (
     infer_primitive_graph_options,
 )
 from .tilelang_decoder import decode_kernel_plan
+from .errors import (
+    ARTIFACT_INVALID,
+    EXTERNAL_COMPONENT_FAILED,
+    ArtifactValidationError,
+    diagnostic_from_exception,
+)
+
+
+def _composition_cost_coverage(
+    bindings: tuple[Any, ...],
+    compositions: tuple[Any, ...],
+) -> dict[str, Any]:
+    """Summarize the costs actually presented to TileSight for every bound wave.
+
+    The contextual oracle cannot expose final coverage before TileSight binds a
+    full/tail wave context.  Its audit sink is therefore the authoritative
+    post-model source for public fidelity counts.
+    """
+
+    if len(bindings) != len(compositions):
+        raise ArtifactValidationError(
+            "cost binding and composition audit records are not one-to-one",
+            boundary="adapter.cost_resolve",
+        )
+    if not bindings:
+        return {
+            "status": "context_deferred",
+            "accounting": "unique_phases_cross_wave_fidelity",
+            "wave_bindings": 0,
+            "unique_phase_count": 0,
+            "phase_evaluations": 0,
+        }
+    count_names = {
+        "exact_workload": "exact_count",
+        "mixed_evidence": "mixed_evidence_count",
+        "resource_capacity_bound": "capacity_bound_count",
+        "synthetic_contract": "synthetic_contract_count",
+    }
+    evaluation_totals = {name: 0 for name in count_names.values()}
+    evaluation_totals["unresolved_count"] = 0
+    evaluation_totals["conflict_count"] = 0
+    phase_fidelities: dict[str, set[str]] = {}
+    by_wave = []
+    for binding, composition in zip(bindings, compositions):
+        wave_counts = {name: 0 for name in count_names.values()}
+        wave_counts["unresolved_count"] = 0
+        wave_counts["conflict_count"] = 0
+        for record in composition.records:
+            if record.status == "conflict":
+                wave_counts["conflict_count"] += 1
+                wave_counts["unresolved_count"] += 1
+                phase_fidelities.setdefault(record.phase_id, set()).add("unresolved")
+                continue
+            if record.status == "unresolved":
+                wave_counts["unresolved_count"] += 1
+                phase_fidelities.setdefault(record.phase_id, set()).add("unresolved")
+                continue
+            name = count_names.get(record.fidelity)
+            if name is None:
+                wave_counts["unresolved_count"] += 1
+                phase_fidelities.setdefault(record.phase_id, set()).add("unresolved")
+            else:
+                wave_counts[name] += 1
+                phase_fidelities.setdefault(record.phase_id, set()).add(
+                    record.fidelity
+                )
+        for name, value in wave_counts.items():
+            evaluation_totals[name] += value
+        by_wave.append(
+            {
+                "wave_kind": binding.wave.wave_kind,
+                "active_ctas": binding.wave.active_ctas,
+                "resident_ctas_per_sm": binding.wave.resident_ctas_per_sm,
+                "phase_evaluations": len(composition.records),
+                **wave_counts,
+            }
+        )
+    totals = {name: 0 for name in count_names.values()}
+    totals["unresolved_count"] = 0
+    for fidelities in phase_fidelities.values():
+        if "unresolved" in fidelities:
+            totals["unresolved_count"] += 1
+        elif "mixed_evidence" in fidelities or len(fidelities) > 1:
+            totals["mixed_evidence_count"] += 1
+        elif fidelities == {"exact_workload"}:
+            totals["exact_count"] += 1
+        elif fidelities == {"resource_capacity_bound"}:
+            totals["capacity_bound_count"] += 1
+        elif fidelities == {"synthetic_contract"}:
+            totals["synthetic_contract_count"] += 1
+        else:
+            totals["unresolved_count"] += 1
+    return {
+        "status": "incomplete" if totals["unresolved_count"] else "resolved",
+        "accounting": "unique_phases_cross_wave_fidelity",
+        "wave_bindings": len(bindings),
+        "unique_phase_count": len(phase_fidelities),
+        "phase_evaluations": sum(len(item.records) for item in compositions),
+        **totals,
+        "conflict_count": evaluation_totals["conflict_count"],
+        "evaluation_counts": evaluation_totals,
+        "by_wave": by_wave,
+    }
 
 
 def _as_primfunc(value: Any) -> Any:
@@ -322,14 +425,37 @@ def profile_primfunc(
     """
 
     semantic_timer = StageTimer("semantic")
-    _snapshot, census, semantic = analyze_primfunc(
-        prim_func,
-        kernel_id=kernel_id,
-        target_arch=target_arch,
-        specialization=specialization,
-        source_ref=source_ref,
-        tilelang_commit=tilelang_commit,
-    )
+    try:
+        _snapshot, census, semantic = analyze_primfunc(
+            prim_func,
+            kernel_id=kernel_id,
+            target_arch=target_arch,
+            specialization=specialization,
+            source_ref=source_ref,
+            tilelang_commit=tilelang_commit,
+        )
+    except KeyboardInterrupt:
+        raise
+    except Exception as exc:
+        invalid_input = isinstance(exc, (TypeError, ArtifactValidationError))
+        diagnostic = diagnostic_from_exception(
+            exc,
+            code=ARTIFACT_INVALID if invalid_input else EXTERNAL_COMPONENT_FAILED,
+            boundary=getattr(exc, "boundary", "adapter.semantic_analysis"),
+            message=(
+                "semantic analysis input violated the PrimFunc contract"
+                if invalid_input
+                else "semantic TIR analysis failed"
+            ),
+            category="internal",
+            stage="semantic",
+        )
+        return AdapterProfileReport(
+            None,
+            None,
+            None,
+            stages=(semantic_timer.finish("failed", diagnostics=(diagnostic,)),),
+        )
     stages = [semantic_timer.finish(
         "complete",
         coverage={"semantic_ops": len(semantic.operations)},
@@ -339,30 +465,69 @@ def profile_primfunc(
     physical_timer = StageTimer("physical", requested=generated_device_source is not None)
     physical = None
     occupancy = None
+    physical_diagnostics: list[Diagnostic] = []
     if generated_device_source is not None:
-        physical = extract_cuda_physical_facts(
-            generated_device_source,
-            physical_grid=physical_grid,
-            dynamic_smem_bytes=dynamic_smem_bytes,
-            static_smem_bytes=static_smem_bytes,
-        )
+        try:
+            physical = extract_cuda_physical_facts(
+                generated_device_source,
+                physical_grid=physical_grid,
+                dynamic_smem_bytes=dynamic_smem_bytes,
+                static_smem_bytes=static_smem_bytes,
+            )
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            physical_diagnostics.append(
+                diagnostic_from_exception(
+                    exc,
+                    code=(ARTIFACT_INVALID if isinstance(exc, ValueError) else EXTERNAL_COMPONENT_FAILED),
+                    boundary="adapter.physical_extract",
+                    message="physical CUDA facts could not be extracted",
+                    category="internal",
+                    stage="physical",
+                )
+            )
     if compiled_resident_ctas_per_sm is not None:
         if compiled_resident_ctas_per_sm <= 0:
-            raise ValueError("compiled residency must be positive")
-        occupancy = OccupancyEstimate(
-            resident_ctas_per_sm=compiled_resident_ctas_per_sm,
-            limiting_resources=("compiled_function_query",),
-            resource_limits={"compiled_function_query": compiled_resident_ctas_per_sm},
-            source=FactSource(
-                kind="runtime_query",
-                extractor_id="compiled_function_occupancy_query",
-                checkpoint="compiled_function",
-                confidence="exact",
-                extractor_version="1",
-            ),
-        )
+            physical_diagnostics.append(
+                Diagnostic(
+                    ARTIFACT_INVALID,
+                    "error",
+                    "compiled residency must be positive",
+                    category="internal",
+                    stage="physical",
+                    boundary="cuda.occupancy_query",
+                )
+            )
+        else:
+            occupancy = OccupancyEstimate(
+                resident_ctas_per_sm=compiled_resident_ctas_per_sm,
+                limiting_resources=("compiled_function_query",),
+                resource_limits={"compiled_function_query": compiled_resident_ctas_per_sm},
+                source=FactSource(
+                    kind="runtime_query",
+                    extractor_id="compiled_function_occupancy_query",
+                    checkpoint="compiled_function",
+                    confidence="exact",
+                    extractor_version="1",
+                ),
+            )
     elif physical is not None and physical_arch_limits is not None:
-        occupancy = estimate_residency_from_physical_facts(physical, physical_arch_limits)
+        try:
+            occupancy = estimate_residency_from_physical_facts(physical, physical_arch_limits)
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            physical_diagnostics.append(
+                diagnostic_from_exception(
+                    exc,
+                    code=ARTIFACT_INVALID if isinstance(exc, ValueError) else EXTERNAL_COMPONENT_FAILED,
+                    boundary="adapter.occupancy_estimate",
+                    message="physical occupancy could not be estimated",
+                    category="internal",
+                    stage="physical",
+                )
+            )
     if graph_options is None:
         graph_options = infer_primitive_graph_options(semantic)
     bundle = build_primitive_analysis_bundle(
@@ -372,9 +537,20 @@ def profile_primfunc(
         occupancy=occupancy,
     )
     bundle = _finalize_analysis_bundle(bundle)
+    if physical is not None:
+        physical_diagnostics.extend(physical.diagnostics)
+    physical_status = (
+        "failed"
+        if generated_device_source is not None and physical is None
+        else "partial"
+        if any(item.severity == "error" for item in physical_diagnostics)
+        else "complete"
+        if physical is not None
+        else "skipped"
+    )
     stages.append(
         physical_timer.finish(
-            "complete" if physical is not None else "skipped",
+            physical_status,
             coverage={
                 "device_source_supplied": generated_device_source is not None,
                 "physical_block": None if physical is None else physical.physical_block,
@@ -383,7 +559,7 @@ def profile_primfunc(
                 "occupancy_present": occupancy is not None,
                 "dynamic_smem_known": bool(physical and physical.dynamic_smem_bytes is not None),
             },
-            diagnostics=() if physical is None else physical.diagnostics,
+            diagnostics=tuple(physical_diagnostics),
         )
     )
     if cost_oracle is None and cost_oracle_factory is not None:
@@ -421,10 +597,12 @@ def profile_primfunc(
             lowering_timer.finish(
                 "failed",
                 diagnostics=(
-                    Diagnostic(
-                        "LOWERING_FAILED",
-                        "warning",
-                        f"TileSight lowering failed: {type(exc).__name__}: {exc}",
+                    diagnostic_from_exception(
+                        exc,
+                        code="LOWERING_FAILED",
+                        boundary="tilesight.lower",
+                        severity="error",
+                        message="TileSight lowering failed",
                         category="unsupported",
                         stage="lowering",
                     ),
@@ -566,6 +744,61 @@ def profile(
     started = perf_counter()
     timestamp = datetime.now(timezone.utc).isoformat()
     entry_timer = StageTimer("entry")
+    request_error = None
+    if not isinstance(file, str) or not file:
+        request_error = "file must be a non-empty string"
+    elif not isinstance(function, str) or not function:
+        request_error = "function must be a non-empty string"
+    elif not isinstance(gpu, str) or not gpu:
+        request_error = "gpu must be a non-empty registered profile name"
+    elif fallback_policy not in ("capacity", "strict"):
+        request_error = "fallback_policy must be 'capacity' or 'strict'"
+    elif ir_only and device is not None:
+        request_error = "ir_only=True and device are mutually exclusive"
+    elif device is not None and (not isinstance(device, int) or device < 0):
+        request_error = "device must be a non-negative integer"
+    elif factory_args is not None and not isinstance(factory_args, dict):
+        request_error = "factory_args must be a dictionary"
+    elif specialization is not None and not isinstance(specialization, dict):
+        request_error = "specialization must be a dictionary"
+    elif compile_options is not None and not isinstance(compile_options, dict):
+        request_error = "compile_options must be a dictionary"
+    if request_error is None:
+        try:
+            from .contracts import normalize_target_arch
+            from .gpu_registry import DEFAULT_GPU_REGISTRY
+
+            DEFAULT_GPU_REGISTRY.resolve(gpu)
+            if target is not None:
+                normalize_target_arch(target)
+        except (KeyError, TypeError, ValueError) as exc:
+            request_error = f"invalid GPU/target request: {exc}"
+    if request_error is not None:
+        return AdapterProfileReport(
+            None,
+            None,
+            None,
+            stages=(
+                entry_timer.finish(
+                    "failed",
+                    diagnostics=(
+                        Diagnostic(
+                            "USER_INPUT_INVALID",
+                            "error",
+                            request_error,
+                            category="user",
+                            stage="entry",
+                            boundary="adapter.profile.request",
+                        ),
+                    ),
+                ),
+            ),
+            analysis_provenance=AnalysisProvenance(
+                adapter_version="0.2.0",
+                analysis_timestamp_utc=timestamp,
+                analysis_duration_s=perf_counter() - started,
+            ),
+        )
     entry_spec = KernelEntry(
         file=file,
         function=function,
@@ -677,10 +910,12 @@ def _select_calibration(
     try:
         manifest = registry.resolve(requested)
     except Exception as exc:
-        diagnostic = Diagnostic(
-            "CALIBRATION_PACK_LOAD_FAILED",
-            "warning",
-            f"calibration pack could not be loaded: {type(exc).__name__}: {exc}",
+        diagnostic = diagnostic_from_exception(
+            exc,
+            code="CALIBRATION_PACK_LOAD_FAILED",
+            boundary="adapter.calibration.resolve",
+            severity="error",
+            message="calibration pack could not be loaded",
             category="environment",
             stage="calibration",
         )
@@ -870,8 +1105,18 @@ def _profile_with_environment(
                 "missing_matches": missing,
             },
         )
+        outcome = report.outcome
+        if outcome is not None:
+            outcome = replace(
+                outcome,
+                coverage={
+                    **outcome.coverage,
+                    "cost": _composition_cost_coverage(bindings, compositions),
+                },
+            )
         report = replace(
             report,
+            outcome=outcome,
             lowering_summary={
                 **report.lowering_summary,
                 "cost_binding_plans": to_jsonable(bindings),
@@ -897,7 +1142,13 @@ def _profile_with_environment(
             coverage={"generated_source": False},
         )
     else:
-        physical_status = "partial" if any(item.severity == "error" for item in physical_diagnostics) else "complete"
+        physical_status = (
+            "failed"
+            if physical.status == "failed"
+            else "partial"
+            if any(item.severity == "error" for item in physical_diagnostics)
+            else physical.status
+        )
         physical = replace(physical, status=physical_status, requested=True, diagnostics=tuple(physical_diagnostics))
     stages = _replace_stage(stages, physical)
     stages = _replace_stage(stages, calibration_stage)
