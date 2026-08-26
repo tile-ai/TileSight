@@ -29,6 +29,7 @@ class LoweredTileSightProgram:
     cost_oracle: Any
     phase_ids: tuple[str, ...]
     loop_ids: tuple[str, ...]
+    facts_digest: str
     phase_to_semantic_op_ids: dict[str, tuple[str, ...]]
     semantic_op_to_phase_ids: dict[str, tuple[str, ...]]
     input_summary: dict[str, Any]
@@ -424,12 +425,14 @@ def lower_analysis_plan(
         cost_oracle=oracle,
         phase_ids=tuple(plan_phases),
         loop_ids=tuple(loop.id for loop in schedule.periodic_loops),
+        facts_digest=bundle.facts_digest,
         phase_to_semantic_op_ids=phase_to_semantic,
         semantic_op_to_phase_ids={
             semantic_id: tuple(phase_ids)
             for semantic_id, phase_ids in semantic_to_phases.items()
         },
         input_summary={
+            "facts_digest": bundle.facts_digest,
             "kernel": kernel_ir.summary(),
             "region": region_ir.summary(),
             "physical_grid_source": (

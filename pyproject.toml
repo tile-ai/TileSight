@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tilesight-for-tilelang"
-version = "0.1.0"
+version = "0.2.0"
 description = "A versioned TileLang TIRX to TileSight profiling adapter"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,3 +15,17 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v1" = [
+  "calibration_packs/h200-sm90a-1500mhz-v1/manifest.json",
+]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v1/payloads" = [
+  "calibration_packs/h200-sm90a-1500mhz-v1/payloads/*.json",
+]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v2" = [
+  "calibration_packs/h200-sm90a-1500mhz-v2/manifest.json",
+]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v2/payloads" = [
+  "calibration_packs/h200-sm90a-1500mhz-v2/payloads/*.json",
+]

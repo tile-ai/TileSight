@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 SCHEMA_VERSION = "0.2"
 PLAN_BUNDLE_SCHEMA_VERSION = "0.3"
+REPORT_SCHEMA_VERSION = "0.2"
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,15 @@ class Diagnostic:
     message: str
     source_path: str | None = None
     details: dict[str, Any] = field(default_factory=dict)
+    category: Literal[
+        "user",
+        "environment",
+        "compilation",
+        "unsupported",
+        "internal",
+    ] | None = None
+    stage: str | None = None
+    suggestion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -479,6 +489,55 @@ class SchedulePlan:
 
 
 @dataclass(frozen=True)
+class SourceReferencePlan:
+    """Serializable source location for one extracted fact.
+
+    Runtime TIR/CUDA parser objects are deliberately excluded.  An artifact
+    digest plus an optional textual span remains meaningful after the compiler
+    process exits and after a report is moved to another machine.
+    """
+
+    kind: FactSourceKind
+    artifact_digest: str | None = None
+    symbol: str | None = None
+    source_path: str | None = None
+    line_start: int | None = None
+    line_end: int | None = None
+    column_start: int | None = None
+    column_end: int | None = None
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ActorDomainPlan:
+    """Physical execution domain associated with a schedule phase."""
+
+    execution_scope: Literal["thread", "warp", "warpgroup", "cta", "cluster", "unknown"]
+    actor_count: int
+    roles: tuple[str, ...] = ()
+    partition_kind: str = "uniform"
+
+    def __post_init__(self) -> None:
+        if self.actor_count <= 0:
+            raise ValueError("actor_count must be positive")
+        if self.roles and len(self.roles) != self.actor_count:
+            raise ValueError("actor roles must be empty or match actor_count")
+
+
+@dataclass(frozen=True)
+class PhasePhysicalBinding:
+    """Evidence-backed association between a schedule phase and lowered work."""
+
+    phase_id: str
+    physical_op_ids: tuple[str, ...]
+    actor_domain: ActorDomainPlan
+    evidence: tuple[SourceReferencePlan, ...]
+    confidence: Literal["exact", "partial", "ambiguous"] = "exact"
+    diagnostics: tuple[Diagnostic, ...] = ()
+    extensions: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class PhysicalThreadGroupPlan:
     role: str
     threads: int
@@ -486,6 +545,7 @@ class PhysicalThreadGroupPlan:
     registers_per_thread: int | None
     register_allocation_kind: Literal["uniform", "setmaxnreg", "unknown"]
     source: FactSource
+    stable_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -500,6 +560,7 @@ class PhysicalInstructionGroupPlan:
     wait_group: int | None
     source_occurrences: int
     source: FactSource
+    stable_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -543,8 +604,30 @@ class AnalysisPlanBundle:
     physical: PhysicalLaunchFacts | None = None
     occupancy: OccupancyEstimate | None = None
     realized_schedule: RealizedScheduleFacts | None = None
+    phase_bindings: tuple[PhasePhysicalBinding, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
     extensions: dict[str, Any] = field(default_factory=dict)
+    facts_digest: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        # Diagnostics describe extraction quality but are not program facts.
+        # Excluding them keeps the digest stable when wording or remediation
+        # advice changes while still binding both model branches to identical
+        # semantic/schedule/physical inputs.
+        from .contracts import content_digest
+        from .serialization import to_jsonable
+
+        facts = {
+            "schema_version": self.schema_version,
+            "semantic": self.semantic,
+            "schedule": self.schedule,
+            "physical": self.physical,
+            "occupancy": self.occupancy,
+            "realized_schedule": self.realized_schedule,
+            "phase_bindings": self.phase_bindings,
+            "extensions": self.extensions,
+        }
+        object.__setattr__(self, "facts_digest", content_digest(to_jsonable(facts)))
 
 
 @dataclass(frozen=True)
@@ -592,9 +675,170 @@ class ProfileOutcome:
     provenance: dict[str, Any] = field(default_factory=dict)
 
 
+StageStatus = Literal["complete", "partial", "skipped", "failed"]
+
+
+@dataclass(frozen=True)
+class StageResult:
+    stage: str
+    status: StageStatus
+    requested: bool = True
+    coverage: dict[str, Any] = field(default_factory=dict)
+    diagnostics: tuple[Diagnostic, ...] = ()
+    duration_s: float | None = None
+    artifact_hashes: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.duration_s is not None and self.duration_s < 0.0:
+            raise ValueError("stage duration cannot be negative")
+        if not self.requested and self.status not in ("skipped", "complete"):
+            raise ValueError("an unrequested stage must be skipped or complete")
+
+
+@dataclass(frozen=True)
+class KernelEntry:
+    file: str
+    function: str
+    factory_args: dict[str, Any] = field(default_factory=dict)
+    specialization: dict[str, Any] = field(default_factory=dict)
+    prim_func_name: str | None = None
+    source_root: str | None = None
+
+
+@dataclass(frozen=True)
+class EntryArtifact:
+    canonical_file: str
+    source_file_hash: str
+    function_qualname: str
+    factory_args_hash: str
+    specialization_hash: str
+    prim_func_name: str
+    prim_func_structural_hash: str
+    selection: Literal["direct", "named", "implicit_singleton"]
+    module_name: str
+
+
+@dataclass(frozen=True)
+class CompilationCacheKey:
+    prim_func_structural_hash: str
+    target_kind: str
+    target_arch: str
+    tilelang_version: str
+    tilelang_commit: str | None
+    tvm_version: str
+    cuda_toolkit_version: str | None
+    normalized_compile_options: tuple[tuple[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class CompilationArtifact:
+    target_kind: str
+    target_arch: str
+    generated_device_source: str | None
+    source_hash: str | None
+    binary_hash: str | None = None
+    binary_storage: Literal["none", "external"] = "none"
+    binary_path: str | None = None
+    binary_format: Literal["cubin", "shared_library"] | None = None
+    binary_provenance: Literal[
+        "ptxas_from_exported_ptx",
+        "tilelang_export_library",
+    ] | None = None
+    function_attributes: dict[str, Any] | None = None
+    compile_log: str | None = None
+    tilelang_version: str = "unknown"
+    tilelang_commit: str | None = None
+    tvm_version: str = "unknown"
+    cuda_toolkit_version: str | None = None
+    cache_key_digest: str | None = None
+    cache_hit: bool = False
+
+    def __post_init__(self) -> None:
+        if self.binary_storage == "none" and self.binary_path is not None:
+            raise ValueError("non-persistent binary cannot expose a temporary path")
+        if self.binary_storage == "external" and self.binary_path is None:
+            raise ValueError("external binary storage requires a persistent path")
+        if self.binary_hash is None and (self.binary_format is not None or self.binary_provenance is not None):
+            raise ValueError("binary format/provenance requires a binary hash")
+
+
+@dataclass(frozen=True)
+class DeviceInfo:
+    ordinal: int
+    name: str
+    compute_capability: tuple[int, int]
+    sm_count: int
+    total_memory_bytes: int
+    uuid: str | None = None
+    driver_version: str | None = None
+
+
+@dataclass(frozen=True)
+class CalibrationSelection:
+    requested: str | None
+    pack_id: str | None
+    manifest_digest: str | None
+    entry_digests: tuple[str, ...] = ()
+    fallback_policy: Literal["capacity", "strict"] = "capacity"
+    match_summary: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AnalysisProvenance:
+    adapter_version: str
+    entry_hash: str | None = None
+    tilelang_version: str | None = None
+    tilelang_commit: str | None = None
+    tvm_version: str | None = None
+    cuda_toolkit_version: str | None = None
+    tilesight_version: str | None = None
+    tilesight_commit: str | None = None
+    target_kind: str | None = None
+    target_arch: str | None = None
+    gpu_profile: str | None = None
+    gpu_profile_overrides: dict[str, Any] = field(default_factory=dict)
+    stage_artifact_hashes: dict[str, dict[str, str]] = field(default_factory=dict)
+    analysis_timestamp_utc: str | None = None
+    analysis_duration_s: float | None = None
+
+
 @dataclass(frozen=True)
 class AdapterProfileReport:
-    census: CensusReport
-    plan: AnalysisPlanBundle
-    outcome: ProfileOutcome
+    census: CensusReport | None
+    plan: AnalysisPlanBundle | None
+    outcome: ProfileOutcome | None
     lowering_summary: dict[str, Any] = field(default_factory=dict)
+    schema_version: str = REPORT_SCHEMA_VERSION
+    stages: tuple[StageResult, ...] = ()
+    entry: EntryArtifact | None = None
+    compilation: CompilationArtifact | None = None
+    device: DeviceInfo | None = None
+    calibration: CalibrationSelection | None = None
+    analysis_provenance: AnalysisProvenance | None = None
+    overall_status: Literal["complete", "partial", "failed"] = field(init=False)
+
+    def __post_init__(self) -> None:
+        by_stage = {item.stage: item for item in self.stages}
+        if len(by_stage) != len(self.stages):
+            raise ValueError("stage names must be unique")
+        critical_failed = any(
+            by_stage.get(name) is not None
+            and by_stage[name].status == "failed"
+            for name in ("entry", "semantic")
+        )
+        if critical_failed:
+            status = "failed"
+        elif self.stages:
+            requested = tuple(item for item in self.stages if item.requested)
+            status = (
+                "partial"
+                if any(item.status in ("partial", "failed") for item in requested)
+                else "complete"
+            )
+        elif self.outcome is None or self.outcome.status == "invalid":
+            status = "failed"
+        elif self.outcome.status == "incomplete":
+            status = "partial"
+        else:
+            status = "complete"
+        object.__setattr__(self, "overall_status", status)

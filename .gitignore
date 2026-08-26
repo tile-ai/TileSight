@@ -32,3 +32,5 @@ artifacts/tileops-h200-prefill/*
 !artifacts/adapter-v1-elementwise-outcome-remote.json
 !artifacts/adapter-v1-gemm-outcome-remote.json
 !artifacts/adapter-v1-softcap-outcome-remote.json
+!artifacts/phase5-public-gemm-component-v1.json
+!artifacts/phase5-attention-generic-dag-v1.json

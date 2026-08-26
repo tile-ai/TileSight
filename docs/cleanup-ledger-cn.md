@@ -38,3 +38,16 @@
 - `profile_official_gemm_new_api.py` 的 `--dynamic-smem-bytes` 仍是实验 runner 输入。
   公共 API 已允许缺省；最终应由 binary/runtime metadata extractor 填充，不将 CLI
   数值当作 semantic fact。
+
+## Phase 5 统一事实与 component 架构审计
+
+- **已处理：** Phase 5 新增的临时 GEMM 报告比对目录已删除，没有进入工作树；正式 gate
+  只保留最小 JSON artifact 和可重跑脚本。
+- **已确认保留：** `model_gemm_analysis_bundle`、`gemm_input.py`、
+  `bind_general_gemm_analysis_plan` 不在公共默认 component 路径上，但仍有两个显式 GEMM
+  实验 runner 调用，用作历史数值比较和高级入口；当前不是死代码。
+- **已确认保留：** Attention primitive calibration、直接 TileSight DAG runner 与新增 adapter
+  generic-DAG gate 职责不同：前者生成/复现 measurement 与参考 DAG，后者验证统一 facts 和
+  backend bridge，不应为了文件数量而合并。
+- **已处理：** README、架构文档和实施计划中“Phase 5 尚未实现”的旧状态均已更新；新的
+  审计入口为 `phase5-implementation-audit-cn.md`。

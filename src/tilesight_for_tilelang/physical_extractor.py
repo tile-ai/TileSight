@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from .contracts import content_digest, text_digest
 from .models import (
     Diagnostic,
     FactSource,
@@ -78,6 +79,14 @@ def _one_setmaxnreg(block: str) -> tuple[str, int] | None:
     return match.group("action"), int(match.group("registers"))
 
 
+def _line_number(source: str, position: int) -> int:
+    return source.count("\n", 0, position) + 1
+
+
+def _stable_physical_id(kind: str, value: tuple[object, ...]) -> str:
+    return f"{kind}:{content_digest(value)[:16]}"
+
+
 def extract_cuda_physical_facts(
     source: str,
     *,
@@ -88,11 +97,14 @@ def extract_cuda_physical_facts(
     """Extract launch and non-uniform Hopper register allocation facts."""
 
     diagnostics: list[Diagnostic] = []
+    source_digest = text_digest(source)
     fact_source = FactSource(
         kind="generated_cuda",
         extractor_id="tilelang_cuda_physical",
         checkpoint="generated_cuda",
         confidence="high",
+        details={"artifact_digest": source_digest},
+        source_ref=f"generated_cuda:{source_digest}",
         extractor_version="1",
     )
     launch_matches = list(_LAUNCH_BOUNDS.finditer(source))
@@ -128,9 +140,10 @@ def extract_cuda_physical_facts(
             first, after_first = _balanced_block(source, split_match.end() - 1)
             else_match = re.match(r"\s*else\s*\{", source[after_first:])
             second = None
+            after_second = after_first
             if else_match is not None:
                 second_open = after_first + else_match.end() - 1
-                second, _ = _balanced_block(source, second_open)
+                second, after_second = _balanced_block(source, second_open)
             first_reg = _one_setmaxnreg(first)
             second_reg = _one_setmaxnreg(second or "")
             if first_reg is not None and second_reg is not None and 0 < split < launch_threads:
@@ -144,7 +157,24 @@ def extract_cuda_physical_facts(
                             split // 32,
                             first_count,
                             "setmaxnreg",
-                            fact_source,
+                            FactSource(
+                                kind="generated_cuda",
+                                extractor_id="tilelang_cuda_physical.thread_group",
+                                checkpoint="generated_cuda",
+                                confidence="high",
+                                details={
+                                    "artifact_digest": source_digest,
+                                    "line_start": _line_number(source, split_match.start()),
+                                    "line_end": _line_number(source, after_first),
+                                    "thread_range": (0, split),
+                                },
+                                source_ref=f"generated_cuda:{source_digest}",
+                                extractor_version="1",
+                            ),
+                            _stable_physical_id(
+                                "thread_group",
+                                ("producer" if first_action == "dealloc" else "consumer", 0, split, first_count),
+                            ),
                         ),
                         PhysicalThreadGroupPlan(
                             "consumer" if second_action == "alloc" else "producer",
@@ -152,7 +182,24 @@ def extract_cuda_physical_facts(
                             (launch_threads - split) // 32,
                             second_count,
                             "setmaxnreg",
-                            fact_source,
+                            FactSource(
+                                kind="generated_cuda",
+                                extractor_id="tilelang_cuda_physical.thread_group",
+                                checkpoint="generated_cuda",
+                                confidence="high",
+                                details={
+                                    "artifact_digest": source_digest,
+                                    "line_start": _line_number(source, after_first),
+                                    "line_end": _line_number(source, after_second),
+                                    "thread_range": (split, launch_threads),
+                                },
+                                source_ref=f"generated_cuda:{source_digest}",
+                                extractor_version="1",
+                            ),
+                            _stable_physical_id(
+                                "thread_group",
+                                ("consumer" if second_action == "alloc" else "producer", split, launch_threads, second_count),
+                            ),
                         ),
                     )
                 )
@@ -180,7 +227,7 @@ def extract_cuda_physical_facts(
     wgmma_matches = list(_WGMMA.finditer(source))
     wait_groups = {int(item.group("group")) for item in _WGMMA_WAIT.finditer(source)}
     instruction_groups: list[PhysicalInstructionGroupPlan] = []
-    fingerprints: dict[tuple[object, ...], int] = {}
+    fingerprints: dict[tuple[object, ...], list[int]] = {}
     for match in wgmma_matches:
         fingerprint = (
             match.group("mode"),
@@ -191,9 +238,9 @@ def extract_cuda_physical_facts(
             match.group("b"),
             match.group("acc"),
         )
-        fingerprints[fingerprint] = fingerprints.get(fingerprint, 0) + 1
+        fingerprints.setdefault(fingerprint, []).append(match.start())
     unique_wait = next(iter(wait_groups)) if len(wait_groups) == 1 else None
-    for fingerprint, occurrences in fingerprints.items():
+    for fingerprint, positions in fingerprints.items():
         mode, m, n, k, a_dtype, b_dtype, acc_dtype = fingerprint
         instruction_groups.append(
             PhysicalInstructionGroupPlan(
@@ -203,8 +250,21 @@ def extract_cuda_physical_facts(
                 input_dtypes=(str(a_dtype).lower(), str(b_dtype).lower()),
                 accumulator_dtype=str(acc_dtype).lower(),
                 wait_group=unique_wait,
-                source_occurrences=occurrences,
-                source=fact_source,
+                source_occurrences=len(positions),
+                source=FactSource(
+                    kind="generated_cuda",
+                    extractor_id="tilelang_cuda_physical.wgmma_fingerprint",
+                    checkpoint="generated_cuda",
+                    confidence="high",
+                    details={
+                        "artifact_digest": source_digest,
+                        "line_start": _line_number(source, min(positions)),
+                        "line_end": _line_number(source, max(positions)),
+                    },
+                    source_ref=f"generated_cuda:{source_digest}",
+                    extractor_version="1",
+                ),
+                stable_id=_stable_physical_id("instruction_group", fingerprint),
             )
         )
     if wgmma_matches and len(wait_groups) != 1:

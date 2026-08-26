@@ -60,7 +60,7 @@ def _coverage(bundle: AnalysisPlanBundle, cost_oracle: Any) -> dict[str, Any]:
     }
 
 
-def profile_analysis_bundle(
+def _profile_analysis_bundle_tilesight(
     bundle: AnalysisPlanBundle,
     *,
     arch: Any,
@@ -109,7 +109,6 @@ def profile_analysis_bundle(
             ),
             **common,
         )
-
     assumptions = []
     if bundle.physical is None:
         assumptions.append("physical launch falls back to semantic TIR intent")
@@ -223,3 +222,31 @@ def profile_analysis_bundle(
             ),
             **common,
         )
+
+
+def profile_analysis_bundle(
+    bundle: AnalysisPlanBundle,
+    *,
+    arch: Any,
+    cost_oracle: Any,
+    native_options: Any | None = None,
+    search_config: Any | None = None,
+    lowered_program: Any | None = None,
+    model_backend: str = "tilesight",
+    backend_registry: Any | None = None,
+) -> tuple[Any | None, ProfileOutcome]:
+    """Resolve a model backend without coupling it to workload components."""
+
+    if backend_registry is None:
+        from .model_backends import default_model_backend_registry
+
+        backend_registry = default_model_backend_registry()
+    backend = backend_registry.resolve(model_backend)
+    return backend.evaluate(
+        bundle,
+        arch=arch,
+        cost_oracle=cost_oracle,
+        native_options=native_options,
+        search_config=search_config,
+        lowered_program=lowered_program,
+    )

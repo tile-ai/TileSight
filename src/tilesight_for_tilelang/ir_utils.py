@@ -54,6 +54,11 @@ def structural_hash(prim_func: Any, script: str) -> str:
     try:
         import tvm
 
-        return f"{int(tvm.ir.structural_hash(prim_func)):016x}"
+        # TVM exposes the structural hash through a signed int64 Python value.
+        # Preserve the underlying 64 bits so the serialized identifier is a
+        # canonical hexadecimal token rather than a platform-shaped "-..."
+        # string.
+        value = int(tvm.ir.structural_hash(prim_func)) & ((1 << 64) - 1)
+        return f"{value:016x}"
     except Exception:
         return hashlib.sha256(script.encode("utf-8")).hexdigest()

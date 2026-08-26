@@ -81,18 +81,43 @@ TileSight lowering/search。`S=2048/4096/8192` 的 CUPTI body 均落在静态 or
 ## 公共入口
 
 ```python
-from tilesight_for_tilelang import profile_tilelang_kernel
+from tilesight_for_tilelang import profile
 
-report = profile_tilelang_kernel(
-    prim_func,
-    kernel_id="kernel",
-    target_arch="sm_90a",
-    arch=arch,
-    cost_oracle=oracle,  # 可省略；省略时使用明确标注的 TileSight capacity bound
+report = profile(
+    file="kernels/gemm.py",
+    function="build_kernel",
+    factory_args={"m": 128, "n": 16896, "k": 1024},
+    specialization={
+        "block_M": 128,
+        "block_N": 128,
+        "block_K": 32,
+        "num_stages": 3,
+        "thread_num": 128,
+    },
+    prim_func="kernel",  # 仅 IRModule 含多个 PrimFunc 时必填
+    gpu="h200",
+    device=0,
+    cache_dir=".tilesight-cache",
 )
 
 assert report.outcome.status in {"complete", "incomplete"}
 ```
+
+高层入口只加载用户点名的 `file:function`，不会扫描文件猜 kernel。`factory_args` 只传给
+Python factory，`specialization` 只传给 `get_tir`。多 PrimFunc 必须用 `prim_func` 指定
+GlobalVar；单 PrimFunc 的隐式选择会记录在 provenance。
+
+另有两层 API：`profile_tilelang_kernel(kernel, gpu=...)` 接收已有 TileLang kernel 对象，
+`profile_primfunc(prim_func, ...)` 是显式的低层入口。v0.2.x 仍兼容旧的
+`profile_tilelang_kernel(PrimFunc, ...)`，但会发出 v0.3.0 removal warning。
+
+默认行为是 semantic analysis + 内部 TileLang CUDA 编译 + generated-CUDA physical
+extraction + capacity fallback modeling。`ir_only=True` 明确跳过编译；
+`fallback_policy="strict"` 在 calibration 尚未绑定到全部 workload timing component 时返回
+incomplete，不会偷偷使用 capacity。H200 v2 calibration pack 已能自动加载并进行 exact
+key matching；可扩展 workload component registry、calibration binding、component-level
+cost composition 和 TileSight backend registry 已进入公共路径。每个 phase 的匹配状态、
+evidence、payload digest 与 facts digest 都保留在审计输出中。
 
 唯一带 `num_stages` 的软件流水 loop 会自动成为 periodic region；没有软件流水的
 elementwise/reduction kernel 会按一次 finite CTA body 建模。多条候选流水不会猜测，
@@ -120,13 +145,17 @@ python -m unittest discover -s tests -v
 
 本地没有 TileLang 时，真实 TIR vertical tests 会显式 skip；正式回归还必须在 TileLang
 环境运行一次。性能 ground truth 只采用 CUPTI CUDA kernel activity，不使用 CUDA
-event。当前回归为本地 33 项（4 项真实 TileLang case skip），远端真实 TileLang 与
-TileSight 环境 33/33 通过。
+event。Phase 5 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环境中为 82/82 通过；
+隔离 venv 的 wheel 安装 gate 同时验证了 v2 calibration pack 的 `sys.prefix/share` 发现。
 
 ## 文档
 
 - [Graph-first adapter v1 实施 contract](docs/graph-first-adapter-design-cn.md)
+- [架构、工作流程、组件职责与接口边界](docs/architecture-workflow-cn.md)
 - [Adapter v1 交付状态](docs/adapter-v1-delivery-status-cn.md)
+- [用户入口、自动编译与 Calibration Registry 实施计划](docs/user-entry-compilation-calibration-plan-cn.md)
+- [阶段 0–4 实现与 Claude 审计交接](docs/phase0-4-implementation-audit-cn.md)
+- [Phase 5 实现与数值 gate 审计](docs/phase5-implementation-audit-cn.md)
 - [DAG microbenchmark 计划](docs/dag-microbenchmark-plan-cn.md)
 - [TileSight new API 输入审计](docs/tilesight-new-api-input-audit-cn.md)
 - [H200 GEMM workload-DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)
@@ -146,5 +175,6 @@ TileOps 全仓 census 与完整 decoder/lowering coverage 是紧随其后的独�
 - reduction execution scope 仍需从 layout/lowering enrichment；
 - 自动 Attention 路径尚未把编译产物中的双 consumer-WG actor/order 还原到 Plan；当前
   公共入口完成结构与调度 contract，校准后的双-WG 数值验证仍使用显式审计事实；
-- TileLang v0.1.12 在部分独立脚本退出时可能在 TVM FFI object 析构阶段崩溃；JSON
-  已在崩溃前完整写出，但该上游问题仍需隔离处理。
+- report serializer 不再调用会 deepcopy TVM FFI leaf 的 `dataclasses.asdict`；真实 H200
+  report 已验证可完整 JSON 序列化并正常退出。其他直接持有 TVM runtime object 的独立
+  上游脚本若仍出现析构问题，应在进程边界隔离，不能把 runtime object 放入 report。

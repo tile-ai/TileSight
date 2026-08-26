@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, is_dataclass
+from collections.abc import Mapping
+from dataclasses import fields, is_dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -12,12 +13,19 @@ from typing import Any
 def to_jsonable(value: Any) -> Any:
     """Convert adapter data to deterministic JSON-compatible objects."""
 
+    if isinstance(value, Mapping):
+        return {str(key): to_jsonable(value[key]) for key in value}
     if is_dataclass(value):
-        return {key: to_jsonable(item) for key, item in asdict(value).items()}
+        # ``dataclasses.asdict`` deep-copies every non-dataclass leaf.  TVM FFI
+        # scalar/container values can appear as inspectable plan metadata, and
+        # deepcopying them may double-release the underlying handle.  Walk
+        # fields directly and stringify only at the final unsupported leaf.
+        return {
+            field.name: to_jsonable(getattr(value, field.name))
+            for field in fields(value)
+        }
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, dict):
-        return {str(key): to_jsonable(item) for key, item in value.items()}
     if isinstance(value, (tuple, list, set, frozenset)):
         return [to_jsonable(item) for item in value]
     if value is None or isinstance(value, (str, int, float, bool)):

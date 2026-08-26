@@ -21,6 +21,7 @@ class PhaseCost:
     resources: tuple[ResourceCost, ...] = ()
     fidelity: Literal[
         "exact_workload",
+        "mixed_evidence",
         "resource_capacity_bound",
         "synthetic_contract",
         "unknown",
@@ -36,6 +37,7 @@ class CostCoverageEntry:
     work_kind: str
     status: Literal[
         "exact_workload",
+        "mixed_evidence",
         "resource_capacity_bound",
         "synthetic_contract",
         "user_supplied_untyped",
@@ -49,6 +51,7 @@ class CostCoverageEntry:
 class CostCoverageReport:
     entries: tuple[CostCoverageEntry, ...]
     exact_count: int = field(init=False)
+    mixed_evidence_count: int = field(init=False)
     capacity_bound_count: int = field(init=False)
     synthetic_contract_count: int = field(init=False)
     user_supplied_untyped_count: int = field(init=False)
@@ -59,6 +62,11 @@ class CostCoverageReport:
             self,
             "exact_count",
             sum(item.status == "exact_workload" for item in self.entries),
+        )
+        object.__setattr__(
+            self,
+            "mixed_evidence_count",
+            sum(item.status == "mixed_evidence" for item in self.entries),
         )
         object.__setattr__(
             self,
@@ -85,6 +93,7 @@ class CostCoverageReport:
 def _coverage_status(cost: PhaseCost) -> str:
     if cost.fidelity in {
         "exact_workload",
+        "mixed_evidence",
         "resource_capacity_bound",
         "synthetic_contract",
     }:

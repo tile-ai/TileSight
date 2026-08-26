@@ -6,6 +6,8 @@ from .api import (
     analyze_gemm_primfunc,
     model_gemm_analysis_bundle,
     model_primitive_analysis_bundle,
+    profile,
+    profile_primfunc,
     profile_tilelang_kernel,
 )
 from .calibration import (
@@ -24,15 +26,27 @@ from .calibration import (
     wgmma_workload_calibration_from_mapping,
 )
 from .models import (
+    ActorDomainPlan,
     AnalysisPlanBundle,
+    AnalysisProvenance,
     AdapterProfileReport,
+    CalibrationSelection,
     CensusReport,
+    CompilationArtifact,
+    CompilationCacheKey,
+    DeviceInfo,
     ElementwiseOp,
+    EntryArtifact,
+    KernelEntry,
     KernelPlan,
     ProfileOutcome,
+    PhasePhysicalBinding,
     ReductionOp,
     SchedulePlan,
+    StageResult,
+    SourceReferencePlan,
 )
+from .facts import AnalysisFactView
 from .costs import (
     ModelFeasibleBoundPlanCostOracle,
     CapacityPlanCostOracle,
@@ -52,20 +66,39 @@ from .primitive_graph import (
     infer_primitive_graph_options,
     registered_primitive_graph_types,
 )
+from .gpu_registry import DEFAULT_GPU_REGISTRY, GPUProfile, GPURegistry
+from .calibration_registry import (
+    CalibrationManifest,
+    CalibrationManifestEntry,
+    CalibrationMatch,
+    CalibrationRegistry,
+    default_calibration_registry,
+    load_calibration_manifest,
+)
 from .outcome import profile_analysis_bundle
 
 __all__ = [
+    "ActorDomainPlan",
+    "AnalysisFactView",
     "AnalysisPlanBundle",
+    "AnalysisProvenance",
     "AdapterProfileReport",
     "ModelFeasibleBoundPlanCostOracle",
     "CalibrationProvenance",
     "CensusReport",
+    "CalibrationSelection",
+    "CompilationArtifact",
+    "CompilationCacheKey",
+    "DeviceInfo",
     "ElementwiseOp",
+    "EntryArtifact",
     "ExactPrimitiveCalibration",
     "ExactPrimitiveCostOracle",
     "KernelPlan",
+    "KernelEntry",
     "PrimitiveGraphOptions",
     "ProfileOutcome",
+    "PhasePhysicalBinding",
     "PrimitiveCalibrationKey",
     "PrimitiveExecutionSignature",
     "PrimitiveWorkSignature",
@@ -74,14 +107,23 @@ __all__ = [
     "ResourceCapacityProfile",
     "ResourceCost",
     "SchedulePlan",
+    "StageResult",
+    "SourceReferencePlan",
     "TmaStreamCalibration",
     "TmaStreamWorkloadKey",
     "WgmmaWorkloadCalibration",
     "WgmmaWorkloadKey",
     "WorkloadCalibration",
     "CapacityPlanCostOracle",
+    "CalibrationManifest",
+    "CalibrationManifestEntry",
+    "CalibrationMatch",
+    "CalibrationRegistry",
     "CompositePlanCostOracle",
+    "DEFAULT_GPU_REGISTRY",
     "PhaseCost",
+    "GPUProfile",
+    "GPURegistry",
     "analyze_primfunc",
     "analyze_tilelang_kernel",
     "analyze_gemm_primfunc",
@@ -94,10 +136,14 @@ __all__ = [
     "model_gemm_analysis_bundle",
     "profile_from_tilesight_arch",
     "profile_analysis_bundle",
+    "profile",
+    "profile_primfunc",
     "profile_tilelang_kernel",
     "tma_stream_calibration_from_mapping",
     "wgmma_workload_calibration_from_mapping",
     "registered_primitive_graph_types",
+    "default_calibration_registry",
+    "load_calibration_manifest",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

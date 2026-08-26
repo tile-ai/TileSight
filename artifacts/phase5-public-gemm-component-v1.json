@@ -1,0 +1,150 @@
+{
+  "cases": [
+    {
+      "absolute_percentage_error": 0.23520301484137476,
+      "calibration_manifest_digest": "9d8641e2993f6a5776a332deb528d55f83afd065d64b368f6f1abf1efb4ffa94",
+      "calibration_pack_id": "h200-sm90a-1500mhz-v2",
+      "component_registry_digest": "d83ad24596941cedc9c2dacfbb20e140b27cb34710d0d2f6576614b0fc1cc266",
+      "cupti_average_us": 18.1472,
+      "facts_digest": "a622cbe87665c8a2bc7c3e0eebdeb31ee5d3c8b19a5e9bf2728ee0681d64bdee",
+      "k": 1024,
+      "k_tiles": 32,
+      "matches": {
+        "resource_capacity/v1": {
+          "entry_digest": "a60fd5d76a3a572d818cb54fe2ba7134bac662eb05c028a431ce38161d363697",
+          "entry_id": "tensor-capacity.fp16.device",
+          "payload_digest": "24941484e691bfde6f1d483293ed5afe5a3685da307b443f8b8419d24d693b62",
+          "status": "exact"
+        },
+        "tma_periodic_resource_bundle/v1": {
+          "entry_digest": "0c37461233c47ac7f5b4d8db4e3c8aa509d90fa1ece2eecb2b19a57e3dc2895f",
+          "entry_id": "tma-periodic-bundle.8192b.x2.stage3.full-smem",
+          "payload_digest": "877b192da1203f05ccdd9c29ca57a3e709d683a68aae39d4d33d3157cdd6fee5",
+          "status": "exact"
+        },
+        "wgmma_dependency_chain/v1": {
+          "entry_digest": "070b6c3ca63efa3b2316cc3d5129a37aad60cd75478920e5c8d7e8d0b7614ea9",
+          "entry_id": "wgmma-dependency-chain.ss.m64n128k16.fp16.accfp32.x4",
+          "payload_digest": "94b0102f79da3499d6a885aeecac8b43f577d4e32bd9c2a3d3197cacfaab2fa4",
+          "status": "exact"
+        }
+      },
+      "model_kernel_body_us": 13.878923849070604,
+      "model_minus_cupti_us": -4.268276150929396,
+      "model_steady_ii_ns": 381.9541622245913
+    },
+    {
+      "absolute_percentage_error": 0.15408811769971725,
+      "calibration_manifest_digest": "9d8641e2993f6a5776a332deb528d55f83afd065d64b368f6f1abf1efb4ffa94",
+      "calibration_pack_id": "h200-sm90a-1500mhz-v2",
+      "component_registry_digest": "d83ad24596941cedc9c2dacfbb20e140b27cb34710d0d2f6576614b0fc1cc266",
+      "cupti_average_us": 30.856000000000005,
+      "facts_digest": "7aa965ecd78d0b389a794066873645f80e923108eb1b8aa9f02751c7c31dab36",
+      "k": 2048,
+      "k_tiles": 64,
+      "matches": {
+        "resource_capacity/v1": {
+          "entry_digest": "a60fd5d76a3a572d818cb54fe2ba7134bac662eb05c028a431ce38161d363697",
+          "entry_id": "tensor-capacity.fp16.device",
+          "payload_digest": "24941484e691bfde6f1d483293ed5afe5a3685da307b443f8b8419d24d693b62",
+          "status": "exact"
+        },
+        "tma_periodic_resource_bundle/v1": {
+          "entry_digest": "0c37461233c47ac7f5b4d8db4e3c8aa509d90fa1ece2eecb2b19a57e3dc2895f",
+          "entry_id": "tma-periodic-bundle.8192b.x2.stage3.full-smem",
+          "payload_digest": "877b192da1203f05ccdd9c29ca57a3e709d683a68aae39d4d33d3157cdd6fee5",
+          "status": "exact"
+        },
+        "wgmma_dependency_chain/v1": {
+          "entry_digest": "070b6c3ca63efa3b2316cc3d5129a37aad60cd75478920e5c8d7e8d0b7614ea9",
+          "entry_id": "wgmma-dependency-chain.ss.m64n128k16.fp16.accfp32.x4",
+          "payload_digest": "94b0102f79da3499d6a885aeecac8b43f577d4e32bd9c2a3d3197cacfaab2fa4",
+          "status": "exact"
+        }
+      },
+      "model_kernel_body_us": 26.10145704025753,
+      "model_minus_cupti_us": -4.754542959742476,
+      "model_steady_ii_ns": 381.9541622245913
+    },
+    {
+      "absolute_percentage_error": 0.09655912050761736,
+      "calibration_manifest_digest": "9d8641e2993f6a5776a332deb528d55f83afd065d64b368f6f1abf1efb4ffa94",
+      "calibration_pack_id": "h200-sm90a-1500mhz-v2",
+      "component_registry_digest": "d83ad24596941cedc9c2dacfbb20e140b27cb34710d0d2f6576614b0fc1cc266",
+      "cupti_average_us": 55.9489,
+      "facts_digest": "f2f97d3ac07a28fd066e92dd6309c3e3d45e17587d1bca3a0d132413f49d8b14",
+      "k": 4096,
+      "k_tiles": 128,
+      "matches": {
+        "resource_capacity/v1": {
+          "entry_digest": "a60fd5d76a3a572d818cb54fe2ba7134bac662eb05c028a431ce38161d363697",
+          "entry_id": "tensor-capacity.fp16.device",
+          "payload_digest": "24941484e691bfde6f1d483293ed5afe5a3685da307b443f8b8419d24d693b62",
+          "status": "exact"
+        },
+        "tma_periodic_resource_bundle/v1": {
+          "entry_digest": "0c37461233c47ac7f5b4d8db4e3c8aa509d90fa1ece2eecb2b19a57e3dc2895f",
+          "entry_id": "tma-periodic-bundle.8192b.x2.stage3.full-smem",
+          "payload_digest": "877b192da1203f05ccdd9c29ca57a3e709d683a68aae39d4d33d3157cdd6fee5",
+          "status": "exact"
+        },
+        "wgmma_dependency_chain/v1": {
+          "entry_digest": "070b6c3ca63efa3b2316cc3d5129a37aad60cd75478920e5c8d7e8d0b7614ea9",
+          "entry_id": "wgmma-dependency-chain.ss.m64n128k16.fp16.accfp32.x4",
+          "payload_digest": "94b0102f79da3499d6a885aeecac8b43f577d4e32bd9c2a3d3197cacfaab2fa4",
+          "status": "exact"
+        }
+      },
+      "model_kernel_body_us": 50.54652342263137,
+      "model_minus_cupti_us": -5.402376577368633,
+      "model_steady_ii_ns": 381.9541622245913
+    },
+    {
+      "absolute_percentage_error": 0.053158265315241544,
+      "calibration_manifest_digest": "9d8641e2993f6a5776a332deb528d55f83afd065d64b368f6f1abf1efb4ffa94",
+      "calibration_pack_id": "h200-sm90a-1500mhz-v2",
+      "component_registry_digest": "d83ad24596941cedc9c2dacfbb20e140b27cb34710d0d2f6576614b0fc1cc266",
+      "cupti_average_us": 105.01930000000002,
+      "facts_digest": "0e04bf044c040a142c9a7eaed6525d655c6835b1b8065cb76d3c8bb4cb9b57b6",
+      "k": 8192,
+      "k_tiles": 256,
+      "matches": {
+        "resource_capacity/v1": {
+          "entry_digest": "a60fd5d76a3a572d818cb54fe2ba7134bac662eb05c028a431ce38161d363697",
+          "entry_id": "tensor-capacity.fp16.device",
+          "payload_digest": "24941484e691bfde6f1d483293ed5afe5a3685da307b443f8b8419d24d693b62",
+          "status": "exact"
+        },
+        "tma_periodic_resource_bundle/v1": {
+          "entry_digest": "0c37461233c47ac7f5b4d8db4e3c8aa509d90fa1ece2eecb2b19a57e3dc2895f",
+          "entry_id": "tma-periodic-bundle.8192b.x2.stage3.full-smem",
+          "payload_digest": "877b192da1203f05ccdd9c29ca57a3e709d683a68aae39d4d33d3157cdd6fee5",
+          "status": "exact"
+        },
+        "wgmma_dependency_chain/v1": {
+          "entry_digest": "070b6c3ca63efa3b2316cc3d5129a37aad60cd75478920e5c8d7e8d0b7614ea9",
+          "entry_id": "wgmma-dependency-chain.ss.m64n128k16.fp16.accfp32.x4",
+          "payload_digest": "94b0102f79da3499d6a885aeecac8b43f577d4e32bd9c2a3d3197cacfaab2fa4",
+          "status": "exact"
+        }
+      },
+      "model_kernel_body_us": 99.43665618737907,
+      "model_minus_cupti_us": -5.5826438126209466,
+      "model_steady_ii_ns": 381.9541622245913
+    }
+  ],
+  "cupti_fit": {
+    "intercept_us": 6.003747826086947,
+    "r_squared": 0.9999499903168791,
+    "slope_ns_per_k_tile": 387.4091847826088
+  },
+  "experiment": "public_api_component_gemm_vs_cupti",
+  "gpu_profile": "h200-sm90a-1500mhz-locked",
+  "model_fit": {
+    "intercept_us": 1.6563906578836791,
+    "r_squared": 1.0,
+    "slope_ns_per_k_tile": 381.9541622245913
+  },
+  "steady_slope_relative_error": 0.014080777566176034,
+  "timing_source": "TileSight model and CUPTI activity"
+}

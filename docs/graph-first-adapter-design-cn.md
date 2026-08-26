@@ -380,31 +380,45 @@ expression_registry.register("tir.Select", decode_select)
 
 ### 6.1 cost binding，不是 per-oracle parser
 
-我们不为 TileSight 每个 oracle 重写一套 TileLang 解析器。统一流程是：
+我们不为 TileSight 每个 oracle 重写一套 TileLang 解析器，也不在 calibration 前
+增加独立 `CostSubjectExtractor`。`AnalysisPlanBundle` 是 DAG lowering 和 cost binding 的
+唯一事实源：
 
 ```text
-TileLang decoders -> ProgramGraph -> CostRequest
-                                      |
-                            PrimitiveCostProvider registry
-                                      |
-                         Timing + ResourceTiming
-                                      |
-                             TileSight CostOracle
+TileLang/CUDA fact extractors -> AnalysisPlanBundle
+                                  /          \
+                                 v            v
+                       TileSight DAG     workload components
+                                              |
+                                      CostBindingPlan
+                                              |
+                                  component CostEvidence
+                                              |
+                               per-phase cost composition
+                                              |
+                                      TileSight CostOracle
 ```
 
-provider 可以按 primitive kind 和 architecture 分派：
+Workload component 把基于统一事实的 recognition、key building、calibration decoding 和
+cost proposal 放在同一个版本化组件中：
 
-- copy/TMA provider；
-- MMA/WGMMA provider；
-- CUDA-core pointwise provider；
-- SFU exp/tanh provider；
-- reduce/softmax primitive provider；
-- barrier/synchronization provider；
-- opaque user override provider。
+- `wgmma_dependency_chain/v1`；
+- `tma_periodic_resource_bundle/v1`；
+- `online_softmax_chain/v1`；
+- `resource_capacity/v1`。
 
-全图上下文可用于 cache reuse、producer/consumer 重叠和 active-SM context，但它
-不要求 graph 先被命名为 attention。每个 cost 必须记录 `source`、`scope`、
-`architecture`、`calibration_version` 和 `confidence`。
+多 phase workload 只是 calibration component 对既有 graph facts 的 binding，不是新的程序事实。
+Component 产生 latency/resource service 等局部 evidence；oracle 内部的确定性 composer
+组装单 phase `Timing`，TileSight 随后才计算跨 phase overlap 和 II。全图上下文可用于
+cache reuse、producer/consumer 重叠和 active-SM context，但它不要求 graph 先被命名为
+attention。
+
+Component registry 支持显式注入和 Python entry-point 延迟发现，并按 schema、fact
+version、target capability 和稳定 priority 确定性解析；重复/并列实现不使用 import
+order 覆盖。Registry 由可变 catalog 冻结成本次分析的不可变 snapshot；workload component
+与 evidence-to-model backend bridge 使用不同的 entry-point group，因此增加求解后端不要求
+component 重新解析 graph。完整数据类型、冲突规则和 H200 首个 gate 见
+[`user-entry-compilation-calibration-plan-cn.md`](user-entry-compilation-calibration-plan-cn.md#73-workload-model-component-库)。
 
 ## 7. softcap attention 如何被消费
 
@@ -622,11 +636,12 @@ CUDA pattern 时只产生局部 unknown，不破坏其余 Plan。
 
 - structure/dataflow 两遍构图；
 - buffer SSA、RAW/WAR/WAW、carry、effect、token/credit；
-- primitive work 通过 registry 绑定 calibration，missing key 显式 incomplete。
+- workload component 在同一 graph/physical facts 上建立 calibration binding，missing required
+  fact/key 显式 incomplete。
 
 阶段验证：GEMM、elementwise/reduction、softcap Attention 都不需要 whole-kernel
-family；softcap 只增加局部 primitive/edge；相同 WGMMA primitive 在 GEMM/QK/PV 中
-复用同一 calibration key。
+family；softcap 只增加局部 primitive/edge；相同 WGMMA workload 在 GEMM/QK/PV 中
+复用同一 component/key schema。
 
 ### 阶段 4：稳定 lower 到 TileSight new API
 
@@ -705,8 +720,8 @@ case 来提高 coverage 数字。
 1. buffer-SSA、alias/effect 和跨迭代 carry 是否足以无损表达 TileLang TIR；
 2. phase grouping 应属于 graph normalization 还是 DAG lowering；
 3. `fixed/partial/free` resource order 是否还缺少更一般的偏序约束；
-4. primitive cost provider 使用全图 cache/reuse context 时，是否会重新引入隐式
-   whole-kernel 分类；
+4. workload component 只消费统一 facts 时，是否仍可能通过过宽 graph pattern 重新引入
+   隐式 whole-kernel 分类；
 5. generic persistent-grid composer 的最小输入是否足够，并且没有偷用 FA3 模板；
 6. `ProgramGraph`、physical facts、model assumptions 和 witness 的边界是否清晰；
 7. composite view 的 evidence/confidence/eligibility 是否能保证 generic fallback；

@@ -1,0 +1,78 @@
+{
+  "affine_intercept_not_applied": true,
+  "dependent_latency_ns_per_iteration": 515.3180275537635,
+  "dependent_latency_s_per_iteration": 5.153180275537635e-07,
+  "experiment": "h200_tileops_online_softmax_dependency_latency_calibration",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 8,
+  "fitted_intercept_s": 5.185845833333338e-06,
+  "key": {
+    "consumer_warpgroups_per_cta": 1,
+    "fragment_shape": [
+      64,
+      128
+    ],
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "implementation": "make_online_softmax_with_mask_guard",
+    "includes_causal_mask_loop": false,
+    "includes_output_rescale": false,
+    "includes_probability_cast": false,
+    "layout_anchor": "one_64x128x128_ss_wgmma_outside_fitted_loop",
+    "qk_input_dtype": "float16",
+    "scale": 0.12751743,
+    "score_dtype": "float32",
+    "semantic_threads": 128,
+    "sm_count": 132,
+    "state_dtype": "float32"
+  },
+  "points": [
+    {
+      "average_us": 9.3216,
+      "chain_iterations": 8,
+      "median_us": 9.248000000000001,
+      "stddev_us": 0.22870000000000001
+    },
+    {
+      "average_us": 13.432,
+      "chain_iterations": 16,
+      "median_us": 13.328,
+      "stddev_us": 0.21700000000000003
+    },
+    {
+      "average_us": 21.6688,
+      "chain_iterations": 32,
+      "median_us": 21.6,
+      "stddev_us": 0.1565
+    },
+    {
+      "average_us": 38.150400000000005,
+      "chain_iterations": 64,
+      "median_us": 38.08,
+      "stddev_us": 0.1827
+    },
+    {
+      "average_us": 71.15530000000001,
+      "chain_iterations": 128,
+      "median_us": 71.0565,
+      "stddev_us": 0.1867
+    }
+  ],
+  "provenance": {
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "source": "TileOps online-softmax dependency-chain sweep",
+    "tags": {
+      "disjoint_slab_per_launch": true,
+      "expected_clock_guard_used": true,
+      "generated_cuda_audited": true
+    },
+    "timing_source": "CUPTI activity"
+  },
+  "r_squared": 0.9999997809583381,
+  "repetitions_per_point": 20,
+  "statistic": "average",
+  "timing_source": "CUPTI activity"
+}

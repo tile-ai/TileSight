@@ -498,6 +498,43 @@ def validate_analysis_plan(bundle: AnalysisPlanBundle) -> PlanValidationReport:
     errors.extend(_validate_semantic_plan(bundle.semantic))
     if bundle.schedule is not None:
         errors.extend(validate_schedule_plan(bundle.schedule).diagnostics)
+        known_phase_ids = {
+            phase.id
+            for loop in bundle.schedule.periodic_loops
+            for phase in loop.phases
+        } | {phase.id for phase in bundle.schedule.standalone_phases}
+        for binding in bundle.phase_bindings:
+            if binding.phase_id not in known_phase_ids:
+                errors.append(
+                    _error(
+                        "UNKNOWN_PHYSICAL_BINDING_PHASE",
+                        "physical binding references an unknown schedule phase",
+                        phase_id=binding.phase_id,
+                    )
+                )
+            if binding.confidence == "exact" and not binding.physical_op_ids:
+                errors.append(
+                    _error(
+                        "EMPTY_EXACT_PHYSICAL_BINDING",
+                        "an exact physical binding must identify lowered operations",
+                        phase_id=binding.phase_id,
+                    )
+                )
+            if binding.confidence == "exact" and not binding.evidence:
+                errors.append(
+                    _error(
+                        "UNSOURCED_EXACT_PHYSICAL_BINDING",
+                        "an exact physical binding must retain source evidence",
+                        phase_id=binding.phase_id,
+                    )
+                )
+    elif bundle.phase_bindings:
+        errors.append(
+            _error(
+                "PHYSICAL_BINDING_WITHOUT_SCHEDULE",
+                "physical phase bindings require a SchedulePlan",
+            )
+        )
     if bundle.physical is not None:
         block = bundle.physical.physical_block
         if block is not None and any(value <= 0 for value in block):
