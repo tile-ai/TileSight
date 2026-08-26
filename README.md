@@ -167,22 +167,11 @@ event。Phase 6 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环�
 
 ## 文档
 
-- [Graph-first adapter v1 实施 contract](docs/graph-first-adapter-design-cn.md)
-- [架构、工作流程、组件职责与接口边界](docs/architecture-workflow-cn.md)
-- [Adapter v1 交付状态](docs/adapter-v1-delivery-status-cn.md)
-- [用户入口、自动编译与 Calibration Registry 实施计划](docs/user-entry-compilation-calibration-plan-cn.md)
-- [阶段 0–4 实现与 Claude 审计交接](docs/phase0-4-implementation-audit-cn.md)
-- [Phase 5 实现与数值 gate 审计](docs/phase5-implementation-audit-cn.md)
+- [完整文档导航与权威级别](docs/README.md)
 - [CLI 使用、迁移与排障](docs/cli-user-guide-cn.md)
-- [Phase 6 CLI 与 vertical regression 设计](docs/phase6-cli-and-vertical-regression-design-cn.md)
+- [架构、工作流程、组件职责与接口边界](docs/architecture-workflow-cn.md)
 - [Phase 6 实现与 Claude 审计交接](docs/phase6-implementation-audit-cn.md)
-- [DAG microbenchmark 计划](docs/dag-microbenchmark-plan-cn.md)
-- [TileSight new API 输入审计](docs/tilesight-new-api-input-audit-cn.md)
-- [H200 GEMM workload-DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)
-- [H200 Attention 双 consumer-WG DAG 验证](docs/h200-attention-dual-wg-validation-cn.md)
-- [早期 adapter 设计与决策历史](docs/adapter-design-cn.md)
-
-最后一项是历史记录，不是当前 API 说明。
+- [Phase 7 前 repository 整理计划](docs/pre-phase7-repository-cleanup-plan-cn.md)
 
 当前开发顺序以 v1 contract 中的七阶段计划为准：先定稿 Plan 形式和 semantic/physical
 抽取边界，再用 GEMM、elementwise/reduction、Attention 三个 case 完成统一入口闭环。

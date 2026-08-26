@@ -1,7 +1,19 @@
 # 待统一清理项
 
-本文件只记录当前验证过程中发现的结构与产物问题。本轮 Attention
-建模/CUPTI 闭环完成前不穿插大规模清理，避免同时改变模型和实验口径。
+本文件是验证过程中累计的 issue ledger，不是当前执行顺序。Phase 7 前的分类、删除边界、验证 gate
+以 [`pre-phase7-repository-cleanup-plan-cn.md`](pre-phase7-repository-cleanup-plan-cn.md) 为准。任何整理
+commit 都不得同时改变模型公式、graph dependency、calibration 数值或报告 schema 语义。
+
+## Phase 6 CLI 与 vertical gate
+
+- **已处理：** controller 与 worker 已独立成纯入口组件；controller 不导入 TileLang、TileSight 或
+  adapter 分析层，AST gate 防止边界回退。
+- **已处理：** `report.json` 是唯一成功数据通道；corrupt/truncated report、report+failure 双产物、
+  artifact log 不可写和 1 MiB 最终文件上界均有 contract test。
+- **已处理：** cost coverage 已改为 unique-phase/cross-wave fidelity；exact/capacity 跨 context 差异
+  归为 mixed，不再掩盖 tail fallback。
+- **已处理：** Phase 6 已独立冻结为 `a77fef3`；文档导航、experiment inventory 和 tracked-artifact
+  provenance 在后续独立 cleanup commit 中维护。
 
 ## Attention 验证轮
 
