@@ -1,86 +1,111 @@
-# tilesight-for-tilelang
+# TileSight for TileLang
 
-`tilesight-for-tilelang` 将 TileLang semantic TIRX 解码为与 kernel family
-无关的 primitive graph，再把 graph 交给 TileSight new API 做周期调度和执行时间建模。
+`tilesight-for-tilelang` 是 TileLang 与 TileSight 之间的分析适配器。用户提供一个 TileLang kernel 的
+Python 文件和 factory 函数；adapter 自动获得 semantic TIR、构建 primitive DAG、补充编译后的物理
+执行事实，再调用 TileSight new API 分析软件流水和执行时间。
 
-当前唯一主路径是：
+[TileLang](https://www.tilelang.com/) 是建立在 TVM 之上的 Pythonic tile-level DSL，用于编写 GEMM、
+FlashAttention 等高性能 GPU/CPU kernel。本项目不解析 DSL 源码文本，而是从 TileLang 产生的结构化
+TIR 开始分析。
+
+[TileSight](https://arxiv.org/abs/2607.22432) 是 tile-centric analytical performance model：以 tile
+为分析单元，描述 compute/memory resource、依赖与合法 overlap，并进一步建模 cache 和跨设备通信。
+本项目当前接入的是其 single-GPU new API 的 primitive scheduling 与 latency modeling 路径。
 
 ```text
-TileLang PrimFunc
-  -> census
-  -> KernelPlan (primitive operations + semantic dependencies)
-  -> generic PrimitiveGraphBuilder
-  -> AnalysisPlanBundle
-  -> primitive cost binding
+TileLang FILE:FUNCTION
+  -> semantic TIR census and decoding
+  -> KernelPlan and primitive graph
+  -> generated-CUDA physical enrichment
+  -> workload calibration / capacity cost binding
   -> TileSight PeriodicDAG / RegionIR
-  -> model result
+  -> structured AdapterProfileReport
 ```
 
-不再维护旧的 `calculate_matmul_pipeline_wave -> ProfileOutcome` whole-GEMM
-执行链。GEMM 只保留为通用 DAG 上的一种 cost-binding view。
+## 为什么需要这个项目
 
-## 当前实现
+TileLang 描述 kernel 的语义和调度，TileSight 消费 primitive cost、dependency、resource order 与执行
+上下文。两者的数据形式和版本边界并不相同。本 adapter 在中间建立一层可审计事实：
 
-- TileLang v0.1.12 semantic TIRX 全树 census；
-- registry-driven `copy`、`fill`、`gemm`、`reduce` decoder；
-- `BufferStore` expression-tree elementwise decoder，保留 scalar/SFU 指令组合；
-- buffer-level RAW/WAR/WAW 与 opaque barrier；
-- 通用 phase/actor/dependency/pipeline-buffer/state-carry graph builder；
-- mutable TileLang buffer 到 TileSight single-producer graph buffer 的 SSA versioning；
-- TileSight new API lowering、PeriodicDAG II search 与 RegionIR/grid composition；
-- generated CUDA 中的 physical block、warp specialization、非均匀寄存器与
-  occupancy enrichment；
-- general-GEMM oracle binding 与 H200 workload calibration 接口。
+- 不要求用户声明 kernel 是 GEMM、Attention 或 elementwise；
+- 保留实际出现的 primitive、buffer dependency、pipeline 和 loop-carried state；
+- 将 semantic TIR 中的逻辑事实与 lowering 后才出现的物理事实分开；
+- 无法识别的操作以 `OpaqueOp` 和 diagnostic 保留，不会被静默忽略；
+- 每个 cost 都记录 exact、mixed、capacity、synthetic 或 unresolved fidelity；
+- TileLang、TileSight 和 calibration 可以独立升级，变化由各自的 extractor、component 或 backend
+  boundary 吸收。
 
-未知 TileLang tile-op 会保留为 `OpaqueOp` 并生成 diagnostic，不会从图中静默丢失。
+## 主要能力
 
-## 已验证切片
+- 从用户指定的 `FILE:FUNCTION` 加载 TileLang kernel，不扫描文件猜测入口；
+- 解码 copy、fill、GEMM、reduction 以及 expression-tree elementwise 操作；
+- 构建 RAW/WAR/WAW、barrier、pipeline buffer 和 loop-carried state 依赖；
+- 从 generated CUDA 提取 physical block、warp specialization、非均匀寄存器分配和 occupancy 事实；
+- 将 finite/periodic primitive graph lower 到 TileSight new API；
+- 通过可扩展 workload component registry 绑定 calibration 或显式 capacity bound；
+- 输出 model-best/model-worst order、witness、cost fidelity、diagnostic 和完整 provenance；
+- 提供 Python API 与进程隔离的 CLI，二者使用同一条分析路径。
 
-### GEMM
+## 安装
 
-真实 TileLang Hopper GEMM 已打通 semantic TIR -> generic graph -> general-GEMM
-cost binding -> TileSight new API。锁频 H200 的最终验证结果为：
+### 环境要求
 
-- 模型 steady slope：`381.954 ns/K-tile`；
-- CUPTI steady slope：`387.409 ns/K-tile`；
-- steady slope 低估 `1.41%`；
-- K=8192 kernel body：模型 `99.219 us`，CUPTI `105.019 us`；
-- 尚未建模的固定边界差约 `4.565 us`，当前只记录，不注入经验 patch。
+- Python 3.10 或更高版本；
+- 可导入的 TileLang；
+- 可导入的 TileSight new API；
+- 完整 profiling 需要与目标 GPU 匹配的 CUDA 工具链和设备。
 
-详见 [H200 GEMM DAG 验证](docs/h200-gemm-workload-dag-validation-cn.md)。
+本项目不 vendoring TileLang 或 TileSight，wheel 也不会安装 CUDA/GPU runtime。建议使用独立的 Python
+或 Conda 环境。
 
-### Elementwise / reduction
+当前可复现实验基线：
 
-真实 TileLang v0.1.12 TIR 已验证：
+| 组件 | 已验证版本 |
+|---|---|
+| TileLang | `0.1.12` |
+| TVM | `0.25.dev0` |
+| TileSight | commit `48e4158459bee5df830ae4ab7dda541edaa3dc4d` |
+| Adapter package | `0.2.0` |
+| Public report schema | `0.3` |
 
-```text
-copy -> divide/tanh/multiply -> reduce_max -> copy
+### 1. 安装 TileLang
+
+TileLang 官方提供 PyPI、nightly、源码和 Docker 安装方式；完整说明见
+[TileLang Installation Guide](https://www.tilelang.com/get_started/Installation.html)。最简 PyPI 安装为：
+
+```bash
+python -m pip install tilelang
+python -c "import tilelang; print(tilelang.__version__)"
 ```
 
-4/4 primitive 被识别，0 opaque，依赖完整；同一 graph contract 已经通过
-TileSight new API 调度测试。
+本项目的当前回归基线是 TileLang `0.1.12`。使用更新版本时，semantic TIR 或 generated-CUDA pattern
+可能变化；adapter 会通过 coverage/diagnostic 暴露未支持结构。
 
-### Softcap Attention
+### 2. 准备 TileSight new API
 
-真实 TileLang softcap Attention semantic TIR 已抽取为 23 个 primitive，其中 KV
-mainloop 包含 16 个 phase、27 条显式依赖、2 个 pipeline buffer，以及
-`scores_max`、`logsum`、`acc_o` 三个 loop-carried state。softcap 只增加局部
-`divide -> tanh -> multiply` 节点，不依赖 Attention 分类器。
+```bash
+git clone https://github.com/Hamerlate/TileSight.git
+export PYTHONPATH=/path/to/TileSight:$PYTHONPATH
+```
 
-自动抽取的 semantic graph 已成功 lower 到 TileSight，并通过公共入口得到带 coverage、
-witness 和 model-feasible order envelope 的 outcome；当前这条自动路径使用显式标注的
-capacity-bound cost，尚未自动恢复双 consumer-WG actor 分工。
+这里把 TileSight checkout 加入 `PYTHONPATH`，使其中的 `tilesight/tilesight_new_api` 可导入。若上游后续
+提供正式 package，也可以改为在同一环境安装该 package。
 
-作为独立的数值验证，锁频 H200 上已经定标 QK SS、PV RS、单/双 consumer-WG softmax
-和 TMA tile service，并把人工审计出的真实双 consumer-WG 16-phase DAG 交给同一套
-TileSight lowering/search。`S=2048/4096/8192` 的 CUPTI body 均落在静态 order envelope
-内；model-best 只标作乐观模型界，不声称物理可达。该实验说明 DAG/cost/scheduler
-链条可用，但不能替代从 TileLang 编译产物自动恢复 actor/order 的 extractor。详见
-[H200 Attention 双 WG 验证](docs/h200-attention-dual-wg-validation-cn.md)。
+### 3. 安装 adapter
 
-## 公共入口
+```bash
+git clone https://github.com/superAngGao/tilesight-for-tilelang.git
+cd tilesight-for-tilelang
+python -m pip install -e .
+tilesight-tilelang --help
+```
 
-最简 CLI：
+editable 安装适合开发。构建 wheel 时，版本化 H200 calibration packs 会随 adapter 安装到
+`sys.prefix/share/tilesight-for-tilelang/calibration_packs`。
+
+## 快速开始
+
+仓库提供了一个可直接运行的 Hopper GEMM specimen：
 
 ```bash
 tilesight-tilelang profile examples/official_gemm_kernel.py:build_kernel \
@@ -90,11 +115,59 @@ tilesight-tilelang profile examples/official_gemm_kernel.py:build_kernel \
   --device 0
 ```
 
-CLI 只是下面 Python API 的短生命周期 worker 入口。`--format json` 的 stdout 只包含完整
-`AdapterProfileReport`；用户代码和外部库日志不会混入。默认 `capacity` 模式会明确显示
-exact/mixed/capacity/unresolved fidelity；`--fallback-policy strict` 在 cost 缺失时返回 partial，
-不会填伪 timing。退出码、错误边界、迁移和排障见
-[CLI 使用指南](docs/cli-user-guide-cn.md)。
+参数含义：
+
+- `FILE:FUNCTION` 指向返回 TileLang kernel 的 Python factory；
+- `--factory-args` 只传给 factory，例如 tensor shape；
+- `--specialization` 只传给 `kernel.get_tir(...)`，例如 block shape、stage 和 thread 数；
+- `--device` 是当前进程可见设备中的 ordinal；
+- `--gpu` 选择编译 target、TileSight architecture profile 与默认 calibration pack。
+
+如果 factory 返回的 IRModule 中有多个 PrimFunc，使用 `--prim-func NAME` 明确指定。系统不会按函数名
+或 kernel family 自动挑选。
+
+### 输出 JSON report
+
+```bash
+tilesight-tilelang profile kernels/my_kernel.py:build \
+  --gpu h200 \
+  --factory-args '{"m":128,"n":4096,"k":4096}' \
+  --specialization @schedule.json \
+  --device 0 \
+  --format json \
+  --output-file profile-report.json
+```
+
+`--format json` 的 stdout 只包含一个合法 `AdapterProfileReport`。用户 kernel、TileLang、TVM、CUDA 和
+TileSight 的日志由短生命周期 worker 隔离，不会混入 JSON。
+
+### Strict calibration 模式
+
+默认 `capacity` 模式允许缺少 workload calibration 的 phase 使用资源容量上界，并在报告中明确标为
+`capacity`。如果只接受完整 cost coverage：
+
+```bash
+tilesight-tilelang profile kernels/my_kernel.py:build \
+  --gpu h200 \
+  --fallback-policy strict
+```
+
+strict 模式遇到 unresolved cost 时返回 partial，不会填入伪 timing。
+
+### 只分析 semantic IR
+
+```bash
+tilesight-tilelang profile kernels/my_kernel.py:build \
+  --gpu h200 \
+  --ir-only
+```
+
+`--ir-only` 跳过 CUDA 编译和设备查询，适合检查 semantic census 与 graph；它不能提供完整 physical facts
+或最终 GPU latency。
+
+## Python API
+
+文件级 `profile(...)` 是推荐入口：
 
 ```python
 from tilesight_for_tilelang import profile
@@ -102,7 +175,7 @@ from tilesight_for_tilelang import profile
 report = profile(
     file="kernels/gemm.py",
     function="build_kernel",
-    factory_args={"m": 128, "n": 16896, "k": 1024},
+    factory_args={"m": 128, "n": 4096, "k": 4096},
     specialization={
         "block_M": 128,
         "block_N": 128,
@@ -110,80 +183,125 @@ report = profile(
         "num_stages": 3,
         "thread_num": 128,
     },
-    prim_func="kernel",  # 仅 IRModule 含多个 PrimFunc 时必填
     gpu="h200",
     device=0,
     cache_dir=".tilesight-cache",
 )
 
-assert report.outcome.status in {"complete", "incomplete"}
+print(report.overall_status)
+if report.outcome is not None:
+    for estimate in report.outcome.estimates:
+        print(estimate.scope, estimate.order_policy, estimate.value_s)
 ```
 
-高层入口只加载用户点名的 `file:function`，不会扫描文件猜 kernel。`factory_args` 只传给
-Python factory，`specialization` 只传给 `get_tir`。多 PrimFunc 必须用 `prim_func` 指定
-GlobalVar；单 PrimFunc 的隐式选择会记录在 provenance。
+库内已经持有 TileLang kernel 或 PrimFunc 时，也可以使用：
 
-另有两层 API：`profile_tilelang_kernel(kernel, gpu=...)` 接收已有 TileLang kernel 对象，
-`profile_primfunc(prim_func, ...)` 是显式的低层入口。v0.2.x 仍兼容旧的
-`profile_tilelang_kernel(PrimFunc, ...)`，但会发出 v0.3.0 removal warning。
+- `profile_tilelang_kernel(kernel, ...)`；
+- `profile_primfunc(prim_func, ...)`。
 
-默认行为是 semantic analysis + 内部 TileLang CUDA 编译 + generated-CUDA physical
-extraction + capacity fallback modeling。`ir_only=True` 明确跳过编译；
-`fallback_policy="strict"` 在 calibration 尚未绑定到全部 workload timing component 时返回
-incomplete，不会偷偷使用 capacity。H200 v2 calibration pack 已能自动加载并进行 exact
-key matching；可扩展 workload component registry、calibration binding、component-level
-cost composition 和 TileSight backend registry 已进入公共路径。每个 phase 的匹配状态、
-evidence、payload digest 与 facts digest 都保留在审计输出中。
+低层 API 允许显式注入 graph options、cost oracle 和 backend，主要面向 adapter 开发与集成，不建议普通
+用户用它们重新实现文件入口逻辑。
 
-唯一带 `num_stages` 的软件流水 loop 会自动成为 periodic region；没有软件流水的
-elementwise/reduction kernel 会按一次 finite CTA body 建模。多条候选流水不会猜测，
-而是返回需要显式 region selection 的诊断。公开 outcome 同时给出 model-best/model-worst
-及 witness，不默认取区间中点，也不把 model-best 自动标为物理可达。
+## 如何理解结果
 
-GEMM 的完整 GPU runner 是
-[`examples/profile_official_gemm_new_api.py`](examples/profile_official_gemm_new_api.py)。
-softcap Attention 图抽取和 TileSight contract run 是
-[`experiments/analyze_tilelang_softcap_attention_plan.py`](experiments/analyze_tilelang_softcap_attention_plan.py)。
+`AdapterProfileReport` 的主要部分：
 
-## 依赖与测试
+| 字段 | 含义 |
+|---|---|
+| `overall_status` | 请求整体为 `complete`、`partial` 或 `failed` |
+| `stages` | entry、semantic、compile、physical、calibration、lowering、model 各阶段状态 |
+| `census` | TIR 中发现、识别和保留为 opaque 的结构统计 |
+| `plan` | semantic graph、schedule intent、physical facts 与稳定 `facts_digest` |
+| `outcome.estimates` | kernel body/total 的 model-best、model-worst、fixed 或 realized estimate |
+| `outcome.order_envelopes` | TileSight 搜索得到的 II、resource order 和 witness |
+| `outcome.coverage.cost` | exact、mixed、capacity、synthetic、unresolved cost coverage |
+| `diagnostics` | 带稳定 code 和 boundary 的结构化问题 |
+| `analysis_provenance` | adapter、TileLang、TVM、CUDA、TileSight、GPU 和 artifact hash |
 
-TileLang 和 TileSight 不 vendoring。当前验证基线：
+需要注意：
 
-- TileLang v0.1.12；
-- [Hamerlate/TileSight](https://github.com/Hamerlate/TileSight) commit
-  `48e4158459bee5df830ae4ab7dda541edaa3dc4d`。
+- `complete` 表示所请求阶段形成了合法结果，不表示所有 phase 都使用 exact calibration；
+- `model_best` 是依赖和资源约束下的模型最优顺序，除非
+  `physical_attainability_validated=true`，否则不代表已编译 kernel 一定采用该顺序；
+- 同一 phase 在 full/tail context 使用不同 fidelity 时会计入 `mixed`，不会把 tail fallback 隐藏为
+  exact；
+- CLI 不输出 best/worst 中点，也不使用完整 kernel latency 反向拟合预测。
 
-将两个项目和本仓库的 `src` 放入 `PYTHONPATH` 后运行：
+详细 schema、退出码和排障方式见 [CLI 使用指南](docs/cli-user-guide-cn.md)。
+
+## 支持的 GPU profiles
+
+| `--gpu` | 编译 target | 随包提供的 workload calibration |
+|---|---|---|
+| `h200` | `sm_90a` | 锁频 1500 MHz H200 v2 pack |
+| `h100_sxm` | `sm_90a` | 无默认 pack |
+| `h100_pcie` | `sm_90a` | 无默认 pack |
+| `a100` | `sm_80` | 无默认 pack |
+
+GPU profile 存在不等于 workload calibration 已经完整。没有匹配 pack 时，capacity 模式会明确使用
+fallback；strict 模式会返回缺失 coverage。
+
+## 当前状态与限制
+
+当前已经用 GEMM、elementwise/reduction 和带 softcap 的 Attention specimen 验证统一 graph 路径，但
+仍有以下边界：
+
+- 尚未完成 TileOps 全仓 census、decoder 和 cost coverage，不能声称支持所有 tile-op；
+- physical extraction 是版本化 pattern extractor，新 TileLang lowering pattern 可能产生 partial
+  diagnostic；
+- dependency 目前主要按 buffer ID 保守分析，尚未完成全部 region-overlap 精化；
+- reduction execution scope 仍需要更多 layout/lowering enrichment；
+- Attention 自动路径尚未完整恢复双 consumer-WG 的 realized actor/order；
+- 除 H200 外尚未随包提供 workload calibration；
+- TileSight 输出主要是 model-feasible performance envelope，不保证低优化 kernel 的实测时间一定等于
+  point estimate。
+
+未知结构会保留在 report 中。遇到 partial 或 unsupported 时，应检查 coverage 和 diagnostic，而不是把
+缺失节点当成零成本。
+
+## 开发与测试
+
+安装 editable package 后：
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -q
 ```
 
-本地没有 TileLang 时，真实 TIR vertical tests 会显式 skip；正式回归还必须在 TileLang
-环境运行一次。性能 ground truth 只采用 CUPTI CUDA kernel activity，不使用 CUDA
-event。Phase 6 权威回归在 183 的 TileLang、TileSight 与锁频 H200 环境中为 118/118 通过；
-隔离 venv 的 wheel 安装 gate 同时验证 console entry、真实 GEMM 和 v2 calibration pack 的
-`sys.prefix/share` 发现。
+未安装 adapter 时：
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -q
+```
+
+没有 TileLang/TileSight/GPU 的环境会明确 skip 对应 vertical tests。正式 GPU 回归使用 CUPTI CUDA kernel
+activity timestamp，不使用 CUDA event 作为性能 ground truth。
+
+仓库目录职责：
+
+```text
+src/                 adapter production code
+tests/               unit, contract and vertical gates
+examples/            import-safe kernel specimens and public examples
+experiments/         CUPTI drivers, calibration fitting and reproducers
+calibration_packs/   versioned distributable calibration data
+artifacts/           minimal tracked validation evidence
+docs/                current contracts, validation and historical audits
+```
 
 ## 文档
 
 - [完整文档导航与权威级别](docs/README.md)
-- [CLI 使用、迁移与排障](docs/cli-user-guide-cn.md)
-- [架构、工作流程、组件职责与接口边界](docs/architecture-workflow-cn.md)
-- [Phase 6 实现与 Claude 审计交接](docs/phase6-implementation-audit-cn.md)
-- [Phase 7 前 repository 整理计划](docs/pre-phase7-repository-cleanup-plan-cn.md)
+- [CLI 使用、退出码与排障](docs/cli-user-guide-cn.md)
+- [架构、组件职责与接口边界](docs/architecture-workflow-cn.md)
+- [Graph-first adapter 设计](docs/graph-first-adapter-design-cn.md)
+- [Phase 6 实现审计](docs/phase6-implementation-audit-cn.md)
+- [Experiment inventory](experiments/README.md)
+- [Artifact provenance 与保留策略](docs/artifact-provenance-cn.md)
 
-当前开发顺序以 v1 contract 中的七阶段计划为准：先定稿 Plan 形式和 semantic/physical
-抽取边界，再用 GEMM、elementwise/reduction、Attention 三个 case 完成统一入口闭环。
-TileOps 全仓 census 与完整 decoder/lowering coverage 是紧随其后的独立阶段；在完成该
-扫描前，本项目只声明 v1 vertical-slice coverage，不声明 TileOps-complete。
+## 上游资料
 
-## 已知边界
-
-- graph dependency 目前按 buffer ID 保守分析，尚未做 region-overlap 精化；
-- reduction execution scope 仍需从 layout/lowering enrichment；
-- 自动 Attention 路径尚未把编译产物中的双 consumer-WG actor/order 还原到 Plan；当前
-  公共入口完成结构与调度 contract，校准后的双-WG 数值验证仍使用显式审计事实；
-- report serializer 不再调用会 deepcopy TVM FFI leaf 的 `dataclasses.asdict`；真实 H200
-  report 已验证可完整 JSON 序列化并正常退出。其他直接持有 TVM runtime object 的独立
-  上游脚本若仍出现析构问题，应在进程边界隔离，不能把 runtime object 放入 report。
+- [TileSight paper: *A First-Principles Tile-Centric Analytical GPU Performance Model from Cores to Clusters*](https://arxiv.org/abs/2607.22432)
+- [TileSight source and new API examples](https://github.com/Hamerlate/TileSight/tree/main/tilesight/tilesight_new_api)
+- [TileLang documentation](https://www.tilelang.com/)
+- [TileLang Programming Guides](https://www.tilelang.com/programming_guides/overview.html)
+- [TileLang language API](https://www.tilelang.com/autoapi/tilelang/language/index.html)
