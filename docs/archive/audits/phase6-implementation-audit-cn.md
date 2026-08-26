@@ -133,8 +133,8 @@ context 证据。binding/composition 数量不一致会成为
 
 新增：
 
-- `examples/elementwise_reduction_kernel.py`；
-- `examples/softcap_attention_kernel.py`；
+- `examples/kernels/elementwise_reduction.py`；
+- `examples/kernels/softcap_attention.py`；
 - `examples/configs/*.json`；
 - `tests/test_phase6_specimens.py`。
 
@@ -175,7 +175,7 @@ python -m unittest discover -s tests -q
 ### 4.1 GEMM
 
 ```text
-entry             examples/official_gemm_kernel.py:build_kernel
+entry             examples/kernels/gemm.py:build_kernel
 shape             M=128, N=16896, K=8192
 schedule          block=128x128x32, stages=3, semantic threads=128
 facts digest      391028b03e21594d2fa05d6ae6167c66d7e683b1fa84e3024437ae65c6ff6d91

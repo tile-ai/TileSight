@@ -36,7 +36,7 @@ class CostCoverageTest(unittest.TestCase):
         )
 
     def test_capacity_fallback_is_explicit_and_refuses_reduction_and_store(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.calibration import (
@@ -77,7 +77,7 @@ class CostCoverageTest(unittest.TestCase):
     def test_exact_calibration_matches_work_and_wave_not_phase_id(self):
         from dataclasses import replace
 
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.costs import (
@@ -137,7 +137,7 @@ class CostCoverageTest(unittest.TestCase):
         )
 
     def test_model_feasible_bound_resolves_complete_conformance_graph(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.costs import ModelFeasibleBoundPlanCostOracle

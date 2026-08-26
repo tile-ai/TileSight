@@ -29,7 +29,7 @@ class PlanValidationTest(unittest.TestCase):
         self.assertEqual(forward, reverse)
 
     def test_gemm_schedule_keeps_source_boundary_and_finite_anchor(self):
-        from examples.profile_handwritten_gemm_plan_new_api import (
+        from experiments.reproducers.profile_handwritten_gemm_plan_new_api import (
             build_semantic_gemm_plan,
         )
         from tilesight_for_tilelang.gemm_schedule import build_gemm_schedule_plan
@@ -50,7 +50,7 @@ class PlanValidationTest(unittest.TestCase):
         self.assertEqual(schedule.standalone_phases[0].work.engine, "tma_store")
 
     def test_contract_plan_is_valid(self):
-        from examples.profile_handwritten_dag_plan import build_nested_bundle
+        from experiments.reproducers.profile_handwritten_dag_plan import build_nested_bundle
         from tilesight_for_tilelang.plan_validation import validate_analysis_plan
 
         bundle, _oracle = build_nested_bundle()
@@ -58,7 +58,7 @@ class PlanValidationTest(unittest.TestCase):
         self.assertTrue(report.valid, report.diagnostics)
 
     def test_invalid_pipeline_capacity_is_explicit(self):
-        from examples.profile_handwritten_dag_plan import build_nested_bundle
+        from experiments.reproducers.profile_handwritten_dag_plan import build_nested_bundle
         from tilesight_for_tilelang.plan_validation import validate_analysis_plan
 
         bundle, _oracle = build_nested_bundle()
@@ -75,7 +75,7 @@ class PlanValidationTest(unittest.TestCase):
         )
 
     def test_timing_cannot_be_embedded_in_schedule_plan(self):
-        from examples.profile_handwritten_dag_plan import build_nested_bundle
+        from experiments.reproducers.profile_handwritten_dag_plan import build_nested_bundle
         from tilesight_for_tilelang.plan_validation import validate_analysis_plan
 
         bundle, _oracle = build_nested_bundle()
@@ -102,7 +102,7 @@ class PlanValidationTest(unittest.TestCase):
         )
 
     def test_dangling_semantic_edge_is_rejected(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.models import DependencyEdge
@@ -122,7 +122,7 @@ class PlanValidationTest(unittest.TestCase):
         )
 
     def test_model_estimate_cannot_be_fixed_resource_order(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.models import (
@@ -153,7 +153,7 @@ class PlanValidationTest(unittest.TestCase):
         )
 
     def test_logical_and_physical_blocks_are_retained_as_distinct_facts(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.models import FactSource, PhysicalLaunchFacts

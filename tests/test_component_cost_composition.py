@@ -25,7 +25,7 @@ class ComponentCostCompositionTest(unittest.TestCase):
 
         bundle = _gemm_bundle()
         calibrations = default_calibration_registry()
-        pack = calibrations.resolve("h200-sm90a-1500mhz-v2")
+        pack = calibrations.resolve("h200-sm90a-1500mhz-v3")
         components = default_workload_model_registry(
             TargetCapabilities("cuda", "sm_90a", bundle.schema_version)
         )

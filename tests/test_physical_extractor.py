@@ -37,7 +37,7 @@ class PhysicalExtractorTest(unittest.TestCase):
         self.assertEqual(group.wait_group, 0)
 
     def test_real_tilelang_hopper_cuda(self):
-        source = (REPO_ROOT / "artifacts" / "ncu" / "kernel.cu").read_text(
+        source = (REPO_ROOT / "tests" / "fixtures" / "hopper_gemm_kernel.cu").read_text(
             encoding="utf-8"
         )
         facts = extract_cuda_physical_facts(

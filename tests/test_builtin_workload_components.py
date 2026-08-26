@@ -11,7 +11,9 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 
 def _gemm_bundle():
-    from examples.profile_handwritten_gemm_plan_new_api import build_semantic_gemm_plan
+    from experiments.reproducers.profile_handwritten_gemm_plan_new_api import (
+        build_semantic_gemm_plan,
+    )
     from tilesight_for_tilelang.gemm_schedule import build_gemm_analysis_bundle
     from tilesight_for_tilelang.physical_binding import bind_schedule_phases_to_physical
     from tilesight_for_tilelang.physical_extractor import (
@@ -20,7 +22,7 @@ def _gemm_bundle():
         extract_cuda_physical_facts,
     )
 
-    source = (REPO_ROOT / "artifacts" / "ncu" / "kernel.cu").read_text(
+    source = (REPO_ROOT / "tests" / "fixtures" / "hopper_gemm_kernel.cu").read_text(
         encoding="utf-8"
     )
     physical = extract_cuda_physical_facts(

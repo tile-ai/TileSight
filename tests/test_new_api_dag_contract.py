@@ -53,7 +53,7 @@ class NewApiDagContractTest(unittest.TestCase):
         return json.loads(completed.stdout)
 
     def test_official_generic_and_multi_order_contracts(self):
-        report = self._run("experiments/run_tilesight_new_api_dag_contract.py")
+        report = self._run("experiments/reproducers/run_tilesight_new_api_dag_contract.py")
         native = report["native_nested"]
         self.assertEqual(native["grid"]["waves"], 2)
         self.assertAlmostEqual(native["kernel_body_us"], 3.072, places=5)
@@ -66,7 +66,7 @@ class NewApiDagContractTest(unittest.TestCase):
         self.assertTrue(multi["search"]["complete"])
 
     def test_handwritten_analysis_plan_round_trip(self):
-        report = self._run("examples/profile_handwritten_dag_plan.py")
+        report = self._run("experiments/reproducers/profile_handwritten_dag_plan.py")
         nested = report["nested"]
         self.assertEqual(nested["validation"], "complete")
         self.assertAlmostEqual(nested["selected_ii_ns"], 8.0, places=5)
@@ -82,7 +82,7 @@ class NewApiDagContractTest(unittest.TestCase):
         self.assertTrue(multi["search_complete"])
 
     def test_generic_elementwise_reduction_graph_is_scheduled(self):
-        report = self._run("examples/profile_primitive_graph_conformance.py")
+        report = self._run("experiments/reproducers/profile_primitive_graph_conformance.py")
         self.assertEqual(report["graph_builder"], "generic_primitive_graph_v0")
         self.assertEqual(
             report["phase_ids"],
@@ -94,7 +94,9 @@ class NewApiDagContractTest(unittest.TestCase):
         self.assertGreater(report["selected_ii_ns"], 0.0)
 
     def test_handwritten_gemm_plan_new_api(self):
-        report = self._run("examples/profile_handwritten_gemm_plan_new_api.py")
+        report = self._run(
+            "experiments/reproducers/profile_handwritten_gemm_plan_new_api.py"
+        )
         self.assertTrue(report["analysis_plan_valid"])
         self.assertEqual(report["semantic_threads"], 128)
         self.assertEqual(report["physical_threads"], 256)
@@ -105,7 +107,7 @@ class NewApiDagContractTest(unittest.TestCase):
 
     def test_handwritten_gemm_tail_context_is_bound(self):
         report = self._run(
-            "examples/profile_handwritten_gemm_plan_new_api.py",
+            "experiments/reproducers/profile_handwritten_gemm_plan_new_api.py",
             "--grid-ctas",
             "115",
         )
@@ -114,7 +116,9 @@ class NewApiDagContractTest(unittest.TestCase):
         self.assertEqual(report["tail_context_binding"], "bound")
 
     def test_public_outcome_reports_envelope_without_midpoint(self):
-        report = self._run("experiments/run_public_adapter_outcome_contract.py")
+        report = self._run(
+            "experiments/reproducers/run_public_adapter_outcome_contract.py"
+        )
         outcome = report["outcome"]
         self.assertEqual(outcome["status"], "complete")
         self.assertFalse(outcome["physical_attainability_validated"])

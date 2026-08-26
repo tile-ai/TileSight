@@ -20,15 +20,9 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.data-files]
-"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v1" = [
-  "calibration_packs/h200-sm90a-1500mhz-v1/manifest.json",
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v3" = [
+  "calibration_packs/h200-sm90a-1500mhz-v3/manifest.json",
 ]
-"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v1/payloads" = [
-  "calibration_packs/h200-sm90a-1500mhz-v1/payloads/*.json",
-]
-"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v2" = [
-  "calibration_packs/h200-sm90a-1500mhz-v2/manifest.json",
-]
-"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v2/payloads" = [
-  "calibration_packs/h200-sm90a-1500mhz-v2/payloads/*.json",
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v3/payloads" = [
+  "calibration_packs/h200-sm90a-1500mhz-v3/payloads/*.json",
 ]

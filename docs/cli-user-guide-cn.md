@@ -8,7 +8,7 @@ TileLang、TileSight 和本项目的方法见仓库 [README](../README.md)。
 ## 1. 最小命令
 
 ```bash
-tilesight-tilelang profile examples/official_gemm_kernel.py:build_kernel \
+tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --gpu h200 \
   --factory-args @examples/configs/gemm-h200-shape.json \
   --specialization @examples/configs/gemm-h200-schedule.json \
@@ -186,7 +186,7 @@ model:  model_feasible_order_envelope (physical attainability validated=false)
 cost:   exact=2 mixed=1 capacity=3 unresolved=0
 body:   best ... us | worst ... us
 total:  best ... us | worst ... us
-facts:  391028b03e21... | calibration h200-sm90a-1500mhz-v2
+facts:  391028b03e21... | calibration h200-sm90a-1500mhz-v3
 ```
 
 这几行分别回答：

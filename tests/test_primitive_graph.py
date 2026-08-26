@@ -11,7 +11,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 class PrimitiveGraphTest(unittest.TestCase):
     def test_registry_and_conformance_topology(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.plan_validation import validate_analysis_plan
@@ -56,7 +56,7 @@ class PrimitiveGraphTest(unittest.TestCase):
     def test_state_requires_read_before_first_write(self):
         from dataclasses import replace
 
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
         from tilesight_for_tilelang.models import ElementwiseOp

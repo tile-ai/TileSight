@@ -143,8 +143,10 @@ adapter/TileLang/CUDA/component compatibility
 extensions
 ```
 
-当前 H200 v2 pack 的 exact entries 绑定 `sm_90a`、1500 MHz locked SM clock、TileLang `0.1.12`、
-component version 和 full-wave context。tail 或其他 residency 不会偷偷复用为 exact。
+当前 H200 v3 pack 的 component-bound exact entries 绑定 `sm_90a`、1500 MHz locked SM clock、
+TileLang `0.1.12`、component version 和 full-wave context。tail 或其他 residency 不会偷偷复用为
+exact。QK-SS/PV-RS 复用 WGMMA component；softmax measurement 也保存在同一 pack 中，但在通用
+softmax component 实现前明确标记为未绑定。
 
 ## 7. Pack 结构
 

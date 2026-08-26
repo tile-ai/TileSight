@@ -108,7 +108,7 @@ editable 安装适合开发。构建 wheel 时，版本化 H200 calibration pack
 仓库提供了一个可直接运行的 Hopper GEMM specimen：
 
 ```bash
-tilesight-tilelang profile examples/official_gemm_kernel.py:build_kernel \
+tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --gpu h200 \
   --factory-args @examples/configs/gemm-h200-shape.json \
   --specialization @examples/configs/gemm-h200-schedule.json \
@@ -233,7 +233,7 @@ if report.outcome is not None:
 
 | `--gpu` | 编译 target | 随包提供的 workload calibration |
 |---|---|---|
-| `h200` | `sm_90a` | 锁频 1500 MHz H200 v2 pack |
+| `h200` | `sm_90a` | 锁频 1500 MHz H200 v3 pack（GEMM + Attention evidence） |
 | `h100_sxm` | `sm_90a` | 无默认 pack |
 | `h100_pcie` | `sm_90a` | 无默认 pack |
 | `a100` | `sm_80` | 无默认 pack |
@@ -281,8 +281,8 @@ activity timestamp，不使用 CUDA event 作为性能 ground truth。
 ```text
 src/                 adapter production code
 tests/               unit, contract and vertical gates
-examples/            import-safe kernel specimens and public examples
-experiments/         CUPTI drivers, calibration fitting and reproducers
+examples/            import-safe kernel factories and one public Python example
+experiments/         drivers, harnesses, analyzers, reproducers and archive
 calibration_packs/   versioned distributable calibration data
 artifacts/           minimal tracked validation evidence
 docs/                current contracts, validation and historical audits

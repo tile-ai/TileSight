@@ -5,7 +5,7 @@
 
 ## 1. 已跑通链路
 
-II 实验入口：`experiments/run_tilesight_new_api_gemm.py`。
+II 实验入口：`experiments/reproducers/run_tilesight_new_api_gemm.py`。
 
 ```text
 手写 GEMM 语义
@@ -136,7 +136,7 @@ best/worst 能力，而是当前输入已经固定 TMA 顺序，且 tensor resou
 `native_periodic` GEMM profile 不是 new API 的全部。独立的 generic
 `model_native` executor 可以把 periodic region、residency、work grid 和一次
 launch 组合成完整 kernel latency。实验入口：
-`experiments/run_tilesight_new_api_wave_scan.py`。
+`experiments/reproducers/run_tilesight_new_api_wave_scan.py`。
 
 H100 PCIe 上保持单 CTA 工作量为 `128x128x8192`，只改变 grid CTA 数。每个
 case 用 Nsight Systems CUPTI activity 捕获 20 次 kernel；实验驱动不创建 CUDA

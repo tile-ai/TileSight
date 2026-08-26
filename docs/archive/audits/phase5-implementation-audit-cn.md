@@ -86,7 +86,7 @@ v2 没有改写 v1 的原始测量值。WGMMA 与 TMA payload digest 分别为�
 
 Wheel 安装到隔离环境后，从 `sys.prefix/share/tilesight-for-tilelang/calibration_packs`
 发现 v2；验证脚本为
-[`verify_installed_calibration_pack.py`](../../../experiments/verify_installed_calibration_pack.py)。
+[`verify_installed_calibration_pack.py`](../../../experiments/reproducers/verify_installed_calibration_pack.py)。
 
 ## 4. GEMM 端到端 Gate
 
@@ -104,9 +104,9 @@ CUPTI 对照来自 183 锁频 H200 的 disjoint-slab sweep。
 
 可复核文件：
 
-- [`phase5-public-gemm-component-v1.json`](../../../artifacts/phase5-public-gemm-component-v1.json)
-- [`run_public_gemm_component_sweep.py`](../../../experiments/run_public_gemm_component_sweep.py)
-- [`test_phase5_gemm_e2e_artifact.py`](../../../tests/test_phase5_gemm_e2e_artifact.py)
+- [`gemm-component-contract-v1.json`](../../../artifacts/gemm-component-contract-v1.json)
+- [`run_public_gemm_component_sweep.py`](../../../experiments/reproducers/run_public_gemm_component_sweep.py)
+- [`test_gemm_component_contract.py`](../../../tests/test_gemm_component_contract.py)
 
 ## 5. Attention Generic-DAG Gate
 
@@ -131,9 +131,9 @@ CUPTI kernel body 分别为 85.371、290.975、1081.329 us，三点均落在 ada
 
 可复核文件：
 
-- [`phase5-attention-generic-dag-v1.json`](../../../artifacts/phase5-attention-generic-dag-v1.json)
-- [`profile_attention_dual_wg_adapter_dag.py`](../../../examples/profile_attention_dual_wg_adapter_dag.py)
-- [`test_phase5_attention_dag_artifact.py`](../../../tests/test_phase5_attention_dag_artifact.py)
+- [`attention-dag-contract-v1.json`](../../../artifacts/attention-dag-contract-v1.json)
+- [`profile_attention_dual_wg_adapter_dag.py`](../../../experiments/reproducers/profile_attention_dual_wg_adapter_dag.py)
+- [`test_attention_dag_contract.py`](../../../tests/test_attention_dag_contract.py)
 
 ## 6. 尚未覆盖的能力
 

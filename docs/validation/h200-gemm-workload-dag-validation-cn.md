@@ -180,6 +180,6 @@ GEMM vertical slice 的通过标准是：
 
 原始 WGMMA/GEMM CUPTI sweep、`.nsys-rep`、SQLite、生成 CUDA 和 GPU 状态快照体积较大，
 保留在实验机与本地工作区，不纳入 Git；仓库只提交重算模型所需 profile 和可复核汇总。
-- CUPTI harness：[`run_tilelang_gemm_k_sweep.sh`](../../experiments/run_tilelang_gemm_k_sweep.sh)
-- TMA harness：[`run_tma_stream_sweep.sh`](../../experiments/run_tma_stream_sweep.sh)
-- WGMMA harness：[`run_wgmma_chain_sweep.sh`](../../experiments/run_wgmma_chain_sweep.sh)
+- CUPTI harness：[`run_tilelang_gemm_k_sweep.sh`](../../experiments/harnesses/run_tilelang_gemm_k_sweep.sh)
+- TMA harness：[`run_tma_stream_sweep.sh`](../../experiments/harnesses/run_tma_stream_sweep.sh)
+- WGMMA harness：[`run_wgmma_chain_sweep.sh`](../../experiments/harnesses/run_wgmma_chain_sweep.sh)

@@ -39,7 +39,7 @@
 - 表中的 CUTLASS 时间是这些 CUDA kernel activity duration 的均值；
 - 4096³ 的最快 kernel 仍有约 253 us，8192³ 为 1.9–4.9 ms，不再处于二十微秒量级的 launch 噪声区间。
 
-PyTorch/cuBLAS 控制程序也使用相同 capture-range 方法，源码见 `experiments/torch_gemm_cupti_control.py`。CUTLASS runner 见 `experiments/cutlass_hopper_gemm_control.cu`。
+PyTorch/cuBLAS 控制程序也使用相同 capture-range 方法，源码见 `experiments/drivers/torch_gemm_cupti_control.py`。CUTLASS runner 见 `experiments/drivers/cutlass_hopper_gemm_control.cu`。
 
 曾经有一批 CUTLASS 二进制缺少官方 CMake release 定义，`ptxas` 明确报告 WGMMA 跨函数边界被串行化。那批数据全部作废。最终二进制包含 CUTLASS 官方构建所用的 `-DCUTLASS_ENABLE_TENSOR_CORE_MMA=1`、`-DNDEBUG` 等选项，编译时不再出现该警告。
 
@@ -226,5 +226,5 @@ nsys stats \
 
 这里使用的旧 whole-GEMM runner 已随 legacy bridge 删除。原始 CUPTI 产物保留作
 历史证据；当前可复现的 TileLang 测量入口是
-`experiments/tilelang_gemm_wave_cupti.py`，模型入口是
-`examples/profile_official_gemm_new_api.py`。
+`experiments/drivers/tilelang_gemm_wave_cupti.py`，模型入口是
+`experiments/reproducers/profile_official_gemm_new_api.py`。

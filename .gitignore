@@ -29,9 +29,5 @@ artifacts/attention-primitive-calibration/*
 !artifacts/tileops-h200-prefill/
 artifacts/tileops-h200-prefill/*
 !artifacts/tileops-h200-prefill/comparison.json
-!artifacts/adapter-v1-elementwise-outcome-remote.json
-!artifacts/adapter-v1-gemm-outcome-remote.json
-!artifacts/adapter-v1-softcap-outcome-remote.json
-!artifacts/phase5-public-gemm-component-v1.json
-!artifacts/phase5-attention-generic-dag-v1.json
-!artifacts/phase6-vertical-summary-v1.json
+!artifacts/gemm-component-contract-v1.json
+!artifacts/attention-dag-contract-v1.json

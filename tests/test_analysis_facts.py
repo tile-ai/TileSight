@@ -12,7 +12,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 class AnalysisFactViewTest(unittest.TestCase):
     def _bundle(self):
-        from examples.profile_primitive_graph_conformance import (
+        from experiments.reproducers.profile_primitive_graph_conformance import (
             build_conformance_bundle,
         )
 

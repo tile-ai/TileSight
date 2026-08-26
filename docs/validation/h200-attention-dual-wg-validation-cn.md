@@ -172,10 +172,10 @@ consumer-compute 可以以该速率并发。回答它需要修改 kernel、固�
 核心脚本：
 
 ```text
-experiments/tilelang_online_softmax_chain_cupti.py
-experiments/tilelang_dual_wg_softmax_chain_cupti.py
-experiments/model_tileops_h200_prefill_dual_wg_dag.py
-experiments/compose_tileops_prefill_dag_grid.py
+experiments/drivers/tilelang_online_softmax_chain_cupti.py
+experiments/drivers/tilelang_dual_wg_softmax_chain_cupti.py
+experiments/analyzers/model_tileops_h200_prefill_dual_wg_dag.py
+experiments/analyzers/compose_tileops_prefill_dag_grid.py
 ```
 
 结果：
