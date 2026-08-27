@@ -4,7 +4,6 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .venv/
-_ci/
 build/
 dist/
 artifacts/*

@@ -1,6 +1,0 @@
-# End-to-end CI dependency contract. Keep these top-level versions aligned
-# with the locked H200 regression environment and calibration applicability.
-tilelang==0.1.12
-nvidia-cuda-nvcc==13.2.86
-nvidia-cuda-cccl==13.2.86
-nvidia-cuda-nvrtc==13.2.86
