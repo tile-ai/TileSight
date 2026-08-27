@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PYTHONPATH: ""
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  build-package:
+    name: Build release artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+      - name: Build wheel and source distribution
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --sdist --wheel
+          python -m twine check dist/*
+          python -m pip wheel --no-deps --wheel-dir "${RUNNER_TEMP}/from-sdist" dist/*.tar.gz
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: python-distributions
+          path: dist/
+          if-no-files-found: error
+
+  install-package:
+    name: Install wheel on Python ${{ matrix.python }}
+    needs: build-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-distributions
+          path: dist
+      - name: Install and verify the wheel outside the source tree
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps --force-reinstall dist/*.whl
+          cd "${RUNNER_TEMP}"
+          CI_SOURCE_ROOT="${GITHUB_WORKSPACE}" \
+            python "${GITHUB_WORKSPACE}/tools/ci/verify_installed_distribution.py"
+
+  e2e-tilesight:
+    name: Fresh TileLang compile to TileSight estimate
+    needs: build-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Checkout pinned TileSight new API
+        uses: actions/checkout@v6
+        with:
+          repository: Hamerlate/TileSight
+          ref: 48e4158459bee5df830ae4ab7dda541edaa3dc4d
+          path: _ci/TileSight
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-distributions
+          path: dist
+      - name: Install pinned compiler and model dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            --index-url https://download.pytorch.org/whl/cpu \
+            "torch==2.10.0"
+          python -m pip install -r requirements/ci-e2e.txt
+          python -m pip install -e _ci/TileSight
+          python -m pip install --no-deps --force-reinstall dist/*.whl
+      - name: Export pip-provided CUDA compiler
+        run: |
+          CUDA_ROOT="$(python -c 'from tilelang import env; print(env.CUDA_HOME)')"
+          test -x "${CUDA_ROOT}/bin/nvcc"
+          echo "CUDA_HOME=${CUDA_ROOT}" >> "${GITHUB_ENV}"
+          echo "${CUDA_ROOT}/bin" >> "${GITHUB_PATH}"
+          "${CUDA_ROOT}/bin/nvcc" --version
+      - name: Run uncached public GEMM path
+        env:
+          XDG_CACHE_HOME: ${{ runner.temp }}/fresh-tilelang-cache
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          test ! -e "${XDG_CACHE_HOME}"
+          test "$(python -c 'import torch; print(torch.cuda.is_available())')" = "False"
+          tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
+            --gpu h200 \
+            --factory-args @examples/configs/gemm-h200-shape.json \
+            --specialization @examples/configs/gemm-h200-schedule.json \
+            --format json \
+            --output-file "${RUNNER_TEMP}/gemm-e2e-report.json" \
+            > "${RUNNER_TEMP}/gemm-e2e-stdout.json"
+          python tools/ci/verify_e2e_report.py \
+            "${RUNNER_TEMP}/gemm-e2e-report.json" \
+            --expected-pack h200-sm90a-1500mhz-v3 \
+            --expected-cuda 13.2 \
+            --min-body-us 90 \
+            --max-body-us 110
+      - name: Upload auditable end-to-end report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gemm-e2e-report
+          path: |
+            ${{ runner.temp }}/gemm-e2e-report.json
+            ${{ runner.temp }}/gemm-e2e-stdout.json
+          if-no-files-found: warn

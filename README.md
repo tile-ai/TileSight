@@ -53,7 +53,8 @@ TileLang 描述 kernel 的语义和调度，TileSight 消费 primitive cost、de
 - Python 3.10 或更高版本；
 - 可导入的 TileLang；
 - 可导入的 TileSight new API；
-- 完整 profiling 需要与目标 GPU 匹配的 CUDA 工具链和设备。
+- fresh compile 与 TileSight 静态估计需要匹配目标架构的 CUDA compiler，但不要求本机存在 GPU；
+- 设备属性查询和 CUPTI 实测验证才需要目标 GPU。
 
 本项目不 vendoring TileLang 或 TileSight，wheel 也不会安装 CUDA/GPU runtime。建议使用独立的 Python
 或 Conda 环境。
@@ -280,6 +281,20 @@ PYTHONPATH=src python -m unittest discover -s tests -q
 
 没有 TileLang/TileSight/GPU 的环境会明确 skip 对应 vertical tests。正式 GPU 回归使用 CUPTI CUDA kernel
 activity timestamp，不使用 CUDA event 作为性能 ground truth。
+
+### 持续集成
+
+GitHub Actions 保持两个发布阻断合同：
+
+1. 构建 wheel 与 source distribution，通过 metadata 检查，并在 Python 3.10/3.12 的隔离安装中验证
+   console script、稳定公共 API 和随包发布的 calibration pack；
+2. 从同一个 wheel 调用公开 CLI，对固定 Hopper GEMM 执行无 adapter cache 的 TileLang `sm_90a` fresh
+   compile、physical extraction、calibration binding 和 TileSight DAG modeling，最终验证正数 latency、完整
+   order envelope 与 `cache_hit=false`。
+
+第二项使用 pip 提供的 CUDA compiler，只编译 cubin、生成分析报告，不执行 kernel，因此不依赖
+GitHub-hosted GPU。H200 CUPTI 测量仍是独立的锁频硬件验证，不由该 CI estimate 代替。TileLang、CUDA
+compiler 和 TileSight source commit 均在 workflow/requirements 中固定版本。
 
 仓库目录职责：
 
