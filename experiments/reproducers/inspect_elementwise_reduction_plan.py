@@ -20,7 +20,7 @@ def main() -> None:
     import tilelang
     import tilelang.language as T
 
-    from tilesight_for_tilelang import analyze_primfunc
+    from tilesight_for_tilelang.api import analyze_primfunc
     from tilesight_for_tilelang.models import AnalysisPlanBundle
     from tilesight_for_tilelang.primitive_graph import (
         build_primitive_schedule_plan,

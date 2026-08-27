@@ -155,7 +155,7 @@ def main() -> None:
         schedule_periodic_dag,
     )
     from tilesight.tilesight_new_api import GeneralGemmOptions
-    from tilesight_for_tilelang import model_gemm_analysis_bundle
+    from tilesight_for_tilelang.api import model_gemm_analysis_bundle
     from tilesight_for_tilelang.gemm_schedule import build_gemm_analysis_bundle
     from tilesight_for_tilelang.models import (
         FactSource,

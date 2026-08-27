@@ -48,9 +48,8 @@ def main() -> None:
     import tilelang
     import tilelang.language as T
 
-    from tilesight_for_tilelang import (
+    from tilesight_for_tilelang.api import (
         analyze_primfunc,
-        build_primitive_analysis_bundle,
         model_primitive_analysis_bundle,
     )
     from tilesight_for_tilelang.models import (
@@ -60,6 +59,7 @@ def main() -> None:
     )
     from tilesight_for_tilelang.primitive_graph import (
         PrimitiveGraphOptions,
+        build_primitive_analysis_bundle,
         infer_primitive_graph_options,
     )
 

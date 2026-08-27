@@ -59,7 +59,7 @@ def main() -> None:
     import tilelang
     from tilesight.fused_op_pipeline_wave.periodic_schedule import schedule_periodic_dag
     from tilesight.tilesight_new_api import GeneralGemmOptions, NativeModelOptions
-    from tilesight_for_tilelang import (
+    from tilesight_for_tilelang.api import (
         analyze_gemm_primfunc,
         model_gemm_analysis_bundle,
     )

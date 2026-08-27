@@ -114,6 +114,16 @@ profile(file, function, ...)
 
 ## 4. 公共调用层次
 
+包根目录是稳定 facade，不是内部符号汇总文件。其 `__all__` 只包含：
+
+```text
+profile, profile_tilelang_kernel, profile_primfunc
+KernelEntry, AdapterProfileReport, ProfileOutcome, Diagnostic
+```
+
+这条边界让用户入口不随 decoder、calibration 或 TileSight backend 的增加而变化。CLI 只是文件级
+`profile(...)` 的隔离进程入口，不拥有另一套分析逻辑。
+
 ### 4.1 文件级主入口
 
 ```python
@@ -145,6 +155,25 @@ profile_primfunc(prim_func, ...)
 
 这是 extractor/backend 开发入口。调用方必须显式提供缺失的 compilation、physical 或 cost context；普通
 用户不应从 CUDA 文本手工拼装这些参数。
+
+### 4.4 扩展接口与兼容边界
+
+扩展代码从职责对应的命名模块导入，而不经过包根目录：
+
+| 扩展职责 | 模块 |
+|---|---|
+| semantic analysis orchestration | `tilesight_for_tilelang.api` |
+| primitive graph 构建 | `tilesight_for_tilelang.primitive_graph` |
+| 统一 facts 只读视图 | `tilesight_for_tilelang.facts` |
+| workload component | `tilesight_for_tilelang.workload_models` |
+| cost contracts/oracles | `tilesight_for_tilelang.costs` |
+| calibration 数据类型与绑定 | `tilesight_for_tilelang.calibration` |
+| calibration pack registry | `tilesight_for_tilelang.calibration_registry` |
+| model backend registry | `tilesight_for_tilelang.model_backends` |
+
+“稳定 facade”与“可扩展模块”不是两套执行路径。三类入口最终仍进入 `api.py` 的同一 stage orchestration；
+命名模块只是明确依赖边界。`0.2.x` 以前的低层顶层导出通过惰性兼容别名继续工作并发出
+`DeprecationWarning`，到 `0.3.0` 只移除这些别名，不删除对应命名模块能力。
 
 ## 5. 数据模型
 

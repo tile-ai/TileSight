@@ -51,7 +51,7 @@ class GemmVerticalTest(unittest.TestCase):
         self.kernel = build_kernel()
 
     def test_kernel_plan(self):
-        from tilesight_for_tilelang import analyze_primfunc
+        from tilesight_for_tilelang.api import analyze_primfunc
         from tilesight_for_tilelang.models import MatmulOp
 
         prim_func = self.kernel.get_tir(**self.specialization)

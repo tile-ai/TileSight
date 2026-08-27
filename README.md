@@ -199,8 +199,13 @@ if report.outcome is not None:
 - `profile_tilelang_kernel(kernel, ...)`；
 - `profile_primfunc(prim_func, ...)`。
 
-低层 API 允许显式注入 graph options、cost oracle 和 backend，主要面向 adapter 开发与集成，不建议普通
-用户用它们重新实现文件入口逻辑。
+包根目录只承诺 3 个调用入口，以及 `KernelEntry`、`AdapterProfileReport`、`ProfileOutcome` 和
+`Diagnostic` 4 个接口类型。decoder、graph、calibration、cost component 和 backend 的扩展接口位于明确的
+子模块中；低层 API 允许显式注入 graph options、cost oracle 和 backend，主要面向 adapter 开发与集成，
+不建议普通用户用它们重新实现文件入口逻辑。
+
+`0.2.x` 以前曾从包根目录导出的低层名字仍有兼容别名，但会产生 `DeprecationWarning`，并将在 `0.3.0`
+移除。新代码应直接从对应子模块导入。完整边界见[架构与扩展指南](docs/architecture-workflow-cn.md)。
 
 ## 如何理解结果
 

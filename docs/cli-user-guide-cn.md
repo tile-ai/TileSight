@@ -302,12 +302,30 @@ report = profile(
 已有对象的集成入口：
 
 ```python
+from tilesight_for_tilelang import profile_primfunc, profile_tilelang_kernel
+
 profile_tilelang_kernel(kernel, gpu="h200", ...)
 profile_primfunc(prim_func, ...)
 ```
 
 CLI 不能传递 PrimFunc、custom registry、cost oracle 或 backend Python object；需要高级注入时使用低层
 Python API。
+
+### 11.1 稳定的包根目录
+
+`tilesight_for_tilelang` 的稳定顶层接口刻意保持很小：
+
+| 类别 | 名字 |
+|---|---|
+| 调用入口 | `profile`、`profile_tilelang_kernel`、`profile_primfunc` |
+| 请求/结果类型 | `KernelEntry`、`AdapterProfileReport`、`ProfileOutcome`、`Diagnostic` |
+
+`from tilesight_for_tilelang import *` 只包含这些名字。calibration、cost、graph、registry 等开发接口不在
+包根目录汇总，调用方应从 `tilesight_for_tilelang.calibration`、`tilesight_for_tilelang.costs`、
+`tilesight_for_tilelang.primitive_graph`、`tilesight_for_tilelang.workload_models` 等对应模块显式导入。
+
+旧的顶层低层名字在 `0.2.x` 保留为兼容别名，访问时产生 `DeprecationWarning`；别名将在 `0.3.0` 移除，
+对应子模块中的实现不会因此被移除。
 
 ## 12. 常见问题
 
