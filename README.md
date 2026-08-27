@@ -53,7 +53,8 @@ TileLang 描述 kernel 的语义和调度，TileSight 消费 primitive cost、de
 - Python 3.10 或更高版本；
 - 可导入的 TileLang；
 - 可导入的 TileSight new API；
-- 完整 profiling 需要与目标 GPU 匹配的 CUDA 工具链和设备。
+- fresh compile 与 TileSight 静态估计需要匹配目标架构的 CUDA compiler，但不要求本机存在 GPU；
+- 设备属性查询和 CUPTI 实测验证才需要目标 GPU。
 
 本项目不 vendoring TileLang 或 TileSight，wheel 也不会安装 CUDA/GPU runtime。建议使用独立的 Python
 或 Conda 环境。
@@ -64,7 +65,7 @@ TileLang 描述 kernel 的语义和调度，TileSight 消费 primitive cost、de
 |---|---|
 | TileLang | `0.1.12` |
 | TVM | `0.25.dev0` |
-| TileSight | commit `48e4158459bee5df830ae4ab7dda541edaa3dc4d` |
+| TileSight | [`tile-ai/TileSight@c8be8db`](https://github.com/tile-ai/TileSight/commit/c8be8db3e0230cb739effeae01fc65a5fd981561) |
 | Adapter package | `0.2.0` |
 | Public report schema | `0.3` |
 
@@ -84,12 +85,13 @@ python -c "import tilelang; print(tilelang.__version__)"
 ### 2. 准备 TileSight new API
 
 ```bash
-git clone https://github.com/Hamerlate/TileSight.git
-export PYTHONPATH=/path/to/TileSight:$PYTHONPATH
+git clone https://github.com/tile-ai/TileSight.git
+git -C TileSight checkout c8be8db3e0230cb739effeae01fc65a5fd981561
+python -m pip install -e ./TileSight
 ```
 
-这里把 TileSight checkout 加入 `PYTHONPATH`，使其中的 `tilesight/tilesight_new_api` 可导入。若上游后续
-提供正式 package，也可以改为在同一环境安装该 package。
+这里锁定的是 adapter 已通过 contract tests 的正式仓库 snapshot。TileSight 与 adapter 仍是两个独立
+package；升级 TileSight 时，应先运行 backend contract tests，再更新这里的受支持 commit。
 
 ### 3. 安装 adapter
 
@@ -305,7 +307,7 @@ docs/                current contracts, validation and historical audits
 ## 上游资料
 
 - [TileSight paper: *A First-Principles Tile-Centric Analytical GPU Performance Model from Cores to Clusters*](https://arxiv.org/abs/2607.22432)
-- [TileSight source and new API examples](https://github.com/Hamerlate/TileSight/tree/main/tilesight/tilesight_new_api)
+- [TileSight source and new API examples](https://github.com/tile-ai/TileSight/tree/main/tilesight/tilesight_new_api)
 - [TileLang documentation](https://www.tilelang.com/)
 - [TileLang Programming Guides](https://www.tilelang.com/programming_guides/overview.html)
 - [TileLang language API](https://www.tilelang.com/autoapi/tilelang/language/index.html)

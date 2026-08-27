@@ -434,6 +434,17 @@ bridge 的职责：
 
 bridge 不重新识别 TileLang operation，也不改变 frontend dependency。
 
+### 11.1 受支持的上游基线
+
+内置 backend 当前验证的正式上游是
+[`tile-ai/TileSight@c8be8db`](https://github.com/tile-ai/TileSight/commit/c8be8db3e0230cb739effeae01fc65a5fd981561)。
+adapter 不在运行时代码中硬编码仓库地址或 commit，也不因一次上游迁址改变
+`implementation_id`；兼容性由 graph/timing schema、导入符号和 backend contract tests 定义。
+
+此前开发使用的 `Hamerlate/TileSight@48e4158` 与该正式 snapshot 没有共同 Git ancestor，但迁移审计确认
+其整个 `tilesight/` tree、全部 Python 源码和 packaging metadata 逐文件一致。两者的 commit hash 不能
+互换用于 provenance；新的安装与验证使用正式 commit，旧实验继续记录实际使用的旧 commit。
+
 ## 12. 结果语义
 
 `ProfileOutcome` 区分：

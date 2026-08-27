@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
 from time import perf_counter
 from typing import Any
 import warnings
@@ -41,6 +42,18 @@ from .errors import (
     ArtifactValidationError,
     diagnostic_from_exception,
 )
+
+
+def _package_version(module: Any, distribution_name: str) -> str:
+    """Resolve source or installed-distribution version for provenance."""
+
+    declared = getattr(module, "__version__", None)
+    if declared not in (None, ""):
+        return str(declared)
+    try:
+        return str(importlib_metadata.version(distribution_name))
+    except Exception:
+        return "unknown"
 
 
 def _composition_cost_coverage(
@@ -1155,7 +1168,7 @@ def _profile_with_environment(
     try:
         import tilesight
 
-        tilesight_version = str(getattr(tilesight, "__version__", "unknown"))
+        tilesight_version = _package_version(tilesight, "tilesight")
         tilesight_commit = git_source_commit(getattr(tilesight, "__file__", None))
     except Exception:
         tilesight_version = None

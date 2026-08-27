@@ -9,12 +9,24 @@ import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_TILESIGHT_ROOT = REPO_ROOT.parent / "TileSight_author"
+DEFAULT_TILESIGHT_ROOTS = (
+    REPO_ROOT.parent / "TileSight",
+    REPO_ROOT.parent / "TileSight_author",
+)
 
 
 def _tilesight_root() -> Path:
     configured = os.environ.get("TILESIGHT_SOURCE_ROOT")
-    return Path(configured) if configured else DEFAULT_TILESIGHT_ROOT
+    if configured:
+        return Path(configured)
+    return next(
+        (
+            root
+            for root in DEFAULT_TILESIGHT_ROOTS
+            if (root / "tilesight" / "tilesight_new_api").is_dir()
+        ),
+        DEFAULT_TILESIGHT_ROOTS[0],
+    )
 
 
 def _tilesight_python(root: Path) -> Path | None:

@@ -1,4 +1,4 @@
-"""Lower adapter-owned schedule plans into TileSight's experimental new API."""
+"""Lower adapter-owned schedule plans into TileSight's new API."""
 
 from __future__ import annotations
 

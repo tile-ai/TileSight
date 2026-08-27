@@ -37,6 +37,9 @@ TileLang semantic TIR
 - 不创建或读取 CUDA event；
 - 每次 warmup/capture launch 使用不同的输入 slab，地址不复用，也不插入 L2 flush kernel。
 
+该条目保留实验当时实际使用的 commit。后续迁移审计确认其 `tilesight/` source tree 与正式仓库
+`tile-ai/TileSight@c8be8db3e0230cb739effeae01fc65a5fd981561` 逐文件一致；这不改变原始 provenance。
+
 完整 GEMM 为一个 H200 wave：
 
 ```text
