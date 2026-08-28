@@ -25,7 +25,8 @@ scale = observed kernel latency / modeled kernel latency
 NCU-correlated phase timing = predicted phase timing * scale
 ```
 
-本任务不需要理解 TileSight phase，也不等待静态项目的 Phase 3–7。
+RT0–RT4 主交付不需要理解 TileSight phase，也不等待静态项目的 Phase 3–7。Phase 级运行期证据作为
+独立探索方向推进，不得反向阻塞 kernel/session 级交付。
 
 除该薄接缝外，本任务还独立交付技术协议中 runtime-only 所需的 kernel/session 级 compute、occupancy、
 stall、memory/cache、traffic 和 metadata 报告；这些产物由 runtime 项目自行定义稳定 schema 和发布，不扩大
@@ -58,15 +59,26 @@ stall、memory/cache、traffic 和 metadata 报告；这些产物由 runtime 项
 - 多 session 对比和批量管理；
 - runtime UI。
 
-### 2.3 明确不做
+### 2.3 Phase 级运行期证据的探索性实现
 
-- phase–SASS/source 自动对应；
-- phase start/end timestamp；
-- NCU source/PC metric 到 phase 的精细归因；
-- 从 NCU 构造 `ResolvedPhase` 或 `RealizedExecutionTrace`；
-- 按指令、FLOPs 或 bytes 把 kernel 时间拆分给 phase；
-- 修改静态 semantic、physical、schedule 或 cost schema；
-- 把一次用户 kernel 测量自动写入 calibration registry。
+以下方向作为独立实验任务探究，不作为 RT0–RT4 的发布 Gate。每项实验必须保留原始证据、适用条件、
+扰动分析、失败结果和 attribution 等级；在没有直接证据时，不得把推断结果命名为 phase 实测时间。
+
+- 探究 generated source、PTX/SASS、PC/source marker 和 instruction fingerprint 到 physical group、
+  `ResolvedPhase` 的分级关联，形成独立 `RuntimeCorrelationBundle`，不由 runtime observation 创建或改写
+  phase 边界；
+- 探究通过 device-side marker、低扰动时间戳或其他可审计插桩记录 phase/actor/occurrence 的
+  start、issue、completion 事件，并量化插桩本身对 kernel latency、寄存器和调度的影响；
+- 探究 NCU source/PC instanced metric 到 phase 或 phase-set 的关联；只有唯一证据允许 `exact`，候选集合、
+  kernel aggregate 和无法归因结果分别保留为 `candidate`、`aggregate` 和 `unresolved`；
+- 探究在时间戳覆盖、actor/CTA/warp scope 和 occurrence identity 完整时构造实验性
+  `RealizedExecutionTrace`；普通 `.ncu-rep` 或无时间戳 source metric 不得单独生成 trace；
+- 比较直接插桩、受控变体差分、microbenchmark 和 sampling 等 phase timing 方法，明确区分
+  `instrumented_exact`、`controlled_delta`、`sampled` 与 kernel-latency proportional correlation；
+- 探究由外部 correlation schema 引用静态 stable ID 的方式；如确需扩展 semantic、physical、schedule
+  或 cost schema，必须由静态项目 owner 独立评审和版本化，不由 runtime 项目直接修改；
+- 探究从可信 observation 生成 calibration candidate 的审核流程、适用域和回滚机制；候选只有经独立验收
+  后才能进入 calibration registry。
 
 ## 3. 双方唯一接口
 

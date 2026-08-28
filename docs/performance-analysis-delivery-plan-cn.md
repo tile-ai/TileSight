@@ -18,7 +18,9 @@ KernelLatencyObservation
   artifact refs and diagnostics
 ```
 
-双方不实现 phase–SASS 自动关联。Phase 只由静态模型定义，运行时只提供 kernel 级 device duration。
+Phase 只由静态模型定义，runtime 主交付提供 kernel 级 device duration，不以 phase–SASS 自动关联作为
+必需接缝。双方可以在独立实验路径中探究 source/SASS/PC、插桩时间戳与 phase 的分级关联，但实验结果
+不得创建或改写 phase 边界，也不得反向阻塞主交付。
 
 技术协议要求的 runtime-only compute/occupancy/stall/cache/traffic 指标与报告也由独立 runtime 项目自行
 交付；它们不作为本项目 Phase 3–7 的依赖。双方用于模型交叉校准的必需接缝仍只有
