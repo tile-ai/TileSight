@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import unittest
 
-
 try:
     import tilelang
     import tilelang.language as T
@@ -73,12 +72,25 @@ class GemmVerticalTest(unittest.TestCase):
         self.assertEqual(matmul.stage_num, 3)
         self.assertEqual(matmul.mma_type, "wmma")
 
-    def test_decoder_registry(self):
-        from tilesight_for_tilelang.decoder_registry import registered_tileop_names
+    def test_semantic_handler_registry(self):
+        # Importing the producer installs only the vNext built-ins.  The legacy
+        # decoder registry is intentionally no longer a production side effect.
+        from tilesight_for_tilelang import semantic_extractor as _semantic_extractor
+        from tilesight_for_tilelang.semantic_handler_registry import (
+            registered_semantic_tileop_names,
+        )
 
+        self.assertIsNotNone(_semantic_extractor)
         self.assertEqual(
-            registered_tileop_names(),
-            ("tl.tileop.copy", "tl.tileop.fill", "tl.tileop.gemm", "tl.tileop.reduce"),
+            registered_semantic_tileop_names(),
+            (
+                "tl.tileop.copy",
+                "tl.tileop.fill",
+                "tl.tileop.gemm",
+                "tl.tileop.reduce",
+                "tl.tileop.tma_copy",
+                "tl.tileop.wgmma_gemm",
+            ),
         )
 
     def test_h100_pcie_arch_profile(self):

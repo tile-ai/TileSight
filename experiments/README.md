@@ -35,6 +35,9 @@
 | `drivers/tilelang_dual_wg_softmax_chain_cupti.py` | 外部 nsys sweep；随后运行 dual-WG analyzer |
 | `drivers/softcap_attention_cupti.py` | `harnesses/run_softcap_attention_cupti_sweep.sh` |
 | `drivers/tileops_h200_prefill_cupti.py` | TileOps H200 prefill validation |
+| `drivers/tileops_gemm_cupti.py` | TileOps `GemmFwdOp` single-kernel validation |
+| `drivers/tileops_single_kernel_cupti.py` | TileOps elementwise/reduction first-batch validation |
+| `drivers/tileops_second_batch_cupti.py` | `harnesses/run_tileops_second_batch_cupti.sh`；RMSNorm、Softmax、1×1 Conv、Dropout、FFT |
 | `drivers/torch_gemm_cupti_control.py` | `harnesses/run_gemm_workload_calibration.sh` |
 | `drivers/cutlass_hopper_gemm_control.cu` | 独立 CUDA/CUTLASS build 对照 |
 
@@ -58,6 +61,11 @@
    和 backend lowering，不是用户 API 示例。
 2. `run_tilesight_new_api_*`：直接调用上游 TileSight，隔离 adapter 之前的 API contract。
 3. `run_public_*`、`audit_*`、`inspect_*`：复现公开 adapter 结果和被 component 消费的事实。
+
+TileOps 接入扫描另由 `profile_tileops_gemm_entry.py`、`scan_tileops_single_kernel.py`、
+`scan_tileops_second_batch.py` 和 `scan_tileops_h200_prefill.py` 保存真实 `Op -> Kernel -> builder`
+选择、semantic coverage 与受控失败证据；对应未解决问题集中记录在
+[`docs/operator-scan-issue-register-cn.md`](../docs/operator-scan-issue-register-cn.md)。
 
 这些程序可能被 tests 作为 executable fixture 调用，但不会被用户入口自动路由。
 

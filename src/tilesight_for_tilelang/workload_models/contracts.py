@@ -4,25 +4,31 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from ..contracts import content_digest
 from ..facts import AnalysisFactView
 from ..models import Diagnostic
 
-
 JsonValue = Any
 
 
 def _freeze_json(value: Any) -> JsonValue:
-    if isinstance(value, FrozenJsonMap):
+    if type(value) is FrozenJsonMap:
+        return value
+    if type(value) is dict:
+        return FrozenJsonMap(value)
+    if type(value) in {tuple, list}:
+        return tuple(_freeze_json(item) for item in value)
+    if value is None or type(value) in {str, int, bool}:
+        return value
+    if type(value) is float:
+        if not isfinite(value):
+            raise TypeError("workload contract JSON floats must be finite")
         return value
     if isinstance(value, Mapping):
-        return FrozenJsonMap(value)
-    if isinstance(value, (tuple, list)):
-        return tuple(_freeze_json(item) for item in value)
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
+        raise TypeError("workload contract mappings must use a plain dict")
     raise TypeError(f"workload contract value {type(value).__name__} is not JSON data")
 
 
@@ -33,9 +39,19 @@ class FrozenJsonMap(Mapping[str, JsonValue]):
     _items: tuple[tuple[str, JsonValue], ...]
 
     def __init__(self, value: Mapping[str, Any] | None = None) -> None:
+        if value is None:
+            raw_items: tuple[tuple[str, Any], ...] = ()
+        elif type(value) is dict:
+            raw_items = tuple(value.items())
+        elif type(value) is FrozenJsonMap:
+            raw_items = value._items
+        else:
+            raise TypeError("workload contract mappings must use a plain dict")
+        if any(type(key) is not str for key, _item in raw_items):
+            raise TypeError("workload contract mapping keys must be exact strings")
         items = tuple(
-            (str(key), _freeze_json(item))
-            for key, item in sorted((value or {}).items(), key=lambda pair: str(pair[0]))
+            (key, _freeze_json(item))
+            for key, item in sorted(raw_items, key=lambda pair: pair[0])
         )
         object.__setattr__(self, "_items", items)
 

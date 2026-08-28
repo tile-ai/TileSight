@@ -8,12 +8,20 @@ from collections.abc import Mapping
 from typing import Any
 
 
+def _plain_string(value: Any) -> str:
+    """Normalize TVM-FFI string subclasses to an exact built-in string."""
+
+    return str(value).encode("utf-8").decode("utf-8")
+
+
 def ir_value(value: Any) -> Any:
     """Convert common TVM scalar/container values without parsing IR text."""
 
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if value is None or type(value) in {str, int, float, bool}:
         return value
     type_name = type(value).__name__
+    if type_name == "String":
+        return _plain_string(value)
     if type_name == "IntImm":
         raw = int(value.value)
         if str(getattr(value, "dtype", "")) == "bool":
@@ -22,20 +30,20 @@ def ir_value(value: Any) -> Any:
     if type_name == "FloatImm":
         return float(value.value)
     if type_name == "StringImm":
-        return str(value.value)
+        return _plain_string(value.value)
     if isinstance(value, Mapping) or hasattr(value, "items"):
         try:
-            return {str(key): ir_value(item) for key, item in value.items()}
+            return {_plain_string(key): ir_value(item) for key, item in value.items()}
         except TypeError:
             pass
     if isinstance(value, (tuple, list)) or type_name in {"Array", "ShapeTuple"}:
         return [ir_value(item) for item in value]
-    return str(value)
+    return _plain_string(value)
 
 
 def expr_value(value: Any) -> int | str:
     converted = ir_value(value)
-    return converted if isinstance(converted, int) else str(value)
+    return converted if type(converted) is int else _plain_string(value)
 
 
 def dtype_bytes(dtype: str) -> int | float:

@@ -23,6 +23,22 @@
 
 [internal/](internal/) 保存面向维护者的产物来源和保留策略。普通用户不需要阅读。
 
+[H200 性能分析工具交付计划](performance-analysis-delivery-plan-cn.md) 围绕六类性能问题重新组织
+Phase 3–9，冻结 phase-cost 核心链路、H200 cache/traffic 模型以及 kernel 级 NCU 比例关联方案。
+
+[H200 NCU 与运行时 kernel 计时工作任务书](runtime-ncu-work-order-cn.md) 是可直接派工的 runtime
+入口：外部团队负责生成规范化 `KernelLatencyObservation`，静态项目只消费该对象做全局比例校准。
+旧的 [NCU 运行期证据接入计划](runtime-ncu-integration-plan-cn.md) 已标记为 superseded，仅保留研究过程。
+
+[TileOps 算子扫描问题台账](operator-scan-issue-register-cn.md) 保存扫描期间尚未形成稳定公共抽象的
+问题、证据和候选方向。台账中的候选方案不定义当前 API，必须在跨算子扫描结束后统一评审。
+
+[架构 vNext：完整 Fact IR 与 Region Graph 重构提案](architecture-vnext-fact-region-redesign-cn.md)
+记录下一轮大修的设计、迁移和验收 gate。该提案已经通过两轮设计审计，当前状态为
+`accepted-for-phase-0`；代码完成并通过实现审计前仍不属于当前架构，届时再将已实现内容合入正式架构文档。
+审计的逐项论证与防护要求见
+[vNext 架构审计意见（两轮汇总）](architecture-vnext-audit-response-cn.md)。
+
 ## 历史归档
 
 [archive/](archive/) 保存已经完成使命、但仍有研究或审计价值的材料，包括阶段审计、早期设计和

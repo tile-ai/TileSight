@@ -1,0 +1,180 @@
+{
+  "schema_version": "1.34",
+  "purpose": "Phase 0 immutable source/current-plan audit inputs; not numeric ground truth",
+  "cases": [
+    {
+      "case_id": "gemm-semantic-tir",
+      "kind": "gemm",
+      "path": "tests/fixtures/vnext-phase0/generated/gemm-semantic-tir.txt",
+      "sha256": "1be81cc3e100e788171d7761a0b94fe1d602d41aabb3d6495b8c85766eb59a7e"
+    },
+    {
+      "case_id": "gemm-census",
+      "kind": "gemm",
+      "path": "tests/fixtures/vnext-phase0/generated/gemm-census.json",
+      "sha256": "ffcb37e500e1066d2a69a62cee3fd354b4dfeb077410ff60a692639aa3fbe6ba"
+    },
+    {
+      "case_id": "gemm-current-plan",
+      "kind": "gemm",
+      "path": "tests/fixtures/vnext-phase0/generated/gemm-current-plan.json",
+      "sha256": "e225a1c54b4fe4a349121241897f3695564b30c409c1363925820512a8daeae2"
+    },
+    {
+      "case_id": "vnext-valid-minimal",
+      "kind": "contract_positive",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-valid-minimal.json",
+      "sha256": "e872f0f0d5cbc2613b932c0c8f20f5563d59f5b94e41ca8ba460352b46247be8"
+    },
+    {
+      "case_id": "vnext-invalid-purity",
+      "kind": "contract_negative_purity",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-purity.json",
+      "sha256": "c7cdf4f617e5dc176515ecc75cc71e08519507096bef3645f77e44600482428f"
+    },
+    {
+      "case_id": "vnext-invalid-topology",
+      "kind": "contract_negative_topology",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-topology.json",
+      "sha256": "200835170f34918a715fd01a17e6dfac7cef5660f53d10b39c30cee0a48626e5"
+    },
+    {
+      "case_id": "vnext-invalid-layer-separation",
+      "kind": "contract_negative_layer_separation",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-layer-separation.json",
+      "sha256": "e1834dccfae5e48de83c65e23e01f10d8a48a7d218131112a7d5452046a19a40"
+    },
+    {
+      "case_id": "vnext-invalid-dropped-action",
+      "kind": "contract_negative",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-dropped-action.json",
+      "sha256": "c0467ac9a2c4ec5759ebd28a4ec8a29e43d4d0a020bb351c3c4a25c0a88b184b"
+    },
+    {
+      "case_id": "vnext-invalid-identity",
+      "kind": "contract_negative_identity",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-identity.json",
+      "sha256": "9eacc9a36cef372b86ae1508869ff24e11bb4e7e1e23196578e5abab415f70be"
+    },
+    {
+      "case_id": "vnext-invalid-lane-axis",
+      "kind": "contract_negative_lane_axis",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-lane-axis.json",
+      "sha256": "7acce54b810d394627ad77c56a8d4c69d39ff8365ca0755d51f04fda9e5cf17d"
+    },
+    {
+      "case_id": "vnext-invalid-loop-context",
+      "kind": "contract_negative_loop_context",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-loop-context.json",
+      "sha256": "3eb7cd1ce7d11801ec404fac6118a49d2c2a77e9f174624505b619d58fc46e2e"
+    },
+    {
+      "case_id": "vnext-invalid-padded-grouping",
+      "kind": "contract_negative_padded_grouping",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-padded-grouping.json",
+      "sha256": "a56df1bcb72c1573801f9eae9de394338b53cd0d1e40e7398b19871a6c16dfe3"
+    },
+    {
+      "case_id": "vnext-invalid-legacy-schema-1.22",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-legacy-schema-1.22.json",
+      "sha256": "8bc2cc756743580556102f798ab162affc82afd0f9b186c0d6f9888eb87c69d3"
+    },
+    {
+      "case_id": "vnext-invalid-previous-schema-1.23",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-previous-schema-1.23.json",
+      "sha256": "c7666220d1807fbd913ee8a7efe44c5cfc7dbdd82d07a8c0dfa322e7b79b61cd"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.24",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.24.json",
+      "sha256": "6577a6e9caf4814c00106f00d7360ad2552fa196f254da5b93f4c50cccd78f46"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.25",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.25.json",
+      "sha256": "94892896ce2ad654d8444960ee78497028a04b641dfdb6fb5247a5a79232d907"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.26",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.26.json",
+      "sha256": "49ad931e2e923f35be1b51e89654c1271d2456b30e12151d62879329e5ba9593"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.27",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.27.json",
+      "sha256": "d0330427346d705eb4996375fda367f6c7d70974b32ca1246c93e5b335dd228d"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.28",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.28.json",
+      "sha256": "3312ac283b3de9c6d9abf1789d8a49e0498ac8ee2c1c56159dd245d9eec0e475"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.29",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.29.json",
+      "sha256": "43f4044bc9c96ad59c8e077cd2bd84dedf17fdcf675205bc0db854dc7aa0e2c5"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.30",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.30.json",
+      "sha256": "a7e99c627fc1639a9c345a99663311944aad84fc7affde4fb9f891ece8be0bfb"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.31",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.31.json",
+      "sha256": "0b1c7d762270ae7e2d1d400ce763cd366548c70f9925dc3c095b558d25246e9d"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.32",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.32.json",
+      "sha256": "1c5f14b560c7d4e77afb87353706c1cf6e2814d0e0bfa3d9183b9c38eda11c1c"
+    },
+    {
+      "case_id": "vnext-invalid-immediate-previous-schema-1.33",
+      "kind": "contract_negative_schema_version",
+      "path": "tests/fixtures/vnext-phase0/generated/vnext-invalid-immediate-previous-schema-1.33.json",
+      "sha256": "2f5ae7631a6fb399c424985b57d157feef9b023750d7876037ce2f4df71df439"
+    },
+    {
+      "case_id": "hopper-gemm-generated-cuda",
+      "kind": "gemm",
+      "path": "tests/fixtures/hopper_gemm_kernel.cu",
+      "sha256": "a36c1c7b03499be002294ec779115200c648a51a3c6402122dbae1210d67809c"
+    },
+    {
+      "case_id": "elementwise-reduction-semantic-tir",
+      "kind": "elementwise_reduction",
+      "path": "artifacts/elementwise-reduce-tir.txt",
+      "sha256": "6d82d167f799e79fdc095830876e9d11d50cd1249b0327315fe26026901a2e76"
+    },
+    {
+      "case_id": "elementwise-reduction-current-plan",
+      "kind": "elementwise_reduction",
+      "path": "artifacts/elementwise-reduce-plan.json",
+      "sha256": "8d2c095a46700dbac3c5f6caf5d92467b7c23067863969f3cade356ef4b5b220"
+    },
+    {
+      "case_id": "softcap-attention-current-plan",
+      "kind": "persistent_attention",
+      "path": "artifacts/softcap-attention-plan.json",
+      "sha256": "8efdc59fab3eb6a91bc509e702a6f1702c6ee92d3b4fa9915f34592b19ce9c52"
+    },
+    {
+      "case_id": "softcap-attention-generated-cuda",
+      "kind": "persistent_attention",
+      "path": "artifacts/softcap-attention.cu",
+      "sha256": "5a8f4448dcad6a519e39907c1f3dbb417b931775d2e28041897a4ddce6d64a56"
+    }
+  ]
+}

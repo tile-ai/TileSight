@@ -49,6 +49,15 @@ _FOR_KIND = {
 }
 
 
+_CONTROL_CALL_KINDS = {
+    "tl.set_max_nreg": "register_allocation_hint",
+    "tl.mbarrier_wait_parity": "barrier_wait",
+    "tirx.ptx_arrive_barrier": "barrier_arrive",
+    "tl.wait_wgmma": "wgmma_wait",
+    "tl.warpgroup_fence_operand": "warpgroup_operand_fence",
+}
+
+
 def _range_plan(buffer_id: str, ranges: Any) -> RegionPlan:
     return RegionPlan(
         buffer_id=buffer_id,
@@ -71,6 +80,17 @@ def _decode_copy(built: Any, context: TileOpDecodeContext) -> CopyOp:
     )
 
 
+@register_tileop_decoder("tl.tileop.tma_copy")
+def _decode_tma_copy(built: Any, context: TileOpDecodeContext) -> CopyOp:
+    """Decode explicit TMA with the same semantic regions as a copy.
+
+    The TMA engine and barrier annotations are retained on the CopyOp; actor,
+    resource and synchronization interpretation belongs to the schedule layer.
+    """
+
+    return _decode_copy(built, context)
+
+
 @register_tileop_decoder("tl.tileop.fill")
 def _decode_fill(built: Any, context: TileOpDecodeContext) -> FillOp:
     dst_id = context.add_buffer(built.dst, "workspace")
@@ -89,6 +109,22 @@ def _decode_gemm(built: Any, context: TileOpDecodeContext) -> MatmulOp:
     lhs_id = context.add_buffer(built.a, "workspace")
     rhs_id = context.add_buffer(built.b, "workspace")
     acc_id = context.add_buffer(built.c, "workspace")
+    stage_candidates: list[int] = []
+    for buffer, region in (
+        (built.a, built.aRegion.region),
+        (built.b, built.bRegion.region),
+    ):
+        shape = tuple(expr_value(item) for item in buffer.shape)
+        ranges = tuple((expr_value(item.min), expr_value(item.extent)) for item in region)
+        if (
+            len(shape) >= 3
+            and len(ranges) == len(shape)
+            and isinstance(shape[0], int)
+            and shape[0] > 1
+            and ranges[0][1] == 1
+        ):
+            stage_candidates.append(shape[0])
+    stage_num = stage_candidates[0] if stage_candidates and len(set(stage_candidates)) == 1 else 1
     return MatmulOp(
         id=context.operation_id,
         source_path=context.source_path,
@@ -107,7 +143,7 @@ def _decode_gemm(built: Any, context: TileOpDecodeContext) -> MatmulOp:
         warp_k=int(ir_value(built.k)),
         transpose_a=bool(ir_value(built.transA)),
         transpose_b=bool(ir_value(built.transB)),
-        stage_num=1,
+        stage_num=stage_num,
         mma_type=(
             "utcmma_cta1"
             if bool(ir_value(built.isTcgen05))
@@ -117,6 +153,13 @@ def _decode_gemm(built: Any, context: TileOpDecodeContext) -> MatmulOp:
         ),
         stable_id=context.stable_id,
     )
+
+
+@register_tileop_decoder("tl.tileop.wgmma_gemm")
+def _decode_wgmma_gemm(built: Any, context: TileOpDecodeContext) -> MatmulOp:
+    """Decode TileLang's explicit asynchronous WGMMA semantic operator."""
+
+    return _decode_gemm(built, context)
 
 
 _REDUCE_TYPES = {
@@ -345,6 +388,24 @@ def decode_kernel_plan(snapshot: Any, census: Any, *, kernel_id: str) -> KernelP
             stable_id=stable_id,
         )
 
+    def is_control_state_store(store: Any) -> bool:
+        """Recognize scalar integer state emitted by ``T.alloc_var``.
+
+        These stores implement loop/stage counters and predicates.  They are
+        retained as control facts but are not independent schedulable work.
+        Restricting the rule to TileLang's dedicated ``local.var`` scope avoids
+        filtering fragment/local tensor computation by name or shape alone.
+        """
+
+        buffer = store.buffer
+        shape = tuple(expr_value(item) for item in buffer.shape)
+        dtype = str(buffer.dtype).lower()
+        return (
+            str(buffer.scope()) == "local.var"
+            and shape == (1,)
+            and (dtype.startswith("int") or dtype.startswith("uint"))
+        )
+
     @tirx.functor.visitor
     class DecodeVisitor(tirx.functor.PyStmtExprVisitor):
         def visit_sblock_(self, op: Any) -> None:
@@ -476,6 +537,21 @@ def decode_kernel_plan(snapshot: Any, census: Any, *, kernel_id: str) -> KernelP
                                     source_path=source_path,
                                 )
                             )
+                elif op_name in _CONTROL_CALL_KINDS:
+                    component_index = top_component_count
+                    top_component_count += 1
+                    source_path = f"body.control[{component_index:03d}]"
+                    schedule_attributes.setdefault("control_calls", []).append(
+                        {
+                            "kind": _CONTROL_CALL_KINDS[op_name],
+                            "op_name": op_name,
+                            "source_path": source_path,
+                            "loop_ids": tuple(loop_stack),
+                            "referenced_buffer_ids": referenced_buffers(value),
+                            "arguments": tuple(ir_value(item) for item in value.args),
+                        }
+                    )
+                    decoded_count += 1
                 elif op_name != "tl.tileop.region":
                     component_index = top_component_count
                     top_component_count += 1
@@ -508,6 +584,19 @@ def decode_kernel_plan(snapshot: Any, census: Any, *, kernel_id: str) -> KernelP
             component_index = top_component_count
             top_component_count += 1
             source_path = f"body.store[{component_index:03d}]"
+            if is_control_state_store(op):
+                buffer_id = add_buffer(op.buffer, "workspace")
+                schedule_attributes.setdefault("control_state_stores", []).append(
+                    {
+                        "buffer_id": buffer_id,
+                        "source_path": source_path,
+                        "loop_ids": tuple(loop_stack),
+                        "value": ir_value(op.value),
+                    }
+                )
+                decoded_count += 1
+                super().visit_buffer_store_(op)
+                return
             operation_id = f"op_{component_index:03d}"
             operation_stable_id = unique_stable_id(
                 "operation",
@@ -556,7 +645,7 @@ def decode_kernel_plan(snapshot: Any, census: Any, *, kernel_id: str) -> KernelP
     thread_values = [value for value in launch.block if isinstance(value, int)]
     threads = prod(thread_values) if len(thread_values) == 3 else 0
     for matmul in matmuls:
-        stage_num = 1
+        stage_num = matmul.stage_num
         for loop in reversed(loops):
             if loop.id in matmul.loop_ids and "num_stages" in loop.annotations:
                 stage_num = int(loop.annotations["num_stages"])
@@ -612,6 +701,9 @@ def decode_kernel_plan(snapshot: Any, census: Any, *, kernel_id: str) -> KernelP
         matmul = updated_operations[operation_indices[original_matmul.id]]
         reverse_copy = {item.destination.buffer_id: item.source.buffer_id for item in copies}
         forward_copy = {item.source.buffer_id: item.destination.buffer_id for item in copies}
+        for item in updated_operations:
+            if isinstance(item, ElementwiseOp) and len(item.inputs) == 1:
+                forward_copy.setdefault(item.inputs[0].buffer_id, item.output.buffer_id)
 
         def trace(mapping: dict[str, str], start: str) -> str:
             seen: set[str] = set()

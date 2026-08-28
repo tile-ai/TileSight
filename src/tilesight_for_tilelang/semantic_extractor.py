@@ -1,0 +1,2237 @@
+"""Single-pass TileLang semantic TIR to vNext Fact IR extraction.
+
+This module is the only Phase-1 structural producer.  Derived analyzers consume
+its immutable facts; they never revisit TIR to invent a parallel interpretation.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from math import prod
+from typing import Any
+
+from .identity import stable_plan_id
+from .ir_utils import expr_value, ir_value
+from .models import CensusReport, Diagnostic, FactSource, IRSnapshot
+from .semantic_handler_registry import (
+    get_semantic_tileop_handler,
+    register_semantic_tileop_handler,
+)
+from .vnext_schema import (
+    VNEXT_SCHEMA_VERSION,
+    AccessCanonicalizationEvidence,
+    ActorIntentEvidence,
+    AnalysisPlanBundle,
+    BufferAccessFact,
+    CandidateScheduleAction,
+    ContractionDomainEvidence,
+    ControlFact,
+    DerivedEvidenceRecord,
+    LogicalDomainFact,
+    LogicalMultiplicityEvidence,
+    MmaLoweringPolicyEvidence,
+    OccurrenceDisposition,
+    PrimitiveArgument,
+    PrimitiveCallPayload,
+    SemanticAnnotationFact,
+    SemanticAxisFact,
+    SemanticBufferFact,
+    SemanticLaunchFact,
+    SemanticLoopFact,
+    SemanticOperationFact,
+    SemanticRegionFact,
+    SemanticStateCarryFact,
+    ValueExpressionFact,
+)
+
+_FOR_KIND = {
+    0: "serial",
+    1: "parallel",
+    2: "vectorized",
+    3: "unrolled",
+    4: "thread_binding",
+}
+
+_CONTROL_CALLS = {
+    "tl.set_max_nreg": "token",
+    "tl.named_barrier_arrive": "barrier",
+    "tl.fence_proxy_async": "fence",
+    "tl.mbarrier_wait_parity": "wait",
+    "tirx.ptx_arrive_barrier": "barrier",
+    "tl.wait_wgmma": "wait",
+    "tl.warpgroup_fence_operand": "fence",
+    "tir.tvm_storage_sync": "sync",
+    "tirx.tvm_storage_sync": "sync",
+    "tl.storage_sync": "sync",
+}
+
+_PERSISTENT_BREAK_CALLS = {
+    "tl.break_loop",
+    "tl.break_loop_if",
+    "tl.loop_break",
+    "tl.tileop.break_loop",
+}
+
+_BINARY_FIELDS = {
+    "Add": ("a", "b"),
+    "Sub": ("a", "b"),
+    "Mul": ("a", "b"),
+    "Div": ("a", "b"),
+    "FloorDiv": ("a", "b"),
+    "FloorMod": ("a", "b"),
+    "Mod": ("a", "b"),
+    "Min": ("a", "b"),
+    "Max": ("a", "b"),
+    "EQ": ("a", "b"),
+    "NE": ("a", "b"),
+    "LT": ("a", "b"),
+    "LE": ("a", "b"),
+    "GT": ("a", "b"),
+    "GE": ("a", "b"),
+    "And": ("a", "b"),
+    "Or": ("a", "b"),
+}
+
+_REDUCE_TYPES = {
+    0: "sum",
+    1: "abssum",
+    2: "max",
+    3: "min",
+    4: "absmax",
+    5: "bitand",
+    6: "bitor",
+    7: "bitxor",
+}
+
+_KNOWN_TYPED_EXPRESSION_CALLS = {
+    "tirx.exp2",
+    "tirx.if_then_else",
+    "tirx.tvm_tuple",
+    "tl.infinity",
+    "tl.rng_init",
+    "tl.rng_rand_float",
+}
+
+
+def _select_state_carry_endpoints(
+    *,
+    scalar_buffer_ids: tuple[str, ...],
+    loops: tuple[tuple[str, str], ...],
+    accesses: tuple[tuple[str, str, str, str], ...],
+    region_parents: dict[str, str | None],
+) -> tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...]:
+    """Infer nearest loop-carried state endpoints from fact identities.
+
+    Access tuples are ``(access_id, buffer_id, access_kind, region_id)`` and
+    loop tuples are ``(loop_id, region_id)``. Buffer identity, never its display
+    name, joins reads and writes. Accesses outside a loop cannot prove a carry
+    for that loop; independent sibling loops remain independent candidates.
+    """
+
+    def is_within(region_id: str, ancestor_id: str) -> bool:
+        current: str | None = region_id
+        visited: set[str] = set()
+        while current is not None and current not in visited:
+            if current == ancestor_id:
+                return True
+            visited.add(current)
+            current = region_parents.get(current)
+        return False
+
+    candidates: list[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = []
+    for buffer_id in scalar_buffer_ids:
+        for loop_id, loop_region_id in loops:
+            loop_accesses = tuple(
+                (access_id, access_kind)
+                for access_id, access_buffer_id, access_kind, access_region_id in accesses
+                if access_buffer_id == buffer_id
+                and is_within(access_region_id, loop_region_id)
+            )
+            events = tuple(
+                (access_id, event)
+                for access_id, access_kind in loop_accesses
+                for event in (
+                    ("read", "write")
+                    if access_kind in {"read_write", "atomic"}
+                    else (access_kind,)
+                )
+            )
+            first_write_index = next(
+                (
+                    index
+                    for index, (_access_id, event) in enumerate(events)
+                    if event == "write"
+                ),
+                None,
+            )
+            if first_write_index is None:
+                continue
+            # A carry needs a live-in read before any write in the iteration.
+            # A write-then-read temporary is same-iteration state, not a
+            # distance-1 recurrence. A later write supplies the live-out value.
+            reads = tuple(
+                dict.fromkeys(
+                    access_id
+                    for access_id, event in events[:first_write_index]
+                    if event == "read"
+                )
+            )
+            writes = tuple(
+                dict.fromkeys(
+                    access_id
+                    for access_id, event in events[first_write_index:]
+                    if event == "write"
+                )
+            )
+            if reads and writes:
+                candidates.append((loop_id, loop_region_id, buffer_id, writes, reads))
+
+    nearest = tuple(
+        candidate
+        for candidate in candidates
+        if not any(
+            other[0] != candidate[0]
+            and other[2] == candidate[2]
+            and is_within(other[1], candidate[1])
+            for other in candidates
+        )
+    )
+    return tuple(
+        (loop_id, buffer_id, writes, reads)
+        for loop_id, _loop_region_id, buffer_id, writes, reads in nearest
+    )
+
+
+def _plain_string(value: Any) -> str:
+    return "".join(str(value))
+
+
+def _node_key(node: Any) -> int:
+    handle = getattr(node, "handle", None)
+    value = getattr(handle, "value", None)
+    return int(value) if value is not None else id(node)
+
+
+def _structural_token(node: Any) -> str:
+    try:
+        import tvm
+
+        value = int(tvm.ir.structural_hash(node)) & ((1 << 64) - 1)
+        return f"{value:016x}"
+    except Exception:  # noqa: BLE001 - foreign IR fallback boundary
+        return stable_plan_id(
+            "vnext.ir-node-fallback",
+            {"type": type(node).__name__, "value": _plain_string(node)},
+        )
+
+
+def _scalar(value: Any) -> int | float | bool | str | None:
+    if value is None or type(value) in {int, float, bool, str}:
+        return value
+    if type(value).__name__ not in {"IntImm", "FloatImm", "StringImm"}:
+        return None
+    result = ir_value(value)
+    if result is None or type(result) in {int, float, bool, str}:
+        return result
+    if isinstance(result, str):
+        return _plain_string(result)
+    return None
+
+
+def _extent(value: Any) -> int | str:
+    result = expr_value(value)
+    if type(result) is int:
+        return result
+    return _plain_string(result)
+
+
+def _scope(value: Any) -> str:
+    raw = _plain_string(value.scope()).lower()
+    if raw in {"", "global"}:
+        return "global"
+    if raw in {"shared", "shared.dyn", "shared.dynamic"}:
+        return "dynamic_shared" if ".dyn" in raw or ".dynamic" in raw else "shared"
+    if raw in {"local.fragment", "fragment"}:
+        return "fragment"
+    if raw == "local.var":
+        return "scalar_state"
+    if raw == "local":
+        return "local"
+    if raw in {"register", "reg"}:
+        return "register"
+    if raw in {"tensor_memory", "tmem"}:
+        return "tensor_memory"
+    if raw in {"constant", "const"}:
+        return "constant"
+    if raw in {"shared.barrier", "barrier", "mbarrier"}:
+        return "barrier"
+    return "unknown"
+
+
+@dataclass
+class _RegionDraft:
+    id: str
+    stable_id: str
+    source: FactSource
+    occurrence_ids: tuple[str, ...]
+    kind: str
+    parent_id: str | None
+    child_ids: list[str]
+    loop_axis_id: str | None = None
+    predicate_expr_id: str | None = None
+    actor_hint: str | None = None
+    operation_id: str | None = None
+    control_id: str | None = None
+
+
+class _SemanticExtractor:
+    producer_id = "tilelang.semantic_fact_extractor"
+    producer_version = "1"
+
+    def __init__(
+        self,
+        snapshot: IRSnapshot,
+        census: CensusReport,
+        *,
+        kernel_id: str,
+    ) -> None:
+        self.snapshot = snapshot
+        self.census = census
+        self.kernel_id = kernel_id
+        self.prim_func = snapshot.prim_func
+        self.occurrence_ids = tuple(
+            f"occ:{item.source_path}" for item in census.occurrences
+        )
+        self.occurrence_paths = {
+            f"occ:{item.source_path}": item.source_path for item in census.occurrences
+        }
+        self.node_occurrences: dict[int, list[str]] = defaultdict(list)
+        self.statement_occurrences: dict[str, list[str]] = defaultdict(list)
+        self.statement_cursors: dict[str, int] = defaultdict(int)
+        self.owned: dict[str, list[str]] = {item: [] for item in self.occurrence_ids}
+        self.states: dict[str, str] = {
+            item: "undecided" for item in self.occurrence_ids
+        }
+        self.axes: list[SemanticAxisFact] = []
+        self.buffers: list[SemanticBufferFact] = []
+        self.buffer_ids: dict[tuple[Any, ...], str] = {}
+        self.expressions: list[ValueExpressionFact] = []
+        self.accesses: list[BufferAccessFact] = []
+        self.domains: list[LogicalDomainFact] = []
+        self.annotations: list[SemanticAnnotationFact] = []
+        self.operations: list[SemanticOperationFact] = []
+        self.controls: list[ControlFact] = []
+        self.region_drafts: list[_RegionDraft] = []
+        self.region_by_id: dict[str, _RegionDraft] = {}
+        self.loops: list[SemanticLoopFact] = []
+        self.carries: list[SemanticStateCarryFact] = []
+        self.diagnostics: list[Diagnostic] = []
+        self.region_stack: list[str] = []
+        self.axis_stack: list[str] = []
+        self.logical_axis_stack: list[str] = []
+        self.bindings: dict[str, str] = {}
+        self.counts: dict[str, int] = defaultdict(int)
+        self.stable_counts: dict[str, int] = defaultdict(int)
+        self.occurrence_stable_counts: dict[str, int] = defaultdict(int)
+        self.occurrence_anchors: dict[str, str] = {}
+        self.occurrence_records = {
+            occurrence_id: record
+            for occurrence_id, record in zip(
+                self.occurrence_ids, census.occurrences, strict=True
+            )
+        }
+        self.occurrence_nodes: dict[str, Any] = {}
+        self.mma_policy_candidates: dict[
+            str, tuple[str, tuple[int, int, int], int, tuple[str, ...]]
+        ] = {}
+
+    def _index_nodes(self) -> None:
+        from tvm import tirx
+
+        position = 0
+
+        def visit(node: Any) -> bool:
+            nonlocal position
+            if position >= len(self.occurrence_ids):
+                raise ValueError("TIR preorder contains more nodes than its census")
+            self.node_occurrences[_node_key(node)].append(self.occurrence_ids[position])
+            self.occurrence_nodes[self.occurrence_ids[position]] = node
+            position += 1
+            return True
+
+        tirx.stmt_functor.pre_order_visit(self.prim_func.body, visit)
+        if position != len(self.occurrence_ids):
+            raise ValueError(
+                f"TIR preorder/census mismatch: visited {position}, census has "
+                f"{len(self.occurrence_ids)}"
+            )
+
+        for occurrence_id, record in zip(
+            self.occurrence_ids, self.census.occurrences, strict=True
+        ):
+            self.statement_occurrences[record.node_type].append(occurrence_id)
+
+    def _occurrence(self, node: Any) -> str:
+        # TVM FFI may create a fresh Python wrapper (and handle wrapper) between
+        # the census preorder and PyStmtExprVisitor.  Statement visitation is
+        # nevertheless deterministic preorder, so consume the census queue for
+        # the exact node type.  The source path, not wrapper identity, remains
+        # the stable identity.
+        node_type = type(node).__name__
+        cursor = self.statement_cursors[node_type]
+        occurrences = self.statement_occurrences.get(node_type, ())
+        if cursor < len(occurrences):
+            self.statement_cursors[node_type] += 1
+            occurrence_id = occurrences[cursor]
+            self._occurrence_anchor(occurrence_id)
+            return occurrence_id
+        raise ValueError(f"IR node {node_type} is absent from the remaining census")
+
+    def _node_occurrence(self, node: Any) -> str | None:
+        """Resolve a child expression occurrence by its concrete TIR handle."""
+
+        candidates = self.node_occurrences.get(_node_key(node), ())
+        return candidates[0] if len(candidates) == 1 else None
+
+    def _source(self, occurrence_id: str) -> FactSource:
+        return FactSource(
+            kind="semantic_tir",
+            extractor_id=self.producer_id,
+            checkpoint="semantic_tir",
+            confidence="exact",
+            source_ref=self.occurrence_paths[occurrence_id],
+            extractor_version=self.producer_version,
+        )
+
+    def _new_id(self, namespace: str) -> str:
+        index = self.counts[namespace]
+        self.counts[namespace] += 1
+        return f"{namespace}:{index:04d}"
+
+    def _local_occurrence_identity(self, occurrence_id: str) -> Any:
+        from tvm import tirx
+
+        node = self.occurrence_nodes[occurrence_id]
+        record = self.occurrence_records[occurrence_id]
+        identity: list[Any] = [
+            record.node_type,
+            record.op_name,
+            tuple(sorted(record.field_summary.items())),
+        ]
+        if isinstance(node, tirx.Evaluate):
+            identity.append(_structural_token(node.value))
+        elif isinstance(node, tirx.For):
+            identity.extend(
+                (
+                    _structural_token(node.min),
+                    _structural_token(node.extent),
+                    int(node.kind),
+                    _plain_string(getattr(node.thread_binding, "thread_tag", "")),
+                )
+            )
+        elif isinstance(node, tirx.SeqStmt):
+            identity.append("ordered-sequence")
+        elif type(node).__name__ == "SBlock":
+            identity.extend(
+                (
+                    _plain_string(getattr(node, "name_hint", "")),
+                    tuple(
+                        (
+                            _plain_string(buffer.name),
+                            _plain_string(buffer.scope()),
+                            tuple(_extent(item) for item in buffer.shape),
+                            _plain_string(buffer.dtype),
+                        )
+                        for buffer in node.alloc_buffers
+                    ),
+                )
+            )
+        elif type(node).__name__ == "SBlockRealize":
+            identity.extend(
+                (
+                    _plain_string(getattr(node.block, "name_hint", "")),
+                    tuple(_structural_token(item) for item in node.iter_values),
+                    _structural_token(node.predicate),
+                )
+            )
+        elif isinstance(node, tirx.IfThenElse):
+            identity.append(_structural_token(node.condition))
+        else:
+            identity.append(_structural_token(node))
+        return tuple(identity)
+
+    def _occurrence_anchor(self, occurrence_id: str) -> str:
+        existing = self.occurrence_anchors.get(occurrence_id)
+        if existing is not None:
+            return existing
+        parent_anchor = (
+            self.region_by_id[self.region_stack[-1]].stable_id
+            if self.region_stack
+            else "semantic-root"
+        )
+        base = stable_plan_id(
+            "vnext.occurrence",
+            {
+                "parent": parent_anchor,
+                "local": self._local_occurrence_identity(occurrence_id),
+            },
+        )
+        equivalent_index = self.occurrence_stable_counts[base]
+        self.occurrence_stable_counts[base] += 1
+        anchor = base if equivalent_index == 0 else f"{base}#{equivalent_index}"
+        self.occurrence_anchors[occurrence_id] = anchor
+        return anchor
+
+    def _stable_id(self, namespace: str, occurrence_id: str, payload: Any) -> str:
+        stable_refs = {
+            item.id: item.stable_id
+            for collection in (
+                self.axes,
+                self.buffers,
+                self.expressions,
+                self.accesses,
+                self.domains,
+                self.annotations,
+                self.operations,
+                self.controls,
+                self.loops,
+                self.carries,
+            )
+            for item in collection
+        }
+        stable_refs.update({item.id: item.stable_id for item in self.region_drafts})
+
+        def canonical(value: Any) -> Any:
+            if type(value) is str:
+                return stable_refs.get(value, value)
+            if type(value) in {tuple, list}:
+                return tuple(canonical(item) for item in value)
+            if type(value) is dict:
+                return {
+                    str(key): canonical(child)
+                    for key, child in sorted(
+                        value.items(), key=lambda item: str(item[0])
+                    )
+                }
+            return value
+
+        occurrence_anchor = self._occurrence_anchor(occurrence_id)
+        base = stable_plan_id(
+            f"vnext.{namespace}",
+            {"occurrence": occurrence_anchor, "payload": canonical(payload)},
+        )
+        duplicate_index = self.stable_counts[base]
+        self.stable_counts[base] += 1
+        return base if duplicate_index == 0 else f"{base}#{duplicate_index}"
+
+    def _own(self, occurrence_id: str, fact_id: str, state: str) -> None:
+        if fact_id not in self.owned[occurrence_id]:
+            self.owned[occurrence_id].append(fact_id)
+        rank = {
+            "undecided": -1,
+            "explicitly_non_executable": 0,
+            "decoded_region_metadata": 1,
+            "decoded_control": 2,
+            "decoded_operation": 3,
+            "opaque_executable": 4,
+        }
+        if rank[state] > rank[self.states[occurrence_id]]:
+            self.states[occurrence_id] = state
+
+    def _finalize_undecided_occurrences(self) -> None:
+        """Fail closed for statement kinds not handled by the structural visitor."""
+
+        from tvm import tirx
+
+        for occurrence_id in self.occurrence_ids:
+            if self.states[occurrence_id] != "undecided":
+                continue
+            node = self.occurrence_nodes[occurrence_id]
+            node_type = type(node).__name__
+            if isinstance(node, tirx.Stmt) and node_type != "SBlock":
+                operation_id = self._new_id("operation")
+                operation = SemanticOperationFact(
+                    operation_id,
+                    self._stable_id(
+                        "operation", occurrence_id, ("unknown_statement", node_type)
+                    ),
+                    self._source(occurrence_id),
+                    (occurrence_id,),
+                    "opaque",
+                    "pending",
+                    self._active_domain(occurrence_id),
+                    call_identity=f"tirx.statement.{node_type}",
+                    side_effect_status="unknown",
+                    primitive_payload=PrimitiveCallPayload(
+                        schema_id=f"tirx.statement/{node_type}/v1",
+                        call_identity=f"tirx.statement.{node_type}",
+                    ),
+                )
+                self.operations.append(operation)
+                self._operation_region(occurrence_id, operation, opaque=True)
+                self.diagnostics.append(
+                    Diagnostic(
+                        code="VNEXT_UNKNOWN_EXECUTABLE_STATEMENT",
+                        severity="warning",
+                        message=(
+                            f"Statement {node_type} has no structural semantic handler"
+                        ),
+                        source_path=self.occurrence_paths[occurrence_id],
+                        category="unsupported",
+                        stage="semantic_extract",
+                        boundary="adapter.semantic.statement_handler",
+                    )
+                )
+            else:
+                self.states[occurrence_id] = "explicitly_non_executable"
+
+    def _new_region(
+        self,
+        occurrence_id: str,
+        kind: str,
+        *,
+        parent_id: str | None = None,
+        loop_axis_id: str | None = None,
+        predicate_expr_id: str | None = None,
+        actor_hint: str | None = None,
+        operation_id: str | None = None,
+        control_id: str | None = None,
+        state: str = "decoded_region_metadata",
+    ) -> str:
+        region_id = self._new_id("region")
+        parent = (
+            parent_id
+            if parent_id is not None
+            else (self.region_stack[-1] if self.region_stack else None)
+        )
+        draft = _RegionDraft(
+            region_id,
+            self._stable_id(
+                "region",
+                occurrence_id,
+                (
+                    kind,
+                    None if parent is None else self.region_by_id[parent].stable_id,
+                    loop_axis_id,
+                    predicate_expr_id,
+                    operation_id,
+                    control_id,
+                ),
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            kind,
+            parent,
+            [],
+            loop_axis_id,
+            predicate_expr_id,
+            actor_hint,
+            operation_id,
+            control_id,
+        )
+        self.region_drafts.append(draft)
+        self.region_by_id[region_id] = draft
+        if parent is not None:
+            self.region_by_id[parent].child_ids.append(region_id)
+        self._own(occurrence_id, region_id, state)
+        return region_id
+
+    def _add_buffer(self, buffer: Any, occurrence_id: str, role: str) -> str:
+        identity_key = (
+            _structural_token(buffer.data),
+            tuple(_structural_token(item) for item in buffer.shape),
+            tuple(_structural_token(item) for item in (buffer.strides or ())),
+            _structural_token(buffer.elem_offset),
+            _plain_string(buffer.scope()),
+            _plain_string(buffer.dtype),
+        )
+        display = (
+            _plain_string(buffer.name),
+            _plain_string(buffer.scope()),
+            tuple(_extent(item) for item in buffer.shape),
+            _plain_string(buffer.dtype),
+        )
+        if identity_key in self.buffer_ids:
+            return self.buffer_ids[identity_key]
+        buffer_id = self._new_id("buffer")
+        fact = SemanticBufferFact(
+            buffer_id,
+            self._stable_id(
+                "buffer",
+                occurrence_id,
+                (
+                    display[0],
+                    display[2],
+                    display[3],
+                    display[1],
+                ),
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            display[0],
+            display[2],
+            display[3],
+            _scope(buffer),
+            role if role in {"input", "output", "workspace"} else "unknown",
+        )
+        self.buffers.append(fact)
+        self.buffer_ids[identity_key] = buffer_id
+        self._own(occurrence_id, buffer_id, "decoded_region_metadata")
+        return buffer_id
+
+    def _expression(
+        self,
+        node: Any,
+        occurrence_id: str,
+        *,
+        root_kind: str = "value",
+        access_kind: str = "read",
+        disposition_state: str = "decoded_operation",
+    ) -> str:
+        from tvm import tirx
+
+        node_type = type(node).__name__
+        if isinstance(node, tirx.BufferLoad) and root_kind != "value":
+            load_id = self._expression(
+                node,
+                occurrence_id,
+                root_kind="value",
+                access_kind=access_kind,
+                disposition_state=disposition_state,
+            )
+            expression_id = self._new_id("expr")
+            fact = ValueExpressionFact(
+                expression_id,
+                self._stable_id(
+                    "expr", occurrence_id, ("address.from_value", load_id, root_kind)
+                ),
+                self._source(occurrence_id),
+                (occurrence_id,),
+                root_kind,
+                "address.from_value",
+                _plain_string(getattr(node, "dtype", "unknown")),
+                "reference",
+                (load_id,),
+            )
+            self.expressions.append(fact)
+            self._own(occurrence_id, expression_id, disposition_state)
+            return expression_id
+        operands: list[str] = []
+        literal = _scalar(node)
+        expression_class = "literal" if literal is not None else "unknown"
+        opcode = node_type.lower()
+        access_leaf_id = None
+        opaque_call_identity: str | None = None
+        opaque_call_occurrence: str | None = None
+        if isinstance(node, tirx.BufferLoad):
+            index_ids = tuple(
+                self._expression(
+                    index,
+                    occurrence_id,
+                    root_kind="address",
+                    disposition_state=disposition_state,
+                )
+                for index in node.indices
+            )
+            buffer_id = self._add_buffer(node.buffer, occurrence_id, "workspace")
+            access_leaf_id = self._new_id("access")
+            access = BufferAccessFact(
+                access_leaf_id,
+                self._stable_id(
+                    "access", occurrence_id, (buffer_id, access_kind, index_ids)
+                ),
+                self._source(occurrence_id),
+                (occurrence_id,),
+                buffer_id,
+                access_kind,
+                index_ids,
+                region_shape=(1,) * len(index_ids),
+                enclosing_axis_ids=tuple(self.logical_axis_stack),
+            )
+            self.accesses.append(access)
+            self._own(occurrence_id, access.id, disposition_state)
+            expression_class = "load"
+            opcode = "buffer.load"
+            literal = None
+        elif node_type == "Var":
+            expression_class = "reference"
+            variable_name = _plain_string(getattr(node, "name", node))
+            opcode = f"var:{variable_name}"
+            if variable_name in self.bindings:
+                operands.append(self.bindings[variable_name])
+            literal = None
+        elif node_type == "Cast":
+            expression_class = "cast"
+            operands.append(
+                self._expression(
+                    node.value,
+                    occurrence_id,
+                    disposition_state=disposition_state,
+                )
+            )
+            literal = None
+        elif node_type in _BINARY_FIELDS:
+            expression_class = "compute"
+            operands.extend(
+                self._expression(
+                    getattr(node, field),
+                    occurrence_id,
+                    disposition_state=disposition_state,
+                )
+                for field in _BINARY_FIELDS[node_type]
+            )
+            literal = None
+        elif isinstance(node, tirx.Call):
+            opcode = _plain_string(getattr(node.op, "name", node.op))
+            effect_kind = None
+            try:
+                effect_kind = ir_value(node.op.get_attr("TCallEffectKind"))
+            except Exception:  # noqa: BLE001 - foreign extension attribute boundary
+                effect_kind = None
+            expression_class = (
+                "compute"
+                if effect_kind == 0 or opcode in _KNOWN_TYPED_EXPRESSION_CALLS
+                else "unknown"
+            )
+            if expression_class == "unknown":
+                opaque_call_identity = opcode
+                opaque_call_occurrence = self._node_occurrence(node)
+            operands.extend(
+                self._expression(
+                    item,
+                    occurrence_id,
+                    disposition_state=disposition_state,
+                )
+                for item in node.args
+            )
+            literal = None
+        elif node_type == "Select":
+            expression_class = "compute"
+            operands.extend(
+                self._expression(
+                    getattr(node, field),
+                    occurrence_id,
+                    disposition_state=disposition_state,
+                )
+                for field in ("condition", "true_value", "false_value")
+            )
+            literal = None
+        elif literal is None:
+            generic_fields = tuple(
+                field
+                for field in ("value", "base", "stride", "lanes")
+                if hasattr(node, field)
+            )
+            if generic_fields:
+                expression_class = "compute"
+                operands.extend(
+                    self._expression(
+                        getattr(node, field),
+                        occurrence_id,
+                        disposition_state=disposition_state,
+                    )
+                    for field in generic_fields
+                )
+        expression_id = self._new_id("expr")
+        fact = ValueExpressionFact(
+            expression_id,
+            self._stable_id(
+                "expr", occurrence_id, (opcode, tuple(operands), root_kind, literal)
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            root_kind,
+            opcode,
+            _plain_string(getattr(node, "dtype", "unknown")),
+            expression_class,
+            tuple(operands),
+            literal,
+            access_leaf_id,
+        )
+        self.expressions.append(fact)
+        self._own(occurrence_id, expression_id, disposition_state)
+        if opaque_call_identity is not None:
+            call_occurrence = opaque_call_occurrence or occurrence_id
+            operation_id = self._new_id("operation")
+            operation = SemanticOperationFact(
+                operation_id,
+                self._stable_id(
+                    "operation",
+                    call_occurrence,
+                    ("unknown_expression_call", opaque_call_identity, tuple(operands)),
+                ),
+                self._source(call_occurrence),
+                (call_occurrence,),
+                "opaque",
+                "pending",
+                self._active_domain(call_occurrence),
+                (expression_id,),
+                call_identity=opaque_call_identity,
+                side_effect_status="unknown",
+                primitive_payload=PrimitiveCallPayload(
+                    schema_id=f"tirx.expression.call/{opaque_call_identity}/v1",
+                    call_identity=opaque_call_identity,
+                    arguments=tuple(
+                        PrimitiveArgument(
+                            f"arg{index}",
+                            "unknown",
+                            value_expr_ids=(operand_id,),
+                        )
+                        for index, operand_id in enumerate(operands)
+                    ),
+                    result_expr_ids=(expression_id,),
+                ),
+            )
+            self.operations.append(operation)
+            self._operation_region(call_occurrence, operation, opaque=True)
+            self.diagnostics.append(
+                Diagnostic(
+                    code="VNEXT_UNKNOWN_EXPRESSION_CALL_EFFECT",
+                    severity="warning",
+                    message=(
+                        f"Expression call {opaque_call_identity} has no proven pure effect"
+                    ),
+                    source_path=self.occurrence_paths[call_occurrence],
+                    category="unsupported",
+                    stage="semantic_extract",
+                    boundary="adapter.semantic.expression_call",
+                )
+            )
+        return expression_id
+
+    def _add_domain(
+        self,
+        occurrence_id: str,
+        axis_ids: tuple[str, ...],
+        shape: tuple[int | str, ...],
+    ) -> str | None:
+        if not shape:
+            return None
+        domain_id = self._new_id("domain")
+        mapping = "identity" if all(type(item) is int for item in shape) else "symbolic"
+        domain = LogicalDomainFact(
+            domain_id,
+            self._stable_id("domain", occurrence_id, (axis_ids, shape)),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            axis_ids,
+            shape,
+            mapping,
+        )
+        self.domains.append(domain)
+        self._own(occurrence_id, domain_id, "decoded_operation")
+        return domain_id
+
+    def _active_domain(self, occurrence_id: str) -> str | None:
+        axes = [item for item in self.axes if item.id in self.logical_axis_stack]
+        return self._add_domain(
+            occurrence_id,
+            tuple(item.id for item in axes),
+            tuple(item.extent for item in axes),
+        )
+
+    def _operation_region(
+        self,
+        occurrence_id: str,
+        operation: SemanticOperationFact,
+        *,
+        opaque: bool = False,
+    ) -> None:
+        region_id = self._new_region(
+            occurrence_id,
+            "operation" if not opaque else "unknown",
+            operation_id=operation.id,
+            state="opaque_executable" if opaque else "decoded_operation",
+        )
+        self.operations[-1] = SemanticOperationFact(
+            operation.id,
+            operation.stable_id,
+            operation.source,
+            operation.occurrence_ids,
+            operation.kind,
+            region_id,
+            operation.domain_id,
+            operation.value_root_ids,
+            operation.access_ids,
+            operation.control_ids,
+            operation.primitive_identity,
+            operation.call_identity,
+            operation.side_effect_status,
+            operation.primitive_payload,
+        )
+        self._own(
+            occurrence_id,
+            operation.id,
+            "opaque_executable" if opaque else "decoded_operation",
+        )
+
+    def _visit_buffer_store(self, store: Any) -> None:
+        occurrence_id = self._occurrence(store)
+        value_id = self._expression(store.value, occurrence_id)
+        index_ids = tuple(
+            self._expression(index, occurrence_id, root_kind="address")
+            for index in store.indices
+        )
+        buffer_id = self._add_buffer(store.buffer, occurrence_id, "workspace")
+        access_id = self._new_id("access")
+        access = BufferAccessFact(
+            access_id,
+            self._stable_id(
+                "access", occurrence_id, (buffer_id, "write", index_ids, value_id)
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            buffer_id,
+            "write",
+            index_ids,
+            value_root_id=value_id,
+            region_shape=(1,) * len(index_ids),
+            enclosing_axis_ids=tuple(self.logical_axis_stack),
+        )
+        self.accesses.append(access)
+        self._own(occurrence_id, access_id, "decoded_operation")
+        related_accesses = tuple(
+            item.id for item in self.accesses if occurrence_id in item.occurrence_ids
+        )
+        domain_id = self._active_domain(occurrence_id)
+        operation_id = self._new_id("operation")
+        operation = SemanticOperationFact(
+            operation_id,
+            self._stable_id(
+                "operation", occurrence_id, ("buffer_store", related_accesses)
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            "elementwise",
+            "pending",
+            domain_id,
+            (value_id,),
+            related_accesses,
+            side_effect_status="read_write" if len(related_accesses) > 1 else "write",
+        )
+        self.operations.append(operation)
+        self._operation_region(occurrence_id, operation)
+
+    def _visit_bind(self, bind: Any) -> None:
+        occurrence_id = self._occurrence(bind)
+        value_id = self._expression(bind.value, occurrence_id)
+        expression_ids = {
+            item.id for item in self.expressions if occurrence_id in item.occurrence_ids
+        }
+        rng_calls = tuple(
+            item.opcode
+            for item in self.expressions
+            if item.id in expression_ids
+            and item.opcode.startswith(("tl.rng", "tl.rand"))
+        )
+        access_ids = tuple(
+            item.id for item in self.accesses if occurrence_id in item.occurrence_ids
+        )
+        operation_id = self._new_id("operation")
+        call_identity = rng_calls[0] if rng_calls else None
+        operation = SemanticOperationFact(
+            operation_id,
+            self._stable_id(
+                "operation",
+                occurrence_id,
+                ("bind", _plain_string(bind.var.name), value_id, call_identity),
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            "primitive" if call_identity is not None else "arithmetic",
+            "pending",
+            self._active_domain(occurrence_id),
+            (value_id,),
+            access_ids,
+            primitive_identity=call_identity,
+            call_identity=call_identity,
+            side_effect_status=(
+                "read_write"
+                if call_identity is not None
+                else "read"
+                if access_ids
+                else "pure"
+            ),
+            primitive_payload=(
+                PrimitiveCallPayload(
+                    schema_id=f"tilelang.call/{call_identity}/v1",
+                    call_identity=call_identity,
+                    result_expr_ids=(value_id,),
+                )
+                if call_identity is not None
+                else None
+            ),
+        )
+        self.operations.append(operation)
+        self._operation_region(occurrence_id, operation)
+        self.bindings[_plain_string(bind.var.name)] = value_id
+
+    def _call_name(self, call: Any) -> str:
+        return _plain_string(getattr(call.op, "name", call.op))
+
+    def _call_payload(self, call: Any, occurrence_id: str) -> PrimitiveCallPayload:
+        arguments: list[PrimitiveArgument] = []
+        for index, item in enumerate(call.args):
+            literal = _scalar(item)
+            expr_ids: tuple[str, ...] = ()
+            if literal is None and type(item).__name__ not in {
+                "Buffer",
+                "BufferRegion",
+            }:
+                expr_ids = (self._expression(item, occurrence_id),)
+            arguments.append(
+                PrimitiveArgument(
+                    name=f"arg{index}",
+                    role="unknown",
+                    value_expr_ids=expr_ids,
+                    literal=literal,
+                )
+            )
+        name = self._call_name(call)
+        return PrimitiveCallPayload(
+            schema_id=f"tilelang.call/{name}/v1",
+            call_identity=name,
+            arguments=tuple(arguments),
+        )
+
+    def _primitive_axis(
+        self,
+        occurrence_id: str,
+        name: str,
+        extent: int | str,
+        kind: str,
+    ) -> str:
+        axis_id = self._new_id("axis")
+        axis = SemanticAxisFact(
+            axis_id,
+            self._stable_id("axis", occurrence_id, (name, extent, kind)),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            name,
+            extent,
+            kind,
+        )
+        self.axes.append(axis)
+        self._own(occurrence_id, axis_id, "decoded_operation")
+        return axis_id
+
+    def _region_access(
+        self,
+        occurrence_id: str,
+        buffer: Any,
+        ranges: Any,
+        access_kind: str,
+        *,
+        requested_transport: str | None = None,
+    ) -> tuple[str, tuple[int | str, ...]]:
+        buffer_id = self._add_buffer(buffer, occurrence_id, "workspace")
+        range_items = tuple(ranges)
+        index_ids = tuple(
+            self._expression(item.min, occurrence_id, root_kind="address")
+            for item in range_items
+        )
+        shape = tuple(_extent(item.extent) for item in range_items)
+        access_id = self._new_id("access")
+        access = BufferAccessFact(
+            access_id,
+            self._stable_id(
+                "access",
+                occurrence_id,
+                (buffer_id, access_kind, index_ids, shape, requested_transport),
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            buffer_id,
+            access_kind,
+            index_ids,
+            requested_transport=requested_transport,
+            region_shape=shape,
+            enclosing_axis_ids=tuple(self.logical_axis_stack),
+        )
+        self.accesses.append(access)
+        self._own(occurrence_id, access_id, "decoded_operation")
+        return access_id, shape
+
+    def _known_tileop(
+        self,
+        call: Any,
+        occurrence_id: str,
+    ) -> (
+        tuple[
+            str,
+            tuple[str, ...],
+            str | None,
+            PrimitiveCallPayload,
+            str,
+        ]
+        | None
+    ):
+        name = self._call_name(call)
+        handler = get_semantic_tileop_handler(name)
+        if handler is None:
+            return None
+        from .tilelang_compat import build_tileop
+
+        built = build_tileop(call)
+        return handler(self, built, occurrence_id, name)
+
+    def _decode_builtin_tileop(
+        self,
+        built: Any,
+        occurrence_id: str,
+        name: str,
+    ) -> tuple[str, tuple[str, ...], str | None, PrimitiveCallPayload, str]:
+        access_ids: list[str] = []
+        arguments: list[PrimitiveArgument] = []
+        domain_id: str | None = None
+        kind = "primitive"
+        side_effect = "read_write"
+        if name in {"tl.tileop.copy", "tl.tileop.tma_copy"}:
+            transport = "tma" if name == "tl.tileop.tma_copy" else None
+            source_id, _source_shape = self._region_access(
+                occurrence_id,
+                built.src,
+                built.src_range,
+                "read",
+                requested_transport=transport,
+            )
+            target_id, target_shape = self._region_access(
+                occurrence_id,
+                built.dst,
+                built.dst_range,
+                "write",
+                requested_transport=transport,
+            )
+            access_ids.extend((source_id, target_id))
+            axes = tuple(
+                self._primitive_axis(occurrence_id, f"copy_d{index}", extent, "spatial")
+                for index, extent in enumerate(target_shape)
+            )
+            domain_id = self._add_domain(occurrence_id, axes, target_shape)
+            arguments.extend(
+                (
+                    PrimitiveArgument("source", "read", semantic_fact_ids=(source_id,)),
+                    PrimitiveArgument(
+                        "destination", "write", semantic_fact_ids=(target_id,)
+                    ),
+                )
+            )
+            kind = "copy"
+        elif name == "tl.tileop.fill":
+            target_id, target_shape = self._region_access(
+                occurrence_id, built.dst, built.region, "write"
+            )
+            access_ids.append(target_id)
+            axes = tuple(
+                self._primitive_axis(occurrence_id, f"fill_d{index}", extent, "spatial")
+                for index, extent in enumerate(target_shape)
+            )
+            domain_id = self._add_domain(occurrence_id, axes, target_shape)
+            arguments.extend(
+                (
+                    PrimitiveArgument(
+                        "destination", "write", semantic_fact_ids=(target_id,)
+                    ),
+                    PrimitiveArgument("value", "value", literal=_scalar(built.value)),
+                )
+            )
+            kind = "fill"
+            side_effect = "write"
+        elif name in {"tl.tileop.gemm", "tl.tileop.wgmma_gemm"}:
+            lhs_id, _lhs_shape = self._region_access(
+                occurrence_id, built.a, built.aRegion.region, "read"
+            )
+            rhs_id, _rhs_shape = self._region_access(
+                occurrence_id, built.b, built.bRegion.region, "read"
+            )
+            accumulator_id, _accumulator_shape = self._region_access(
+                occurrence_id, built.c, built.cRegion.region, "read_write"
+            )
+            access_ids.extend((lhs_id, rhs_id, accumulator_id))
+            m, n, k = (int(ir_value(item)) for item in (built.m, built.n, built.k))
+            axes = (
+                self._primitive_axis(occurrence_id, "m", m, "spatial"),
+                self._primitive_axis(occurrence_id, "n", n, "spatial"),
+                self._primitive_axis(occurrence_id, "k", k, "reduction"),
+            )
+            domain_id = self._add_domain(occurrence_id, axes, (m, n, k))
+            arguments.extend(
+                (
+                    PrimitiveArgument("lhs", "read", semantic_fact_ids=(lhs_id,)),
+                    PrimitiveArgument("rhs", "read", semantic_fact_ids=(rhs_id,)),
+                    PrimitiveArgument(
+                        "accumulator", "read_write", semantic_fact_ids=(accumulator_id,)
+                    ),
+                    PrimitiveArgument("m", "extent", literal=m),
+                    PrimitiveArgument("n", "extent", literal=n),
+                    PrimitiveArgument("k", "extent", literal=k),
+                    PrimitiveArgument(
+                        "transpose_a", "layout", literal=bool(ir_value(built.transA))
+                    ),
+                    PrimitiveArgument(
+                        "transpose_b", "layout", literal=bool(ir_value(built.transB))
+                    ),
+                    PrimitiveArgument(
+                        "mma_variant",
+                        "instruction_family_intent",
+                        literal=(
+                            "tcgen05"
+                            if bool(ir_value(built.isTcgen05))
+                            else "wgmma"
+                            if bool(ir_value(built.isWgmma))
+                            else "generic"
+                        ),
+                    ),
+                )
+            )
+            kind = "contraction"
+            try:
+                from tvm.target import Target
+
+                from .tilelang_compat import select_gemm_instruction, semantic_cuda_arch
+
+                thread_axes = tuple(
+                    item
+                    for item in self.axes
+                    if item.kind == "thread_binding"
+                    and item.binding_tag is not None
+                    and item.binding_tag.startswith("threadIdx.")
+                )
+                if not thread_axes or not all(
+                    type(item.extent) is int for item in thread_axes
+                ):
+                    raise ValueError("semantic thread count is unresolved")
+                thread_count = prod(int(item.extent) for item in thread_axes)
+                target_arch = semantic_cuda_arch(self.snapshot.provenance.target_arch)
+                target = Target({"kind": "cuda", "arch": target_arch})
+                instruction = select_gemm_instruction(built, thread_count, target)
+                m_partitions, n_partitions = built.policy.compute_warp_partition(
+                    m,
+                    n,
+                    thread_count,
+                    target,
+                    instruction,
+                )
+                self.mma_policy_candidates[occurrence_id] = (
+                    instruction,
+                    (m // int(m_partitions), n // int(n_partitions), k),
+                    thread_count,
+                    tuple(item.id for item in thread_axes),
+                )
+            except Exception as error:  # noqa: BLE001 - TileLang policy boundary
+                self.diagnostics.append(
+                    Diagnostic(
+                        code="VNEXT_MMA_LOWERING_POLICY_UNRESOLVED",
+                        severity="warning",
+                        message=(
+                            "TileLang lowering policy could not select an MMA instruction/warp tile: "
+                            f"{error}"
+                        ),
+                        source_path=self.occurrence_paths[occurrence_id],
+                        category="unsupported",
+                        stage="semantic_derive",
+                        boundary="adapter.semantic.lowering_policy",
+                    )
+                )
+        else:
+            source_id, source_shape = self._region_access(
+                occurrence_id, built.src, built.srcRegion.region, "read"
+            )
+            clear = bool(ir_value(built.clear))
+            target_id, _target_shape = self._region_access(
+                occurrence_id,
+                built.dst,
+                built.dstRegion.region,
+                "write" if clear else "read_write",
+            )
+            access_ids.extend((source_id, target_id))
+            reduction_dimension = int(ir_value(built.dim))
+            reduction_type = int(ir_value(built.type.type))
+            axes = tuple(
+                self._primitive_axis(
+                    occurrence_id,
+                    f"reduce_d{index}",
+                    extent,
+                    "reduction" if index == reduction_dimension else "spatial",
+                )
+                for index, extent in enumerate(source_shape)
+            )
+            domain_id = self._add_domain(occurrence_id, axes, source_shape)
+            arguments.extend(
+                (
+                    PrimitiveArgument("source", "read", semantic_fact_ids=(source_id,)),
+                    PrimitiveArgument(
+                        "destination",
+                        "write" if clear else "read_write",
+                        semantic_fact_ids=(target_id,),
+                    ),
+                    PrimitiveArgument("dimension", "axis", literal=reduction_dimension),
+                    PrimitiveArgument(
+                        "reducer",
+                        "reduction_kind",
+                        literal=_REDUCE_TYPES.get(
+                            reduction_type, f"unknown_{reduction_type}"
+                        ),
+                    ),
+                    PrimitiveArgument("clear", "control", literal=clear),
+                )
+            )
+            kind = "reduction"
+        return (
+            kind,
+            tuple(access_ids),
+            domain_id,
+            PrimitiveCallPayload(
+                schema_id=f"tilelang.call/{name}/v1",
+                call_identity=name,
+                arguments=tuple(arguments),
+            ),
+            side_effect,
+        )
+
+    def _visit_evaluate(self, evaluate: Any) -> None:
+        from tvm import tirx
+
+        occurrence_id = self._occurrence(evaluate)
+        value = evaluate.value
+        if not isinstance(value, tirx.Call):
+            value_id = self._expression(value, occurrence_id)
+            operation_id = self._new_id("operation")
+            operation = SemanticOperationFact(
+                operation_id,
+                self._stable_id("operation", occurrence_id, ("evaluate", value_id)),
+                self._source(occurrence_id),
+                (occurrence_id,),
+                "arithmetic",
+                "pending",
+                self._active_domain(occurrence_id),
+                (value_id,),
+                side_effect_status="pure",
+            )
+            self.operations.append(operation)
+            self._operation_region(occurrence_id, operation)
+            return
+        name = self._call_name(value)
+        if name == "tl.tileop.region":
+            return
+        if name in _CONTROL_CALLS or name in _PERSISTENT_BREAK_CALLS:
+            kind = (
+                "persistent_break"
+                if name in _PERSISTENT_BREAK_CALLS
+                else _CONTROL_CALLS[name]
+            )
+            token_ids = tuple(
+                self._expression(
+                    item,
+                    occurrence_id,
+                    disposition_state="decoded_control",
+                )
+                for item in value.args
+            )
+            loop_region_id = (
+                next(
+                    (
+                        region_id
+                        for region_id in reversed(self.region_stack)
+                        if self.region_by_id[region_id].kind
+                        in {"loop", "pipelined_loop", "persistent_loop"}
+                    ),
+                    None,
+                )
+                if kind == "persistent_break"
+                else None
+            )
+            exit_condition_expr_id = None
+            if kind == "persistent_break":
+                exit_condition_expr_id = next(
+                    (
+                        self.region_by_id[region_id].predicate_expr_id
+                        for region_id in reversed(self.region_stack)
+                        if self.region_by_id[region_id].kind == "branch"
+                        and self.region_by_id[region_id].predicate_expr_id is not None
+                    ),
+                    None,
+                )
+            control_region_id = self._new_region(
+                occurrence_id,
+                "operation",
+                state="decoded_control",
+            )
+            control_id = self._new_id("control")
+            control = ControlFact(
+                control_id,
+                self._stable_id("control", occurrence_id, (name, token_ids)),
+                self._source(occurrence_id),
+                (occurrence_id,),
+                kind,
+                control_region_id,
+                token_expr_ids=token_ids,
+                condition_expr_id=(
+                    exit_condition_expr_id if kind == "persistent_break" else None
+                ),
+                loop_region_id=loop_region_id,
+                work_assignment_expr_id=None,
+                side_effects_known=True,
+                control_identity=name,
+            )
+            self.controls.append(control)
+            self.region_by_id[control_region_id].control_id = control_id
+            self._own(occurrence_id, control_id, "decoded_control")
+            if kind == "persistent_break" and loop_region_id is not None:
+                self.region_by_id[loop_region_id].kind = "persistent_loop"
+                for index, loop in enumerate(self.loops):
+                    if loop.region_id == loop_region_id:
+                        self.loops[index] = replace(
+                            loop,
+                            loop_kind="persistent",
+                            persistent=True,
+                            work_assignment_expr_id=None,
+                            exit_control_ids=(*loop.exit_control_ids, control_id),
+                        )
+                        break
+            return
+        handler = get_semantic_tileop_handler(name)
+        known_generic = name in _KNOWN_TYPED_EXPRESSION_CALLS
+        primitive_identity = name if handler is not None or known_generic else None
+        opaque = handler is None and not known_generic
+        known = None
+        if handler is not None:
+            try:
+                known = self._known_tileop(value, occurrence_id)
+            except Exception as error:  # noqa: BLE001 - registered extension boundary
+                opaque = True
+                primitive_identity = None
+                self.diagnostics.append(
+                    Diagnostic(
+                        code="VNEXT_TILEOP_SEMANTIC_HANDLER_FAILED",
+                        severity="warning",
+                        message=f"Could not decode {name} through its TLOpBuilder: {error}",
+                        source_path=self.occurrence_paths[occurrence_id],
+                        category="unsupported",
+                        stage="semantic_extract",
+                        boundary="adapter.semantic.tileop_handler",
+                    )
+                )
+            if known is None and not opaque:
+                opaque = True
+                primitive_identity = None
+                self.diagnostics.append(
+                    Diagnostic(
+                        code="VNEXT_TILEOP_SEMANTIC_HANDLER_INVALID_RESULT",
+                        severity="warning",
+                        message=f"Semantic handler for {name} returned no typed result",
+                        source_path=self.occurrence_paths[occurrence_id],
+                        category="unsupported",
+                        stage="semantic_extract",
+                        boundary="adapter.semantic.tileop_handler",
+                    )
+                )
+        elif name.startswith("tl.tileop."):
+            self.diagnostics.append(
+                Diagnostic(
+                    code="VNEXT_TILEOP_SEMANTIC_HANDLER_MISSING",
+                    severity="warning",
+                    message=f"No semantic handler is registered for {name}",
+                    source_path=self.occurrence_paths[occurrence_id],
+                    category="unsupported",
+                    stage="semantic_extract",
+                    boundary="adapter.semantic.tileop_handler",
+                )
+            )
+        if known is None:
+            kind = "primitive" if not opaque else "opaque"
+            payload = self._call_payload(value, occurrence_id)
+            access_ids = tuple(
+                item.id
+                for item in self.accesses
+                if occurrence_id in item.occurrence_ids
+            )
+            domain_id = self._active_domain(occurrence_id)
+            side_effect_status = "unknown" if opaque else "read_write"
+        else:
+            kind, access_ids, domain_id, payload, side_effect_status = known
+        operation_id = self._new_id("operation")
+        operation = SemanticOperationFact(
+            operation_id,
+            self._stable_id("operation", occurrence_id, (name, access_ids)),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            kind,
+            "pending",
+            domain_id,
+            access_ids=access_ids,
+            primitive_identity=primitive_identity,
+            call_identity=name,
+            side_effect_status=side_effect_status,
+            primitive_payload=payload,
+        )
+        self.operations.append(operation)
+        self._operation_region(occurrence_id, operation, opaque=opaque)
+
+    def _final_regions(self) -> tuple[SemanticRegionFact, ...]:
+        return tuple(
+            SemanticRegionFact(
+                item.id,
+                item.stable_id,
+                item.source,
+                item.occurrence_ids,
+                item.kind,
+                item.parent_id,
+                tuple(item.child_ids),
+                item.loop_axis_id,
+                item.predicate_expr_id,
+                item.actor_hint,
+                item.operation_id,
+                item.control_id,
+            )
+            for item in self.region_drafts
+        )
+
+    def _extract_observed_carries(self) -> None:
+        access_regions = {
+            access_id: operation.region_id
+            for operation in self.operations
+            for access_id in operation.access_ids
+        }
+        scalar_buffer_ids = tuple(
+            item.id for item in self.buffers if item.scope == "scalar_state"
+        )
+        loop_indices = {item.id: index for index, item in enumerate(self.loops)}
+        loop_by_id = {item.id: item for item in self.loops}
+        endpoints = _select_state_carry_endpoints(
+            scalar_buffer_ids=scalar_buffer_ids,
+            loops=tuple((item.id, item.region_id) for item in self.loops),
+            accesses=tuple(
+                (item.id, item.buffer_id, item.access_kind, access_regions[item.id])
+                for item in self.accesses
+                if item.id in access_regions
+            ),
+            region_parents={item.id: item.parent_id for item in self.region_drafts},
+        )
+        for loop_id, buffer_id, source_write_ids, target_read_ids in endpoints:
+            loop = loop_by_id[loop_id]
+            state_access_ids = tuple(
+                dict.fromkeys((*source_write_ids, *target_read_ids))
+            )
+            loop_index = loop_indices[loop.id]
+            occurrence_id = loop.occurrence_ids[0]
+            carry_id = self._new_id("carry")
+            carry = SemanticStateCarryFact(
+                carry_id,
+                self._stable_id(
+                    "carry",
+                    occurrence_id,
+                    (
+                        loop.id,
+                        buffer_id,
+                        source_write_ids,
+                        target_read_ids,
+                    ),
+                ),
+                self._source(occurrence_id),
+                (occurrence_id,),
+                loop.id,
+                state_access_ids,
+                buffer_id,
+                source_write_ids,
+                target_read_ids,
+            )
+            self.carries.append(carry)
+            self._own(occurrence_id, carry_id, "decoded_region_metadata")
+            self.loops[loop_index] = replace(
+                self.loops[loop_index],
+                carry_ids=(*self.loops[loop_index].carry_ids, carry_id),
+            )
+
+    def extract(
+        self,
+    ) -> tuple[
+        Any, tuple[DerivedEvidenceRecord, ...], tuple[CandidateScheduleAction, ...]
+    ]:
+        from tvm import tirx
+
+        self._index_nodes()
+        if not self.occurrence_ids:
+            raise ValueError("semantic TIR body has an empty census")
+        root_occurrence = self.occurrence_ids[0]
+        root_region_id = self._new_region(root_occurrence, "kernel", parent_id=None)
+        self.region_stack.append(root_region_id)
+
+        output_indices: set[int] = set()
+        attrs = self.prim_func.attrs
+        if attrs is not None and attrs.get("tilelang_out_idx") is not None:
+            raw = [int(ir_value(item)) for item in attrs["tilelang_out_idx"]]
+            size = len(self.prim_func.params)
+            output_indices = {item if item >= 0 else size + item for item in raw}
+        for index, param in enumerate(self.prim_func.params):
+            if param in self.prim_func.buffer_map:
+                self._add_buffer(
+                    self.prim_func.buffer_map[param],
+                    root_occurrence,
+                    "output" if index in output_indices else "input",
+                )
+
+        extractor = self
+
+        @tirx.functor.visitor
+        class Visitor(tirx.functor.PyStmtExprVisitor):
+            def visit_sblock_realize_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                # SBlockRealize is the structural wrapper around the SBlock
+                # that owns the native region. It is not a second executable
+                # region and therefore must not duplicate the SBlock topology.
+                if occurrence_id != root_occurrence:
+                    extractor.states[occurrence_id] = "explicitly_non_executable"
+                super().visit_sblock_realize_(op)
+
+            def visit_bind_(self, op: Any) -> None:
+                extractor._visit_bind(op)
+                super().visit_bind_(op)
+
+            def visit_seq_stmt_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                region_id = extractor._new_region(occurrence_id, "sequence")
+                extractor.region_stack.append(region_id)
+                super().visit_seq_stmt_(op)
+                extractor.region_stack.pop()
+
+            def visit_sblock_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                region_id = extractor._new_region(occurrence_id, "native")
+                for buffer in op.alloc_buffers:
+                    extractor._add_buffer(buffer, occurrence_id, "workspace")
+                extractor.region_stack.append(region_id)
+                super().visit_sblock_(op)
+                extractor.region_stack.pop()
+
+            def visit_if_then_else_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                condition_id = extractor._expression(
+                    op.condition,
+                    occurrence_id,
+                    root_kind="predicate",
+                    disposition_state="decoded_control",
+                )
+                branch_id = extractor._new_region(
+                    occurrence_id,
+                    "branch",
+                    predicate_expr_id=condition_id,
+                    state="decoded_control",
+                )
+                true_id = extractor._new_region(
+                    occurrence_id,
+                    "branch",
+                    parent_id=branch_id,
+                    predicate_expr_id=condition_id,
+                    state="decoded_control",
+                )
+                false_id = None
+                if op.else_case is not None:
+                    false_id = extractor._new_region(
+                        occurrence_id,
+                        "branch",
+                        parent_id=branch_id,
+                        predicate_expr_id=condition_id,
+                        state="decoded_control",
+                    )
+                control_id = extractor._new_id("control")
+                control = ControlFact(
+                    control_id,
+                    extractor._stable_id(
+                        "control", occurrence_id, ("conditional_branch", condition_id)
+                    ),
+                    extractor._source(occurrence_id),
+                    (occurrence_id,),
+                    "conditional_branch",
+                    branch_id,
+                    condition_expr_id=condition_id,
+                    true_region_id=true_id,
+                    false_region_id=false_id,
+                    side_effects_known=True,
+                    control_identity="tirx.IfThenElse",
+                )
+                extractor.controls.append(control)
+                extractor.region_by_id[branch_id].control_id = control_id
+                extractor._own(occurrence_id, control_id, "decoded_control")
+                extractor.region_stack.append(true_id)
+                self.visit_stmt(op.then_case)
+                extractor.region_stack.pop()
+                if op.else_case is not None and false_id is not None:
+                    extractor.region_stack.append(false_id)
+                    self.visit_stmt(op.else_case)
+                    extractor.region_stack.pop()
+
+            def visit_attr_stmt_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                key = _plain_string(op.attr_key)
+                literal = _scalar(op.value)
+                value_expr_ids = (
+                    ()
+                    if literal is not None
+                    else (
+                        extractor._expression(
+                            op.value,
+                            occurrence_id,
+                            disposition_state="decoded_region_metadata",
+                        ),
+                    )
+                )
+                annotation_id = extractor._new_id("annotation")
+                annotation = SemanticAnnotationFact(
+                    annotation_id,
+                    extractor._stable_id("annotation", occurrence_id, (key, literal)),
+                    extractor._source(occurrence_id),
+                    (occurrence_id,),
+                    key,
+                    target_fact_ids=(extractor.region_stack[-1],),
+                    value_expr_ids=value_expr_ids,
+                    literal=literal,
+                )
+                extractor.annotations.append(annotation)
+                extractor._own(occurrence_id, annotation_id, "decoded_region_metadata")
+                super().visit_attr_stmt_(op)
+
+            def visit_for_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                raw_kind = _FOR_KIND.get(int(op.kind), "unknown")
+                thread_tag = (
+                    _plain_string(op.thread_binding.thread_tag)
+                    if op.thread_binding is not None
+                    else None
+                )
+                axis_kind = (
+                    "block_binding"
+                    if thread_tag and thread_tag.startswith("blockIdx.")
+                    else "thread_binding"
+                    if thread_tag
+                    else raw_kind
+                )
+                axis_id = extractor._new_id("axis")
+                axis = SemanticAxisFact(
+                    axis_id,
+                    extractor._stable_id(
+                        "axis",
+                        occurrence_id,
+                        (raw_kind, _extent(op.extent), thread_tag),
+                    ),
+                    extractor._source(occurrence_id),
+                    (occurrence_id,),
+                    _plain_string(op.loop_var.name),
+                    _extent(op.extent),
+                    axis_kind,
+                    extractor.axis_stack[-1] if extractor.axis_stack else None,
+                    thread_tag,
+                )
+                extractor.axes.append(axis)
+                extractor._own(occurrence_id, axis_id, "decoded_region_metadata")
+                annotations = {
+                    _plain_string(key): _scalar(value)
+                    for key, value in op.annotations.items()
+                }
+                stages = annotations.get("num_stages")
+                pipelined = type(stages) is int and stages > 1
+                region_kind = "pipelined_loop" if pipelined else "loop"
+                region_id = extractor._new_region(
+                    occurrence_id,
+                    region_kind,
+                    loop_axis_id=axis_id,
+                )
+                loop_id = extractor._new_id("loop")
+                loop = SemanticLoopFact(
+                    loop_id,
+                    extractor._stable_id(
+                        "loop",
+                        occurrence_id,
+                        (raw_kind, _extent(op.extent), annotations),
+                    ),
+                    extractor._source(occurrence_id),
+                    (occurrence_id,),
+                    region_id,
+                    axis_id,
+                    "pipelined" if pipelined else "finite",
+                    _extent(op.extent) if type(_extent(op.extent)) is int else None,
+                    (
+                        None
+                        if type(_extent(op.extent)) is int
+                        else extractor._expression(
+                            op.extent,
+                            occurrence_id,
+                            disposition_state="decoded_region_metadata",
+                        )
+                    ),
+                    stages if type(stages) is int else None,
+                    False,
+                )
+                extractor.loops.append(loop)
+                extractor._own(occurrence_id, loop_id, "decoded_region_metadata")
+                for key, value in annotations.items():
+                    annotation_id = extractor._new_id("annotation")
+                    annotation = SemanticAnnotationFact(
+                        annotation_id,
+                        extractor._stable_id("annotation", occurrence_id, (key, value)),
+                        extractor._source(occurrence_id),
+                        (occurrence_id,),
+                        key,
+                        target_fact_ids=(loop_id, region_id),
+                        literal=value,
+                    )
+                    extractor.annotations.append(annotation)
+                    extractor._own(
+                        occurrence_id, annotation_id, "decoded_region_metadata"
+                    )
+                extractor.region_stack.append(region_id)
+                extractor.axis_stack.append(axis_id)
+                if axis_kind in {"serial", "parallel", "vectorized", "unrolled"}:
+                    extractor.logical_axis_stack.append(axis_id)
+                super().visit_for_(op)
+                if axis_kind in {"serial", "parallel", "vectorized", "unrolled"}:
+                    extractor.logical_axis_stack.pop()
+                extractor.axis_stack.pop()
+                extractor.region_stack.pop()
+
+            def visit_buffer_store_(self, op: Any) -> None:
+                extractor._visit_buffer_store(op)
+                super().visit_buffer_store_(op)
+
+            def visit_evaluate_(self, op: Any) -> None:
+                extractor._visit_evaluate(op)
+                super().visit_evaluate_(op)
+
+        Visitor().visit_stmt(self.prim_func.body)
+        self._finalize_undecided_occurrences()
+        self.region_stack.pop()
+        self._extract_observed_carries()
+
+        thread_extents: dict[str, int | str] = {}
+        for axis in self.axes:
+            if axis.kind in {"thread_binding", "block_binding"}:
+                for occurrence_id in axis.occurrence_ids:
+                    record = self.census.occurrences[
+                        self.occurrence_ids.index(occurrence_id)
+                    ]
+                    tag = record.field_summary.get("thread_tag")
+                    if type(tag) is str:
+                        thread_extents[tag] = axis.extent
+        launch_occurrences = tuple(
+            occurrence_id
+            for axis in self.axes
+            if axis.kind in {"thread_binding", "block_binding"}
+            for occurrence_id in axis.occurrence_ids
+        ) or (root_occurrence,)
+        launch_id = self._new_id("launch")
+        launch = SemanticLaunchFact(
+            launch_id,
+            self._stable_id("launch", launch_occurrences[0], thread_extents),
+            self._source(launch_occurrences[0]),
+            launch_occurrences,
+            tuple(thread_extents.get(f"blockIdx.{axis}", 1) for axis in "xyz"),
+            tuple(thread_extents.get(f"threadIdx.{axis}", 1) for axis in "xyz"),
+        )
+        for occurrence_id in launch_occurrences:
+            self._own(occurrence_id, launch_id, "decoded_region_metadata")
+
+        regions = self._final_regions()
+        has_opaque = any(item.kind == "opaque" for item in self.operations)
+        has_unknown = any(
+            item.expression_class == "unknown" for item in self.expressions
+        )
+        coverage_state = "partial" if has_opaque or has_unknown else "complete"
+        dispositions = tuple(
+            OccurrenceDisposition(
+                occurrence_id,
+                self.occurrence_paths[occurrence_id],
+                self.states[occurrence_id],
+                tuple(self.owned[occurrence_id]),
+            )
+            for occurrence_id in self.occurrence_ids
+        )
+        from .vnext_schema import KernelPlan
+
+        plan = KernelPlan(
+            VNEXT_SCHEMA_VERSION,
+            self.kernel_id,
+            root_region_id,
+            axes=tuple(self.axes),
+            buffers=tuple(self.buffers),
+            launch=launch,
+            expressions=tuple(self.expressions),
+            accesses=tuple(self.accesses),
+            domains=tuple(self.domains),
+            annotations=tuple(self.annotations),
+            operations=tuple(self.operations),
+            controls=tuple(self.controls),
+            regions=regions,
+            loops=tuple(self.loops),
+            carries=tuple(self.carries),
+            census_occurrence_ids=self.occurrence_ids,
+            dispositions=dispositions,
+            coverage_state=coverage_state,
+            diagnostics=tuple(self.diagnostics),
+        )
+        derived = self._derive(plan)
+        actions = self._actions(plan, derived)
+        return plan, derived, actions
+
+    def _derive(self, plan: Any) -> tuple[DerivedEvidenceRecord, ...]:
+        evidence: list[DerivedEvidenceRecord] = []
+        domains = {item.id: item for item in plan.domains}
+        for access in plan.accesses:
+            payload = AccessCanonicalizationEvidence(
+                access.id,
+                access.buffer_id,
+                access.index_root_ids,
+                "exact",
+            )
+            evidence.append(
+                DerivedEvidenceRecord(
+                    self._new_id("evidence"),
+                    "tilelang.access_canonicalizer",
+                    "1",
+                    (access.id, access.buffer_id, *access.index_root_ids),
+                    payload,
+                    1.0,
+                )
+            )
+        for operation in plan.operations:
+            domain = domains.get(operation.domain_id)
+            if domain is not None and domain.shape:
+                if any(type(item) is int and item <= 0 for item in domain.shape):
+                    # A statically zero-trip/native region remains in the
+                    # semantic tree but does not claim positive work evidence.
+                    continue
+                if all(type(item) is int for item in domain.shape):
+                    count: int | str = prod(domain.shape)
+                    status = "exact"
+                else:
+                    count = "*".join(str(item) for item in domain.shape)
+                    status = "symbolic"
+                payload = LogicalMultiplicityEvidence(
+                    domain.shape,
+                    count,
+                    (operation.id,),
+                    domain.axis_ids,
+                    status,
+                )
+                evidence.append(
+                    DerivedEvidenceRecord(
+                        self._new_id("evidence"),
+                        "tilelang.logical_multiplicity",
+                        "1",
+                        (operation.id, *domain.axis_ids),
+                        payload,
+                        1.0,
+                    )
+                )
+            if operation.kind == "contraction" and domain is not None:
+                read_ids = tuple(
+                    item.id
+                    for item in plan.accesses
+                    if item.id in operation.access_ids and item.access_kind == "read"
+                )
+                write_ids = tuple(
+                    item.id
+                    for item in plan.accesses
+                    if item.id in operation.access_ids
+                    and item.access_kind in {"write", "read_write"}
+                )
+                if len(domain.axis_ids) >= 2:
+                    payload = ContractionDomainEvidence(
+                        operation.id,
+                        read_ids,
+                        write_ids,
+                        (),
+                        domain.axis_ids[:-1],
+                        domain.axis_ids[-1:],
+                        "exact",
+                    )
+                    evidence.append(
+                        DerivedEvidenceRecord(
+                            self._new_id("evidence"),
+                            "tilelang.contraction_domain",
+                            "1",
+                            (
+                                operation.id,
+                                *read_ids,
+                                *write_ids,
+                                *domain.axis_ids,
+                            ),
+                            payload,
+                            1.0,
+                        )
+                    )
+                policy = next(
+                    (
+                        self.mma_policy_candidates[item]
+                        for item in operation.occurrence_ids
+                        if item in self.mma_policy_candidates
+                    ),
+                    None,
+                )
+                if policy is not None:
+                    instruction, warp_tile, thread_count, thread_axis_ids = policy
+                    from .tilelang_compat import semantic_cuda_arch
+
+                    payload = MmaLoweringPolicyEvidence(
+                        operation.id,
+                        thread_axis_ids,
+                        semantic_cuda_arch(self.snapshot.provenance.target_arch),
+                        instruction,
+                        warp_tile,
+                        thread_count,
+                        "exact",
+                    )
+                    evidence.append(
+                        DerivedEvidenceRecord(
+                            self._new_id("evidence"),
+                            "tilelang.gemm_lowering_policy",
+                            "1",
+                            (operation.id, *thread_axis_ids),
+                            payload,
+                            1.0,
+                        )
+                    )
+        expressions = {item.id: item for item in plan.expressions}
+        regions = {item.id: item for item in plan.regions}
+        for control in plan.controls:
+            if (
+                control.control_identity != "tl.set_max_nreg"
+                or len(control.token_expr_ids) < 2
+            ):
+                continue
+            mode_expression = expressions.get(control.token_expr_ids[1])
+            mode = None if mode_expression is None else mode_expression.literal
+            role = "producer" if mode == 0 else "consumer" if mode == 1 else None
+            if role is None:
+                continue
+            target_region_id = regions[control.region_id].parent_id
+            while (
+                target_region_id is not None
+                and regions[target_region_id].kind != "branch"
+            ):
+                target_region_id = regions[target_region_id].parent_id
+            if target_region_id is None:
+                continue
+            evidence.append(
+                DerivedEvidenceRecord(
+                    self._new_id("evidence"),
+                    "tilelang.register_policy_actor_candidate",
+                    "1",
+                    (control.id, target_region_id, control.token_expr_ids[1]),
+                    ActorIntentEvidence(
+                        target_region_id,
+                        control.id,
+                        control.token_expr_ids[1],
+                        role,
+                        "symbolic",
+                    ),
+                    0.75,
+                )
+            )
+        return tuple(evidence)
+
+    def _actions(
+        self,
+        plan: Any,
+        derived: tuple[DerivedEvidenceRecord, ...],
+    ) -> tuple[CandidateScheduleAction, ...]:
+        evidence_by_input: dict[str, list[str]] = defaultdict(list)
+        for item in derived:
+            for fact_id in item.input_fact_ids:
+                evidence_by_input[fact_id].append(item.id)
+        actions: list[CandidateScheduleAction] = []
+        assigned_access_ids: set[str] = set()
+        for operation in plan.operations:
+            assigned_access_ids.update(operation.access_ids)
+            actions.append(
+                CandidateScheduleAction(
+                    self._new_id("action"),
+                    (operation.region_id,),
+                    operation_ids=(operation.id,),
+                    access_ids=operation.access_ids,
+                    requested_completion_semantics="synchronous",
+                    evidence_ids=tuple(evidence_by_input.get(operation.id, ())),
+                    producer_id="tilelang.semantic_action_classifier",
+                    producer_version="1",
+                )
+            )
+        for control in plan.controls:
+            control_access_ids = tuple(
+                access.id
+                for access in plan.accesses
+                if access.id not in assigned_access_ids
+                and set(access.occurrence_ids) & set(control.occurrence_ids)
+            )
+            assigned_access_ids.update(control_access_ids)
+            actions.append(
+                CandidateScheduleAction(
+                    self._new_id("action"),
+                    (control.region_id,),
+                    access_ids=control_access_ids,
+                    control_ids=(control.id,),
+                    requested_completion_semantics=(
+                        "barrier_completion"
+                        if control.kind in {"barrier", "wait", "sync"}
+                        else "synchronous"
+                    ),
+                    evidence_ids=tuple(evidence_by_input.get(control.id, ())),
+                    producer_id="tilelang.semantic_action_classifier",
+                    producer_version="1",
+                )
+            )
+        for access in plan.accesses:
+            if access.id in assigned_access_ids:
+                continue
+            actions.append(
+                CandidateScheduleAction(
+                    self._new_id("action"),
+                    (),
+                    access_ids=(access.id,),
+                    requested_completion_semantics="synchronous",
+                    evidence_ids=tuple(evidence_by_input.get(access.id, ())),
+                    producer_id="tilelang.semantic_action_classifier",
+                    producer_version="1",
+                )
+            )
+        return tuple(actions)
+
+
+@register_semantic_tileop_handler("tl.tileop.copy")
+@register_semantic_tileop_handler("tl.tileop.tma_copy")
+@register_semantic_tileop_handler("tl.tileop.fill")
+@register_semantic_tileop_handler("tl.tileop.gemm")
+@register_semantic_tileop_handler("tl.tileop.wgmma_gemm")
+@register_semantic_tileop_handler("tl.tileop.reduce")
+def _decode_builtin_tileop(
+    extractor: _SemanticExtractor,
+    built: Any,
+    occurrence_id: str,
+    call_identity: str,
+) -> tuple[str, tuple[str, ...], str | None, PrimitiveCallPayload, str]:
+    """Route built-ins through the same public registry used by extensions."""
+
+    return extractor._decode_builtin_tileop(built, occurrence_id, call_identity)
+
+
+def extract_semantic_analysis_bundle(
+    snapshot: IRSnapshot,
+    census: CensusReport,
+    *,
+    kernel_id: str,
+) -> AnalysisPlanBundle:
+    """Build the Phase-1 semantic bundle from one concrete TIR/census pair."""
+
+    plan, derived, actions = _SemanticExtractor(
+        snapshot,
+        census,
+        kernel_id=kernel_id,
+    ).extract()
+    bundle = AnalysisPlanBundle(
+        semantic=plan,
+        derived_evidence=derived,
+        candidate_actions=actions,
+    )
+    from .vnext_schema import require_valid_vnext_bundle
+
+    require_valid_vnext_bundle(bundle)
+    return bundle

@@ -2,25 +2,37 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
 import subprocess
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import asdict, is_dataclass
+from hashlib import sha256
+from math import isfinite
+from pathlib import Path
+from typing import Any
 
 
 def _json_value(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return {str(key): _json_value(value[key]) for key in sorted(value, key=str)}
+        items = tuple(value.items())
+        if any(type(key) is not str for key, _item in items):
+            raise TypeError("canonical JSON mapping keys must be exact strings")
+        return {
+            key: _json_value(item)
+            for key, item in sorted(items, key=lambda pair: pair[0])
+        }
     if is_dataclass(value):
         return _json_value(asdict(value))
-    if isinstance(value, (list, tuple)):
+    if type(value) in {list, tuple}:
         return [_json_value(item) for item in value]
     if isinstance(value, Path):
         return str(value)
-    if value is None or isinstance(value, (bool, int, float, str)):
+    if value is None or type(value) in {bool, int, str}:
+        return value
+    if type(value) is float:
+        if not isfinite(value):
+            raise TypeError("canonical JSON floats must be finite")
         return value
     raise TypeError(f"value of type {type(value).__name__} is not canonical-JSON serializable")
 

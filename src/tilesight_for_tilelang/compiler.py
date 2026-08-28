@@ -7,16 +7,17 @@ JSON serializable.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
 
 from .contracts import (
     byte_digest,
@@ -26,14 +27,15 @@ from .contracts import (
     normalize_target_arch,
     text_digest,
 )
-from .ir_utils import structural_hash
-from .models import CompilationArtifact, CompilationCacheKey, Diagnostic
 from .errors import (
     ARTIFACT_INVALID,
     ArtifactValidationError,
     diagnostic_from_exception,
     is_confirmed_resource_exhaustion,
 )
+from .ir_utils import structural_hash
+from .models import CompilationArtifact, CompilationCacheKey, Diagnostic
+from .serialization import to_jsonable
 
 
 @dataclass(frozen=True)
@@ -215,7 +217,9 @@ class CompilationCache:
             artifact.generated_device_source,
             encoding="utf-8",
         )
-        metadata_artifact = asdict(replace(artifact, generated_device_source=None, cache_hit=False))
+        metadata_artifact = to_jsonable(
+            replace(artifact, generated_device_source=None, cache_hit=False)
+        )
         payload = {
             "schema_version": "0.1",
             "key_digest": self.key_digest(key),

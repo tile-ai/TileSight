@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 import math
+from dataclasses import replace
 from typing import Any
 
+from .errors import ARTIFACT_INVALID, ArtifactValidationError, diagnostic_from_exception
 from .models import (
     AnalysisPlanBundle,
     Diagnostic,
@@ -15,8 +16,8 @@ from .models import (
     ScheduleWitnessRecord,
 )
 from .plan_validation import validate_analysis_plan
+from .serialization import to_jsonable
 from .tilesight_new_api_bridge import lower_analysis_plan
-from .errors import ARTIFACT_INVALID, ArtifactValidationError, diagnostic_from_exception
 
 
 def _positive_finite(value: Any, *, label: str, boundary: str) -> float:
@@ -77,13 +78,13 @@ def _coverage(bundle: AnalysisPlanBundle, cost_oracle: Any) -> dict[str, Any]:
             cost_coverage = coverage_method(phases)
         except Exception as error:
             cost_coverage = {"status": "context_deferred", "reason": repr(error)}
-    return {
+    return to_jsonable({
         "semantic": bundle.semantic.coverage,
         "schedule": schedule_coverage,
         "cost": cost_coverage,
         "physical_present": bundle.physical is not None,
         "occupancy_present": bundle.occupancy is not None,
-    }
+    })
 
 
 def _profile_analysis_bundle_tilesight(

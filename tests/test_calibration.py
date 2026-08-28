@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import tempfile
-from pathlib import Path
 import unittest
+from collections.abc import Mapping
+from pathlib import Path
+from types import MappingProxyType
 
 
 class _Arch:
@@ -25,6 +27,198 @@ class _Arch:
 
 
 class CalibrationTest(unittest.TestCase):
+    def test_registered_manifest_entries_are_deeply_immutable(self):
+        from tilesight_for_tilelang.calibration_registry import (
+            CalibrationManifest,
+            CalibrationManifestEntry,
+            default_calibration_registry,
+        )
+        from tilesight_for_tilelang.contracts import content_digest
+
+        registry = default_calibration_registry()
+        pack_id = registry.pack_ids()[0]
+        pack = registry.resolve(pack_id)
+        entry = pack.entries[0]
+        key = dict(entry.key)
+        before = registry.match(pack, entry.primitive, key)
+        self.assertEqual(before.status, "exact")
+        with self.assertRaises(TypeError):
+            entry.key["__audit_forged__"] = True  # type: ignore[index]
+        nested_mapping = next(
+            (value for value in entry.payload.values() if hasattr(value, "__setitem__")),
+            None,
+        )
+        if nested_mapping is not None:
+            with self.assertRaises(TypeError):
+                nested_mapping["__audit_forged__"] = True
+        after = registry.match(pack, entry.primitive, key)
+        self.assertEqual(after.status, "exact")
+        forged = {**key, "__audit_forged__": True}
+        self.assertEqual(registry.match(pack, entry.primitive, forged).status, "missing")
+
+        class StringSubclass(str):
+            pass
+
+        class IntegerSubclass(int):
+            pass
+
+        subclass_key = {StringSubclass(name): value for name, value in key.items()}
+        with self.assertRaisesRegex(TypeError, "exact strings"):
+            registry.match(pack, entry.primitive, subclass_key)
+        with self.assertRaisesRegex(TypeError, "plain dict"):
+            registry.match(
+                pack,
+                entry.primitive,
+                MappingProxyType(dict(key)),
+            )
+
+        def replace_integer(value):
+            if type(value) is int:
+                return IntegerSubclass(value), True
+            if isinstance(value, Mapping):
+                replaced = {}
+                changed = False
+                for name, child in value.items():
+                    replacement, child_changed = replace_integer(child)
+                    replaced[name] = replacement
+                    changed = changed or child_changed
+                return replaced, changed
+            if type(value) in {list, tuple}:
+                replaced_items = []
+                changed = False
+                for child in value:
+                    replacement, child_changed = replace_integer(child)
+                    replaced_items.append(replacement)
+                    changed = changed or child_changed
+                return replaced_items, changed
+            return value, False
+
+        numeric_entry = None
+        primitive_subclass_key = None
+        for candidate in pack.entries:
+            replacement, changed = replace_integer(dict(candidate.key))
+            if changed:
+                numeric_entry = candidate
+                primitive_subclass_key = replacement
+                break
+        self.assertIsNotNone(numeric_entry)
+        with self.assertRaisesRegex(TypeError, "not JSON data"):
+            registry.match(
+                pack,
+                numeric_entry.primitive,
+                primitive_subclass_key,
+            )
+
+        workload_entry = next(
+            (
+                candidate
+                for candidate in pack.entries
+                if candidate.component_schema is not None
+                and candidate.applicability is not None
+            ),
+            None,
+        )
+        if workload_entry is not None:
+            workload_key = dict(workload_entry.key)
+            self.assertEqual(
+                registry.match_workload(
+                    pack,
+                    workload_entry.component_schema,
+                    workload_key,
+                    workload_entry.applicability,
+                ).status,
+                "exact",
+            )
+            with self.assertRaisesRegex(TypeError, "plain dict"):
+                registry.match_workload(
+                    pack,
+                    workload_entry.component_schema,
+                    MappingProxyType(workload_key),
+                    workload_entry.applicability,
+                )
+            with self.assertRaisesRegex(TypeError, "exact strings"):
+                registry.match_workload(
+                    pack,
+                    workload_entry.component_schema,
+                    {
+                        StringSubclass(name): value
+                        for name, value in workload_key.items()
+                    },
+                    workload_entry.applicability,
+                )
+            workload_subclass_key, changed = replace_integer(workload_key)
+            self.assertTrue(changed)
+            with self.assertRaisesRegex(TypeError, "not JSON data"):
+                registry.match_workload(
+                    pack,
+                    workload_entry.component_schema,
+                    workload_subclass_key,
+                    workload_entry.applicability,
+                )
+
+        class EvilManifest(CalibrationManifest):
+            def __eq__(self, other):
+                return True
+
+        forged_payload = {"forged": True}
+        evil = EvilManifest(
+            schema_version=pack.schema_version,
+            pack_id=pack.pack_id + "-evil",
+            gpu_profile=pack.gpu_profile,
+            target_arch=pack.target_arch,
+            manifest_digest=pack.manifest_digest,
+            entries=(
+                CalibrationManifestEntry(
+                    "forged-entry",
+                    "forged-primitive",
+                    {"audit": "forged"},
+                    forged_payload,
+                    content_digest(forged_payload),
+                    {},
+                ),
+            ),
+            source_path=pack.source_path,
+        )
+        with self.assertRaisesRegex(TypeError, "exact CalibrationManifest"):
+            registry.register(evil)
+
+        forged_entry_payload = {"forged": True}
+        forged_same_id = CalibrationManifest(
+            schema_version=pack.schema_version,
+            pack_id=pack.pack_id,
+            gpu_profile=pack.gpu_profile,
+            target_arch=pack.target_arch,
+            manifest_digest=pack.manifest_digest,
+            entries=(
+                CalibrationManifestEntry(
+                    "forged-same-id-entry",
+                    entry.primitive,
+                    key,
+                    forged_entry_payload,
+                    content_digest(forged_entry_payload),
+                    {},
+                ),
+            ),
+            source_path=pack.source_path,
+        )
+        authoritative = registry.match(forged_same_id, entry.primitive, key)
+        self.assertEqual(authoritative.status, "exact")
+        self.assertEqual(authoritative.entry.entry_id, entry.entry_id)
+
+        unregistered = CalibrationManifest(
+            schema_version=pack.schema_version,
+            pack_id=pack.pack_id + "-unregistered",
+            gpu_profile=pack.gpu_profile,
+            target_arch=pack.target_arch,
+            manifest_digest=pack.manifest_digest,
+            entries=pack.entries,
+            source_path=pack.source_path,
+        )
+        self.assertEqual(
+            registry.match(unregistered, entry.primitive, key).status,
+            "missing",
+        )
+
     def test_wgmma_profile_round_trip_keeps_latency_distinct(self):
         from dataclasses import asdict
 

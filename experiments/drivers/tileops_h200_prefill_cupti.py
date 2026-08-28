@@ -64,18 +64,6 @@ def main() -> None:
     )
     call = op.attention_call(is_fp8=False, is_uniform=True)
     selected_key = op.select_kernel_key(PACKED_PREFILL_KEYS, call)
-    selected = op._kernel_for(selected_key, call)
-    if not isinstance(selected, GQAFwdWsPersistentCausalKernel):
-        raise RuntimeError(
-            "expected TileOps H200 square prefill fast path, selected "
-            f"{type(selected).__module__}.{type(selected).__qualname__}"
-        )
-    if args.kernel_source_output is not None:
-        source = selected.kernel.get_kernel_source(
-            selected.config["block_m"], selected.config["block_n"]
-        )
-        args.kernel_source_output.parent.mkdir(parents=True, exist_ok=True)
-        args.kernel_source_output.write_text(source, encoding="utf-8")
 
     slab_count = args.warmup + args.captures
     q = torch.empty(
@@ -114,6 +102,19 @@ def main() -> None:
     for index in range(args.warmup):
         result = launch(index)
     torch.cuda.synchronize()
+    held = tuple(op.iter_kernels())
+    if len(held) != 1 or not isinstance(held[0], GQAFwdWsPersistentCausalKernel):
+        raise RuntimeError(
+            "expected exactly one TileOps H200 square prefill fast-path kernel, selected "
+            f"{[f'{type(item).__module__}.{type(item).__qualname__}' for item in held]}"
+        )
+    selected = held[0]
+    if args.kernel_source_output is not None:
+        source = selected.kernel.get_kernel_source(
+            selected.config["block_m"], selected.config["block_n"]
+        )
+        args.kernel_source_output.parent.mkdir(parents=True, exist_ok=True)
+        args.kernel_source_output.write_text(source, encoding="utf-8")
 
     torch.cuda.cudart().cudaProfilerStart()
     for index in range(args.warmup, slab_count):

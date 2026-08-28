@@ -1,0 +1,1119 @@
+{
+  "$type": "AnalysisPlanBundle",
+  "accepted_hints": {
+    "$type": "AcceptedGraphConstructionHints",
+    "diagnostics": [],
+    "hints": [],
+    "rejected_hint_ids": []
+  },
+  "candidate_actions": [
+    {
+      "$type": "CandidateScheduleAction",
+      "access_ids": [
+        "access:x"
+      ],
+      "candidate_actor_ids": [],
+      "control_ids": [],
+      "evidence_ids": [],
+      "id": "action:add",
+      "operation_ids": [
+        "op:add"
+      ],
+      "producer_id": "fixture_candidate_analyzer",
+      "producer_version": "1",
+      "requested_completion_semantics": "synchronous",
+      "semantic_region_ids": [
+        "region:op"
+      ]
+    },
+    {
+      "$type": "CandidateScheduleAction",
+      "access_ids": [],
+      "candidate_actor_ids": [],
+      "control_ids": [],
+      "evidence_ids": [],
+      "id": "action:root-region",
+      "operation_ids": [],
+      "producer_id": "fixture_candidate_analyzer",
+      "producer_version": "1",
+      "requested_completion_semantics": "synchronous",
+      "semantic_region_ids": [
+        "region:root"
+      ]
+    }
+  ],
+  "compiled_constraints": null,
+  "derived_evidence": [
+    {
+      "$type": "DerivedEvidenceRecord",
+      "confidence": 1.0,
+      "id": "evidence:padded-grouping",
+      "input_fact_ids": [
+        "op:add",
+        "axis:i",
+        "region:root"
+      ],
+      "payload": {
+        "$type": "LogicalMultiplicityEvidence",
+        "axis_ids": [
+          "axis:i"
+        ],
+        "kind": "logical_multiplicity",
+        "logical_count": 128,
+        "logical_shape": [
+          128
+        ],
+        "operation_ids": [
+          "op:add"
+        ],
+        "status": "exact"
+      },
+      "producer_id": "fixture-grouping-analyzer",
+      "producer_version": "1"
+    }
+  ],
+  "facts_digest": "8153462ca2cf30f0fb0fcd5ae298fadd999ed1dc29d5a3710f17bdb1f65b4704",
+  "phase_grouping_evidence": [
+    {
+      "$type": "PhaseGroupingEvidence",
+      "action_ids": [
+        "action:add",
+        "action:root-region"
+      ],
+      "derived_evidence_ids": [
+        "evidence:padded-grouping"
+      ],
+      "id": "grouping:padded",
+      "physical_binding_ids": [],
+      "producer_id": "fixture-grouping-analyzer",
+      "producer_version": "1",
+      "rationale": "explicit_sequence",
+      "semantic_fact_ids": [],
+      "source": {
+        "$type": "FactSource",
+        "checkpoint": "semantic_tir",
+        "confidence": "exact",
+        "details": {
+          "$map": []
+        },
+        "extractor_id": "phase0_fixture",
+        "extractor_version": "1",
+        "kind": "semantic_tir",
+        "source_ref": "fixture:phase0"
+      }
+    }
+  ],
+  "physical_overlay": {
+    "$type": "PhysicalExecutionOverlay",
+    "binding_candidates": [
+      {
+        "$type": "SemanticPhysicalBinding",
+        "confidence": 1.0,
+        "evidence_ids": [
+          "thread:cta"
+        ],
+        "id": "binding-candidate:cta",
+        "kind": "candidate",
+        "physical_group_ids": [
+          "thread:cta"
+        ],
+        "scope": "actor",
+        "semantic_fact_ids": [
+          "region:root"
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        }
+      },
+      {
+        "$type": "SemanticPhysicalBinding",
+        "confidence": 1.0,
+        "evidence_ids": [
+          "physical:add"
+        ],
+        "id": "binding-candidate:add",
+        "kind": "candidate",
+        "physical_group_ids": [
+          "physical:add"
+        ],
+        "scope": "action",
+        "semantic_fact_ids": [
+          "action:add"
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        }
+      }
+    ],
+    "checkpoints": [
+      {
+        "$type": "PhysicalCheckpoint",
+        "covered_semantic_region_ids": [
+          "region:root"
+        ],
+        "id": "checkpoint:generated",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        },
+        "uncovered_semantic_region_ids": []
+      },
+      {
+        "$type": "PhysicalCheckpoint",
+        "covered_semantic_region_ids": [
+          "region:root"
+        ],
+        "id": "checkpoint:binary",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "binary_metadata",
+          "source_ref": "binary_metadata:fixture-binary"
+        },
+        "uncovered_semantic_region_ids": []
+      },
+      {
+        "$type": "PhysicalCheckpoint",
+        "covered_semantic_region_ids": [
+          "region:root"
+        ],
+        "id": "checkpoint:runtime",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": [
+              [
+                "compiled_artifact_digest",
+                "fixture-binary"
+              ],
+              [
+                "compiled_kernel_name",
+                "fixture_kernel"
+              ],
+              [
+                "device_identity",
+                "fixture-device"
+              ]
+            ]
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "runtime_query",
+          "source_ref": "runtime_query:fixture-kernel"
+        },
+        "uncovered_semantic_region_ids": []
+      }
+    ],
+    "compiled_kernels": [
+      {
+        "$type": "PhysicalCompiledKernelEvidence",
+        "binary_identity": "fixture-binary",
+        "compiled_artifact_identity": "fixture-binary",
+        "id": "kernel:main",
+        "kernel_name": "fixture_kernel",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "composed_physical",
+          "confidence": "exact",
+          "details": {
+            "$map": [
+              [
+                "field_sources",
+                {
+                  "$map": [
+                    [
+                      "binary_identity",
+                      {
+                        "$map": [
+                          [
+                            "checkpoint_id",
+                            "checkpoint:binary"
+                          ],
+                          [
+                            "extractor_id",
+                            "phase0_fixture"
+                          ],
+                          [
+                            "extractor_version",
+                            "1"
+                          ],
+                          [
+                            "identity",
+                            "fixture-binary"
+                          ],
+                          [
+                            "kind",
+                            "binary_metadata"
+                          ],
+                          [
+                            "source_ref",
+                            "binary_metadata:fixture-binary"
+                          ]
+                        ]
+                      }
+                    ],
+                    [
+                      "compiled_artifact_identity",
+                      {
+                        "$map": [
+                          [
+                            "checkpoint_id",
+                            "checkpoint:binary"
+                          ],
+                          [
+                            "extractor_id",
+                            "phase0_fixture"
+                          ],
+                          [
+                            "extractor_version",
+                            "1"
+                          ],
+                          [
+                            "identity",
+                            "fixture-binary"
+                          ],
+                          [
+                            "kind",
+                            "binary_metadata"
+                          ],
+                          [
+                            "source_ref",
+                            "binary_metadata:fixture-binary"
+                          ]
+                        ]
+                      }
+                    ],
+                    [
+                      "source_identity",
+                      {
+                        "$map": [
+                          [
+                            "checkpoint_id",
+                            "checkpoint:generated"
+                          ],
+                          [
+                            "extractor_id",
+                            "phase0_fixture"
+                          ],
+                          [
+                            "extractor_version",
+                            "1"
+                          ],
+                          [
+                            "identity",
+                            "fixture-source"
+                          ],
+                          [
+                            "kind",
+                            "generated_cuda"
+                          ],
+                          [
+                            "source_ref",
+                            "generated_cuda:fixture-source"
+                          ]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          "extractor_id": "phase0_fixture.identity_composer",
+          "extractor_version": "1",
+          "kind": "composed_physical",
+          "source_ref": "composed_physical:6ff15ef2945f035f5526ce09a222205871adcb1ee3f308f026865a382c9032f3"
+        },
+        "source_identity": "fixture-source"
+      }
+    ],
+    "control_groups": [],
+    "coverage_state": "complete",
+    "diagnostics": [],
+    "instruction_groups": [
+      {
+        "$type": "PhysicalInstructionGroup",
+        "compiled_kernel_id": "kernel:main",
+        "id": "physical:add",
+        "instruction_fingerprints": [
+          "add.f16"
+        ],
+        "kind": "cuda_core",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": [
+              [
+                "coverage_signature",
+                "instruction:cuda_core:add.f16"
+              ],
+              [
+                "source_occurrences",
+                1
+              ]
+            ]
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        }
+      }
+    ],
+    "lane_mappings": [
+      {
+        "$type": "PhysicalLaneMappingEvidence",
+        "id": "lane:i",
+        "lanes_per_axis": [
+          [
+            "axis:i",
+            128
+          ]
+        ],
+        "layout_mapping_id": "layout:i",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        },
+        "thread_group_id": "thread:cta",
+        "vector_width": 1
+      }
+    ],
+    "launches": [
+      {
+        "$type": "PhysicalLaunchEvidence",
+        "block": [
+          128,
+          1,
+          1
+        ],
+        "cluster": null,
+        "compiled_kernel_id": "kernel:main",
+        "dynamic_smem_bytes": 0,
+        "grid": [
+          1,
+          1,
+          1
+        ],
+        "id": "physical-launch:main",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        }
+      }
+    ],
+    "memory_allocations": [
+      {
+        "$type": "PhysicalMemoryAllocationEvidence",
+        "buffer_id": "buffer:x",
+        "id": "allocation:x",
+        "reused_with_allocation_ids": [],
+        "scope": "global",
+        "size_bytes": 256,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "binary_metadata",
+          "source_ref": "binary_metadata:fixture-binary"
+        }
+      }
+    ],
+    "occupancy": [
+      {
+        "$type": "PhysicalOccupancyEvidence",
+        "compiled_kernel_id": "kernel:main",
+        "id": "occupancy:main",
+        "limiting_resources": [
+          "blocks"
+        ],
+        "resident_ctas_per_sm": 1,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": [
+              [
+                "compiled_artifact_digest",
+                "fixture-binary"
+              ],
+              [
+                "compiled_kernel_name",
+                "fixture_kernel"
+              ],
+              [
+                "device_identity",
+                "fixture-device"
+              ]
+            ]
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "runtime_query",
+          "source_ref": "runtime_query:fixture-kernel"
+        }
+      }
+    ],
+    "occurrence_coverages": [
+      {
+        "$type": "PhysicalOccurrenceCoverage",
+        "census_digest": "fixture-census",
+        "checkpoint_id": "checkpoint:generated",
+        "evidence_occurrence_counts": [
+          [
+            "physical:add",
+            1
+          ]
+        ],
+        "id": "coverage:generated",
+        "observed_executable_occurrences": 1,
+        "observed_signature_counts": [
+          [
+            "instruction:cuda_core:add.f16",
+            1
+          ]
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        }
+      }
+    ],
+    "reductions": [],
+    "register_policies": [],
+    "schema_version": "1.34",
+    "thread_groups": [
+      {
+        "$type": "PhysicalThreadGroup",
+        "compiled_kernel_id": "kernel:main",
+        "id": "thread:cta",
+        "kind": "cta",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "generated_cuda",
+          "source_ref": "generated_cuda:fixture-source"
+        },
+        "thread_ranges": [
+          [
+            0,
+            127
+          ]
+        ]
+      }
+    ],
+    "transports": [],
+    "unknown_groups": []
+  },
+  "realized_trace": null,
+  "resolved_schedule": {
+    "$type": "ResolvedScheduleGraph",
+    "actors": [
+      {
+        "$type": "ResolvedActor",
+        "binding_ids": [
+          "binding:cta"
+        ],
+        "id": "actor:cta",
+        "role": "generic"
+      }
+    ],
+    "bindings": [
+      {
+        "$type": "SemanticPhysicalBinding",
+        "confidence": 1.0,
+        "evidence_ids": [
+          "binding-candidate:cta"
+        ],
+        "id": "binding:cta",
+        "kind": "exact",
+        "physical_group_ids": [
+          "thread:cta"
+        ],
+        "scope": "actor",
+        "semantic_fact_ids": [
+          "region:root"
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "compiled_fact",
+          "source_ref": "fixture:phase0"
+        }
+      },
+      {
+        "$type": "SemanticPhysicalBinding",
+        "confidence": 1.0,
+        "evidence_ids": [
+          "binding-candidate:add"
+        ],
+        "id": "binding:add",
+        "kind": "exact",
+        "physical_group_ids": [
+          "physical:add"
+        ],
+        "scope": "action",
+        "semantic_fact_ids": [
+          "action:add"
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": null,
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "compiled_fact",
+          "source_ref": "fixture:phase0"
+        }
+      }
+    ],
+    "carries": [],
+    "compiled_constraint_witnesses": [],
+    "consumed_action_ids": [
+      "action:add",
+      "action:root-region"
+    ],
+    "consumed_grouping_evidence_ids": [
+      "grouping:padded"
+    ],
+    "consumed_internal_dependency_evidence_ids": [],
+    "consumed_physical_group_ids": [
+      "physical:add"
+    ],
+    "coverage_state": "complete",
+    "dependencies": [],
+    "diagnostics": [],
+    "execution_regions": [
+      {
+        "$type": "ResolvedExecutionRegion",
+        "child_ids": [
+          "resolved:op"
+        ],
+        "id": "resolved:root",
+        "kind": "kernel",
+        "parent_id": null,
+        "periodic_annotation_id": null,
+        "phase_ids": [],
+        "physical_group_ids": [],
+        "semantic_region_ids": [
+          "region:root"
+        ]
+      },
+      {
+        "$type": "ResolvedExecutionRegion",
+        "child_ids": [],
+        "id": "resolved:op",
+        "kind": "operation",
+        "parent_id": "resolved:root",
+        "periodic_annotation_id": null,
+        "phase_ids": [
+          "phase:add"
+        ],
+        "physical_group_ids": [
+          "physical:add"
+        ],
+        "semantic_region_ids": [
+          "region:op"
+        ]
+      }
+    ],
+    "periodic_annotations": [],
+    "phases": [
+      {
+        "$type": "ResolvedPhase",
+        "actor_id": "actor:cta",
+        "binding_ids": [
+          "binding:add"
+        ],
+        "candidate_action_ids": [
+          "action:add",
+          "action:root-region"
+        ],
+        "grouping_evidence_ids": [
+          "grouping:padded"
+        ],
+        "id": "phase:add",
+        "physical_group_ids": [
+          "physical:add"
+        ],
+        "semantic_region_ids": [
+          "region:op"
+        ]
+      }
+    ],
+    "pipeline_buffers": [],
+    "resolver_id": "fixture_resolver",
+    "resolver_version": "1",
+    "resource_orders": [],
+    "root_execution_region_id": "resolved:root",
+    "schema_version": "1.34",
+    "semantic_root_region_id": "region:root",
+    "states": [],
+    "unknown_physical_group_ids": [],
+    "unresolved_action_ids": [],
+    "unresolved_binding_candidate_ids": [],
+    "unresolved_carry_fact_ids": [],
+    "unresolved_compiled_constraint_ids": [],
+    "unresolved_dependency_evidence_ids": [],
+    "unresolved_graph_hint_ids": [],
+    "unresolved_grouping_evidence_ids": [],
+    "unresolved_periodic_loop_ids": [],
+    "unresolved_state_evidence_ids": [],
+    "unresolved_thread_group_ids": []
+  },
+  "semantic": {
+    "$type": "KernelPlan",
+    "accesses": [
+      {
+        "$type": "BufferAccessFact",
+        "access_kind": "read",
+        "buffer_id": "buffer:x",
+        "enclosing_axis_ids": [
+          "axis:i"
+        ],
+        "id": "access:x",
+        "index_root_ids": [
+          "expr:index"
+        ],
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "predicate_expr_id": null,
+        "region_shape": [
+          1
+        ],
+        "requested_transport": null,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "access:x",
+        "value_root_id": null
+      }
+    ],
+    "annotations": [],
+    "axes": [
+      {
+        "$type": "SemanticAxisFact",
+        "binding_tag": null,
+        "extent": 128,
+        "id": "axis:i",
+        "kind": "parallel",
+        "name": "i",
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "parent_axis_id": null,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "axis:i"
+      }
+    ],
+    "buffers": [
+      {
+        "$type": "SemanticBufferFact",
+        "dtype": "float16",
+        "id": "buffer:x",
+        "name": "x",
+        "occurrence_ids": [
+          "occ:signature"
+        ],
+        "role": "input",
+        "scope": "global",
+        "shape": [
+          128
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "buffer:x"
+      }
+    ],
+    "carries": [],
+    "census_occurrence_ids": [
+      "occ:signature",
+      "occ:launch",
+      "occ:root",
+      "occ:op"
+    ],
+    "controls": [],
+    "coverage_state": "complete",
+    "diagnostics": [],
+    "dispositions": [
+      {
+        "$type": "OccurrenceDisposition",
+        "fact_ids": [
+          "buffer:x"
+        ],
+        "occurrence_id": "occ:signature",
+        "source_path": "signature",
+        "state": "decoded_region_metadata"
+      },
+      {
+        "$type": "OccurrenceDisposition",
+        "fact_ids": [
+          "launch:main"
+        ],
+        "occurrence_id": "occ:launch",
+        "source_path": "launch",
+        "state": "decoded_region_metadata"
+      },
+      {
+        "$type": "OccurrenceDisposition",
+        "fact_ids": [
+          "region:root"
+        ],
+        "occurrence_id": "occ:root",
+        "source_path": "body",
+        "state": "decoded_region_metadata"
+      },
+      {
+        "$type": "OccurrenceDisposition",
+        "fact_ids": [
+          "axis:i",
+          "expr:index",
+          "access:x",
+          "domain:i",
+          "layout:i",
+          "op:add",
+          "region:op"
+        ],
+        "occurrence_id": "occ:op",
+        "source_path": "body.child[0]",
+        "state": "decoded_operation"
+      }
+    ],
+    "domains": [
+      {
+        "$type": "LogicalDomainFact",
+        "axis_ids": [
+          "axis:i"
+        ],
+        "fact_refs": [
+          "expr:index",
+          "access:x"
+        ],
+        "id": "domain:i",
+        "mapping": "identity",
+        "mapping_expr_ids": [],
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "shape": [
+          128
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "domain:i"
+      }
+    ],
+    "explicit_dependencies": [],
+    "expressions": [
+      {
+        "$type": "ValueExpressionFact",
+        "access_leaf_id": null,
+        "dtype": "int32",
+        "expression_class": "reference",
+        "id": "expr:index",
+        "literal": null,
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "opcode": "axis_ref",
+        "operand_ids": [],
+        "root_kind": "address",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "expr:index"
+      }
+    ],
+    "kernel_id": "fixture",
+    "launch": {
+      "$type": "SemanticLaunchFact",
+      "block": [
+        128,
+        1,
+        1
+      ],
+      "cluster": null,
+      "grid": [
+        1,
+        1,
+        1
+      ],
+      "id": "launch:main",
+      "occurrence_ids": [
+        "occ:launch"
+      ],
+      "source": {
+        "$type": "FactSource",
+        "checkpoint": "semantic_tir",
+        "confidence": "exact",
+        "details": {
+          "$map": []
+        },
+        "extractor_id": "phase0_fixture",
+        "extractor_version": "1",
+        "kind": "semantic_tir",
+        "source_ref": "fixture:phase0"
+      },
+      "stable_id": "launch:main"
+    },
+    "layouts": [
+      {
+        "$type": "LayoutMappingFact",
+        "fact_refs": [],
+        "id": "layout:i",
+        "layout_identity": "row_major",
+        "layout_kind": "row_major",
+        "logical_domain_id": "domain:i",
+        "mapping_expr_ids": [],
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "layout:i",
+        "tile_shape": [
+          128
+        ]
+      }
+    ],
+    "loops": [],
+    "operations": [
+      {
+        "$type": "SemanticOperationFact",
+        "access_ids": [
+          "access:x"
+        ],
+        "call_identity": null,
+        "control_ids": [],
+        "domain_id": "domain:i",
+        "id": "op:add",
+        "kind": "elementwise",
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "primitive_identity": null,
+        "primitive_payload": null,
+        "region_id": "region:op",
+        "side_effect_status": "read",
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "op:add",
+        "value_root_ids": []
+      }
+    ],
+    "regions": [
+      {
+        "$type": "SemanticRegionFact",
+        "actor_hint": null,
+        "child_ids": [
+          "region:op"
+        ],
+        "control_id": null,
+        "id": "region:root",
+        "kind": "kernel",
+        "loop_axis_id": null,
+        "occurrence_ids": [
+          "occ:root"
+        ],
+        "operation_id": null,
+        "parent_id": null,
+        "predicate_expr_id": null,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "region:root"
+      },
+      {
+        "$type": "SemanticRegionFact",
+        "actor_hint": null,
+        "child_ids": [],
+        "control_id": null,
+        "id": "region:op",
+        "kind": "operation",
+        "loop_axis_id": null,
+        "occurrence_ids": [
+          "occ:op"
+        ],
+        "operation_id": "op:add",
+        "parent_id": "region:root",
+        "predicate_expr_id": null,
+        "source": {
+          "$type": "FactSource",
+          "checkpoint": "semantic_tir",
+          "confidence": "exact",
+          "details": {
+            "$map": []
+          },
+          "extractor_id": "phase0_fixture",
+          "extractor_version": "1",
+          "kind": "semantic_tir",
+          "source_ref": "fixture:phase0"
+        },
+        "stable_id": "region:op"
+      }
+    ],
+    "root_region_id": "region:root",
+    "schema_version": "1.34"
+  },
+  "unresolved_semantic_fact_ids": []
+}

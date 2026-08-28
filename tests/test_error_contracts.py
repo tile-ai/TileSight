@@ -3,10 +3,13 @@ from __future__ import annotations
 import ast
 import errno
 import json
-from pathlib import Path
 import sys
-from types import SimpleNamespace
 import unittest
+from collections import UserList
+from dataclasses import dataclass as standard_dataclass
+from enum import Enum, IntEnum
+from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
 from unittest.mock import patch
 
 from tilesight_for_tilelang.api import (
@@ -22,10 +25,21 @@ from tilesight_for_tilelang.errors import (
     is_confirmed_resource_exhaustion,
 )
 from tilesight_for_tilelang.models import (
-    AdapterProfileReport,
-    Diagnostic,
     REPORT_SCHEMA_VERSION,
+    SCHEMA_VERSION,
+    AdapterProfileReport,
+    AnalysisPlanBundle,
+    AnalysisProvenance,
+    BufferPlan,
+    CompilationArtifact,
+    CoverageReport,
+    Diagnostic,
+    KernelPlan,
+    LaunchPlan,
+    ProfileOutcome,
+    Provenance,
     StageResult,
+    _FrozenJsonMap,
 )
 from tilesight_for_tilelang.outcome import _nonnegative_finite, _positive_finite
 from tilesight_for_tilelang.report_validation import (
@@ -281,6 +295,200 @@ class ErrorContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inconsistent"):
             require_valid_report_payload(payload)
 
+    def test_public_json_boundaries_reject_nonfinite_numbers(self):
+        from dataclasses import replace
+
+        from tilesight_for_tilelang.vnext_schema import (
+            PrimitiveArgument,
+            SemanticAnnotationFact,
+            ValueExpressionFact,
+        )
+
+        bundle_source = __import__(
+            "tilesight_for_tilelang.models", fromlist=["FactSource"]
+        ).FactSource(
+            "semantic_tir",
+            "fixture",
+            checkpoint="semantic_tir",
+            confidence="exact",
+            source_ref="fixture:nonfinite",
+            extractor_version="1",
+        )
+        expression = ValueExpressionFact(
+            "expr:literal",
+            "expr:literal",
+            bundle_source,
+            ("occ:literal",),
+            "value",
+            "literal",
+            "float32",
+            "literal",
+            literal=1.0,
+        )
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    StageResult("semantic", "complete", duration_s=value)
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    replace(expression, literal=value)
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    PrimitiveArgument("alpha", "scalar", literal=value)
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    SemanticAnnotationFact(
+                        "annotation:test",
+                        "annotation:test",
+                        bundle_source,
+                        ("occ:literal",),
+                        "alpha",
+                        literal=value,
+                    )
+                with self.assertRaisesRegex(ValueError, "non-finite"):
+                    require_valid_report_payload(
+                        {
+                            "schema_version": REPORT_SCHEMA_VERSION,
+                            "overall_status": "partial",
+                            "stages": [
+                                {
+                                    "stage": "semantic",
+                                    "status": "partial",
+                                    "requested": True,
+                                    "diagnostics": [],
+                                    "coverage": {"hidden": value},
+                                }
+                            ],
+                            "outcome": None,
+                        }
+                    )
+                with self.assertRaises(ValueError):
+                    dumps({"hidden": value})
+        for invalid in ({float("nan")}, object(), {1: "non-string-key"}):
+            with self.subTest(invalid=repr(invalid)):
+                with self.assertRaises((TypeError, ValueError)):
+                    StageResult(
+                        "semantic", "partial", coverage={"hidden": invalid}
+                    )
+                with self.assertRaisesRegex(ValueError, "non-JSON|non-string"):
+                    require_valid_report_payload(
+                        {
+                            "schema_version": REPORT_SCHEMA_VERSION,
+                            "overall_status": "partial",
+                            "stages": [
+                                {
+                                    "stage": "semantic",
+                                    "status": "partial",
+                                    "requested": True,
+                                    "diagnostics": [],
+                                    "coverage": {"hidden": invalid},
+                                }
+                            ],
+                            "outcome": None,
+                        }
+                    )
+
+        frozen_stage = StageResult("semantic", "complete", coverage={})
+        with self.assertRaises(TypeError):
+            frozen_stage.coverage["hidden"] = object()  # type: ignore[index]
+        with self.assertRaises(TypeError):
+            frozen_stage.artifact_hashes["tir"] = "forged"  # type: ignore[index]
+
+        outcome_source: dict[str, object] = {}
+        frozen_outcome = ProfileOutcome(
+            "incomplete", "structure_only", False, coverage=outcome_source
+        )
+        outcome_source["forged"] = True
+        self.assertNotIn("forged", frozen_outcome.coverage)
+        with self.assertRaises(TypeError):
+            frozen_outcome.coverage["forged"] = True  # type: ignore[index]
+
+        source_summary: dict[str, object] = {}
+        frozen_report = AdapterProfileReport(
+            None, None, None, lowering_summary=source_summary
+        )
+        source_summary["hidden"] = object()
+        self.assertNotIn("hidden", frozen_report.lowering_summary)
+        with self.assertRaises(TypeError):
+            frozen_report.lowering_summary["hidden"] = object()  # type: ignore[index]
+
+        diagnostic_source = {"before": 1}
+        diagnostic = Diagnostic(
+            "AUDIT", "info", "immutable", details=diagnostic_source
+        )
+        diagnostic_source["after"] = 2
+        self.assertNotIn("after", diagnostic.details)
+        with self.assertRaises(TypeError):
+            diagnostic.details["after"] = 2  # type: ignore[index]
+        with self.assertRaises(TypeError):
+            diagnostic.details._items = ()  # type: ignore[attr-defined]
+
+        compilation_source = {"registers": 1}
+        compilation = CompilationArtifact(
+            "cuda",
+            "sm_90a",
+            None,
+            None,
+            function_attributes=compilation_source,
+        )
+        compilation_source["registers"] = 2
+        self.assertEqual(compilation.function_attributes["registers"], 1)
+
+        provenance_source = {"sm_count": 132}
+        provenance = AnalysisProvenance(
+            "test", gpu_profile_overrides=provenance_source
+        )
+        provenance_source["sm_count"] = 1
+        self.assertEqual(provenance.gpu_profile_overrides["sm_count"], 132)
+
+        class SplitDict(dict):
+            def items(self):
+                return (("safe", 1),)
+
+        with self.assertRaisesRegex(TypeError, "trusted mapping|JSON-like"):
+            ProfileOutcome(
+                "incomplete",
+                "structure_only",
+                False,
+                coverage=SplitDict({1: object()}),
+            )
+        with self.assertRaisesRegex(ValueError, "untrusted mapping"):
+            require_valid_report_payload(
+                SplitDict(
+                    {
+                        1: object(),
+                        "schema_version": REPORT_SCHEMA_VERSION,
+                    }
+                )
+            )
+
+        for invalid_hashes in (
+            {"tir": 7},
+            {"tir": {"nested": "not-a-hash"}},
+            {"tir": ["not", "a", "hash"]},
+        ):
+            with self.subTest(
+                invalid_hashes=invalid_hashes
+            ), self.assertRaisesRegex(TypeError, "string-to-string"):
+                StageResult(
+                    "semantic",
+                    "partial",
+                    artifact_hashes=invalid_hashes,  # type: ignore[arg-type]
+                )
+        bad_hash_payload = {
+            "schema_version": REPORT_SCHEMA_VERSION,
+            "overall_status": "partial",
+            "stages": [
+                {
+                    "stage": "semantic",
+                    "status": "partial",
+                    "requested": True,
+                    "diagnostics": [],
+                    "artifact_hashes": {"tir": 7},
+                }
+            ],
+            "outcome": None,
+        }
+        with self.assertRaisesRegex(ValueError, "artifact_hashes"):
+            require_valid_report_payload(bad_hash_payload)
+
     def test_complete_model_requires_complete_positive_outcome(self):
         payload = {
             "schema_version": REPORT_SCHEMA_VERSION,
@@ -310,6 +518,181 @@ class ErrorContractTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "positive kernel_body"):
             require_valid_report_payload(payload)
+
+    def test_public_report_graph_owns_all_declared_collections(self):
+        buffers: list[BufferPlan] = []
+        loops: list[object] = []
+        operations: list[object] = []
+        dependencies: list[object] = []
+        diagnostics: list[Diagnostic] = []
+        plan = KernelPlan(
+            SCHEMA_VERSION,
+            "kernel",
+            Provenance("test", None, "sm_90a", "tir", {}, "digest"),
+            LaunchPlan((1, 1, 1), (128, 1, 1)),
+            buffers,  # type: ignore[arg-type]
+            loops,  # type: ignore[arg-type]
+            operations,  # type: ignore[arg-type]
+            dependencies,  # type: ignore[arg-type]
+            {},
+            CoverageReport(0, 0, 0, 0, (), (), True, True),
+            diagnostics,  # type: ignore[arg-type]
+        )
+        report = AdapterProfileReport(
+            None,
+            AnalysisPlanBundle("0.3", plan),
+            None,
+        )
+        buffers.append(BufferPlan("b", "b", (1,), "float16", "global", "input"))
+        loops.append(object())
+        diagnostics.append(Diagnostic("LATE", "info", "late mutation"))
+        self.assertEqual(plan.buffers, ())
+        self.assertEqual(plan.loops, ())
+        self.assertEqual(plan.diagnostics, ())
+        self.assertEqual(require_valid_report(report)["plan"]["semantic"]["buffers"], [])
+
+    def test_report_snapshot_rejects_unregistered_objects_and_mapping_proxies(self):
+        @standard_dataclass
+        class ForeignDataclass:
+            value: int
+
+        class ForeignEnum(Enum):
+            VALUE = "value"
+
+        class ForeignIntEnum(IntEnum):
+            VALUE = 1
+
+        class ForeignStringEnum(str, Enum):
+            VALUE = "value"
+
+        valid = {
+            "schema_version": REPORT_SCHEMA_VERSION,
+            "overall_status": "partial",
+            "stages": [
+                {
+                    "stage": "semantic",
+                    "status": "partial",
+                    "requested": True,
+                    "diagnostics": [],
+                }
+            ],
+            "outcome": None,
+        }
+        for invalid in (
+            ForeignDataclass(1),
+            ForeignEnum.VALUE,
+            ForeignIntEnum.VALUE,
+            ForeignStringEnum.VALUE,
+        ):
+            payload = dict(valid)
+            payload["foreign"] = invalid
+            with self.subTest(invalid=type(invalid).__name__), self.assertRaisesRegex(
+                ValueError, "non-JSON"
+            ):
+                require_valid_report_payload(payload)
+
+        class SplitDict(dict):
+            def items(self):
+                return (("apparently_safe", 1),)
+
+        class SplitList(list):
+            def __iter__(self):
+                return iter(())
+
+        proxy = MappingProxyType(SplitDict({1: object()}))
+        with self.assertRaisesRegex(TypeError, "trusted mapping|JSON-like"):
+            Diagnostic("BAD", "error", "bad", details=proxy)  # type: ignore[arg-type]
+        payload = dict(valid)
+        payload["foreign"] = proxy
+        with self.assertRaisesRegex(ValueError, "untrusted mapping"):
+            require_valid_report_payload(payload)
+
+        class StringKey(str):
+            pass
+
+        payload = dict(valid)
+        payload[StringKey("foreign")] = "value"
+        with self.assertRaisesRegex(ValueError, "non-string JSON object key"):
+            require_valid_report_payload(payload)
+        with self.assertRaisesRegex(
+            TypeError, "trusted list or tuple|untrusted sequence|plain list or tuple"
+        ):
+            ProfileOutcome(
+                "incomplete",
+                "structure_only",
+                False,
+                estimates=SplitList(),  # type: ignore[arg-type]
+            )
+
+        with self.assertRaisesRegex(TypeError, "plain tuple"):
+            _FrozenJsonMap([])  # type: ignore[arg-type]
+        nested_source: list[object] = []
+        frozen = _FrozenJsonMap((("nested", nested_source),))
+        frozen_report = AdapterProfileReport(
+            None, None, None, lowering_summary=frozen
+        )
+        nested_source.append("late")
+        self.assertEqual(
+            require_valid_report(frozen_report)["lowering_summary"],
+            {"nested": []},
+        )
+        proxied_sequence = UserList([1])
+        with self.assertRaisesRegex(TypeError, "plain (trusted )?list or tuple"):
+            _FrozenJsonMap((("nested", proxied_sequence),))
+
+        class IntegerSubclass(int):
+            pass
+
+        for invalid in (
+            (item for item in [1, 2]),
+            object(),
+            IntegerSubclass(1),
+            float("nan"),
+        ):
+            with self.subTest(frozen_invalid=type(invalid).__name__), self.assertRaisesRegex(
+                TypeError, "strict JSON|not a strict JSON"
+            ):
+                _FrozenJsonMap((("nested", invalid),))
+        with self.assertRaisesRegex(TypeError, "plain list or tuple"):
+            BufferPlan(
+                "b",
+                "b",
+                proxied_sequence,  # type: ignore[arg-type]
+                "float16",
+                "global",
+                "input",
+            )
+        with self.assertRaisesRegex(TypeError, "plain list or tuple"):
+            BufferPlan(
+                "b",
+                "b",
+                iter([1]),  # type: ignore[arg-type]
+                "float16",
+                "global",
+                "input",
+            )
+
+    def test_analysis_provenance_must_be_an_object_or_null(self):
+        valid = {
+            "schema_version": REPORT_SCHEMA_VERSION,
+            "overall_status": "partial",
+            "stages": [
+                {
+                    "stage": "semantic",
+                    "status": "partial",
+                    "requested": True,
+                    "diagnostics": [],
+                }
+            ],
+            "outcome": None,
+        }
+        for invalid in (1, [], "provenance"):
+            payload = dict(valid)
+            payload["analysis_provenance"] = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(
+                ValueError, "analysis_provenance"
+            ):
+                require_valid_report_payload(payload)
 
     def test_strict_unresolved_cost_requires_partial_model(self):
         payload = {

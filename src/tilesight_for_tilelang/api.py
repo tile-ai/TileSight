@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from time import perf_counter
 from typing import Any
-import warnings
 
 from .census import census_snapshot
+from .errors import (
+    ARTIFACT_INVALID,
+    EXTERNAL_COMPONENT_FAILED,
+    ArtifactValidationError,
+    diagnostic_from_exception,
+)
 from .gemm_schedule import build_gemm_analysis_bundle
+from .instrumentation import StageTimer
 from .ir_utils import structural_hash
 from .models import (
-    AnalysisProvenance,
     AdapterProfileReport,
+    AnalysisProvenance,
+    CalibrationSelection,
     Diagnostic,
     FactSource,
     IRSnapshot,
@@ -22,9 +30,7 @@ from .models import (
     PhysicalLaunchFacts,
     Provenance,
     StageResult,
-    CalibrationSelection,
 )
-from .instrumentation import StageTimer
 from .physical_extractor import (
     PhysicalArchLimits,
     estimate_residency_from_physical_facts,
@@ -34,13 +40,6 @@ from .primitive_graph import (
     PrimitiveGraphOptions,
     build_primitive_analysis_bundle,
     infer_primitive_graph_options,
-)
-from .tilelang_decoder import decode_kernel_plan
-from .errors import (
-    ARTIFACT_INVALID,
-    EXTERNAL_COMPONENT_FAILED,
-    ArtifactValidationError,
-    diagnostic_from_exception,
 )
 
 
@@ -185,6 +184,32 @@ def analyze_primfunc(
     source_ref: str | None = None,
     tilelang_commit: str | None = None,
 ) -> tuple[Any, Any, Any]:
+    snapshot, census = _snapshot_and_census(
+        prim_func,
+        target_arch=target_arch,
+        specialization=specialization,
+        source_ref=source_ref,
+        tilelang_commit=tilelang_commit,
+    )
+    from .legacy_projector import project_vnext_bundle_to_legacy
+    from .semantic_extractor import extract_semantic_analysis_bundle
+
+    bundle = extract_semantic_analysis_bundle(snapshot, census, kernel_id=kernel_id)
+    plan = project_vnext_bundle_to_legacy(
+        bundle,
+        provenance=snapshot.provenance,
+    )
+    return snapshot, census, plan
+
+
+def _snapshot_and_census(
+    prim_func: Any,
+    *,
+    target_arch: str,
+    specialization: dict[str, Any] | None = None,
+    source_ref: str | None = None,
+    tilelang_commit: str | None = None,
+) -> tuple[Any, Any]:
     import tilelang
 
     prim_func = _as_primfunc(prim_func)
@@ -205,8 +230,35 @@ def analyze_primfunc(
         script=script,
     )
     census = census_snapshot(snapshot)
-    plan = decode_kernel_plan(snapshot, census, kernel_id=kernel_id)
-    return snapshot, census, plan
+    return snapshot, census
+
+
+def analyze_semantic_primfunc_vnext(
+    prim_func: Any,
+    *,
+    kernel_id: str,
+    target_arch: str,
+    specialization: dict[str, Any] | None = None,
+    source_ref: str | None = None,
+    tilelang_commit: str | None = None,
+) -> tuple[Any, Any, Any]:
+    """Build the strict Phase-1 Semantic Fact IR bundle.
+
+    This entry exposes the new producer while the legacy model remains behind
+    its compatibility boundary.  It does not build physical or resolved facts.
+    """
+
+    from .semantic_extractor import extract_semantic_analysis_bundle
+
+    snapshot, census = _snapshot_and_census(
+        prim_func,
+        target_arch=target_arch,
+        specialization=specialization,
+        source_ref=source_ref,
+        tilelang_commit=tilelang_commit,
+    )
+    bundle = extract_semantic_analysis_bundle(snapshot, census, kernel_id=kernel_id)
+    return snapshot, census, bundle
 
 
 def analyze_gemm_primfunc(
@@ -592,7 +644,6 @@ def profile_primfunc(
         else:
             raise ValueError("fallback_policy must be 'capacity' or 'strict'")
     from .outcome import profile_analysis_bundle
-
     from .tilesight_new_api_bridge import lower_analysis_plan
 
     lowering_timer = StageTimer("lowering")
@@ -966,11 +1017,11 @@ def _profile_with_environment(
     compile_options: dict[str, Any] | None,
     profile_options: dict[str, Any],
 ) -> AdapterProfileReport:
+    from .calibration_registry import CalibrationRegistry, default_calibration_registry
     from .compiler import TileLangCompiler
     from .contracts import git_source_commit, normalize_target_arch
     from .device import query_cuda_device
     from .gpu_registry import DEFAULT_GPU_REGISTRY
-    from .calibration_registry import CalibrationRegistry, default_calibration_registry
 
     started = perf_counter()
     timestamp = datetime.now(timezone.utc).isoformat()

@@ -34,7 +34,13 @@ def to_jsonable(value: Any) -> Any:
 
 
 def dumps(value: Any, *, indent: int = 2) -> str:
-    return json.dumps(to_jsonable(value), ensure_ascii=False, indent=indent, sort_keys=True)
+    return json.dumps(
+        to_jsonable(value),
+        ensure_ascii=False,
+        indent=indent,
+        sort_keys=True,
+        allow_nan=False,
+    )
 
 
 def dump(value: Any, path: str | Path) -> None:

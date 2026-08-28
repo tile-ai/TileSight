@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from math import prod
+from math import ceil, prod
 from typing import Any
 
 from .models import (
@@ -63,7 +63,7 @@ def _region_elements(region: Any) -> int:
     extents = []
     for _minimum, extent in region.ranges:
         if not isinstance(extent, int):
-            raise ValueError("primitive work needs concrete region extents")
+            raise TypeError("primitive work needs concrete region extents")
         extents.append(extent)
     return prod(extents)
 
@@ -86,7 +86,7 @@ class PrimitivePhaseSpec:
 class PrimitiveProviderContext:
     plan: KernelPlan
     buffer_map: Mapping[str, Any]
-    periodic_loop_id: str
+    periodic_loop_ids: tuple[str, ...]
     async_copy_engine: str
 
 
@@ -119,7 +119,9 @@ def _unique(values: tuple[str, ...]) -> tuple[str, ...]:
 
 
 @register_primitive_graph_provider(FillOp)
-def _fill_spec(operation: FillOp, context: PrimitiveProviderContext) -> PrimitivePhaseSpec:
+def _fill_spec(
+    operation: FillOp, context: PrimitiveProviderContext
+) -> PrimitivePhaseSpec:
     elements = _region_elements(operation.destination)
     destination = context.buffer_map[operation.destination.buffer_id]
     return PrimitivePhaseSpec(
@@ -146,12 +148,14 @@ def _fill_spec(operation: FillOp, context: PrimitiveProviderContext) -> Primitiv
 
 
 @register_primitive_graph_provider(CopyOp)
-def _copy_spec(operation: CopyOp, context: PrimitiveProviderContext) -> PrimitivePhaseSpec:
+def _copy_spec(
+    operation: CopyOp, context: PrimitiveProviderContext
+) -> PrimitivePhaseSpec:
     source = context.buffer_map[operation.source.buffer_id]
     destination = context.buffer_map[operation.destination.buffer_id]
     source_scope = str(source.scope)
     destination_scope = str(destination.scope)
-    in_periodic = context.periodic_loop_id in operation.loop_ids
+    in_periodic = any(item in operation.loop_ids for item in context.periodic_loop_ids)
     if source_scope == "global" and "shared" in destination_scope and in_periodic:
         engine = context.async_copy_engine
         kind = "load"
@@ -172,7 +176,9 @@ def _copy_spec(operation: CopyOp, context: PrimitiveProviderContext) -> Primitiv
         engine = "ldst"
         kind = "copy"
         actor = "consumer"
-    byte_count = _region_elements(operation.destination) * _dtype_bytes(destination.dtype)
+    byte_count = _region_elements(operation.destination) * _dtype_bytes(
+        destination.dtype
+    )
     return PrimitivePhaseSpec(
         operation.id,
         operation.source_path,
@@ -185,7 +191,9 @@ def _copy_spec(operation: CopyOp, context: PrimitiveProviderContext) -> Primitiv
             engine=engine,
             attributes={
                 "source": "ddr" if source.role == "input" else source_scope,
-                "destination": "smem" if "shared" in destination_scope else destination_scope,
+                "destination": "smem"
+                if "shared" in destination_scope
+                else destination_scope,
                 "dtype": destination.dtype,
                 "source_scope": source_scope,
                 "destination_scope": destination_scope,
@@ -198,7 +206,16 @@ def _copy_spec(operation: CopyOp, context: PrimitiveProviderContext) -> Primitiv
 
 
 @register_primitive_graph_provider(MatmulOp)
-def _matmul_spec(operation: MatmulOp, context: PrimitiveProviderContext) -> PrimitivePhaseSpec:
+def _matmul_spec(
+    operation: MatmulOp, context: PrimitiveProviderContext
+) -> PrimitivePhaseSpec:
+    if (
+        operation.mma_type not in {"wmma", "wgmma", "utcmma_cta1"}
+        or min(operation.warp_m, operation.warp_n, operation.warp_k) <= 0
+    ):
+        raise ValueError(
+            "matmul graph requires resolved TileLang lowering-policy or physical MMA evidence"
+        )
     lhs = context.buffer_map[operation.lhs.buffer_id]
     rhs = context.buffer_map[operation.rhs.buffer_id]
     accumulator = context.buffer_map[operation.accumulator.buffer_id]
@@ -248,7 +265,7 @@ def _elementwise_spec(
     context: PrimitiveProviderContext,
 ) -> PrimitivePhaseSpec:
     if not isinstance(operation.element_count, int):
-        raise ValueError("elementwise graph v0 needs a concrete element count")
+        raise TypeError("elementwise graph v0 needs a concrete element count")
     output = context.buffer_map[operation.output.buffer_id]
     engine = "sfu" if operation.sfu_ops_per_element > 0 else "cuda"
     return PrimitivePhaseSpec(
@@ -268,7 +285,8 @@ def _elementwise_spec(
                 "op": "elementwise",
                 "expression_ops": operation.expression_ops,
                 "element_count": operation.element_count,
-                "cuda_flops": operation.element_count * operation.scalar_flops_per_element,
+                "cuda_flops": operation.element_count
+                * operation.scalar_flops_per_element,
                 "sfu_ops": operation.element_count * operation.sfu_ops_per_element,
                 "dtype": output.dtype,
                 "output_scope": output.scope,
@@ -289,7 +307,7 @@ def _reduction_spec(
     if not isinstance(operation.reduction_extent, int) or not isinstance(
         operation.output_elements, int
     ):
-        raise ValueError("reduction graph v0 needs concrete extents")
+        raise TypeError("reduction graph v0 needs concrete extents")
     source = context.buffer_map[operation.source.buffer_id]
     destination = context.buffer_map[operation.destination.buffer_id]
     return PrimitivePhaseSpec(
@@ -322,7 +340,11 @@ def _reduction_spec(
         ),
         _unique(
             (operation.source.buffer_id,)
-            + ((operation.destination.buffer_id,) if operation.reads_destination else ())
+            + (
+                (operation.destination.buffer_id,)
+                if operation.reads_destination
+                else ()
+            )
         ),
         (operation.destination.buffer_id,),
         "cuda",
@@ -330,7 +352,9 @@ def _reduction_spec(
 
 
 @register_primitive_graph_provider(OpaqueOp)
-def _opaque_spec(operation: OpaqueOp, context: PrimitiveProviderContext) -> PrimitivePhaseSpec:
+def _opaque_spec(
+    operation: OpaqueOp, context: PrimitiveProviderContext
+) -> PrimitivePhaseSpec:
     del context
     return PrimitivePhaseSpec(
         operation.id,
@@ -360,6 +384,7 @@ class PrimitiveGraphOptions:
     iterations: int | str
     stages: int | None
     work_grid: tuple[int | str, ...]
+    co_periodic_loop_ids: tuple[str, ...] = ()
     periodic_graph_id: str = "mainloop"
     async_copy_engine: str = "tma"
     launch_name: str = "main"
@@ -373,6 +398,10 @@ class PrimitiveGraphOptions:
     boundary_anchor_operation_id: str | None = None
     fix_resource_order: bool = False
     selection_provenance: str = "explicit"
+
+    @property
+    def periodic_loop_ids(self) -> tuple[str, ...]:
+        return _unique((self.periodic_loop_id,) + self.co_periodic_loop_ids)
 
 
 def infer_primitive_graph_options(
@@ -404,6 +433,7 @@ def infer_primitive_graph_options(
             "multiple software-pipelined loops require explicit region selection: "
             + ", ".join(loop.id for loop in pipelined)
         )
+    co_periodic_loop_ids: tuple[str, ...] = ()
     if pipelined:
         loop = pipelined[0]
         iterations = loop.extent
@@ -411,27 +441,87 @@ def infer_primitive_graph_options(
         graph_id = "periodic_mainloop"
         selection = "unique_semantic_tir_num_stages_loop"
     else:
+        # Explicit producer/consumer warp specialization commonly emits two
+        # sibling serial K loops rather than one annotated pipeline loop.  Pair
+        # them only when a single matmul and its two operand copies provide an
+        # unambiguous buffer-connected proof with the same K-trip count.
+        matmuls = tuple(item for item in plan.operations if isinstance(item, MatmulOp))
+        manual_pipeline = None
+        if len(matmuls) == 1 and matmuls[0].tile_k > 0 and matmuls[0].k > 0:
+            matmul = matmuls[0]
+            expected_iterations = ceil(matmul.k / matmul.tile_k)
+            consumer_loops = tuple(
+                item
+                for item in plan.loops
+                if item.id in matmul.loop_ids
+                and item.kind == "serial"
+                and item.extent == expected_iterations
+            )
+            operand_ids = {matmul.lhs.buffer_id, matmul.rhs.buffer_id}
+            operand_copies = tuple(
+                item
+                for item in plan.operations
+                if isinstance(item, CopyOp)
+                and item.destination.buffer_id in operand_ids
+            )
+            producer_loop_sets = []
+            for copy in operand_copies:
+                producer_loop_sets.append(
+                    {
+                        item.id
+                        for item in plan.loops
+                        if item.id in copy.loop_ids
+                        and item.kind == "serial"
+                        and item.extent == expected_iterations
+                    }
+                )
+            shared_producer_loops = (
+                set.intersection(*producer_loop_sets) if producer_loop_sets else set()
+            )
+            if (
+                len(consumer_loops) == 1
+                and len(operand_copies) == len(operand_ids) == 2
+                and len(shared_producer_loops) == 1
+                and consumer_loops[0].id not in shared_producer_loops
+            ):
+                manual_pipeline = (
+                    consumer_loops[0],
+                    tuple(sorted(shared_producer_loops)),
+                    expected_iterations,
+                    matmul.stage_num,
+                )
+        if manual_pipeline is not None:
+            loop, co_periodic_loop_ids, iterations, stages = manual_pipeline
+            graph_id = "periodic_manual_ws_mainloop"
+            selection = "buffer_connected_sibling_producer_consumer_loops"
+        else:
+            loop = None
         launch_loops = tuple(
             loop
             for loop in plan.loops
             if loop.thread_tag == "blockIdx.x" and operation_counts[loop.id] > 0
         )
-        if len(launch_loops) != 1:
-            raise ValueError(
-                "kernel without a unique pipelined loop needs one blockIdx.x "
-                "container or explicit PrimitiveGraphOptions"
-            )
-        loop = launch_loops[0]
-        iterations = 1
-        stages = None
-        graph_id = "finite_cta_body"
-        selection = "finite_cta_body_from_blockidx_x"
+        if loop is None:
+            if len(launch_loops) != 1:
+                raise ValueError(
+                    "kernel without a unique pipelined loop needs one blockIdx.x "
+                    "container or explicit PrimitiveGraphOptions"
+                )
+            loop = launch_loops[0]
+            iterations = 1
+            stages = None
+            graph_id = "finite_cta_body"
+            selection = "finite_cta_body_from_blockidx_x"
 
     periodic_operations = tuple(
-        operation for operation in plan.operations if loop.id in operation.loop_ids
+        operation
+        for operation in plan.operations
+        if any(item in operation.loop_ids for item in (loop.id,) + co_periodic_loop_ids)
     )
     matmuls = tuple(
-        operation for operation in periodic_operations if isinstance(operation, MatmulOp)
+        operation
+        for operation in periodic_operations
+        if isinstance(operation, MatmulOp)
     )
     boundary_anchor = matmuls[-1].id if matmuls else periodic_operations[-1].id
     return PrimitiveGraphOptions(
@@ -439,6 +529,7 @@ def infer_primitive_graph_options(
         iterations=iterations,
         stages=stages,
         work_grid=plan.launch.grid,
+        co_periodic_loop_ids=co_periodic_loop_ids,
         periodic_graph_id=graph_id,
         launch_name=launch_name or plan.kernel_id,
         scheduler=scheduler,
@@ -460,7 +551,9 @@ def _dependencies(
     readers: dict[str, list[PrimitivePhaseSpec]] = defaultdict(list)
     previous: PrimitivePhaseSpec | None = None
 
-    def add(source: PrimitivePhaseSpec, target: PrimitivePhaseSpec, reason: str) -> None:
+    def add(
+        source: PrimitivePhaseSpec, target: PrimitivePhaseSpec, reason: str
+    ) -> None:
         if source.operation_id == target.operation_id:
             return
         key = (source.operation_id, target.operation_id, reason)
@@ -524,7 +617,7 @@ def build_primitive_schedule_plan(
     context = PrimitiveProviderContext(
         plan,
         buffer_map,
-        options.periodic_loop_id,
+        options.periodic_loop_ids,
         options.async_copy_engine,
     )
     specs = []
@@ -532,7 +625,9 @@ def build_primitive_schedule_plan(
     for operation in plan.operations:
         provider = _PROVIDERS.get(type(operation))
         if provider is None:
-            raise TypeError(f"no primitive graph provider for {type(operation).__name__}")
+            raise TypeError(
+                f"no primitive graph provider for {type(operation).__name__}"
+            )
         try:
             specs.append(provider(operation, context))
         except Exception as error:
@@ -541,20 +636,26 @@ def build_primitive_schedule_plan(
             ) from error
     specs_tuple = tuple(specs)
     periodic_specs = tuple(
-        item for item in specs_tuple if options.periodic_loop_id in item.loop_ids
+        item
+        for item in specs_tuple
+        if any(loop_id in item.loop_ids for loop_id in options.periodic_loop_ids)
     )
     if not periodic_specs:
-        raise ValueError("primitive graph needs at least one operation in its periodic loop")
+        raise ValueError(
+            "primitive graph needs at least one operation in its periodic loop"
+        )
     first_periodic = specs_tuple.index(periodic_specs[0])
     last_periodic = specs_tuple.index(periodic_specs[-1])
-    if any(
-        options.periodic_loop_id not in item.loop_ids
+    interleaved_specs = tuple(
+        item
         for item in specs_tuple[first_periodic : last_periodic + 1]
-    ):
-        raise ValueError("v0 primitive graph cannot represent interleaved loop boundaries")
+        if not any(loop_id in item.loop_ids for loop_id in options.periodic_loop_ids)
+    )
 
     phase_ids = {
-        item.operation_id: options.phase_aliases.get(item.operation_id, item.operation_id)
+        item.operation_id: options.phase_aliases.get(
+            item.operation_id, item.operation_id
+        )
         for item in specs_tuple
     }
     periodic_buffer_ids = _unique(
@@ -649,8 +750,8 @@ def build_primitive_schedule_plan(
                 break
             if semantic_id in item.writes:
                 seen_write = True
-        carries_across_iterations = (
-            first_reader_before_write is not None and bool(writers)
+        carries_across_iterations = first_reader_before_write is not None and bool(
+            writers
         )
         slots = int(options.stages or 1) if cross_actor else 1
         graph_buffer_ids = (
@@ -685,7 +786,8 @@ def build_primitive_schedule_plan(
                 version_readers = tuple(
                     item
                     for item in readers_for_buffer
-                    if read_access_ids[(item.operation_id, semantic_id)] == graph_buffer_id
+                    if read_access_ids[(item.operation_id, semantic_id)]
+                    == graph_buffer_id
                 )
                 if version_readers:
                     pipeline_buffers.append(
@@ -732,14 +834,6 @@ def build_primitive_schedule_plan(
             ),
         )
         for actor, items in actor_specs.items()
-    )
-    source = FactSource(
-        "semantic_tir",
-        "generic_primitive_graph",
-        checkpoint=plan.provenance.checkpoint,
-        confidence="high",
-        details={"semantic_loop_id": options.periodic_loop_id},
-        extractor_version="1",
     )
     order_source = FactSource(
         "user_override",
@@ -815,8 +909,29 @@ def build_primitive_schedule_plan(
             boundary_anchor_phase_id=anchor,
         ),
     )
-    pre_specs = specs_tuple[:first_periodic]
-    post_specs = specs_tuple[last_periodic + 1 :]
+    pre_specs_list = list(specs_tuple[:first_periodic])
+    post_specs_list = list(specs_tuple[last_periodic + 1 :])
+    periodic_reads = {value for item in periodic_specs for value in item.reads}
+    periodic_writes = {value for item in periodic_specs for value in item.writes}
+    for item in interleaved_specs:
+        feeds_periodic = bool(set(item.writes) & periodic_reads)
+        consumes_periodic = bool(set(item.reads) & periodic_writes)
+        if feeds_periodic and not consumes_periodic:
+            pre_specs_list.append(item)
+        elif consumes_periodic and not feeds_periodic:
+            post_specs_list.append(item)
+        else:
+            raise ValueError(
+                "co-periodic sibling loops contain an interleaved phase that cannot "
+                f"be placed at a pipeline boundary: {item.operation_id}"
+            )
+    spec_position = {item.operation_id: index for index, item in enumerate(specs_tuple)}
+    pre_specs = tuple(
+        sorted(pre_specs_list, key=lambda item: spec_position[item.operation_id])
+    )
+    post_specs = tuple(
+        sorted(post_specs_list, key=lambda item: spec_position[item.operation_id])
+    )
     root_children = (
         tuple(
             PhaseRegionPlan(
@@ -868,7 +983,10 @@ def build_primitive_schedule_plan(
             unknown_phase_ids=tuple(phase_ids[item] for item in opaque_ids),
             diagnostics=tuple(diagnostics),
         ),
-        extensions={"graph_builder": "generic_primitive_graph_v0"},
+        extensions={
+            "graph_builder": "generic_primitive_graph_v0",
+            "semantic_periodic_loop_ids": options.periodic_loop_ids,
+        },
     )
 
 
