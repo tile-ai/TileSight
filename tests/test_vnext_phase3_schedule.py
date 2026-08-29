@@ -8,6 +8,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from tests.catalog_coverage import covers_catalog_rules
+from tilesight_for_tilelang.catalog.types import FallbackPolicy
+
 
 def _unresolved_fixture():
     from tests.test_vnext_phase0_contracts import _valid_bundle
@@ -441,6 +444,11 @@ class VNextScheduleResolverTest(unittest.TestCase):
             {item.code for item in graph.diagnostics},
         )
 
+    @covers_catalog_rules(
+        test_id="TEST.SCH.DEPENDENCY.001",
+        rule_ids=("SCH.DEPENDENCY.CONSERVATION.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_dataflow_direction_is_invariant_to_candidate_tuple_order(self):
         from tilesight_for_tilelang.schedule_resolver import resolve_schedule
         from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
@@ -993,6 +1001,11 @@ class VNextScheduleResolverTest(unittest.TestCase):
             {item.code for item in graph.diagnostics},
         )
 
+    @covers_catalog_rules(
+        test_id="TEST.SCH.STATE_CARRY.001",
+        rule_ids=("SCH.STATE_CARRY.CONSERVATION.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_multi_phase_semantic_carry_conserves_all_endpoints(self):
         from tests.test_vnext_phase0_contracts import _source
         from tilesight_for_tilelang.schedule_resolver import (
@@ -2211,6 +2224,11 @@ class VNextScheduleResolverTest(unittest.TestCase):
             {item.code for item in physical_report.diagnostics},
         )
 
+    @covers_catalog_rules(
+        test_id="TEST.SCH.PHASE_ORIGIN.001",
+        rule_ids=("SCH.PHASE_ORIGIN.CANONICAL.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_candidate_action_regions_are_canonical_typed_fact_owners(self):
         from tilesight_for_tilelang.schedule_resolver import resolve_schedule
         from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
@@ -2417,6 +2435,11 @@ class VNextScheduleResolverTest(unittest.TestCase):
         ):
             resolve_schedule(symbolic_zero_bundle)
 
+    @covers_catalog_rules(
+        test_id="TEST.SCH.PERIODIC.001",
+        rule_ids=("SCH.PERIODIC.PROJECTION.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_periodic_annotation_is_an_exact_shared_projection(self):
         from tests.test_vnext_phase0_contracts import _source
         from tilesight_for_tilelang.schedule_resolver import resolve_schedule

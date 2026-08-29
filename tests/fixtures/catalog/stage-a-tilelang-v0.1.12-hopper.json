@@ -1,0 +1,1999 @@
+{
+  "catalog_schema_version": "1.0",
+  "payload": {
+    "catalog_schema_version": "1.0",
+    "components": [
+      {
+        "consumes": [
+          "catalog.registry"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "diagnostic.catalog"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.catalog.validation.validate_catalog",
+        "id": "CONTRACT.VALIDATOR.CATALOG.V1",
+        "implementation_symbols": [],
+        "kind": "validator",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.candidate_action",
+          "physical.group",
+          "schedule.resolved_phase"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "diagnostic.vnext"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.vnext_schema.validate_graph_completeness",
+        "id": "CONTRACT.VALIDATOR.GRAPH_COMPLETENESS.V1",
+        "implementation_symbols": [],
+        "kind": "validator",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "physical.instruction_group",
+          "schedule.resolved_graph",
+          "schedule.resolved_phase"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "diagnostic.vnext"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.vnext_schema._validate_resolution_references",
+        "id": "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1",
+        "implementation_symbols": [],
+        "kind": "validator",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "semantic.occurrence_disposition"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "diagnostic.vnext"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.vnext_schema.validate_kernel_plan_purity",
+        "id": "CONTRACT.VALIDATOR.SEMANTIC_PURITY.V1",
+        "implementation_symbols": [],
+        "kind": "validator",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.region",
+          "semantic.operation",
+          "semantic.control",
+          "schedule.execution_region"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "diagnostic.vnext"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.vnext_schema.validate_no_topology_duplication",
+        "id": "CONTRACT.VALIDATOR.TOPOLOGY.V1",
+        "implementation_symbols": [],
+        "kind": "validator",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "checkpoint.binary_metadata"
+        ],
+        "coupling": "binary_runtime",
+        "emits": [
+          "physical.compiled_kernel",
+          "physical.memory",
+          "physical.registers"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda.BinaryMetadataExtractor",
+        "id": "PHY.EXTRACTOR.BINARY_METADATA.V1",
+        "implementation_symbols": [],
+        "kind": "physical_extractor",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "checkpoint.explicit"
+        ],
+        "coupling": "tilelang_lowering",
+        "emits": [
+          "physical.launch",
+          "physical.thread_group",
+          "physical.register_policy"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda.ExplicitPhysicalExtractor",
+        "id": "PHY.EXTRACTOR.EXPLICIT.V1",
+        "implementation_symbols": [],
+        "kind": "physical_extractor",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.ALLREDUCE.V1",
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+          "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        ],
+        "coupling": "cuda_artifact",
+        "emits": [
+          "physical.instruction_group",
+          "physical.group",
+          "physical.control_group",
+          "physical.thread_group",
+          "physical.binding_candidate",
+          "physical.transport",
+          "physical.reduction",
+          "physical.register_policy",
+          "physical.launch",
+          "physical.occupancy_constraint",
+          "physical.checkpoint",
+          "physical.occurrence_coverage"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda.GeneratedCudaExtractor",
+        "id": "PHY.EXTRACTOR.GENERATED_CUDA.V1",
+        "implementation_symbols": [],
+        "kind": "physical_extractor",
+        "version": "5"
+      },
+      {
+        "consumes": [
+          "checkpoint.runtime_query"
+        ],
+        "coupling": "binary_runtime",
+        "emits": [
+          "physical.occupancy"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda.RuntimeOccupancyExtractor",
+        "id": "PHY.EXTRACTOR.RUNTIME_OCCUPANCY.V1",
+        "implementation_symbols": [],
+        "kind": "physical_extractor",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.dependency",
+          "semantic.access",
+          "schedule.phase_origin"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "schedule.dependency",
+          "schedule.internal_dependency"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.dependency_projector.project_dependencies",
+        "id": "SCH.PROJECTOR.DEPENDENCY.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.schedule_resolver.project_schedule_dependencies"
+        ],
+        "kind": "projector",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.loop",
+          "schedule.execution_region"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "schedule.periodic_annotation"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.periodic_projector.project_periodic_regions",
+        "id": "SCH.PROJECTOR.PERIODIC.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.periodic_projector.project_periodic_annotations"
+        ],
+        "kind": "projector",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "semantic.region"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "schedule.phase_origin"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.phase_projector.action_semantic_regions",
+        "id": "SCH.PROJECTOR.PHASE_ORIGIN.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.phase_projector.project_phase_origins"
+        ],
+        "kind": "projector",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.candidate_action",
+          "physical.binding_candidate"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "schedule.resolved_graph"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.schedule_resolver.resolve_schedule",
+        "id": "SCH.PROJECTOR.RESOLVER.V1",
+        "implementation_symbols": [],
+        "kind": "projector",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.state_carry",
+          "semantic.access",
+          "schedule.phase_origin"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "schedule.state",
+          "schedule.carry"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.state_projector.project_semantic_carries",
+        "id": "SCH.PROJECTOR.STATE_CARRY.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.state_projector.project_derived_states"
+        ],
+        "kind": "projector",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.COPY.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.copy",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.COPY.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.FILL.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.fill",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.FILL.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.GEMM.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.contraction",
+          "semantic.access",
+          "semantic.logical_domain",
+          "semantic.mma_lowering_policy"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.GEMM.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.REDUCE.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.reduction",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.REDUCE.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.TMA_COPY.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.copy",
+          "semantic.access",
+          "semantic.transport_intent",
+          "semantic.logical_domain"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.TMA_COPY.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "TL.SEM.WGMMA_GEMM.V1"
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emits": [
+          "semantic.operation.contraction",
+          "semantic.access",
+          "semantic.logical_domain",
+          "semantic.mma_lowering_policy"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor._decode_builtin_tileop",
+        "id": "SEM.DECODER.WGMMA_GEMM.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor._decode_builtin_tileop"
+        ],
+        "kind": "semantic_decoder",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.ir_snapshot"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "census.occurrence"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.census.census_snapshot",
+        "id": "SEM.EXTRACTOR.CENSUS.V1",
+        "implementation_symbols": [],
+        "kind": "semantic_extractor",
+        "version": "1"
+      },
+      {
+        "consumes": [
+          "semantic.primfunc",
+          "census.occurrence"
+        ],
+        "coupling": "core_contract",
+        "emits": [
+          "semantic.region",
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "semantic.loop",
+          "semantic.dependency",
+          "semantic.state_carry",
+          "semantic.candidate_action",
+          "semantic.occurrence_disposition"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.semantic_extractor.extract_semantic_analysis_bundle",
+        "id": "SEM.EXTRACTOR.PROGRAM_TREE.V1",
+        "implementation_symbols": [
+          "tilesight_for_tilelang.semantic_extractor._SemanticExtractor"
+        ],
+        "kind": "semantic_extractor",
+        "version": "1"
+      }
+    ],
+    "coverages": [
+      {
+        "component_ids": [
+          "SEM.DECODER.COPY.V1",
+          "SEM.DECODER.GEMM.V1",
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1",
+          "SCH.PROJECTOR.PHASE_ORIGIN.V1",
+          "SCH.PROJECTOR.DEPENDENCY.V1",
+          "SCH.PROJECTOR.RESOLVER.V1"
+        ],
+        "gate_ids": [
+          "GATE.H200.GEMM.V1"
+        ],
+        "id": "COVERAGE.H200.GEMM.V1",
+        "kernel_kind": "gemm",
+        "relation_ids": [
+          "REL.TL.GEMM.WGMMA.HOPPER.V1",
+          "REL.TL.COPY.TMA.HOPPER.V1",
+          "REL.TL.GEMM.REGISTER_POLICY.HOPPER.V1"
+        ],
+        "rule_ids": [
+          "PHY.PROVENANCE.OCCURRENCE_PARTITION.001",
+          "SCH.PHASE_ORIGIN.CANONICAL.001",
+          "SCH.DEPENDENCY.CONSERVATION.001",
+          "SCH.COMPLETENESS.ACTION_PHYSICAL.001"
+        ],
+        "surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.GEMM.V1",
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+          "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        ]
+      },
+      {
+        "component_ids": [
+          "SEM.DECODER.COPY.V1",
+          "SEM.DECODER.GEMM.V1",
+          "SEM.DECODER.WGMMA_GEMM.V1",
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1",
+          "SCH.PROJECTOR.PHASE_ORIGIN.V1",
+          "SCH.PROJECTOR.DEPENDENCY.V1",
+          "SCH.PROJECTOR.STATE_CARRY.V1",
+          "SCH.PROJECTOR.PERIODIC.V1",
+          "SCH.PROJECTOR.RESOLVER.V1"
+        ],
+        "gate_ids": [
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "COVERAGE.H200.PERSISTENT_ATTENTION.V1",
+        "kernel_kind": "persistent_attention",
+        "relation_ids": [
+          "REL.TL.GEMM.WGMMA.HOPPER.V1",
+          "REL.TL.WGMMA_GEMM.WGMMA.HOPPER.V1",
+          "REL.TL.COPY.TMA.HOPPER.V1",
+          "REL.TL.GEMM.REGISTER_POLICY.HOPPER.V1",
+          "REL.TL.WGMMA_GEMM.REGISTER_POLICY.HOPPER.V1"
+        ],
+        "rule_ids": [
+          "PHY.PROVENANCE.OCCURRENCE_PARTITION.001",
+          "SCH.PHASE_ORIGIN.CANONICAL.001",
+          "SCH.DEPENDENCY.CONSERVATION.001",
+          "SCH.STATE_CARRY.CONSERVATION.001",
+          "SCH.PERIODIC.PROJECTION.001",
+          "SCH.COMPLETENESS.ACTION_PHYSICAL.001"
+        ],
+        "surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.GEMM.V1",
+          "TL.SEM.WGMMA_GEMM.V1",
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+          "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "added_in_catalog_schema": "1.0",
+        "allowed_operators": [
+          "eq",
+          "ne",
+          "in",
+          "exists"
+        ],
+        "evidence_stages": [
+          "analysis_input"
+        ],
+        "id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+        "value_kind": "string"
+      },
+      {
+        "added_in_catalog_schema": "1.0",
+        "allowed_operators": [
+          "eq",
+          "ne",
+          "in",
+          "exists"
+        ],
+        "evidence_stages": [
+          "semantic_fact",
+          "semantic_derived"
+        ],
+        "id": "FIELD.SEMANTIC.COPY_TRANSPORT_INTENT.V1",
+        "value_kind": "string"
+      },
+      {
+        "added_in_catalog_schema": "1.0",
+        "allowed_operators": [
+          "eq",
+          "ne",
+          "in",
+          "exists"
+        ],
+        "evidence_stages": [
+          "semantic_derived"
+        ],
+        "id": "FIELD.SEMANTIC.MMA_LOWERING_POLICY.V1",
+        "value_kind": "string"
+      }
+    ],
+    "gates": [
+      {
+        "component_ids": [
+          "SEM.DECODER.COPY.V1",
+          "SEM.DECODER.GEMM.V1",
+          "SEM.DECODER.WGMMA_GEMM.V1",
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1",
+          "SCH.PROJECTOR.RESOLVER.V1"
+        ],
+        "id": "GATE.H200.ATTENTION.V1",
+        "rule_ids": [
+          "PHY.PROVENANCE.OCCURRENCE_PARTITION.001",
+          "SCH.PHASE_ORIGIN.CANONICAL.001",
+          "SCH.DEPENDENCY.CONSERVATION.001",
+          "SCH.STATE_CARRY.CONSERVATION.001",
+          "SCH.PERIODIC.PROJECTION.001",
+          "SCH.COMPLETENESS.ACTION_PHYSICAL.001"
+        ],
+        "runner_symbol": "experiments/reproducers/gate_vnext_phase3_schedule.py::case=persistent_attention",
+        "surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.GEMM.V1",
+          "TL.SEM.WGMMA_GEMM.V1",
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+          "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        ]
+      },
+      {
+        "component_ids": [
+          "SEM.DECODER.COPY.V1",
+          "SEM.DECODER.GEMM.V1",
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1",
+          "SCH.PROJECTOR.RESOLVER.V1"
+        ],
+        "id": "GATE.H200.GEMM.V1",
+        "rule_ids": [
+          "PHY.PROVENANCE.OCCURRENCE_PARTITION.001",
+          "SCH.PHASE_ORIGIN.CANONICAL.001",
+          "SCH.DEPENDENCY.CONSERVATION.001",
+          "SCH.COMPLETENESS.ACTION_PHYSICAL.001"
+        ],
+        "runner_symbol": "experiments/reproducers/gate_vnext_phase3_schedule.py::case=gemm",
+        "surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.GEMM.V1",
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+          "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/copy.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "Copy TMA lowering"
+          }
+        ],
+        "condition": {
+          "evidence_stage": "analysis_input",
+          "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "operator": "eq",
+          "value": "sm_90a"
+        },
+        "evidence_gate_ids": [
+          "GATE.H200.GEMM.V1",
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "REL.TL.COPY.TMA.HOPPER.V1",
+        "origin_kind": "lowering_selected",
+        "relation_kind": "may_lower_to",
+        "source_ids": [
+          "TL.SEM.COPY.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.TMA.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/transform/annotate_warp_group_reg_alloc.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AnnotateWarpGroupRegAlloc"
+          }
+        ],
+        "condition": {
+          "evidence_stage": "analysis_input",
+          "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "operator": "eq",
+          "value": "sm_90a"
+        },
+        "evidence_gate_ids": [
+          "GATE.H200.GEMM.V1",
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "REL.TL.GEMM.REGISTER_POLICY.HOPPER.V1",
+        "origin_kind": "lowering_introduced",
+        "relation_kind": "introduced_by_pass",
+        "source_ids": [
+          "TL.SEM.GEMM.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/gemm.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "Gemm lowering"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "ptx_wgmma_ss/ptx_wgmma_rs"
+          }
+        ],
+        "condition": {
+          "predicates": [
+            {
+              "evidence_stage": "analysis_input",
+              "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+              "operator": "eq",
+              "value": "sm_90a"
+            },
+            {
+              "evidence_stage": "semantic_derived",
+              "field_id": "FIELD.SEMANTIC.MMA_LOWERING_POLICY.V1",
+              "operator": "in",
+              "value": [
+                "wgmma_ss",
+                "wgmma_rs"
+              ]
+            }
+          ]
+        },
+        "evidence_gate_ids": [
+          "GATE.H200.GEMM.V1",
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "REL.TL.GEMM.WGMMA.HOPPER.V1",
+        "origin_kind": "lowering_selected",
+        "relation_kind": "may_lower_to",
+        "source_ids": [
+          "TL.SEM.GEMM.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.WGMMA.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/backend/common/op/reduce.h",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AllReduce lowering"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/reduce.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AllReduce rendering"
+          }
+        ],
+        "condition": {
+          "evidence_stage": "analysis_input",
+          "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "operator": "eq",
+          "value": "sm_90a"
+        },
+        "evidence_gate_ids": [],
+        "id": "REL.TL.REDUCE.ALLREDUCE.HOPPER.V1",
+        "origin_kind": "lowering_selected",
+        "relation_kind": "may_lower_to",
+        "source_ids": [
+          "TL.SEM.REDUCE.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.ALLREDUCE.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/copy.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TMA copy lowering"
+          }
+        ],
+        "condition": {
+          "predicates": [
+            {
+              "evidence_stage": "analysis_input",
+              "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+              "operator": "eq",
+              "value": "sm_90a"
+            },
+            {
+              "evidence_stage": "semantic_fact",
+              "field_id": "FIELD.SEMANTIC.COPY_TRANSPORT_INTENT.V1",
+              "operator": "eq",
+              "value": "tma"
+            }
+          ]
+        },
+        "evidence_gate_ids": [],
+        "id": "REL.TL.TMA_COPY.TMA.HOPPER.V1",
+        "origin_kind": "lowering_selected",
+        "relation_kind": "may_lower_to",
+        "source_ids": [
+          "TL.SEM.TMA_COPY.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.TMA.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/transform/annotate_warp_group_reg_alloc.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AnnotateWarpGroupRegAlloc"
+          }
+        ],
+        "condition": {
+          "evidence_stage": "analysis_input",
+          "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "operator": "eq",
+          "value": "sm_90a"
+        },
+        "evidence_gate_ids": [
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "REL.TL.WGMMA_GEMM.REGISTER_POLICY.HOPPER.V1",
+        "origin_kind": "lowering_introduced",
+        "relation_kind": "introduced_by_pass",
+        "source_ids": [
+          "TL.SEM.WGMMA_GEMM.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.REGISTER_POLICY.V1"
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/gemm.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "Gemm lowering"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "ptx_wgmma_ss/ptx_wgmma_rs"
+          }
+        ],
+        "condition": {
+          "predicates": [
+            {
+              "evidence_stage": "analysis_input",
+              "field_id": "FIELD.ANALYSIS.TARGET_ARCH.V1",
+              "operator": "eq",
+              "value": "sm_90a"
+            },
+            {
+              "evidence_stage": "semantic_derived",
+              "field_id": "FIELD.SEMANTIC.MMA_LOWERING_POLICY.V1",
+              "operator": "in",
+              "value": [
+                "wgmma_ss",
+                "wgmma_rs"
+              ]
+            }
+          ]
+        },
+        "evidence_gate_ids": [
+          "GATE.H200.ATTENTION.V1"
+        ],
+        "id": "REL.TL.WGMMA_GEMM.WGMMA.HOPPER.V1",
+        "origin_kind": "lowering_selected",
+        "relation_kind": "may_lower_to",
+        "source_ids": [
+          "TL.SEM.WGMMA_GEMM.V1"
+        ],
+        "target_ids": [
+          "TL.PHY.HOPPER.WGMMA.V1"
+        ]
+      }
+    ],
+    "rule_families": [
+      {
+        "coupling": "cuda_artifact",
+        "id": "FAMILY.PHY.BINDING.V1",
+        "rationale": "Semantic endpoints and artifact fingerprints jointly prove bindings.",
+        "title": "Joint physical binding"
+      },
+      {
+        "coupling": "cuda_artifact",
+        "id": "FAMILY.PHY.PROVENANCE.V1",
+        "rationale": "Physical occurrence ownership is a checked checkpoint partition.",
+        "title": "Physical provenance"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SCH.COMPLETENESS.V1",
+        "rationale": "Every schedulable action and physical group is consumed or unresolved once.",
+        "title": "Resolved graph completeness"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SCH.DEPENDENCY.V1",
+        "rationale": "Typed dependencies are projected exactly once or remain unresolved.",
+        "title": "Dependency conservation"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SCH.PERIODIC.V1",
+        "rationale": "Periodic annotations and region backlinks are one shared projection.",
+        "title": "Periodic projection"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SCH.PHASE_ORIGIN.V1",
+        "rationale": "Actions and phases share the typed fact-owner projection.",
+        "title": "Canonical phase origin"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SCH.STATE_CARRY.V1",
+        "rationale": "Loop-carried state retains canonical endpoints and distance.",
+        "title": "State and carry conservation"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SEM.COVERAGE.V1",
+        "rationale": "Every census occurrence has one explicit disposition.",
+        "title": "Semantic occurrence coverage"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SEM.PURITY.V1",
+        "rationale": "Semantic facts cannot contain derived or physical ownership.",
+        "title": "Semantic purity"
+      },
+      {
+        "coupling": "core_contract",
+        "id": "FAMILY.SEM.TOPOLOGY.V1",
+        "rationale": "Region parent/child ownership and reachability are canonical.",
+        "title": "Semantic region topology"
+      }
+    ],
+    "rules": [
+      {
+        "artifact_surface_ids": [
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.ALLREDUCE.V1"
+        ],
+        "authority_fact_kinds": [
+          "semantic.operation",
+          "semantic.access",
+          "physical.instruction_group"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_PHYSICAL_TRANSPORT_EVIDENCE_INVALID",
+          "VNEXT_PHYSICAL_REDUCTION_EVIDENCE_INVALID"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.PHY.BINDING.V1",
+        "id": "PHY.BINDING.JOINT_EVIDENCE.001",
+        "layer": "physical_to_schedule",
+        "producer_component_ids": [
+          "SEM.EXTRACTOR.PROGRAM_TREE.V1",
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Transport and reduction bindings require semantic endpoints and physical fingerprints.",
+        "test_ids": [
+          "TEST.PHY.BINDING.001"
+        ],
+        "tilelang_surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.TMA_COPY.V1",
+          "TL.SEM.REDUCE.V1"
+        ],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [
+          "TL.PHY.HOPPER.WGMMA.V1",
+          "TL.PHY.HOPPER.TMA.V1",
+          "TL.PHY.HOPPER.ALLREDUCE.V1"
+        ],
+        "authority_fact_kinds": [
+          "physical.checkpoint",
+          "physical.occurrence_coverage"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_PHYSICAL_OCCURRENCE_COVERAGE_INVALID"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.PHY.PROVENANCE.V1",
+        "id": "PHY.PROVENANCE.OCCURRENCE_PARTITION.001",
+        "layer": "physical",
+        "producer_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Generated artifact occurrence coverage is a checked non-overlapping partition.",
+        "test_ids": [
+          "TEST.PHY.PROVENANCE.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.candidate_action",
+          "physical.group",
+          "schedule.resolved_phase"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_UNACCOUNTED_ACTION",
+          "VNEXT_UNACCOUNTED_PHYSICAL_GROUP"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SCH.COMPLETENESS.V1",
+        "id": "SCH.COMPLETENESS.ACTION_PHYSICAL.001",
+        "layer": "schedule",
+        "producer_component_ids": [],
+        "projector_component_ids": [
+          "SCH.PROJECTOR.RESOLVER.V1"
+        ],
+        "statement": "Every candidate action and physical group is consumed or explicitly unresolved once.",
+        "test_ids": [
+          "TEST.SCH.COMPLETENESS.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.GRAPH_COMPLETENESS.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.dependency",
+          "semantic.access",
+          "schedule.resolved_phase"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_REQUIRED_DEPENDENCY_DROPPED"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SCH.DEPENDENCY.V1",
+        "id": "SCH.DEPENDENCY.CONSERVATION.001",
+        "layer": "schedule",
+        "producer_component_ids": [],
+        "projector_component_ids": [
+          "SCH.PROJECTOR.DEPENDENCY.V1"
+        ],
+        "statement": "Every required typed dependency is projected, internalized, or explicitly unresolved.",
+        "test_ids": [
+          "TEST.SCH.DEPENDENCY.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.loop",
+          "schedule.execution_region",
+          "schedule.periodic_annotation"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_PERIODIC_PROJECTION_MISMATCH"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SCH.PERIODIC.V1",
+        "id": "SCH.PERIODIC.PROJECTION.001",
+        "layer": "schedule",
+        "producer_component_ids": [],
+        "projector_component_ids": [
+          "SCH.PROJECTOR.PERIODIC.V1"
+        ],
+        "statement": "Periodic annotations and execution-region backlinks equal one canonical projection.",
+        "test_ids": [
+          "TEST.SCH.PERIODIC.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "semantic.region"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_ACTION_SEMANTIC_ORIGIN_MISMATCH"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SCH.PHASE_ORIGIN.V1",
+        "id": "SCH.PHASE_ORIGIN.CANONICAL.001",
+        "layer": "semantic_to_schedule",
+        "producer_component_ids": [],
+        "projector_component_ids": [
+          "SCH.PROJECTOR.PHASE_ORIGIN.V1"
+        ],
+        "statement": "Candidate action regions equal the canonical typed fact-owner projection.",
+        "test_ids": [
+          "TEST.SCH.PHASE_ORIGIN.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.state_carry",
+          "schedule.state",
+          "schedule.carry"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_SEMANTIC_CARRY_PROJECTION_MISMATCH"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SCH.STATE_CARRY.V1",
+        "id": "SCH.STATE_CARRY.CONSERVATION.001",
+        "layer": "schedule",
+        "producer_component_ids": [],
+        "projector_component_ids": [
+          "SCH.PROJECTOR.STATE_CARRY.V1"
+        ],
+        "statement": "Semantic carry endpoints have one canonical resolved state/carry projection.",
+        "test_ids": [
+          "TEST.SCH.STATE_CARRY.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.RESOLUTION_REFERENCES.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "census.occurrence",
+          "semantic.occurrence_disposition"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_UNCLASSIFIED_CENSUS_OCCURRENCE"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SEM.COVERAGE.V1",
+        "id": "SEM.COVERAGE.CENSUS.001",
+        "layer": "semantic",
+        "producer_component_ids": [
+          "SEM.EXTRACTOR.CENSUS.V1",
+          "SEM.EXTRACTOR.PROGRAM_TREE.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Every census occurrence has exactly one classified disposition.",
+        "test_ids": [
+          "TEST.SEM.PURITY_COVERAGE.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.SEMANTIC_PURITY.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.operation"
+        ],
+        "diagnostic_codes": [
+          "CATALOG_SELECTOR_PROVIDER_INVALID"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SEM.COVERAGE.V1",
+        "id": "SEM.COVERAGE.REGISTERED_SURFACES.002",
+        "layer": "semantic",
+        "producer_component_ids": [
+          "SEM.DECODER.COPY.V1",
+          "SEM.DECODER.TMA_COPY.V1",
+          "SEM.DECODER.FILL.V1",
+          "SEM.DECODER.GEMM.V1",
+          "SEM.DECODER.WGMMA_GEMM.V1",
+          "SEM.DECODER.REDUCE.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Every registered TileLang semantic surface has one live builtin handler provider.",
+        "test_ids": [
+          "TEST.SEM.REGISTERED_SURFACES.001",
+          "TEST.SEM.REGISTERED_SURFACES.NEGATIVE.001"
+        ],
+        "tilelang_surface_ids": [
+          "TL.SEM.COPY.V1",
+          "TL.SEM.TMA_COPY.V1",
+          "TL.SEM.FILL.V1",
+          "TL.SEM.GEMM.V1",
+          "TL.SEM.WGMMA_GEMM.V1",
+          "TL.SEM.REDUCE.V1"
+        ],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.CATALOG.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.operation",
+          "semantic.access",
+          "semantic.control",
+          "semantic.occurrence_disposition"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_DERIVED_FACT_IN_SEMANTIC_TREE"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SEM.PURITY.V1",
+        "id": "SEM.PURITY.FACT_LAYER.001",
+        "layer": "semantic",
+        "producer_component_ids": [
+          "SEM.EXTRACTOR.PROGRAM_TREE.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Semantic tree facts cannot carry derived-fact provenance.",
+        "test_ids": [
+          "TEST.SEM.PURITY_COVERAGE.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.SEMANTIC_PURITY.V1"
+        ]
+      },
+      {
+        "artifact_surface_ids": [],
+        "authority_fact_kinds": [
+          "semantic.region",
+          "semantic.operation",
+          "semantic.control"
+        ],
+        "diagnostic_codes": [
+          "VNEXT_UNREACHABLE_REGION",
+          "VNEXT_OPERATION_REGION_OWNERSHIP"
+        ],
+        "failure_policy": "reject",
+        "family_id": "FAMILY.SEM.TOPOLOGY.V1",
+        "id": "SEM.TOPOLOGY.REGION_OWNERSHIP.001",
+        "layer": "semantic",
+        "producer_component_ids": [
+          "SEM.EXTRACTOR.PROGRAM_TREE.V1"
+        ],
+        "projector_component_ids": [],
+        "statement": "Region ownership is reachable and each executable fact has its canonical region.",
+        "test_ids": [
+          "TEST.SEM.TOPOLOGY.001"
+        ],
+        "tilelang_surface_ids": [],
+        "validator_component_ids": [
+          "CONTRACT.VALIDATOR.TOPOLOGY.V1"
+        ]
+      }
+    ],
+    "selector_runtime_payloads": [
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.ALLREDUCE.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.instruction_group",
+            "physical.reduction"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "allreduce:{operator}:{width}:{offset}:{participants}"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "tl::AllReduce<tl::(?P<operator>\\w+)Op\\s*,\\s*(?P<width>\\d+)\\s*,\\s*(?P<vector>\\d+)\\s*,\\s*(?P<offset>\\d+)\\s*,\\s*tl::NamedBarrier<(?P<participants>\\d+)>>::run",
+          "surface_id": "TL.PHY.HOPPER.ALLREDUCE.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._ALL_REDUCE",
+        "selected_value": "tl::AllReduce<...>::run"
+      },
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.LAUNCH_BOUNDS.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.launch",
+            "physical.occupancy_constraint"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "launch_bounds:{threads}:{min_blocks}"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "extern\\s+\"C\"\\s+__global__\\s+void\\s+(?:__launch_bounds__\\s*\\(\\s*(?P<threads>\\d+)(?:\\s*,\\s*(?P<min_blocks>\\d+))?\\s*\\)\\s*)?(?P<name>[A-Za-z_]\\w*)\\s*\\((?P<parameters>[^)]*)\\)\\s*\\{",
+          "surface_id": "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._KERNEL_DEFINITION",
+        "selected_value": "__launch_bounds__(threads,min_blocks)"
+      },
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.REGISTER_POLICY.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.register_policy",
+            "physical.thread_group"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "warpgroup_reg.alloc:{registers}",
+            "warpgroup_reg.dealloc:{registers}"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "warpgroup_reg_(?P<action>alloc|dealloc)\\s*<\\s*(?P<registers>\\d+)\\s*>",
+          "surface_id": "TL.PHY.HOPPER.REGISTER_POLICY.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._SETMAXNREG",
+        "selected_value": "warpgroup_reg_{alloc,dealloc}<registers>"
+      },
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.TMA_LOAD.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.instruction_group",
+            "physical.transport"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "tma.load",
+            "tma.store"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "\\btl::tma_load\\s*\\(",
+          "surface_id": "TL.PHY.HOPPER.TMA.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_LOAD",
+        "selected_value": "tl::tma_load(...) call occurrence"
+      },
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.TMA_STORE.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.instruction_group",
+            "physical.transport"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "tma.load",
+            "tma.store"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "\\btl::tma_store\\s*\\(",
+          "surface_id": "TL.PHY.HOPPER.TMA.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_STORE",
+        "selected_value": "tl::tma_store(...) call occurrence"
+      },
+      {
+        "id": "SELECTOR.TL.PHY.HOPPER.WGMMA.V1",
+        "provider_mode": "python_object",
+        "provider_object": {
+          "emitted_physical_kinds": [
+            "physical.instruction_group"
+          ],
+          "fallback_policy": "physical_unknown_partial",
+          "fingerprint_families": [
+            "wgmma.ss:{a}:{b}:{acc}:{m}:{n}:{k}",
+            "wgmma.rs:{a}:{b}:{acc}:{m}:{n}:{k}"
+          ],
+          "flags": 32,
+          "object_kind": "artifact_pattern_provider",
+          "pattern": "tl::wgmma_(?P<mode>ss|rs)\\s*<\\s*tl::DataType::k(?P<a>\\w+)\\s*,\\s*tl::DataType::k(?P<b>\\w+)\\s*,\\s*tl::DataType::k(?P<acc>\\w+)\\s*,\\s*(?P<m>\\d+)\\s*,\\s*(?P<n>\\d+)\\s*,\\s*(?P<k>\\d+)\\s*,",
+          "surface_id": "TL.PHY.HOPPER.WGMMA.V1"
+        },
+        "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._WGMMA",
+        "selected_value": "tl::wgmma_{ss,rs}<...>"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.COPY.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.copy"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.FILL.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.fill"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.GEMM.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.gemm"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.REDUCE.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.reduce"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.TMA_COPY.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.tma_copy"
+      },
+      {
+        "id": "SELECTOR.TL.SEM.WGMMA_GEMM.CALL.V1",
+        "provider_mode": "callable_membership",
+        "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+        "provider_values": [
+          "tl.tileop.copy",
+          "tl.tileop.fill",
+          "tl.tileop.gemm",
+          "tl.tileop.reduce",
+          "tl.tileop.tma_copy",
+          "tl.tileop.wgmma_gemm"
+        ],
+        "selected_value": "tl.tileop.wgmma_gemm"
+      }
+    ],
+    "surfaces": [
+      {
+        "architecture": "sm_90a",
+        "artifact_level": "generated_cuda",
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/backend/common/op/reduce.h",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AllReduce lowering"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/reduce.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "MakeBatchAllReduce/MakeScalarAllReduce"
+          }
+        ],
+        "canonical_fingerprint_families": [
+          "allreduce:{operator}:{width}:{offset}:{participants}"
+        ],
+        "checkpoint_kind": "generated_cuda",
+        "coupling": "cuda_artifact",
+        "emitted_physical_kinds": [
+          "physical.instruction_group",
+          "physical.reduction"
+        ],
+        "extractor_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "fallback": "physical_unknown_partial",
+        "id": "TL.PHY.HOPPER.ALLREDUCE.V1",
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.ALLREDUCE.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._ALL_REDUCE",
+            "value": "tl::AllReduce<...>::run"
+          }
+        ]
+      },
+      {
+        "architecture": "sm_90a",
+        "artifact_level": "generated_cuda",
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "__launch_bounds__ rendering"
+          }
+        ],
+        "canonical_fingerprint_families": [
+          "launch_bounds:{threads}:{min_blocks}"
+        ],
+        "checkpoint_kind": "generated_cuda",
+        "coupling": "cuda_artifact",
+        "emitted_physical_kinds": [
+          "physical.launch",
+          "physical.occupancy_constraint"
+        ],
+        "extractor_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "fallback": "physical_unknown_partial",
+        "id": "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1",
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.LAUNCH_BOUNDS.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._KERNEL_DEFINITION",
+            "value": "__launch_bounds__(threads,min_blocks)"
+          }
+        ]
+      },
+      {
+        "architecture": "sm_90a",
+        "artifact_level": "generated_cuda_inline_ptx",
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/transform/annotate_warp_group_reg_alloc.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "AnnotateWarpGroupRegAlloc"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "set_max_nreg rendering"
+          }
+        ],
+        "canonical_fingerprint_families": [
+          "warpgroup_reg.alloc:{registers}",
+          "warpgroup_reg.dealloc:{registers}"
+        ],
+        "checkpoint_kind": "generated_cuda",
+        "coupling": "cuda_artifact",
+        "emitted_physical_kinds": [
+          "physical.register_policy",
+          "physical.thread_group"
+        ],
+        "extractor_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "fallback": "physical_unknown_partial",
+        "id": "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.REGISTER_POLICY.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._SETMAXNREG",
+            "value": "warpgroup_reg_{alloc,dealloc}<registers>"
+          }
+        ]
+      },
+      {
+        "architecture": "sm_90a",
+        "artifact_level": "generated_cuda",
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/op/copy.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "tma_load/tma_store lowering"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "tma_load/tma_store rendering"
+          }
+        ],
+        "canonical_fingerprint_families": [
+          "tma.load",
+          "tma.store"
+        ],
+        "checkpoint_kind": "generated_cuda",
+        "coupling": "cuda_artifact",
+        "emitted_physical_kinds": [
+          "physical.instruction_group",
+          "physical.transport"
+        ],
+        "extractor_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "fallback": "physical_unknown_partial",
+        "id": "TL.PHY.HOPPER.TMA.V1",
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.TMA_LOAD.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_LOAD",
+            "value": "tl::tma_load(...) call occurrence"
+          },
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.TMA_STORE.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_STORE",
+            "value": "tl::tma_store(...) call occurrence"
+          }
+        ]
+      },
+      {
+        "architecture": "sm_90a",
+        "artifact_level": "generated_cuda_inline_ptx",
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/cuda/codegen/codegen_cuda.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "ptx_wgmma_ss/ptx_wgmma_rs"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/tl_templates/cuda/instruction/wgmma.h",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "wgmma_ss/wgmma_rs"
+          }
+        ],
+        "canonical_fingerprint_families": [
+          "wgmma.ss:{a}:{b}:{acc}:{m}:{n}:{k}",
+          "wgmma.rs:{a}:{b}:{acc}:{m}:{n}:{k}"
+        ],
+        "checkpoint_kind": "generated_cuda",
+        "coupling": "cuda_artifact",
+        "emitted_physical_kinds": [
+          "physical.instruction_group"
+        ],
+        "extractor_component_ids": [
+          "PHY.EXTRACTOR.GENERATED_CUDA.V1"
+        ],
+        "fallback": "physical_unknown_partial",
+        "id": "TL.PHY.HOPPER.WGMMA.V1",
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.PHY.HOPPER.WGMMA.V1",
+            "kind": "executable_pattern",
+            "provider_mode": "python_object",
+            "provider_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda._WGMMA",
+            "value": "tl::wgmma_{ss,rs}<...>"
+          }
+        ]
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/copy_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "copy"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/copy.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TIR_REGISTER_TL_TILE_OP(Copy, copy)"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.copy",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.COPY.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.COPY.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.COPY.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.copy"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/fill_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "fill"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/fill.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TIR_REGISTER_TL_TILE_OP(Fill, fill)"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.fill",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.FILL.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.FILL.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.FILL.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.fill"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/gemm_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "gemm"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/gemm.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TIR_REGISTER_TL_TILE_OP(Gemm, gemm)"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.contraction",
+          "semantic.access",
+          "semantic.logical_domain",
+          "semantic.mma_lowering_policy"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.GEMM.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.GEMM.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.GEMM.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.gemm"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/reduce_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "reduce"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/reduce.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TIR_REGISTER_TL_TILE_OP(ReduceOp, reduce)"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.reduction",
+          "semantic.access",
+          "semantic.logical_domain"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.REDUCE.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.REDUCE.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.REDUCE.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.reduce"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/copy_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "tma_copy"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/copy.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TVM_REGISTER_OP(\"tl.tileop.tma_copy\")/TLOpBuilder"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.copy",
+          "semantic.access",
+          "semantic.transport_intent",
+          "semantic.logical_domain"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.TMA_COPY.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.TMA_COPY.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.TMA_COPY.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.tma_copy"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      },
+      {
+        "authority_refs": [
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "tilelang/language/gemm_op.py",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "wgmma_gemm"
+          },
+          {
+            "locator_kind": "source_symbol",
+            "relative_path": "src/op/gemm.cc",
+            "repository": "tile-ai/tilelang",
+            "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+            "symbol": "TVM_REGISTER_OP(\"tl.tileop.wgmma_gemm\")/TLOpBuilder"
+          }
+        ],
+        "coupling": "tilelang_semantic_tir",
+        "emitted_fact_kinds": [
+          "semantic.operation.contraction",
+          "semantic.access",
+          "semantic.logical_domain",
+          "semantic.mma_lowering_policy"
+        ],
+        "fallback": "semantic_opaque_partial",
+        "id": "TL.SEM.WGMMA_GEMM.V1",
+        "producer_component_ids": [
+          "SEM.DECODER.WGMMA_GEMM.V1"
+        ],
+        "selectors": [
+          {
+            "id": "SELECTOR.TL.SEM.WGMMA_GEMM.CALL.V1",
+            "kind": "tir_call",
+            "provider_mode": "callable_membership",
+            "provider_symbol": "tilesight_for_tilelang.semantic_handler_registry.registered_semantic_tileop_names",
+            "value": "tl.tileop.wgmma_gemm"
+          }
+        ],
+        "upstream_revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      }
+    ],
+    "tests": [
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.PHY.BINDING.001",
+        "rule_ids": [
+          "PHY.BINDING.JOINT_EVIDENCE.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase0_contracts.Phase2Review13RegressionTest.test_transport_and_reduction_require_joint_semantic_physical_proof"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.PHY.PROVENANCE.001",
+        "rule_ids": [
+          "PHY.PROVENANCE.OCCURRENCE_PARTITION.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase0_contracts.Phase2Review13RegressionTest.test_occurrence_coverage_ledger_is_a_checked_partition"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SCH.COMPLETENESS.001",
+        "rule_ids": [
+          "SCH.COMPLETENESS.ACTION_PHYSICAL.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase0_contracts.VNextPhase0PostconditionTest.test_graph_completeness_rejects_dropped_action_and_physical_group"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SCH.DEPENDENCY.001",
+        "rule_ids": [
+          "SCH.DEPENDENCY.CONSERVATION.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase3_schedule.VNextScheduleResolverTest.test_dataflow_direction_is_invariant_to_candidate_tuple_order"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SCH.PERIODIC.001",
+        "rule_ids": [
+          "SCH.PERIODIC.PROJECTION.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase3_schedule.VNextScheduleResolverTest.test_periodic_annotation_is_an_exact_shared_projection"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SCH.PHASE_ORIGIN.001",
+        "rule_ids": [
+          "SCH.PHASE_ORIGIN.CANONICAL.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase3_schedule.VNextScheduleResolverTest.test_candidate_action_regions_are_canonical_typed_fact_owners"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SCH.STATE_CARRY.001",
+        "rule_ids": [
+          "SCH.STATE_CARRY.CONSERVATION.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase3_schedule.VNextScheduleResolverTest.test_multi_phase_semantic_carry_conserves_all_endpoints"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SEM.PURITY_COVERAGE.001",
+        "rule_ids": [
+          "SEM.PURITY.FACT_LAYER.001",
+          "SEM.COVERAGE.CENSUS.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase0_contracts.VNextPhase0PostconditionTest.test_purity_rejects_derived_source_and_unclassified_occurrence"
+      },
+      {
+        "evidence_kind": "synthetic_positive",
+        "expected_policy": "reject",
+        "id": "TEST.SEM.REGISTERED_SURFACES.001",
+        "rule_ids": [
+          "SEM.COVERAGE.REGISTERED_SURFACES.002"
+        ],
+        "unittest_symbol": "tests.test_catalog_contracts.CatalogMetadataContractTest.test_all_builtin_semantic_surfaces_have_live_handlers"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SEM.REGISTERED_SURFACES.NEGATIVE.001",
+        "rule_ids": [
+          "SEM.COVERAGE.REGISTERED_SURFACES.002"
+        ],
+        "unittest_symbol": "tests.test_catalog_contracts.CatalogMetadataContractTest.test_surface_output_and_coverage_closures_fail_closed"
+      },
+      {
+        "evidence_kind": "synthetic_negative",
+        "expected_policy": "reject",
+        "id": "TEST.SEM.TOPOLOGY.001",
+        "rule_ids": [
+          "SEM.TOPOLOGY.REGION_OWNERSHIP.001"
+        ],
+        "unittest_symbol": "tests.test_vnext_phase0_contracts.VNextPhase0PostconditionTest.test_topology_rejects_duplicate_ownership_and_unreachable_region"
+      }
+    ]
+  },
+  "snapshot_digest": "sha256:8df7f224ec010c8f9dafba8fc779437fddaa380727e38ee66a9e8104f4dee7d7"
+}

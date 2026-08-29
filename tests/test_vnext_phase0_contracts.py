@@ -12,6 +12,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from tests.catalog_coverage import covers_catalog_rules
+from tilesight_for_tilelang.catalog.types import FallbackPolicy
+
 
 def _source(
     kind: str = "semantic_tir",
@@ -533,6 +536,11 @@ class VNextPhase0PostconditionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "VNEXT_SEMANTIC_FACT_WITHOUT_ACTION"):
             require_valid_vnext_bundle(replace(_valid_bundle(), candidate_actions=()))
 
+    @covers_catalog_rules(
+        test_id="TEST.SEM.PURITY_COVERAGE.001",
+        rule_ids=("SEM.PURITY.FACT_LAYER.001", "SEM.COVERAGE.CENSUS.001"),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_purity_rejects_derived_source_and_unclassified_occurrence(self):
         from tilesight_for_tilelang.vnext_schema import validate_kernel_plan_purity
 
@@ -549,6 +557,11 @@ class VNextPhase0PostconditionTest(unittest.TestCase):
         self.assertIn("VNEXT_DERIVED_FACT_IN_SEMANTIC_TREE", codes)
         self.assertIn("VNEXT_UNCLASSIFIED_CENSUS_OCCURRENCE", codes)
 
+    @covers_catalog_rules(
+        test_id="TEST.SEM.TOPOLOGY.001",
+        rule_ids=("SEM.TOPOLOGY.REGION_OWNERSHIP.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_topology_rejects_duplicate_ownership_and_unreachable_region(self):
         from tilesight_for_tilelang.vnext_schema import (
             SemanticRegionFact,
@@ -597,6 +610,11 @@ class VNextPhase0PostconditionTest(unittest.TestCase):
         self.assertIn("VNEXT_PHYSICAL_REF_IN_LAYOUT", codes)
         self.assertIn("VNEXT_LANE_UNKNOWN_LAYOUT", codes)
 
+    @covers_catalog_rules(
+        test_id="TEST.SCH.COMPLETENESS.001",
+        rule_ids=("SCH.COMPLETENESS.ACTION_PHYSICAL.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_graph_completeness_rejects_dropped_action_and_physical_group(self):
         from tilesight_for_tilelang.vnext_schema import validate_graph_completeness
 
@@ -3396,6 +3414,11 @@ class Phase2Review13RegressionTest(unittest.TestCase):
         }
         self.assertIn("VNEXT_COMPILED_KERNEL_COMPOSED_OWNER_MISMATCH", codes)
 
+    @covers_catalog_rules(
+        test_id="TEST.PHY.BINDING.001",
+        rule_ids=("PHY.BINDING.JOINT_EVIDENCE.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_transport_and_reduction_require_joint_semantic_physical_proof(self):
         from tilesight_for_tilelang.vnext_schema import (
             PhysicalReductionEvidence,
@@ -3444,6 +3467,11 @@ class Phase2Review13RegressionTest(unittest.TestCase):
             {item.code for item in validate_vnext_bundle(reduction_bundle).diagnostics},
         )
 
+    @covers_catalog_rules(
+        test_id="TEST.PHY.PROVENANCE.001",
+        rule_ids=("PHY.PROVENANCE.OCCURRENCE_PARTITION.001",),
+        expected_policy=FallbackPolicy.REJECT,
+    )
     def test_occurrence_coverage_ledger_is_a_checked_partition(self):
         from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
 

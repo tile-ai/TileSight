@@ -38,30 +38,85 @@ from ..vnext_schema import (
     physical_group_coverage_signature,
 )
 
-_KERNEL_DEFINITION = re.compile(
-    r'extern\s+"C"\s+__global__\s+void\s+'
-    r"(?:__launch_bounds__\s*\(\s*(?P<threads>\d+)"
-    r"(?:\s*,\s*(?P<min_blocks>\d+))?\s*\)\s*)?"
-    r"(?P<name>[A-Za-z_]\w*)\s*\((?P<parameters>[^)]*)\)\s*\{"
+
+@dataclass(frozen=True)
+class ArtifactPatternProvider:
+    """Executable regex plus the catalog identity it authoritatively owns.
+
+    The extractor and maintainability catalog both consume this object.  This
+    prevents a second metadata-only regex declaration from drifting away from
+    the pattern that actually classifies generated CUDA.
+    """
+
+    surface_id: str
+    fallback_policy: str
+    fingerprint_families: tuple[str, ...]
+    emitted_physical_kinds: tuple[str, ...]
+    regex: re.Pattern[str]
+
+    def __post_init__(self) -> None:
+        if not self.surface_id.startswith("TL.PHY."):
+            raise ValueError("artifact pattern provider requires a physical surface ID")
+        if self.fallback_policy not in {"reject", "physical_unknown_partial"}:
+            raise ValueError("artifact pattern provider has an invalid fallback policy")
+        if not self.fingerprint_families or not self.emitted_physical_kinds:
+            raise ValueError("artifact pattern provider metadata cannot be empty")
+        if not isinstance(self.regex, re.Pattern):
+            raise TypeError("artifact pattern provider regex must be compiled")
+
+    def finditer(self, text: str, *args: Any, **kwargs: Any) -> Any:
+        return self.regex.finditer(text, *args, **kwargs)
+
+
+_KERNEL_DEFINITION = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1",
+    "physical_unknown_partial",
+    ("launch_bounds:{threads}:{min_blocks}",),
+    ("physical.launch", "physical.occupancy_constraint"),
+    re.compile(
+        r'extern\s+"C"\s+__global__\s+void\s+'
+        r"(?:__launch_bounds__\s*\(\s*(?P<threads>\d+)"
+        r"(?:\s*,\s*(?P<min_blocks>\d+))?\s*\)\s*)?"
+        r"(?P<name>[A-Za-z_]\w*)\s*\((?P<parameters>[^)]*)\)\s*\{"
+    ),
 )
 _THREAD_LT_IF = re.compile(
     r"if\s*\(\s*\(*\s*(?:\(\s*int\s*\)\s*)?threadIdx\.x\s*\)*"
     r"\s*<\s*(?P<split>\d+)\s*\)\s*\{"
 )
-_SETMAXNREG = re.compile(
-    r"warpgroup_reg_(?P<action>alloc|dealloc)\s*<\s*(?P<registers>\d+)\s*>"
+_SETMAXNREG = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.REGISTER_POLICY.V1",
+    "physical_unknown_partial",
+    ("warpgroup_reg.alloc:{registers}", "warpgroup_reg.dealloc:{registers}"),
+    ("physical.register_policy", "physical.thread_group"),
+    re.compile(r"warpgroup_reg_(?P<action>alloc|dealloc)\s*<\s*(?P<registers>\d+)\s*>"),
 )
-_WGMMA = re.compile(
-    r"tl::wgmma_(?P<mode>ss|rs)\s*<\s*"
-    r"tl::DataType::k(?P<a>\w+)\s*,\s*"
-    r"tl::DataType::k(?P<b>\w+)\s*,\s*"
-    r"tl::DataType::k(?P<acc>\w+)\s*,\s*"
-    r"(?P<m>\d+)\s*,\s*(?P<n>\d+)\s*,\s*(?P<k>\d+)\s*,"
+_WGMMA = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.WGMMA.V1",
+    "physical_unknown_partial",
+    (
+        "wgmma.ss:{a}:{b}:{acc}:{m}:{n}:{k}",
+        "wgmma.rs:{a}:{b}:{acc}:{m}:{n}:{k}",
+    ),
+    ("physical.instruction_group",),
+    re.compile(
+        r"tl::wgmma_(?P<mode>ss|rs)\s*<\s*"
+        r"tl::DataType::k(?P<a>\w+)\s*,\s*"
+        r"tl::DataType::k(?P<b>\w+)\s*,\s*"
+        r"tl::DataType::k(?P<acc>\w+)\s*,\s*"
+        r"(?P<m>\d+)\s*,\s*(?P<n>\d+)\s*,\s*(?P<k>\d+)\s*,"
+    ),
 )
-_ALL_REDUCE = re.compile(
-    r"tl::AllReduce<tl::(?P<operator>\w+)Op\s*,\s*(?P<width>\d+)\s*,"
-    r"\s*(?P<vector>\d+)\s*,\s*(?P<offset>\d+)\s*,"
-    r"\s*tl::NamedBarrier<(?P<participants>\d+)>>::run"
+_ALL_REDUCE = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.ALLREDUCE.V1",
+    "physical_unknown_partial",
+    ("allreduce:{operator}:{width}:{offset}:{participants}",),
+    ("physical.instruction_group", "physical.reduction"),
+    re.compile(
+        r"tl::AllReduce<tl::(?P<operator>\w+)Op\s*,\s*(?P<width>\d+)\s*,"
+        r"\s*(?P<vector>\d+)\s*,\s*(?P<offset>\d+)\s*,"
+        r"\s*tl::NamedBarrier<(?P<participants>\d+)>>::run"
+    ),
 )
 _VECTOR_ACCESS = re.compile(
     r"\*\s*\(\s*(?P<type>u?int[234]|float[234]|half[248])\s*\*\s*\)"
@@ -77,6 +132,20 @@ _SCALAR_NAMED_CAST_ACCESS = re.compile(
 )
 _CP_ASYNC = re.compile(
     r"(?:\btl::cp_async_gs(?:_conditional)?\s*[<(]|\bcp\.async(?!\.bulk\.tensor))"
+)
+_TMA_LOAD = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.TMA.V1",
+    "physical_unknown_partial",
+    ("tma.load", "tma.store"),
+    ("physical.instruction_group", "physical.transport"),
+    re.compile(r"\btl::tma_load\s*\("),
+)
+_TMA_STORE = ArtifactPatternProvider(
+    "TL.PHY.HOPPER.TMA.V1",
+    "physical_unknown_partial",
+    ("tma.load", "tma.store"),
+    ("physical.instruction_group", "physical.transport"),
+    re.compile(r"\btl::tma_store\s*\("),
 )
 _TL_CALL = re.compile(r"\btl::(?P<name>[A-Za-z_]\w*)\s*(?:<[^;{}]*?>)?\s*\(")
 _GENERIC_CALL = re.compile(
@@ -219,7 +288,9 @@ def _word_at(source: str, position: int, word: str) -> bool:
     if not source.startswith(word, position):
         return False
     end = position + len(word)
-    before_ok = position == 0 or not (source[position - 1].isalnum() or source[position - 1] == "_")
+    before_ok = position == 0 or not (
+        source[position - 1].isalnum() or source[position - 1] == "_"
+    )
     after_ok = end == len(source) or not (source[end].isalnum() or source[end] == "_")
     return before_ok and after_ok
 
@@ -230,7 +301,7 @@ def _raw_string_end(source: str, position: int) -> int | None:
     prefix = next(
         (
             item
-            for item in ("u8R\"", "uR\"", "UR\"", "LR\"", "R\"")
+            for item in ('u8R"', 'uR"', 'UR"', 'LR"', 'R"')
             if source.startswith(item, position)
         ),
         None,
@@ -436,7 +507,9 @@ def _inline_asm_cp_async_count(statement: str) -> int | None:
         if item.strip()
     )
     if not instructions or not all(
-        re.match(r"^(?:\{\s*)?(?:@[!%A-Za-z0-9_.]+\s+)?cp\.async(?!\.bulk\.tensor)", item)
+        re.match(
+            r"^(?:\{\s*)?(?:@[!%A-Za-z0-9_.]+\s+)?cp\.async(?!\.bulk\.tensor)", item
+        )
         is not None
         for item in instructions
     ):
@@ -444,9 +517,7 @@ def _inline_asm_cp_async_count(statement: str) -> int | None:
     return len(instructions)
 
 
-def _mask_lexical_noncode(
-    source: str, *, preserve_extern_c: bool = False
-) -> str:
+def _mask_lexical_noncode(source: str, *, preserve_extern_c: bool = False) -> str:
     """Mask comments and ordinary string/character literals, preserving offsets."""
 
     characters = list(source)
@@ -672,10 +743,7 @@ def _occurrence_ledger(body: str) -> _OccurrenceLedger:
     recognized_call_spans: list[Any] = []
     for pattern in (_WGMMA, _ALL_REDUCE, _CP_ASYNC, _SETMAXNREG):
         recognized_call_spans.extend(pattern.finditer(executable_body))
-    for pattern in (
-        re.compile(r"\btl::tma_load\s*\("),
-        re.compile(r"\btl::tma_store\s*\("),
-    ):
+    for pattern in (_TMA_LOAD, _TMA_STORE):
         recognized_call_spans.extend(pattern.finditer(executable_body))
     for name in ("cosf", "sinf", "expf", "tanhf", "erff", "rsqrtf"):
         recognized_call_spans.extend(
@@ -823,10 +891,7 @@ def _launch_stack_window(source: str, call_start: int) -> str | None:
         for match in _STACK_DECLARATION.finditer(window)
         if _is_statement_root(window, match.start())
     )
-    boundaries.extend(
-        match.end()
-        for match in _FFI_CALL.finditer(window)
-    )
+    boundaries.extend(match.end() for match in _FFI_CALL.finditer(window))
     return window[max(boundaries) :]
 
 
@@ -962,7 +1027,9 @@ def _host_launch(
     )
 
 
-def _top_level_matches(pattern: re.Pattern[str], source: str) -> tuple[Any, ...]:
+def _top_level_matches(
+    pattern: re.Pattern[str] | ArtifactPatternProvider, source: str
+) -> tuple[Any, ...]:
     """Return matches that are not nested in another compound statement."""
 
     matches = tuple(pattern.finditer(source))
@@ -1029,10 +1096,14 @@ def _thread_groups(
     tuple[Diagnostic, ...],
 ]:
     if kernel.threads is None:
-        return (), (), (
-            _diagnostic(
-                "VNEXT_CUDA_LAUNCH_BOUNDS_MISSING",
-                "generated CUDA did not expose a physical block size",
+        return (
+            (),
+            (),
+            (
+                _diagnostic(
+                    "VNEXT_CUDA_LAUNCH_BOUNDS_MISSING",
+                    "generated CUDA did not expose a physical block size",
+                ),
             ),
         )
     cta_id = _id("thread_group", kernel_id, "cta", 0, kernel.threads)
@@ -1082,9 +1153,7 @@ def _thread_groups(
     return tuple(groups), tuple(policies), tuple(diagnostics)
 
 
-_DECLARATION_ATTRIBUTE = re.compile(
-    r"\b(?:alignas|__align__)\s*\([^()]*\)"
-)
+_DECLARATION_ATTRIBUTE = re.compile(r"\b(?:alignas|__align__)\s*\([^()]*\)")
 _DECLARATION_SPECIFIERS = re.compile(
     r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\s*<[^;{}=]+>)?"
     r"|[*&])+"
@@ -1095,7 +1164,7 @@ _DECLARATION_SPECIFIERS = re.compile(
 
 def _looks_like_declaration_specifiers(prefix: str) -> bool:
     cleaned = _DECLARATION_ATTRIBUTE.sub(" ", prefix).strip()
-    if not cleaned or any(char in cleaned for char in "=[]+/%|^!?\""):
+    if not cleaned or any(char in cleaned for char in '=[]+/%|^!?"'):
         return False
     if "->" in cleaned or "." in cleaned:
         return False
@@ -1171,10 +1240,14 @@ def _array_declaration_match_starts(body: str) -> frozenset[int]:
                         continue
                     if left >= 0:
                         declarator_prefix = segment[: declarator.start()].strip()
-                        if declarator_prefix and re.fullmatch(
-                            r"(?:(?:const|volatile|restrict|__restrict__)\s+|[*&]\s*)*",
-                            declarator_prefix,
-                        ) is None:
+                        if (
+                            declarator_prefix
+                            and re.fullmatch(
+                                r"(?:(?:const|volatile|restrict|__restrict__)\s+|[*&]\s*)*",
+                                declarator_prefix,
+                            )
+                            is None
+                        ):
                             continue
                     declarations.add(
                         statement_start + segment_start + declarator.start()
@@ -1199,10 +1272,10 @@ def _instruction_groups(
         )
         fingerprints[("tensor_core", fingerprint)].append(fingerprint)
     for name, pattern in (
-        ("tma.load", r"\btl::tma_load\s*\("),
-        ("tma.store", r"\btl::tma_store\s*\("),
+        ("tma.load", _TMA_LOAD),
+        ("tma.store", _TMA_STORE),
     ):
-        count = len(re.findall(pattern, body))
+        count = len(tuple(pattern.finditer(body)))
         if count:
             fingerprints[("tma", name)].extend((name,) * count)
     for match in _ALL_REDUCE.finditer(body):
@@ -1235,8 +1308,7 @@ def _instruction_groups(
             (fingerprint,) * scalar_occurrences
         )
     cp_async_occurrences = (
-        len(tuple(_CP_ASYNC.finditer(body)))
-        + ledger.cp_async_inline_asm_occurrences
+        len(tuple(_CP_ASYNC.finditer(body))) + ledger.cp_async_inline_asm_occurrences
     )
     if cp_async_occurrences:
         fingerprint = "cp_async.global_to_shared"
@@ -1251,8 +1323,7 @@ def _instruction_groups(
     if sfu_names:
         fingerprint = "sfu:" + ",".join(sfu_names)
         fingerprints[("sfu", fingerprint)].extend(
-            (fingerprint,)
-            * sum(len(sfu_matches[name]) for name in sfu_names)
+            (fingerprint,) * sum(len(sfu_matches[name]) for name in sfu_names)
         )
     return tuple(
         PhysicalInstructionGroup(
@@ -1283,14 +1354,9 @@ def _unknown_groups(
     source: FactSource,
     ledger: _OccurrenceLedger,
 ) -> tuple[PhysicalUnknownGroup, ...]:
-    generic_body = _mask_spans(
-        ledger.executable_body, ledger.recognized_call_spans
-    )
+    generic_body = _mask_spans(ledger.executable_body, ledger.recognized_call_spans)
     unknown_tl_matches = tuple(_TL_CALL.finditer(generic_body))
-    unknown_tl_calls = {
-        f"tl::{match.group('name')}"
-        for match in unknown_tl_matches
-    }
+    unknown_tl_calls = {f"tl::{match.group('name')}" for match in unknown_tl_matches}
     generic_exclusions = {
         "if",
         "for",
@@ -1330,14 +1396,8 @@ def _unknown_groups(
         and match.group("name") not in generic_exclusions
         and match.group("name") not in {"__asm__", "asm", "__volatile__"}
     )
-    unknown_generic_calls = {
-        match.group("name") for match in unknown_generic_matches
-    }
-    unknown_calls = tuple(
-        sorted(
-            unknown_tl_calls | unknown_generic_calls
-        )
-    )
+    unknown_generic_calls = {match.group("name") for match in unknown_generic_matches}
+    unknown_calls = tuple(sorted(unknown_tl_calls | unknown_generic_calls))
     groups: list[PhysicalUnknownGroup] = []
     if unknown_calls:
         groups.append(
@@ -1478,7 +1538,9 @@ def _action_for_operation(bundle: AnalysisPlanBundle, operation_id: str) -> str 
     return matches[0] if len(matches) == 1 else None
 
 
-def _region_within(bundle: AnalysisPlanBundle, region_id: str, ancestor_id: str) -> bool:
+def _region_within(
+    bundle: AnalysisPlanBundle, region_id: str, ancestor_id: str
+) -> bool:
     regions = {item.id: item for item in bundle.semantic.regions}
     current: str | None = region_id
     seen: set[str] = set()
@@ -1640,7 +1702,9 @@ def generated_cuda_occurrence_expectation(
 
     artifact = inputs.compilation_artifact
     source_text = artifact.generated_device_source or ""
-    if artifact.target_kind != "cuda" or artifact.source_hash != text_digest(source_text):
+    if artifact.target_kind != "cuda" or artifact.source_hash != text_digest(
+        source_text
+    ):
         raise ValueError("generated CUDA census requires an exact source artifact")
     kernel = _selected_kernel(inputs)
     kernel_id = _kernel_id(inputs, kernel)
@@ -1692,9 +1756,7 @@ def _policy_matches_wgmma(
     operation_m, operation_n, operation_k = operation_shape
     if not all(
         extent >= instruction and extent % instruction == 0
-        for extent, instruction in zip(
-            operation_shape, instruction_shape, strict=True
-        )
+        for extent, instruction in zip(operation_shape, instruction_shape, strict=True)
     ):
         return False
     if not (
@@ -1764,12 +1826,8 @@ def _actor_refined_policy_matches_wgmma(
         or cta_group.kind != "cta"
     ):
         return False
-    participant_count = sum(
-        high - low + 1 for low, high in actor_group.thread_ranges
-    )
-    cta_participant_count = sum(
-        high - low + 1 for low, high in cta_group.thread_ranges
-    )
+    participant_count = sum(high - low + 1 for low, high in actor_group.thread_ranges)
+    cta_participant_count = sum(high - low + 1 for low, high in cta_group.thread_ranges)
     if (
         participant_count != 128
         or policy.thread_count == participant_count
@@ -1783,9 +1841,7 @@ def _actor_refined_policy_matches_wgmma(
         return False
     return all(
         extent >= instruction and extent % instruction == 0
-        for extent, instruction in zip(
-            operation_shape, instruction_shape, strict=True
-        )
+        for extent, instruction in zip(operation_shape, instruction_shape, strict=True)
     )
 
 
@@ -1815,7 +1871,9 @@ def _contraction_bindings(
     for evidence in bundle.derived_evidence:
         if isinstance(evidence.payload, MmaLoweringPolicyEvidence):
             policies_by_operation[evidence.payload.operation_id].append(evidence)
-    pending: list[tuple[Any, str, Any, PhysicalThreadGroup | None, PhysicalInstructionGroup]] = []
+    pending: list[
+        tuple[Any, str, Any, PhysicalThreadGroup | None, PhysicalInstructionGroup]
+    ] = []
     unresolved: list[str] = []
     for operation in bundle.semantic.operations:
         if operation.kind != "contraction" or len(operation.access_ids) < 2:
@@ -1834,9 +1892,11 @@ def _contraction_bindings(
         policies = tuple(policies_by_operation.get(operation.id, ()))
         semantic_dtypes = _contraction_dtypes(bundle, operation)
         operation_shape = _operation_contraction_shape(operation)
-        actor_group = _physical_actor_group(
-            bundle, operation, thread_groups, actor_groups
-        ) if actor_groups else None
+        actor_group = (
+            _physical_actor_group(bundle, operation, thread_groups, actor_groups)
+            if actor_groups
+            else None
+        )
         action_id = _action_for_operation(bundle, operation.id)
         matches = (
             ()
@@ -1983,11 +2043,7 @@ def _transport_evidence(
         elif direction != "unknown" and len(scalar) == 1:
             groups, transport = scalar, "scalar_ldst"
         action_id = _action_for_operation(bundle, operation.id)
-        if (
-            len(groups) != 1
-            or action_id is None
-            or _source_occurrences(groups[0]) != 1
-        ):
+        if len(groups) != 1 or action_id is None or _source_occurrences(groups[0]) != 1:
             unresolved.append(operation.id)
             continue
         pending.append((operation, direction, groups[0], transport, action_id))
@@ -2055,7 +2111,9 @@ def _reduction_evidence(
         for item in thread_groups
         if len(item.thread_ranges) == 1
     }
-    pending: list[tuple[Any, PhysicalInstructionGroup, PhysicalThreadGroup, str | None]] = []
+    pending: list[
+        tuple[Any, PhysicalInstructionGroup, PhysicalThreadGroup, str | None]
+    ] = []
     unresolved: list[str] = []
     for operation in bundle.semantic.operations:
         if operation.kind != "reduction":
@@ -2096,10 +2154,15 @@ def _reduction_evidence(
             unresolved.append(operation.id)
             continue
         fingerprint = group.instruction_fingerprints[0]
-        match = re.search(r"offset(?P<offset>\d+)\.participants(?P<count>\d+)", fingerprint)
+        match = re.search(
+            r"offset(?P<offset>\d+)\.participants(?P<count>\d+)", fingerprint
+        )
         participant = None
         if match is not None:
-            key = (int(match.group("offset")), int(match.group("offset")) + int(match.group("count")))
+            key = (
+                int(match.group("offset")),
+                int(match.group("offset")) + int(match.group("count")),
+            )
             participant = thread_by_range.get(key)
         if participant is None and len(thread_groups) == 1:
             participant = thread_groups[0]
@@ -2414,7 +2477,10 @@ class GeneratedCudaExtractor:
         block = inputs.physical_block or host_block
         if block is None and kernel.threads is not None:
             block = (kernel.threads, 1, 1)
-        if inputs.physical_grid is not None and host_grid not in {None, inputs.physical_grid}:
+        if inputs.physical_grid is not None and host_grid not in {
+            None,
+            inputs.physical_grid,
+        }:
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_PHYSICAL_GRID_CONFLICT",
@@ -2423,7 +2489,10 @@ class GeneratedCudaExtractor:
                     host=host_grid,
                 )
             )
-        if inputs.physical_block is not None and host_block not in {None, inputs.physical_block}:
+        if inputs.physical_block is not None and host_block not in {
+            None,
+            inputs.physical_block,
+        }:
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_PHYSICAL_BLOCK_CONFLICT",
@@ -2432,10 +2501,10 @@ class GeneratedCudaExtractor:
                     host=host_block,
                 )
             )
-        if (
-            inputs.dynamic_smem_bytes is not None
-            and host_dynamic_smem not in {None, inputs.dynamic_smem_bytes}
-        ):
+        if inputs.dynamic_smem_bytes is not None and host_dynamic_smem not in {
+            None,
+            inputs.dynamic_smem_bytes,
+        }:
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_DYNAMIC_SMEM_CONFLICT",
@@ -2444,7 +2513,11 @@ class GeneratedCudaExtractor:
                     host=host_dynamic_smem,
                 )
             )
-        if kernel.threads is not None and block is not None and block[0] != kernel.threads:
+        if (
+            kernel.threads is not None
+            and block is not None
+            and block[0] != kernel.threads
+        ):
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_LAUNCH_BOUNDS_BLOCK_CONFLICT",
@@ -2628,14 +2701,18 @@ class BinaryMetadataExtractor:
     ) -> bool:
         del bundle
         artifact = inputs.compilation_artifact
-        return artifact.binary_hash is not None or artifact.function_attributes is not None
+        return (
+            artifact.binary_hash is not None or artifact.function_attributes is not None
+        )
 
     def extract(
         self, inputs: PhysicalArtifactInputs, bundle: AnalysisPlanBundle
     ) -> PhysicalExtractionFragment:
         artifact = inputs.compilation_artifact
         kernel_id = compiled_kernel_id(inputs)
-        identity = artifact.binary_hash or artifact.cache_key_digest or artifact.source_hash
+        identity = (
+            artifact.binary_hash or artifact.cache_key_digest or artifact.source_hash
+        )
         if identity is None:
             raise ValueError("compiler metadata requires artifact identity")
         source_ref = f"binary_metadata:{identity}"
@@ -2649,11 +2726,9 @@ class BinaryMetadataExtractor:
         )
         attributes = dict(artifact.function_attributes or {})
         diagnostics: list[Diagnostic] = []
-        if (
-            inputs.static_smem_bytes is not None
-            and attributes.get("static_smem_bytes")
-            not in {None, inputs.static_smem_bytes}
-        ):
+        if inputs.static_smem_bytes is not None and attributes.get(
+            "static_smem_bytes"
+        ) not in {None, inputs.static_smem_bytes}:
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_STATIC_SMEM_CONFLICT",
@@ -2662,11 +2737,9 @@ class BinaryMetadataExtractor:
                     metadata=attributes.get("static_smem_bytes"),
                 )
             )
-        if (
-            inputs.dynamic_smem_bytes is not None
-            and attributes.get("dynamic_smem_bytes")
-            not in {None, inputs.dynamic_smem_bytes}
-        ):
+        if inputs.dynamic_smem_bytes is not None and attributes.get(
+            "dynamic_smem_bytes"
+        ) not in {None, inputs.dynamic_smem_bytes}:
             diagnostics.append(
                 _diagnostic(
                     "VNEXT_DYNAMIC_SMEM_METADATA_CONFLICT",
@@ -2806,7 +2879,9 @@ class LoweredTirCheckpointExtractor:
         self, inputs: PhysicalArtifactInputs, bundle: AnalysisPlanBundle
     ) -> bool:
         del bundle
-        return inputs.lowered_tir is not None and inputs.lowered_tir_source_ref is not None
+        return (
+            inputs.lowered_tir is not None and inputs.lowered_tir_source_ref is not None
+        )
 
     def extract(
         self, inputs: PhysicalArtifactInputs, bundle: AnalysisPlanBundle
