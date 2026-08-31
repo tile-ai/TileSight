@@ -216,9 +216,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                     for index, loop in enumerate(loops)
                     for phase in loop.phases
                 }
-                projections = {
-                    item.phase_id: item for item in prepared.topology.phases
-                }
+                projections = {item.phase_id: item for item in prepared.topology.phases}
                 for phase_id in assembled.selected_phase_ids:
                     phase = phase_values[phase_id]
                     if projections[phase_id].read_access_ids:
@@ -232,9 +230,11 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                     item.name for loop in loops for item in loop.dependencies
                 }
                 for dependency in prepared.topology.dependencies:
-                    if dependency.kind != "raw" or owner[
-                        dependency.source_phase_id
-                    ] == owner[dependency.target_phase_id]:
+                    if (
+                        dependency.kind != "raw"
+                        or owner[dependency.source_phase_id]
+                        == owner[dependency.target_phase_id]
+                    ):
                         continue
                     crossed += 1
                     source_aliases = {
@@ -351,9 +351,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
             return_value=((), ("injected unresolved release",)),
         ):
             _analysis, suite = build_stage4_reports(
-                self.semantic[
-                    "attention_persistent_b1_h32_s2048_d128_fp16"
-                ],
+                self.semantic["attention_persistent_b1_h32_s2048_d128_fp16"],
                 case_id="release-failure",
                 arch=self.arch,
             )
@@ -369,9 +367,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
         _analysis, suite = build_stage4_reports(
             self.semantic["gemm_1024_fp16"], case_id="missing-arch", arch=None
         )
-        self.assertEqual(
-            suite.report("gemm.full_native").readiness, "failed"
-        )
+        self.assertEqual(suite.report("gemm.full_native").readiness, "failed")
         self.assertEqual(
             suite.report("gemm.full_native").blockers[0].code,
             "DAG_OFFICIAL_PROBE_FAILED",
@@ -472,11 +468,12 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
         self.assertEqual(len(set(digests.values())), 5, digests)
 
     def test_softcap_mutation_preserves_non_pointwise_work(self):
-        from experiments.reproducers.gate_dag_lowering_stage1_semantics import (
-            _primfunc,
-        )
         from tileops.kernels.attention.gqa_fwd_ws import (
             _gqa_fwd_ws_persistent_causal_kernel,
+        )
+
+        from experiments.reproducers.gate_dag_lowering_stage1_semantics import (
+            _primfunc,
         )
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
         from tilesight_for_tilelang.lowering import build_stage4_reports

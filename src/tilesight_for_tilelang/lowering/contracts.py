@@ -269,9 +269,7 @@ class WorkAxisOwnership:
     """Proof that one semantic axis is multiplied outside phase-local Work."""
 
     axis_fact_id: str
-    owner: Literal[
-        "periodic_iteration", "work_grid", "predicate", "non_work_mapping"
-    ]
+    owner: Literal["periodic_iteration", "work_grid", "predicate", "non_work_mapping"]
     source_fact_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
@@ -318,7 +316,9 @@ class PhaseTopologyCostContext:
         ):
             raise ValueError("pipeline_stages must be positive or not_applicable")
         if len(self.dependency_pattern) != len(set(self.dependency_pattern)):
-            raise ValueError("topology cost dependency_pattern cannot contain duplicates")
+            raise ValueError(
+                "topology cost dependency_pattern cannot contain duplicates"
+            )
         _require_unique("topology cost evidence_ids", self.evidence_ids)
 
 
@@ -444,9 +444,9 @@ class CostBindingDescriptor:
     calibration_key_fields: JsonFields
     context_fields: tuple[str, ...]
     conflict_policy: Literal["exclusive_component"] = "exclusive_component"
-    composition_policy: Literal[
+    composition_policy: Literal["calibrated_workload_timing"] = (
         "calibrated_workload_timing"
-    ] = "calibrated_workload_timing"
+    )
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -1392,9 +1392,9 @@ class CalibrationRequirement:
     logical_resources: tuple[str, ...]
     context_fields: tuple[str, ...]
     conflict_policy: Literal["exclusive_component"] = "exclusive_component"
-    composition_policy: Literal[
+    composition_policy: Literal["calibrated_workload_timing"] = (
         "calibrated_workload_timing"
-    ] = "calibrated_workload_timing"
+    )
 
     def __post_init__(self) -> None:
         _require_official_id("calibration phase_id", self.phase_id)
@@ -1411,7 +1411,9 @@ class CalibrationRequirement:
             _require_official_id("calibration logical resource", resource)
         _require_unique("calibration context_fields", self.context_fields)
         _require_choice(
-            "calibration conflict_policy", self.conflict_policy, ("exclusive_component",)
+            "calibration conflict_policy",
+            self.conflict_policy,
+            ("exclusive_component",),
         )
         _require_choice(
             "calibration composition_policy",

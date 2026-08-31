@@ -16,9 +16,9 @@ from .contracts import (
     LogicalWorkSpec,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
-    WorkEvidence,
     WorkAxisOwnership,
     WorkDomainOwnership,
+    WorkEvidence,
 )
 
 WORK_SCHEMA = "tl.work/v1"
@@ -230,13 +230,14 @@ def _projected_pointwise_footprint(
         element_bytes = _dtype_bytes(buffer.dtype)
         if base is None or element_bytes is None:
             return None
-        variable_names = _expression_variable_names(
-            (*access.index_root_ids,), facts
-        )
+        variable_names = _expression_variable_names((*access.index_root_ids,), facts)
         multiplier = 1
         for axis_id in work_axis_ids:
             axis = axes[axis_id]
-            if axis_id not in access.enclosing_axis_ids or axis.name not in variable_names:
+            if (
+                axis_id not in access.enclosing_axis_ids
+                or axis.name not in variable_names
+            ):
                 continue
             extent = _resolve_dimension(axis.extent, bindings)
             if extent is None:
@@ -312,10 +313,11 @@ class TileLangSemanticInterpreter:
         *,
         operation: SemanticOperationFact,
         facts: Any,
-        domain_ownership: WorkDomainOwnership = WorkDomainOwnership(()),
+        domain_ownership: WorkDomainOwnership | None = None,
         parameter_bindings: JsonFields = (),
     ) -> InterpretedWork:
         bindings = dict(parameter_bindings)
+        domain_ownership = domain_ownership or WorkDomainOwnership(())
         if len(bindings) != len(parameter_bindings):
             raise ValueError("Work parameter bindings cannot contain duplicates")
         if operation.kind == "opaque":
@@ -569,9 +571,7 @@ class TileLangSemanticInterpreter:
         totals: Counter[str] = Counter()
         for category, _opcode, _dtype, count in histogram:
             totals[category] += count * elements
-        footprint = _projected_pointwise_footprint(
-            operation, facts, bindings, axis_ids
-        )
+        footprint = _projected_pointwise_footprint(operation, facts, bindings, axis_ids)
         if footprint is None:
             return self._incomplete(
                 operation,
@@ -863,9 +863,7 @@ def build_work_multiplicity(
                     )
                 )
     else:
-        periodic_region_ids = {
-            item.region_id for item in topology.periodic_descriptors
-        }
+        periodic_region_ids = {item.region_id for item in topology.periodic_descriptors}
         for descriptor in topology.periodic_descriptors:
             source_loop = loops[descriptor.source_loop_ids[-1]]
             entries.append(
@@ -1007,9 +1005,10 @@ def validate_work_multiplicity(
                 or item.work.bytes != read_bytes + write_bytes
             ):
                 errors.append(f"operation {operation.id} pointwise factors disagree")
-        elif item.work.kind == "reduction" and attrs.get(
-            "tl.work.reduced_elements"
-        ) != logical_elements:
+        elif (
+            item.work.kind == "reduction"
+            and attrs.get("tl.work.reduced_elements") != logical_elements
+        ):
             errors.append(f"operation {operation.id} reduction factors disagree")
         elif item.work.kind == "transfer":
             footprints = attrs.get("tl.work.access_footprints", ())
@@ -1036,8 +1035,8 @@ def validate_work_multiplicity(
 __all__ = [
     "WORK_SCHEMA",
     "TileLangSemanticInterpreter",
-    "build_work_multiplicity",
     "build_work_domain_ownership",
+    "build_work_multiplicity",
     "project_phase_work",
     "validate_work_multiplicity",
 ]

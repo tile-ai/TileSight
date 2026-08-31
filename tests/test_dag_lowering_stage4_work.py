@@ -153,7 +153,9 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             for item in self.interpreted["reduce_sum_4096x1024_fp16"]
             if item.work is not None and item.work.kind == "pointwise"
         )
-        by_elements = {dict(item.attrs)["tl.work.logical_elements"]: item for item in works}
+        by_elements = {
+            dict(item.attrs)["tl.work.logical_elements"]: item for item in works
+        }
         self.assertEqual(set(by_elements), {8, 8 * 1024})
         self.assertEqual(by_elements[8 * 1024].flops, 8 * 1024)
         self.assertEqual(by_elements[8 * 1024].bytes, 8 * 1024 * (2 + 4))
@@ -186,9 +188,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             "int32": 4,
         }
         proved_broadcast = False
-        for item in self.interpreted[
-            "attention_persistent_b1_h32_s2048_d128_fp16"
-        ]:
+        for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]:
             work = item.work
             if work is None or work.kind != "pointwise":
                 continue
@@ -246,7 +246,9 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertFalse(any(supported.values()), supported)
         gemm = self.ledgers["gemm_1024_fp16"].entries
         periodic = tuple(
-            item for item in gemm if item.applied_multiplier_owner == "periodic_iteration"
+            item
+            for item in gemm
+            if item.applied_multiplier_owner == "periodic_iteration"
         )
         self.assertTrue(any(item.extent == 32 for item in periodic))
         self.assertFalse(
@@ -260,15 +262,12 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         factors = tuple(
             item.extent
             for item in gemm
-            if dict(item.slice_spec).get("operation_id")
-            == contraction.operation_id
+            if dict(item.slice_spec).get("operation_id") == contraction.operation_id
             and not dict(item.slice_spec).get("identity")
         )
         self.assertEqual(contraction.work.flops, 2 * prod(factors))
 
-        attention = self.ledgers[
-            "attention_persistent_b1_h32_s2048_d128_fp16"
-        ].entries
+        attention = self.ledgers["attention_persistent_b1_h32_s2048_d128_fp16"].entries
         class_grid = tuple(
             item
             for item in attention
@@ -289,9 +288,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual(len(finalize), 16)
         self.assertEqual({item.extent for item in finalize}, {1})
         self.assertEqual(len(middle), 14)
-        self.assertEqual(
-            sorted(item.extent for item in middle), list(range(1, 15))
-        )
+        self.assertEqual(sorted(item.extent for item in middle), list(range(1, 15)))
 
 
 if __name__ == "__main__":

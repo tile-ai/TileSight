@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 from ..models import Diagnostic
 from .contracts import (
     CostBindingDescriptor,
@@ -100,10 +101,14 @@ class WorkComponentDescriptor:
             raise ValueError(
                 f"component {self.component_id} lacks calibration attrs {sorted(missing)}"
             )
-        topology_fields = {} if topology_context is None else {
-            "tl.topology.pipeline_stages": topology_context.pipeline_stages,
-            "tl.topology.dependency_pattern": topology_context.dependency_pattern,
-        }
+        topology_fields = (
+            {}
+            if topology_context is None
+            else {
+                "tl.topology.pipeline_stages": topology_context.pipeline_stages,
+                "tl.topology.dependency_pattern": topology_context.dependency_pattern,
+            }
+        )
         missing_topology = set(self.topology_key_fields) - set(topology_fields)
         if missing_topology:
             raise ValueError(

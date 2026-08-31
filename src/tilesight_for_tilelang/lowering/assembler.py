@@ -38,8 +38,8 @@ from .contracts import (
     MultiplicityLedger,
     NativeExecutionBinding,
     NonExecutableIRSummary,
-    PipelineReleaseBinding,
     PhaseTopologyCostContext,
+    PipelineReleaseBinding,
     ReadinessFacts,
     ResourceOrderBinding,
     SemanticAnalysisReport,
@@ -67,7 +67,9 @@ from .work import (
 )
 
 
-def _region_descendant_phases(topology: StructuralProjection, region_id: str) -> tuple[str, ...]:
+def _region_descendant_phases(
+    topology: StructuralProjection, region_id: str
+) -> tuple[str, ...]:
     regions = {item.region_id: item for item in topology.regions}
     phases = set(topology.phase_ids)
     result: list[str] = []
@@ -132,17 +134,37 @@ def _phase_topology_cost_contexts(
         pattern: list[tuple[Any, ...]] = []
         for item in topology.dependencies:
             if item.source_phase_id == phase_id:
-                pattern.append(("out", item.kind, item.source_event, item.target_event, item.iteration_distance))
+                pattern.append(
+                    (
+                        "out",
+                        item.kind,
+                        item.source_event,
+                        item.target_event,
+                        item.iteration_distance,
+                    )
+                )
                 evidence_ids.extend(item.evidence_ids)
             if item.target_phase_id == phase_id:
-                pattern.append(("in", item.kind, item.source_event, item.target_event, item.iteration_distance))
+                pattern.append(
+                    (
+                        "in",
+                        item.kind,
+                        item.source_event,
+                        item.target_event,
+                        item.iteration_distance,
+                    )
+                )
                 evidence_ids.extend(item.evidence_ids)
         for item in topology.carries:
             if item.source_phase_id == phase_id:
-                pattern.append(("carry_out", "carry", "done", "start", item.iteration_distance))
+                pattern.append(
+                    ("carry_out", "carry", "done", "start", item.iteration_distance)
+                )
                 evidence_ids.extend(item.evidence_ids)
             if item.target_phase_id == phase_id:
-                pattern.append(("carry_in", "carry", "done", "start", item.iteration_distance))
+                pattern.append(
+                    ("carry_in", "carry", "done", "start", item.iteration_distance)
+                )
                 evidence_ids.extend(item.evidence_ids)
         pattern_counts: dict[tuple[Any, ...], int] = {}
         for item in pattern:
@@ -156,6 +178,7 @@ def _phase_topology_cost_contexts(
             evidence_ids=tuple(dict.fromkeys(evidence_ids)),
         )
     return result
+
 
 _TILESIGHT_REVISION = "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
 
@@ -261,9 +284,7 @@ def _prepare(
         semantic=semantic, parameter_bindings=parameter_bindings
     )
     interpreter = TileLangSemanticInterpreter()
-    domain_ownership = build_work_domain_ownership(
-        semantic=semantic, topology=topology
-    )
+    domain_ownership = build_work_domain_ownership(semantic=semantic, topology=topology)
     interpreted = interpreter.interpret_all(
         facts=facts,
         domain_ownership=domain_ownership,
@@ -384,8 +405,7 @@ def _prepare(
                     release_bindings, release_errors = resolve_pipeline_releases(
                         requirements=requirements,
                         phase_work_families={
-                            phase_id: work.kind
-                            for phase_id, work in phase_work.items()
+                            phase_id: work.kind for phase_id, work in phase_work.items()
                         },
                         cost_bindings=bindings,
                         resource_orders=resource_orders,
@@ -1254,9 +1274,7 @@ def _assemble_native(
             if region.kind in {"loop", "periodic_loop"}:
                 loop_names[region.region_id] = loop_name
             iterations = (
-                region.trip_count
-                if region.kind in {"loop", "periodic_loop"}
-                else 1
+                region.trip_count if region.kind in {"loop", "periodic_loop"} else 1
             )
             if iterations is None:
                 raise ValueError(
@@ -1764,7 +1782,11 @@ def _failed_request_report(
                 code,
                 message,
                 category="internal",
-                stage=("tilesight_official_probe" if assembly_passed else "tilesight_static_assembly"),
+                stage=(
+                    "tilesight_official_probe"
+                    if assembly_passed
+                    else "tilesight_static_assembly"
+                ),
             ),
         ),
     )
