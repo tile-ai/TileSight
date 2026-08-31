@@ -148,6 +148,16 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                 projections = {item.phase_id: item for item in prepared.topology.phases}
                 for _region_id, item in assembled:
                     loop = item.kernel_ir.launches[0].periodic_loops[0]
+                    raw_dependency_ids = {
+                        dependency.dependency_id
+                        for dependency in prepared.topology.dependencies
+                        if dependency.kind == "raw"
+                    }
+                    self.assertFalse(
+                        raw_dependency_ids.intersection(
+                            dependency.name for dependency in loop.dependencies
+                        )
+                    )
                     writers = {}
                     for phase in loop.phases:
                         if projections[phase.name].read_access_ids:

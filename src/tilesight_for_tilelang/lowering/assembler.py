@@ -895,6 +895,16 @@ def _assemble_loop(
                 dependency.source_phase_id,
                 dependency.target_phase_id,
             }.issubset(selected_set):
+                if dependency.kind == "raw":
+                    if dependency.iteration_distance != 0:
+                        raise ValueError(
+                            "loop-carried RAW must be represented by StateCarry"
+                        )
+                    # The one-writer SSA Buffer is the sole authority for
+                    # same-iteration RAW.  TileSight derives writer.done ->
+                    # reader.start during lowering; adding loop.after here
+                    # would duplicate the same semantic constraint.
+                    continue
                 loop.after(
                     _event(phases[dependency.source_phase_id], dependency.source_event),
                     _event(phases[dependency.target_phase_id], dependency.target_event),
@@ -1140,6 +1150,12 @@ def _assemble_native(
                     dependency.source_phase_id,
                     dependency.target_phase_id,
                 }.issubset(owned_set):
+                    if dependency.kind == "raw":
+                        if dependency.iteration_distance != 0:
+                            raise ValueError(
+                                "loop-carried RAW must be represented by StateCarry"
+                            )
+                        continue
                     loop.after(
                         _event(
                             phase_values[dependency.source_phase_id],
