@@ -314,6 +314,16 @@ class WorkDomainOwnership:
             if dict(item.slice_spec).get("kind") == "whole_axis"
         )
 
+    @property
+    def partial_axis_ids(self) -> frozenset[str]:
+        """Axes with a declared slice that Stage 4 must project or reject."""
+
+        return frozenset(
+            item.axis_fact_id
+            for item in self.axes
+            if dict(item.slice_spec).get("kind") != "whole_axis"
+        )
+
 
 @dataclass(frozen=True)
 class PhaseTopologyCostContext:

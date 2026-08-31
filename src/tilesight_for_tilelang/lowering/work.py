@@ -261,6 +261,11 @@ def _affine_work_coefficients(
     ):
         return {}
     if opcode == "cast" and len(expression.operand_ids) == 1:
+        operand = facts.expressions.get(expression.operand_ids[0])
+        if operand is None or not _proved_injective_integer_cast(
+            operand.dtype, expression.dtype
+        ):
+            return None
         return _affine_work_coefficients(
             expression.operand_ids[0],
             facts=facts,
@@ -310,6 +315,29 @@ def _affine_work_coefficients(
         scale = Fraction(literal)
         return {name: value * scale for name, value in child.items() if value * scale}
     return None
+
+
+def _integer_dtype(dtype: str) -> tuple[bool, int] | None:
+    match = re.fullmatch(r"(u?)int(8|16|32|64)", dtype.lower())
+    if match is None:
+        return None
+    return match.group(1) == "u", int(match.group(2))
+
+
+def _proved_injective_integer_cast(source_dtype: str, target_dtype: str) -> bool:
+    """Accept only integer casts whose target represents every source value."""
+
+    source = _integer_dtype(source_dtype)
+    target = _integer_dtype(target_dtype)
+    if source is None or target is None:
+        return False
+    source_unsigned, source_bits = source
+    target_unsigned, target_bits = target
+    if source_unsigned == target_unsigned:
+        return target_bits >= source_bits
+    if source_unsigned and not target_unsigned:
+        return target_bits > source_bits
+    return False
 
 
 def _matrix_rank(rows: tuple[tuple[Fraction, ...], ...]) -> int:
@@ -496,6 +524,21 @@ class TileLangSemanticInterpreter:
         bindings = dict(parameter_bindings)
         if len(bindings) != len(parameter_bindings):
             raise ValueError("Work parameter bindings cannot contain duplicates")
+        domain = facts.domains.get(operation.domain_id)
+        partial_axes = (
+            frozenset(domain.axis_ids).intersection(domain_ownership.partial_axis_ids)
+            if domain is not None
+            else frozenset()
+        )
+        if partial_axes:
+            return self._incomplete(
+                operation,
+                facts,
+                "unsupported",
+                "DAG_WORK_DOMAIN_SLICE_UNSUPPORTED",
+                "partial Work-domain ownership is not projected for axes "
+                f"{sorted(partial_axes)}",
+            )
         if operation.kind == "opaque":
             return self._incomplete(
                 operation,
@@ -1186,6 +1229,31 @@ def validate_work_multiplicity(
         f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
     ]
     actual_targets: dict[str, int | str] = {}
+    lifted = build_work_domain_ownership(
+        semantic=semantic, topology=topology
+    ).lifted_axis_ids
+    domains = {item.id: item for item in semantic.domains}
+    operations = {item.id: item for item in semantic.operations}
+    for item in interpreted:
+        if item.status != "complete" or item.work is None:
+            continue
+        if item.work.flops + item.work.bytes == 0:
+            continue
+        operation = operations[item.operation_id]
+        domain = domains.get(operation.domain_id)
+        if domain is None:
+            continue
+        factors = tuple(
+            (index, extent)
+            for index, (axis_id, extent) in enumerate(
+                zip(domain.axis_ids, domain.shape, strict=True)
+            )
+            if axis_id not in lifted and extent != 0
+        )
+        for index, extent in factors:
+            actual_targets[f"work.{_token(operation.id)}.domain.{index}"] = extent
+        if not factors:
+            actual_targets[f"work.{_token(operation.id)}.identity"] = 1
     regions = {item.region_id: item for item in topology.regions}
     for descriptor in topology.periodic_descriptors:
         actual_targets[f"tilesight.periodic.{descriptor.descriptor_id}.iterations"] = (
@@ -1232,6 +1300,7 @@ def validate_work_multiplicity(
                     dimension[suffix]
                 ]
     externally_typed_prefixes = (
+        "work.",
         "tilesight.periodic.",
         "tilesight.region.",
         "persistent.",
@@ -1252,11 +1321,6 @@ def validate_work_multiplicity(
                     f"multiplicity mirror {mirror.target_path} disagrees: "
                     f"ledger={entry.extent}, witness={mirror.value}, actual={actual}"
                 )
-    lifted = build_work_domain_ownership(
-        semantic=semantic, topology=topology
-    ).lifted_axis_ids
-    domains = {item.id: item for item in semantic.domains}
-    operations = {item.id: item for item in semantic.operations}
     by_operation: dict[str, list[MultiplicityLedgerEntry]] = {}
     for entry in ledger.entries:
         operation_id = dict(entry.slice_spec).get("operation_id")

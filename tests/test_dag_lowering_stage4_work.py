@@ -29,12 +29,13 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             operands=(),
             literal=None,
             expression_class="compute",
+            dtype="int32",
         ):
             return SimpleNamespace(
                 id=expression_id,
                 root_kind="address",
                 opcode=expression_opcode,
-                dtype="int32",
+                dtype=dtype,
                 expression_class=expression_class,
                 operand_ids=operands,
                 literal=literal,
@@ -50,7 +51,16 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             ),
         }
         root_id = "var:i"
-        if opcode != "identity":
+        if opcode.startswith("cast_"):
+            root_id = f"root:{opcode}"
+            expressions[root_id] = expression(
+                root_id,
+                "cast",
+                operands=("var:i",),
+                expression_class="cast",
+                dtype=opcode.removeprefix("cast_"),
+            )
+        elif opcode != "identity":
             root_id = f"root:{opcode}"
             expressions[root_id] = expression(
                 root_id,
@@ -97,7 +107,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
         return _projected_pointwise_footprint(operation, facts, {}, axis_ids)
 
     def test_affine_injective_address_maps_are_counted_once(self):
-        for opcode in ("identity", "mul"):
+        for opcode in ("identity", "mul", "cast_int64"):
             with self.subTest(opcode=opcode):
                 self.assertEqual(
                     self._footprint(opcode=opcode),
@@ -107,7 +117,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
     def test_noninjective_or_unproved_address_maps_fail_closed(self):
         from tilesight_for_tilelang.lowering.work import _AddressProjectionUnproved
 
-        for opcode in ("mod", "floordiv", "mul_zero"):
+        for opcode in ("mod", "floordiv", "mul_zero", "cast_int8"):
             with (
                 self.subTest(opcode=opcode),
                 self.assertRaises(_AddressProjectionUnproved),
@@ -164,6 +174,47 @@ class WorkDomainOwnershipContractTest(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             WorkDomainOwnership((first, replace(first, owner="predicate")))
+
+    def test_partial_slice_intersection_fails_closed_in_interpreter(self):
+        from tilesight_for_tilelang.lowering import (
+            TileLangSemanticInterpreter,
+            WorkAxisOwnership,
+            WorkDomainOwnership,
+        )
+
+        operation = SimpleNamespace(
+            id="operation:pointwise",
+            kind="elementwise",
+            domain_id="domain:i",
+            access_ids=(),
+            value_root_ids=(),
+            primitive_payload=None,
+        )
+        facts = SimpleNamespace(
+            domains={"domain:i": SimpleNamespace(axis_ids=("axis:i",))},
+            accesses={},
+        )
+        ownership = WorkDomainOwnership(
+            (
+                WorkAxisOwnership(
+                    "axis:i",
+                    (("kind", "range"), ("start", 0), ("stop", 4)),
+                    4,
+                    "periodic_iteration",
+                    ("loop:first",),
+                ),
+            )
+        )
+        interpreted = TileLangSemanticInterpreter().interpret(
+            operation=operation,
+            facts=facts,
+            domain_ownership=ownership,
+        )
+        self.assertEqual(interpreted.status, "unsupported")
+        self.assertEqual(
+            interpreted.diagnostics[0].code,
+            "DAG_WORK_DOMAIN_SLICE_UNSUPPORTED",
+        )
 
 
 @unittest.skipUnless(HAVE_TVM, "TileLang TVM is not importable")
@@ -547,6 +598,44 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                 interpreted=interpreted,
                 ledger=ledger,
             )
+        )
+
+        work_entry = next(
+            item
+            for item in ledger.entries
+            if item.applied_multiplier_owner == "work"
+            and not dict(item.slice_spec).get("identity")
+        )
+        slice_spec = dict(work_entry.slice_spec)
+        domain_index = next(
+            index
+            for index, item in enumerate(semantic.domains)
+            if item.id == slice_spec["domain_id"]
+        )
+        domain = semantic.domains[domain_index]
+        dimension = slice_spec["dimension"]
+        changed_shape = (
+            *domain.shape[:dimension],
+            domain.shape[dimension] + 1,
+            *domain.shape[dimension + 1 :],
+        )
+        changed_domain = replace(
+            semantic,
+            domains=(
+                *semantic.domains[:domain_index],
+                replace(domain, shape=changed_shape),
+                *semantic.domains[domain_index + 1 :],
+            ),
+        )
+        errors = validate_work_multiplicity(
+            semantic=changed_domain,
+            topology=topology,
+            interpreted=interpreted,
+            ledger=ledger,
+        )
+        self.assertTrue(
+            any("work." in item and "disagrees" in item for item in errors),
+            errors,
         )
 
 
