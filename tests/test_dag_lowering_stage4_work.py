@@ -158,7 +158,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                     if item.applied_multiplier_owner == "work"
                 }
                 expected = {
-                    item.id
+                    item.operation_id
                     for item in self.interpreted[case_id]
                     if item.work is not None
                     and item.work.flops + item.work.bytes > 0
