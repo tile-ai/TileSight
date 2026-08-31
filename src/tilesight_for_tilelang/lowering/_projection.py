@@ -10,7 +10,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..models import Diagnostic
-from .contracts import LoweringEvidence, MultiplicityLedger
+from .contracts import (
+    LoweringEvidence,
+    MultiplicityLedger,
+    PipelineReleaseRequirement,
+)
 
 
 def _unique(label: str, values: tuple[str, ...], *, nonempty: bool = False) -> None:
@@ -242,9 +246,10 @@ class PipelineBufferProjection:
     evidence_ids: tuple[str, ...]
     slot_buffer_fact_ids: tuple[str, ...] = ()
     release_candidate_phase_ids: tuple[str, ...] = ()
-    release_policy: Literal["proved_last_consumer", "all_consumer_join"] = (
-        "proved_last_consumer"
-    )
+    release_policy: Literal[
+        "proved_last_consumer", "deferred_common_resource_order"
+    ] = "proved_last_consumer"
+    release_requirement: PipelineReleaseRequirement | None = None
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -269,14 +274,25 @@ class PipelineBufferProjection:
         if self.release_policy == "proved_last_consumer":
             if self.release_phase_id is None:
                 raise ValueError("proved last-consumer policy requires one release")
-        elif self.release_policy == "all_consumer_join":
+            if self.release_requirement is not None:
+                raise ValueError("proved release cannot carry a deferred requirement")
+        elif self.release_policy == "deferred_common_resource_order":
             if (
                 self.release_phase_id is not None
                 or len(self.release_candidate_phase_ids) < 2
             ):
                 raise ValueError(
-                    "all-consumer join requires multiple unresolved-order candidates"
+                    "deferred release requires multiple unresolved-order candidates"
                 )
+            if self.release_requirement is None:
+                raise ValueError("deferred release requires a resolution contract")
+            if self.release_requirement.pipeline_id != self.pipeline_id:
+                raise ValueError("release requirement targets another pipeline")
+            if (
+                self.release_requirement.candidate_phase_ids
+                != self.release_candidate_phase_ids
+            ):
+                raise ValueError("release requirement candidate frontier disagrees")
         else:
             raise ValueError("unknown pipeline release policy")
         if type(self.capacity) is not int or self.capacity <= 0:

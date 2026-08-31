@@ -4,6 +4,7 @@ import json
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 try:
     import tilelang  # noqa: F401
@@ -267,7 +268,20 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
         self.assertEqual(
             {item.release_policy for item in projection.pipeline_buffers},
-            {"all_consumer_join"},
+            {"deferred_common_resource_order"},
+        )
+        self.assertTrue(
+            all(
+                item.release_requirement is not None
+                for item in projection.pipeline_buffers
+            )
+        )
+        self.assertEqual(
+            {
+                item.release_requirement.required_work_family
+                for item in projection.pipeline_buffers
+            },
+            {"contraction"},
         )
         self.assertTrue(
             all(
@@ -695,6 +709,49 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
         self.assertEqual(len(matching), 1)
 
+    def test_explicit_loop_carried_dependency_is_a_carry_not_an_edge(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+        from tilesight_for_tilelang.vnext_schema import ExplicitDependencyFact
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        source = semantic.operations[3]
+        target = semantic.operations[3]
+        explicit = ExplicitDependencyFact(
+            id="dependency:mutation_loop_carried",
+            stable_id="vnext.dependency:mutation_loop_carried",
+            source=source.source,
+            occurrence_ids=(),
+            source_fact_id=source.id,
+            target_fact_id=target.id,
+            kind="loop_carried",
+            iteration_distance=2,
+        )
+        projection = SemanticStructuralDeriver().derive(
+            semantic=replace(
+                semantic,
+                explicit_dependencies=(*semantic.explicit_dependencies, explicit),
+            )
+        )
+        self.assertEqual(projection.status, "complete")
+        records = {item.evidence_id: item for item in projection.evidence.records}
+        matching_carries = tuple(
+            item
+            for item in projection.carries
+            if any(
+                explicit.id in records[evidence_id].semantic_fact_ids
+                for evidence_id in item.evidence_ids
+            )
+        )
+        self.assertEqual(len(matching_carries), 1)
+        self.assertEqual(matching_carries[0].iteration_distance, 2)
+        self.assertFalse(
+            any(
+                explicit.id in records[evidence_id].semantic_fact_ids
+                for item in projection.dependencies
+                for evidence_id in item.evidence_ids
+            )
+        )
+
     def test_dependencies_cover_read_overwrite_and_loop_carry(self):
         from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
 
@@ -719,6 +776,72 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
         self.assertEqual(len(projection.carries), 1)
         self.assertEqual(projection.carries[0].iteration_distance, 1)
+
+    def test_dependency_frontier_rejects_unordered_multiple_writers(self):
+        from tilesight_for_tilelang.lowering.topology import (
+            SemanticStructuralDeriver,
+            _EvidenceBuilder,
+        )
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        buffer_id = semantic.buffers[0].id
+        access_0, access_1, access_2 = (
+            replace(semantic.accesses[index], id=f"mutation:access:{index}")
+            for index in range(3)
+        )
+        access_0 = replace(access_0, buffer_id=buffer_id, access_kind="write")
+        access_1 = replace(access_1, buffer_id=buffer_id, access_kind="write")
+        access_2 = replace(access_2, buffer_id=buffer_id, access_kind="read")
+        writer_0 = replace(
+            semantic.operations[0],
+            id="mutation:writer:0",
+            region_id="mutation:region:writer:0",
+            access_ids=(access_0.id,),
+        )
+        writer_1 = replace(
+            semantic.operations[1],
+            id="mutation:writer:1",
+            region_id="mutation:region:writer:1",
+            access_ids=(access_1.id,),
+        )
+        reader = replace(
+            semantic.operations[2],
+            id="mutation:reader",
+            region_id="mutation:region:reader",
+            access_ids=(access_2.id,),
+        )
+        operations = (writer_0, writer_1, reader)
+        before = {
+            (writer_0.region_id, reader.region_id),
+            (writer_1.region_id, reader.region_id),
+        }
+        facts = SimpleNamespace(
+            semantic=SimpleNamespace(controls=(), explicit_dependencies=()),
+            accesses={item.id: item for item in (access_0, access_1, access_2)},
+            controls={},
+            regions={},
+            precedes=lambda left, right: (left, right) in before,
+        )
+        phase_by_operation = {
+            writer_0.id: "phase.writer.0",
+            writer_1.id: "phase.writer.1",
+            reader.id: "phase.reader",
+        }
+        dependencies, issues = SemanticStructuralDeriver()._dependencies(
+            facts,
+            operations,
+            phase_by_operation,
+            _EvidenceBuilder(),
+        )
+        self.assertTrue(any("unordered reaching writers" in item for item in issues))
+        self.assertEqual(
+            {
+                item.source_phase_id
+                for item in dependencies
+                if item.kind == "raw" and item.target_phase_id == "phase.reader"
+            },
+            {"phase.writer.0", "phase.writer.1"},
+        )
 
     def test_fft_is_stably_partial_and_never_emits_a_model_region(self):
         projection = self.projections["fft_c2c_batch1024_n1024_complex64"]

@@ -28,6 +28,7 @@ from tilesight_for_tilelang.lowering import (
     MultiplicityLedgerEntry,
     NativeExecutionBinding,
     NonExecutableIRSummary,
+    PipelineReleaseRequirement,
     ReadinessFacts,
     ResidentFixedOrderBinding,
     ResidentScheduleBinding,
@@ -43,6 +44,7 @@ from tilesight_for_tilelang.lowering import (
     derive_result_state,
     encode_lowering_contract,
     join_status,
+    resolve_pipeline_releases,
     strict_result,
     validate_actor_assignments,
     validate_resource_orders,
@@ -76,8 +78,7 @@ def _provenance(
                 )
                 for axis in range(1 if name == "cluster" else 3)
             )
-            if prefix == "launch"
-            and name in {"work_grid", "physical_grid", "cluster"}
+            if prefix == "launch" and name in {"work_grid", "physical_grid", "cluster"}
             else (),
         )
         for name in names
@@ -320,9 +321,7 @@ class NativePolicyMirrorContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires an operand_plan"):
             LaunchTopologyBinding(kind="cooperative_cluster", cluster_size=2)
         with self.assertRaisesRegex(ValueError, "only valid"):
-            LaunchTopologyBinding(
-                kind="single", operand_plan=(("A", "duplicate"),)
-            )
+            LaunchTopologyBinding(kind="single", operand_plan=(("A", "duplicate"),))
 
     def test_small_tile_and_resident_schedule_contracts(self):
         SmallTileLatencyBinding(
@@ -370,6 +369,8 @@ class NativePolicyMirrorContractTest(unittest.TestCase):
                     facts=replace(facts, request_template=request),
                 )
                 self.assertEqual(report.readiness, "not_ready")
+
+
 class ReadinessContractTest(unittest.TestCase):
     def test_complete_except_cost_ignores_only_payload_and_timing(self):
         for scope in ("periodic_dag", "full_native"):
@@ -465,9 +466,7 @@ class ReadinessContractTest(unittest.TestCase):
                 "int",
                 "tilesight-native-options/v1",
             )
-        contradictory = replace(
-            request.calibration_bindings[0], value=2.5e-6
-        )
+        contradictory = replace(request.calibration_bindings[0], value=2.5e-6)
         with self.assertRaisesRegex(ValueError, "disagrees"):
             replace(request, calibration_bindings=(contradictory,))
 
@@ -703,9 +702,7 @@ class ReadinessContractTest(unittest.TestCase):
             phase_ids=("phase:2",),
             sequence=("phase:2",),
         )
-        order = replace(
-            facts.resource_orders[0], phase_ids=("phase:1", "phase:2")
-        )
+        order = replace(facts.resource_orders[0], phase_ids=("phase:1", "phase:2"))
         summary = replace(
             facts.non_executable_summary,
             phase_count=2,
@@ -737,7 +734,9 @@ class ReadinessContractTest(unittest.TestCase):
             )
             for item in (first, reversed_input)
         )
-        self.assertTrue(all(item.readiness == "complete_except_cost" for item in reports))
+        self.assertTrue(
+            all(item.readiness == "complete_except_cost" for item in reports)
+        )
         self.assertEqual(
             reports[0].static_closure_receipt.closure_digest,
             reports[1].static_closure_receipt.closure_digest,
@@ -873,6 +872,63 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             replace(bindings[0], phase_id="phase/bad")
         with self.assertRaisesRegex(ValueError, "must not contain"):
             replace(orders[0], resource="tensor/bad")
+
+    def test_pipeline_release_requires_a_common_resource_total_order(self):
+        requirement = PipelineReleaseRequirement(
+            pipeline_id="pipeline.0",
+            candidate_phase_ids=("p0", "p1"),
+            required_work_family="contraction",
+            resolution_policy="last_on_common_resource",
+            evidence_ids=("e.frontier",),
+        )
+        bindings = tuple(
+            CostBindingDescriptor(
+                phase_id=phase_id,
+                component_id="gemm",
+                accepted_work_schema="tl.work/v1",
+                logical_resources=("tensor",),
+                calibration_key_fields=(),
+                context_fields=(),
+            )
+            for phase_id in requirement.candidate_phase_ids
+        )
+        resolved, errors = resolve_pipeline_releases(
+            requirements=(requirement,),
+            cost_bindings=bindings,
+            resource_orders=(
+                ResourceOrderBinding("tensor", ("p0", "p1"), ("e.order",)),
+            ),
+        )
+        self.assertFalse(errors)
+        self.assertEqual(len(resolved), 1)
+        self.assertEqual(resolved[0].release_phase_id, "p1")
+        self.assertEqual(resolved[0].ordering_resources, ("tensor",))
+        unresolved, errors = resolve_pipeline_releases(
+            requirements=(requirement,),
+            cost_bindings=(
+                bindings[0],
+                replace(bindings[1], logical_resources=("cuda",)),
+            ),
+            resource_orders=(
+                ResourceOrderBinding("tensor", ("p0",), ("e.tensor",)),
+                ResourceOrderBinding("cuda", ("p1",), ("e.cuda",)),
+            ),
+        )
+        self.assertFalse(unresolved)
+        self.assertIn("no common ordered resource", errors[0])
+        conflicting = tuple(
+            replace(item, logical_resources=("tensor", "issue")) for item in bindings
+        )
+        unresolved, errors = resolve_pipeline_releases(
+            requirements=(requirement,),
+            cost_bindings=conflicting,
+            resource_orders=(
+                ResourceOrderBinding("tensor", ("p0", "p1"), ("e.tensor",)),
+                ResourceOrderBinding("issue", ("p1", "p0"), ("e.issue",)),
+            ),
+        )
+        self.assertFalse(unresolved)
+        self.assertIn("disagree on the last consumer", errors[0])
 
     def test_multiplicity_rejects_two_owners_for_one_slice(self):
         entry = MultiplicityLedgerEntry(

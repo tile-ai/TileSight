@@ -321,6 +321,8 @@ class ModelingActorAssigner(Protocol):
 
 `ResourceOrderBinder` 在 component selection 后消费 topology、actors 与这些 resource declarations，生成 `ResourceSequenceIR`。oracle 只能为已经声明的 resource 定价，不能新增/改名，从而消除 actor/topology ↔ cost 的反馈环。postcondition 要求每个 resource sequence 恰好覆盖最终 `Timing.resources` 中该 resource 的所有 phase users；冲突时 `cost_status=failed`，不得回头改 phase 或 actor。
 
+若 Stage 3 已证明 staged buffer 的完整 consumer frontier，但不同 actor 间尚无 semantic completion order，则必须产生 `PipelineReleaseRequirement`，不得伪造 join event 或按词法顺序选择 release。Stage 4 component selection 必须证明候选 phase 属于要求的同一 Work family；`ResourceOrderBinder` 之后由 `resolve_pipeline_releases` 在共同 logical resource 的全序中选择唯一最后 consumer。不存在共同 resource、候选覆盖不全，或多个共同 resource 对最后 consumer 的结论不一致时，assembly 必须拒绝。只有 `PipelineReleaseBinding` 已产生，才可构造 TileSight 单值 `PipelineBuffer.release`。
+
 ### 5.5 TileSightAssembler
 
 ```python
@@ -562,7 +564,7 @@ official lowering 对同一 `Buffer` 的两个 writer无条件拒绝，即使已
 
 ### 7.3 pipeline buffer
 
-对 `num_stages=S` 且关系可证明的 staged buffer：`Buffer.slots=S`、`PipelineBuffer.capacity=S`、`acquire=producer.start`、`release=last_consumer.done`。多 consumer 无法证明 completion order 时 `topology_status=partial`。barrier/wait/fence 只用于证明，不反推物理 barrier 展开。
+对 `num_stages=S` 且关系可证明的 staged buffer：`Buffer.slots=S`、`PipelineBuffer.capacity=S`、`acquire=producer.start`、`release=last_consumer.done`。多 consumer 无法证明 completion order、且无法证明一个可由共同 resource 全序闭合的完整 frontier 时，`topology_status=partial`。若完整 frontier、共同 Work family 与后续解析义务均已证明，则 Stage 3 可携带 `PipelineReleaseRequirement`；这不是 release event，也不能直接进入 assembly。Stage 4/assembly 前必须按第 5.4 节得到唯一 `PipelineReleaseBinding`，否则 fail closed。barrier/wait/fence 只用于证明，不反推物理 barrier 展开。
 
 ### 7.4 RegionIR 完整覆盖
 
@@ -644,7 +646,7 @@ Gate：authority、status precedence、unknown propagation、static timing rejec
 
 按 manifest 处理 GEMM、reduce、attention、conv、FFT；实现 phase、region、dependency、carry、pipeline 与 branch/persistent policy。
 
-Gate：phase↔operation coverage；GEMM 与 attention requested periodic descriptors 满足 region coverage；reduce/conv 的 full-native root 对 selected launch phase 恰好覆盖一次；FFT 稳定 incomplete；event 与 pipeline 合同成立。attention 必须得到 16 个 work-unit classes、14 个 steady-middle descriptors，并保留每类 first/last/repeated-finalize，不能将有限 waves/loop-break 线性化。reduce/conv 必须按第 4.5 节保留真实 trip-count=1，禁止伪造 periodic II。
+Gate：phase↔operation coverage；GEMM 与 attention requested periodic descriptors 满足 region coverage；reduce/conv 的 full-native root 对 selected launch phase 恰好覆盖一次；FFT 稳定 incomplete；event 与 pipeline 合同成立。显式 `loop_carried` 必须生成 carry 而不是普通 dependency；无序多写者必须 fail closed。多 consumer release 若尚未唯一化，必须带正式的 `PipelineReleaseRequirement`，并由共同 resource 全序的正反例证明 resolver 不采用词法顺序。attention 必须得到 16 个 work-unit classes、14 个 steady-middle descriptors，并保留每类 first/last/repeated-finalize，不能将有限 waves/loop-break 线性化。reduce/conv 必须按第 4.5 节保留真实 trip-count=1，禁止伪造 periodic II。
 
 ### Stage 4：五类 anchor Work 解释
 

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from .contracts import CostBindingDescriptor, ResourceOrderBinding
+from .contracts import (
+    CostBindingDescriptor,
+    PipelineReleaseBinding,
+    PipelineReleaseRequirement,
+    ResourceOrderBinding,
+)
 
 
 def validate_resource_orders(
@@ -57,4 +62,98 @@ def validate_resource_orders(
     return tuple(errors)
 
 
-__all__ = ["validate_resource_orders"]
+def resolve_pipeline_releases(
+    *,
+    requirements: tuple[PipelineReleaseRequirement, ...],
+    cost_bindings: tuple[CostBindingDescriptor, ...],
+    resource_orders: tuple[ResourceOrderBinding, ...],
+) -> tuple[tuple[PipelineReleaseBinding, ...], tuple[str, ...]]:
+    """Resolve multi-consumer frontiers to official single release events.
+
+    Resolution uses only component-declared resources and their total sequences;
+    it never falls back to source or phase lexical order. All common resources
+    must agree on the same last candidate, otherwise assembly remains blocked.
+    """
+
+    bindings_by_phase = {item.phase_id: item for item in cost_bindings}
+    orders_by_resource = {item.resource: item for item in resource_orders}
+    resolved: list[PipelineReleaseBinding] = []
+    errors: list[str] = []
+    seen: set[str] = set()
+    for requirement in requirements:
+        if requirement.pipeline_id in seen:
+            errors.append(
+                f"duplicate pipeline release requirement: {requirement.pipeline_id}"
+            )
+            continue
+        seen.add(requirement.pipeline_id)
+        missing = tuple(
+            phase_id
+            for phase_id in requirement.candidate_phase_ids
+            if phase_id not in bindings_by_phase
+        )
+        if missing:
+            errors.append(
+                f"pipeline {requirement.pipeline_id} candidates lack component "
+                f"bindings: {list(missing)}"
+            )
+            continue
+        common_resources = set(
+            bindings_by_phase[requirement.candidate_phase_ids[0]].logical_resources
+        )
+        for phase_id in requirement.candidate_phase_ids[1:]:
+            common_resources.intersection_update(
+                bindings_by_phase[phase_id].logical_resources
+            )
+        ordered_resources = tuple(
+            sorted(common_resources.intersection(orders_by_resource))
+        )
+        if not ordered_resources:
+            errors.append(
+                f"pipeline {requirement.pipeline_id} has no common ordered resource"
+            )
+            continue
+        last_candidates: dict[str, str] = {}
+        candidate_set = set(requirement.candidate_phase_ids)
+        for resource in ordered_resources:
+            sequence = orders_by_resource[resource].phase_ids
+            present = tuple(item for item in sequence if item in candidate_set)
+            if set(present) != candidate_set or len(present) != len(candidate_set):
+                errors.append(
+                    f"pipeline {requirement.pipeline_id} resource {resource} does not "
+                    "order every release candidate exactly once"
+                )
+                break
+            last_candidates[resource] = present[-1]
+        else:
+            selected = set(last_candidates.values())
+            if len(selected) != 1:
+                errors.append(
+                    f"pipeline {requirement.pipeline_id} common resources disagree "
+                    "on the last consumer"
+                )
+                continue
+            evidence_ids = tuple(
+                dict.fromkeys(
+                    (
+                        *requirement.evidence_ids,
+                        *(
+                            evidence_id
+                            for resource in ordered_resources
+                            for evidence_id in orders_by_resource[resource].evidence_ids
+                        ),
+                    )
+                )
+            )
+            resolved.append(
+                PipelineReleaseBinding(
+                    pipeline_id=requirement.pipeline_id,
+                    release_phase_id=next(iter(selected)),
+                    ordering_resources=ordered_resources,
+                    evidence_ids=evidence_ids,
+                )
+            )
+    return tuple(resolved), tuple(errors)
+
+
+__all__ = ["resolve_pipeline_releases", "validate_resource_orders"]

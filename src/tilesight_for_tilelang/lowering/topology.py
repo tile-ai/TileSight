@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ..models import Diagnostic
@@ -45,6 +45,7 @@ from .contracts import (
     LoweringEvidenceRecord,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
+    PipelineReleaseRequirement,
 )
 
 _BOUNDARY_CONTROLS = {"barrier", "wait", "fence", "sync", "commit"}
@@ -105,6 +106,7 @@ class _Facts:
                 self.semantic.regions, self.semantic.root_region_id
             ),
         )
+        object.__setattr__(self, "_precedes_cache", {})
 
     def ancestors(self, region_id: str) -> tuple[str, ...]:
         return semantic_region_ancestors(self.semantic.regions, region_id)
@@ -259,9 +261,15 @@ class _Facts:
         return visit(expression_id, frozenset())
 
     def precedes(self, left_region_id: str, right_region_id: str) -> bool:
-        return semantic_region_precedes(
+        key = (left_region_id, right_region_id)
+        cached = self._precedes_cache.get(key)
+        if cached is not None:
+            return cached
+        result = semantic_region_precedes(
             self.semantic.regions, left_region_id, right_region_id
         )
+        self._precedes_cache[key] = result
+        return result
 
     def operation_enabled(
         self,
@@ -356,6 +364,8 @@ class SemanticStructuralDeriver:
         if type(semantic) is not KernelPlan:
             raise TypeError("SemanticStructuralDeriver requires a KernelPlan")
         bindings = dict(parameter_bindings)
+        if len(bindings) != len(parameter_bindings):
+            raise ValueError("structural parameter bindings cannot contain duplicates")
         facts = _Facts(semantic)
         evidence = _EvidenceBuilder()
         operations = facts.operation_order()
@@ -396,7 +406,9 @@ class SemanticStructuralDeriver:
         dependencies, dependency_issues = self._dependencies(
             facts, operations, phase_by_operation, evidence
         )
-        carries = self._carries(facts, operations, phase_by_operation, evidence)
+        carries, carry_issues = self._carries(
+            facts, operations, phase_by_operation, evidence
+        )
         pipeline_buffers, pipeline_issues = self._pipeline_buffers(
             facts,
             operations,
@@ -420,6 +432,7 @@ class SemanticStructuralDeriver:
                 *guarded_issues,
                 *branch_issues,
                 *dependency_issues,
+                *carry_issues,
                 *pipeline_issues,
                 *extent_issues,
             )
@@ -839,12 +852,15 @@ class SemanticStructuralDeriver:
         groups: list[tuple[tuple[SemanticOperationFact, ...], str]] = []
         issues: list[str] = []
         family_members: dict[str, dict[int, str]] = defaultdict(dict)
+        invalid_family_bases: set[str] = set()
         for buffer in facts.semantic.buffers:
             match = _SLOT_SUFFIX.fullmatch(buffer.name)
             if match is not None:
-                family_members[match.group("base")][int(match.group("slot"))] = (
-                    buffer.id
-                )
+                base = match.group("base")
+                slot = int(match.group("slot"))
+                if slot in family_members[base]:
+                    invalid_family_bases.add(base)
+                family_members[base][slot] = buffer.id
         used_families: dict[str, set[str]] = defaultdict(set)
         branch_controls = sorted(
             (
@@ -915,7 +931,10 @@ class SemanticStructuralDeriver:
                         valid_families = False
                         break
                     base = left_match.group("base")
-                    if set(family_members[base]) != {0, 1}:
+                    if base in invalid_family_bases or set(family_members[base]) != {
+                        0,
+                        1,
+                    }:
                         valid_families = False
                         break
                     branch_family_names.add(base)
@@ -1403,27 +1422,48 @@ class SemanticStructuralDeriver:
                             (source.id, target.id, target_access_id),
                         )
 
-        positions = {
-            operation.id: facts.preorder.get(operation.region_id, 10**9)
-            for operation in operations
-        }
         for control in facts.semantic.controls:
             if control.kind not in _BOUNDARY_CONTROLS:
                 continue
-            control_position = facts.preorder.get(control.region_id, 10**9)
-            before = [
-                item for item in operations if positions[item.id] < control_position
-            ]
-            after = [
-                item for item in operations if positions[item.id] > control_position
-            ]
+            before_candidates = tuple(
+                item
+                for item in operations
+                if facts.precedes(item.region_id, control.region_id)
+            )
+            after_candidates = tuple(
+                item
+                for item in operations
+                if facts.precedes(control.region_id, item.region_id)
+            )
+            before = tuple(
+                item
+                for item in before_candidates
+                if not any(
+                    item.id != other.id
+                    and facts.precedes(item.region_id, other.region_id)
+                    and facts.precedes(other.region_id, control.region_id)
+                    for other in before_candidates
+                )
+            )
+            after = tuple(
+                item
+                for item in after_candidates
+                if not any(
+                    item.id != other.id
+                    and facts.precedes(control.region_id, other.region_id)
+                    and facts.precedes(other.region_id, item.region_id)
+                    for other in after_candidates
+                )
+            )
             if not before or not after:
                 continue
-            source = before[-1]
-            target = after[0]
-            if self._mutually_exclusive(facts, source.region_id, target.region_id):
-                continue
-            add(source, target, "control", (source.id, control.id, target.id))
+            for source in before:
+                for target in after:
+                    if self._mutually_exclusive(
+                        facts, source.region_id, target.region_id
+                    ):
+                        continue
+                    add(source, target, "control", (source.id, control.id, target.id))
 
         dependency_kind = {
             "read_after_write": "raw",
@@ -1432,83 +1472,135 @@ class SemanticStructuralDeriver:
             "control": "control",
             "token": "control",
             "barrier": "control",
-            "loop_carried": "control",
             "program_order": "issue_order",
         }
 
-        def endpoint_phase(fact_id: str, *, source: bool) -> str | None:
-            if fact_id in phase_by_operation:
-                return phase_by_operation[fact_id]
-            owner = access_owner.get(fact_id)
-            if owner is not None:
-                return phase_by_operation[owner.id]
-            region_id: str | None = None
-            if fact_id in facts.controls:
-                region_id = facts.controls[fact_id].region_id
-            elif fact_id in facts.regions:
-                region_id = fact_id
-            if region_id is None:
-                return None
-            if source:
-                candidates = tuple(
-                    item
-                    for item in operations
-                    if facts.precedes(item.region_id, region_id)
-                )
-                frontier = tuple(
-                    item
-                    for item in candidates
-                    if not any(
-                        item.id != other.id
-                        and facts.precedes(item.region_id, other.region_id)
-                        and facts.precedes(other.region_id, region_id)
-                        for other in candidates
-                    )
-                )
-            else:
-                candidates = tuple(
-                    item
-                    for item in operations
-                    if facts.precedes(region_id, item.region_id)
-                )
-                frontier = tuple(
-                    item
-                    for item in candidates
-                    if not any(
-                        item.id != other.id
-                        and facts.precedes(region_id, other.region_id)
-                        and facts.precedes(other.region_id, item.region_id)
-                        for other in candidates
-                    )
-                )
-            phases = tuple(
-                dict.fromkeys(phase_by_operation[item.id] for item in frontier)
-            )
-            if len(phases) == 1:
-                return phases[0]
-            return None
-
         for explicit in facts.semantic.explicit_dependencies:
-            source_phase = endpoint_phase(explicit.source_fact_id, source=True)
-            target_phase = endpoint_phase(explicit.target_fact_id, source=False)
+            if explicit.kind == "loop_carried":
+                continue
+            source_phase = self._endpoint_phase(
+                facts,
+                operations,
+                phase_by_operation,
+                access_owner,
+                explicit.source_fact_id,
+                source=True,
+            )
+            target_phase = self._endpoint_phase(
+                facts,
+                operations,
+                phase_by_operation,
+                access_owner,
+                explicit.target_fact_id,
+                source=False,
+            )
             if source_phase is None or target_phase is None:
                 issues.append(
                     f"explicit dependency {explicit.id} has an unresolved phase endpoint"
                 )
                 continue
-            add(
+            kind = dependency_kind[explicit.kind]
+            key = (
                 source_phase,
                 target_phase,
-                dependency_kind[explicit.kind],
-                (
-                    explicit.id,
-                    explicit.source_fact_id,
-                    explicit.target_fact_id,
-                    *explicit.token_expr_ids,
-                ),
+                kind,
                 explicit.iteration_distance,
             )
+            fact_ids = (
+                explicit.id,
+                explicit.source_fact_id,
+                explicit.target_fact_id,
+                *explicit.token_expr_ids,
+            )
+            if key in keys:
+                evidence_id = evidence.add(
+                    f"evidence.dependency.explicit.{_token(explicit.id)}",
+                    "explicit_dependency_reconciliation",
+                    fact_ids,
+                    "explicit semantic dependency reconciles with an inferred phase edge",
+                    {"kind": kind, "iteration_distance": explicit.iteration_distance},
+                )
+                index = next(
+                    index
+                    for index, item in enumerate(result)
+                    if (
+                        item.source_phase_id,
+                        item.target_phase_id,
+                        item.kind,
+                        item.iteration_distance,
+                    )
+                    == key
+                )
+                result[index] = replace(
+                    result[index],
+                    evidence_ids=tuple(
+                        dict.fromkeys((*result[index].evidence_ids, evidence_id))
+                    ),
+                )
+            else:
+                add(
+                    source_phase,
+                    target_phase,
+                    kind,
+                    fact_ids,
+                    explicit.iteration_distance,
+                )
         return tuple(result), tuple(dict.fromkeys(issues))
+
+    @staticmethod
+    def _endpoint_phase(
+        facts: _Facts,
+        operations: tuple[SemanticOperationFact, ...],
+        phase_by_operation: dict[str, str],
+        access_owner: dict[str, SemanticOperationFact],
+        fact_id: str,
+        *,
+        source: bool,
+    ) -> str | None:
+        """Resolve one explicit semantic endpoint by structural frontier proof."""
+
+        if fact_id in phase_by_operation:
+            return phase_by_operation[fact_id]
+        owner = access_owner.get(fact_id)
+        if owner is not None:
+            return phase_by_operation[owner.id]
+        region_id: str | None = None
+        if fact_id in facts.controls:
+            region_id = facts.controls[fact_id].region_id
+        elif fact_id in facts.regions:
+            region_id = fact_id
+        if region_id is None:
+            return None
+        if source:
+            candidates = tuple(
+                item for item in operations if facts.precedes(item.region_id, region_id)
+            )
+            frontier = tuple(
+                item
+                for item in candidates
+                if not any(
+                    item.id != other.id
+                    and facts.precedes(item.region_id, other.region_id)
+                    and facts.precedes(other.region_id, region_id)
+                    for other in candidates
+                )
+            )
+        else:
+            candidates = tuple(
+                item for item in operations if facts.precedes(region_id, item.region_id)
+            )
+            frontier = tuple(
+                item
+                for item in candidates
+                if not any(
+                    item.id != other.id
+                    and facts.precedes(region_id, other.region_id)
+                    and facts.precedes(other.region_id, item.region_id)
+                    for other in candidates
+                )
+            )
+        phases = tuple(dict.fromkeys(phase_by_operation[item.id] for item in frontier))
+        return phases[0] if len(phases) == 1 else None
 
     def _carries(
         self,
@@ -1516,8 +1608,9 @@ class SemanticStructuralDeriver:
         operations: tuple[SemanticOperationFact, ...],
         phase_by_operation: dict[str, str],
         evidence: _EvidenceBuilder,
-    ) -> tuple[CarryProjection, ...]:
+    ) -> tuple[tuple[CarryProjection, ...], tuple[str, ...]]:
         result: list[CarryProjection] = []
+        issues: list[str] = []
         access_owner = {
             access_id: operation
             for operation in operations
@@ -1525,16 +1618,14 @@ class SemanticStructuralDeriver:
         }
         keys: set[tuple[str, str, str, int]] = set()
 
-        def add(
+        def add_phases(
             state_buffer_id: str,
             loop_id: str,
-            source: SemanticOperationFact,
-            target: SemanticOperationFact,
+            source_phase: str,
+            target_phase: str,
             distance: int,
             fact_ids: tuple[str, ...],
         ) -> None:
-            source_phase = phase_by_operation[source.id]
-            target_phase = phase_by_operation[target.id]
             key = (state_buffer_id, source_phase, target_phase, distance)
             if key in keys:
                 return
@@ -1555,6 +1646,25 @@ class SemanticStructuralDeriver:
                     iteration_distance=distance,
                     evidence_ids=(evidence_id,),
                 )
+            )
+
+        def add(
+            state_buffer_id: str,
+            loop_id: str,
+            source: SemanticOperationFact,
+            target: SemanticOperationFact,
+            distance: int,
+            fact_ids: tuple[str, ...],
+        ) -> None:
+            source_phase = phase_by_operation[source.id]
+            target_phase = phase_by_operation[target.id]
+            add_phases(
+                state_buffer_id,
+                loop_id,
+                source_phase,
+                target_phase,
+                distance,
+                fact_ids,
             )
 
         for carry in facts.semantic.carries:
@@ -1584,6 +1694,81 @@ class SemanticStructuralDeriver:
                     (carry.id, source.id, target.id),
                 )
 
+        for explicit in facts.semantic.explicit_dependencies:
+            if explicit.kind != "loop_carried":
+                continue
+            source_phase = self._endpoint_phase(
+                facts,
+                operations,
+                phase_by_operation,
+                access_owner,
+                explicit.source_fact_id,
+                source=True,
+            )
+            target_phase = self._endpoint_phase(
+                facts,
+                operations,
+                phase_by_operation,
+                access_owner,
+                explicit.target_fact_id,
+                source=False,
+            )
+            if source_phase is None or target_phase is None:
+                issues.append(
+                    f"loop-carried dependency {explicit.id} has an unresolved phase endpoint"
+                )
+                continue
+            endpoint_accesses = tuple(
+                item
+                for item in (
+                    facts.accesses.get(explicit.source_fact_id),
+                    facts.accesses.get(explicit.target_fact_id),
+                )
+                if item is not None
+            )
+            state_buffers = tuple(
+                dict.fromkeys(item.buffer_id for item in endpoint_accesses)
+            )
+            if len(state_buffers) > 1:
+                issues.append(
+                    f"loop-carried dependency {explicit.id} crosses distinct state buffers"
+                )
+                continue
+            state_buffer_id = (
+                state_buffers[0] if state_buffers else f"explicit.{explicit.id}"
+            )
+            source_operation = next(
+                item
+                for item in operations
+                if phase_by_operation[item.id] == source_phase
+            )
+            target_operation = next(
+                item
+                for item in operations
+                if phase_by_operation[item.id] == target_phase
+            )
+            source_loops = facts.loop_ancestors(source_operation.region_id)
+            target_loop_ids = {
+                item.id for item in facts.loop_ancestors(target_operation.region_id)
+            }
+            common_loops = tuple(
+                item for item in source_loops if item.id in target_loop_ids
+            )
+            loop_id = common_loops[0].id if common_loops else f"explicit.{explicit.id}"
+            add_phases(
+                state_buffer_id,
+                loop_id,
+                source_phase,
+                target_phase,
+                explicit.iteration_distance,
+                (
+                    explicit.id,
+                    explicit.source_fact_id,
+                    explicit.target_fact_id,
+                    *explicit.token_expr_ids,
+                ),
+            )
+
         for operation in operations:
             if (
                 operation.kind != "contraction"
@@ -1609,7 +1794,7 @@ class SemanticStructuralDeriver:
                 1,
                 (operation.id, accumulator.id, temporal[0].id),
             )
-        return tuple(result)
+        return tuple(result), tuple(dict.fromkeys(issues))
 
     def _pipeline_buffers(
         self,
@@ -1802,6 +1987,20 @@ class SemanticStructuralDeriver:
             if not release_candidates:
                 continue
             release_phases = tuple(dict.fromkeys(release_candidates))
+            operation_by_phase: dict[str, list[SemanticOperationFact]] = defaultdict(
+                list
+            )
+            for operation in operations:
+                operation_by_phase[phase_by_operation[operation.id]].append(operation)
+            if len(release_phases) > 1 and any(
+                {item.kind for item in operation_by_phase[phase_id]} != {"contraction"}
+                for phase_id in release_phases
+            ):
+                issues.append(
+                    f"slot family {family.family_id} multi-consumer frontier lacks "
+                    "a common contraction work-family proof"
+                )
+                continue
             number = len(result)
             evidence_id = evidence.add(
                 f"evidence.pipeline.{number:04d}",
@@ -1833,7 +2032,18 @@ class SemanticStructuralDeriver:
                     release_policy=(
                         "proved_last_consumer"
                         if len(release_phases) == 1
-                        else "all_consumer_join"
+                        else "deferred_common_resource_order"
+                    ),
+                    release_requirement=(
+                        None
+                        if len(release_phases) == 1
+                        else PipelineReleaseRequirement(
+                            pipeline_id=f"pipeline.{number:04d}",
+                            candidate_phase_ids=release_phases,
+                            required_work_family="contraction",
+                            resolution_policy="last_on_common_resource",
+                            evidence_ids=(evidence_id,),
+                        )
                     ),
                 )
             )
@@ -2195,18 +2405,47 @@ class SemanticStructuralDeriver:
         reference_expr = n_loops[0].trip_count_expr_id
         if reference_expr is None:  # defensive narrowing after the proof above
             raise ValueError("attention reference KV loop expression is missing")
+        tile_expression_ids: set[str] = set()
+        stack = [reference_expr]
+        while stack:
+            expression_id = stack.pop()
+            item = facts.expressions.get(expression_id)
+            if item is None:
+                raise ValueError("attention KV expression contains an unknown node")
+            if item.opcode == "var:tile_m":
+                tile_expression_ids.add(item.id)
+            stack.extend(item.operand_ids)
+        if len(tile_expression_ids) != 1:
+            raise ValueError("attention KV expression has no unique tile_m definition")
+        tile_expression_id = next(iter(tile_expression_ids))
+        tile_counts: Counter[int] = Counter()
         for wave, bx in valid_assignments:
             for sub_index in range(sub_loops[0].trip_count or 0):
+                expression_bindings = {
+                    "w": wave,
+                    "bx": bx,
+                    "sub_idx": sub_index,
+                }
                 loop_range = facts.evaluate_expression(
                     reference_expr,
-                    {"w": wave, "bx": bx, "sub_idx": sub_index},
+                    expression_bindings,
+                )
+                tile_m = facts.evaluate_expression(
+                    tile_expression_id, expression_bindings
                 )
                 if loop_range <= 0:
                     raise ValueError("attention KV loop range must be positive")
+                if tile_m < 0 or loop_range != tile_m + 1:
+                    raise ValueError(
+                        "attention KV loop range is not the proved tile_m + 1 mapping"
+                    )
                 class_counts[loop_range] += 1
+                tile_counts[tile_m] += 1
         class_values = tuple(sorted(class_counts))
         if class_values != tuple(range(1, len(class_values) + 1)):
             raise ValueError("attention loop-range classes are not contiguous")
+        if tuple(sorted(tile_counts)) != tuple(range(len(class_values))):
+            raise ValueError("attention tile_m classes are not contiguous")
         evidence_id = evidence.add(
             "evidence.anchor.attention.executable_partition",
             "persistent_class_partition",
@@ -2215,6 +2454,7 @@ class SemanticStructuralDeriver:
                 *(item.id for item in sub_loops),
                 *(item.id for item in n_loops),
                 *(item.exit_control_ids[0] for item in persistent),
+                tile_expression_id,
                 facts.semantic.launch.id,
             ),
             "semantic exit and KV expressions exhaustively enumerate the persistent work prefix",
@@ -2223,6 +2463,7 @@ class SemanticStructuralDeriver:
                 "assignment_count": len(valid_assignments),
                 "sub_work_items": sum(class_counts.values()),
                 "class_count": len(class_values),
+                "tile_m_class_count": len(tile_counts),
             },
         )
         partition = PersistentPartitionProjection(
@@ -2364,13 +2605,24 @@ class SemanticStructuralDeriver:
                 for outer in persistent
             )
         )
+        boundary_controls_by_actor = tuple(
+            tuple(
+                item
+                for item in boundary_controls
+                if facts.descendant(item.region_id, outer.region_id)
+            )
+            for outer in persistent
+        )
         cross_actor_pipelines = tuple(
             item
             for item in pipeline_buffers
             if len(item.slot_buffer_fact_ids) == 2
             and len(item.release_candidate_phase_ids) >= 2
         )
-        if not boundary_controls or len(cross_actor_pipelines) < 2:
+        if (
+            any(not items for items in boundary_controls_by_actor)
+            or len(cross_actor_pipelines) < 2
+        ):
             raise ValueError(
                 "attention actor fusion lacks synchronization or shared-slot evidence"
             )

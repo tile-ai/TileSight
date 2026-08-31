@@ -134,7 +134,9 @@ class DimensionProvenance:
                 "unknown_default",
             ),
         )
-        _require_unique("dimension provenance source_ids", self.source_ids, nonempty=True)
+        _require_unique(
+            "dimension provenance source_ids", self.source_ids, nonempty=True
+        )
 
 
 @dataclass(frozen=True)
@@ -253,7 +255,9 @@ class InterpretedWork:
             raise ValueError("interpreted operation must be cited by WorkEvidence")
         expected_proof = "exact" if self.status == "complete" else self.status
         if self.evidence.proof_kind != expected_proof:
-            raise ValueError("interpreted status disagrees with WorkEvidence proof_kind")
+            raise ValueError(
+                "interpreted status disagrees with WorkEvidence proof_kind"
+            )
         if self.status == "complete" and self.work is None:
             raise ValueError("complete interpreted work requires a work specification")
         if self.status != "complete" and self.work is not None:
@@ -416,6 +420,70 @@ class ResourceOrderBinding:
         for phase_id in self.phase_ids:
             _require_official_id("resource order phase_id", phase_id)
         _require_unique("resource order evidence_ids", self.evidence_ids, nonempty=True)
+
+
+@dataclass(frozen=True)
+class PipelineReleaseRequirement:
+    """Deferred proof obligation for a multi-consumer pipeline release.
+
+    Structural lowering may prove the complete consumer frontier before work
+    components have declared logical resources. It must not invent the single
+    ``PipelineBuffer.release`` event required by TileSight. This contract carries
+    that frontier across the Stage 3/4 boundary so resource ordering can select
+    the unique last consumer, or reject the graph.
+    """
+
+    pipeline_id: str
+    candidate_phase_ids: tuple[str, ...]
+    required_work_family: WorkFamily
+    resolution_policy: Literal["last_on_common_resource"]
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_id("pipeline release requirement ID", self.pipeline_id)
+        _require_unique(
+            "pipeline release candidates", self.candidate_phase_ids, nonempty=True
+        )
+        if len(self.candidate_phase_ids) < 2:
+            raise ValueError("deferred pipeline release requires multiple candidates")
+        for phase_id in self.candidate_phase_ids:
+            _require_official_id("pipeline release candidate", phase_id)
+        _require_choice(
+            "pipeline release work family",
+            self.required_work_family,
+            ("transfer", "contraction", "pointwise", "reduction"),
+        )
+        if self.resolution_policy != "last_on_common_resource":
+            raise ValueError("unknown pipeline release resolution policy")
+        _require_unique(
+            "pipeline release requirement evidence_ids",
+            self.evidence_ids,
+            nonempty=True,
+        )
+
+
+@dataclass(frozen=True)
+class PipelineReleaseBinding:
+    """Unique official release event proved from a resource total order."""
+
+    pipeline_id: str
+    release_phase_id: str
+    ordering_resources: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_id("pipeline release binding ID", self.pipeline_id)
+        _require_official_id("pipeline release phase", self.release_phase_id)
+        _require_unique(
+            "pipeline release ordering resources",
+            self.ordering_resources,
+            nonempty=True,
+        )
+        for resource in self.ordering_resources:
+            _require_official_id("pipeline release ordering resource", resource)
+        _require_unique(
+            "pipeline release binding evidence_ids", self.evidence_ids, nonempty=True
+        )
 
 
 @dataclass(frozen=True)
@@ -586,7 +654,9 @@ class LaunchModelBinding:
                 if item.source_kind == "periodic_container_projection"
             )
             if projected:
-                issues.append(f"native launch uses projected container facts: {projected}")
+                issues.append(
+                    f"native launch uses projected container facts: {projected}"
+                )
         return tuple(issues)
 
 
@@ -594,9 +664,7 @@ class LaunchModelBinding:
 class LaunchTopologyBinding:
     """Data-only mirror of the pinned TileSight ``LaunchTopology`` contract."""
 
-    kind: Literal[
-        "single", "resident", "ordinary_cluster", "cooperative_cluster"
-    ]
+    kind: Literal["single", "resident", "ordinary_cluster", "cooperative_cluster"]
     cluster_size: int = 1
     tma_multicast: bool = False
     operand_plan: tuple[tuple[str, str], ...] = ()
@@ -734,9 +802,9 @@ class ResidentScheduleBinding:
 
     resident_ctas: int
     resource_scopes: tuple[tuple[str, str], ...] = ()
-    default_resource_scope: Literal[
-        "cta_local", "sm_shared", "external_priced"
-    ] = "sm_shared"
+    default_resource_scope: Literal["cta_local", "sm_shared", "external_priced"] = (
+        "sm_shared"
+    )
     order_policies: tuple[str, ...] = ("fixed", "round_robin", "cta_major")
     fixed_orders: tuple[ResidentFixedOrderBinding, ...] = ()
     search_config: SearchConfigBinding = SearchConfigBinding()
@@ -772,7 +840,9 @@ class ResidentScheduleBinding:
             _require_choice(
                 "resident order policy", policy, ("fixed", "round_robin", "cta_major")
             )
-        if any(type(item) is not ResidentFixedOrderBinding for item in self.fixed_orders):
+        if any(
+            type(item) is not ResidentFixedOrderBinding for item in self.fixed_orders
+        ):
             raise TypeError("fixed_orders must contain ResidentFixedOrderBinding")
         _require_unique(
             "resident fixed-order resources",
@@ -819,8 +889,7 @@ class NativeExecutionBinding:
         ):
             raise ValueError("max_finite_iterations must be a positive integer")
         if self.resident_ctas_per_sm is not None and (
-            type(self.resident_ctas_per_sm) is not int
-            or self.resident_ctas_per_sm <= 0
+            type(self.resident_ctas_per_sm) is not int or self.resident_ctas_per_sm <= 0
         ):
             raise ValueError("resident_ctas_per_sm must be a positive integer")
         if (
@@ -955,8 +1024,10 @@ class NativeExecutionBinding:
 
         issues: list[str] = []
         topology = self.launch_topology
-        if self.launch_name is not None and launch.name is not None and (
-            self.launch_name != launch.name
+        if (
+            self.launch_name is not None
+            and launch.name is not None
+            and (self.launch_name != launch.name)
         ):
             issues.append("launch_name does not select LaunchModelBinding.name")
         concrete_grids = (
@@ -1088,7 +1159,9 @@ class CalibrationBinding:
             raise ValueError("unknown calibration binding target schema")
         expected_kind = _CALIBRATION_TARGETS.get(self.target_path)
         if expected_kind is None:
-            raise ValueError(f"unknown calibration binding target: {self.target_path!r}")
+            raise ValueError(
+                f"unknown calibration binding target: {self.target_path!r}"
+            )
         if self.value_kind != expected_kind:
             raise ValueError("calibration binding kind differs from target registry")
         if not _calibration_value_valid(self.value_kind, self.value):
@@ -1127,7 +1200,9 @@ class LoweringRequestTemplate:
         for slot in self.calibration_slots:
             if slot.target_path.startswith("native_execution."):
                 if self.native_execution is None:
-                    raise ValueError("native calibration target requires native_execution")
+                    raise ValueError(
+                        "native calibration target requires native_execution"
+                    )
                 field = slot.target_path.removeprefix("native_execution.")
                 if getattr(self.native_execution, field) is not None:
                     raise ValueError(
@@ -1223,7 +1298,9 @@ class LoweringRequest:
         for binding in self.calibration_bindings:
             if binding.target_path.startswith("native_execution."):
                 if self.native_execution is None:
-                    raise ValueError("native calibration binding lacks native execution")
+                    raise ValueError(
+                        "native calibration binding lacks native execution"
+                    )
                 field = binding.target_path.removeprefix("native_execution.")
                 if getattr(self.native_execution, field) != binding.value:
                     raise ValueError(
@@ -1321,15 +1398,11 @@ class StaticClosureReceipt:
 
     schema_version: Literal["semantic-lowering-closure/v1"]
     selected_phase_ids: tuple[str, ...]
-    actor_coverage: tuple[
-        tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...
-    ]
+    actor_coverage: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...]
     component_coverage: tuple[
         tuple[str, str, str, tuple[str, ...], JsonFields, tuple[str, ...]], ...
     ]
-    resource_order_coverage: tuple[
-        tuple[str, tuple[str, ...], tuple[str, ...]], ...
-    ]
+    resource_order_coverage: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
     dependency_ids: tuple[str, ...]
     carry_ids: tuple[str, ...]
     pipeline_buffer_ids: tuple[str, ...]
@@ -1356,7 +1429,9 @@ class StaticClosureReceipt:
             "multiplicity_entry_ids",
         ):
             _require_unique(f"closure {name}", getattr(self, name))
-        if any(type(item) is not tuple or len(item) != 5 for item in self.actor_coverage):
+        if any(
+            type(item) is not tuple or len(item) != 5 for item in self.actor_coverage
+        ):
             raise TypeError("closure actor coverage entries are malformed")
         actor_ids = tuple(item[0] for item in self.actor_coverage)
         _require_unique("closure actor IDs", actor_ids)
@@ -1376,7 +1451,9 @@ class StaticClosureReceipt:
                 raise ValueError("closure actor sequence differs from its phases")
         actor_phases = tuple(phase for item in self.actor_coverage for phase in item[2])
         if sorted(actor_phases) != sorted(self.selected_phase_ids):
-            raise ValueError("closure actors do not own each selected phase exactly once")
+            raise ValueError(
+                "closure actors do not own each selected phase exactly once"
+            )
         if any(
             type(item) is not tuple or len(item) != 6
             for item in self.component_coverage
@@ -1412,7 +1489,10 @@ class StaticClosureReceipt:
             raise ValueError("closure resource sequences differ from components")
         for resource, phases in observed_resources.items():
             _require_official_id("closure resource", resource)
-            if len(phases) != len(set(phases)) or set(phases) != expected_resources[resource]:
+            if (
+                len(phases) != len(set(phases))
+                or set(phases) != expected_resources[resource]
+            ):
                 raise ValueError("closure resource sequence does not cover its users")
         expected_counts = {
             "actor_count": len(self.actor_coverage),
@@ -1544,10 +1624,18 @@ class TileSightReadinessReport:
                 )
             )
             if requirement_payload != closure_requirement_payload:
-                raise ValueError("calibration requirements differ from closure components")
-            if len(closure.selected_phase_ids) != self.non_executable_summary.phase_count:
+                raise ValueError(
+                    "calibration requirements differ from closure components"
+                )
+            if (
+                len(closure.selected_phase_ids)
+                != self.non_executable_summary.phase_count
+            ):
                 raise ValueError("closure and summary phase counts differ")
-            if closure.structure_fingerprint != self.non_executable_summary.structure_fingerprint:
+            if (
+                closure.structure_fingerprint
+                != self.non_executable_summary.structure_fingerprint
+            ):
                 raise ValueError("closure and summary fingerprints differ")
             for name in (
                 "actor_count",
@@ -1570,7 +1658,9 @@ class TileSightReadinessReport:
             if self.probe_receipt is not None:
                 raise ValueError("incomplete readiness cannot publish a probe receipt")
             if self.static_closure_receipt is not None:
-                raise ValueError("incomplete readiness cannot publish a closure receipt")
+                raise ValueError(
+                    "incomplete readiness cannot publish a closure receipt"
+                )
             if not self.blockers:
                 raise ValueError("incomplete readiness requires at least one blocker")
 
@@ -1714,8 +1804,13 @@ def _readiness_closure_issues(facts: ReadinessFacts) -> tuple[str, ...]:
     ):
         issues.append("modeling actors do not cover each selected phase exactly once")
     binding_by_phase = {item.phase_id: item for item in facts.cost_bindings}
-    if len(binding_by_phase) != len(facts.cost_bindings) or set(binding_by_phase) != phases:
-        issues.append("component bindings do not cover each selected phase exactly once")
+    if (
+        len(binding_by_phase) != len(facts.cost_bindings)
+        or set(binding_by_phase) != phases
+    ):
+        issues.append(
+            "component bindings do not cover each selected phase exactly once"
+        )
     requirement_by_phase = {
         item.phase_id: item for item in facts.calibration_requirements
     }
@@ -1733,7 +1828,9 @@ def _readiness_closure_issues(facts: ReadinessFacts) -> tuple[str, ...]:
             or requirement.logical_resources != binding.logical_resources
             or requirement.context_fields != binding.context_fields
         ):
-            issues.append(f"calibration requirement disagrees with component for {phase}")
+            issues.append(
+                f"calibration requirement disagrees with component for {phase}"
+            )
     expected_resources: dict[str, set[str]] = {}
     for binding in facts.cost_bindings:
         for resource in binding.logical_resources:
@@ -1770,16 +1867,21 @@ def _static_closure_receipt(facts: ReadinessFacts) -> StaticClosureReceipt:
     summary = facts.non_executable_summary
     if summary is None:  # pragma: no cover - guarded by readiness
         raise ValueError("static closure receipt requires a summary")
-    actor_coverage = tuple(sorted((
-        (
-            item.actor_id,
-            item.role,
-            item.phase_ids,
-            item.sequence,
-            item.execution_scope,
+    actor_coverage = tuple(
+        sorted(
+            (
+                (
+                    item.actor_id,
+                    item.role,
+                    item.phase_ids,
+                    item.sequence,
+                    item.execution_scope,
+                )
+                for item in facts.actor_assignments
+            ),
+            key=lambda item: item[0],
         )
-        for item in facts.actor_assignments
-    ), key=lambda item: item[0]))
+    )
     binding_by_phase = {item.phase_id: item for item in facts.cost_bindings}
     component_coverage = tuple(
         (
@@ -1792,10 +1894,15 @@ def _static_closure_receipt(facts: ReadinessFacts) -> StaticClosureReceipt:
         )
         for item in (binding_by_phase[phase] for phase in facts.selected_phase_ids)
     )
-    resource_order_coverage = tuple(sorted((
-        (item.resource, item.phase_ids, item.evidence_ids)
-        for item in facts.resource_orders
-    ), key=lambda item: item[0]))
+    resource_order_coverage = tuple(
+        sorted(
+            (
+                (item.resource, item.phase_ids, item.evidence_ids)
+                for item in facts.resource_orders
+            ),
+            key=lambda item: item[0],
+        )
+    )
     payload = (
         "semantic-lowering-closure/v1",
         facts.selected_phase_ids,
@@ -1967,9 +2074,7 @@ def validate_tilesight_readiness(
         if consistency_issues:
             failed = True
             blockers.extend(
-                _blocker(
-                    "DAG_READINESS_INTERNAL_MISMATCH", issue, category="internal"
-                )
+                _blocker("DAG_READINESS_INTERNAL_MISMATCH", issue, category="internal")
                 for issue in consistency_issues
             )
     if not facts.calibration_requirements:
@@ -2146,7 +2251,9 @@ class ResultDecision:
             ),
         )
         _require_choice(
-            "result artifact_kind", self.artifact_kind, ("none", "periodic", "full_native")
+            "result artifact_kind",
+            self.artifact_kind,
+            ("none", "periodic", "full_native"),
         )
         if self.artifact_kind == "periodic" and not (
             self.request_scope == "periodic_dag"
@@ -2332,6 +2439,8 @@ __all__ = [
     "MultiplicityLedgerEntry",
     "NativeExecutionBinding",
     "NonExecutableIRSummary",
+    "PipelineReleaseBinding",
+    "PipelineReleaseRequirement",
     "ReadinessFacts",
     "ResidentFixedOrderBinding",
     "ResidentScheduleBinding",
