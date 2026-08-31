@@ -181,6 +181,46 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
             {"adapter.semantic.external_call"},
         )
 
+    def test_registered_pure_external_expression_is_typed_compute(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        pointer_type = ir.PointerType(ir.PrimType("float32"), "global")
+        data = tirx.Var("data", pointer_type)
+        buffer = tirx.decl_buffer(
+            (1,), "float32", name="data_buffer", data=data, scope="global"
+        )
+        prim_func = tirx.PrimFunc(
+            (data,),
+            tirx.BufferStore(
+                buffer,
+                tirx.call_extern(
+                    "float32",
+                    "tl::tileops_tanh_approx_f32",
+                    tirx.FloatImm("float32", 0.5),
+                ),
+                (tirx.IntImm("int32", 0),),
+            ),
+            buffer_map={data: buffer},
+        )
+        _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+            prim_func,
+            kernel_id="stage1-registered-pure-expression",
+            target_arch="sm_90a",
+        )
+        semantic = bundle.semantic
+        expressions = tuple(
+            item
+            for item in semantic.expressions
+            if item.opcode == "sfu.tanh.approx.f32"
+        )
+        self.assertEqual(len(expressions), 1)
+        self.assertEqual(expressions[0].expression_class, "compute")
+        self.assertFalse(any(item.kind == "opaque" for item in semantic.operations))
+        self.assertNotIn(
+            "VNEXT_EXTERNAL_CALL_UNREGISTERED",
+            {item.code for item in semantic.diagnostics},
+        )
+
     def test_unregistered_tileop_preserves_buffer_region_arguments(self):
         from tests.test_gemm_vertical import build_kernel
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext

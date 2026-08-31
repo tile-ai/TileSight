@@ -102,6 +102,7 @@ class _PreparedLowering:
     release_bindings: tuple[PipelineReleaseBinding, ...]
     evidence: LoweringEvidence
     analysis: SemanticAnalysisReport
+    parameter_bindings: tuple[tuple[str, Any], ...]
 
 
 @dataclass(frozen=True)
@@ -281,6 +282,7 @@ def _prepare(
         release_bindings=release_bindings,
         evidence=evidence,
         analysis=analysis,
+        parameter_bindings=parameter_bindings,
     )
 
 
@@ -525,7 +527,7 @@ def _request_templates(
     prepared: _PreparedLowering,
 ) -> tuple[LoweringRequestTemplate, ...]:
     topology = prepared.topology
-    bindings: tuple[tuple[str, Any], ...] = ()
+    bindings = prepared.parameter_bindings
     result: list[LoweringRequestTemplate] = []
     if topology.periodic_descriptors:
         if topology.native_root_region_ids:
@@ -667,6 +669,155 @@ def _event(phase: Any, kind: str) -> Any:
     return phase.start if kind == "start" else phase.done
 
 
+def _storage_scope(scope: str) -> str:
+    """Map semantic storage spelling to a programmed TileSight endpoint."""
+
+    return {
+        "dynamic_shared": "shared",
+        "fragment": "register",
+        "local": "register",
+        "scalar_state": "register",
+    }.get(scope, scope)
+
+
+def _loop_ssa_buffers(
+    *,
+    loop: Any,
+    prepared: _PreparedLowering,
+    phase_ids: tuple[str, ...],
+) -> tuple[dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]], dict[str, Any]]:
+    """Materialize semantic storage as one-writer TileSight Buffer versions.
+
+    Slot-family members are first canonicalized to their representative
+    semantic storage.  Every phase write then creates a reaching-definition
+    version.  Reads bind to the nearest preceding version (or an input version),
+    while all versions share one alias group.  This preserves storage identity
+    without violating TileSight's single-writer Buffer contract.
+    """
+
+    selected = set(phase_ids)
+    phases = {item.phase_id: item for item in prepared.topology.phases}
+    accesses = {item.id: item for item in prepared.semantic.accesses}
+    semantic_buffers = {item.id: item for item in prepared.semantic.buffers}
+    canonical: dict[str, str] = {item: item for item in semantic_buffers}
+
+    for pipeline in prepared.topology.pipeline_buffers:
+        members = (
+            pipeline.buffer_fact_id,
+            *pipeline.slot_buffer_fact_ids,
+        )
+        representative = pipeline.buffer_fact_id
+        for member in members:
+            canonical[member] = representative
+
+    def storage_ids(access_ids: tuple[str, ...], *, write: bool) -> tuple[str, ...]:
+        allowed = {"write", "read_write", "atomic"} if write else {"read", "read_write"}
+        return tuple(
+            dict.fromkeys(
+                canonical[accesses[item].buffer_id]
+                for item in access_ids
+                if accesses[item].access_kind in allowed
+            )
+        )
+
+    reads_by_phase = {
+        phase_id: storage_ids(phases[phase_id].read_access_ids, write=False)
+        for phase_id in phase_ids
+    }
+    writes_by_phase = {
+        phase_id: storage_ids(phases[phase_id].write_access_ids, write=True)
+        for phase_id in phase_ids
+    }
+    writer_positions: dict[str, list[int]] = {}
+    for position, phase_id in enumerate(phase_ids):
+        for buffer_id in writes_by_phase[phase_id]:
+            writer_positions.setdefault(buffer_id, []).append(position)
+
+    pipeline_by_storage: dict[str, Any] = {}
+    for pipeline in prepared.topology.pipeline_buffers:
+        if pipeline.acquire_phase_id not in selected:
+            continue
+        buffer_id = canonical[pipeline.buffer_fact_id]
+        previous = pipeline_by_storage.setdefault(buffer_id, pipeline)
+        if previous.pipeline_id != pipeline.pipeline_id:
+            raise ValueError(
+                f"semantic storage {buffer_id!r} has multiple pipeline owners"
+            )
+
+    input_buffers: dict[str, Any] = {}
+    version_buffers: dict[tuple[str, int], Any] = {}
+    required = set(writer_positions)
+    required.update(item for values in reads_by_phase.values() for item in values)
+    for buffer_id in sorted(required):
+        fact = semantic_buffers[buffer_id]
+        alias_group = _token(buffer_id)
+        positions = writer_positions.get(buffer_id, [])
+        needs_input = fact.role == "input" or any(
+            not any(writer < reader for writer in positions)
+            for reader, phase_id in enumerate(phase_ids)
+            if buffer_id in reads_by_phase[phase_id]
+        )
+        if needs_input:
+            input_buffers[buffer_id] = loop.buffer(
+                f"{alias_group}.input",
+                scope=_storage_scope(fact.scope),
+                shape=fact.shape,
+                dtype=fact.dtype,
+                execution_scope="cta",
+                alias_group=alias_group,
+            )
+        for version, writer in enumerate(positions):
+            pipeline = pipeline_by_storage.get(buffer_id)
+            slots = (
+                pipeline.capacity
+                if pipeline is not None
+                and phase_ids[writer] == pipeline.acquire_phase_id
+                else 1
+            )
+            version_buffers[(buffer_id, writer)] = loop.buffer(
+                f"{alias_group}.v{version}",
+                scope=_storage_scope(fact.scope),
+                shape=fact.shape,
+                dtype=fact.dtype,
+                slots=slots,
+                execution_scope="cta",
+                alias_group=alias_group,
+            )
+
+    io: dict[str, tuple[tuple[Any, ...], tuple[Any, ...]]] = {}
+    for position, phase_id in enumerate(phase_ids):
+        read_values: list[Any] = []
+        for buffer_id in reads_by_phase[phase_id]:
+            reaching = tuple(
+                writer
+                for writer in writer_positions.get(buffer_id, ())
+                if writer < position
+            )
+            if reaching:
+                read_values.append(version_buffers[(buffer_id, reaching[-1])])
+            else:
+                read_values.append(input_buffers[buffer_id])
+        write_values = tuple(
+            version_buffers[(buffer_id, position)]
+            for buffer_id in writes_by_phase[phase_id]
+        )
+        io[phase_id] = (tuple(read_values), write_values)
+
+    pipeline_buffers: dict[str, Any] = {}
+    for buffer_id, pipeline in pipeline_by_storage.items():
+        position = phase_ids.index(pipeline.acquire_phase_id)
+        try:
+            pipeline_buffers[pipeline.pipeline_id] = version_buffers[
+                (buffer_id, position)
+            ]
+        except KeyError as error:
+            raise ValueError(
+                f"pipeline producer {pipeline.acquire_phase_id!r} does not write "
+                f"semantic storage {buffer_id!r}"
+            ) from error
+    return io, pipeline_buffers
+
+
 def _assemble_loop(
     *,
     prepared: _PreparedLowering,
@@ -713,11 +864,16 @@ def _assemble_loop(
             for item in selected_actors
             for phase_id in item.phase_ids
         }
+        phase_io, pipeline_buffers = _loop_ssa_buffers(
+            loop=loop, prepared=prepared, phase_ids=phase_ids
+        )
         phases = {
             phase_id: actor_builders[owner_by_phase[phase_id]].phase(
                 phase_id,
                 work=_work(prepared.phase_work[phase_id]),
                 timing=None,
+                reads=phase_io[phase_id][0],
+                writes=phase_io[phase_id][1],
             )
             for phase_id in phase_ids
         }
@@ -761,7 +917,6 @@ def _assemble_loop(
         release_by_pipeline = {
             item.pipeline_id: item for item in prepared.release_bindings
         }
-        buffers = {item.id: item for item in prepared.semantic.buffers}
         for pipeline in prepared.topology.pipeline_buffers:
             release_id = (
                 pipeline.release_phase_id
@@ -769,18 +924,8 @@ def _assemble_loop(
                 else release_by_pipeline[pipeline.pipeline_id].release_phase_id
             )
             if {pipeline.acquire_phase_id, release_id}.issubset(selected_set):
-                semantic_buffer = buffers[pipeline.buffer_fact_id]
-                buffer = loop.buffer(
-                    f"{_token(pipeline.buffer_fact_id)}.pipeline",
-                    scope=semantic_buffer.scope,
-                    shape=semantic_buffer.shape,
-                    dtype=semantic_buffer.dtype,
-                    slots=pipeline.capacity,
-                    execution_scope="cta",
-                    alias_group=_token(pipeline.buffer_fact_id),
-                )
                 loop.pipeline_buffer(
-                    buffer,
+                    pipeline_buffers[pipeline.pipeline_id],
                     acquire=phases[pipeline.acquire_phase_id].start,
                     release=phases[release_id].done,
                     capacity=pipeline.capacity,
@@ -965,11 +1110,16 @@ def _assemble_native(
                 for item in selected_actors
                 for phase_id in item.phase_ids
             }
+            phase_io, pipeline_buffers = _loop_ssa_buffers(
+                loop=loop, prepared=prepared, phase_ids=owned
+            )
             for phase_id in owned:
                 phase_values[phase_id] = actor_builders[owner_by_phase[phase_id]].phase(
                     phase_id,
                     work=_work(prepared.phase_work[phase_id]),
                     timing=None,
+                    reads=phase_io[phase_id][0],
+                    writes=phase_io[phase_id][1],
                 )
             for actor in selected_actors:
                 actor_builders[actor.actor_id].sequence(
@@ -1018,7 +1168,6 @@ def _assemble_native(
             release_by_pipeline = {
                 item.pipeline_id: item for item in prepared.release_bindings
             }
-            semantic_buffers = {item.id: item for item in prepared.semantic.buffers}
             for pipeline in prepared.topology.pipeline_buffers:
                 release_id = (
                     pipeline.release_phase_id
@@ -1026,17 +1175,8 @@ def _assemble_native(
                     else release_by_pipeline[pipeline.pipeline_id].release_phase_id
                 )
                 if {pipeline.acquire_phase_id, release_id}.issubset(owned_set):
-                    fact = semantic_buffers[pipeline.buffer_fact_id]
-                    buffer = loop.buffer(
-                        f"{_token(pipeline.buffer_fact_id)}.pipeline",
-                        scope=fact.scope,
-                        shape=fact.shape,
-                        dtype=fact.dtype,
-                        slots=pipeline.capacity,
-                        alias_group=_token(pipeline.buffer_fact_id),
-                    )
                     loop.pipeline_buffer(
-                        buffer,
+                        pipeline_buffers[pipeline.pipeline_id],
                         acquire=phase_values[pipeline.acquire_phase_id].start,
                         release=phase_values[release_id].done,
                         capacity=pipeline.capacity,

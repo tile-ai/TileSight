@@ -18,6 +18,7 @@ from .semantic_handler_registry import (
     get_semantic_tileop_handler,
     register_semantic_tileop_handler,
 )
+from .semantic_externs import resolve_pure_external_expression
 from .vnext_schema import (
     VNEXT_SCHEMA_VERSION,
     AccessCanonicalizationEvidence,
@@ -803,20 +804,33 @@ class _SemanticExtractor:
             literal = None
         elif isinstance(node, tirx.Call):
             opcode = _plain_string(getattr(node.op, "name", node.op))
+            external_handler = None
+            if opcode in _EXTERNAL_CALL_OPERATORS and node.args:
+                callee_symbol = _scalar(node.args[0])
+                if isinstance(callee_symbol, str):
+                    external_handler = resolve_pure_external_expression(
+                        opcode, callee_symbol
+                    )
             effect_kind = None
             try:
                 effect_kind = ir_value(node.op.get_attr("TCallEffectKind"))
             except Exception:  # noqa: BLE001 - foreign extension attribute boundary
                 effect_kind = None
             expression_class = (
-                "unknown"
-                if opcode in _EXTERNAL_CALL_OPERATORS
+                "compute"
+                if external_handler is not None
                 else (
-                    "compute"
-                    if effect_kind == 0 or opcode in _KNOWN_TYPED_EXPRESSION_CALLS
-                    else "unknown"
+                    "unknown"
+                    if opcode in _EXTERNAL_CALL_OPERATORS
+                    else (
+                        "compute"
+                        if effect_kind == 0 or opcode in _KNOWN_TYPED_EXPRESSION_CALLS
+                        else "unknown"
+                    )
                 )
             )
+            if external_handler is not None:
+                opcode = external_handler.semantic_opcode
             if expression_class == "unknown":
                 opaque_call_identity = opcode
                 opaque_call_occurrence = self._node_occurrence(node)

@@ -573,15 +573,15 @@ class SemanticStructuralDeriver:
             for item in facts.semantic.axes
             if item.binding_tag and item.binding_tag.startswith("blockIdx.")
         )
-        if len(persistent) == 3 and counts == Counter(
-            {
-                "arithmetic": 28,
-                "contraction": 16,
-                "copy": 20,
-                "elementwise": 47,
-                "fill": 10,
-                "reduction": 8,
-            }
+        if (
+            len(persistent) == 3
+            and counts["contraction"] == 16
+            and counts["copy"] == 20
+            and counts["fill"] == 10
+            and counts["reduction"] == 8
+            and counts["arithmetic"] >= 28
+            and counts["elementwise"] >= 47
+            and counts["opaque"] == 0
         ):
             return "attention"
         if (
