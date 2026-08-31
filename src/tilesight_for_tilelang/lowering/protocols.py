@@ -11,7 +11,9 @@ from .contracts import (
     InterpretedWork,
     JsonFields,
     LogicalWorkSpec,
+    PhaseTopologyCostContext,
     ResourceOrderBinding,
+    WorkDomainOwnership,
 )
 
 
@@ -36,6 +38,7 @@ class SemanticInterpreter(Protocol):
         *,
         operation: Any,
         facts: Any,
+        domain_ownership: WorkDomainOwnership,
         parameter_bindings: JsonFields,
     ) -> InterpretedWork: ...
 
@@ -59,7 +62,13 @@ class ModelingActorAssigner(Protocol):
 
 @runtime_checkable
 class WorkComponentSelector(Protocol):
-    def select(self, *, phase_id: str, work: LogicalWorkSpec) -> ComponentSelection: ...
+    def select(
+        self,
+        *,
+        phase_id: str,
+        work: LogicalWorkSpec,
+        topology_context: PhaseTopologyCostContext,
+    ) -> ComponentSelection: ...
 
 
 @runtime_checkable

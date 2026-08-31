@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
 from math import prod
 from pathlib import Path
+from types import SimpleNamespace
 
 try:
     import tilelang  # noqa: F401
@@ -15,6 +17,153 @@ except ImportError:
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class PointwiseAddressProjectionContractTest(unittest.TestCase):
+    @staticmethod
+    def _facts(*, opcode: str, axis_names: tuple[str, ...] = ("i",)):
+        def expression(
+            expression_id,
+            expression_opcode,
+            *,
+            operands=(),
+            literal=None,
+            expression_class="compute",
+        ):
+            return SimpleNamespace(
+                id=expression_id,
+                root_kind="address",
+                opcode=expression_opcode,
+                dtype="int32",
+                expression_class=expression_class,
+                operand_ids=operands,
+                literal=literal,
+            )
+
+        expressions = {
+            "var:i": expression("var:i", "var:i", expression_class="reference"),
+            "literal:0": expression(
+                "literal:0", "literal", literal=0, expression_class="literal"
+            ),
+            "literal:2": expression(
+                "literal:2", "literal", literal=2, expression_class="literal"
+            ),
+        }
+        root_id = "var:i"
+        if opcode != "identity":
+            root_id = f"root:{opcode}"
+            expressions[root_id] = expression(
+                root_id,
+                "mul" if opcode == "mul_zero" else opcode,
+                operands=(
+                    "var:i",
+                    "literal:0" if opcode == "mul_zero" else "literal:2",
+                ),
+            )
+        axis_ids = tuple(f"axis:{index}" for index in range(len(axis_names)))
+        axes = {
+            axis_id: SimpleNamespace(id=axis_id, name=name, extent=8)
+            for axis_id, name in zip(axis_ids, axis_names, strict=True)
+        }
+        access = SimpleNamespace(
+            id="access:0",
+            buffer_id="buffer:0",
+            access_kind="read",
+            index_root_ids=(root_id,),
+            region_shape=(1,),
+            enclosing_axis_ids=axis_ids,
+        )
+        return (
+            SimpleNamespace(
+                semantic=SimpleNamespace(axes=tuple(axes.values())),
+                buffers={
+                    "buffer:0": SimpleNamespace(
+                        id="buffer:0", shape=(8,), dtype="float32", scope="global"
+                    )
+                },
+                accesses={"access:0": access},
+                expressions=expressions,
+            ),
+            SimpleNamespace(access_ids=("access:0",)),
+            axis_ids,
+        )
+
+    def _footprint(self, *, opcode, axis_names=("i",)):
+        from tilesight_for_tilelang.lowering.work import (
+            _projected_pointwise_footprint,
+        )
+
+        facts, operation, axis_ids = self._facts(opcode=opcode, axis_names=axis_names)
+        return _projected_pointwise_footprint(operation, facts, {}, axis_ids)
+
+    def test_affine_injective_address_maps_are_counted_once(self):
+        for opcode in ("identity", "mul"):
+            with self.subTest(opcode=opcode):
+                self.assertEqual(
+                    self._footprint(opcode=opcode),
+                    (32, 0, (("read", "global", "float32", 32),)),
+                )
+
+    def test_noninjective_or_unproved_address_maps_fail_closed(self):
+        from tilesight_for_tilelang.lowering.work import _AddressProjectionUnproved
+
+        for opcode in ("mod", "floordiv", "mul_zero"):
+            with (
+                self.subTest(opcode=opcode),
+                self.assertRaises(_AddressProjectionUnproved),
+            ):
+                self._footprint(opcode=opcode)
+
+    def test_same_name_nested_work_axes_fail_closed(self):
+        from tilesight_for_tilelang.lowering.work import _AddressProjectionUnproved
+
+        with self.assertRaises(_AddressProjectionUnproved):
+            self._footprint(opcode="identity", axis_names=("i", "i"))
+
+
+class WorkDomainOwnershipContractTest(unittest.TestCase):
+    def test_one_axis_can_be_owned_by_disjoint_slices(self):
+        from tilesight_for_tilelang.lowering import (
+            WorkAxisOwnership,
+            WorkDomainOwnership,
+        )
+
+        ownership = WorkDomainOwnership(
+            (
+                WorkAxisOwnership(
+                    "axis:i",
+                    (("kind", "range"), ("start", 0), ("stop", 4)),
+                    4,
+                    "periodic_iteration",
+                    ("loop:first",),
+                ),
+                WorkAxisOwnership(
+                    "axis:i",
+                    (("kind", "range"), ("start", 4), ("stop", 8)),
+                    4,
+                    "predicate",
+                    ("control:last",),
+                ),
+            )
+        )
+        self.assertEqual(len(ownership.axes), 2)
+        self.assertFalse(ownership.lifted_axis_ids)
+
+    def test_duplicate_axis_slice_is_rejected(self):
+        from tilesight_for_tilelang.lowering import (
+            WorkAxisOwnership,
+            WorkDomainOwnership,
+        )
+
+        first = WorkAxisOwnership(
+            "axis:i",
+            (("kind", "range"), ("start", 0), ("stop", 4)),
+            4,
+            "periodic_iteration",
+            ("loop:first",),
+        )
+        with self.assertRaises(ValueError):
+            WorkDomainOwnership((first, replace(first, owner="predicate")))
 
 
 @unittest.skipUnless(HAVE_TVM, "TileLang TVM is not importable")
@@ -214,6 +363,41 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             )
         self.assertTrue(proved_broadcast)
 
+    def test_attention_pointwise_work_matches_independent_manual_formulas(self):
+        by_operation = {
+            item.operation_id: item
+            for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]
+        }
+        expected = {
+            # row max: one max and one read/write float32 element per lane
+            "operation:0099": (64, 64, 64 * (4 + 4)),
+            # exp update: two multiplies, one subtract and one exp2 per lane
+            "operation:0100": (64, 64 * 4, 64 * (4 + 4 + 4)),
+            # score rescale: same four operations over 64x128, with a row broadcast
+            "operation:0101": (
+                64 * 128,
+                64 * 128 * 4,
+                64 * 128 * 4 + 64 * 4 + 64 * 128 * 4,
+            ),
+            # running-state update: add and multiply, three reads plus one write
+            "operation:0103": (64, 64 * 2, 64 * 4 * 4),
+        }
+        for operation_id, (elements, flops, byte_count) in expected.items():
+            with self.subTest(operation_id=operation_id):
+                interpreted = by_operation[operation_id]
+                self.assertEqual(interpreted.status, "complete")
+                self.assertEqual(interpreted.evidence.operation_ids, (operation_id,))
+                self.assertIn(operation_id, interpreted.evidence.semantic_fact_ids)
+                self.assertEqual(interpreted.work.kind, "pointwise")
+                self.assertEqual(interpreted.work.flops, flops)
+                self.assertEqual(interpreted.work.bytes, byte_count)
+                attrs = dict(interpreted.work.attrs)
+                self.assertEqual(attrs["tl.work.logical_elements"], elements)
+                self.assertEqual(
+                    attrs["tl.work.read_bytes"] + attrs["tl.work.write_bytes"],
+                    byte_count,
+                )
+
     def test_multiplicity_has_one_owner_per_operation_domain_factor(self):
         for case_id, bundle in self.bundles.items():
             with self.subTest(case_id=case_id):
@@ -289,6 +473,81 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual({item.extent for item in finalize}, {1})
         self.assertEqual(len(middle), 14)
         self.assertEqual(sorted(item.extent for item in middle), list(range(1, 15)))
+
+    def test_typed_multiplicity_mirrors_reject_changed_targets(self):
+        from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
+
+        case_id = "gemm_1024_fp16"
+        semantic = self.bundles[case_id].semantic
+        topology = self.topologies[case_id]
+        interpreted = self.interpreted[case_id]
+        ledger = self.ledgers[case_id]
+        self.assertFalse(
+            validate_work_multiplicity(
+                semantic=semantic,
+                topology=topology,
+                interpreted=interpreted,
+                ledger=ledger,
+            )
+        )
+
+        descriptor = topology.periodic_descriptors[0]
+        changed_descriptors = replace(
+            topology,
+            periodic_descriptors=(
+                replace(
+                    descriptor,
+                    iteration_semantics=descriptor.iteration_semantics + 1,
+                ),
+                *topology.periodic_descriptors[1:],
+            ),
+        )
+        self.assertTrue(
+            validate_work_multiplicity(
+                semantic=semantic,
+                topology=changed_descriptors,
+                interpreted=interpreted,
+                ledger=ledger,
+            )
+        )
+
+        region_index = next(
+            index
+            for index, item in enumerate(topology.regions)
+            if item.region_id == descriptor.region_id
+        )
+        region = topology.regions[region_index]
+        changed_regions = replace(
+            topology,
+            regions=(
+                *topology.regions[:region_index],
+                replace(region, trip_count=region.trip_count + 1),
+                *topology.regions[region_index + 1 :],
+            ),
+        )
+        self.assertTrue(
+            validate_work_multiplicity(
+                semantic=semantic,
+                topology=changed_regions,
+                interpreted=interpreted,
+                ledger=ledger,
+            )
+        )
+
+        launch = semantic.launch
+        self.assertIsNotNone(launch)
+        changed_launch = replace(
+            semantic,
+            launch=replace(launch, grid=(launch.grid[0] + 1, *launch.grid[1:])),
+        )
+        self.assertTrue(
+            validate_work_multiplicity(
+                semantic=changed_launch,
+                topology=topology,
+                interpreted=interpreted,
+                ledger=ledger,
+            )
+        )
 
 
 if __name__ == "__main__":

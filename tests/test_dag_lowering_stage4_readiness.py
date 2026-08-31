@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -467,7 +468,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
         }
         self.assertEqual(len(set(digests.values())), 5, digests)
 
-    def test_softcap_mutation_preserves_non_pointwise_work(self):
+    def test_softcap_mutation_changes_only_the_expected_pointwise_work(self):
         from tileops.kernels.attention.gqa_fwd_ws import (
             _gqa_fwd_ws_persistent_causal_kernel,
         )
@@ -520,14 +521,74 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
 
         baseline = self.results["attention_persistent_b1_h32_s2048_d128_fp16"][0]
         self.assertEqual(non_pointwise(analysis), non_pointwise(baseline))
-        softcap_pointwise = tuple(
-            item.work
-            for item in analysis.interpreted_work
-            if item.work is not None
-            and item.work.kind == "pointwise"
-            and "sfu.tanh.approx.f32" in str(item.work.attrs)
+
+        def pointwise_counter(report):
+            result = Counter()
+            for item in report.interpreted_work:
+                if item.work is None or item.work.kind != "pointwise":
+                    continue
+                attrs = dict(item.work.attrs)
+                result[
+                    (
+                        tuple(attrs["tl.work.domain_shape"]),
+                        tuple(
+                            tuple(value)
+                            for value in attrs["tl.work.expression_signature"]
+                        ),
+                        tuple(
+                            tuple(value) for value in attrs["tl.work.access_footprints"]
+                        ),
+                        item.work.flops,
+                        item.work.bytes,
+                    )
+                ] += 1
+            return result
+
+        baseline_pointwise = pointwise_counter(baseline)
+        softcap_pointwise = pointwise_counter(analysis)
+        removed = baseline_pointwise - softcap_pointwise
+        added = softcap_pointwise - baseline_pointwise
+        self.assertEqual(sum(removed.values()), 4)
+        self.assertTrue(
+            all(
+                ("compare", "ge", "bool", 1) in key[1]
+                and (
+                    "select_predicate",
+                    "tirx.if.then.else",
+                    "float32",
+                    1,
+                )
+                in key[1]
+                for key in removed
+            )
         )
-        self.assertTrue(softcap_pointwise)
+        tanh_count = sum(
+            count
+            for key, count in added.items()
+            if ("sfu", "sfu.tanh.approx.f32", "float32", 1) in key[1]
+        )
+        write_only_scale_count = sum(
+            count
+            for key, count in added.items()
+            if key
+            == (
+                (64, 128),
+                (("arithmetic", "mul", "float32", 1),),
+                (("write", "fragment", "float32", 32768),),
+                8192,
+                32768,
+            )
+        )
+        scalar_setup_count = sum(count for key, count in added.items() if key[0] == ())
+        self.assertEqual(
+            (
+                sum(added.values()),
+                tanh_count,
+                write_only_scale_count,
+                scalar_setup_count,
+            ),
+            (18, 8, 4, 6),
+        )
 
     def test_full_native_launch_policy_is_explicit_and_kernel_only(self):
         for case_id, request_id in (

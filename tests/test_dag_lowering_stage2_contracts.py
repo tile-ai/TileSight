@@ -26,8 +26,10 @@ from tilesight_for_tilelang.lowering import (
     LoweringRequestTemplate,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
+    MultiplicityMirror,
     NativeExecutionBinding,
     NonExecutableIRSummary,
+    PhaseTopologyCostContext,
     PipelineReleaseRequirement,
     ReadinessFacts,
     ResidentFixedOrderBinding,
@@ -759,6 +761,14 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             source_operation_ids=("operation:gemm",),
         )
 
+    def _topology_context(self):
+        return PhaseTopologyCostContext(
+            phase_id="phase:gemm",
+            pipeline_stages="not_applicable",
+            dependency_pattern=(),
+            evidence_ids=(),
+        )
+
     def test_component_selection_uses_only_work_schema_and_attrs(self):
         registry = WorkComponentRegistry()
         registry.register(
@@ -773,7 +783,11 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
                 context_fields=(),
             )
         )
-        selection = registry.select(phase_id="phase:gemm", work=self._work())
+        selection = registry.select(
+            phase_id="phase:gemm",
+            work=self._work(),
+            topology_context=self._topology_context(),
+        )
         self.assertEqual(selection.status, "complete")
         self.assertEqual(selection.binding.logical_resources, ("tensor",))
         self.assertFalse(hasattr(selection.binding, "timing"))
@@ -786,7 +800,11 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            registry.select(phase_id="phase:gemm", work=unknown).status,
+            registry.select(
+                phase_id="phase:gemm",
+                work=unknown,
+                topology_context=self._topology_context(),
+            ).status,
             "unsupported",
         )
 
@@ -804,7 +822,11 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         )
         registry.register(descriptor)
         registry.register(replace(descriptor, component_id="component.b"))
-        selection = registry.select(phase_id="phase:gemm", work=self._work())
+        selection = registry.select(
+            phase_id="phase:gemm",
+            work=self._work(),
+            topology_context=self._topology_context(),
+        )
         self.assertEqual(selection.status, "failed")
         self.assertEqual(selection.diagnostics[0].code, "DAG_COMPONENT_AMBIGUOUS")
 
@@ -960,7 +982,10 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             slice_spec=(("range", (0, 32)),),
             extent=32,
             applied_multiplier_owner="periodic_iteration",
-            representational_mirrors=("periodic.iterations", "region.trip_count"),
+            representational_mirrors=(
+                MultiplicityMirror("periodic.iterations", 32, ("e0",)),
+                MultiplicityMirror("region.trip_count", 32, ("e0",)),
+            ),
             proof_evidence_ids=("e0",),
         )
         MultiplicityLedger((entry,))

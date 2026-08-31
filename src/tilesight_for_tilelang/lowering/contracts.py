@@ -269,11 +269,22 @@ class WorkAxisOwnership:
     """Proof that one semantic axis is multiplied outside phase-local Work."""
 
     axis_fact_id: str
+    slice_spec: JsonFields
+    extent: int | str
     owner: Literal["periodic_iteration", "work_grid", "predicate", "non_work_mapping"]
     source_fact_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
         _require_id("Work ownership axis_fact_id", self.axis_fact_id)
+        object.__setattr__(
+            self,
+            "slice_spec",
+            _freeze_fields("Work ownership slice_spec", self.slice_spec),
+        )
+        if type(self.extent) is int and self.extent <= 0:
+            raise ValueError("Work ownership extent must be positive")
+        if type(self.extent) not in {int, str} or not self.extent:
+            raise TypeError("Work ownership extent must be a positive int or symbol")
         _require_choice(
             "Work ownership owner",
             self.owner,
@@ -291,13 +302,17 @@ class WorkDomainOwnership:
     axes: tuple[WorkAxisOwnership, ...]
 
     def __post_init__(self) -> None:
-        _require_unique(
-            "Work ownership axis IDs", tuple(item.axis_fact_id for item in self.axes)
-        )
+        slices = tuple((item.axis_fact_id, item.slice_spec) for item in self.axes)
+        if len(slices) != len(set(slices)):
+            raise ValueError("Work ownership axis slices cannot contain duplicates")
 
     @property
     def lifted_axis_ids(self) -> frozenset[str]:
-        return frozenset(item.axis_fact_id for item in self.axes)
+        return frozenset(
+            item.axis_fact_id
+            for item in self.axes
+            if dict(item.slice_spec).get("kind") == "whole_axis"
+        )
 
 
 @dataclass(frozen=True)
@@ -557,6 +572,27 @@ class PipelineReleaseBinding:
 
 
 @dataclass(frozen=True)
+class MultiplicityMirror:
+    """Typed equality witness for one representational multiplicity target."""
+
+    target_path: str
+    value: int | str
+    source_fact_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_id("multiplicity mirror target_path", self.target_path)
+        if type(self.value) is int and self.value <= 0:
+            raise ValueError("multiplicity mirror value must be positive")
+        if type(self.value) not in {int, str} or not self.value:
+            raise TypeError(
+                "multiplicity mirror value must be a positive int or symbol"
+            )
+        _require_unique(
+            "multiplicity mirror source_fact_ids", self.source_fact_ids, nonempty=True
+        )
+
+
+@dataclass(frozen=True)
 class MultiplicityLedgerEntry:
     entry_id: str
     axis_fact_id: str
@@ -570,7 +606,7 @@ class MultiplicityLedgerEntry:
         "predicate",
         "non_work_mapping",
     ]
-    representational_mirrors: tuple[str, ...]
+    representational_mirrors: tuple[MultiplicityMirror, ...]
     proof_evidence_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
@@ -585,7 +621,10 @@ class MultiplicityLedgerEntry:
             "slice_spec",
             _freeze_fields("multiplicity slice_spec", self.slice_spec),
         )
-        _require_unique("representational_mirrors", self.representational_mirrors)
+        mirror_paths = tuple(item.target_path for item in self.representational_mirrors)
+        _require_unique("representational mirror paths", mirror_paths)
+        if any(item.value != self.extent for item in self.representational_mirrors):
+            raise ValueError("representational mirror value differs from ledger extent")
         _require_unique(
             "multiplicity proof_evidence_ids", self.proof_evidence_ids, nonempty=True
         )
@@ -608,10 +647,10 @@ class MultiplicityLedger:
                 item.applied_multiplier_owner
             )
             for mirror in item.representational_mirrors:
-                previous = mirrors.setdefault(mirror, item.entry_id)
+                previous = mirrors.setdefault(mirror.target_path, item.entry_id)
                 if previous != item.entry_id:
                     raise ValueError(
-                        f"representational mirror {mirror!r} belongs to multiple entries"
+                        f"representational mirror {mirror.target_path!r} belongs to multiple entries"
                     )
         duplicates = {key: value for key, value in owners.items() if len(value) != 1}
         if duplicates:
@@ -2550,8 +2589,10 @@ __all__ = [
     "LoweringRequestTemplate",
     "MultiplicityLedger",
     "MultiplicityLedgerEntry",
+    "MultiplicityMirror",
     "NativeExecutionBinding",
     "NonExecutableIRSummary",
+    "PhaseTopologyCostContext",
     "PipelineReleaseBinding",
     "PipelineReleaseRequirement",
     "ReadinessFacts",
@@ -2568,6 +2609,8 @@ __all__ = [
     "TileSightReadinessReport",
     "TileSightReadinessSuite",
     "TopologySummary",
+    "WorkAxisOwnership",
+    "WorkDomainOwnership",
     "WorkEvidence",
     "derive_result_state",
     "join_status",

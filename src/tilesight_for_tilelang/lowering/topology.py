@@ -45,6 +45,7 @@ from .contracts import (
     LoweringEvidenceRecord,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
+    MultiplicityMirror,
     PipelineReleaseRequirement,
 )
 
@@ -2114,10 +2115,14 @@ class SemanticStructuralDeriver:
                     extent=axis.extent,
                     applied_multiplier_owner=owner,
                     representational_mirrors=(
-                        (
-                            f"launch.{axis.binding_tag}.{_token(axis.id)}"
-                            if owner == "work_grid"
-                            else f"nonwork.thread_mapping.{_token(axis.id)}"
+                        MultiplicityMirror(
+                            target_path=(
+                                f"launch.{axis.binding_tag}.{_token(axis.id)}"
+                                if owner == "work_grid"
+                                else f"nonwork.thread_mapping.{_token(axis.id)}"
+                            ),
+                            value=axis.extent,
+                            source_fact_ids=(axis.id,),
                         ),
                     ),
                     proof_evidence_ids=(evidence_id,),

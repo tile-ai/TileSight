@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import replace
+from fractions import Fraction
 from math import prod
 from typing import Any
 
@@ -16,6 +17,7 @@ from .contracts import (
     LogicalWorkSpec,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
+    MultiplicityMirror,
     WorkAxisOwnership,
     WorkDomainOwnership,
     WorkEvidence,
@@ -102,7 +104,13 @@ def build_work_domain_ownership(*, semantic: Any, topology: Any) -> WorkDomainOw
             if axis.binding_tag.startswith("blockIdx")
             else "non_work_mapping"
         )
-        ownership[axis.id] = WorkAxisOwnership(axis.id, owner, (axis.id,))
+        ownership[axis.id] = WorkAxisOwnership(
+            axis.id,
+            {"kind": "whole_axis"},
+            axis.extent,
+            owner,
+            (axis.id,),
+        )
     loops = {item.id: item for item in semantic.loops}
     loops_by_region = {item.region_id: item for item in semantic.loops}
     lifted_loop_ids = {
@@ -127,7 +135,11 @@ def build_work_domain_ownership(*, semantic: Any, topology: Any) -> WorkDomainOw
             continue
         axis_id = loops[loop_id].axis_id
         ownership[axis_id] = WorkAxisOwnership(
-            axis_id, "periodic_iteration", (loop_id,)
+            axis_id,
+            {"kind": "whole_axis"},
+            next(item.extent for item in semantic.axes if item.id == axis_id),
+            "periodic_iteration",
+            (loop_id,),
         )
     return WorkDomainOwnership(tuple(ownership[key] for key in sorted(ownership)))
 
@@ -211,6 +223,171 @@ def _expression_variable_names(expression_ids: tuple[str, ...], facts: Any) -> s
     return result
 
 
+class _AddressProjectionUnproved(ValueError):
+    """The address map is not proved injective over its Work-owned axes."""
+
+
+def _affine_work_coefficients(
+    expression_id: str,
+    *,
+    facts: Any,
+    work_variables: frozenset[str],
+    seen: frozenset[str] | None = None,
+) -> dict[str, Fraction] | None:
+    """Return a conservative affine coefficient map over selected variables."""
+
+    seen = seen or frozenset()
+    if expression_id in seen:
+        return None
+    expression = facts.expressions.get(expression_id)
+    if expression is None:
+        return None
+    next_seen = seen | {expression_id}
+    opcode = expression.opcode.lower().replace("_", ".").split(".")[-1]
+    if expression.literal is not None:
+        return {}
+    if expression.opcode.startswith("var:"):
+        name = expression.opcode.removeprefix("var:")
+        if expression.operand_ids:
+            return _affine_work_coefficients(
+                expression.operand_ids[0],
+                facts=facts,
+                work_variables=work_variables,
+                seen=next_seen,
+            )
+        return {name: Fraction(1)} if name in work_variables else {}
+    if not _expression_variable_names((expression_id,), facts).intersection(
+        work_variables
+    ):
+        return {}
+    if opcode == "cast" and len(expression.operand_ids) == 1:
+        return _affine_work_coefficients(
+            expression.operand_ids[0],
+            facts=facts,
+            work_variables=work_variables,
+            seen=next_seen,
+        )
+    if opcode in {"add", "sub"} and len(expression.operand_ids) == 2:
+        left = _affine_work_coefficients(
+            expression.operand_ids[0],
+            facts=facts,
+            work_variables=work_variables,
+            seen=next_seen,
+        )
+        right = _affine_work_coefficients(
+            expression.operand_ids[1],
+            facts=facts,
+            work_variables=work_variables,
+            seen=next_seen,
+        )
+        if left is None or right is None:
+            return None
+        sign = 1 if opcode == "add" else -1
+        result = dict(left)
+        for name, value in right.items():
+            result[name] = result.get(name, Fraction(0)) + sign * value
+        return {name: value for name, value in result.items() if value}
+    if opcode == "mul" and len(expression.operand_ids) == 2:
+        left = facts.expressions.get(expression.operand_ids[0])
+        right = facts.expressions.get(expression.operand_ids[1])
+        literal, child_id = (
+            (left.literal, expression.operand_ids[1])
+            if left is not None and type(left.literal) in {int, float}
+            else (right.literal, expression.operand_ids[0])
+            if right is not None and type(right.literal) in {int, float}
+            else (None, "")
+        )
+        if literal is None:
+            return None
+        child = _affine_work_coefficients(
+            child_id,
+            facts=facts,
+            work_variables=work_variables,
+            seen=next_seen,
+        )
+        if child is None:
+            return None
+        scale = Fraction(literal)
+        return {name: value * scale for name, value in child.items() if value * scale}
+    return None
+
+
+def _matrix_rank(rows: tuple[tuple[Fraction, ...], ...]) -> int:
+    if not rows:
+        return 0
+    matrix = [list(row) for row in rows]
+    rank = 0
+    columns = len(matrix[0])
+    for column in range(columns):
+        pivot = next(
+            (index for index in range(rank, len(matrix)) if matrix[index][column]),
+            None,
+        )
+        if pivot is None:
+            continue
+        matrix[rank], matrix[pivot] = matrix[pivot], matrix[rank]
+        pivot_value = matrix[rank][column]
+        matrix[rank] = [value / pivot_value for value in matrix[rank]]
+        for index, row in enumerate(matrix):
+            if index == rank or not row[column]:
+                continue
+            factor = row[column]
+            matrix[index] = [
+                value - factor * pivot_item
+                for value, pivot_item in zip(row, matrix[rank], strict=True)
+            ]
+        rank += 1
+        if rank == columns:
+            break
+    return rank
+
+
+def _injective_work_axes(
+    *,
+    access: Any,
+    facts: Any,
+    axes: dict[str, Any],
+    work_axis_ids: tuple[str, ...],
+) -> tuple[str, ...]:
+    variable_names = _expression_variable_names(access.index_root_ids, facts)
+    dependent = tuple(
+        axis_id
+        for axis_id in work_axis_ids
+        if axis_id in access.enclosing_axis_ids and axes[axis_id].name in variable_names
+    )
+    if not dependent:
+        return ()
+    if not access.region_shape or any(item != 1 for item in access.region_shape):
+        raise _AddressProjectionUnproved(
+            "non-point access regions require an explicit disjointness proof"
+        )
+    names = tuple(axes[axis_id].name for axis_id in dependent)
+    if len(names) != len(set(names)):
+        raise _AddressProjectionUnproved("Work axis variable names are not unique")
+    coefficients = tuple(
+        _affine_work_coefficients(
+            expression_id,
+            facts=facts,
+            work_variables=frozenset(names),
+        )
+        for expression_id in access.index_root_ids
+    )
+    if any(item is None for item in coefficients):
+        raise _AddressProjectionUnproved(
+            "address map is not in the proved affine subset"
+        )
+    rows = tuple(
+        tuple(item.get(name, Fraction(0)) for name in names)
+        for item in coefficients
+        if item is not None
+    )
+    if _matrix_rank(rows) != len(names):
+        raise _AddressProjectionUnproved(
+            "address map is not proved injective over Work axes"
+        )
+    return dependent
+
+
 def _projected_pointwise_footprint(
     operation: SemanticOperationFact,
     facts: Any,
@@ -230,15 +407,15 @@ def _projected_pointwise_footprint(
         element_bytes = _dtype_bytes(buffer.dtype)
         if base is None or element_bytes is None:
             return None
-        variable_names = _expression_variable_names((*access.index_root_ids,), facts)
+        dependent_axis_ids = _injective_work_axes(
+            access=access,
+            facts=facts,
+            axes=axes,
+            work_axis_ids=work_axis_ids,
+        )
         multiplier = 1
-        for axis_id in work_axis_ids:
+        for axis_id in dependent_axis_ids:
             axis = axes[axis_id]
-            if (
-                axis_id not in access.enclosing_axis_ids
-                or axis.name not in variable_names
-            ):
-                continue
             extent = _resolve_dimension(axis.extent, bindings)
             if extent is None:
                 return None
@@ -313,11 +490,10 @@ class TileLangSemanticInterpreter:
         *,
         operation: SemanticOperationFact,
         facts: Any,
-        domain_ownership: WorkDomainOwnership | None = None,
+        domain_ownership: WorkDomainOwnership,
         parameter_bindings: JsonFields = (),
     ) -> InterpretedWork:
         bindings = dict(parameter_bindings)
-        domain_ownership = domain_ownership or WorkDomainOwnership(())
         if len(bindings) != len(parameter_bindings):
             raise ValueError("Work parameter bindings cannot contain duplicates")
         if operation.kind == "opaque":
@@ -571,7 +747,18 @@ class TileLangSemanticInterpreter:
         totals: Counter[str] = Counter()
         for category, _opcode, _dtype, count in histogram:
             totals[category] += count * elements
-        footprint = _projected_pointwise_footprint(operation, facts, bindings, axis_ids)
+        try:
+            footprint = _projected_pointwise_footprint(
+                operation, facts, bindings, axis_ids
+            )
+        except _AddressProjectionUnproved as error:
+            return self._incomplete(
+                operation,
+                facts,
+                "unsupported",
+                "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+                str(error),
+            )
         if footprint is None:
             return self._incomplete(
                 operation,
@@ -729,6 +916,11 @@ def build_work_multiplicity(
         semantic=semantic, topology=topology
     ).lifted_axis_ids
 
+    def mirror(
+        target_path: str, value: int | str, source_fact_ids: tuple[str, ...]
+    ) -> MultiplicityMirror:
+        return MultiplicityMirror(target_path, value, source_fact_ids)
+
     entries = list(base.entries)
     for item in interpreted:
         if item.status != "complete" or item.work is None:
@@ -762,7 +954,11 @@ def build_work_multiplicity(
                     extent=extent,
                     applied_multiplier_owner="work",
                     representational_mirrors=(
-                        f"work.{_token(operation.id)}.domain.{index}",
+                        mirror(
+                            f"work.{_token(operation.id)}.domain.{index}",
+                            extent,
+                            (operation.id, domain.id, axis_id),
+                        ),
                     ),
                     proof_evidence_ids=(item.evidence.evidence_id,),
                 )
@@ -779,7 +975,13 @@ def build_work_multiplicity(
                     },
                     extent=1,
                     applied_multiplier_owner="work",
-                    representational_mirrors=(f"work.{_token(operation.id)}.identity",),
+                    representational_mirrors=(
+                        mirror(
+                            f"work.{_token(operation.id)}.identity",
+                            1,
+                            (operation.id, domain.id),
+                        ),
+                    ),
                     proof_evidence_ids=(item.evidence.evidence_id,),
                 )
             )
@@ -800,7 +1002,11 @@ def build_work_multiplicity(
                     extent=work_class.outer_assignment_multiplicity,
                     applied_multiplier_owner="work_grid",
                     representational_mirrors=(
-                        f"persistent.{work_class.class_id}.outer_assignment",
+                        mirror(
+                            f"persistent.{work_class.class_id}.outer_assignment",
+                            work_class.outer_assignment_multiplicity,
+                            proof,
+                        ),
                     ),
                     proof_evidence_ids=proof,
                 )
@@ -840,13 +1046,31 @@ def build_work_multiplicity(
             ):
                 if count == 0:
                     continue
-                mirrors = [f"persistent.{work_class.class_id}.{segment}.count"]
+                mirrors = [
+                    mirror(
+                        f"persistent.{work_class.class_id}.{segment}.count",
+                        count,
+                        proof,
+                    )
+                ]
                 if segment == "middle":
                     descriptor = descriptor_by_region[region_id]
                     mirrors.extend(
                         (
-                            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
-                            f"tilesight.region.{descriptor.region_id}.trip_count",
+                            mirror(
+                                f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
+                                descriptor.iteration_semantics,
+                                descriptor.partition_evidence_ids,
+                            ),
+                            mirror(
+                                f"tilesight.region.{descriptor.region_id}.trip_count",
+                                next(
+                                    item.trip_count
+                                    for item in topology.regions
+                                    if item.region_id == descriptor.region_id
+                                ),
+                                descriptor.boundary_evidence_ids,
+                            ),
                         )
                     )
                 entries.append(
@@ -874,8 +1098,20 @@ def build_work_multiplicity(
                     extent=descriptor.iteration_semantics,
                     applied_multiplier_owner="periodic_iteration",
                     representational_mirrors=(
-                        f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
-                        f"tilesight.region.{descriptor.region_id}.trip_count",
+                        mirror(
+                            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
+                            descriptor.iteration_semantics,
+                            descriptor.partition_evidence_ids,
+                        ),
+                        mirror(
+                            f"tilesight.region.{descriptor.region_id}.trip_count",
+                            next(
+                                item.trip_count
+                                for item in topology.regions
+                                if item.region_id == descriptor.region_id
+                            ),
+                            descriptor.boundary_evidence_ids,
+                        ),
                     ),
                     proof_evidence_ids=descriptor.partition_evidence_ids,
                 )
@@ -895,7 +1131,11 @@ def build_work_multiplicity(
                     extent=region.trip_count,
                     applied_multiplier_owner="periodic_iteration",
                     representational_mirrors=(
-                        f"tilesight.region.{region.region_id}.trip_count",
+                        mirror(
+                            f"tilesight.region.{region.region_id}.trip_count",
+                            region.trip_count,
+                            region.evidence_ids,
+                        ),
                     ),
                     proof_evidence_ids=region.evidence_ids,
                 )
@@ -913,7 +1153,9 @@ def validate_work_multiplicity(
     """Return missing frozen multiplicity mirrors without guessing ownership."""
 
     mirrors = {
-        mirror for item in ledger.entries for mirror in item.representational_mirrors
+        mirror.target_path
+        for item in ledger.entries
+        for mirror in item.representational_mirrors
     }
     required: set[str] = set()
     for descriptor in topology.periodic_descriptors:
@@ -943,6 +1185,73 @@ def validate_work_multiplicity(
     errors = [
         f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
     ]
+    actual_targets: dict[str, int | str] = {}
+    regions = {item.region_id: item for item in topology.regions}
+    for descriptor in topology.periodic_descriptors:
+        actual_targets[f"tilesight.periodic.{descriptor.descriptor_id}.iterations"] = (
+            descriptor.iteration_semantics
+        )
+        actual_targets[f"tilesight.region.{descriptor.region_id}.trip_count"] = regions[
+            descriptor.region_id
+        ].trip_count
+    for region in topology.regions:
+        if region.trip_count is not None:
+            actual_targets[f"tilesight.region.{region.region_id}.trip_count"] = (
+                region.trip_count
+            )
+    for work_class in topology.persistent_work_unit_classes:
+        actual_targets[f"persistent.{work_class.class_id}.outer_assignment"] = (
+            work_class.outer_assignment_multiplicity
+        )
+        for segment, count in (
+            ("first", work_class.first_iteration_count),
+            ("middle", work_class.steady_middle_count),
+            ("last", work_class.last_iteration_count),
+            ("finalize", work_class.drain_finalize_count),
+        ):
+            if count:
+                actual_targets[f"persistent.{work_class.class_id}.{segment}.count"] = (
+                    count
+                )
+    if semantic.launch is not None:
+        launch = semantic.launch
+        dimension = {"x": 0, "y": 1, "z": 2}
+        for axis in semantic.axes:
+            if axis.binding_tag is None:
+                continue
+            token = _token(axis.id)
+            suffix = axis.binding_tag.rsplit(".", 1)[-1]
+            if suffix not in dimension:
+                continue
+            if axis.binding_tag.startswith("blockIdx."):
+                actual_targets[f"launch.{axis.binding_tag}.{token}"] = launch.grid[
+                    dimension[suffix]
+                ]
+            elif axis.binding_tag.startswith("threadIdx."):
+                actual_targets[f"nonwork.thread_mapping.{token}"] = launch.block[
+                    dimension[suffix]
+                ]
+    externally_typed_prefixes = (
+        "tilesight.periodic.",
+        "tilesight.region.",
+        "persistent.",
+        "launch.",
+        "nonwork.thread_mapping.",
+    )
+    for entry in ledger.entries:
+        for mirror in entry.representational_mirrors:
+            actual = actual_targets.get(mirror.target_path)
+            if actual is None:
+                if mirror.target_path.startswith(externally_typed_prefixes):
+                    errors.append(
+                        f"multiplicity mirror {mirror.target_path} has no target"
+                    )
+                continue
+            if mirror.value != actual or entry.extent != actual:
+                errors.append(
+                    f"multiplicity mirror {mirror.target_path} disagrees: "
+                    f"ledger={entry.extent}, witness={mirror.value}, actual={actual}"
+                )
     lifted = build_work_domain_ownership(
         semantic=semantic, topology=topology
     ).lifted_axis_ids
