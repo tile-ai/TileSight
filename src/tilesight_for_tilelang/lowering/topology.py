@@ -1616,7 +1616,7 @@ class SemanticStructuralDeriver:
             for operation in operations
             for access_id in operation.access_ids
         }
-        keys: set[tuple[str, str, str, int]] = set()
+        carry_index: dict[tuple[str, str, str, str, int], int] = {}
 
         def add_phases(
             state_buffer_id: str,
@@ -1626,11 +1626,30 @@ class SemanticStructuralDeriver:
             distance: int,
             fact_ids: tuple[str, ...],
         ) -> None:
-            key = (state_buffer_id, source_phase, target_phase, distance)
-            if key in keys:
+            key = (
+                state_buffer_id,
+                loop_id,
+                source_phase,
+                target_phase,
+                distance,
+            )
+            if key in carry_index:
+                index = carry_index[key]
+                evidence_id = evidence.add(
+                    f"evidence.carry.reconcile.{index:04d}.{_token(fact_ids[0])}",
+                    "state_carry_reconciliation",
+                    fact_ids,
+                    "duplicate semantic carry reconciles with an existing recurrence",
+                )
+                result[index] = replace(
+                    result[index],
+                    evidence_ids=tuple(
+                        dict.fromkeys((*result[index].evidence_ids, evidence_id))
+                    ),
+                )
                 return
-            keys.add(key)
             number = len(result)
+            carry_index[key] = number
             evidence_id = evidence.add(
                 f"evidence.carry.{number:04d}",
                 "state_carry",

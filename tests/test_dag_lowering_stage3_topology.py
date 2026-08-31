@@ -843,6 +843,111 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             {"phase.writer.0", "phase.writer.1"},
         )
 
+    def test_carry_identity_includes_loop_and_reconciles_exact_duplicates(self):
+        from tilesight_for_tilelang.lowering.topology import (
+            SemanticStructuralDeriver,
+            _EvidenceBuilder,
+        )
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        buffer_id = semantic.buffers[0].id
+        source_access = replace(
+            semantic.accesses[0],
+            id="mutation:carry:write",
+            buffer_id=buffer_id,
+            access_kind="write",
+        )
+        target_access = replace(
+            semantic.accesses[1],
+            id="mutation:carry:read",
+            buffer_id=buffer_id,
+            access_kind="read",
+        )
+        source = replace(
+            semantic.operations[0],
+            id="mutation:carry:source",
+            region_id="mutation:carry:source_region",
+            kind="arithmetic",
+            access_ids=(source_access.id,),
+        )
+        target = replace(
+            semantic.operations[1],
+            id="mutation:carry:target",
+            region_id="mutation:carry:target_region",
+            kind="arithmetic",
+            access_ids=(target_access.id,),
+        )
+        carry = SimpleNamespace(
+            id="mutation:carry:semantic:0",
+            state_buffer_id=buffer_id,
+            loop_id="mutation:loop:0",
+            source_write_access_ids=(source_access.id,),
+            target_read_access_ids=(target_access.id,),
+            iteration_distance=1,
+        )
+        other_loop = SimpleNamespace(
+            **{
+                **carry.__dict__,
+                "id": "mutation:carry:semantic:1",
+                "loop_id": "mutation:loop:1",
+            }
+        )
+        facts = SimpleNamespace(
+            semantic=SimpleNamespace(
+                carries=(carry, other_loop), explicit_dependencies=()
+            ),
+            accesses={
+                source_access.id: source_access,
+                target_access.id: target_access,
+            },
+            controls={},
+            regions={},
+            loop_ancestors=lambda _region_id: (),
+        )
+        phase_by_operation = {
+            source.id: "phase.carry.source",
+            target.id: "phase.carry.target",
+        }
+        evidence = _EvidenceBuilder()
+        carries, issues = SemanticStructuralDeriver()._carries(
+            facts, (source, target), phase_by_operation, evidence
+        )
+        self.assertFalse(issues)
+        self.assertEqual(len(carries), 2)
+        self.assertEqual(len({item.state_id for item in carries}), 2)
+
+        explicit = SimpleNamespace(
+            id="mutation:carry:explicit",
+            kind="loop_carried",
+            source_fact_id=source_access.id,
+            target_fact_id=target_access.id,
+            token_expr_ids=(),
+            iteration_distance=1,
+        )
+        loop = SimpleNamespace(id="mutation:loop:0")
+        duplicate_facts = SimpleNamespace(
+            semantic=SimpleNamespace(
+                carries=(carry,), explicit_dependencies=(explicit,)
+            ),
+            accesses=facts.accesses,
+            controls={},
+            regions={},
+            loop_ancestors=lambda _region_id: (loop,),
+        )
+        evidence = _EvidenceBuilder()
+        carries, issues = SemanticStructuralDeriver()._carries(
+            duplicate_facts, (source, target), phase_by_operation, evidence
+        )
+        self.assertFalse(issues)
+        self.assertEqual(len(carries), 1)
+        records = {item.evidence_id: item for item in evidence.finish().records}
+        self.assertTrue(
+            any(
+                explicit.id in records[evidence_id].semantic_fact_ids
+                for evidence_id in carries[0].evidence_ids
+            )
+        )
+
     def test_fft_is_stably_partial_and_never_emits_a_model_region(self):
         projection = self.projections["fft_c2c_batch1024_n1024_complex64"]
         self.assertEqual(projection.status, "partial")
