@@ -292,9 +292,15 @@ def main() -> int:
                 ):
                     errors.append(f"{case_id}: exact slot-family proof differs")
                 if any(
-                    item.release_policy != "all_consumer_join"
+                    item.release_policy != "deferred_common_resource_order"
                     or item.release_phase_id is not None
                     or len(item.release_candidate_phase_ids) != 2
+                    or item.release_requirement is None
+                    or item.release_requirement.candidate_phase_ids
+                    != item.release_candidate_phase_ids
+                    or item.release_requirement.required_work_family != "contraction"
+                    or item.release_requirement.resolution_policy
+                    != "last_on_common_resource"
                     for item in projection.pipeline_buffers
                 ):
                     errors.append(
