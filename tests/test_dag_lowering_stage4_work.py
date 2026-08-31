@@ -526,7 +526,10 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual(sorted(item.extent for item in middle), list(range(1, 15)))
 
     def test_typed_multiplicity_mirrors_reject_changed_targets(self):
-        from tilesight_for_tilelang.lowering import MultiplicityLedger
+        from tilesight_for_tilelang.lowering import (
+            MultiplicityLedger,
+            MultiplicityLedgerEntry,
+        )
         from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
 
         case_id = "gemm_1024_fp16"
@@ -655,6 +658,54 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertIn(
             f"missing multiplicity mirror "
             f"{work_entry.representational_mirrors[0].target_path}",
+            errors,
+        )
+
+        stolen_mirror = MultiplicityLedgerEntry(
+            entry_id="mutation.stolen.work.mirror",
+            axis_fact_id="mutation:unrelated",
+            slice_spec={"mutation": "unrelated"},
+            extent=work_entry.extent,
+            applied_multiplier_owner="predicate",
+            representational_mirrors=work_entry.representational_mirrors,
+            proof_evidence_ids=work_entry.proof_evidence_ids,
+        )
+        reparented_mirror = MultiplicityLedger(
+            (
+                *(
+                    factor_without_mirror if item is work_entry else item
+                    for item in ledger.entries
+                ),
+                stolen_mirror,
+            )
+        )
+        errors = validate_work_multiplicity(
+            semantic=semantic,
+            topology=topology,
+            interpreted=interpreted,
+            ledger=reparented_mirror,
+        )
+        self.assertIn(
+            f"multiplicity mirror "
+            f"{work_entry.representational_mirrors[0].target_path} "
+            "has wrong owner binding",
+            errors,
+        )
+
+        flipped_owner = replace(work_entry, applied_multiplier_owner="predicate")
+        owner_flip_ledger = MultiplicityLedger(
+            tuple(
+                flipped_owner if item is work_entry else item for item in ledger.entries
+            )
+        )
+        errors = validate_work_multiplicity(
+            semantic=semantic,
+            topology=topology,
+            interpreted=interpreted,
+            ledger=owner_flip_ledger,
+        )
+        self.assertTrue(
+            any("wrong owner" in item for item in errors),
             errors,
         )
 

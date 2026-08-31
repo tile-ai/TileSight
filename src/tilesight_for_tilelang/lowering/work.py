@@ -1226,11 +1226,30 @@ def validate_work_multiplicity(
             and item.trip_count is not None
         )
     actual_targets: dict[str, int | str] = {}
+    expected_bindings: dict[str, tuple[str, str, tuple[tuple[str, Any], ...]]] = {}
+
+    def target(
+        path: str,
+        value: int | str,
+        *,
+        axis_fact_id: str,
+        owner: str,
+        slice_fields: dict[str, Any],
+    ) -> None:
+        actual_targets[path] = value
+        expected_bindings[path] = (
+            axis_fact_id,
+            owner,
+            tuple(sorted(slice_fields.items())),
+        )
+
     lifted = build_work_domain_ownership(
         semantic=semantic, topology=topology
     ).lifted_axis_ids
     domains = {item.id: item for item in semantic.domains}
     operations = {item.id: item for item in semantic.operations}
+    axes = {item.id: item for item in semantic.axes}
+    loops = {item.id: item for item in semantic.loops}
     for item in interpreted:
         if item.status != "complete" or item.work is None:
             continue
@@ -1241,32 +1260,109 @@ def validate_work_multiplicity(
         if domain is None:
             continue
         factors = tuple(
-            (index, extent)
+            (index, axis_id, extent)
             for index, (axis_id, extent) in enumerate(
                 zip(domain.axis_ids, domain.shape, strict=True)
             )
             if axis_id not in lifted and extent != 0
         )
-        for index, extent in factors:
-            actual_targets[f"work.{_token(operation.id)}.domain.{index}"] = extent
+        for index, axis_id, extent in factors:
+            target(
+                f"work.{_token(operation.id)}.domain.{index}",
+                extent,
+                axis_fact_id=axis_id,
+                owner="work",
+                slice_fields={
+                    "operation_id": operation.id,
+                    "domain_id": domain.id,
+                    "dimension": index,
+                    "formula_factor": axes[axis_id].name,
+                },
+            )
         if not factors:
-            actual_targets[f"work.{_token(operation.id)}.identity"] = 1
+            target(
+                f"work.{_token(operation.id)}.identity",
+                1,
+                axis_fact_id=operation.id,
+                owner="work",
+                slice_fields={
+                    "operation_id": operation.id,
+                    "domain_id": domain.id,
+                    "identity": True,
+                },
+            )
     regions = {item.region_id: item for item in topology.regions}
+    persistent_by_middle = {
+        item.middle_region_id: item
+        for item in topology.persistent_work_unit_classes
+        if item.steady_middle_count
+    }
     for descriptor in topology.periodic_descriptors:
-        actual_targets[f"tilesight.periodic.{descriptor.descriptor_id}.iterations"] = (
-            descriptor.iteration_semantics
+        work_class = persistent_by_middle.get(descriptor.region_id)
+        if work_class is None:
+            source_loop = loops[descriptor.source_loop_ids[-1]]
+            axis_fact_id = source_loop.axis_id or source_loop.id
+            slice_fields = {"periodic_descriptor_id": descriptor.descriptor_id}
+        else:
+            iteration_loop_id = work_class.source_actor_loop_ids[-1]
+            source_loop = loops.get(iteration_loop_id)
+            axis_fact_id = (
+                source_loop.axis_id
+                if source_loop is not None and source_loop.axis_id is not None
+                else iteration_loop_id
+            )
+            slice_fields = {
+                "work_class_id": work_class.class_id,
+                "segment": "middle",
+            }
+        target(
+            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
+            descriptor.iteration_semantics,
+            axis_fact_id=axis_fact_id,
+            owner="periodic_iteration",
+            slice_fields=slice_fields,
         )
-        actual_targets[f"tilesight.region.{descriptor.region_id}.trip_count"] = regions[
-            descriptor.region_id
-        ].trip_count
+        target(
+            f"tilesight.region.{descriptor.region_id}.trip_count",
+            regions[descriptor.region_id].trip_count,
+            axis_fact_id=axis_fact_id,
+            owner="periodic_iteration",
+            slice_fields=slice_fields,
+        )
     for region in topology.regions:
         if region.trip_count is not None:
-            actual_targets[f"tilesight.region.{region.region_id}.trip_count"] = (
-                region.trip_count
-            )
+            path = f"tilesight.region.{region.region_id}.trip_count"
+            if path not in actual_targets:
+                actual_targets[path] = region.trip_count
+            if (
+                not topology.persistent_work_unit_classes
+                and region.kind in {"loop", "periodic_loop"}
+                and region.region_id not in periodic_regions
+            ):
+                target(
+                    path,
+                    region.trip_count,
+                    axis_fact_id=region.source_region_ids[0],
+                    owner="periodic_iteration",
+                    slice_fields={"region_id": region.region_id},
+                )
     for work_class in topology.persistent_work_unit_classes:
-        actual_targets[f"persistent.{work_class.class_id}.outer_assignment"] = (
-            work_class.outer_assignment_multiplicity
+        target(
+            f"persistent.{work_class.class_id}.outer_assignment",
+            work_class.outer_assignment_multiplicity,
+            axis_fact_id=work_class.class_id,
+            owner="work_grid",
+            slice_fields={
+                "work_class_id": work_class.class_id,
+                "factor": "outer_assignment",
+            },
+        )
+        iteration_loop_id = work_class.source_actor_loop_ids[-1]
+        iteration_loop = loops.get(iteration_loop_id)
+        iteration_axis = (
+            iteration_loop.axis_id
+            if iteration_loop is not None and iteration_loop.axis_id is not None
+            else iteration_loop_id
         )
         for segment, count in (
             ("first", work_class.first_iteration_count),
@@ -1275,8 +1371,17 @@ def validate_work_multiplicity(
             ("finalize", work_class.drain_finalize_count),
         ):
             if count:
-                actual_targets[f"persistent.{work_class.class_id}.{segment}.count"] = (
-                    count
+                target(
+                    f"persistent.{work_class.class_id}.{segment}.count",
+                    count,
+                    axis_fact_id=iteration_axis,
+                    owner=(
+                        "periodic_iteration" if segment == "middle" else "predicate"
+                    ),
+                    slice_fields={
+                        "work_class_id": work_class.class_id,
+                        "segment": segment,
+                    },
                 )
     if semantic.launch is not None:
         launch = semantic.launch
@@ -1289,13 +1394,21 @@ def validate_work_multiplicity(
             if suffix not in dimension:
                 continue
             if axis.binding_tag.startswith("blockIdx."):
-                actual_targets[f"launch.{axis.binding_tag}.{token}"] = launch.grid[
-                    dimension[suffix]
-                ]
+                target(
+                    f"launch.{axis.binding_tag}.{token}",
+                    launch.grid[dimension[suffix]],
+                    axis_fact_id=axis.id,
+                    owner="work_grid",
+                    slice_fields={"binding_tag": axis.binding_tag},
+                )
             elif axis.binding_tag.startswith("threadIdx."):
-                actual_targets[f"nonwork.thread_mapping.{token}"] = launch.block[
-                    dimension[suffix]
-                ]
+                target(
+                    f"nonwork.thread_mapping.{token}",
+                    launch.block[dimension[suffix]],
+                    axis_fact_id=axis.id,
+                    owner="non_work_mapping",
+                    slice_fields={"binding_tag": axis.binding_tag},
+                )
     required.update(target for target in actual_targets if target.startswith("work."))
     errors = [
         f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
@@ -1322,6 +1435,19 @@ def validate_work_multiplicity(
                     f"multiplicity mirror {mirror.target_path} disagrees: "
                     f"ledger={entry.extent}, witness={mirror.value}, actual={actual}"
                 )
+            expected_binding = expected_bindings.get(mirror.target_path)
+            if expected_binding is None:
+                continue
+            expected_axis, expected_owner, expected_slice = expected_binding
+            entry_slice = dict(entry.slice_spec)
+            if (
+                entry.axis_fact_id != expected_axis
+                or entry.applied_multiplier_owner != expected_owner
+                or any(entry_slice.get(key) != value for key, value in expected_slice)
+            ):
+                errors.append(
+                    f"multiplicity mirror {mirror.target_path} has wrong owner binding"
+                )
     by_operation: dict[str, list[MultiplicityLedgerEntry]] = {}
     for entry in ledger.entries:
         operation_id = dict(entry.slice_spec).get("operation_id")
@@ -1340,6 +1466,9 @@ def validate_work_multiplicity(
             if axis_id not in lifted and extent != 0
         )
         observed = by_operation.get(operation.id, [])
+        if any(item.applied_multiplier_owner != "work" for item in observed):
+            errors.append(f"operation {operation.id} Work factors have wrong owner")
+            continue
         observed_axes = tuple(
             entry.axis_fact_id
             for entry in observed
