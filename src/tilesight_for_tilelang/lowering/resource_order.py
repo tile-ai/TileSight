@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from .contracts import (
     CostBindingDescriptor,
     PipelineReleaseBinding,
     PipelineReleaseRequirement,
     ResourceOrderBinding,
+    WorkFamily,
 )
 
 
@@ -65,6 +68,7 @@ def validate_resource_orders(
 def resolve_pipeline_releases(
     *,
     requirements: tuple[PipelineReleaseRequirement, ...],
+    phase_work_families: Mapping[str, WorkFamily],
     cost_bindings: tuple[CostBindingDescriptor, ...],
     resource_orders: tuple[ResourceOrderBinding, ...],
 ) -> tuple[tuple[PipelineReleaseBinding, ...], tuple[str, ...]]:
@@ -96,6 +100,17 @@ def resolve_pipeline_releases(
             errors.append(
                 f"pipeline {requirement.pipeline_id} candidates lack component "
                 f"bindings: {list(missing)}"
+            )
+            continue
+        wrong_family = tuple(
+            phase_id
+            for phase_id in requirement.candidate_phase_ids
+            if phase_work_families.get(phase_id) != requirement.required_work_family
+        )
+        if wrong_family:
+            errors.append(
+                f"pipeline {requirement.pipeline_id} candidates lack required "
+                f"{requirement.required_work_family} Work proof: {list(wrong_family)}"
             )
             continue
         common_resources = set(
@@ -156,4 +171,38 @@ def resolve_pipeline_releases(
     return tuple(resolved), tuple(errors)
 
 
-__all__ = ["resolve_pipeline_releases", "validate_resource_orders"]
+def validate_pipeline_release_bindings(
+    *,
+    requirements: tuple[PipelineReleaseRequirement, ...],
+    bindings: tuple[PipelineReleaseBinding, ...],
+) -> tuple[str, ...]:
+    """Assembly postcondition: every deferred frontier has one valid binding."""
+
+    errors: list[str] = []
+    requirement_by_id = {item.pipeline_id: item for item in requirements}
+    binding_by_id = {item.pipeline_id: item for item in bindings}
+    if len(requirement_by_id) != len(requirements):
+        errors.append("pipeline release requirements contain duplicate IDs")
+    if len(binding_by_id) != len(bindings):
+        errors.append("pipeline release bindings contain duplicate IDs")
+    missing = sorted(set(requirement_by_id) - set(binding_by_id))
+    foreign = sorted(set(binding_by_id) - set(requirement_by_id))
+    if missing:
+        errors.append(f"pipeline release requirements remain unresolved: {missing}")
+    if foreign:
+        errors.append(f"pipeline release bindings target unknown pipelines: {foreign}")
+    for pipeline_id in sorted(set(requirement_by_id) & set(binding_by_id)):
+        requirement = requirement_by_id[pipeline_id]
+        binding = binding_by_id[pipeline_id]
+        if binding.release_phase_id not in requirement.candidate_phase_ids:
+            errors.append(
+                f"pipeline {pipeline_id} release is outside its consumer frontier"
+            )
+    return tuple(errors)
+
+
+__all__ = [
+    "resolve_pipeline_releases",
+    "validate_pipeline_release_bindings",
+    "validate_resource_orders",
+]

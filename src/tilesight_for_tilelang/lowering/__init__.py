@@ -19,7 +19,11 @@ from .protocols import (
     TopologyView,
     WorkComponentSelector,
 )
-from .resource_order import resolve_pipeline_releases, validate_resource_orders
+from .resource_order import (
+    resolve_pipeline_releases,
+    validate_pipeline_release_bindings,
+    validate_resource_orders,
+)
 
 __all__ = [
     *_contract_exports,
@@ -35,6 +39,7 @@ __all__ = [
     "decode_lowering_contract",
     "encode_lowering_contract",
     "resolve_pipeline_releases",
+    "validate_pipeline_release_bindings",
     "validate_actor_assignments",
     "validate_resource_orders",
 ]

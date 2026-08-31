@@ -47,6 +47,7 @@ from tilesight_for_tilelang.lowering import (
     resolve_pipeline_releases,
     strict_result,
     validate_actor_assignments,
+    validate_pipeline_release_bindings,
     validate_resource_orders,
     validate_tilesight_readiness,
 )
@@ -894,6 +895,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         )
         resolved, errors = resolve_pipeline_releases(
             requirements=(requirement,),
+            phase_work_families={"p0": "contraction", "p1": "contraction"},
             cost_bindings=bindings,
             resource_orders=(
                 ResourceOrderBinding("tensor", ("p0", "p1"), ("e.order",)),
@@ -903,8 +905,18 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         self.assertEqual(len(resolved), 1)
         self.assertEqual(resolved[0].release_phase_id, "p1")
         self.assertEqual(resolved[0].ordering_resources, ("tensor",))
+        self.assertEqual(
+            validate_pipeline_release_bindings(
+                requirements=(requirement,), bindings=resolved
+            ),
+            (),
+        )
+        self.assertTrue(
+            validate_pipeline_release_bindings(requirements=(requirement,), bindings=())
+        )
         unresolved, errors = resolve_pipeline_releases(
             requirements=(requirement,),
+            phase_work_families={"p0": "contraction", "p1": "contraction"},
             cost_bindings=(
                 bindings[0],
                 replace(bindings[1], logical_resources=("cuda",)),
@@ -921,6 +933,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         )
         unresolved, errors = resolve_pipeline_releases(
             requirements=(requirement,),
+            phase_work_families={"p0": "contraction", "p1": "contraction"},
             cost_bindings=conflicting,
             resource_orders=(
                 ResourceOrderBinding("tensor", ("p0", "p1"), ("e.tensor",)),
@@ -929,6 +942,16 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         )
         self.assertFalse(unresolved)
         self.assertIn("disagree on the last consumer", errors[0])
+        unresolved, errors = resolve_pipeline_releases(
+            requirements=(requirement,),
+            phase_work_families={"p0": "contraction", "p1": "pointwise"},
+            cost_bindings=bindings,
+            resource_orders=(
+                ResourceOrderBinding("tensor", ("p0", "p1"), ("e.tensor",)),
+            ),
+        )
+        self.assertFalse(unresolved)
+        self.assertIn("lack required contraction Work proof", errors[0])
 
     def test_multiplicity_rejects_two_owners_for_one_slice(self):
         entry = MultiplicityLedgerEntry(
