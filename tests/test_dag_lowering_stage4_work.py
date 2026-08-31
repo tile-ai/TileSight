@@ -119,7 +119,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         contractions = [item for item in works if item.kind == "contraction"]
         reductions = [item for item in works if item.kind == "reduction"]
         self.assertTrue(tma)
-        self.assertEqual({item.bytes for item in tma}, {128 * 128 * 2})
+        self.assertEqual({item.bytes for item in tma}, {64 * 128 * 2, 128 * 128 * 2})
         self.assertEqual({item.flops for item in contractions}, {2 * 64 * 128 * 128})
         self.assertEqual({item.flops for item in reductions}, {64 * 127})
 
@@ -159,8 +159,15 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                 }
                 expected = {
                     item.id
-                    for item in bundle.semantic.operations
-                    if item.domain_id is not None
+                    for item in self.interpreted[case_id]
+                    if item.work is not None
+                    and item.work.flops + item.work.bytes > 0
+                    and next(
+                        operation
+                        for operation in bundle.semantic.operations
+                        if operation.id == item.operation_id
+                    ).domain_id
+                    is not None
                 }
                 self.assertEqual(owned, expected)
 

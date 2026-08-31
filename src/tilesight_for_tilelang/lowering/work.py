@@ -88,6 +88,27 @@ def _payload_literals(operation: SemanticOperationFact) -> dict[str, Any]:
     return {item.name: item.literal for item in operation.primitive_payload.arguments}
 
 
+def _operation_domain(
+    operation: SemanticOperationFact, facts: Any
+) -> tuple[tuple[str, ...], tuple[int | str, ...]]:
+    """Return only axes owned by one phase occurrence, excluding owner loops."""
+
+    domain = facts.domains.get(operation.domain_id)
+    if domain is None:
+        return (), ()
+    loop_axis_ids = {
+        loop.axis_id
+        for loop in facts.loop_ancestors(operation.region_id)
+        if loop.axis_id is not None
+    }
+    retained = tuple(
+        (axis_id, extent)
+        for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True)
+        if axis_id not in loop_axis_ids
+    )
+    return tuple(item[0] for item in retained), tuple(item[1] for item in retained)
+
+
 def _primary_dtype(operation: SemanticOperationFact, facts: Any) -> str | None:
     for kinds in (
         {"write", "read_write", "atomic"},
@@ -404,8 +425,7 @@ class TileLangSemanticInterpreter:
     def _pointwise(
         self, operation: SemanticOperationFact, facts: Any, bindings: dict[str, Any]
     ) -> InterpretedWork:
-        domain = facts.domains.get(operation.domain_id)
-        shape = domain.shape if domain is not None else ()
+        _axis_ids, shape = _operation_domain(operation, facts)
         elements = _shape_product(shape, bindings)
         if elements is None:
             return self._incomplete(
@@ -472,8 +492,7 @@ class TileLangSemanticInterpreter:
         self, operation: SemanticOperationFact, facts: Any, bindings: dict[str, Any]
     ) -> InterpretedWork:
         payload = _payload_literals(operation)
-        domain = facts.domains.get(operation.domain_id)
-        shape = domain.shape if domain is not None else ()
+        _axis_ids, shape = _operation_domain(operation, facts)
         total = _shape_product(shape, bindings)
         axis = payload.get("dimension")
         if total is None or type(axis) is not int or axis < 0 or axis >= len(shape):
@@ -581,8 +600,18 @@ def build_work_multiplicity(
 ) -> MultiplicityLedger:
     """Extend structural multiplicity with one owner per logical Work factor."""
 
-    domains = {item.id: item for item in semantic.domains}
     operations = {item.id: item for item in semantic.operations}
+    loops_by_region = {item.region_id: item for item in semantic.loops}
+    regions = {item.id: item for item in semantic.regions}
+
+    def ancestors(region_id: str) -> tuple[str, ...]:
+        result: list[str] = []
+        current = regions[region_id].parent_id
+        while current is not None:
+            result.append(current)
+            current = regions[current].parent_id
+        return tuple(result)
+
     entries = list(base.entries)
     for item in interpreted:
         if item.status != "complete" or item.work is None:
@@ -590,17 +619,23 @@ def build_work_multiplicity(
         operation = operations[item.operation_id]
         if operation.domain_id is None:
             continue
-        domain = domains[operation.domain_id]
-        for index, extent in enumerate(domain.shape):
-            if extent == 0:
-                # A statically empty slice contributes no multiplicity factor.
-                # Its operation remains in semantic/phase coverage with zero Work.
-                continue
-            axis_id = (
-                domain.axis_ids[index]
-                if index < len(domain.axis_ids)
-                else f"{domain.id}.dimension.{index}"
+        domain = next(
+            item for item in semantic.domains if item.id == operation.domain_id
+        )
+        loop_axis_ids = {
+            loops_by_region[region_id].axis_id
+            for region_id in ancestors(operation.region_id)
+            if region_id in loops_by_region
+            and loops_by_region[region_id].axis_id is not None
+        }
+        work_factors = tuple(
+            (index, axis_id, extent)
+            for index, (axis_id, extent) in enumerate(
+                zip(domain.axis_ids, domain.shape, strict=True)
             )
+            if axis_id not in loop_axis_ids and extent != 0
+        )
+        for index, axis_id, extent in work_factors:
             entries.append(
                 MultiplicityLedgerEntry(
                     entry_id=f"work.factor.{_token(operation.id)}.{index}",
@@ -615,6 +650,22 @@ def build_work_multiplicity(
                     representational_mirrors=(
                         f"work.{_token(operation.id)}.domain.{index}",
                     ),
+                    proof_evidence_ids=(item.evidence.evidence_id,),
+                )
+            )
+        if not work_factors and item.work.flops + item.work.bytes > 0:
+            entries.append(
+                MultiplicityLedgerEntry(
+                    entry_id=f"work.factor.{_token(operation.id)}.identity",
+                    axis_fact_id=operation.id,
+                    slice_spec={
+                        "operation_id": operation.id,
+                        "domain_id": domain.id,
+                        "identity": True,
+                    },
+                    extent=1,
+                    applied_multiplier_owner="work",
+                    representational_mirrors=(f"work.{_token(operation.id)}.identity",),
                     proof_evidence_ids=(item.evidence.evidence_id,),
                 )
             )
