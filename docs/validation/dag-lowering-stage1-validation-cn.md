@@ -1,8 +1,11 @@
 # DAG Lowering Stage 1 验证记录
 
-> 日期：2026-08-31  
-> 环境：183 H200，GPU 7，Python 3.12.13  
-> 实现 revision：`db3caf3ee8cfc69366ad09d1c9c14228c93f0079`（clean checkout）  
+> 日期：2026-08-31
+>
+> 环境：183 H200，GPU 7，Python 3.12.13
+>
+> 实现 revision：`db3caf3ee8cfc69366ad09d1c9c14228c93f0079`（clean checkout）
+>
 > 独立审查：`CODE PASS`
 > 范围：SemanticExtractor 与 unknown extern 边界；不包含 Work、拓扑或数值建模
 
