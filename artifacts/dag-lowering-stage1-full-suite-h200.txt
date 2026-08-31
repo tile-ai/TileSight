@@ -1,0 +1,106 @@
+..............................................F........................................... [ 20%]
+................................................................... [ 35%]
+.........s.............................. [ 44%]
+...............ssssss............................................ [ 59%]
+..........................................................................F................................................... [ 87%]
+........................................................           [100%]
+=================================== FAILURES ===================================
+_ RegistryInspectionTest.test_physical_inspection_is_generated_from_the_live_registry _
+
+self = <test_catalog_inventory_b1.RegistryInspectionTest testMethod=test_physical_inspection_is_generated_from_the_live_registry>
+
+    def test_physical_inspection_is_generated_from_the_live_registry(self):
+        registrations = default_physical_extractor_registry().registrations()
+        self.assertEqual(len(registrations), 5)
+        self.assertEqual(
+            {item.checkpoint_kind for item in registrations},
+            {
+                "binary_metadata",
+                "explicit_physical",
+                "generated_cuda",
+                "lowered_tir",
+                "runtime_query",
+            },
+        )
+    
+        class InjectedExtractor:
+            checkpoint_kind = "injected"
+            extractor_id = "test.injected"
+            extractor_version = "1"
+            priority = 7
+    
+        registry = PhysicalExtractorRegistry()
+        registry.register(InjectedExtractor())
+        snapshot = registry.registrations()
+        self.assertEqual(len(snapshot), 1)
+        self.assertEqual(snapshot[0].extractor_id, "test.injected")
+>       self.assertEndsWith(snapshot[0].implementation_symbol, ".InjectedExtractor")
+        ^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'RegistryInspectionTest' object has no attribute 'assertEndsWith'
+
+tests/test_catalog_inventory_b1.py:142: AttributeError
+___ Phase0FixtureManifestTest.test_manifest_paths_and_digests_are_immutable ____
+
+self = <test_vnext_phase0_contracts.Phase0FixtureManifestTest testMethod=test_manifest_paths_and_digests_are_immutable>
+
+    def test_manifest_paths_and_digests_are_immutable(self):
+        from tilesight_for_tilelang.vnext_codec import decode_analysis_plan_bundle
+        from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
+    
+        manifest_path = (
+            REPO_ROOT / "tests" / "fixtures" / "vnext-phase0" / "manifest.json"
+        )
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["schema_version"], "1.34")
+        case_ids = {case["case_id"] for case in manifest["cases"]}
+        self.assertTrue(
+            {
+                "gemm-semantic-tir",
+                "gemm-census",
+                "gemm-current-plan",
+                "vnext-valid-minimal",
+                "vnext-invalid-purity",
+                "vnext-invalid-topology",
+                "vnext-invalid-layer-separation",
+                "vnext-invalid-dropped-action",
+                "vnext-invalid-identity",
+                "vnext-invalid-lane-axis",
+                "vnext-invalid-loop-context",
+                "vnext-invalid-padded-grouping",
+                "vnext-invalid-legacy-schema-1.22",
+                "vnext-invalid-previous-schema-1.23",
+                "vnext-invalid-immediate-previous-schema-1.24",
+                "vnext-invalid-immediate-previous-schema-1.25",
+                "vnext-invalid-immediate-previous-schema-1.26",
+                "vnext-invalid-immediate-previous-schema-1.27",
+                "vnext-invalid-immediate-previous-schema-1.28",
+                "vnext-invalid-immediate-previous-schema-1.29",
+                "vnext-invalid-immediate-previous-schema-1.30",
+                "vnext-invalid-immediate-previous-schema-1.31",
+                "vnext-invalid-immediate-previous-schema-1.32",
+                "vnext-invalid-immediate-previous-schema-1.33",
+            }.issubset(case_ids)
+        )
+        for case in manifest["cases"]:
+            path = REPO_ROOT / case["path"]
+            self.assertTrue(path.is_file(), case)
+>           self.assertEqual(sha256(path.read_bytes()).hexdigest(), case["sha256"])
+E           AssertionError: '0c72dbd55fad71d6648a7f4ee615995f02f189d23b770ad16b8edc8ea0562c3d' != 'e872f0f0d5cbc2613b932c0c8f20f5563d59f5b94e41ca8ba460352b46247be8'
+E           - 0c72dbd55fad71d6648a7f4ee615995f02f189d23b770ad16b8edc8ea0562c3d
+E           + e872f0f0d5cbc2613b932c0c8f20f5563d59f5b94e41ca8ba460352b46247be8
+
+tests/test_vnext_phase0_contracts.py:3920: AssertionError
+=============================== warnings summary ===============================
+src/tilesight_for_tilelang/catalog/types.py:114
+  /home/ang.gao/tilesight-stage1-final-db3caf3/src/tilesight_for_tilelang/catalog/types.py:114: PytestCollectionWarning: cannot collect test class 'TestEvidenceKind' because it has a __init__ constructor (from: tests/test_catalog_contracts.py)
+    class TestEvidenceKind(str, Enum):
+
+tests/test_gemm_vertical.py::GemmVerticalTest::test_public_profile_entry_reaches_tilesight
+  /home/ang.gao/tilesight-stage1-final-db3caf3/tests/test_gemm_vertical.py:126: DeprecationWarning: profile_tilelang_kernel(PrimFunc, ...) is deprecated; use profile_primfunc(...) or the high-level profile(file=..., function=...). It will be removed in v0.3.0.
+    report = profile_tilelang_kernel(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry
+FAILED tests/test_vnext_phase0_contracts.py::Phase0FixtureManifestTest::test_manifest_paths_and_digests_are_immutable
+2 failed, 435 passed, 7 skipped, 2 warnings, 122 subtests passed in 161.31s (0:02:41)

@@ -9,5 +9,7 @@ shape、软件版本和 calibration provenance 有效，不是公共接口或跨
   显式 DAG 与双 warpgroup 调度实验。
 - [DAG Lowering Stage 0 验证](dag-lowering-stage0-validation-cn.md)：五类 anchor、双 scope request、
   pinned TileSight 合同与 H200 gate 证据。
+- [DAG Lowering Stage 1 验证](dag-lowering-stage1-validation-cn.md)：semantic occurrence conservation、
+  unknown extern、launch/scheduler 保真与五类真实 PrimFunc gate。
 
 面向用户的入口见[用户指南](../cli-user-guide-cn.md)，模型结构见[架构与工作流程](../architecture-workflow-cn.md)。

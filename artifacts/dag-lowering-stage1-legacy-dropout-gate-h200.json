@@ -1,0 +1,30 @@
+{
+  "candidate_actions": 6,
+  "case": "dropout",
+  "census_occurrences": 64,
+  "checks": {
+    "access_count": 2,
+    "control_count": 1,
+    "coverage_state": "complete",
+    "diagnostic_codes": [],
+    "diagnostic_count": 0,
+    "loop_count": 6,
+    "observed_actor_hint_count": 0,
+    "opaque_operation_count": 0,
+    "operation_count": 5,
+    "region_count": 19,
+    "rng_identities": [
+      "tl.rng_init",
+      "tl.rng_rand_float"
+    ],
+    "unknown_diagnostic_count": 0,
+    "unknown_expression_count": 0
+  },
+  "coverage_state": "complete",
+  "facts_digest": "669f354bb411e9026e4941fc0287592214b9a8bcd19671b151c14b5cdb06551a",
+  "physical_overlay": false,
+  "resolved_schedule": false,
+  "schema_version": "1.34",
+  "semantic_facts": 76,
+  "strict_round_trip": true
+}
