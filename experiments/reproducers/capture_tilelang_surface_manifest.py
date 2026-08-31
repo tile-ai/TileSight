@@ -16,6 +16,7 @@ from tilesight_for_tilelang.catalog import build_stage_a_catalog
 from tilesight_for_tilelang.catalog.inventory import (
     CaptureMode,
     InventoryContext,
+    InventoryWorkflowPublicationError,
     SourceRevision,
     compatibility_manifest_to_payload,
     default_inventory_profile_contract,
@@ -39,6 +40,19 @@ def _write_json(path: Path, value: object) -> None:
         encoding="utf-8",
         newline="\n",
     )
+
+
+def _issue_groups(report, capture) -> list[dict[str, object]]:
+    return [
+        {
+            "severity": item.severity.value,
+            "status": item.status.value,
+            "code": item.code,
+            "observation_kind": item.observation_kind,
+            "count": item.count,
+        }
+        for item in summarize_reconciliation_issues(report, capture)
+    ]
 
 
 def main() -> int:
@@ -67,21 +81,50 @@ def main() -> int:
         tilelang_source_root=arguments.tilelang_source.resolve(),
     )
     started = time.perf_counter()
-    result = run_inventory_workflow(
-        context,
-        default_inventory_scanner_registry(),
-        profile=default_inventory_profile_contract(),
-        capture_mode=(
-            CaptureMode.PUBLISHED if arguments.published else CaptureMode.PREVIEW
-        ),
-        source_revisions=(
-            SourceRevision("superAngGao/tilesight-for-tilelang", adapter_revision),
-            SourceRevision("tile-ai/tilelang", TILELANG_REVISION),
-        ),
-        captured_at_utc=arguments.captured_at_utc,
-        generated_at_utc=arguments.generated_at_utc,
-        worktree_identity=worktree_identity,
-    )
+    try:
+        result = run_inventory_workflow(
+            context,
+            default_inventory_scanner_registry(),
+            profile=default_inventory_profile_contract(),
+            capture_mode=(
+                CaptureMode.PUBLISHED if arguments.published else CaptureMode.PREVIEW
+            ),
+            source_revisions=(
+                SourceRevision("superAngGao/tilesight-for-tilelang", adapter_revision),
+                SourceRevision("tile-ai/tilelang", TILELANG_REVISION),
+            ),
+            captured_at_utc=arguments.captured_at_utc,
+            generated_at_utc=arguments.generated_at_utc,
+            worktree_identity=worktree_identity,
+        )
+    except InventoryWorkflowPublicationError as error:
+        wall_time_seconds = time.perf_counter() - started
+        output = arguments.output_dir.resolve()
+        _write_json(
+            output / "inventory-capture.json",
+            inventory_capture_to_payload(error.capture),
+        )
+        _write_json(
+            output / "reconciliation-report.json",
+            reconciliation_report_to_payload(error.reconciliation),
+        )
+        _write_json(
+            output / "gate-summary.json",
+            {
+                "capture_digest": error.capture.capture_digest,
+                "manifest_digest": None,
+                "capture_scan_passes": error.capture_scan_passes,
+                "scanner_runs": error.scanner_runs,
+                "observations": len(error.capture.payload.observations),
+                "wall_time_seconds": wall_time_seconds,
+                "matched": len(error.reconciliation.matched_subject_keys),
+                "issue_groups": _issue_groups(
+                    error.reconciliation, error.capture
+                ),
+                "publication_error": str(error),
+            },
+        )
+        return 1
     wall_time_seconds = time.perf_counter() - started
     output = arguments.output_dir.resolve()
     _write_json(
@@ -105,18 +148,7 @@ def main() -> int:
             "observations": len(result.capture.payload.observations),
             "wall_time_seconds": wall_time_seconds,
             "matched": len(result.reconciliation.matched_subject_keys),
-            "issue_groups": [
-                {
-                    "severity": item.severity.value,
-                    "status": item.status.value,
-                    "code": item.code,
-                    "observation_kind": item.observation_kind,
-                    "count": item.count,
-                }
-                for item in summarize_reconciliation_issues(
-                    result.reconciliation, result.capture
-                )
-            ],
+            "issue_groups": _issue_groups(result.reconciliation, result.capture),
         },
     )
     if arguments.write_generated_docs:

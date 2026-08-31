@@ -24,6 +24,7 @@ from tilesight_for_tilelang.catalog.inventory import (
     InventoryContext,
     InventoryProfileContract,
     InventoryScannerCatalog,
+    InventoryWorkflowPublicationError,
     RequiredScannerContract,
     ScanCompleteness,
     ScannerResult,
@@ -165,6 +166,59 @@ class GateBudgetTest(unittest.TestCase):
             replayed.manifest.manifest_digest, result.manifest.manifest_digest
         )
         self.assertEqual(replayed.generated_docs, result.generated_docs)
+
+    def test_publication_rejection_preserves_the_single_scan_evidence(self):
+        catalog, gemm, component = _mini_catalog()
+        raw_observations = (
+            *_component_observations(component),
+            *(_locator_observation(item) for item in gemm.authority_refs),
+        )
+        observations = tuple(
+            replace(item, scanner_id="test.counting") for item in raw_observations
+        )
+        scanner = _CountingScanner(observations)
+        builder = InventoryScannerCatalog()
+        builder.register(scanner)
+        registry = builder.freeze()
+        identity = WorktreeIdentity(_ADAPTER_REVISION, None)
+        context = InventoryContext(
+            REPO_ROOT,
+            REPO_ROOT / "src" / "tilesight_for_tilelang",
+            REPO_ROOT / "tests",
+            catalog,
+            identity.head_revision,
+            "tilelang-v0.1.12-sm90a-v1",
+            "sm_90a",
+            adapter_repository="adapter",
+        )
+        profile = InventoryProfileContract.from_registry(
+            context.profile_id,
+            context.target_architecture,
+            context.adapter_repository,
+            registry,
+        )
+        with self.assertRaises(InventoryWorkflowPublicationError) as raised:
+            run_inventory_workflow(
+                context,
+                registry,
+                profile=profile,
+                capture_mode=CaptureMode.PUBLISHED,
+                source_revisions=(
+                    SourceRevision("adapter", identity.head_revision),
+                    SourceRevision("tile-ai/tilelang", _TILELANG_REVISION),
+                ),
+                captured_at_utc="2026-08-31T00:00:00Z",
+                generated_at_utc="2026-08-31T00:00:00Z",
+                worktree_identity=identity,
+            )
+        self.assertEqual(scanner.calls, 1)
+        self.assertEqual(raised.exception.capture_scan_passes, 1)
+        self.assertEqual(raised.exception.scanner_runs, 1)
+        self.assertFalse(raised.exception.reconciliation.valid)
+        self.assertEqual(
+            raised.exception.capture.payload.scanner_runs[0].scanner_id,
+            scanner.scanner_id,
+        )
 
 
 if __name__ == "__main__":

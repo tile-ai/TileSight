@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -180,6 +183,54 @@ class B1ScannerTest(unittest.TestCase):
             artifact_counts[ObservationKind.ARTIFACT_PATTERN_CANDIDATE], 17
         )
         self.assertEqual(artifact_counts[ObservationKind.KNOWN_FINGERPRINT], 10)
+
+    def test_permanent_tests_use_context_root_not_caller_working_directory(self):
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(REPO_ROOT / "src")
+        code = """
+import json
+import sys
+from pathlib import Path
+
+from tilesight_for_tilelang.catalog import build_stage_a_catalog
+from tilesight_for_tilelang.catalog.inventory import InventoryContext
+from tilesight_for_tilelang.catalog.inventory.scanners import PermanentTestClaimScanner
+
+root = Path(sys.argv[1]).resolve()
+context = InventoryContext(
+    root,
+    root / "src" / "tilesight_for_tilelang",
+    root / "tests",
+    build_stage_a_catalog(),
+    "1" * 40,
+    "tilelang-v0.1.12-sm90a-v1",
+    "sm_90a",
+)
+result = PermanentTestClaimScanner().scan(context)
+payloads = [dict(item.normalized_payload) for item in result.observations]
+print(json.dumps({
+    "completeness": result.run.completeness.value,
+    "count": len(payloads),
+    "all_discovered": all(item["runtime_discovered"] for item in payloads),
+    "all_passed": all(item["runtime_passed"] for item in payloads),
+}))
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            completed = subprocess.run(
+                (sys.executable, "-c", code, str(REPO_ROOT)),
+                cwd=directory,
+                env=environment,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["completeness"], "complete")
+        self.assertEqual(payload["count"], 11)
+        self.assertTrue(payload["all_discovered"])
+        self.assertTrue(payload["all_passed"])
 
     def test_real_observations_have_unique_catalog_owners(self):
         context = _context()

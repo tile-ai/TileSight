@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import io
+import sys
 import unittest
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +21,23 @@ from ..types import (
     ScanCompleteness,
 )
 from ._common import scanner_result, source_evidence
+
+
+@contextmanager
+def _repository_import_root(root: Path):
+    """Resolve repository-owned tests independently of the caller's cwd.
+
+    InventoryContext, rather than ambient ``sys.path``, is the authority for
+    the repository being scanned.  Restore the process import path exactly so
+    this bounded runtime check does not leak configuration into later scanners.
+    """
+
+    previous = tuple(sys.path)
+    sys.path.insert(0, str(root))
+    try:
+        yield
+    finally:
+        sys.path[:] = previous
 
 
 @dataclass(frozen=True)
@@ -175,80 +195,92 @@ class PermanentTestClaimScanner:
             diagnostics.extend(file_diagnostics)
 
         observations: list[InventoryObservation] = []
-        for source_claim in source_claims:
-            try:
-                method = resolve_python_symbol(source_claim.unittest_symbol)
-                from tests.catalog_coverage import CatalogTestClaim
+        with _repository_import_root(context.adapter_repository_root):
+            for source_claim in source_claims:
+                try:
+                    method = resolve_python_symbol(source_claim.unittest_symbol)
+                    method_source = inspect.getsourcefile(method)
+                    if (
+                        method_source is None
+                        or Path(method_source).resolve() != source_claim.source.resolve()
+                    ):
+                        raise ValueError(
+                            "runtime test symbol is not owned by its scanned source"
+                        )
+                    from tests.catalog_coverage import CatalogTestClaim
 
-                runtime_claim = getattr(method, "__catalog_test_claim__", None)
-                if type(runtime_claim) is not CatalogTestClaim:
-                    raise TypeError("runtime method has no exact CatalogTestClaim")
-                expected = CatalogTestClaim(
-                    source_claim.test_id,
-                    source_claim.rule_ids,
-                    source_claim.expected_policy,
-                    source_claim.evidence_kind,
-                )
-                if runtime_claim != expected:
-                    raise ValueError("source and runtime CatalogTestClaim disagree")
-                suite = unittest.defaultTestLoader.loadTestsFromName(
-                    source_claim.unittest_symbol
-                )
-                discovered_ids = _test_ids(suite)
-                runtime_discovered = discovered_ids == (source_claim.unittest_symbol,)
-                owner_symbol = source_claim.unittest_symbol.rsplit(".", 1)[0]
-                owner = resolve_python_symbol(owner_symbol)
-                runtime_skipped = bool(
-                    getattr(owner, "__unittest_skip__", False)
-                    or getattr(method, "__unittest_skip__", False)
-                )
-                stream = io.StringIO()
-                execution = unittest.TextTestRunner(stream=stream, verbosity=0).run(
-                    suite
-                )
-                runtime_passed = execution.wasSuccessful() and not (
-                    execution.skipped or execution.expectedFailures
-                )
-                if not runtime_discovered or runtime_skipped or not runtime_passed:
+                    runtime_claim = getattr(method, "__catalog_test_claim__", None)
+                    if type(runtime_claim) is not CatalogTestClaim:
+                        raise TypeError("runtime method has no exact CatalogTestClaim")
+                    expected = CatalogTestClaim(
+                        source_claim.test_id,
+                        source_claim.rule_ids,
+                        source_claim.expected_policy,
+                        source_claim.evidence_kind,
+                    )
+                    if runtime_claim != expected:
+                        raise ValueError("source and runtime CatalogTestClaim disagree")
+                    suite = unittest.defaultTestLoader.loadTestsFromName(
+                        source_claim.unittest_symbol
+                    )
+                    discovered_ids = _test_ids(suite)
+                    runtime_discovered = discovered_ids == (
+                        source_claim.unittest_symbol,
+                    )
+                    owner_symbol = source_claim.unittest_symbol.rsplit(".", 1)[0]
+                    owner = resolve_python_symbol(owner_symbol)
+                    runtime_skipped = bool(
+                        getattr(owner, "__unittest_skip__", False)
+                        or getattr(method, "__unittest_skip__", False)
+                    )
+                    stream = io.StringIO()
+                    execution = unittest.TextTestRunner(
+                        stream=stream, verbosity=0
+                    ).run(suite)
+                    runtime_passed = execution.wasSuccessful() and not (
+                        execution.skipped or execution.expectedFailures
+                    )
+                    if not runtime_discovered or runtime_skipped or not runtime_passed:
+                        diagnostics.append("INV_EVIDENCE_UNRESOLVED")
+                except (
+                    AttributeError,
+                    ImportError,
+                    LookupError,
+                    ModuleNotFoundError,
+                    OSError,
+                    TypeError,
+                    ValueError,
+                ):
+                    runtime_discovered = False
+                    runtime_passed = False
+                    runtime_skipped = False
                     diagnostics.append("INV_EVIDENCE_UNRESOLVED")
-            except (
-                AttributeError,
-                ImportError,
-                LookupError,
-                ModuleNotFoundError,
-                TypeError,
-                ValueError,
-            ):
-                runtime_discovered = False
-                runtime_passed = False
-                runtime_skipped = False
-                diagnostics.append("INV_EVIDENCE_UNRESOLVED")
 
-            observations.append(
-                InventoryObservation(
-                    ObservationKind.PERMANENT_TEST_CLAIM,
-                    f"permanent_test_claim:{source_claim.test_id}",
-                    (
-                        ("evidence_kind", source_claim.evidence_kind.value),
-                        ("expected_policy", source_claim.expected_policy.value),
-                        ("rule_ids", source_claim.rule_ids),
-                        ("runtime_discovered", runtime_discovered),
-                        ("runtime_passed", runtime_passed),
-                        ("runtime_skipped", runtime_skipped),
-                        ("test_id", source_claim.test_id),
-                        ("unittest_symbol", source_claim.unittest_symbol),
-                    ),
-                    (
-                        source_evidence(
-                            context,
-                            source_claim.source,
-                            source_claim.unittest_symbol,
+                observations.append(
+                    InventoryObservation(
+                        ObservationKind.PERMANENT_TEST_CLAIM,
+                        f"permanent_test_claim:{source_claim.test_id}",
+                        (
+                            ("evidence_kind", source_claim.evidence_kind.value),
+                            ("expected_policy", source_claim.expected_policy.value),
+                            ("rule_ids", source_claim.rule_ids),
+                            ("runtime_discovered", runtime_discovered),
+                            ("runtime_passed", runtime_passed),
+                            ("runtime_skipped", runtime_skipped),
+                            ("test_id", source_claim.test_id),
+                            ("unittest_symbol", source_claim.unittest_symbol),
                         ),
-                    ),
-                    self.scanner_id,
-                    self.scanner_version,
+                        (
+                            source_evidence(
+                                context,
+                                source_claim.source,
+                                source_claim.unittest_symbol,
+                            ),
+                        ),
+                        self.scanner_id,
+                        self.scanner_version,
+                    )
                 )
-            )
 
         completeness = (
             ScanCompleteness.PARTIAL if diagnostics else ScanCompleteness.COMPLETE

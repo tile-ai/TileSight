@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from ..registry import CatalogRegistry
 from .capture import WorktreeIdentity, capture_inventory, git_worktree_identity
-from .manifest import build_compatibility_manifest
+from .manifest import ManifestValidationError, build_compatibility_manifest
 from .reconcile import reconcile_inventory
 from .registry import (
     InventoryContext,
@@ -32,6 +32,25 @@ class InventoryWorkflowResult:
     generated_docs: GeneratedCatalogDocs
     capture_scan_passes: int
     scanner_runs: int
+
+
+class InventoryWorkflowPublicationError(RuntimeError):
+    """Publication rejection that preserves the single expensive scan result."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        capture: InventoryCaptureEnvelope,
+        reconciliation: ReconciliationReport,
+        capture_scan_passes: int,
+        scanner_runs: int,
+    ) -> None:
+        super().__init__(message)
+        self.capture = capture
+        self.reconciliation = reconciliation
+        self.capture_scan_passes = capture_scan_passes
+        self.scanner_runs = scanner_runs
 
 
 def replay_inventory_capture(
@@ -98,13 +117,23 @@ def run_inventory_workflow(
         worktree_identity=identity,
         captured_at_utc=captured_at_utc,
     )
-    replayed = replay_inventory_capture(
-        capture,
-        context.catalog_registry,
-        profile=profile,
-        target_architecture=context.target_architecture,
-        generated_at_utc=generated_at_utc,
-    )
+    try:
+        replayed = replay_inventory_capture(
+            capture,
+            context.catalog_registry,
+            profile=profile,
+            target_architecture=context.target_architecture,
+            generated_at_utc=generated_at_utc,
+        )
+    except ManifestValidationError as error:
+        report = reconcile_inventory(capture, context.catalog_registry, profile=profile)
+        raise InventoryWorkflowPublicationError(
+            str(error),
+            capture=capture,
+            reconciliation=report,
+            capture_scan_passes=1,
+            scanner_runs=len(scanner_registry.registrations()),
+        ) from error
     return InventoryWorkflowResult(
         replayed.capture,
         replayed.reconciliation,
@@ -116,6 +145,7 @@ def run_inventory_workflow(
 
 
 __all__ = [
+    "InventoryWorkflowPublicationError",
     "InventoryWorkflowResult",
     "replay_inventory_capture",
     "run_inventory_workflow",

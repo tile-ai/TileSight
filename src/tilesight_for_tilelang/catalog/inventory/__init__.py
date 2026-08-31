@@ -58,6 +58,7 @@ from .render import (
 )
 from .types import *
 from .workflow import (
+    InventoryWorkflowPublicationError,
     InventoryWorkflowResult,
     replay_inventory_capture,
     run_inventory_workflow,
@@ -76,6 +77,7 @@ __all__ = [  # noqa: PLE0604 - type exports are defined once in types.__all__.
     "InventoryScannerCatalog",
     "InventoryScannerRegistry",
     "InventoryWorkflowResult",
+    "InventoryWorkflowPublicationError",
     "ManifestValidationError",
     "RULE_CATALOG_PATH",
     "RequiredScannerContract",
