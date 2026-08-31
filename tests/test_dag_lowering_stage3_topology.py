@@ -255,11 +255,105 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
         self.assertTrue(
             all(
-                {item.acquire_phase_id, item.release_phase_id}.issubset(middle_phases)
+                {
+                    item.acquire_phase_id,
+                    *item.release_candidate_phase_ids,
+                }.issubset(middle_phases)
+                for item in projection.pipeline_buffers
+            )
+        )
+        self.assertTrue(
+            all(item.release_phase_id is None for item in projection.pipeline_buffers)
+        )
+        self.assertEqual(
+            {item.release_policy for item in projection.pipeline_buffers},
+            {"all_consumer_join"},
+        )
+        self.assertTrue(
+            all(
+                len(item.release_candidate_phase_ids) == 2
                 for item in projection.pipeline_buffers
             )
         )
         self.assertFalse(projection.native_root_region_ids)
+        self.assertEqual(len(projection.persistent_partitions), 1)
+        partition = projection.persistent_partitions[0]
+        self.assertEqual(partition.assignment_count, 256)
+        self.assertEqual(partition.sub_work_items_per_assignment, 2)
+        self.assertEqual(partition.work_class_values, tuple(range(1, 17)))
+        self.assertEqual(partition.class_multiplicities, (32,) * 16)
+        self.assertEqual(
+            {item.operation_semantics for item in guarded},
+            {"guarded_equivalent"},
+        )
+        self.assertEqual(
+            {item.policy for item in projection.branch_resolutions},
+            {
+                "actor_partition",
+                "guarded_equivalent",
+                "iteration_boundary",
+                "persistent_scheduler",
+            },
+        )
+
+    def test_attention_first_and_last_predicates_are_concretely_specialized(self):
+        from tilesight_for_tilelang.lowering.topology import _Facts
+        from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
+
+        case_id = "attention_persistent_b1_h32_s2048_d128_fp16"
+        semantic = self.bundles[case_id].semantic
+        projection = self.projections[case_id]
+        expressions = {item.id: item for item in semantic.expressions}
+        facts = _Facts(semantic)
+        phase_by_operation = {
+            operation_id: phase.phase_id
+            for phase in projection.phases
+            for operation_id in phase.operation_ids
+        }
+
+        def expression_opcodes(root_id):
+            result = set()
+            stack = [root_id]
+            while stack:
+                item = expressions[stack.pop()]
+                result.add(item.opcode)
+                stack.extend(item.operand_ids)
+            return result
+
+        last_controls = tuple(
+            item
+            for item in semantic.controls
+            if item.kind == "conditional_branch"
+            and item.condition_expr_id
+            and any(
+                opcode.startswith("var:n_idx")
+                for opcode in expression_opcodes(item.condition_expr_id)
+            )
+            and any(
+                opcode.startswith("var:loop_range")
+                for opcode in expression_opcodes(item.condition_expr_id)
+            )
+        )
+        self.assertTrue(last_controls)
+        last_true_phase_ids = {
+            phase_by_operation[operation.id]
+            for control in last_controls
+            for operation in semantic.operations
+            if control.true_region_id
+            and control.true_region_id
+            in semantic_region_ancestors(semantic.regions, operation.region_id)
+            and facts.operation_enabled(
+                operation,
+                {"n_idx": 0, "loop_range": 1},
+                variable_prefixes=("n_idx", "loop_range"),
+            )
+        }
+        projected_regions = {item.region_id: item for item in projection.regions}
+        self.assertTrue(
+            last_true_phase_ids.issubset(
+                set(projected_regions["anchor.attention.tile_m_0.first"].child_ids)
+            )
+        )
 
     def test_clear_accum_is_typed_and_only_nonclearing_mma_forms_a_carry(self):
         from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
@@ -337,6 +431,294 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             {item.code for item in projection.diagnostics},
             {"DAG_STRUCTURAL_PROOF_INCOMPLETE"},
         )
+
+    def test_attention_proofs_fail_closed_under_independent_mutations(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+        from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
+
+        semantic = self.bundles["attention_persistent_b1_h32_s2048_d128_fp16"].semantic
+        regions = semantic.regions
+
+        def operations_under(region_id):
+            return tuple(
+                item
+                for item in semantic.operations
+                if region_id in semantic_region_ancestors(regions, item.region_id)
+            )
+
+        parity = next(
+            item
+            for item in semantic.controls
+            if item.kind == "conditional_branch"
+            and item.true_region_id
+            and item.false_region_id
+            and len(operations_under(item.true_region_id)) == 1
+            and len(operations_under(item.false_region_id)) == 1
+        )
+        false_operation = operations_under(parity.false_region_id)[0]
+        changed_operations = tuple(
+            replace(item, side_effect_status="unknown")
+            if item.id == false_operation.id
+            else item
+            for item in semantic.operations
+        )
+        slot_zero = next(item for item in semantic.buffers if item.name == "k_smem_0")
+        extra_slot = replace(
+            slot_zero,
+            id="buffer:mutation_k_slot_2",
+            stable_id="vnext.buffer:mutation_k_slot_2",
+            occurrence_ids=(),
+            name="k_smem_2",
+        )
+        n_loop = next(item for item in semantic.loops if item.trip_count_expr_id)
+        persistent_loop = next(item for item in semantic.loops if item.persistent)
+        exit_control_id = persistent_loop.exit_control_ids[0]
+        zero_expression = next(
+            item
+            for item in semantic.expressions
+            if type(item.literal) is int and item.literal == 0
+        )
+        false_access = next(
+            item
+            for item in semantic.accesses
+            if item.id in false_operation.access_ids and item.index_root_ids
+        )
+        changed_index_roots = (
+            zero_expression.id,
+            *false_access.index_root_ids[1:],
+        )
+        contraction_parity = next(
+            item
+            for item in semantic.controls
+            if item.kind == "conditional_branch"
+            and item.true_region_id
+            and item.false_region_id
+            and len(operations_under(item.true_region_id)) == 1
+            and operations_under(item.true_region_id)[0].kind == "contraction"
+        )
+        contraction_false = operations_under(contraction_parity.false_region_id)[0]
+        payload = contraction_false.primitive_payload
+        self.assertIsNotNone(payload)
+        changed_payload = replace(
+            payload,
+            arguments=tuple(
+                replace(argument, literal=not argument.literal)
+                if argument.name == "clear_accum"
+                else argument
+                for argument in payload.arguments
+            ),
+        )
+        changed_contraction_operations = tuple(
+            replace(item, primitive_payload=changed_payload)
+            if item.id == contraction_false.id
+            else item
+            for item in semantic.operations
+        )
+        carry_template = semantic.carries[0]
+        contraction_state_access_id = contraction_false.access_ids[-1]
+        contraction_state_access = next(
+            item for item in semantic.accesses if item.id == contraction_state_access_id
+        )
+        changed_carry = replace(
+            carry_template,
+            id="carry:mutation_guarded_state",
+            stable_id="vnext.carry:mutation_guarded_state",
+            occurrence_ids=(),
+            loop_id=n_loop.id,
+            state_access_ids=(contraction_state_access_id,),
+            state_buffer_id=contraction_state_access.buffer_id,
+            source_write_access_ids=(contraction_state_access_id,),
+            target_read_access_ids=(contraction_state_access_id,),
+            source_control_id=None,
+            target_control_id=None,
+            iteration_distance=2,
+        )
+        mutations = {
+            "guarded_value_or_effect": replace(semantic, operations=changed_operations),
+            "third_pipeline_slot": replace(
+                semantic, buffers=(*semantic.buffers, extra_slot)
+            ),
+            "guarded_access_index": replace(
+                semantic,
+                accesses=tuple(
+                    replace(item, index_root_ids=changed_index_roots)
+                    if item.id == false_access.id
+                    else item
+                    for item in semantic.accesses
+                ),
+            ),
+            "guarded_access_predicate": replace(
+                semantic,
+                accesses=tuple(
+                    replace(item, predicate_expr_id=zero_expression.id)
+                    if item.id == false_access.id
+                    else item
+                    for item in semantic.accesses
+                ),
+            ),
+            "guarded_work_payload": replace(
+                semantic, operations=changed_contraction_operations
+            ),
+            "guarded_state_carry": replace(
+                semantic,
+                carries=(*semantic.carries, changed_carry),
+            ),
+            "guarded_successor_reconvergence": replace(
+                semantic,
+                regions=tuple(
+                    replace(item, parent_id=semantic.root_region_id)
+                    if item.id == parity.false_region_id
+                    else item
+                    for item in semantic.regions
+                ),
+            ),
+            "persistent_loop_range": replace(
+                semantic,
+                loops=tuple(
+                    replace(item, trip_count_expr_id=zero_expression.id)
+                    if item.id == n_loop.id
+                    else item
+                    for item in semantic.loops
+                ),
+            ),
+            "persistent_assignment_guard": replace(
+                semantic,
+                controls=tuple(
+                    replace(item, condition_expr_id=zero_expression.id)
+                    if item.id == exit_control_id
+                    else item
+                    for item in semantic.controls
+                ),
+            ),
+        }
+        for name, mutated in mutations.items():
+            with self.subTest(mutation=name):
+                projection = SemanticStructuralDeriver().derive(semantic=mutated)
+                self.assertEqual(projection.status, "partial")
+                self.assertFalse(projection.periodic_descriptors)
+                self.assertFalse(projection.persistent_work_unit_classes)
+                self.assertIn(
+                    "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+                    {item.code for item in projection.diagnostics},
+                )
+
+    def test_symbolic_extent_requires_binding_and_then_concretizes(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        source_expression = semantic.expressions[0]
+        symbolic_expression = replace(
+            source_expression,
+            id="expr:mutation_k_tiles",
+            stable_id="vnext.expression:mutation_k_tiles",
+            occurrence_ids=(),
+            opcode="var:k_tiles",
+            expression_class="reference",
+            operand_ids=(),
+            literal=None,
+            access_leaf_id=None,
+        )
+        pipelined = next(
+            item for item in semantic.loops if item.loop_kind == "pipelined"
+        )
+        mutated = replace(
+            semantic,
+            expressions=(*semantic.expressions, symbolic_expression),
+            loops=tuple(
+                replace(
+                    item,
+                    trip_count=None,
+                    trip_count_expr_id=symbolic_expression.id,
+                )
+                if item.id == pipelined.id
+                else item
+                for item in semantic.loops
+            ),
+        )
+        unresolved = SemanticStructuralDeriver().derive(semantic=mutated)
+        self.assertEqual(unresolved.status, "partial")
+        resolved = SemanticStructuralDeriver().derive(
+            semantic=mutated,
+            parameter_bindings=(("k_tiles", 32),),
+        )
+        self.assertEqual(resolved.status, "complete")
+        self.assertEqual(resolved.periodic_descriptors[0].iteration_semantics, 32)
+
+    def test_exact_motif_routing_rejects_near_misses(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+
+        semantic = self.bundles["reduce_sum_4096x1024_fp16"].semantic
+        changed = replace(semantic.operations[1], kind="arithmetic")
+        mutated = replace(
+            semantic,
+            operations=(semantic.operations[0], changed, *semantic.operations[2:]),
+        )
+        projection = SemanticStructuralDeriver().derive(semantic=mutated)
+        self.assertEqual(projection.status, "partial")
+        self.assertEqual(
+            {item.code for item in projection.diagnostics},
+            {"DAG_STRUCTURAL_POLICY_UNREGISTERED"},
+        )
+
+    def test_explicit_dependency_is_reconciled_into_phase_topology(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+        from tilesight_for_tilelang.vnext_schema import ExplicitDependencyFact
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        source = semantic.operations[0]
+        target = semantic.operations[-1]
+        explicit = ExplicitDependencyFact(
+            id="dependency:mutation_explicit",
+            stable_id="vnext.dependency:mutation_explicit",
+            source=source.source,
+            occurrence_ids=(),
+            source_fact_id=source.id,
+            target_fact_id=target.id,
+            kind="program_order",
+        )
+        projection = SemanticStructuralDeriver().derive(
+            semantic=replace(
+                semantic,
+                explicit_dependencies=(*semantic.explicit_dependencies, explicit),
+            )
+        )
+        self.assertEqual(projection.status, "complete")
+        records = {item.evidence_id: item for item in projection.evidence.records}
+        matching = tuple(
+            item
+            for item in projection.dependencies
+            if item.kind == "issue_order"
+            and any(
+                explicit.id in records[evidence_id].semantic_fact_ids
+                for evidence_id in item.evidence_ids
+            )
+        )
+        self.assertEqual(len(matching), 1)
+
+    def test_dependencies_cover_read_overwrite_and_loop_carry(self):
+        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+
+        semantic = self.bundles["gemm_1024_fp16"].semantic
+        local_buffer = next(item for item in semantic.buffers if item.name == "C_local")
+        output_write = semantic.accesses[-1]
+        mutated = replace(
+            semantic,
+            accesses=tuple(
+                replace(item, buffer_id=local_buffer.id)
+                if item.id == output_write.id
+                else item
+                for item in semantic.accesses
+            ),
+        )
+        projection = SemanticStructuralDeriver().derive(semantic=mutated)
+        self.assertEqual(projection.status, "complete")
+        self.assertTrue(
+            {"raw", "war", "waw"}.issubset(
+                {item.kind for item in projection.dependencies}
+            )
+        )
+        self.assertEqual(len(projection.carries), 1)
+        self.assertEqual(projection.carries[0].iteration_distance, 1)
 
     def test_fft_is_stably_partial_and_never_emits_a_model_region(self):
         projection = self.projections["fft_c2c_batch1024_n1024_complex64"]

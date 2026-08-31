@@ -82,6 +82,8 @@ def _observe(projection: Any) -> dict[str, Any]:
                 "slot_buffer_fact_ids": list(item.slot_buffer_fact_ids),
                 "acquire_phase_id": item.acquire_phase_id,
                 "release_phase_id": item.release_phase_id,
+                "release_candidate_phase_ids": list(item.release_candidate_phase_ids),
+                "release_policy": item.release_policy,
             }
             for item in projection.pipeline_buffers
         ],
@@ -98,6 +100,29 @@ def _observe(projection: Any) -> dict[str, Any]:
             for item in projection.periodic_descriptors
         ],
         "native_root_region_ids": list(projection.native_root_region_ids),
+        "branch_resolution_counts": dict(
+            sorted(
+                Counter(item.policy for item in projection.branch_resolutions).items()
+            )
+        ),
+        "slot_families": [
+            {
+                "family_id": item.family_id,
+                "slot_buffer_fact_ids": list(item.slot_buffer_fact_ids),
+                "capacity": item.capacity,
+            }
+            for item in projection.slot_families
+        ],
+        "persistent_partitions": [
+            {
+                "partition_id": item.partition_id,
+                "assignment_count": item.assignment_count,
+                "sub_work_items_per_assignment": item.sub_work_items_per_assignment,
+                "work_class_values": list(item.work_class_values),
+                "class_multiplicities": list(item.class_multiplicities),
+            }
+            for item in projection.persistent_partitions
+        ],
         "persistent_work_unit_classes": [
             {
                 "class_id": item.class_id,
@@ -171,8 +196,17 @@ def main() -> int:
                 for item in projection.dependencies
             ):
                 errors.append(f"{case_id}: event contract is not done-to-start")
+            if projection.status == "complete" and any(
+                item.policy == "unresolved" for item in projection.branch_resolutions
+            ):
+                errors.append(f"{case_id}: complete topology has unresolved branches")
             if any(
-                {item.acquire_phase_id, item.release_phase_id} - known_phases
+                {
+                    item.acquire_phase_id,
+                    *item.release_candidate_phase_ids,
+                    *((item.release_phase_id,) if item.release_phase_id else ()),
+                }
+                - known_phases
                 or item.capacity <= 0
                 or len(item.slot_buffer_fact_ids) > item.capacity
                 for item in projection.pipeline_buffers
@@ -240,6 +274,32 @@ def main() -> int:
                     2,
                 ]:
                     errors.append(f"{case_id}: K/V double-buffer contract differs")
+                if len(projection.persistent_partitions) != 1:
+                    errors.append(f"{case_id}: persistent partition proof is missing")
+                else:
+                    partition = projection.persistent_partitions[0]
+                    if (
+                        partition.assignment_count != 256
+                        or partition.sub_work_items_per_assignment != 2
+                        or partition.work_class_values != tuple(range(1, 17))
+                        or partition.class_multiplicities != (32,) * 16
+                    ):
+                        errors.append(
+                            f"{case_id}: executable persistent partition differs"
+                        )
+                if len(projection.slot_families) != 2 or any(
+                    item.capacity != 2 for item in projection.slot_families
+                ):
+                    errors.append(f"{case_id}: exact slot-family proof differs")
+                if any(
+                    item.release_policy != "all_consumer_join"
+                    or item.release_phase_id is not None
+                    or len(item.release_candidate_phase_ids) != 2
+                    for item in projection.pipeline_buffers
+                ):
+                    errors.append(
+                        f"{case_id}: multi-consumer completion frontier differs"
+                    )
             elif case_id in {
                 "reduce_sum_4096x1024_fp16",
                 "conv2d_1x1_n1_c128_h64_w64_o256_fp16",

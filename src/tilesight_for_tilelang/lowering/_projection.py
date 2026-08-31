@@ -36,6 +36,7 @@ class PhaseProjection:
     grouping_evidence_ids: tuple[str, ...]
     semantic_kind: str = "unknown"
     phase_role: str = "operation"
+    operation_semantics: Literal["single", "guarded_equivalent"] = "single"
 
     def __post_init__(self) -> None:
         _identifier("phase_id", self.phase_id)
@@ -49,6 +50,102 @@ class PhaseProjection:
         )
         _identifier("phase semantic_kind", self.semantic_kind)
         _identifier("phase role", self.phase_role)
+        if self.operation_semantics not in {"single", "guarded_equivalent"}:
+            raise ValueError("unknown phase operation semantics")
+        if self.operation_semantics == "single" and len(self.operation_ids) != 1:
+            raise ValueError("single-operation phase must own exactly one operation")
+        if (
+            self.operation_semantics == "guarded_equivalent"
+            and len(self.operation_ids) < 2
+        ):
+            raise ValueError("guarded-equivalent phase requires alternatives")
+
+
+@dataclass(frozen=True)
+class BranchResolutionProjection:
+    control_fact_id: str
+    policy: Literal[
+        "guarded_equivalent",
+        "iteration_boundary",
+        "actor_partition",
+        "persistent_scheduler",
+        "non_executable",
+        "unresolved",
+    ]
+    phase_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _identifier("branch control fact ID", self.control_fact_id)
+        _unique("branch phase IDs", self.phase_ids)
+        _unique("branch evidence IDs", self.evidence_ids, nonempty=True)
+
+
+@dataclass(frozen=True)
+class SlotFamilyProjection:
+    family_id: str
+    slot_buffer_fact_ids: tuple[str, ...]
+    selector_control_fact_ids: tuple[str, ...]
+    capacity: int
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _identifier("slot family ID", self.family_id)
+        _unique("slot buffer fact IDs", self.slot_buffer_fact_ids, nonempty=True)
+        _unique(
+            "slot selector control fact IDs",
+            self.selector_control_fact_ids,
+            nonempty=True,
+        )
+        _unique("slot family evidence IDs", self.evidence_ids, nonempty=True)
+        if type(self.capacity) is not int or self.capacity <= 1:
+            raise ValueError("slot family capacity must exceed one")
+        if len(self.slot_buffer_fact_ids) != self.capacity:
+            raise ValueError("slot family members must exactly cover its capacity")
+
+
+@dataclass(frozen=True)
+class PersistentPartitionProjection:
+    partition_id: str
+    persistent_loop_ids: tuple[str, ...]
+    sub_loop_ids: tuple[str, ...]
+    iteration_loop_ids: tuple[str, ...]
+    assignment_count: int
+    sub_work_items_per_assignment: int
+    work_class_values: tuple[int, ...]
+    class_multiplicities: tuple[int, ...]
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _identifier("persistent partition ID", self.partition_id)
+        for label, values in (
+            ("persistent loops", self.persistent_loop_ids),
+            ("persistent sub loops", self.sub_loop_ids),
+            ("persistent iteration loops", self.iteration_loop_ids),
+        ):
+            _unique(label, values, nonempty=True)
+        if type(self.assignment_count) is not int or self.assignment_count <= 0:
+            raise ValueError("persistent assignment count must be positive")
+        if (
+            type(self.sub_work_items_per_assignment) is not int
+            or self.sub_work_items_per_assignment <= 0
+        ):
+            raise ValueError("persistent sub-work multiplicity must be positive")
+        if not self.work_class_values or len(self.work_class_values) != len(
+            self.class_multiplicities
+        ):
+            raise ValueError("persistent work classes and multiplicities must align")
+        if len(self.work_class_values) != len(set(self.work_class_values)):
+            raise ValueError("persistent work class values must be unique")
+        if any(
+            type(item) is not int or item <= 0 for item in self.class_multiplicities
+        ):
+            raise ValueError("persistent class multiplicities must be positive")
+        if sum(self.class_multiplicities) != (
+            self.assignment_count * self.sub_work_items_per_assignment
+        ):
+            raise ValueError("persistent class multiplicities do not exhaust work")
+        _unique("persistent partition evidence IDs", self.evidence_ids, nonempty=True)
 
 
 @dataclass(frozen=True)
@@ -141,18 +238,47 @@ class PipelineBufferProjection:
     buffer_fact_id: str
     capacity: int
     acquire_phase_id: str
-    release_phase_id: str
+    release_phase_id: str | None
     evidence_ids: tuple[str, ...]
     slot_buffer_fact_ids: tuple[str, ...] = ()
+    release_candidate_phase_ids: tuple[str, ...] = ()
+    release_policy: Literal["proved_last_consumer", "all_consumer_join"] = (
+        "proved_last_consumer"
+    )
 
     def __post_init__(self) -> None:
         for label, value in (
             ("pipeline_id", self.pipeline_id),
             ("pipeline buffer_fact_id", self.buffer_fact_id),
             ("pipeline acquire", self.acquire_phase_id),
-            ("pipeline release", self.release_phase_id),
         ):
             _identifier(label, value)
+        if self.release_phase_id is not None:
+            _identifier("pipeline release", self.release_phase_id)
+        _unique(
+            "pipeline release candidates",
+            self.release_candidate_phase_ids,
+            nonempty=True,
+        )
+        if self.release_phase_id is not None and self.release_candidate_phase_ids != (
+            self.release_phase_id,
+        ):
+            raise ValueError(
+                "proved pipeline release must be its sole release candidate"
+            )
+        if self.release_policy == "proved_last_consumer":
+            if self.release_phase_id is None:
+                raise ValueError("proved last-consumer policy requires one release")
+        elif self.release_policy == "all_consumer_join":
+            if (
+                self.release_phase_id is not None
+                or len(self.release_candidate_phase_ids) < 2
+            ):
+                raise ValueError(
+                    "all-consumer join requires multiple unresolved-order candidates"
+                )
+        else:
+            raise ValueError("unknown pipeline release policy")
         if type(self.capacity) is not int or self.capacity <= 0:
             raise ValueError("pipeline capacity must be positive")
         _unique("pipeline evidence_ids", self.evidence_ids, nonempty=True)
@@ -317,6 +443,9 @@ class StructuralProjection:
     periodic_descriptors: tuple[PeriodicRegionDescriptor, ...] = ()
     persistent_work_unit_classes: tuple[PersistentWorkUnitClassDescriptor, ...] = ()
     native_root_region_ids: tuple[str, ...] = ()
+    branch_resolutions: tuple[BranchResolutionProjection, ...] = ()
+    slot_families: tuple[SlotFamilyProjection, ...] = ()
+    persistent_partitions: tuple[PersistentPartitionProjection, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
 
     @property
@@ -367,6 +496,18 @@ class StructuralProjection:
                 tuple(item.class_id for item in self.persistent_work_unit_classes),
             ),
             ("native root region IDs", self.native_root_region_ids),
+            (
+                "branch resolution control IDs",
+                tuple(item.control_fact_id for item in self.branch_resolutions),
+            ),
+            (
+                "slot family IDs",
+                tuple(item.family_id for item in self.slot_families),
+            ),
+            (
+                "persistent partition IDs",
+                tuple(item.partition_id for item in self.persistent_partitions),
+            ),
         ):
             _unique(label, values)
         for dependency in self.dependencies:
@@ -376,7 +517,12 @@ class StructuralProjection:
             if {carry.source_phase_id, carry.target_phase_id} - known_phases:
                 raise ValueError("carry references an unknown projected phase")
         for pipeline in self.pipeline_buffers:
-            if {pipeline.acquire_phase_id, pipeline.release_phase_id} - known_phases:
+            endpoints = {
+                pipeline.acquire_phase_id,
+                *pipeline.release_candidate_phase_ids,
+                *((pipeline.release_phase_id,) if pipeline.release_phase_id else ()),
+            }
+            if endpoints - known_phases:
                 raise ValueError(
                     "pipeline buffer references an unknown projected phase"
                 )
@@ -398,6 +544,18 @@ class StructuralProjection:
                 )
         if set(self.native_root_region_ids) - known_regions:
             raise ValueError("native roots reference unknown projected regions")
+        for item in self.branch_resolutions:
+            if set(item.phase_ids) - known_phases:
+                raise ValueError("branch resolution references an unknown phase")
+        known_slot_families = {
+            tuple(item.slot_buffer_fact_ids) for item in self.slot_families
+        }
+        for pipeline in self.pipeline_buffers:
+            if (
+                len(pipeline.slot_buffer_fact_ids) > 1
+                and tuple(pipeline.slot_buffer_fact_ids) not in known_slot_families
+            ):
+                raise ValueError("multi-slot pipeline lacks a proved slot family")
 
 
 __all__: list[str] = []
