@@ -33,6 +33,16 @@ B3。
 这些能力只有在真实 surface 或兼容 manifest 需要时增量扩充。未知路径必须保持 unresolved/partial，禁止为了
 减少 observation 而猜成 resolved。
 
+### 2.1 Permanent-test runtime module isolation
+
+当前 scanner 已以 `InventoryContext.adapter_repository_root` 作为显式 import root，并核验 runtime method 的源码
+文件与静态 claim 文件相同；因此 cwd/ambient `sys.path` 不再决定结果。context manager 会恢复 `sys.path`，但已导入的
+`tests.*` 仍保留在 `sys.modules`。同一进程连续扫描两个不同 checkout 时，第二次会因 source ownership 不匹配而
+fail-closed 为 unresolved/partial，不会伪造兼容性通过。
+
+若未来需要同进程多 checkout 对比，应改用每个 checkout 独立 worker，或实现明确的 module namespace/cache
+隔离；在真实需求出现前，不在 B5 内扩张成通用 Python module loader。
+
 ## 3. 已观察到的 Gate 膨胀
 
 当前测试会在不同 test method、B0-B2 联合 gate、全仓 gate 和 deterministic gate 中多次扫描同一份 adapter
@@ -88,7 +98,8 @@ source。一次 B0-B2 联合 gate 已达到约 12 分钟；紧接着再跑全仓
 - [x] gate summary：记录 wall time、capture scan passes、scanner runs 与 issue 聚合；
 - [x] 不使用隐式磁盘缓存；
 - [x] B5：B1/B2 的 8 次同输入正向扫描已收敛为每个测试进程一次共享 immutable result fixture；故障注入和临时源码反例仍独立运行；
-- [ ] B5：只运行一次全仓与一次 wheel gate，并保存 gate artifact 供 B6 审计复用；
+- [x] B5：最终代码只运行一次正式全仓、一次 PUBLISHED capture 与一次 wheel gate；修复前失败/诊断运行明确留痕，
+  不作为通过证据；artifact 已保存供 B6 审计复用；
 - [ ] B6：只运行 H200 回归，不重复 B5 的 CPU/packaging 工作。
 
 ## 6. 当前 B2 证据与接受风险

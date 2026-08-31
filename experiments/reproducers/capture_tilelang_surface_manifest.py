@@ -55,6 +55,45 @@ def _issue_groups(report, capture) -> list[dict[str, object]]:
     ]
 
 
+def _write_publication_rejection(
+    output: Path,
+    error: InventoryWorkflowPublicationError,
+    *,
+    wall_time_seconds: float,
+) -> None:
+    """Persist failed publication evidence without retaining a stale manifest."""
+
+    manifest_path = output / "compatibility-manifest.json"
+    try:
+        manifest_path.unlink(missing_ok=True)
+    except OSError as unlink_error:
+        raise RuntimeError(
+            "cannot clear stale compatibility manifest after publication rejection"
+        ) from unlink_error
+    _write_json(
+        output / "inventory-capture.json",
+        inventory_capture_to_payload(error.capture),
+    )
+    _write_json(
+        output / "reconciliation-report.json",
+        reconciliation_report_to_payload(error.reconciliation),
+    )
+    _write_json(
+        output / "gate-summary.json",
+        {
+            "capture_digest": error.capture.capture_digest,
+            "manifest_digest": None,
+            "capture_scan_passes": error.capture_scan_passes,
+            "scanner_runs": error.scanner_runs,
+            "observations": len(error.capture.payload.observations),
+            "wall_time_seconds": wall_time_seconds,
+            "matched": len(error.reconciliation.matched_subject_keys),
+            "issue_groups": _issue_groups(error.reconciliation, error.capture),
+            "publication_error": str(error),
+        },
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tilelang-source", type=Path, required=True)
@@ -100,29 +139,10 @@ def main() -> int:
     except InventoryWorkflowPublicationError as error:
         wall_time_seconds = time.perf_counter() - started
         output = arguments.output_dir.resolve()
-        _write_json(
-            output / "inventory-capture.json",
-            inventory_capture_to_payload(error.capture),
-        )
-        _write_json(
-            output / "reconciliation-report.json",
-            reconciliation_report_to_payload(error.reconciliation),
-        )
-        _write_json(
-            output / "gate-summary.json",
-            {
-                "capture_digest": error.capture.capture_digest,
-                "manifest_digest": None,
-                "capture_scan_passes": error.capture_scan_passes,
-                "scanner_runs": error.scanner_runs,
-                "observations": len(error.capture.payload.observations),
-                "wall_time_seconds": wall_time_seconds,
-                "matched": len(error.reconciliation.matched_subject_keys),
-                "issue_groups": _issue_groups(
-                    error.reconciliation, error.capture
-                ),
-                "publication_error": str(error),
-            },
+        _write_publication_rejection(
+            output,
+            error,
+            wall_time_seconds=wall_time_seconds,
         )
         return 1
     wall_time_seconds = time.perf_counter() - started

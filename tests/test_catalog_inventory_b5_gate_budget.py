@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -11,6 +13,9 @@ from unittest.mock import patch
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from experiments.reproducers.capture_tilelang_surface_manifest import (
+    _write_publication_rejection,
+)
 from tests.test_catalog_inventory_b3 import (
     _ADAPTER_REVISION,
     _TILELANG_REVISION,
@@ -219,6 +224,43 @@ class GateBudgetTest(unittest.TestCase):
             raised.exception.capture.payload.scanner_runs[0].scanner_id,
             scanner.scanner_id,
         )
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            stale = output / "compatibility-manifest.json"
+            stale.write_text('{"stale": true}\n', encoding="utf-8")
+            _write_publication_rejection(
+                output,
+                raised.exception,
+                wall_time_seconds=1.25,
+            )
+            self.assertFalse(stale.exists())
+            self.assertEqual(
+                {item.name for item in output.iterdir()},
+                {
+                    "gate-summary.json",
+                    "inventory-capture.json",
+                    "reconciliation-report.json",
+                },
+            )
+            summary = json.loads(
+                (output / "gate-summary.json").read_text(encoding="utf-8")
+            )
+            self.assertIsNone(summary["manifest_digest"])
+            self.assertEqual(summary["capture_scan_passes"], 1)
+            self.assertEqual(summary["scanner_runs"], 1)
+            self.assertEqual(summary["publication_error"], str(raised.exception))
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "compatibility-manifest.json").mkdir()
+            with self.assertRaisesRegex(
+                RuntimeError, "cannot clear stale compatibility manifest"
+            ):
+                _write_publication_rejection(
+                    output,
+                    raised.exception,
+                    wall_time_seconds=1.25,
+                )
 
 
 if __name__ == "__main__":
