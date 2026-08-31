@@ -223,6 +223,32 @@ class PhysicalArtifactIdentityError(ValueError):
     """A checkpoint contradicts the selected compiled-kernel identity."""
 
 
+@dataclass(frozen=True)
+class PhysicalExtractorRegistration:
+    """Read-only identity of one live physical extractor registration."""
+
+    checkpoint_kind: str
+    extractor_id: str
+    extractor_version: str
+    priority: int
+    implementation_symbol: str
+
+    def __post_init__(self) -> None:
+        for name in (
+            "checkpoint_kind",
+            "extractor_id",
+            "extractor_version",
+            "implementation_symbol",
+        ):
+            value = getattr(self, name)
+            if type(value) is not str or not value or value.strip() != value:
+                raise ValueError(
+                    f"PhysicalExtractorRegistration.{name} must be normalized text"
+                )
+        if type(self.priority) is not int:
+            raise TypeError("PhysicalExtractorRegistration.priority must be an integer")
+
+
 class PhysicalExtractorRegistry:
     """Select one versioned extractor per available checkpoint and request."""
 
@@ -277,6 +303,30 @@ class PhysicalExtractorRegistry:
     @property
     def checkpoint_kinds(self) -> tuple[str, ...]:
         return tuple(sorted(self._extractors))
+
+    def registrations(self) -> tuple[PhysicalExtractorRegistration, ...]:
+        """Return a frozen snapshot generated from the live extractor table."""
+
+        return tuple(
+            PhysicalExtractorRegistration(
+                checkpoint_kind,
+                extractor.extractor_id,
+                extractor.extractor_version,
+                extractor.priority,
+                f"{type(extractor).__module__}.{type(extractor).__qualname__}",
+            )
+            for checkpoint_kind in sorted(self._extractors)
+            for extractor in sorted(
+                self._extractors[checkpoint_kind],
+                key=lambda item: (
+                    -item.priority,
+                    item.extractor_id,
+                    item.extractor_version,
+                    type(item).__module__,
+                    type(item).__qualname__,
+                ),
+            )
+        )
 
 
 def compiled_kernel_id(inputs: PhysicalArtifactInputs) -> str:
@@ -809,6 +859,7 @@ __all__ = [
     "PhysicalCheckpointExtractor",
     "PhysicalExtractionFragment",
     "PhysicalExtractorAmbiguityError",
+    "PhysicalExtractorRegistration",
     "PhysicalExtractorRegistry",
     "RuntimeOccupancyInput",
     "build_physical_overlay",

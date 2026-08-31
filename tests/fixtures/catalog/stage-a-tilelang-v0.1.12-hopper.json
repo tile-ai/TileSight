@@ -148,6 +148,19 @@
         "version": "5"
       },
       {
+        "consumes": [],
+        "coupling": "tilelang_lowering",
+        "emits": [
+          "physical.checkpoint",
+          "diagnostic.vnext"
+        ],
+        "entrypoint_symbol": "tilesight_for_tilelang.physical_extractors.tilelang_cuda.LoweredTirCheckpointExtractor",
+        "id": "PHY.EXTRACTOR.LOWERED_TIR.V1",
+        "implementation_symbols": [],
+        "kind": "physical_extractor",
+        "version": "1"
+      },
+      {
         "consumes": [
           "checkpoint.runtime_query"
         ],
@@ -1995,5 +2008,5 @@
       }
     ]
   },
-  "snapshot_digest": "sha256:8df7f224ec010c8f9dafba8fc779437fddaa380727e38ee66a9e8104f4dee7d7"
+  "snapshot_digest": "sha256:9237ec4b6e949e9bb3c833dd835d254fdbcc1a54fce9045e1589e64f7c102928"
 }

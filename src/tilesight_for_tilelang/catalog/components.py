@@ -146,6 +146,16 @@ STAGE_A_COMPONENTS = (
         CouplingClass.BINARY_RUNTIME,
     ),
     ComponentDescriptor(
+        "PHY.EXTRACTOR.LOWERED_TIR.V1",
+        ComponentKind.PHYSICAL_EXTRACTOR,
+        "tilesight_for_tilelang.physical_extractors.tilelang_cuda.LoweredTirCheckpointExtractor",
+        (),
+        "1",
+        (),
+        ("physical.checkpoint", "diagnostic.vnext"),
+        CouplingClass.TILELANG_LOWERING,
+    ),
+    ComponentDescriptor(
         "PHY.EXTRACTOR.RUNTIME_OCCUPANCY.V1",
         ComponentKind.PHYSICAL_EXTRACTOR,
         "tilesight_for_tilelang.physical_extractors.tilelang_cuda.RuntimeOccupancyExtractor",

@@ -3,10 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 SemanticTileOpHandler = Callable[[Any, Any, str, str], Any]
 _HANDLERS: dict[str, SemanticTileOpHandler] = {}
+
+
+@dataclass(frozen=True)
+class SemanticHandlerRegistration:
+    """Read-only identity of one live semantic handler registration."""
+
+    call_identity: str
+    implementation_symbol: str
+
+    def __post_init__(self) -> None:
+        for name in ("call_identity", "implementation_symbol"):
+            value = getattr(self, name)
+            if type(value) is not str or not value or value.strip() != value:
+                raise ValueError(
+                    f"SemanticHandlerRegistration.{name} must be normalized text"
+                )
 
 
 def register_semantic_tileop_handler(
@@ -35,12 +52,26 @@ def get_semantic_tileop_handler(
 
 
 def registered_semantic_tileop_names() -> tuple[str, ...]:
-    return tuple(sorted(_HANDLERS))
+    return tuple(item.call_identity for item in registered_semantic_tileop_handlers())
+
+
+def registered_semantic_tileop_handlers() -> tuple[SemanticHandlerRegistration, ...]:
+    """Return a frozen snapshot generated from the live handler table."""
+
+    return tuple(
+        SemanticHandlerRegistration(
+            call_identity,
+            f"{handler.__module__}.{handler.__qualname__}",
+        )
+        for call_identity, handler in sorted(_HANDLERS.items())
+    )
 
 
 __all__ = [
+    "SemanticHandlerRegistration",
     "SemanticTileOpHandler",
     "get_semantic_tileop_handler",
     "register_semantic_tileop_handler",
+    "registered_semantic_tileop_handlers",
     "registered_semantic_tileop_names",
 ]
