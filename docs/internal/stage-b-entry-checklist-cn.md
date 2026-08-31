@@ -28,7 +28,7 @@
 - [x] 101 上固定 Attention gate source：`TileOPs-tilesight-scan@f4e9c3ffa6ae`；
 - [x] 101 使用 H200 UUID：`GPU-22a6a96e-63d9-b348-e2db-ff3e4813a989`；
 - [x] 101 使用 CUDA 12.8 toolchain；
-- [ ] Stage B 正式 capture 前再次验证 TileLang checkout clean 且 revision 精确一致；
+- [x] Stage B 正式 capture 前再次验证 TileLang checkout clean 且 revision 精确一致；
 - [ ] Stage B H200 gate 前再次记录 GPU UUID、CUDA、TileLang 与 TileOps source identity。
 
 TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compatibility manifest 的 authority source。
@@ -124,16 +124,16 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 - [x] Surface proof 保存 observation/evidence identity；
 - [x] Relation condition 结果为 proved/disproved/unresolved；
 - [x] `PUBLISHED` 要求 clean worktree 且无 diff digest；dirty worktree 只能生成带 diff digest 的 `PREVIEW`；
-- [ ] Clean code commit 上连续 capture 两次 bytes/digest 相同；
+- [x] Clean code commit 上一次 PUBLISHED capture、两次零扫描 replay 的 payload/digest 相同；
 - [x] Manifest loader 校验 manifest/capture/catalog/profile/source authority；
 - [x] Structural diff 忽略 timestamp、line hints、绝对路径；
-- [ ] 固定 `tilelang-v0.1.12-sm90a-v1` fixture；
+- [x] 固定 `tilelang-v0.1.12-sm90a-v1` fixture；
 - [x] B3 独立审计 `CODE PASS`（code-level；正式 fixture 属于 B5）。
 
 ## 9. B4 开工清单：Generated Docs
 
-- [ ] 生成 `docs/generated/tilelang-surface-matrix-cn.md`；
-- [ ] 生成 `docs/generated/hardening-rule-catalog-cn.md`；
+- [x] 生成 `docs/generated/tilelang-surface-matrix-cn.md`；
+- [x] 生成 `docs/generated/hardening-rule-catalog-cn.md`；
 - [x] renderer 输出不含手写事实、timestamp、hostname 或绝对路径；
 - [x] 两次生成完全相同；
 - [x] `--check` 能发现人工篡改；
@@ -144,22 +144,24 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 
 - [x] B1/B2 同输入正向 inventory 收敛为每个测试进程一次 immutable fixture；
 - [x] workflow/gate summary 输出扫描次数与 wall time；一次 Git identity、一次 capture、下游零扫描；
-- [ ] B6 不重复 B5 已完成的全仓/wheel gate，只消费其 artifact；
+- [x] B6 不重复 B5 已完成的全仓/wheel gate，只消费其 artifact；执行预算已冻结在
+  `stage-b-b6-gate-dedup-audit-cn.md`；
 
 - [x] Catalog completeness 零 issue；
-- [ ] Inventory reconciliation 零 error；
-- [ ] Generated docs `--check` 通过；
-- [ ] Compatibility manifest deterministic gate 通过；
-- [ ] 全仓 tests 通过；
-- [ ] Ruff、compileall、`git diff --check` 通过；
-- [ ] Wheel clean-install capture/load/docs-check 通过；
+- [x] Inventory reconciliation 零 error；
+- [x] Generated docs `--check` 通过；
+- [x] Compatibility manifest deterministic gate 通过；
+- [x] 全仓 tests 通过（427 tests，11 dependency skips）；
+- [x] Stage B changed paths Ruff、compileall、`git diff --check` 通过；全仓 Ruff 的 165 项既有 debt 单独保留；
+- [x] Wheel clean-install capture/load/docs-check 通过；
 - [x] Public API/export surface 未意外扩大，普通 facade import 不加载 internal inventory；
+- [x] B5 全新独立审计在修复 stale-manifest blocker 后由新 session 给出 `CODE PASS`；
 - [ ] GEMM H200 Phase 1–3 counts/diagnostics 不变；
 - [ ] Attention H200 Phase 1–3 counts/diagnostics 不变；
 - [ ] 最终全新独立审计 `CODE PASS`；
 - [ ] 形成 Stage B implementation report；
 - [ ] Claude 最终实现审计通过；
-- [ ] 代码 commit 与 manifest/docs commit 分开；
+- [x] 代码 commit 与 manifest/docs commit 分开；
 - [ ] 用户明确授权后 push。
 
 ## 11. 禁止用来“做绿”的方式

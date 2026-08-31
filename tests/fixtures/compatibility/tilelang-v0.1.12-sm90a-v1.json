@@ -1,0 +1,251 @@
+{
+  "compatibility_manifest_schema_version": "1.0",
+  "generated_at_utc": "2026-08-31T06:08:27Z",
+  "manifest_digest": "sha256:d81e1bced5cb3f2770c65a3078aa5839be8b9fe82c44617ab7c8958ecc683c4f",
+  "payload": {
+    "adapter_revision": "958446d04790e0ae5e724dd922d918a70bdfa41f",
+    "capture_mode": "published",
+    "catalog_schema_version": "1.0",
+    "catalog_snapshot_digest": "sha256:9237ec4b6e949e9bb3c833dd835d254fdbcc1a54fce9045e1589e64f7c102928",
+    "compatibility_manifest_schema_version": "1.0",
+    "inventory_capture_digest": "sha256:fd3377475ec6793f3abb8ad5b5401cb8b95cd81cc2508d8502aa63b75430b99f",
+    "profile_id": "tilelang-v0.1.12-sm90a-v1",
+    "reconciliation_summary": {
+      "error_count": 0,
+      "info_count": 9,
+      "matched_count": 138,
+      "warning_count": 688
+    },
+    "relation_evaluations": [
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1"
+        ],
+        "relation_id": "REL.TL.COPY.TMA.HOPPER.V1",
+        "result": "proved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1"
+        ],
+        "relation_id": "REL.TL.GEMM.REGISTER_POLICY.HOPPER.V1",
+        "result": "proved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "FIELD.SEMANTIC.MMA_LOWERING_POLICY.V1"
+        ],
+        "relation_id": "REL.TL.GEMM.WGMMA.HOPPER.V1",
+        "result": "unresolved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1"
+        ],
+        "relation_id": "REL.TL.REDUCE.ALLREDUCE.HOPPER.V1",
+        "result": "proved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "FIELD.SEMANTIC.COPY_TRANSPORT_INTENT.V1"
+        ],
+        "relation_id": "REL.TL.TMA_COPY.TMA.HOPPER.V1",
+        "result": "unresolved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1"
+        ],
+        "relation_id": "REL.TL.WGMMA_GEMM.REGISTER_POLICY.HOPPER.V1",
+        "result": "proved"
+      },
+      {
+        "field_ids": [
+          "FIELD.ANALYSIS.TARGET_ARCH.V1",
+          "FIELD.SEMANTIC.MMA_LOWERING_POLICY.V1"
+        ],
+        "relation_id": "REL.TL.WGMMA_GEMM.WGMMA.HOPPER.V1",
+        "result": "unresolved"
+      }
+    ],
+    "source_revisions": [
+      {
+        "repository": "superAngGao/tilesight-for-tilelang",
+        "revision": "958446d04790e0ae5e724dd922d918a70bdfa41f"
+      },
+      {
+        "repository": "tile-ai/tilelang",
+        "revision": "2d63708c8ad57196051c4636a1167c5453c73a48"
+      }
+    ],
+    "surface_proofs": [
+      {
+        "evidence_digests": [
+          "sha256:075e418f10f1f32a363cf1d4e03b09b68a2668e7e652c254193aee630e73869f",
+          "sha256:72b4447b32f6045afd74ca810bc236a3ac0f78f6d6d9acf51babb3583336eda5",
+          "sha256:b5a70ea1f576da0365dd090c9fcb6faaeeeeb0e445785a1ad2a88dcc6ae8d23e"
+        ],
+        "observation_keys": [
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._ALL_REDUCE",
+          "known_fingerprint:TL.PHY.HOPPER.ALLREDUCE.V1:allreduce:{operator}:{width}:{offset}:{participants}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._ALL_REDUCE",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/backend/common/op/reduce.h:AllReduce lowering",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/op/reduce.cc:MakeBatchAllReduce/MakeScalarAllReduce"
+        ],
+        "status": "matched",
+        "surface_id": "TL.PHY.HOPPER.ALLREDUCE.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:075e418f10f1f32a363cf1d4e03b09b68a2668e7e652c254193aee630e73869f",
+          "sha256:6ab01b478bf8d10fa6e30f0745d76a000c07998a2b33f7174cd257a1b1ad3f4e"
+        ],
+        "observation_keys": [
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._KERNEL_DEFINITION",
+          "known_fingerprint:TL.PHY.HOPPER.LAUNCH_BOUNDS.V1:launch_bounds:{threads}:{min_blocks}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._KERNEL_DEFINITION",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/codegen/codegen_cuda.cc:__launch_bounds__ rendering"
+        ],
+        "status": "matched",
+        "surface_id": "TL.PHY.HOPPER.LAUNCH_BOUNDS.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:075e418f10f1f32a363cf1d4e03b09b68a2668e7e652c254193aee630e73869f",
+          "sha256:6ab01b478bf8d10fa6e30f0745d76a000c07998a2b33f7174cd257a1b1ad3f4e",
+          "sha256:d057fc979dfd0d7707f266b3e517802215571d2961934ebfd355e9ba911ee0d7"
+        ],
+        "observation_keys": [
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._SETMAXNREG",
+          "known_fingerprint:TL.PHY.HOPPER.REGISTER_POLICY.V1:warpgroup_reg.alloc:{registers}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._SETMAXNREG",
+          "known_fingerprint:TL.PHY.HOPPER.REGISTER_POLICY.V1:warpgroup_reg.dealloc:{registers}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._SETMAXNREG",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/codegen/codegen_cuda.cc:set_max_nreg rendering",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/transform/annotate_warp_group_reg_alloc.cc:AnnotateWarpGroupRegAlloc"
+        ],
+        "status": "matched",
+        "surface_id": "TL.PHY.HOPPER.REGISTER_POLICY.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:075e418f10f1f32a363cf1d4e03b09b68a2668e7e652c254193aee630e73869f",
+          "sha256:0c528350d7222e89b6c1757f713f4fcfb194450af7607db4f22f401e9c4a9f88",
+          "sha256:6ab01b478bf8d10fa6e30f0745d76a000c07998a2b33f7174cd257a1b1ad3f4e"
+        ],
+        "observation_keys": [
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_LOAD",
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_STORE",
+          "known_fingerprint:TL.PHY.HOPPER.TMA.V1:tma.load:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_LOAD",
+          "known_fingerprint:TL.PHY.HOPPER.TMA.V1:tma.load:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_STORE",
+          "known_fingerprint:TL.PHY.HOPPER.TMA.V1:tma.store:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_LOAD",
+          "known_fingerprint:TL.PHY.HOPPER.TMA.V1:tma.store:tilesight_for_tilelang.physical_extractors.tilelang_cuda._TMA_STORE",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/codegen/codegen_cuda.cc:tma_load/tma_store rendering",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/op/copy.cc:tma_load/tma_store lowering"
+        ],
+        "status": "matched",
+        "surface_id": "TL.PHY.HOPPER.TMA.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:075e418f10f1f32a363cf1d4e03b09b68a2668e7e652c254193aee630e73869f",
+          "sha256:6ab01b478bf8d10fa6e30f0745d76a000c07998a2b33f7174cd257a1b1ad3f4e",
+          "sha256:b5408d90d8606ac68f03467fcee343c2c0dc7f658521b09dd1d633135d2c6682"
+        ],
+        "observation_keys": [
+          "artifact_provider:tilesight_for_tilelang.physical_extractors.tilelang_cuda._WGMMA",
+          "known_fingerprint:TL.PHY.HOPPER.WGMMA.V1:wgmma.rs:{a}:{b}:{acc}:{m}:{n}:{k}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._WGMMA",
+          "known_fingerprint:TL.PHY.HOPPER.WGMMA.V1:wgmma.ss:{a}:{b}:{acc}:{m}:{n}:{k}:tilesight_for_tilelang.physical_extractors.tilelang_cuda._WGMMA",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/cuda/codegen/codegen_cuda.cc:ptx_wgmma_ss/ptx_wgmma_rs",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/tl_templates/cuda/instruction/wgmma.h:wgmma_ss/wgmma_rs"
+        ],
+        "status": "matched",
+        "surface_id": "TL.PHY.HOPPER.WGMMA.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:6daedc91b0d4046c7ca7966dee8209265239f983ae91a7d60adad1d1ee3391fe",
+          "sha256:80e9b34de4e0320ccb2dc972e89e20850730885aca1f50e63972a38f89cbee5a"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.copy",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/copy.cc:TIR_REGISTER_TL_TILE_OP(Copy, copy)",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/copy_op.py:copy"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.COPY.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:2164a138fa00e823270352e871e3acad110aa9274873baa8b238246846074306",
+          "sha256:b9726213f30ab095af0f8881802396209a7c98b54f743b5c2b8d7f608434fa91"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.fill",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/fill.cc:TIR_REGISTER_TL_TILE_OP(Fill, fill)",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/fill_op.py:fill"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.FILL.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:3a2c0dcbe1b9ec7f79666089265b4e8b48cafb8bc6b3a6e95aea9aa2d5204382",
+          "sha256:a9c95c5e2c797ce90184ebd6b51fcc2ed3c52bb5fd08caff29055d75476645c6"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.gemm",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/gemm.cc:TIR_REGISTER_TL_TILE_OP(Gemm, gemm)",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/gemm_op.py:gemm"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.GEMM.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:6bb4d4889eec71290d6e64468a6455c23468bdd323e10e0aa3985cbdce47f370",
+          "sha256:c427102328b8faddad325ff7ed3059b5a2153cc2377cb3c31f11b72b5677b922"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.reduce",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/reduce.cc:TIR_REGISTER_TL_TILE_OP(ReduceOp, reduce)",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/reduce_op.py:reduce"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.REDUCE.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:6daedc91b0d4046c7ca7966dee8209265239f983ae91a7d60adad1d1ee3391fe",
+          "sha256:80e9b34de4e0320ccb2dc972e89e20850730885aca1f50e63972a38f89cbee5a"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.tma_copy",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/copy.cc:TVM_REGISTER_OP(\"tl.tileop.tma_copy\")/TLOpBuilder",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/copy_op.py:tma_copy"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.TMA_COPY.V1"
+      },
+      {
+        "evidence_digests": [
+          "sha256:1c37effd2b3080bb1c9a8888005c9ce62085fcfb842c7c2b9e010b737154403b",
+          "sha256:3a2c0dcbe1b9ec7f79666089265b4e8b48cafb8bc6b3a6e95aea9aa2d5204382",
+          "sha256:a9c95c5e2c797ce90184ebd6b51fcc2ed3c52bb5fd08caff29055d75476645c6"
+        ],
+        "observation_keys": [
+          "semantic_handler:tl.tileop.wgmma_gemm",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:src/op/gemm.cc:TVM_REGISTER_OP(\"tl.tileop.wgmma_gemm\")/TLOpBuilder",
+          "upstream_source_locator:tile-ai/tilelang:2d63708c8ad57196051c4636a1167c5453c73a48:tilelang/language/gemm_op.py:wgmma_gemm"
+        ],
+        "status": "matched",
+        "surface_id": "TL.SEM.WGMMA_GEMM.V1"
+      }
+    ],
+    "target_architecture": "sm_90a",
+    "worktree_diff_digest": null
+  }
+}
