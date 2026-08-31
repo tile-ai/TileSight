@@ -1,6 +1,6 @@
 # Semantic Fact IR 到 TileSight DAG 的薄 Lowering 计划
 
-> 状态：v0.6 readiness 合同修订稿，待独立审计；v0.5 曾获 `DESIGN PASS`
+> 状态：v0.6 已通过设计验收；Stage 0–4 已完成实施与独立验收，Stage 5–7 待实施
 >
 > 日期：2026-08-31
 >
@@ -18,7 +18,7 @@
 >
 > 第五轮审计：`DESIGN PASS`；无 blocking item。确认状态总函数、attention 齐次分类、analysis/lowering scope 分离、runtime provenance 与 public routing gate 均闭合。
 >
-> v0.6 修订：不改变 semantic authority 或合法 scope；新增严格 `TileSightReadinessReport`，并把 reduce/conv 从 analysis-only 提升为 full-native `complete_except_cost` 目标。该修订须重新审计后方可恢复实施批准状态。
+> v0.6 修订与验收：不改变 semantic authority 或合法 scope；新增严格 `TileSightReadinessReport`，并把 reduce/conv 从 analysis-only 提升为 full-native `complete_except_cost` 目标。该版已通过设计验收；截至 `fdf4b3b`，Stage 0–4 已通过 clean-checkout H200 gate 与独立代码/证据审查。
 
 ## 1. 决策摘要
 
