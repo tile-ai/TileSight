@@ -1409,7 +1409,7 @@ def validate_work_multiplicity(
                     owner="non_work_mapping",
                     slice_fields={"binding_tag": axis.binding_tag},
                 )
-    required.update(target for target in actual_targets if target.startswith("work."))
+    required.update(expected_bindings)
     errors = [
         f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
     ]

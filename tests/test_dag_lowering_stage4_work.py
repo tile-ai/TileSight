@@ -709,6 +709,35 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             errors,
         )
 
+        for prefix in ("launch.", "nonwork.thread_mapping."):
+            launch_entry = next(
+                item
+                for item in ledger.entries
+                if any(
+                    mirror.target_path.startswith(prefix)
+                    for mirror in item.representational_mirrors
+                )
+            )
+            target_path = launch_entry.representational_mirrors[0].target_path
+            missing_launch_mirror = MultiplicityLedger(
+                tuple(
+                    replace(item, representational_mirrors=())
+                    if item is launch_entry
+                    else item
+                    for item in ledger.entries
+                )
+            )
+            errors = validate_work_multiplicity(
+                semantic=semantic,
+                topology=topology,
+                interpreted=interpreted,
+                ledger=missing_launch_mirror,
+            )
+            self.assertIn(
+                f"missing multiplicity mirror {target_path}",
+                errors,
+            )
+
         identity_case_id, identity_entry = next(
             (candidate_case_id, item)
             for candidate_case_id, candidate_ledger in self.ledgers.items()
