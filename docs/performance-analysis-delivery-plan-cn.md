@@ -1,8 +1,10 @@
 # H200 性能分析工具交付计划
 
-状态：`design-draft / implementation-paused-after-phase-2`
+状态：`design-accepted / phase-3-complete / phase-4-next`
 
-本文补充 vNext 架构提案，围绕技术开发协议中的六类性能分析问题重新组织后续工作。相关代码完成并通过验收后，再将稳定结论合入正式架构说明。
+本文补充 vNext 架构提案，围绕技术开发协议中的六类性能分析问题重新组织后续工作。Phase 3 的
+ResolvedScheduleGraph、`PhaseFactView` 与 `PhaseFactIndex` 已经完成；Phase 4–9 相关代码完成并通过验收后，
+再将稳定结论合入正式架构说明。
 
 ## 1. 范围与责任边界
 
@@ -161,13 +163,19 @@ iteration distance、buffer capacity 和 graph topology 不变。缩放后的 ti
 
 ## 9. 后续阶段与 Gate
 
-### Phase 3：Resolved phase 与完整 schedule graph
+### Phase 3：Resolved phase 与完整 schedule graph（已完成）
 
 完成 resolver、`PhaseFactView`、`PhaseFactIndex` 和完整拓扑。此阶段不计算 cost、不调用 TileSight、不消费 runtime observation。
 
 Gate：所有 executable actions、accesses、physical groups 和 transports 均能正反向追溯到 phase，或明确 unresolved；GEMM、elementwise/reduction、FFT 和 persistent Attention 保持完整结构。
 
-### Phase 4：单一路径重构与 legacy 删除
+完成证据：GEMM fresh compile 得到 20 phases、31 execution regions；persistent Attention 得到 234 phases、
+354 execution regions 和 4 actors。两者均为 `cache_hit=false`，Phase 1–3 postcondition 与 strict round-trip
+通过；elementwise/reduction/FFT 等结构合同由 Phase 3 实现 gate 覆盖。详细证据见
+[`vNext Phase 3 实现报告`](internal/vnext-phase3-implementation-report-cn.md)和
+[`Stage B B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。
+
+### Phase 4：单一路径重构与 legacy 删除（下一阶段）
 
 将 public API、cost component 和 bridge 迁到 vNext；随后删除旧 graph producer、旧 schedule plan 生产路径、legacy projector 的生产用途和第二套 validation/serialization 路径。
 

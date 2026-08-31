@@ -161,9 +161,9 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 - [x] B6 全新独立审计 `stage_b_b6_independent_audit_01` 给出 `CODE PASS`；
 - [x] 形成 Stage B B5/B6 implementation reports；
 - [x] B0–B6 最终汇总审计 `stage_b_final_aggregate_audit_01` 给出 `CODE PASS`；
-- [ ] Claude 最终实现审计通过；
+- [x] Claude 最终实现审计通过并给出 `CODE PASS`；
 - [x] 代码 commit 与 manifest/docs commit 分开；
-- [ ] 用户明确授权后 push。
+- [x] 用户明确授权后已 push 至 `origin/main`（截至 `eff0348`）。
 
 ## 11. 禁止用来“做绿”的方式
 

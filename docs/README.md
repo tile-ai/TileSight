@@ -35,9 +35,14 @@ Phase 3–9，冻结 phase-cost 核心链路、H200 cache/traffic 模型以及 k
 
 [架构 vNext：完整 Fact IR 与 Region Graph 重构提案](architecture-vnext-fact-region-redesign-cn.md)
 记录下一轮大修的设计、迁移和验收 gate。该提案已经通过两轮设计审计，当前状态为
-`accepted-for-phase-0`；代码完成并通过实现审计前仍不属于当前架构，届时再将已实现内容合入正式架构文档。
+`Phase 0–3 implemented / Phase 4 next`。Fact IR、PhysicalExecutionOverlay 与 ResolvedScheduleGraph 已实现，
+但 workload cost、TileSight backend 和公共入口尚未完成 vNext 迁移，因此还不能整体替换当前架构说明。
 审计的逐项论证与防护要求见
 [vNext 架构审计意见（两轮汇总）](architecture-vnext-audit-response-cn.md)。
+
+[Maintainability Catalog 设计](maintainability-catalog-design-cn.md)的 Stage A/B 已完成；固定 TileLang
+compatibility manifest、自动 inventory、generated surface/rule 文档和 H200 非回归证据见
+[Stage B 实施方案与状态](maintainability-catalog-stage-b-inventory-plan-cn.md)及[维护资料](internal/README.md)。
 
 ## 历史归档
 

@@ -1,6 +1,15 @@
 # 可维护性目录设计：Hardening Rules、TileLang Surface 与编译产物指令关联
 
-状态：`proposal-v0.3 / external-review-addressed / implementation-pending`
+状态：`design-v0.3 / stage-a-b-complete / stage-c-d-pending`
+
+Stage A 与 Stage B 已经完成实现、H200 非回归和独立审计。正式 compatibility manifest 绑定 adapter
+`958446d04790e0ae5e724dd922d918a70bdfa41f` 与 TileLang
+`2d63708c8ad57196051c4636a1167c5453c73a48`；人工可读视图由
+[`tilelang-surface-matrix-cn.md`](generated/tilelang-surface-matrix-cn.md)和
+[`hardening-rule-catalog-cn.md`](generated/hardening-rule-catalog-cn.md)生成。Stage B 闭环证据见
+[`B5 Gate 报告`](internal/maintainability-catalog-stage-b-b5-gate-report-cn.md)与
+[`B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。Stage C
+升级演练与 Stage D refactor migration manifest 尚未实施。
 
 ## 1. 目标
 
@@ -366,11 +375,13 @@ diagnostics.append(rule_error(ACTION_ORIGIN, ...))
 短期内大 validator 尚未拆分时，允许 `RuleBinding` 将 rule 锚定到函数 symbol 和 diagnostic code；
 完成后续 refactor 时再把声明移到规则实现旁。无论处于哪一阶段，中心 registry 生成的 snapshot 都是唯一总表。
 
-### 4.2 当前代码盘点
+### 4.2 入口代码盘点与当前权威
 
-本设计已按提交 `f82dd24` 对实际代码做过一次 inventory，而不是只按理想架构推演：
+本设计最初按提交 `f82dd24` 对实际代码做过一次人工 inventory，而不是只按理想架构推演。该表保留为 Stage A
+入口基线；Stage B 完成后，当前代码事实的权威来源已经切换为 executable catalog、正式 compatibility manifest
+及其 generated docs，不再靠维护者手工更新本表计数：
 
-| 层 | 当前实现事实 | Catalog 必须解决的问题 |
+| 层 | Stage A 入口实现事实 | Catalog 必须解决的问题 |
 |---|---|---|
 | semantic handler | 6 个 call identity：copy、tma_copy、fill、gemm、wgmma_gemm、reduce；当前共用 `_decode_builtin_tileop` | handler identity、surface 和 fact kinds 必须分别可查，不能因为共用函数而合并成一个组件 |
 | generic semantic | `For`、BufferLoad/Store、expression、control call、persistent break 由 `_SemanticExtractor` 单次遍历产生 | 普通结构规则属于 core surface，不依赖 tile-op family 分类 |
@@ -767,7 +778,7 @@ Stage C 和 D 都依赖 A+B；两者可以并行，但 R1/R2 重构必须同时�
 全量完整性验证始终是发布 gate。增量验证只能在规模确实造成耗时问题后作为本地加速层加入，且必须周期性与全量
 结果对照；v1 不实现 `skip_unchanged`，避免在依赖反向索引尚未稳定时漏检跨 surface 影响。
 
-### Stage A：目录契约与人工基线
+### Stage A：目录契约与人工基线（已完成）
 
 - 冻结 catalog metadata dataclass 和稳定 ID 命名；
 - 登记 Phase 0–3 当前实际参与 GEMM/Attention 链路的 adapter components；
@@ -786,7 +797,7 @@ Stage C 和 D 都依赖 A+B；两者可以并行，但 R1/R2 重构必须同时�
 Gate：所有 ID/reference/provider/fact/coverage 闭合；GEMM/Attention Phase 0–3 基线不变；不改变分析路由和
 生产输出。上述延后项必须在完整性报告中保留为明确 Stage B scope，不能据此宣称全 repo inventory 已完成。
 
-### Stage B：自动 inventory 与文档生成
+### Stage B：自动 inventory 与文档生成（已完成）
 
 - 对 semantic handler registry、physical extractor registry、diagnostic code 和测试方法做 inventory；
 - 生成未登记项报告；
@@ -796,7 +807,7 @@ Gate：所有 ID/reference/provider/fact/coverage 闭合；GEMM/Attention Phase 
 
 Gate：已注册 handler/extractor/known fingerprint 100% 有 owner；关键 diagnostic/rule/test 闭合。
 
-### Stage C：升级演练
+### Stage C：升级演练（待实施）
 
 - 对同一 v0.1.12 checkout 重复 capture，要求 manifest deterministic；
 - 人工改变一个 call identity、TLOpBuilder field、WGMMA selector 和 launch wrapper fixture；
@@ -805,7 +816,7 @@ Gate：已注册 handler/extractor/known fingerprint 100% 有 owner；关键 dia
 
 Gate：能够生成可审计 impact report，而不是要求维护者全仓搜索。
 
-### Stage D：形成 refactor migration manifest
+### Stage D：形成 refactor migration manifest（待实施）
 
 - 按 rule family 给 `vnext_schema.py` 的每条 error diagnostic 分配唯一 owner；
 - 按 artifact surface 给 `tilelang_cuda.py` 的 executable selector 分配唯一 owner；

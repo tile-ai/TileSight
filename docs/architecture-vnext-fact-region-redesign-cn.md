@@ -1,6 +1,6 @@
 # 架构 vNext 提案：完整 Fact IR 与 Region Graph 重构
 
-状态：`phase-2-complete / independent-review-17-pass / phase-3-paused`
+状态：`phase-3-complete / B6-H200-regression-pass / phase-4-next`
 
 提案版本：`v0.36`。本版在 `v0.3` 的三层分离基础上，继续纳入 Phase 0 独立实现审计要求：冻结四项后置条件、
 calibration projector 防护、order policy 迁移规则、conditional branch schema、typed expression class、
@@ -120,9 +120,17 @@ calibration execution key 和所有 JSON mapping key。calibration `match`/`matc
 不能绕过 collection ownership，
 不再交给会 stringify/coerce 的通用 converter 二次遍历。
 
-本文描述下一轮架构大修的拟议设计与已通过 gate 的分阶段实现。它只记录相对
-[`architecture-workflow-cn.md`](architecture-workflow-cn.md) 的修改、补充、迁移和验收要求，不代表当前
-实现已经具备 Phase 2–3 的全部能力，也不定义当前公共 API。
+本文描述下一轮架构大修的拟议设计与已通过 gate 的分阶段实现。Phase 0–3 已经完成并通过独立实现审计与
+GEMM/persistent Attention H200 fresh-compile 非回归；实现记录见
+[`vnext-phase0-implementation-report-cn.md`](internal/vnext-phase0-implementation-report-cn.md)、
+[`vnext-phase1-implementation-report-cn.md`](internal/vnext-phase1-implementation-report-cn.md)、
+[`vnext-phase2-implementation-report-cn.md`](internal/vnext-phase2-implementation-report-cn.md)、
+[`vnext-phase3-implementation-report-cn.md`](internal/vnext-phase3-implementation-report-cn.md)和
+[`Stage B B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。
+
+本文仍只记录相对[`architecture-workflow-cn.md`](architecture-workflow-cn.md)的修改、补充、迁移和验收要求。
+Phase 4–6 尚未把 workload cost、TileSight backend 和公共入口迁移到 vNext，因此本文尚不定义当前公共 API，
+也不能把内部 Phase 0–3 能力写成生产 profiling 主路径已经切换。
 
 生命周期约定：
 
@@ -1335,7 +1343,7 @@ match 返回的 entry 不得暴露可变内部对象，否则 digest 不变而�
 
 ## 16. 实施阶段与 gate
 
-### Phase 0：Schema 与 fixture 冻结
+### Phase 0：Schema 与 fixture 冻结（已完成）
 
 工作：
 
@@ -1357,7 +1365,7 @@ Gate：
 -旧 order policy 使用点已有完整清单，不存在来源不明但被迁为 `realized` 的记录；
 -两轮 Claude/人工设计审计已经通过，以上补充冻结后才进入 Phase 1 生产代码。
 
-### Phase 1：Semantic Fact IR 与 SemanticProgramTree
+### Phase 1：Semantic Fact IR 与 SemanticProgramTree（已完成）
 
 工作：
 
@@ -1378,7 +1386,7 @@ Gate：
 -tiled Sum 的 `Serial(2)` 与 Attention persistent/actor intent 均保留在 semantic tree；
 -未识别 occurrence 进入 coverage，不裸丢失。
 
-### Phase 2：PhysicalExecutionOverlay
+### Phase 2：PhysicalExecutionOverlay（已完成）
 
 工作：
 
@@ -1398,7 +1406,7 @@ Gate：
 -Attention 的多 physical consumer group 不被二分 pattern 静默合并；
 -证据不足的 transport/topology/binding 明确 unknown。
 
-### Phase 3：ScheduleResolver 与 ResolvedScheduleGraph
+### Phase 3：ScheduleResolver 与 ResolvedScheduleGraph（已完成）
 
 工作：
 
@@ -1419,7 +1427,7 @@ Gate：
 -所有原有简单 GEMM/elementwise graph contract 仍通过；
 -`ir_only` 可以返回 semantic-complete、physical/schedule-partial 的报告。
 
-### Phase 4：Workload component 迁移
+### Phase 4：Workload component 迁移（下一阶段）
 
 工作：
 
@@ -1534,10 +1542,12 @@ Phase 0；逐项论证保存在
 3. order policy 按 evidence provenance 迁移，`realized` 只保留给 trace；
 4. ControlFact 增加 conditional branch 的 condition/true/false region 字段。
 
-Phase 0 仍需确定的是字段最终命名、序列化细节和 validator API 形态；这些是 schema 落地决策，不得重新模糊
-已经验收的 semantic/physical/resolved 边界。
+Phase 0 的字段命名、序列化细节和 validator API 已经由 schema contract、实现报告和独立审计冻结；Phase 1–3
+在该合同上完成实现。后续 Phase 4–6 不得重新模糊已经验收的 semantic/physical/resolved 边界。
 
 ## 20. 合入正式设计文档的条件
+
+当前进度为 Phase 0–3 已完成，Phase 4–6 待实施；因此以下合入条件尚未全部满足。
 
 只有同时满足以下条件，才把本文内容合入 `architecture-workflow-cn.md`：
 

@@ -4,6 +4,12 @@
 如何绑定、TileSight 如何消费。用户命令和报告字段见[用户指南](cli-user-guide-cn.md)，microbenchmark
 与 calibration pack 见[Calibration 指南](calibration-guide-cn.md)。
 
+当前生产 profiling 主路径仍以本文为准。vNext 的 SemanticProgramTree、PhysicalExecutionOverlay 与
+ResolvedScheduleGraph 已完成 Phase 0–3，但尚未在 Phase 4–6 中取代 legacy cost/backend/public orchestration；
+已实现边界与后续迁移条件见
+[`architecture-vnext-fact-region-redesign-cn.md`](architecture-vnext-fact-region-redesign-cn.md)。在迁移闭环前，
+不能把内部 vNext gate 误读为本文章节 5–11 已经全部换用新类型。
+
 ## 1. 系统边界
 
 adapter 的输入不是 kernel family 标签，也不是手写 TileSight phase。公共入口只接受用户明确点名的

@@ -156,4 +156,4 @@ fixture、generated docs 与本报告已由独立 artifact commit `754f2f9` 提�
 非回归，没有重复 full suite、PUBLISHED capture、wheel 或独立 Phase 1/2 gate；B6 证据提交为
 `a890a97`。
 
-尚未 push。
+Stage B 最终审计通过后，提交链已由用户明确授权 push 至 `origin/main`（截至 `eff0348`）。

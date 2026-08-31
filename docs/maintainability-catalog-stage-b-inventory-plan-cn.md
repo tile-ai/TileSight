@@ -2,8 +2,11 @@
 
 > 版本：v0.2，DESIGN PASS 后收紧实施细节
 > 实施基线：`026c3c6`
+> 实现状态：`B0–B6 complete / final CODE PASS`
+> 代码权威：`958446d`；B5 artifact：`754f2f9`；B6 evidence：`a890a97`；状态闭环：`eff0348`
 > 上游设计：[maintainability-catalog-design-cn.md](maintainability-catalog-design-cn.md)
-> 本文只设计 Stage B；审阅通过前不实施生产代码。
+> 本文是 Stage B 的冻结设计基线；实现结果和接受风险分别见 B0–B6 internal reports 与
+> [Stage B Open Questions 与 Gate 预算](internal/stage-b-open-questions-and-gate-budget-cn.md)。
 
 ## 1. 目标
 
@@ -640,7 +643,7 @@ code。工具始终写结构化 JSON report；human stderr 只是展示。
 
 ## 13. 实施阶段与 Gate
 
-### B0：冻结 inventory contracts
+### B0：冻结 inventory contracts（已完成）
 
 实现 observation、scanner run、capture、issue、reconciliation、manifest 和 condition result 类型及严格 codec。
 
@@ -652,7 +655,7 @@ Gate：
 - condition tri-state truth table；
 - 不 import TileLang、CUDA 或 tests。
 
-### B1：Scanner registry 与四类强事实 scanner
+### B1：Scanner registry 与四类强事实 scanner（已完成）
 
 先实现 semantic handler、physical extractor registry、ArtifactPatternProvider、permanent test claim scanner。
 
@@ -664,7 +667,7 @@ Gate：
 - handler/extractor inspection 不建立第二份 registry；
 - artifact scanner 能发现剩余裸 pattern candidate，但不自动注册。
 
-### B2：Diagnostic、symbol、projector、legacy 与 upstream scanner
+### B2：Diagnostic、symbol、projector、legacy 与 upstream scanner（bounded implementation accepted）
 
 实现 bounded AST/source scan 和 source-locator verification。
 
@@ -677,7 +680,7 @@ Gate：
 - legacy ref inventory 可重现但不触发删除；
 - pinned TileLang revision/path/symbol 全部验证。
 
-### B3：Reconciliation 与 compatibility manifest
+### B3：Reconciliation 与 compatibility manifest（已完成）
 
 实现中心 policy、manifest capture/load 和 structural diff。
 
@@ -689,7 +692,7 @@ Gate：
 - 固定 v0.1.12 manifest fixture 与 digest；
 - manifest tamper、catalog digest mismatch、unknown major 拒绝。
 
-### B4：Generated docs
+### B4：Generated docs（已完成）
 
 实现两份 Markdown renderer 和 `--check`。
 
@@ -700,7 +703,7 @@ Gate：
 - docs 中每个 surface/rule/test/gate ID 均来自 manifest/catalog；
 - 不包含时间、主机、临时路径或手写计数。
 
-### B5：全仓与安装态 Gate
+### B5：全仓与安装态 Gate（已完成）
 
 - catalog completeness 继续零 issue；
 - Stage A snapshot digest 不发生非预期变化；
@@ -709,9 +712,9 @@ Gate：
 - public package exports 不因 inventory 内部类型意外扩大；
 - inventory 不进入普通 `profile(...)` 路径。
 
-### B6：H200 非回归与独立审计
+### B6：H200 非回归与独立审计（已完成）
 
-在 183；不可用时使用 101 H200 和固定 TileOps workspace：
+实际在 183 的 H200 与固定 TileOps source snapshot 上完成；101 fallback 未使用：
 
 - GEMM Phase 1–3 fresh-compile gate；
 - persistent Attention Phase 1–3 fresh-compile gate；
@@ -741,21 +744,28 @@ Gate：
 
 ## 15. Stage B 验收标准
 
-- [ ] 所有 inventory/manifest metadata 为 frozen、strict、versioned；
-- [ ] required scanner scope 明确，失败不会变成空 inventory；
-- [ ] 六个 semantic handlers、默认 physical extractors、所有 `ArtifactPatternProvider`、known fingerprint families
+- [x] 所有 inventory/manifest metadata 为 frozen、strict、versioned；
+- [x] required scanner scope 明确，失败不会变成空 inventory；
+- [x] 六个 semantic handlers、默认 physical extractors、所有 `ArtifactPatternProvider`、known fingerprint families
   有唯一 owner；
-- [ ] catalog-critical diagnostics、critical projectors、permanent tests 形成闭包；其他 error diagnostics 进入
+- [x] catalog-critical diagnostics、critical projectors、permanent tests 形成闭包；其他 error diagnostics 进入
   Stage D debt inventory；
-- [ ] legacy references 可审计但没有发生删除或路由修改；
-- [ ] pinned TileLang v0.1.12 source locators 验证通过；
-- [ ] compatibility manifest 两次 capture bytes/digest 相同；
-- [ ] structural diff 能稳定报告 added/removed/changed；
-- [ ] 两份 generated Markdown 与 manifest/catalog 一致；
-- [ ] 本地、wheel、GEMM/Attention H200 gates 不回归；
-- [ ] 全新独立审计明确 `CODE PASS`。
+- [x] legacy references 可审计但没有发生删除或路由修改；
+- [x] pinned TileLang v0.1.12 source locators 验证通过；
+- [x] 一次权威 PUBLISHED capture 与两次零扫描 replay 的 payload/digest 相同；
+- [x] structural diff 能稳定报告 added/removed/changed；
+- [x] 两份 generated Markdown 与 manifest/catalog 一致；
+- [x] 本地、wheel、GEMM/Attention H200 gates 不回归；
+- [x] B6 独立审计与 B0–B6 汇总审计均明确 `CODE PASS`。
 
-## 16. 需要审阅者重点判断的问题
+B2 没有被表述为通用 Python 解释器，也没有取得无限语义边界上的独立 `CODE PASS`。最后一轮已知 blocker
+已经修复；descriptor、动态 mutation、跨模块 alias 等剩余边界继续 fail-closed 为 unresolved/partial，并作为
+Stage C/D 的增量输入，而不是阻塞已经闭合的固定 revision compatibility profile。
+
+## 16. 已完成审阅的问题
+
+以下问题已经经过设计审计、分阶段实现审计和最终汇总审计；结论体现在本文冻结合同与实际 gate 中。保留问题
+列表是为了追溯设计决策，不表示 Stage B 仍等待设计验收。
 
 1. Inventory、catalog 和 compatibility manifest 三层边界是否足够严格？
 2. 单独的 inventory/manifest schema 版本是否必要，还是应与 catalog schema 共用？
