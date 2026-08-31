@@ -836,7 +836,6 @@ class SemanticStructuralDeriver:
                                     for loop in facts.loop_ancestors(
                                         operation.region_id
                                     )
-                                    if loop.persistent
                                 ),
                             )
                         )

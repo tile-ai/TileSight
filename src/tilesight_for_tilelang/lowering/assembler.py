@@ -748,7 +748,10 @@ def _assemble_loop(
         states: dict[str, Any] = {}
         for carry in prepared.topology.carries:
             if {carry.source_phase_id, carry.target_phase_id}.issubset(selected_set):
-                state = states.setdefault(carry.state_id, loop.state(carry.state_id))
+                state = states.get(carry.state_id)
+                if state is None:
+                    state = loop.state(carry.state_id)
+                    states[carry.state_id] = state
                 loop.carry(
                     state,
                     source=phases[carry.source_phase_id].done,
@@ -1002,9 +1005,10 @@ def _assemble_native(
             states: dict[str, Any] = {}
             for carry in prepared.topology.carries:
                 if {carry.source_phase_id, carry.target_phase_id}.issubset(owned_set):
-                    state = states.setdefault(
-                        carry.state_id, loop.state(carry.state_id)
-                    )
+                    state = states.get(carry.state_id)
+                    if state is None:
+                        state = loop.state(carry.state_id)
+                        states[carry.state_id] = state
                     loop.carry(
                         state,
                         source=phase_values[carry.source_phase_id].done,
