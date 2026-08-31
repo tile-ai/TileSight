@@ -3,6 +3,7 @@
 # ruff: noqa: PLE0604
 
 from .actors import DefaultModelingActorAssigner, validate_actor_assignments
+from .assembler import build_stage4_reports
 from .codec import decode_lowering_contract, encode_lowering_contract
 from .components import (
     ComponentSelection,
@@ -49,5 +50,6 @@ __all__ = [
     "validate_pipeline_release_bindings",
     "validate_actor_assignments",
     "build_work_multiplicity",
+    "build_stage4_reports",
     "validate_resource_orders",
 ]

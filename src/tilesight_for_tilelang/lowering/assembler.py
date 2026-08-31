@@ -1,0 +1,1412 @@
+"""Private static assembly from semantic facts to the pinned TileSight API.
+
+The module is deliberately the only new-path owner that may see both the
+package-private :class:`StructuralProjection` and official TileSight objects.
+It never reads calibration payloads and every production ``Phase`` is created
+with ``timing=None``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from hashlib import sha256
+from math import prod
+from typing import Any
+
+from ..dag_lowering_contract import PROBE_BY_SCOPE
+from ..models import Diagnostic
+from ..vnext_schema import KernelPlan
+from ._projection import StructuralProjection
+from .actors import DefaultModelingActorAssigner, validate_actor_assignments
+from .components import WorkComponentRegistry, builtin_work_component_registry
+from .contracts import (
+    ActorAssignment,
+    CalibrationRequirement,
+    CostBindingDescriptor,
+    DimensionProvenance,
+    FieldProvenance,
+    InterpretedWork,
+    LaunchModelBinding,
+    LaunchTopologyBinding,
+    LogicalWorkSpec,
+    LoweringEvidence,
+    LoweringEvidenceRecord,
+    LoweringRequestTemplate,
+    MultiplicityLedger,
+    NativeExecutionBinding,
+    NonExecutableIRSummary,
+    PipelineReleaseBinding,
+    ReadinessFacts,
+    ResourceOrderBinding,
+    SemanticAnalysisReport,
+    StructuralProbeReceipt,
+    TileSightReadinessReport,
+    TileSightReadinessSuite,
+    TopologySummary,
+    join_status,
+    validate_tilesight_readiness,
+)
+from .postconditions import validate_production_phases
+from .resource_order import (
+    DefaultResourceOrderBinder,
+    resolve_pipeline_releases,
+    validate_pipeline_release_bindings,
+    validate_resource_orders,
+)
+from .topology import SemanticStructuralDeriver, _Facts
+from .work import (
+    TileLangSemanticInterpreter,
+    build_work_multiplicity,
+    project_phase_work,
+)
+
+_TILESIGHT_REVISION = "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
+
+
+def _token(value: str) -> str:
+    result = re.sub(r"[^A-Za-z0-9_.-]+", ".", value).strip(".")
+    if not result:
+        raise ValueError("cannot form an official identifier from an empty token")
+    return result
+
+
+def _diagnostic(
+    code: str,
+    message: str,
+    *,
+    category: str = "unsupported",
+    stage: str = "tilesight_static_assembly",
+) -> Diagnostic:
+    return Diagnostic(
+        code=code,
+        severity="error",
+        message=message,
+        category=category,
+        stage=stage,
+        boundary="adapter.lowering.assembler",
+    )
+
+
+@dataclass(frozen=True)
+class _PreparedLowering:
+    semantic: KernelPlan
+    facts: _Facts
+    topology: StructuralProjection
+    interpreted: tuple[InterpretedWork, ...]
+    phase_work: dict[str, LogicalWorkSpec]
+    multiplicity: MultiplicityLedger
+    actors: tuple[ActorAssignment, ...]
+    cost_bindings: tuple[CostBindingDescriptor, ...]
+    resource_orders: tuple[ResourceOrderBinding, ...]
+    release_bindings: tuple[PipelineReleaseBinding, ...]
+    evidence: LoweringEvidence
+    analysis: SemanticAnalysisReport
+
+
+@dataclass(frozen=True)
+class _LoopAssembly:
+    kernel_ir: Any
+    loop_name: str
+    phases: tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class _AssembledTileSightProgram:
+    request: LoweringRequestTemplate
+    periodic: tuple[tuple[str, _LoopAssembly], ...]
+    kernel_ir: Any | None
+    region_ir: Any | None
+    phases: tuple[Any, ...]
+    selected_phase_ids: tuple[str, ...]
+    actors: tuple[ActorAssignment, ...]
+    cost_bindings: tuple[CostBindingDescriptor, ...]
+    resource_orders: tuple[ResourceOrderBinding, ...]
+    dependency_ids: tuple[str, ...]
+    carry_ids: tuple[str, ...]
+    pipeline_buffer_ids: tuple[str, ...]
+    multiplicity_entry_ids: tuple[str, ...]
+    structure_fingerprint: str
+
+
+def _merge_evidence(
+    topology: StructuralProjection, interpreted: tuple[InterpretedWork, ...]
+) -> LoweringEvidence:
+    records = list(topology.evidence.records)
+    records.extend(
+        LoweringEvidenceRecord(
+            evidence_id=item.evidence.evidence_id,
+            kind="logical_work_formula",
+            semantic_fact_ids=item.evidence.semantic_fact_ids,
+            proof=item.evidence.formula,
+            attributes={
+                "operation_ids": item.evidence.operation_ids,
+                "unit": item.evidence.unit,
+                "proof_kind": item.evidence.proof_kind,
+                "parameter_bindings": item.evidence.parameter_bindings,
+            },
+        )
+        for item in interpreted
+    )
+    return LoweringEvidence(tuple(records))
+
+
+def _prepare(
+    semantic: KernelPlan,
+    *,
+    parameter_bindings: tuple[tuple[str, Any], ...],
+    registry: WorkComponentRegistry,
+) -> _PreparedLowering:
+    facts = _Facts(semantic)
+    topology = SemanticStructuralDeriver().derive(
+        semantic=semantic, parameter_bindings=parameter_bindings
+    )
+    interpreter = TileLangSemanticInterpreter()
+    interpreted = interpreter.interpret_all(
+        facts=facts, parameter_bindings=parameter_bindings
+    )
+    phase_work, phase_diagnostics = project_phase_work(
+        topology=topology, interpreted=interpreted
+    )
+    multiplicity = build_work_multiplicity(
+        semantic=semantic,
+        interpreted=interpreted,
+        base=topology.multiplicity,
+    )
+    diagnostics = [
+        *(item for work in interpreted for item in work.diagnostics),
+        *phase_diagnostics,
+        *topology.diagnostics,
+    ]
+    semantic_status = "complete" if semantic.coverage_state == "complete" else "partial"
+    work_status = join_status("work", (item.status for item in interpreted))
+    fft_unregistered = any(
+        item.code == "DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED"
+        for item in topology.diagnostics
+    )
+    if fft_unregistered:
+        work_status = "opaque"
+        diagnostics.append(
+            _diagnostic(
+                "DAG_FFT_WORKLOAD_UNREGISTERED",
+                "the multi-launch FFT synchronization topology has no registered "
+                "aggregate Work interpretation",
+                stage="work_interpret",
+            )
+        )
+
+    actors: tuple[ActorAssignment, ...] = ()
+    bindings: tuple[CostBindingDescriptor, ...] = ()
+    resource_orders: tuple[ResourceOrderBinding, ...] = ()
+    release_bindings: tuple[PipelineReleaseBinding, ...] = ()
+    if (
+        semantic_status == "complete"
+        and work_status == "complete"
+        and topology.status == "complete"
+        and set(phase_work) == set(topology.phase_ids)
+    ):
+        actors = DefaultModelingActorAssigner().assign(
+            topology=topology, interpreted=interpreted
+        )
+        selections = tuple(
+            registry.select(phase_id=phase_id, work=phase_work[phase_id])
+            for phase_id in topology.phase_ids
+        )
+        diagnostics.extend(
+            item for selection in selections for item in selection.diagnostics
+        )
+        bindings = tuple(
+            selection.binding
+            for selection in selections
+            if selection.binding is not None
+        )
+        if len(bindings) == len(topology.phase_ids):
+            resource_orders = DefaultResourceOrderBinder().bind(
+                topology=topology,
+                actors=actors,
+                cost_bindings=bindings,
+            )
+            requirements = tuple(
+                item.release_requirement
+                for item in topology.pipeline_buffers
+                if item.release_requirement is not None
+            )
+            release_bindings, release_errors = resolve_pipeline_releases(
+                requirements=requirements,
+                phase_work_families={
+                    phase_id: work.kind for phase_id, work in phase_work.items()
+                },
+                cost_bindings=bindings,
+                resource_orders=resource_orders,
+            )
+            diagnostics.extend(
+                _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
+                for item in release_errors
+            )
+            diagnostics.extend(
+                _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
+                for item in validate_pipeline_release_bindings(
+                    requirements=requirements, bindings=release_bindings
+                )
+            )
+
+    evidence = _merge_evidence(topology, interpreted)
+    analysis = SemanticAnalysisReport(
+        semantic_status=semantic_status,
+        work_status=work_status,
+        topology_status=topology.status,
+        interpreted_work=interpreted,
+        topology_summary=TopologySummary(
+            phase_ids=topology.phase_ids,
+            region_ids=topology.region_ids,
+            dependency_count=len(topology.dependencies),
+            carry_count=len(topology.carries),
+            pipeline_buffer_count=len(topology.pipeline_buffers),
+            actor_count=len(actors),
+            multiplicity_entry_count=len(multiplicity.entries),
+        ),
+        evidence=evidence,
+        diagnostics=tuple(diagnostics),
+    )
+    return _PreparedLowering(
+        semantic=semantic,
+        facts=facts,
+        topology=topology,
+        interpreted=interpreted,
+        phase_work=phase_work,
+        multiplicity=multiplicity,
+        actors=actors,
+        cost_bindings=bindings,
+        resource_orders=resource_orders,
+        release_bindings=release_bindings,
+        evidence=evidence,
+        analysis=analysis,
+    )
+
+
+def _dimension_provenance(
+    values: tuple[int | str, ...],
+    *,
+    source_kind: str,
+    source_id: str,
+) -> tuple[DimensionProvenance, ...]:
+    return tuple(
+        DimensionProvenance(
+            axis=index,
+            source_kind=source_kind,
+            source_ids=(source_id,),
+        )
+        for index, _value in enumerate(values)
+    )
+
+
+def _field_provenance(
+    field: str,
+    *,
+    source_kind: str,
+    source_ids: tuple[str, ...],
+    rule_id: str | None = None,
+    dimensions: tuple[DimensionProvenance, ...] = (),
+) -> FieldProvenance:
+    return FieldProvenance(
+        field=field,
+        source_kind=source_kind,
+        source_ids=source_ids,
+        rule_id=rule_id,
+        dimensions=dimensions,
+    )
+
+
+def _periodic_launch(semantic: KernelPlan) -> LaunchModelBinding:
+    launch = semantic.launch
+    fields = (
+        "name",
+        "work_grid",
+        "physical_grid",
+        "threads",
+        "cluster",
+        "residency",
+        "scheduler",
+        "swizzle",
+    )
+    values: dict[str, Any] = {
+        "name": "main",
+        "work_grid": launch.grid,
+        "physical_grid": launch.grid,
+        "threads": prod(launch.block),
+        "cluster": (1,),
+        "residency": "auto",
+        "scheduler": "adapter_periodic_container_v1",
+        "swizzle": (),
+    }
+    provenance = tuple(
+        _field_provenance(
+            f"launch.{field}",
+            source_kind="periodic_container_projection",
+            source_ids=(launch.id,),
+            dimensions=(
+                _dimension_provenance(
+                    values[field],
+                    source_kind="periodic_container_projection",
+                    source_id=launch.id,
+                )
+                if field in {"work_grid", "physical_grid", "cluster"}
+                else ()
+            ),
+        )
+        for field in fields
+    )
+    return LaunchModelBinding(**values, provenance=provenance)
+
+
+def _swizzle_policy(
+    semantic: KernelPlan,
+) -> tuple[str, tuple[tuple[str, Any], ...], tuple[str, ...], str]:
+    annotations = tuple(
+        item
+        for item in semantic.annotations
+        if item.key == "threadblock_swizzle_pattern"
+    )
+    if not annotations:
+        return (
+            "tilelang_static_grid_v1",
+            (),
+            (semantic.launch.id,),
+            "tilelang.launch.static_grid.v1",
+        )
+    if len(annotations) != 1:
+        raise ValueError("multiple threadblock swizzle annotations are ambiguous")
+    annotation = annotations[0]
+    expressions = {item.id: item for item in semantic.expressions}
+    if len(annotation.value_expr_ids) != 1:
+        raise ValueError("swizzle annotation lacks one typed payload")
+    root = expressions[annotation.value_expr_ids[0]]
+    literals = tuple(expressions[item].literal for item in root.operand_ids)
+    if (
+        len(literals) != 2
+        or type(literals[0]) is not str
+        or not literals[0].startswith("rasterization2D")
+        or type(literals[1]) is not int
+        or literals[1] <= 0
+    ):
+        raise ValueError("unregistered threadblock swizzle payload")
+    return (
+        "tilelang_swizzle_v1",
+        (("enabled", True), ("panel_size", literals[1])),
+        (annotation.id, *annotation.value_expr_ids, *root.operand_ids),
+        "tilelang.launch.rasterization2d.v1",
+    )
+
+
+def _native_launch(semantic: KernelPlan) -> LaunchModelBinding:
+    launch = semantic.launch
+    if any(
+        type(item) is not int or item <= 0 for item in (*launch.grid, *launch.block)
+    ):
+        raise ValueError(
+            "native launch requires concrete positive grid and block extents"
+        )
+    scheduler, swizzle, scheduler_sources, scheduler_rule = _swizzle_policy(semantic)
+    cluster = launch.cluster if launch.cluster is not None else (1,)
+    if any(type(item) is not int or item <= 0 for item in cluster):
+        raise ValueError("native cluster dimensions must be concrete and positive")
+    provenance = (
+        _field_provenance(
+            "launch.name",
+            source_kind="model_policy",
+            source_ids=("policy.launch.main.v1",),
+        ),
+        _field_provenance(
+            "launch.work_grid",
+            source_kind="semantic_fact",
+            source_ids=(launch.id,),
+            dimensions=_dimension_provenance(
+                launch.grid, source_kind="semantic_extent", source_id=launch.id
+            ),
+        ),
+        _field_provenance(
+            "launch.physical_grid",
+            source_kind="semantic_fact",
+            source_ids=(launch.id,),
+            dimensions=_dimension_provenance(
+                launch.grid, source_kind="semantic_extent", source_id=launch.id
+            ),
+        ),
+        _field_provenance(
+            "launch.threads",
+            source_kind="semantic_fact",
+            source_ids=(launch.id,),
+        ),
+        _field_provenance(
+            "launch.cluster",
+            source_kind="semantic_fact",
+            source_ids=(launch.id,),
+            dimensions=tuple(
+                DimensionProvenance(
+                    axis=index,
+                    source_kind=(
+                        "semantic_extent"
+                        if launch.cluster is not None
+                        else "proved_identity_dimension"
+                    ),
+                    source_ids=(launch.id,),
+                )
+                for index, _value in enumerate(cluster)
+            ),
+        ),
+        _field_provenance(
+            "launch.residency",
+            source_kind="model_policy",
+            source_ids=("policy.launch.auto_residency.v1",),
+        ),
+        _field_provenance(
+            "launch.scheduler",
+            source_kind="registered_semantic_rule",
+            source_ids=scheduler_sources,
+            rule_id=scheduler_rule,
+        ),
+        _field_provenance(
+            "launch.swizzle",
+            source_kind="registered_semantic_rule",
+            source_ids=scheduler_sources,
+            rule_id=scheduler_rule,
+        ),
+    )
+    return LaunchModelBinding(
+        name="main",
+        work_grid=launch.grid,
+        physical_grid=launch.grid,
+        threads=prod(launch.block),
+        cluster=cluster,
+        residency="auto",
+        scheduler=scheduler,
+        swizzle=swizzle,
+        provenance=provenance,
+    )
+
+
+def _native_execution() -> NativeExecutionBinding:
+    values: dict[str, Any] = {
+        "ii_mode": "periodic_best",
+        "unroll_threshold": 4,
+        "max_inline_iterations": 64,
+        "max_finite_iterations": 4096,
+        "cost_source": "phase_timing",
+        "launch_name": "main",
+        "launch_topology": LaunchTopologyBinding(kind="single"),
+        "multi_cta_policy": "reject",
+        "resident_schedule": None,
+        "resident_ctas_per_sm": None,
+        "boundary_policy": "periodic_witness",
+        "wave_policy": "native",
+        "liveness_policy": "require_witness",
+        "small_tile": None,
+        "kernel_launch_s": 0.0,
+        "host_dispatch_s": 0.0,
+        "reject_proven_infeasible": True,
+    }
+    provenance = tuple(
+        _field_provenance(
+            f"native_execution.{name}",
+            source_kind=(
+                "explicit_kernel_duration_scope"
+                if name in {"kernel_launch_s", "host_dispatch_s"}
+                else "model_policy"
+            ),
+            source_ids=(f"policy.native.{name}.v1",),
+        )
+        for name, value in values.items()
+        if value is not None
+    )
+    return NativeExecutionBinding(**values, provenance=provenance)
+
+
+def _request_templates(
+    prepared: _PreparedLowering,
+) -> tuple[LoweringRequestTemplate, ...]:
+    topology = prepared.topology
+    bindings: tuple[tuple[str, Any], ...] = ()
+    result: list[LoweringRequestTemplate] = []
+    if topology.periodic_descriptors:
+        if topology.native_root_region_ids:
+            request_id = "gemm.periodic"
+        elif topology.persistent_work_unit_classes:
+            request_id = "attention.steady_middle.periodic"
+        else:
+            request_id = "periodic.primary"
+        result.append(
+            LoweringRequestTemplate(
+                request_id=request_id,
+                scope="periodic_dag",
+                parameter_bindings=bindings,
+                periodic_region_ids=tuple(
+                    item.region_id for item in topology.periodic_descriptors
+                ),
+                launch_binding=_periodic_launch(prepared.semantic),
+            )
+        )
+    for root_id in topology.native_root_region_ids:
+        if topology.periodic_descriptors:
+            request_id = "gemm.full_native"
+        elif any(item.kind == "reduction" for item in prepared.phase_work.values()):
+            request_id = "reduce.full_native"
+        elif any(item.kind == "contraction" for item in prepared.phase_work.values()):
+            request_id = "conv1x1.full_native"
+        else:
+            request_id = "native.full_kernel"
+        result.append(
+            LoweringRequestTemplate(
+                request_id=request_id,
+                scope="full_native",
+                parameter_bindings=bindings,
+                root_region_id=root_id,
+                launch_binding=_native_launch(prepared.semantic),
+                native_execution=_native_execution(),
+            )
+        )
+    return tuple(result)
+
+
+def _region_phase_ids(topology: StructuralProjection, root_id: str) -> tuple[str, ...]:
+    regions = {item.region_id: item for item in topology.regions}
+    phases = set(topology.phase_ids)
+    result: list[str] = []
+
+    def visit(item_id: str) -> None:
+        if item_id in phases:
+            result.append(item_id)
+            return
+        for child_id in regions[item_id].child_ids:
+            visit(child_id)
+
+    visit(root_id)
+    if len(result) != len(set(result)):
+        raise ValueError(f"region {root_id!r} repeats a phase occurrence")
+    return tuple(result)
+
+
+def _selected_phase_ids(
+    topology: StructuralProjection, request: LoweringRequestTemplate
+) -> tuple[str, ...]:
+    if request.scope == "full_native":
+        assert request.root_region_id is not None
+        return _region_phase_ids(topology, request.root_region_id)
+    descriptors = {item.region_id: item for item in topology.periodic_descriptors}
+    result: list[str] = []
+    for region_id in request.periodic_region_ids:
+        descriptor = descriptors.get(region_id)
+        if descriptor is None:
+            raise ValueError(f"unknown periodic region {region_id!r}")
+        for phase_id in descriptor.phase_ids:
+            if phase_id not in result:
+                result.append(phase_id)
+    return tuple(result)
+
+
+def _filter_actors(
+    actors: tuple[ActorAssignment, ...], selected: tuple[str, ...]
+) -> tuple[ActorAssignment, ...]:
+    selected_set = set(selected)
+    result = tuple(
+        ActorAssignment(
+            actor_id=item.actor_id,
+            role=item.role,
+            phase_ids=tuple(phase for phase in item.phase_ids if phase in selected_set),
+            sequence=tuple(phase for phase in item.sequence if phase in selected_set),
+            execution_scope=item.execution_scope,
+            hint_fact_ids=item.hint_fact_ids,
+        )
+        for item in actors
+        if selected_set.intersection(item.phase_ids)
+    )
+    errors = validate_actor_assignments(phase_ids=selected, assignments=result)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return result
+
+
+def _filter_bindings(
+    bindings: tuple[CostBindingDescriptor, ...], selected: tuple[str, ...]
+) -> tuple[CostBindingDescriptor, ...]:
+    by_phase = {item.phase_id: item for item in bindings}
+    return tuple(by_phase[item] for item in selected)
+
+
+def _filter_resource_orders(
+    orders: tuple[ResourceOrderBinding, ...],
+    bindings: tuple[CostBindingDescriptor, ...],
+    selected: tuple[str, ...],
+) -> tuple[ResourceOrderBinding, ...]:
+    selected_set = set(selected)
+    result = tuple(
+        ResourceOrderBinding(
+            resource=item.resource,
+            phase_ids=tuple(phase for phase in item.phase_ids if phase in selected_set),
+            evidence_ids=item.evidence_ids,
+        )
+        for item in orders
+        if selected_set.intersection(item.phase_ids)
+    )
+    errors = validate_resource_orders(
+        phase_ids=selected,
+        cost_bindings=bindings,
+        resource_orders=result,
+    )
+    if errors:
+        raise ValueError("; ".join(errors))
+    return result
+
+
+def _work(work: LogicalWorkSpec) -> Any:
+    from tilesight.tilesight_new_api import Work
+
+    return Work(kind=work.kind, flops=work.flops, bytes=work.bytes, attrs=work.attrs)
+
+
+def _event(phase: Any, kind: str) -> Any:
+    return phase.start if kind == "start" else phase.done
+
+
+def _assemble_loop(
+    *,
+    prepared: _PreparedLowering,
+    request: LoweringRequestTemplate,
+    loop_name: str,
+    phase_ids: tuple[str, ...],
+    iterations: int | str,
+    stages: int | None,
+    kernel_name: str,
+) -> _LoopAssembly:
+    from tilesight.tilesight_new_api import ExecutionDomain, Kernel
+
+    launch_binding = request.launch_binding
+    if launch_binding is None:
+        raise ValueError("static assembly requires a launch binding")
+    kernel = Kernel(kernel_name, params={"adapter_schema": "semantic-lowering/v1"})
+    with kernel.launch(
+        work_grid=launch_binding.work_grid,
+        physical_grid=launch_binding.physical_grid,
+        threads=launch_binding.threads,
+        cluster=launch_binding.cluster,
+        residency=launch_binding.residency,
+        scheduler=launch_binding.scheduler,
+        swizzle=dict(launch_binding.swizzle or ()),
+        name=launch_binding.name,
+    ) as launch:
+        loop = launch.periodic(loop_name, iterations=iterations, stages=stages)
+        selected_actors = _filter_actors(prepared.actors, phase_ids)
+        actor_builders = {
+            item.actor_id: loop.actor(
+                item.actor_id,
+                execution_scope=item.execution_scope,
+                execution_domain=ExecutionDomain(
+                    scope=item.execution_scope,
+                    instances_per_cta=1,
+                    members_per_instance=1,
+                    provenance="semantic_modeling_actor",
+                ),
+            )
+            for item in selected_actors
+        }
+        owner_by_phase = {
+            phase_id: item.actor_id
+            for item in selected_actors
+            for phase_id in item.phase_ids
+        }
+        phases = {
+            phase_id: actor_builders[owner_by_phase[phase_id]].phase(
+                phase_id,
+                work=_work(prepared.phase_work[phase_id]),
+                timing=None,
+            )
+            for phase_id in phase_ids
+        }
+        for actor in selected_actors:
+            actor_builders[actor.actor_id].sequence(
+                *(phases[item].at(0) for item in actor.sequence), order="issue"
+            )
+        selected_set = set(phase_ids)
+        for order in _filter_resource_orders(
+            prepared.resource_orders,
+            _filter_bindings(prepared.cost_bindings, phase_ids),
+            phase_ids,
+        ):
+            loop.resource_sequence(
+                order.resource, *(phases[item].at(0) for item in order.phase_ids)
+            )
+        for dependency in prepared.topology.dependencies:
+            if {
+                dependency.source_phase_id,
+                dependency.target_phase_id,
+            }.issubset(selected_set):
+                loop.after(
+                    _event(phases[dependency.source_phase_id], dependency.source_event),
+                    _event(phases[dependency.target_phase_id], dependency.target_event),
+                    distance=dependency.iteration_distance,
+                    name=dependency.dependency_id,
+                )
+        states: dict[str, Any] = {}
+        for carry in prepared.topology.carries:
+            if {carry.source_phase_id, carry.target_phase_id}.issubset(selected_set):
+                state = states.setdefault(carry.state_id, loop.state(carry.state_id))
+                loop.carry(
+                    state,
+                    source=phases[carry.source_phase_id].done,
+                    target=phases[carry.target_phase_id].start,
+                    distance=carry.iteration_distance,
+                )
+        release_by_pipeline = {
+            item.pipeline_id: item for item in prepared.release_bindings
+        }
+        buffers = {item.id: item for item in prepared.semantic.buffers}
+        for pipeline in prepared.topology.pipeline_buffers:
+            release_id = (
+                pipeline.release_phase_id
+                if pipeline.release_phase_id is not None
+                else release_by_pipeline[pipeline.pipeline_id].release_phase_id
+            )
+            if {pipeline.acquire_phase_id, release_id}.issubset(selected_set):
+                semantic_buffer = buffers[pipeline.buffer_fact_id]
+                buffer = loop.buffer(
+                    f"{_token(pipeline.buffer_fact_id)}.pipeline",
+                    scope=semantic_buffer.scope,
+                    shape=semantic_buffer.shape,
+                    dtype=semantic_buffer.dtype,
+                    slots=pipeline.capacity,
+                    execution_scope="cta",
+                    alias_group=_token(pipeline.buffer_fact_id),
+                )
+                loop.pipeline_buffer(
+                    buffer,
+                    acquire=phases[pipeline.acquire_phase_id].start,
+                    release=phases[release_id].done,
+                    capacity=pipeline.capacity,
+                )
+    kernel_ir = kernel.build()
+    phase_values = tuple(phases[item] for item in phase_ids)
+    errors = validate_production_phases(
+        phases=phase_values, expected_phase_ids=phase_ids
+    )
+    if errors:
+        raise ValueError("; ".join(errors))
+    return _LoopAssembly(kernel_ir, loop_name, phase_values)
+
+
+def _standalone_phase(prepared: _PreparedLowering, phase_id: str, actor_id: str) -> Any:
+    from tilesight.tilesight_new_api import Phase
+
+    return Phase(
+        name=phase_id,
+        actor=actor_id,
+        owner=f"{_token(prepared.semantic.kernel_id)}/standalone",
+        work=_work(prepared.phase_work[phase_id]),
+        timing=None,
+    )
+
+
+def _lower_region(
+    *,
+    topology: StructuralProjection,
+    item_id: str,
+    phases: dict[str, Any],
+    loop_names: dict[str, str],
+) -> Any:
+    from tilesight.tilesight_new_api import (
+        LoopRegion,
+        PeriodicAxisIR,
+        PhaseRegion,
+        SequenceRegion,
+    )
+
+    if item_id in phases:
+        return PhaseRegion(phases[item_id], label=item_id)
+    regions = {item.region_id: item for item in topology.regions}
+    region = regions[item_id]
+    children = tuple(
+        _lower_region(
+            topology=topology,
+            item_id=child,
+            phases=phases,
+            loop_names=loop_names,
+        )
+        for child in region.child_ids
+    )
+    body = SequenceRegion(f"{region.region_id}.body", children)
+    if region.kind in {"loop", "periodic_loop"}:
+        if region.trip_count is None:
+            raise ValueError(f"region {region.region_id!r} lacks a concrete trip count")
+        axis = None
+        if region.kind == "periodic_loop" and region.trip_count > 1:
+            loop_name = loop_names.get(region.region_id)
+            if loop_name is None:
+                raise ValueError("periodic RegionIR has no matching PeriodicLoopIR")
+            axis = PeriodicAxisIR(
+                loop_name=loop_name,
+                ii_mode="inherit",
+                summary_policy="auto",
+            )
+        return LoopRegion(
+            region.region_id,
+            trip_count=region.trip_count,
+            body=body,
+            periodic_axis=axis,
+        )
+    return SequenceRegion(region.region_id, children)
+
+
+def _assemble_periodic(
+    prepared: _PreparedLowering, request: LoweringRequestTemplate
+) -> tuple[tuple[str, _LoopAssembly], ...]:
+    descriptors = {
+        item.region_id: item for item in prepared.topology.periodic_descriptors
+    }
+    result: list[tuple[str, _LoopAssembly]] = []
+    for region_id in request.periodic_region_ids:
+        descriptor = descriptors[region_id]
+        capacities = tuple(
+            item.capacity
+            for item in prepared.topology.pipeline_buffers
+            if item.acquire_phase_id in descriptor.phase_ids
+        )
+        result.append(
+            (
+                region_id,
+                _assemble_loop(
+                    prepared=prepared,
+                    request=request,
+                    loop_name=descriptor.tilesight_loop_name,
+                    phase_ids=descriptor.phase_ids,
+                    iterations=descriptor.iteration_semantics,
+                    stages=max(capacities, default=None),
+                    kernel_name=f"{_token(prepared.semantic.kernel_id)}.{_token(region_id)}",
+                ),
+            )
+        )
+    return tuple(result)
+
+
+def _assemble_native(
+    prepared: _PreparedLowering, request: LoweringRequestTemplate
+) -> tuple[Any, Any, tuple[Any, ...]]:
+    from tilesight.tilesight_new_api import Kernel
+
+    assert request.root_region_id is not None
+    launch_binding = request.launch_binding
+    if launch_binding is None:
+        raise ValueError("native assembly requires launch binding")
+    selected = _region_phase_ids(prepared.topology, request.root_region_id)
+    regions = {item.region_id: item for item in prepared.topology.regions}
+    temporal = tuple(
+        item
+        for item in regions.values()
+        if item.kind in {"loop", "periodic_loop"}
+        and set(_region_phase_ids(prepared.topology, item.region_id)).issubset(selected)
+    )
+    if not temporal:
+        raise ValueError("native assembly requires one temporal owner loop")
+    kernel = Kernel(
+        f"{_token(prepared.semantic.kernel_id)}.native",
+        params={"adapter_schema": "semantic-lowering/v1"},
+    )
+    phase_values: dict[str, Any] = {}
+    loop_names: dict[str, str] = {}
+    with kernel.launch(
+        work_grid=launch_binding.work_grid,
+        physical_grid=launch_binding.physical_grid,
+        threads=launch_binding.threads,
+        cluster=launch_binding.cluster,
+        residency=launch_binding.residency,
+        scheduler=launch_binding.scheduler,
+        swizzle=dict(launch_binding.swizzle or ()),
+        name=launch_binding.name,
+    ) as launch:
+        for index, region in enumerate(temporal):
+            owned = _region_phase_ids(prepared.topology, region.region_id)
+            loop_name = next(
+                (
+                    item.tilesight_loop_name
+                    for item in prepared.topology.periodic_descriptors
+                    if item.region_id == region.region_id
+                ),
+                f"native_owner_{index}",
+            )
+            loop_names[region.region_id] = loop_name
+            loop = launch.periodic(
+                loop_name,
+                iterations=region.trip_count,
+                stages=max(
+                    (
+                        item.capacity
+                        for item in prepared.topology.pipeline_buffers
+                        if item.acquire_phase_id in owned
+                    ),
+                    default=None,
+                ),
+            )
+            selected_actors = _filter_actors(prepared.actors, owned)
+            from tilesight.tilesight_new_api import ExecutionDomain
+
+            actor_builders = {
+                item.actor_id: loop.actor(
+                    item.actor_id,
+                    execution_scope=item.execution_scope,
+                    execution_domain=ExecutionDomain(
+                        scope=item.execution_scope,
+                        provenance="semantic_modeling_actor",
+                    ),
+                )
+                for item in selected_actors
+            }
+            owner_by_phase = {
+                phase_id: item.actor_id
+                for item in selected_actors
+                for phase_id in item.phase_ids
+            }
+            for phase_id in owned:
+                phase_values[phase_id] = actor_builders[owner_by_phase[phase_id]].phase(
+                    phase_id,
+                    work=_work(prepared.phase_work[phase_id]),
+                    timing=None,
+                )
+            for actor in selected_actors:
+                actor_builders[actor.actor_id].sequence(
+                    *(phase_values[item].at(0) for item in actor.sequence),
+                    order="issue",
+                )
+            loop_bindings = _filter_bindings(prepared.cost_bindings, owned)
+            for order in _filter_resource_orders(
+                prepared.resource_orders, loop_bindings, owned
+            ):
+                loop.resource_sequence(
+                    order.resource,
+                    *(phase_values[item].at(0) for item in order.phase_ids),
+                )
+            owned_set = set(owned)
+            for dependency in prepared.topology.dependencies:
+                if {
+                    dependency.source_phase_id,
+                    dependency.target_phase_id,
+                }.issubset(owned_set):
+                    loop.after(
+                        _event(
+                            phase_values[dependency.source_phase_id],
+                            dependency.source_event,
+                        ),
+                        _event(
+                            phase_values[dependency.target_phase_id],
+                            dependency.target_event,
+                        ),
+                        distance=dependency.iteration_distance,
+                        name=dependency.dependency_id,
+                    )
+            states: dict[str, Any] = {}
+            for carry in prepared.topology.carries:
+                if {carry.source_phase_id, carry.target_phase_id}.issubset(owned_set):
+                    state = states.setdefault(
+                        carry.state_id, loop.state(carry.state_id)
+                    )
+                    loop.carry(
+                        state,
+                        source=phase_values[carry.source_phase_id].done,
+                        target=phase_values[carry.target_phase_id].start,
+                        distance=carry.iteration_distance,
+                    )
+            release_by_pipeline = {
+                item.pipeline_id: item for item in prepared.release_bindings
+            }
+            semantic_buffers = {item.id: item for item in prepared.semantic.buffers}
+            for pipeline in prepared.topology.pipeline_buffers:
+                release_id = (
+                    pipeline.release_phase_id
+                    if pipeline.release_phase_id is not None
+                    else release_by_pipeline[pipeline.pipeline_id].release_phase_id
+                )
+                if {pipeline.acquire_phase_id, release_id}.issubset(owned_set):
+                    fact = semantic_buffers[pipeline.buffer_fact_id]
+                    buffer = loop.buffer(
+                        f"{_token(pipeline.buffer_fact_id)}.pipeline",
+                        scope=fact.scope,
+                        shape=fact.shape,
+                        dtype=fact.dtype,
+                        slots=pipeline.capacity,
+                        alias_group=_token(pipeline.buffer_fact_id),
+                    )
+                    loop.pipeline_buffer(
+                        buffer,
+                        acquire=phase_values[pipeline.acquire_phase_id].start,
+                        release=phase_values[release_id].done,
+                        capacity=pipeline.capacity,
+                    )
+    kernel_ir = kernel.build()
+    actor_by_phase = {
+        phase_id: item.actor_id
+        for item in prepared.actors
+        for phase_id in item.phase_ids
+    }
+    for phase_id in selected:
+        if phase_id not in phase_values:
+            phase_values[phase_id] = _standalone_phase(
+                prepared, phase_id, actor_by_phase[phase_id]
+            )
+    ordered_phases = tuple(phase_values[item] for item in selected)
+    errors = validate_production_phases(
+        phases=ordered_phases, expected_phase_ids=selected
+    )
+    if errors:
+        raise ValueError("; ".join(errors))
+    region_ir = _lower_region(
+        topology=prepared.topology,
+        item_id=request.root_region_id,
+        phases=phase_values,
+        loop_names=loop_names,
+    )
+    return kernel_ir, region_ir, ordered_phases
+
+
+def _fingerprint(
+    *,
+    request: LoweringRequestTemplate,
+    selected: tuple[str, ...],
+    actors: tuple[ActorAssignment, ...],
+    bindings: tuple[CostBindingDescriptor, ...],
+    orders: tuple[ResourceOrderBinding, ...],
+    dependencies: tuple[str, ...],
+    carries: tuple[str, ...],
+    pipelines: tuple[str, ...],
+    multiplicity: tuple[str, ...],
+) -> str:
+    payload = (
+        request.request_id,
+        request.scope,
+        request.periodic_region_ids,
+        request.root_region_id,
+        selected,
+        actors,
+        bindings,
+        orders,
+        dependencies,
+        carries,
+        pipelines,
+        multiplicity,
+    )
+    return sha256(repr(payload).encode("utf-8")).hexdigest()
+
+
+def _assemble(
+    prepared: _PreparedLowering, request: LoweringRequestTemplate
+) -> _AssembledTileSightProgram:
+    selected = _selected_phase_ids(prepared.topology, request)
+    actors = _filter_actors(prepared.actors, selected)
+    bindings = _filter_bindings(prepared.cost_bindings, selected)
+    orders = _filter_resource_orders(prepared.resource_orders, bindings, selected)
+    selected_set = set(selected)
+    dependency_ids = tuple(
+        item.dependency_id
+        for item in prepared.topology.dependencies
+        if {item.source_phase_id, item.target_phase_id}.issubset(selected_set)
+    )
+    carry_ids = tuple(
+        item.carry_id
+        for item in prepared.topology.carries
+        if {item.source_phase_id, item.target_phase_id}.issubset(selected_set)
+    )
+    release_by_pipeline = {
+        item.pipeline_id: item.release_phase_id for item in prepared.release_bindings
+    }
+    pipeline_ids = tuple(
+        item.pipeline_id
+        for item in prepared.topology.pipeline_buffers
+        if item.acquire_phase_id in selected_set
+        and (
+            item.release_phase_id
+            if item.release_phase_id is not None
+            else release_by_pipeline.get(item.pipeline_id)
+        )
+        in selected_set
+    )
+    multiplicity_ids = tuple(item.entry_id for item in prepared.multiplicity.entries)
+    fingerprint = _fingerprint(
+        request=request,
+        selected=selected,
+        actors=actors,
+        bindings=bindings,
+        orders=orders,
+        dependencies=dependency_ids,
+        carries=carry_ids,
+        pipelines=pipeline_ids,
+        multiplicity=multiplicity_ids,
+    )
+    if request.scope == "periodic_dag":
+        periodic = _assemble_periodic(prepared, request)
+        phases = periodic[0][1].phases
+        return _AssembledTileSightProgram(
+            request=request,
+            periodic=periodic,
+            kernel_ir=None,
+            region_ir=None,
+            phases=phases,
+            selected_phase_ids=selected,
+            actors=actors,
+            cost_bindings=bindings,
+            resource_orders=orders,
+            dependency_ids=dependency_ids,
+            carry_ids=carry_ids,
+            pipeline_buffer_ids=pipeline_ids,
+            multiplicity_entry_ids=multiplicity_ids,
+            structure_fingerprint=fingerprint,
+        )
+    kernel_ir, region_ir, phases = _assemble_native(prepared, request)
+    return _AssembledTileSightProgram(
+        request=request,
+        periodic=(),
+        kernel_ir=kernel_ir,
+        region_ir=region_ir,
+        phases=phases,
+        selected_phase_ids=selected,
+        actors=actors,
+        cost_bindings=bindings,
+        resource_orders=orders,
+        dependency_ids=dependency_ids,
+        carry_ids=carry_ids,
+        pipeline_buffer_ids=pipeline_ids,
+        multiplicity_entry_ids=multiplicity_ids,
+        structure_fingerprint=fingerprint,
+    )
+
+
+class _StructuralProbeOracle:
+    """Gate-only positive sentinel oracle; its results are never published."""
+
+    def __init__(self, bindings: tuple[CostBindingDescriptor, ...]) -> None:
+        self._by_phase = {item.phase_id: item for item in bindings}
+
+    def resolve(self, phase: Any) -> Any:
+        from tilesight.tilesight_new_api import ResourceTiming, Timing
+
+        binding = self._by_phase[phase.name]
+        latency = 1e-9
+        service = latency / len(binding.logical_resources)
+        return Timing(
+            latency=latency,
+            resources=tuple(
+                ResourceTiming(resource=item, service_time=service)
+                for item in binding.logical_resources
+            ),
+        )
+
+
+def _native_options(binding: NativeExecutionBinding) -> Any:
+    from tilesight.tilesight_new_api import LaunchTopology, NativeModelOptions
+
+    topology = binding.launch_topology
+    assert topology is not None
+    official_topology = LaunchTopology(
+        kind=topology.kind,
+        cluster_size=topology.cluster_size,
+        tma_multicast=topology.tma_multicast,
+        operand_plan=topology.operand_plan,
+        peer_smem_resources=topology.peer_smem_resources,
+        cluster_barrier_s=topology.cluster_barrier_s,
+        cluster_issue_s=topology.cluster_issue_s,
+    )
+    return NativeModelOptions(
+        ii_mode=binding.ii_mode,
+        unroll_threshold=binding.unroll_threshold,
+        max_inline_iterations=binding.max_inline_iterations,
+        max_finite_iterations=binding.max_finite_iterations,
+        cost_source=binding.cost_source,
+        launch_name=binding.launch_name,
+        boundary_policy=binding.boundary_policy,
+        wave_policy=binding.wave_policy,
+        launch_topology=official_topology,
+        resident_ctas_per_sm=binding.resident_ctas_per_sm,
+        multi_cta_policy=binding.multi_cta_policy,
+        liveness_policy=binding.liveness_policy,
+        kernel_launch_s=binding.kernel_launch_s,
+        host_dispatch_s=binding.host_dispatch_s,
+        reject_proven_infeasible=binding.reject_proven_infeasible,
+    )
+
+
+def _probe(
+    assembled: _AssembledTileSightProgram,
+    *,
+    arch: Any,
+    tilesight_revision: str,
+) -> StructuralProbeReceipt:
+    oracle = _StructuralProbeOracle(assembled.cost_bindings)
+    if assembled.request.scope == "periodic_dag":
+        for _region_id, item in assembled.periodic:
+            item.kernel_ir.lower_periodic(item.loop_name, oracle=oracle)
+        api = "KernelIR.lower_periodic"
+    else:
+        from tilesight.tilesight_new_api import model_native
+
+        if arch is None:
+            raise ValueError("full-native structural probe requires an architecture")
+        assert assembled.kernel_ir is not None and assembled.region_ir is not None
+        assert assembled.request.native_execution is not None
+        model_native(
+            assembled.kernel_ir,
+            assembled.region_ir,
+            arch,
+            _native_options(assembled.request.native_execution),
+            oracle=oracle,
+        )
+        api = "model_native"
+    return StructuralProbeReceipt(
+        scope=assembled.request.scope,
+        official_api=api,
+        tilesight_revision=tilesight_revision,
+        structure_fingerprint=assembled.structure_fingerprint,
+        phase_count=len(assembled.selected_phase_ids),
+        status=PROBE_BY_SCOPE[assembled.request.scope],
+    )
+
+
+def _readiness_facts(
+    prepared: _PreparedLowering,
+    assembled: _AssembledTileSightProgram,
+    receipt: StructuralProbeReceipt,
+) -> ReadinessFacts:
+    calibration = tuple(
+        CalibrationRequirement(
+            phase_id=item.phase_id,
+            component_id=item.component_id,
+            calibration_key_fields=item.calibration_key_fields,
+            logical_resources=item.logical_resources,
+            context_fields=item.context_fields,
+        )
+        for item in assembled.cost_bindings
+    )
+    summary = NonExecutableIRSummary(
+        scope=assembled.request.scope,
+        kernel_name=prepared.semantic.kernel_id,
+        selected_region_ids=(
+            assembled.request.periodic_region_ids
+            if assembled.request.scope == "periodic_dag"
+            else (assembled.request.root_region_id,)
+        ),
+        phase_count=len(assembled.selected_phase_ids),
+        actor_count=len(assembled.actors),
+        dependency_count=len(assembled.dependency_ids),
+        carry_count=len(assembled.carry_ids),
+        pipeline_buffer_count=len(assembled.pipeline_buffer_ids),
+        resource_sequence_count=len(assembled.resource_orders),
+        multiplicity_entry_count=len(assembled.multiplicity_entry_ids),
+        structure_fingerprint=assembled.structure_fingerprint,
+    )
+    return ReadinessFacts(
+        semantic_status=prepared.analysis.semantic_status,
+        work_status=prepared.analysis.work_status,
+        topology_status=prepared.analysis.topology_status,
+        phase_partition_complete=True,
+        dependencies_complete=True,
+        carries_complete=True,
+        pipeline_complete=True,
+        actors_complete=True,
+        resource_declarations_complete=True,
+        resource_orders_complete=True,
+        multiplicity_complete=True,
+        component_selection_complete=True,
+        calibration_key_skeleton_complete=True,
+        context_requirements_complete=True,
+        production_timing_absent=True,
+        static_assembly_status="passed",
+        official_probe_status=receipt.status,
+        request_template=assembled.request,
+        selected_region_ids=summary.selected_region_ids,
+        selected_phase_ids=assembled.selected_phase_ids,
+        actor_assignments=assembled.actors,
+        cost_bindings=assembled.cost_bindings,
+        resource_orders=assembled.resource_orders,
+        dependency_ids=assembled.dependency_ids,
+        carry_ids=assembled.carry_ids,
+        pipeline_buffer_ids=assembled.pipeline_buffer_ids,
+        multiplicity_entry_ids=assembled.multiplicity_entry_ids,
+        calibration_requirements=calibration,
+        non_executable_summary=summary,
+        probe_receipt=receipt,
+        evidence=prepared.evidence,
+    )
+
+
+def _not_ready_suite(
+    *, case_id: str, prepared: _PreparedLowering
+) -> TileSightReadinessSuite:
+    blockers = tuple(prepared.analysis.diagnostics) or (
+        _diagnostic(
+            "DAG_READINESS_NO_REQUEST",
+            "semantic analysis did not produce a complete TileSight request",
+        ),
+    )
+    request_id = (
+        "fft.unresolved"
+        if any(item.code.startswith("DAG_FFT_") for item in blockers)
+        else "lowering.unresolved"
+    )
+    report = TileSightReadinessReport(
+        request_id=request_id,
+        readiness="not_ready",
+        request_template=None,
+        requested_scope=None,
+        selected_region_ids=(),
+        static_assembly_status="not_run",
+        official_probe_status="not_run",
+        calibration_requirements=(),
+        non_executable_summary=None,
+        probe_receipt=None,
+        static_closure_receipt=None,
+        evidence=prepared.evidence,
+        blockers=blockers,
+    )
+    return TileSightReadinessSuite(case_id=case_id, reports={request_id: report})
+
+
+def build_stage4_reports(
+    semantic: KernelPlan,
+    *,
+    case_id: str,
+    arch: Any = None,
+    parameter_bindings: tuple[tuple[str, Any], ...] = (),
+    registry: WorkComponentRegistry | None = None,
+    tilesight_revision: str = _TILESIGHT_REVISION,
+) -> tuple[SemanticAnalysisReport, TileSightReadinessSuite]:
+    """Build auditable Stage-4 analysis and readiness reports.
+
+    Official probe results and sentinel timings are intentionally discarded;
+    only a non-executable receipt enters the public report.
+    """
+
+    if registry is None:
+        registry = builtin_work_component_registry()
+    prepared = _prepare(
+        semantic,
+        parameter_bindings=parameter_bindings,
+        registry=registry,
+    )
+    if (
+        prepared.analysis.semantic_status != "complete"
+        or prepared.analysis.work_status != "complete"
+        or prepared.analysis.topology_status != "complete"
+    ):
+        return prepared.analysis, _not_ready_suite(case_id=case_id, prepared=prepared)
+    templates = _request_templates(prepared)
+    if not templates:
+        return prepared.analysis, _not_ready_suite(case_id=case_id, prepared=prepared)
+    reports: dict[str, TileSightReadinessReport] = {}
+    for request in templates:
+        assembled = _assemble(prepared, request)
+        receipt = _probe(
+            assembled,
+            arch=arch,
+            tilesight_revision=tilesight_revision,
+        )
+        facts = _readiness_facts(prepared, assembled, receipt)
+        reports[request.request_id] = validate_tilesight_readiness(
+            request_id=request.request_id, facts=facts
+        )
+    return prepared.analysis, TileSightReadinessSuite(case_id=case_id, reports=reports)
+
+
+__all__ = ["build_stage4_reports"]
