@@ -1,10 +1,9 @@
 ..............................................F........................................... [ 20%]
-................................................................... [ 36%]
-.......................................... [ 46%]
-........................................................................ [ 62%]
-....................................................F......... [ 77%]
-F........................................................... [ 91%]
-......................................                                 [100%]
+................................................................... [ 35%]
+......................................................................................................... [ 59%]
+................................................................ [ 74%]
+....F.........F............................................... [ 88%]
+..................................................                 [100%]
 =================================== FAILURES ===================================
 _ RegistryInspectionTest.test_physical_inspection_is_generated_from_the_live_registry _
 
@@ -148,11 +147,11 @@ E           ImportError: cannot import name 'DropoutFwdOp' from 'tileops.ops.dro
 experiments/reproducers/scan_tileops_second_batch.py:53: ImportError
 =============================== warnings summary ===============================
 src/tilesight_for_tilelang/catalog/types.py:114
-  /home/ang.gao/tilesight-stage0-review-20260831/src/tilesight_for_tilelang/catalog/types.py:114: PytestCollectionWarning: cannot collect test class 'TestEvidenceKind' because it has a __init__ constructor (from: tests/test_catalog_contracts.py)
+  /home/ang.gao/tilesight-stage0-final-0c0a3ce/src/tilesight_for_tilelang/catalog/types.py:114: PytestCollectionWarning: cannot collect test class 'TestEvidenceKind' because it has a __init__ constructor (from: tests/test_catalog_contracts.py)
     class TestEvidenceKind(str, Enum):
 
 tests/test_gemm_vertical.py::GemmVerticalTest::test_public_profile_entry_reaches_tilesight
-  /home/ang.gao/tilesight-stage0-review-20260831/tests/test_gemm_vertical.py:126: DeprecationWarning: profile_tilelang_kernel(PrimFunc, ...) is deprecated; use profile_primfunc(...) or the high-level profile(file=..., function=...). It will be removed in v0.3.0.
+  /home/ang.gao/tilesight-stage0-final-0c0a3ce/tests/test_gemm_vertical.py:126: DeprecationWarning: profile_tilelang_kernel(PrimFunc, ...) is deprecated; use profile_primfunc(...) or the high-level profile(file=..., function=...). It will be removed in v0.3.0.
     report = profile_tilelang_kernel(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
@@ -160,4 +159,4 @@ tests/test_gemm_vertical.py::GemmVerticalTest::test_public_profile_entry_reaches
 FAILED tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry
 FAILED tests/test_vnext_phase0_contracts.py::Phase0FixtureManifestTest::test_manifest_paths_and_digests_are_immutable
 FAILED tests/test_vnext_phase1_semantic.py::VNextPhase1SemanticTest::test_unproven_nested_rng_call_fails_closed
-3 failed, 428 passed, 2 warnings, 113 subtests passed in 172.42s (0:02:52)
+3 failed, 435 passed, 2 warnings, 122 subtests passed in 168.84s (0:02:48)

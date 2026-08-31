@@ -1,2 +1,2 @@
-..........                                                      [100%]
-10 passed, 9 subtests passed in 1.41s
+...........                                                     [100%]
+11 passed, 9 subtests passed in 1.46s

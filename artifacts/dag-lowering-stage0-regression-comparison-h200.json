@@ -6,6 +6,9 @@
     "python": "3.12.13",
     "adapter_base_revision": "dae3ad03dbe8f317d9f2c9dd5d2b82a75b2c9dc7",
     "adapter_base_tracked_clean": true,
+    "adapter_candidate_revision": "0c0a3cebb7698547966f84aeb6e41741f12107cb",
+    "adapter_candidate_tracked_clean": true,
+    "adapter_candidate_runtime_source_clean": true,
     "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
     "tileops_tracked_clean": true,
     "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
@@ -17,13 +20,16 @@
     "command": "CUDA_VISIBLE_DEVICES=7 PYTHONPATH=<base>/src:<tileops>/src:<tilesight> <python> -m pytest -q",
     "exit_code": 1,
     "summary": "3 failed, 418 passed, 6 skipped, 113 subtests passed",
-    "evidence": "artifacts/dag-lowering-stage0-baseline-full-h200.txt"
+    "evidence": "artifacts/dag-lowering-stage0-baseline-full-h200.txt",
+    "evidence_sha256": "5f687535822865ff9f4f108a73475f79628c0bd66ab5e7f2da26f100dfd2226e"
   },
   "stage0_candidate_run": {
-    "command": "CUDA_VISIBLE_DEVICES=7 TILESIGHT_SOURCE_ROOT=<tilesight> TILESIGHT_PYTHON=<python> PYTHONPATH=<candidate>/src:<tileops>/src:<tilesight> <python> -m pytest -q",
+    "command": "CUDA_VISIBLE_DEVICES=7 TILESIGHT_SOURCE_ROOT=<tilesight> TILESIGHT_PYTHON=<python> PYTHONPATH=<clean-candidate>/src:<tileops>/src:<tilesight> <python> -m pytest -q",
     "exit_code": 1,
-    "summary": "3 failed, 428 passed, 113 subtests passed",
-    "evidence": "artifacts/dag-lowering-stage0-regression-h200.txt"
+    "summary": "3 failed, 435 passed, 2 warnings, 122 subtests passed",
+    "evidence": "artifacts/dag-lowering-stage0-regression-h200.txt",
+    "evidence_sha256": "0075394853d4bbf345678bc6d73241a0b454862409ce97fd0b3859b703bef015",
+    "anchor_evidence_sha256": "aa64e12dc6cdcc88208cd498876800a0c508b130d30ec60a3e93c54fc977fd6d"
   },
   "base_failure_node_ids": [
     "tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry",

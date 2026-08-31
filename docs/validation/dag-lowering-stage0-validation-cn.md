@@ -4,7 +4,7 @@
 >
 > 环境：183 H200，GPU 7，Python 3.12.13
 >
-> 状态：Stage 0 候选实现已通过专属 gate，等待 clean-checkout 最终复验
+> 状态：Stage 0 clean-checkout gate 已通过，等待独立 CODE review
 
 ## 1. 本阶段冻结的合同
 
@@ -57,7 +57,8 @@ tree 下可能参与执行的 untracked 文件；TileOps 根目录下与 runtime
 
 ## 3. 完整 suite 非回归说明
 
-H200 候选 checkout 的完整 suite 为 `428 passed / 3 failed / 113 subtests passed`；clean base
+H200 clean candidate `0c0a3cebb7698547966f84aeb6e41741f12107cb` 的完整 suite 为
+`435 passed / 3 failed / 122 subtests passed`；clean base
 checkout 为 `418 passed / 3 failed / 6 skipped / 113 subtests passed`。两边 failure node ID 集合完全相等，
 没有新增或被掩盖的失败。命令、revision、clean 状态和集合差分见
 [机器可读 comparison](../../artifacts/dag-lowering-stage0-regression-comparison-h200.json)，原始输出见
