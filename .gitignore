@@ -15,6 +15,9 @@ artifacts/*
 !artifacts/dag-lowering-stage1-tests-h200.txt
 !artifacts/dag-lowering-stage1-full-suite-h200.txt
 !artifacts/dag-lowering-stage1-legacy-*-gate-h200.json
+!artifacts/dag-lowering-stage2-*.json
+!artifacts/dag-lowering-stage2-*.txt
+artifacts/dag-lowering-stage2-contract-gate-local.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*
 !artifacts/h200-gemm-goal-20260825/cache-control-comparison.json
