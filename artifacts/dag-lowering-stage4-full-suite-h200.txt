@@ -1,10 +1,12 @@
 ..............................................F........................................... [ 17%]
-................................................................... [ 30%]
-.........s............................................ [ 41%]
-......................................................................ssssss................................................. [ 65%]
-................................................................ [ 77%]
-.....F........................................................ [ 90%]
-...................................................                [100%]
+................................................................... [ 29%]
+.........s............................................ [ 39%]
+............................................................... [ 51%]
+......................ssssss.................... [ 60%]
+........................................................................ [ 74%]
+..........................F................................... [ 86%]
+.......................................................... [ 97%]
+..............                                                           [100%]
 =================================== FAILURES ===================================
 _ RegistryInspectionTest.test_physical_inspection_is_generated_from_the_live_registry _
 
@@ -93,15 +95,15 @@ E           + e872f0f0d5cbc2613b932c0c8f20f5563d59f5b94e41ca8ba460352b46247be8
 tests/test_vnext_phase0_contracts.py:3920: AssertionError
 =============================== warnings summary ===============================
 src/tilesight_for_tilelang/catalog/types.py:114
-  /home/ang.gao/tilesight-stage4-672076c/src/tilesight_for_tilelang/catalog/types.py:114: PytestCollectionWarning: cannot collect test class 'TestEvidenceKind' because it has a __init__ constructor (from: tests/test_catalog_contracts.py)
+  /home/ang.gao/tilesight-stage4-ee70026/src/tilesight_for_tilelang/catalog/types.py:114: PytestCollectionWarning: cannot collect test class 'TestEvidenceKind' because it has a __init__ constructor (from: tests/test_catalog_contracts.py)
     class TestEvidenceKind(str, Enum):
 
 tests/test_gemm_vertical.py::GemmVerticalTest::test_public_profile_entry_reaches_tilesight
-  /home/ang.gao/tilesight-stage4-672076c/tests/test_gemm_vertical.py:126: DeprecationWarning: profile_tilelang_kernel(PrimFunc, ...) is deprecated; use profile_primfunc(...) or the high-level profile(file=..., function=...). It will be removed in v0.3.0.
+  /home/ang.gao/tilesight-stage4-ee70026/tests/test_gemm_vertical.py:126: DeprecationWarning: profile_tilelang_kernel(PrimFunc, ...) is deprecated; use profile_primfunc(...) or the high-level profile(file=..., function=...). It will be removed in v0.3.0.
     report = profile_tilelang_kernel(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 =========================== short test summary info ============================
 FAILED tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry
 FAILED tests/test_vnext_phase0_contracts.py::Phase0FixtureManifestTest::test_manifest_paths_and_digests_are_immutable
-2 failed, 504 passed, 7 skipped, 2 warnings, 264 subtests passed in 241.69s (0:04:01)
+2 failed, 519 passed, 7 skipped, 2 warnings, 278 subtests passed in 252.82s (0:04:12)

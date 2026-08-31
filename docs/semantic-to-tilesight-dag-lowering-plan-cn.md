@@ -516,7 +516,9 @@ class BoundWorkCostOracle:
 
 每个 logical domain factor/slice 必须有且只有一个 `applied_multiplier_owner`：Work 数值、actor `instances_per_cta`、region/periodic iteration、`LaunchIR.work_grid`、predicate/non-work domain之一。ownership 以 factor/slice 为粒度，允许一个原始 axis 被 split/fuse/thread-map 后分别归属；不能把整 axis 粗暴标成一个 owner。
 
-`MultiplicityLedger` 保存 `axis_fact_id`、slice/index map、concrete/symbolic extent、`applied_multiplier_owner`、`representational_mirrors` 和 proof。零 applied owner 是漏计，多 applied owner 是重复计数；mirror 不参与数值相乘，但必须有 equality proof。
+`MultiplicityLedger` 保存 `axis_fact_id`、slice/index map、concrete/symbolic extent、`applied_multiplier_owner`、typed `representational_mirrors` 和 proof。零 applied owner 是漏计，多 applied owner 是重复计数；mirror 不参与数值相乘，但必须与同一 expected-binding 表中的 target value、axis fact、owner 和 slice fields 全部相等。required mirror 集也必须由该表生成，禁止另维护仅检查 path presence 的清单。
+
+同一 axis 的不同 slice 可以分别登记 ownership。当前实现只对 whole-axis ownership 做数值投影；若非 whole-axis slice 与 operation domain 相交，Work interpretation 必须 typed fail-closed。只有后续实现 slice 数值守恒和反例 gate 后，才能把该状态升级为 complete。
 
 official full-native 要求同一 periodic trip count 同时出现在 `PeriodicLoopIR.iterations` 与 `LoopRegion.trip_count`，两者是 representational mirrors，不是两个 applied multipliers。ledger 将 applied owner 记为 `periodic_iteration`，并记录两字段相等；不把它误判成重复计数。
 
@@ -652,7 +654,7 @@ Gate：phase↔operation coverage；GEMM 与 attention requested periodic descri
 
 Stage 3/4 接口分开、按 anchor 联合迭代：每个 anchor 先过结构，再过 Work/multiplicity，不等五类结构全写完才验证 Work。
 
-Gate 分两层：先验证 bytes/FLOPs/histogram 与手工公式一致；每个 factor/slice 恰好一个 applied owner，official mirror 有 equality proof；softcap mutation 只改变相关 pointwise Work；attention 的 16 类分别核对 first/middle/last/finalize multiplicity，finalize 每个 sub-work-item 一次；conv/reduce/FFT 不靠名称。随后为四类基础 Work 登记 cost-free component descriptor（component ID、accepted Work schema、logical resources、required attrs、calibration-key projector 与 context requirements，但不含 calibration payload/Timing），生成 GEMM periodic、GEMM full-native、attention periodic、reduce full-native、conv full-native 五个 request template，完成 static assembly，并用 `StructuralProbeOracle` 通过各自 official API；五个 request readiness 必须为 `complete_except_cost`。FFT 必须为 `not_ready`，opaque 只形成 analysis/readiness diagnostic，不触发 probe 或 cost/model。
+Gate 分两层：先验证 bytes/FLOPs/histogram 与手工公式一致；unique-byte projection 只接受可证明注入的地址映射，无损 cast 正例与 mod/floordiv/乘零/narrowing cast 反例均冻结；每个 factor/slice 恰好一个 applied owner，official mirror 的 target value、axis、owner、slice binding 均有 equality proof；partial slice 未实现数值投影时必须 fail-closed；softcap mutation 只改变精确列出的相关 pointwise Work；attention 的 16 类分别核对 first/middle/last/finalize multiplicity，finalize 每个 sub-work-item 一次；conv/reduce/FFT 不靠名称。随后为四类基础 Work 登记 cost-free component descriptor（component ID、accepted Work schema、logical resources、required attrs、calibration-key projector 与 context requirements，但不含 calibration payload/Timing），生成 GEMM periodic、GEMM full-native、attention periodic、reduce full-native、conv full-native 五个 request template，完成 static assembly，并用 `StructuralProbeOracle` 通过各自 official API；五个 request readiness 必须为 `complete_except_cost`。FFT 必须为 `not_ready`，opaque 只形成 analysis/readiness diagnostic，不触发 probe 或 cost/model。
 
 ### Stage 5：Work-native CostOracle
 

@@ -32,7 +32,7 @@
           "scope": "full_native",
           "selected_region_count": 1,
           "static_assembly": "passed",
-          "structure_fingerprint": "47e58548340dd816fc5e6e2866be5ca076442dc011821a4da63235aef0730412"
+          "structure_fingerprint": "c371a31f4010b7f87f041d3c88c7031d4dabf8a3577d5ab043206c01c534ff8f"
         },
         {
           "actor_count": 1,
@@ -46,7 +46,7 @@
           "scope": "periodic_dag",
           "selected_region_count": 1,
           "static_assembly": "passed",
-          "structure_fingerprint": "d539f3dfabf6343d255c8b8fa38ad9f16644b0fed4876b094b3822851faca78d"
+          "structure_fingerprint": "e21cdd917c1da8e07169e95b348780364e47dcfbcf830b94d007b37d9fbdb7b9"
         }
       ],
       "work": {
@@ -126,7 +126,7 @@
           "scope": "periodic_dag",
           "selected_region_count": 14,
           "static_assembly": "passed",
-          "structure_fingerprint": "1734f89e5aed063cdac595a2406aa3f8bbe7c489c5cd97e31907dd2352b6f47d"
+          "structure_fingerprint": "0b87c9afeafcb65db7c371a05f188b87ffff1d6e252baaa24b900a2f97c711f5"
         }
       ],
       "work": {
@@ -134,13 +134,13 @@
         "operation_work_count": 129,
         "total_bytes_by_family": {
           "contraction": 0,
-          "pointwise": 68024,
+          "pointwise": 868472,
           "reduction": 0,
           "transfer": 459776
         },
         "total_flops_by_family": {
           "contraction": 33554432,
-          "pointwise": 262,
+          "pointwise": 641176,
           "reduction": 65024,
           "transfer": 0
         },
@@ -173,19 +173,19 @@
           "scope": "full_native",
           "selected_region_count": 1,
           "static_assembly": "passed",
-          "structure_fingerprint": "7bb880b46b04045853a0d56527e17cc8c7abb7b671944862ad24e13434576345"
+          "structure_fingerprint": "168adce25f5e8fc5c3c8c95fad864b11a8320750699858c335dcd69ff90c9832"
         }
       ],
       "work": {
         "complete_work_count": 5,
         "operation_work_count": 5,
         "total_bytes_by_family": {
-          "pointwise": 12,
+          "pointwise": 49200,
           "reduction": 0,
           "transfer": 16400
         },
         "total_flops_by_family": {
-          "pointwise": 2,
+          "pointwise": 8200,
           "reduction": 8184,
           "transfer": 0
         },
@@ -217,7 +217,7 @@
           "scope": "full_native",
           "selected_region_count": 1,
           "static_assembly": "passed",
-          "structure_fingerprint": "2994870aba61f3e8eb810227b9e9c995aad86d1ebaca25482dd4aacd0d42bb48"
+          "structure_fingerprint": "7268525937b545731681693163a239125d91e4296e171ea16cfcd5f5bdd36042"
         }
       ],
       "work": {
@@ -225,12 +225,12 @@
         "operation_work_count": 8,
         "total_bytes_by_family": {
           "contraction": 0,
-          "pointwise": 32774,
+          "pointwise": 81920,
           "transfer": 65536
         },
         "total_flops_by_family": {
           "contraction": 2097152,
-          "pointwise": 13,
+          "pointwise": 106496,
           "transfer": 0
         },
         "work_family_counts": {
@@ -252,6 +252,130 @@
         {
           "actor_count": null,
           "blocker_codes": [
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
             "DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED",
             "DAG_FFT_WORKLOAD_UNREGISTERED"
           ],
@@ -268,16 +392,16 @@
         }
       ],
       "work": {
-        "complete_work_count": 191,
+        "complete_work_count": 129,
         "operation_work_count": 191,
         "total_bytes_by_family": {
-          "pointwise": 496
+          "pointwise": 24760
         },
         "total_flops_by_family": {
-          "pointwise": 2792
+          "pointwise": 443934
         },
         "work_family_counts": {
-          "pointwise": 191
+          "pointwise": 129
         }
       }
     },
@@ -301,7 +425,7 @@
         "scope": "periodic_dag",
         "selected_region_count": 14,
         "static_assembly": "passed",
-        "structure_fingerprint": "a52fc979515a8cea0444c36b363049e6c636deb976f10176f1d3c0e6d0f51494"
+        "structure_fingerprint": "90d5c9f329880435345256a2900b0f7bfd2e10bf441a0c762262e772b26c7a5e"
       },
       "typed_tanh_work": true
     }

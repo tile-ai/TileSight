@@ -1,9 +1,9 @@
 # DAG lowering Stage 4 验证记录
 
-> 实现提交链：`672076c..6f8c10d`  
+> 实现提交链：`672076c..ee70026`
 > 验证设备：NVIDIA H200，沿用 Stage 0–3 固定环境  
 > TileSight revision：`48e4158459bee5df830ae4ab7dda541edaa3dc4d`  
-> 状态：等待独立代码审查
+> 状态：Stage 4 clean-checkout gate 与独立 CODE review 均已通过
 
 ## 1. 本阶段完成的边界
 
@@ -38,9 +38,17 @@ TileOps softcap 在固定 TileLang 版本中把 tanh 表达为：
 
 新增的版本化 registry 只对该精确三元组赋予 `sfu.tanh.approx.f32` 语义。它只作用于表达式位置；未知 expression extern 和所有未注册 statement extern 仍保存 typed payload、产生 opaque operation 与稳定 diagnostic，不会被当作零成本计算。
 
-softcap=50 的真实 persistent GQA 重新达到 semantic/work/topology 三项 complete，并通过 14 个 steady-middle descriptor 的 official periodic probe。相对 softcap=0 基线，所有非 pointwise Work 完全相同；变化只出现在携带 typed tanh/SFU histogram 的 pointwise Work。
+softcap=50 的真实 persistent GQA 重新达到 semantic/work/topology 三项 complete，并通过 14 个 steady-middle descriptor 的 official periodic probe。相对 softcap=0 基线，所有非 pointwise Work 完全相同。pointwise 差分也被独立约束：移除 4 个原先融合 causal-mask 的 work，新增 8 个 tanh work、4 个独立 scale/write work 和 6 个标量准备 work；不再只检查“出现了 tanh”。
 
-### 2.2 semantic-storage SSA
+### 2.2 Work footprint 与 multiplicity proof
+
+pointwise unique-byte projection 只接受对 Work-owned axes 可证明注入的地址映射。当前证明子集覆盖满列秩仿射映射和可证明无损的整数 widening cast；`mod`、`floordiv`、乘零、同名嵌套轴、非 point access region 和 narrowing cast 均返回 `DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE`，不以 axis-name presence 猜测唯一地址数。
+
+`WorkDomainOwnership` 以 `(axis_fact_id, slice_spec)` 为所有权单位。同一 axis 的不同 slice 可以被合同表达；Stage 4 尚未实现 partial-slice 数值投影，因此任何与 operation domain 相交的非 whole-axis slice 都稳定返回 `DAG_WORK_DOMAIN_SLICE_UNSUPPORTED`，不会静默按整轴计算。
+
+每个 multiplicity mirror 同时绑定：target path、实际值、axis fact、applied owner 和必要的 slice fields。`required` 直接由同一份 expected-binding 表产生，覆盖 Work domain/identity、periodic/region、persistent first/middle/last/finalize、blockIdx 与 threadIdx。gate 已覆盖 extent mutation、mirror deletion、mirror reparent、owner flip 和跨 schema 搬移；路径存在但归属错误同样拒绝。
+
+### 2.3 semantic-storage SSA
 
 TileSight v0 的一个 logical `Buffer` 只允许一个 semantic writer。Assembler 因此先完成 semantic-storage SSA：
 
@@ -77,13 +85,13 @@ H200 gate 的 periodic assembly 观测如下：
 [Stage 0–4 联合测试](../../artifacts/dag-lowering-stage4-tests-h200.txt)：
 
 ```text
-85 passed, 1 skipped, 151 subtests passed
+100 passed, 1 skipped, 165 subtests passed
 ```
 
 [全量非回归](../../artifacts/dag-lowering-stage4-full-suite-h200.txt)：
 
 ```text
-504 passed, 2 failed, 7 skipped, 264 subtests passed
+519 passed, 2 failed, 7 skipped, 278 subtests passed
 ```
 
 两项失败与 Stage 1–3 冻结基线相同：
@@ -95,7 +103,7 @@ H200 gate 的 periodic assembly 观测如下：
 
 ## 5. Stage 5 的进入条件
 
-Stage 5 只能在本轮独立审查通过后开始。它可以为已冻结的 component descriptor/key projector 绑定 calibration payload 并返回数值 cost，但不得改变：
+Stage 4 已通过独立审查，Stage 5 可以开始。它可以为已冻结的 component descriptor/key projector 绑定 calibration payload 并返回数值 cost，但不得改变：
 
 - phase partition、Work attrs 与 multiplicity ownership；
 - component selection 与 logical-resource 声明；
