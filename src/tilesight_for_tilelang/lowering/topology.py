@@ -88,6 +88,9 @@ class _Facts:
         )
         object.__setattr__(self, "axes", {item.id: item for item in self.semantic.axes})
         object.__setattr__(
+            self, "domains", {item.id: item for item in self.semantic.domains}
+        )
+        object.__setattr__(
             self, "buffers", {item.id: item for item in self.semantic.buffers}
         )
         object.__setattr__(
