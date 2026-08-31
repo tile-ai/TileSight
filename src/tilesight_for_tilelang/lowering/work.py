@@ -592,6 +592,10 @@ def build_work_multiplicity(
             continue
         domain = domains[operation.domain_id]
         for index, extent in enumerate(domain.shape):
+            if extent == 0:
+                # A statically empty slice contributes no multiplicity factor.
+                # Its operation remains in semantic/phase coverage with zero Work.
+                continue
             axis_id = (
                 domain.axis_ids[index]
                 if index < len(domain.axis_ids)
