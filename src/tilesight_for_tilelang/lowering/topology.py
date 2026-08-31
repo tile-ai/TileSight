@@ -820,10 +820,23 @@ class SemanticStructuralDeriver:
                     read_access_ids=read_ids,
                     write_access_ids=write_ids,
                     actor_hint_ids=tuple(
-                        region.id
-                        for region in facts.semantic.regions
-                        if region.actor_hint
-                        and facts.descendant(operation.region_id, region.id)
+                        dict.fromkeys(
+                            (
+                                *(
+                                    region.id
+                                    for region in facts.semantic.regions
+                                    if region.actor_hint
+                                    and facts.descendant(operation.region_id, region.id)
+                                ),
+                                *(
+                                    loop.id
+                                    for loop in facts.loop_ancestors(
+                                        operation.region_id
+                                    )
+                                    if loop.persistent
+                                ),
+                            )
+                        )
                     ),
                     grouping_evidence_ids=(evidence_id,),
                     semantic_kind=operation.kind,

@@ -5,12 +5,84 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from .contracts import (
+    ActorAssignment,
     CostBindingDescriptor,
     PipelineReleaseBinding,
     PipelineReleaseRequirement,
     ResourceOrderBinding,
     WorkFamily,
 )
+
+
+class DefaultResourceOrderBinder:
+    """Choose a deterministic legal linear extension before any Timing exists."""
+
+    producer_id = "tilelang.default_resource_order_binder"
+    producer_version = "1"
+
+    def bind(
+        self,
+        *,
+        topology: object,
+        actors: tuple[ActorAssignment, ...],
+        cost_bindings: tuple[CostBindingDescriptor, ...],
+    ) -> tuple[ResourceOrderBinding, ...]:
+        phase_ids = topology.phase_ids
+        position = {item: index for index, item in enumerate(phase_ids)}
+        edges: set[tuple[str, str]] = {
+            (item.source_phase_id, item.target_phase_id)
+            for item in topology.dependencies
+            if item.iteration_distance == 0
+            and item.source_phase_id != item.target_phase_id
+        }
+        for actor in actors:
+            edges.update(zip(actor.sequence, actor.sequence[1:]))
+        successors: dict[str, set[str]] = {item: set() for item in phase_ids}
+        indegree = {item: 0 for item in phase_ids}
+        for source, target in edges:
+            if source not in successors or target not in successors:
+                raise ValueError("resource-order dependency references a foreign phase")
+            if target not in successors[source]:
+                successors[source].add(target)
+                indegree[target] += 1
+        ready = sorted(
+            (item for item, degree in indegree.items() if degree == 0),
+            key=position.__getitem__,
+        )
+        order: list[str] = []
+        while ready:
+            source = ready.pop(0)
+            order.append(source)
+            for target in sorted(successors[source], key=position.__getitem__):
+                indegree[target] -= 1
+                if indegree[target] == 0:
+                    ready.append(target)
+                    ready.sort(key=position.__getitem__)
+        if len(order) != len(phase_ids):
+            raise ValueError(
+                "zero-distance topology and actor sequences contain a cycle"
+            )
+
+        users: dict[str, set[str]] = {}
+        for binding in cost_bindings:
+            for resource in binding.logical_resources:
+                users.setdefault(resource, set()).add(binding.phase_id)
+        result = tuple(
+            ResourceOrderBinding(
+                resource=resource,
+                phase_ids=tuple(item for item in order if item in users[resource]),
+                evidence_ids=(f"evidence.resource_order.{resource}.linear_extension",),
+            )
+            for resource in sorted(users)
+        )
+        errors = validate_resource_orders(
+            phase_ids=phase_ids,
+            cost_bindings=cost_bindings,
+            resource_orders=result,
+        )
+        if errors:
+            raise ValueError("; ".join(errors))
+        return result
 
 
 def validate_resource_orders(
@@ -202,6 +274,7 @@ def validate_pipeline_release_bindings(
 
 
 __all__ = [
+    "DefaultResourceOrderBinder",
     "resolve_pipeline_releases",
     "validate_pipeline_release_bindings",
     "validate_resource_orders",

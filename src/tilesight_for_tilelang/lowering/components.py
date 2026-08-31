@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..models import Diagnostic
-from .contracts import CostBindingDescriptor, LogicalWorkSpec
+from .contracts import CostBindingDescriptor, JsonFields, LogicalWorkSpec
+
+_COMMON_ATTRS = (
+    "tl.work.schema",
+    "tl.work.dtype",
+    "tl.work.source_operation_ids",
+)
 
 
 @dataclass(frozen=True)
@@ -18,6 +24,7 @@ class WorkComponentDescriptor:
     logical_resources: tuple[str, ...]
     calibration_key_attrs: tuple[str, ...]
     context_fields: tuple[str, ...]
+    required_attr_values: JsonFields = ()
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -49,6 +56,11 @@ class WorkComponentDescriptor:
             "reduction",
         }:
             raise ValueError(f"unknown accepted Work kind: {self.accepted_kind!r}")
+        required_value_names = tuple(item[0] for item in self.required_attr_values)
+        if len(required_value_names) != len(set(required_value_names)):
+            raise ValueError("required_attr_values cannot contain duplicate keys")
+        if not set(required_value_names).issubset(self.required_attrs):
+            raise ValueError("required_attr_values must be required attrs")
 
     def accepts(self, work: LogicalWorkSpec) -> bool:
         attrs = {key for key, _value in work.attrs}
@@ -57,6 +69,10 @@ class WorkComponentDescriptor:
             and work.kind == self.accepted_kind
             and set(self.required_attrs).issubset(attrs)
             and attrs.issubset(self.accepted_attrs)
+            and all(
+                dict(work.attrs).get(key) == value
+                for key, value in self.required_attr_values
+            )
         )
 
     def bind(self, *, phase_id: str, work: LogicalWorkSpec) -> CostBindingDescriptor:
@@ -144,6 +160,140 @@ class WorkComponentRegistry:
         )
 
 
+def builtin_work_component_registry() -> WorkComponentRegistry:
+    """Return the cost-free Stage 4 component declarations.
+
+    These descriptors freeze Work acceptance, logical resources and key
+    projection only. They contain no calibration payload or Timing.
+    """
+
+    registry = WorkComponentRegistry()
+    transfer_attrs = (
+        *_COMMON_ATTRS,
+        "tl.work.engine",
+        "tl.work.request_bytes",
+        "tl.work.read_bytes",
+        "tl.work.write_bytes",
+        "tl.work.source_scope",
+        "tl.work.target_scope",
+        "tl.work.access_footprints",
+    )
+    for engine, resources in (("tma", ("tma",)), ("copy", ("memory_copy",))):
+        registry.register(
+            WorkComponentDescriptor(
+                component_id=f"tilelang.transfer.{engine}.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="transfer",
+                required_attrs=transfer_attrs,
+                accepted_attrs=transfer_attrs,
+                logical_resources=resources,
+                calibration_key_attrs=(
+                    "tl.work.dtype",
+                    "tl.work.engine",
+                    "tl.work.request_bytes",
+                    "tl.work.source_scope",
+                    "tl.work.target_scope",
+                ),
+                context_fields=(),
+                required_attr_values=(("tl.work.engine", engine),),
+            )
+        )
+    contraction_attrs = (
+        *_COMMON_ATTRS,
+        "tl.work.shape",
+        "tl.work.operand_dtypes",
+        "tl.work.transpose_a",
+        "tl.work.transpose_b",
+        "tl.work.mma_variant",
+        "tl.work.clear_accum",
+    )
+    registry.register(
+        WorkComponentDescriptor(
+            component_id="tilelang.contraction.tensor.v1",
+            accepted_work_schema="tl.work/v1",
+            accepted_kind="contraction",
+            required_attrs=contraction_attrs,
+            accepted_attrs=contraction_attrs,
+            logical_resources=("tensor",),
+            calibration_key_attrs=(
+                "tl.work.dtype",
+                "tl.work.shape",
+                "tl.work.operand_dtypes",
+                "tl.work.transpose_a",
+                "tl.work.transpose_b",
+                "tl.work.mma_variant",
+                "tl.work.clear_accum",
+            ),
+            context_fields=(),
+        )
+    )
+    pointwise_attrs = (
+        *_COMMON_ATTRS,
+        "tl.work.domain_shape",
+        "tl.work.logical_elements",
+        "tl.work.expression_signature",
+        "tl.work.operation_histogram",
+        "tl.work.has_sfu",
+        "tl.work.read_bytes",
+        "tl.work.write_bytes",
+        "tl.work.access_footprints",
+    )
+    for has_sfu, resources, suffix in (
+        (False, ("scalar_cuda",), "cuda"),
+        (True, ("scalar_cuda", "sfu"), "cuda_sfu"),
+    ):
+        registry.register(
+            WorkComponentDescriptor(
+                component_id=f"tilelang.pointwise.{suffix}.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="pointwise",
+                required_attrs=pointwise_attrs,
+                accepted_attrs=pointwise_attrs,
+                logical_resources=resources,
+                calibration_key_attrs=(
+                    "tl.work.dtype",
+                    "tl.work.logical_elements",
+                    "tl.work.expression_signature",
+                    "tl.work.has_sfu",
+                ),
+                context_fields=(),
+                required_attr_values=(("tl.work.has_sfu", has_sfu),),
+            )
+        )
+    reduction_attrs = (
+        *_COMMON_ATTRS,
+        "tl.work.domain_shape",
+        "tl.work.reduction_axis",
+        "tl.work.reduced_elements",
+        "tl.work.output_elements",
+        "tl.work.combine_count",
+        "tl.work.finalize_count",
+        "tl.work.reduction_kind",
+        "tl.work.clear",
+    )
+    registry.register(
+        WorkComponentDescriptor(
+            component_id="tilelang.reduction.cuda.v1",
+            accepted_work_schema="tl.work/v1",
+            accepted_kind="reduction",
+            required_attrs=reduction_attrs,
+            accepted_attrs=reduction_attrs,
+            logical_resources=("scalar_cuda",),
+            calibration_key_attrs=(
+                "tl.work.dtype",
+                "tl.work.domain_shape",
+                "tl.work.reduction_axis",
+                "tl.work.reduction_kind",
+                "tl.work.combine_count",
+                "tl.work.finalize_count",
+                "tl.work.clear",
+            ),
+            context_fields=(),
+        )
+    )
+    return registry
+
+
 def _diagnostic(code: str, message: str) -> Diagnostic:
     return Diagnostic(
         code=code,
@@ -159,4 +309,5 @@ __all__ = [
     "ComponentSelection",
     "WorkComponentDescriptor",
     "WorkComponentRegistry",
+    "builtin_work_component_registry",
 ]
