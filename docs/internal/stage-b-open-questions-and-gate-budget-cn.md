@@ -1,6 +1,6 @@
 # Stage B Open Questions 与 Gate 预算
 
-状态：`active / B2-bounded-precision-accepted / gate-deflation-required-before-B6`
+状态：`active / B2-bounded-precision-accepted / B6-gate-deflation-complete`
 
 ## 1. 决策
 
@@ -100,7 +100,7 @@ source。一次 B0-B2 联合 gate 已达到约 12 分钟；紧接着再跑全仓
 - [x] B5：B1/B2 的 8 次同输入正向扫描已收敛为每个测试进程一次共享 immutable result fixture；故障注入和临时源码反例仍独立运行；
 - [x] B5：最终代码只运行一次正式全仓、一次 PUBLISHED capture 与一次 wheel gate；修复前失败/诊断运行明确留痕，
   不作为通过证据；artifact 已保存供 B6 审计复用；
-- [ ] B6：只运行 H200 回归，不重复 B5 的 CPU/packaging 工作。
+- [x] B6：只运行两次最深 H200 Phase 3 入口，不重复 B5 的 CPU/packaging 或独立 Phase 1/2 gate。
 
 ## 6. 当前 B2 证据与接受风险
 

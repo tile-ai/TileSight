@@ -1,0 +1,101 @@
+{
+  "schema_version": "vnext-real-kernel-regression-v1",
+  "status": "code_pass",
+  "scope": "fresh-compile structural regression; no latency claim",
+  "environment": {
+    "host": "hd03-gpu2-0031",
+    "gpu_index": 7,
+    "gpu_name": "NVIDIA H200",
+    "gpu_uuid": "GPU-160d0aba-9b26-a565-59df-5389abc56d51",
+    "driver_version": "595.71.05",
+    "observed_pstate": "P0",
+    "observed_sm_clock_mhz": 1980,
+    "max_sm_clock_mhz": 1980,
+    "observed_memory_clock_mhz": 3201,
+    "cuda_toolkit": "13.2",
+    "python": "3.12.13",
+    "torch": "2.10.0+cu129",
+    "torch_cuda": "12.9",
+    "tilelang": "0.1.12"
+  },
+  "source_snapshots": {
+    "adapter": {
+      "revision": "754f2f9aac0cb4e62f91cda1f7f7f61c1e666d8e",
+      "archive_sha256": "7d1cb4a2cf78d3cfb3825bfdc06946c2f142ae497473e721c824759b6b5baa99"
+    },
+    "tilelang": {
+      "revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+      "archive_sha256": "eafacd1ed692bb189dd0d0c2293f798ff86680ef0882209a02f90de15599361c",
+      "runtime_build_note": "The remote H200 build tree was reused; its core tilelang Python source matched the pinned archive."
+    },
+    "tileops": {
+      "revision": "f4e9c3ffa6aea1fc5d3ac4bb90f698591242414e",
+      "archive_sha256": "293f19134e5642b7458d7c5cbcc7cd76c4c132d782b9d36f3b1afe48e6c22157"
+    }
+  },
+  "gate_contract": {
+    "entrypoint": "experiments.reproducers.gate_vnext_phase3_schedule",
+    "case_invocations": 2,
+    "separate_phase1_invocations": 0,
+    "separate_phase2_invocations": 0,
+    "b5_cpu_or_packaging_reruns": 0
+  },
+  "cases": [
+    {
+      "case": "gemm",
+      "fresh_compilation": true,
+      "cache_hit": false,
+      "strict_round_trip": true,
+      "coverage_state": "partial",
+      "schema_version": "1.34",
+      "source_hash": "40be2fa2909994876425cdf0a6b7b3c68a617a459f678801090f84605f474caa",
+      "binary_hash": "0d212d77aa78a9d2220367e0cdf5bf953806ba83228a9fcb7c6fc12fd6f263ac",
+      "facts_digest": "4d390767ebc200d9a08c18757a93fafbfcc7e2451f9fba6341d20c5b92ba4ad0",
+      "phase2_counts_asserted": [2, 1, 1, 5, 9, 3, 1, 0, 2, 2, 2, 2],
+      "phase3_counts_asserted": [20, 1, 6, 0, 0, 3, 31, 1, 2, 3],
+      "phase_count": 20,
+      "actor_roles": ["generic"],
+      "dependency_count": 6,
+      "execution_region_count": 31,
+      "periodic_annotation_count": 1,
+      "diagnostics_asserted": ["VNEXT_RESOLVED_SCHEDULE_PARTIAL"],
+      "summary_sha256": "7fe9837e6d2637a00334609ad362ecaf124b170f69173fcf160c613958027ca9",
+      "log_sha256": "ea45b5e97f5fd6f04ba4b0ac7e84ccadcd92482e8dd87717e4d94d9c621418f8"
+    },
+    {
+      "case": "persistent_attention",
+      "fresh_compilation": true,
+      "cache_hit": false,
+      "strict_round_trip": true,
+      "coverage_state": "partial",
+      "schema_version": "1.34",
+      "source_hash": "c5c0e5986ca4e3fa4d1bba1276af84941ed7fd4927760279471f13b018badf8e",
+      "binary_hash": "d8f1a1f3ad4c161d14133ccba68f7679a910ca478cb91092d2ba4c183239b0ae",
+      "facts_digest": "888594317fedb701cd6937c5d7319699ed187d02319cec46bea8fd6fa813e7b4",
+      "phase2_counts_asserted": [2, 1, 1, 10, 9, 4, 0, 0, 2, 3, 3, 2],
+      "phase3_counts_asserted": [234, 4, 239, 8, 8, 2, 354, 3, 3, 1],
+      "phase_count": 234,
+      "actor_roles": ["generic", "consumer", "consumer", "producer"],
+      "dependency_count": 239,
+      "state_count": 8,
+      "carry_count": 8,
+      "execution_region_count": 354,
+      "periodic_annotation_count": 3,
+      "diagnostics_asserted": [
+        "VNEXT_ACCESS_ORDER_UNRESOLVED",
+        "VNEXT_PERIODIC_PROJECTION_UNRESOLVED",
+        "VNEXT_RESOLVED_SCHEDULE_PARTIAL"
+      ],
+      "summary_sha256": "45815ddc28dc54ff7e6e2f0606eb40b3b104338fe57dfd020debea15efcf15d4",
+      "log_sha256": "3ffed8252ac1b4c49615e5952e8e6362e8d4d405b6b47f7326b6d9a52318fc99"
+    }
+  ],
+  "untracked_evidence_policy": {
+    "generated_cuda_and_cubin": "retained outside Git; hashes are source_hash and binary_hash",
+    "raw_logs_and_case_summaries": "retained outside Git; content hashes are recorded above"
+  },
+  "independent_audit": {
+    "session": "stage_b_b6_independent_audit_01",
+    "result": "CODE PASS"
+  }
+}

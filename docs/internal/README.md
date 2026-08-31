@@ -21,5 +21,7 @@
   真实源码扫描去重、preliminary full-suite 证据与正式发布 gate 的剩余边界。
 - [Stage B B6 Gate 去重与执行合同](stage-b-b6-gate-dedup-audit-cn.md)：冻结 B6 的两个 H200
   案例、单入口执行方式、禁止重复的 B5 gate、环境身份与产物要求。
+- [Stage B B6 H200 非回归报告](maintainability-catalog-stage-b-b6-implementation-report-cn.md)：记录
+  GEMM 与 persistent Attention 两次 fresh-compile Phase 1–3 gate 的环境、结构结果和证据边界。
 
 公共接口和扩展约束仍以[用户指南](../cli-user-guide-cn.md)与[架构说明](../architecture-workflow-cn.md)为准。

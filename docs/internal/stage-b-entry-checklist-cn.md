@@ -29,7 +29,7 @@
 - [x] 101 使用 H200 UUID：`GPU-22a6a96e-63d9-b348-e2db-ff3e4813a989`；
 - [x] 101 使用 CUDA 12.8 toolchain；
 - [x] Stage B 正式 capture 前再次验证 TileLang checkout clean 且 revision 精确一致；
-- [ ] Stage B H200 gate 前再次记录 GPU UUID、CUDA、TileLang 与 TileOps source identity。
+- [x] Stage B H200 gate 前再次记录 GPU UUID、CUDA、TileLang 与 TileOps source identity。
 
 TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compatibility manifest 的 authority source。
 
@@ -156,10 +156,11 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 - [x] Wheel clean-install capture/load/docs-check 通过；
 - [x] Public API/export surface 未意外扩大，普通 facade import 不加载 internal inventory；
 - [x] B5 全新独立审计在修复 stale-manifest blocker 后由新 session 给出 `CODE PASS`；
-- [ ] GEMM H200 Phase 1–3 counts/diagnostics 不变；
-- [ ] Attention H200 Phase 1–3 counts/diagnostics 不变；
-- [ ] 最终全新独立审计 `CODE PASS`；
-- [ ] 形成 Stage B implementation report；
+- [x] GEMM H200 Phase 1–3 counts/diagnostics 不变；fresh compile 且 `cache_hit=false`；
+- [x] Attention H200 Phase 1–3 counts/diagnostics 不变；fresh compile 且 `cache_hit=false`；
+- [x] B6 全新独立审计 `stage_b_b6_independent_audit_01` 给出 `CODE PASS`；
+- [x] 形成 Stage B B5/B6 implementation reports；
+- [ ] B0–B6 最终汇总审计 `CODE PASS`；
 - [ ] Claude 最终实现审计通过；
 - [x] 代码 commit 与 manifest/docs commit 分开；
 - [ ] 用户明确授权后 push。

@@ -13,6 +13,7 @@ validation 文档。旧 report schema、阶段交付摘要和没有当前结论�
 |---|---|---|---|
 | `gemm-component-contract-v1.json` | `experiments/reproducers/run_public_gemm_component_sweep.py` | `tests/test_gemm_component_contract.py` | gate |
 | `attention-dag-contract-v1.json` | `experiments/reproducers/profile_attention_dual_wg_adapter_dag.py` | `tests/test_attention_dag_contract.py` | gate |
+| `vnext-real-kernel-regression-v1.json` | `experiments/reproducers/gate_vnext_phase3_schedule.py` 的 GEMM/Attention H200 fresh-compile gate | Stage B B6 实施报告与独立审计 | validation evidence |
 
 名称描述被验证的行为，而不是产生它们的实施 Phase。更新 producer 时必须同步更新 consumer 和变更理由。
 
