@@ -1,7 +1,7 @@
 # Stage B B6 Gate 去重与执行合同
 
 > 日期：2026-08-31
-> 状态：`frozen / ready-for-H200-execution`
+> 状态：`frozen / executed / CODE PASS`
 
 ## 1. B6 的唯一证明目标
 

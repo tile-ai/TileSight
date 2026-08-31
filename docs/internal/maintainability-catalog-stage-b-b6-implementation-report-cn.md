@@ -133,3 +133,6 @@ B6 不证明：
 
 审计保留两个非阻塞问题：以后可单独保存 TileLang 核心源码 diff 的离线输出；并可让 gate 显式拒绝
 `python -O`，避免 Python `assert` 被关闭。它们不改变本轮 B6 结构非回归结论。
+
+随后全新 session `stage_b_final_aggregate_audit_01` 对 clean HEAD 的 B0–B6 提交链、manifest、
+generated docs、B6 原始证据、accepted B2 boundary 与 gate 去重进行汇总审计，同样给出 `CODE PASS`。

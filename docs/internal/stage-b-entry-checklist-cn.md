@@ -50,17 +50,17 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 
 ## 4. 不得越过的架构边界
 
-- [ ] Scanner 只产生 observation，不产生 catalog owner；
-- [ ] Scanner 不复制 surface fallback、component emits 或 rule policy；
-- [ ] Scanner 不自动修改 registry 或生成 Python registration code；
-- [ ] Reconciler 是 observation 与 declaration 的唯一 join 层；
-- [ ] Manifest 只在 catalog valid、required scanners complete、reconciliation 零 error 时发布；
-- [ ] Generated Markdown 只消费 catalog/manifest，不维护手写数据表；
-- [ ] Inventory 模块不被普通 `profile(...)` 路径 import；
-- [ ] 任一 scanner failure/parse failure/import failure 不得变成空结果；
-- [ ] 动态或无法证明的代码保留 unresolved，不做字符串猜测；
-- [ ] Legacy inventory 不授权删除或重构 legacy 模块；
-- [ ] Stage B 不改变 Phase 0–3 graph、diagnostic 和 cost 行为。
+- [x] Scanner 只产生 observation，不产生 catalog owner；
+- [x] Scanner 不复制 surface fallback、component emits 或 rule policy；
+- [x] Scanner 不自动修改 registry 或生成 Python registration code；
+- [x] Reconciler 是 observation 与 declaration 的唯一 join 层；
+- [x] Manifest 只在 catalog valid、required scanners complete、reconciliation 零 error 时发布；
+- [x] Generated Markdown 只消费 catalog/manifest，不维护手写数据表；
+- [x] Inventory 模块不被普通 `profile(...)` 路径 import；
+- [x] 任一 scanner failure/parse failure/import failure 不得变成空结果；
+- [x] 动态或无法证明的代码保留 unresolved，不做字符串猜测；
+- [x] Legacy inventory 不授权删除或重构 legacy 模块；
+- [x] Stage B 不改变 Phase 0–3 graph、diagnostic 和 cost 行为。
 
 ## 5. B0 开工清单：Contracts
 
@@ -160,7 +160,7 @@ TileOps 只属于 real-kernel regression fixture，不得进入 TileLang compati
 - [x] Attention H200 Phase 1–3 counts/diagnostics 不变；fresh compile 且 `cache_hit=false`；
 - [x] B6 全新独立审计 `stage_b_b6_independent_audit_01` 给出 `CODE PASS`；
 - [x] 形成 Stage B B5/B6 implementation reports；
-- [ ] B0–B6 最终汇总审计 `CODE PASS`；
+- [x] B0–B6 最终汇总审计 `stage_b_final_aggregate_audit_01` 给出 `CODE PASS`；
 - [ ] Claude 最终实现审计通过；
 - [x] 代码 commit 与 manifest/docs commit 分开；
 - [ ] 用户明确授权后 push。

@@ -1,11 +1,11 @@
 # Stage B B5 Gate 报告：正式发布证据与安装态验证
 
 > 日期：2026-08-31
-> 状态：`B5 CODE PASS / artifact ready for independent commit`
+> 状态：`B5 CODE PASS / artifacts published`
 
 ## 1. 发布基线
 
-Stage B 代码分为两个 clean commit：
+Stage B 代码分为三个 clean commit：
 
 ```text
 fbf84d1  feat: add Stage B inventory and compatibility manifest
@@ -149,10 +149,11 @@ inventory import boundary  public facade import does not load catalog.inventory
 Stage B changed paths 的 Ruff、compileall 与 `git diff --check` 均通过。全仓无范围 Ruff 扫描仍报告 165 项既有
 lint debt，分布于旧 experiments/tests/非 Stage B 模块；本阶段不批量改写无关代码，也不把该结果表述为新增回归。
 
-## 8. B5 剩余动作
+## 8. B5 闭环状态
 
-1. 将 fixture/docs/report 作为独立 artifact commit 提交；
-2. 按 `stage-b-b6-gate-dedup-audit-cn.md` 只运行 GEMM 与 persistent Attention H200
-   fresh-compile 非回归；不重复 full suite、PUBLISHED capture 或 wheel gate。
+fixture、generated docs 与本报告已由独立 artifact commit `754f2f9` 提交。随后 B6 按
+`stage-b-b6-gate-dedup-audit-cn.md` 只运行 GEMM 与 persistent Attention H200 fresh-compile
+非回归，没有重复 full suite、PUBLISHED capture、wheel 或独立 Phase 1/2 gate；B6 证据提交为
+`a890a97`。
 
 尚未 push。
