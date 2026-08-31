@@ -50,17 +50,17 @@ def _make_case(case: str, torch: Any, device: str) -> tuple[Any, tuple[Any, ...]
         weight = torch.randn((256, 128, 1, 1), dtype=torch.float16, device=device)
         return op, (x, weight), "tileops.Conv2dFwdOp.Conv2d1x1Kernel"
     if case == "dropout":
-        from tileops.ops.dropout import DropoutFwdOp
+        from tileops.ops.dropout import DropoutOp
 
-        op = DropoutFwdOp(p=0.5, seed=123, training=True, tune=False)
+        op = DropoutOp(p=0.5, seed=123, training=True, tune=False)
         x = torch.randn((4096, 1024), dtype=torch.float16, device=device)
-        return op, (x,), "tileops.DropoutFwdOp.DropoutKernel"
+        return op, (x,), "tileops.DropoutOp.DropoutKernel"
 
-    from tileops.ops.fft import FFTC2CFwdOp
+    from tileops.ops.fft import FFTC2COp
 
-    op = FFTC2CFwdOp(tune=False)
+    op = FFTC2COp(tune=False)
     x = torch.randn((1024, 1024), dtype=torch.complex64, device=device)
-    return op, (x,), "tileops.FFTC2CFwdOp.FFTC2CKernel"
+    return op, (x,), "tileops.FFTC2COp.FFTC2CKernel"
 
 
 def _specialization(selected: Any, case: str) -> dict[str, Any]:
@@ -88,6 +88,7 @@ def main() -> int:
     args = _parse_args()
     import torch
     from tileops.kernels.kernel_base import Kernel
+
     from tilesight_for_tilelang import profile_tilelang_kernel
     from tilesight_for_tilelang.api import analyze_primfunc
     from tilesight_for_tilelang.serialization import to_jsonable
@@ -140,7 +141,7 @@ def main() -> int:
             artifact_dir=str(args.artifact_dir),
             cache_dir=str(args.cache_dir),
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- observation boundary records failures
         # This is an observation harness, not a production recovery path.  Keep
         # already-available semantic evidence auditable when a later adapter
         # boundary unexpectedly raises instead of returning an incomplete report.

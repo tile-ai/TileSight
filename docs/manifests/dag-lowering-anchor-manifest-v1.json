@@ -389,11 +389,18 @@
       "global_symbol": "_fft_lut_main",
       "script_sha256": "dda5b25ff6ab0d19c7573ad0828909c77ddee2af62dfb6995d093545aa0f5ca8",
       "structural_hash_u64": "9498772622838198465",
+      "launch_observation": {
+        "semantic_cta_grid": [1, 1024, 1],
+        "semantic_threads": 512,
+        "cluster": [1],
+        "scheduler": "tilelang_static_grid_v1",
+        "swizzle": []
+      },
       "analysis_expected": {
         "semantic": "complete",
         "work": "opaque",
         "topology": "partial",
-        "reason": "unregistered tirx.tvm_storage_sync/external semantic operations remain conserved"
+        "reason": "semantic extraction is complete; FFT workload/topology components remain unregistered"
       },
       "tilesight_readiness_expected": {
         "requests": [
@@ -403,7 +410,7 @@
             "scope": null,
             "static_assembly": "not_run",
             "official_probe": "not_run",
-            "reason": "unregistered tirx.tvm_storage_sync/external semantic operations remain conserved"
+            "reason": "FFT workload/topology components remain unregistered"
           }
         ]
       },

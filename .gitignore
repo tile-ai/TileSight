@@ -9,6 +9,12 @@ dist/
 artifacts/*
 !artifacts/dag-lowering-stage0-*.json
 !artifacts/dag-lowering-stage0-*.txt
+!artifacts/dag-lowering-stage1-semantic-gate-h200.json
+!artifacts/dag-lowering-stage1-anchor-check-h200.json
+!artifacts/dag-lowering-stage1-routing-check-h200.json
+!artifacts/dag-lowering-stage1-tests-h200.txt
+!artifacts/dag-lowering-stage1-full-suite-h200.txt
+!artifacts/dag-lowering-stage1-legacy-*-gate-h200.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*
 !artifacts/h200-gemm-goal-20260825/cache-control-comparison.json

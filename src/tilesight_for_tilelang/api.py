@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 from .census import census_snapshot
 from .errors import (
@@ -241,6 +241,7 @@ def analyze_semantic_primfunc_vnext(
     specialization: dict[str, Any] | None = None,
     source_ref: str | None = None,
     tilelang_commit: str | None = None,
+    extern_mode: Literal["audit", "strict"] = "audit",
 ) -> tuple[Any, Any, Any]:
     """Build the strict Phase-1 Semantic Fact IR bundle.
 
@@ -257,7 +258,12 @@ def analyze_semantic_primfunc_vnext(
         source_ref=source_ref,
         tilelang_commit=tilelang_commit,
     )
-    bundle = extract_semantic_analysis_bundle(snapshot, census, kernel_id=kernel_id)
+    bundle = extract_semantic_analysis_bundle(
+        snapshot,
+        census,
+        kernel_id=kernel_id,
+        extern_mode=extern_mode,
+    )
     return snapshot, census, bundle
 
 

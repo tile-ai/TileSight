@@ -367,9 +367,9 @@ def _case_assertions(case: str, bundle: Any) -> dict[str, Any]:
         "sum_tiled": ("complete", 7, 0, 21, 9, 14, 0),
         "rms_norm": ("partial", 9, 0, 22, 9, 19, 1),
         "softmax": ("partial", 12, 0, 28, 12, 23, 1),
-        "conv2d_1x1": ("partial", 9, 0, 24, 9, 12, 1),
+        "conv2d_1x1": ("complete", 8, 0, 23, 9, 12, 0),
         "dropout": ("complete", 5, 1, 19, 6, 2, 0),
-        "fft_c2c": ("partial", 204, 16, 307, 30, 124, 13),
+        "fft_c2c": ("complete", 191, 16, 294, 30, 124, 0),
         "persistent_attention": ("complete", 129, 84, 333, 55, 270, 0),
     }
     observed_structure = (

@@ -1,0 +1,315 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+try:
+    import tilelang  # noqa: F401
+    import tvm  # noqa: F401
+    from tvm import ir, tirx
+
+    HAVE_TVM = True
+except ImportError:
+    HAVE_TVM = False
+
+
+@unittest.skipUnless(HAVE_TVM, "TileLang TVM is not importable")
+class DagLoweringStage1SemanticTest(unittest.TestCase):
+    @staticmethod
+    def _single_store_primfunc():
+        pointer_type = ir.PointerType(ir.PrimType("float32"), "global")
+        data = tirx.Var("data", pointer_type)
+        buffer = tirx.decl_buffer(
+            (1,), "float32", name="data_buffer", data=data, scope="global"
+        )
+        return tirx.PrimFunc(
+            (data,),
+            tirx.BufferStore(
+                buffer,
+                tirx.FloatImm("float32", 1),
+                (tirx.IntImm("int32", 0),),
+            ),
+            buffer_map={data: buffer},
+        )
+
+    def test_unregistered_statement_extern_is_conserved_in_audit_and_strict(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        pointer_type = ir.PointerType(ir.PrimType("float32"), "global")
+        data = tirx.Var("data", pointer_type)
+        buffer = tirx.decl_buffer(
+            (16,), "float32", name="data_buffer", data=data, scope="global"
+        )
+        external = tirx.Evaluate(
+            tirx.call_extern(
+                "int32",
+                "stage1_unknown_extern",
+                data,
+                tirx.IntImm("int64", 7),
+                tirx.FloatImm("float32", 1.25),
+            )
+        )
+        following = tirx.BufferStore(
+            buffer,
+            tirx.FloatImm("float32", 1),
+            (tirx.IntImm("int32", 0),),
+        )
+        prim_func = tirx.PrimFunc(
+            (data,),
+            tirx.SeqStmt((external, following)),
+            buffer_map={data: buffer},
+        )
+
+        bundles = []
+        for mode in ("audit", "strict"):
+            _snapshot, census, bundle = analyze_semantic_primfunc_vnext(
+                prim_func,
+                kernel_id=f"stage1-extern-{mode}",
+                target_arch="sm_90a",
+                extern_mode=mode,
+            )
+            bundles.append(bundle)
+            semantic = bundle.semantic
+            self.assertEqual(len(semantic.dispositions), len(census.occurrences))
+            self.assertEqual(
+                {item.occurrence_id for item in semantic.dispositions},
+                set(semantic.census_occurrence_ids),
+            )
+            opaque = next(
+                item
+                for item in semantic.operations
+                if item.kind == "opaque" and "call_extern" in (item.call_identity or "")
+            )
+            self.assertEqual(opaque.side_effect_status, "unknown")
+            self.assertIsNotNone(opaque.primitive_payload)
+            callee = opaque.primitive_payload.arguments[0]
+            self.assertEqual(callee.name, "callee_symbol")
+            self.assertEqual(callee.role, "callee_symbol")
+            self.assertEqual(callee.literal, "stage1_unknown_extern")
+            expressions = {item.id: item for item in semantic.expressions}
+            typed_literals = opaque.primitive_payload.arguments[2:]
+            self.assertEqual(
+                [item.literal for item in typed_literals],
+                [7, 1.25],
+            )
+            self.assertEqual(
+                [expressions[item.value_expr_ids[0]].dtype for item in typed_literals],
+                ["int64", "float32"],
+            )
+            opaque_region = next(
+                item for item in semantic.regions if item.operation_id == opaque.id
+            )
+            self.assertEqual(opaque_region.kind, "unknown")
+            self.assertTrue(
+                any(
+                    item.kind == "elementwise" and item.side_effect_status == "write"
+                    for item in semantic.operations
+                ),
+                "the statement following an opaque extern must not be dropped",
+            )
+            self.assertIn(
+                "VNEXT_EXTERNAL_CALL_UNREGISTERED",
+                {item.code for item in semantic.diagnostics},
+            )
+            self.assertIsNone(bundle.physical_overlay)
+            self.assertIsNone(bundle.resolved_schedule)
+
+        # Mode affects wrapper policy, not the conserved semantic facts. Kernel
+        # identity is intentionally different, so compare the semantic payload.
+        self.assertEqual(
+            bundles[0].semantic.operations,
+            bundles[1].semantic.operations,
+        )
+        self.assertEqual(bundles[0].semantic.controls, bundles[1].semantic.controls)
+
+    def test_expression_external_calls_preserve_typed_literals_and_stay_opaque(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        pointer_type = ir.PointerType(ir.PrimType("float32"), "global")
+        data = tirx.Var("data", pointer_type)
+        buffer = tirx.decl_buffer(
+            (2,), "float32", name="data_buffer", data=data, scope="global"
+        )
+        stores = []
+        for index, constructor in enumerate((tirx.call_extern, tirx.call_pure_extern)):
+            stores.append(
+                tirx.BufferStore(
+                    buffer,
+                    constructor(
+                        "float32",
+                        f"stage1_expression_extern_{index}",
+                        tirx.IntImm("int64", 7),
+                        tirx.FloatImm("float32", 1.25),
+                    ),
+                    (tirx.IntImm("int32", index),),
+                )
+            )
+        prim_func = tirx.PrimFunc(
+            (data,),
+            tirx.SeqStmt(tuple(stores)),
+            buffer_map={data: buffer},
+        )
+        _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+            prim_func,
+            kernel_id="stage1-expression-extern",
+            target_arch="sm_90a",
+        )
+        semantic = bundle.semantic
+        expressions = {item.id: item for item in semantic.expressions}
+        opaque = tuple(
+            item
+            for item in semantic.operations
+            if item.kind == "opaque" and "extern" in (item.call_identity or "")
+        )
+        self.assertEqual(len(opaque), 2)
+        for operation in opaque:
+            self.assertEqual(operation.side_effect_status, "unknown")
+            typed_literals = operation.primitive_payload.arguments[1:]
+            self.assertEqual([item.literal for item in typed_literals], [7, 1.25])
+            self.assertEqual(
+                [expressions[item.value_expr_ids[0]].dtype for item in typed_literals],
+                ["int64", "float32"],
+            )
+        external_diagnostics = tuple(
+            item
+            for item in semantic.diagnostics
+            if item.code == "VNEXT_EXTERNAL_CALL_UNREGISTERED"
+        )
+        self.assertEqual(len(external_diagnostics), 2)
+        self.assertEqual(
+            {item.boundary for item in external_diagnostics},
+            {"adapter.semantic.external_call"},
+        )
+
+    def test_unregistered_tileop_preserves_buffer_region_arguments(self):
+        from tests.test_gemm_vertical import build_kernel
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+        from tilesight_for_tilelang.semantic_handler_registry import _HANDLERS
+
+        specialization = {
+            "block_M": 128,
+            "block_N": 128,
+            "block_K": 32,
+            "num_stages": 3,
+            "thread_num": 128,
+        }
+        with patch.dict(_HANDLERS, {"tl.tileop.gemm": None}):
+            _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+                build_kernel().get_tir(**specialization),
+                kernel_id="stage1-buffer-region-extern",
+                target_arch="sm_90a",
+                specialization=specialization,
+            )
+        opaque = next(
+            item
+            for item in bundle.semantic.operations
+            if item.kind == "opaque" and item.call_identity == "tl.tileop.gemm"
+        )
+        arguments = opaque.primitive_payload.arguments
+        referenced = tuple(
+            item for item in arguments if item.role in {"buffer", "buffer_region"}
+        )
+        self.assertTrue(referenced)
+        self.assertTrue(all(item.semantic_fact_ids for item in referenced))
+        facts = {item.id for item in bundle.semantic.all_facts()}
+        self.assertTrue(
+            all(
+                fact_id in facts
+                for item in referenced
+                for fact_id in item.semantic_fact_ids
+            )
+        )
+
+    def test_conv_and_gemm_preserve_scheduler_annotations(self):
+        import json
+        from pathlib import Path
+
+        from experiments.reproducers.check_dag_plan_anchor_manifest import (
+            _primfuncs,
+            _resolve_symbol,
+        )
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        root = Path(__file__).resolve().parents[1]
+        manifest = json.loads(
+            (root / "docs/manifests/dag-lowering-anchor-manifest-v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        by_id = {item["case_id"]: item for item in manifest["cases"]}
+        for case_id in (
+            "gemm_1024_fp16",
+            "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+        ):
+            case = by_id[case_id]
+            builder = _resolve_symbol(case["factory_symbol"])(
+                *case["factory_args"], **case["factory_kwargs"]
+            )
+            prim_func = _primfuncs(builder.get_tir(**case["get_tir_kwargs"]))[0]
+            _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+                prim_func,
+                kernel_id=case_id,
+                target_arch="sm_90a",
+                specialization=case["get_tir_kwargs"],
+            )
+            swizzles = tuple(
+                item
+                for item in bundle.semantic.annotations
+                if item.key == "threadblock_swizzle_pattern"
+            )
+            self.assertTrue(swizzles)
+            expressions = {item.id: item for item in bundle.semantic.expressions}
+            for swizzle in swizzles:
+                self.assertIsNone(swizzle.literal)
+                self.assertEqual(len(swizzle.value_expr_ids), 1)
+                root_expression = expressions[swizzle.value_expr_ids[0]]
+                self.assertEqual(root_expression.opcode, "tirx.tvm_tuple")
+                literals = {
+                    expressions[item].literal for item in root_expression.operand_ids
+                }
+                self.assertEqual(literals, {"rasterization2DRow", 10})
+
+    def test_semantic_entry_does_not_invoke_legacy_graph_or_physical_extractors(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        forbidden = AssertionError("semantic-only entry crossed a forbidden boundary")
+        with (
+            patch(
+                "tilesight_for_tilelang.api.extract_cuda_physical_facts",
+                side_effect=forbidden,
+            ),
+            patch(
+                "tilesight_for_tilelang.api.build_primitive_analysis_bundle",
+                side_effect=forbidden,
+            ),
+            patch(
+                "tilesight_for_tilelang.api.infer_primitive_graph_options",
+                side_effect=forbidden,
+            ),
+            patch(
+                "tilesight_for_tilelang.legacy_projector.project_vnext_bundle_to_legacy",
+                side_effect=forbidden,
+            ),
+        ):
+            _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+                self._single_store_primfunc(),
+                kernel_id="stage1-semantic-boundary",
+                target_arch="sm_90a",
+            )
+        self.assertIsNone(bundle.physical_overlay)
+        self.assertIsNone(bundle.resolved_schedule)
+
+    def test_extern_mode_rejects_unknown_policy(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        with self.assertRaisesRegex(ValueError, "extern_mode"):
+            analyze_semantic_primfunc_vnext(
+                self._single_store_primfunc(),
+                kernel_id="stage1-invalid-extern-mode",
+                target_arch="sm_90a",
+                extern_mode="permissive",  # type: ignore[arg-type]
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
