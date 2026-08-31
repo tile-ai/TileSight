@@ -2097,7 +2097,7 @@ class SemanticStructuralDeriver:
             owner = (
                 "work_grid"
                 if axis.binding_tag.startswith("blockIdx.")
-                else "actor_instances"
+                else "non_work_mapping"
             )
             evidence_id = evidence.add(
                 f"evidence.multiplicity.{len(entries):04d}",
@@ -2114,7 +2114,11 @@ class SemanticStructuralDeriver:
                     extent=axis.extent,
                     applied_multiplier_owner=owner,
                     representational_mirrors=(
-                        f"launch.{axis.binding_tag}.{_token(axis.id)}",
+                        (
+                            f"launch.{axis.binding_tag}.{_token(axis.id)}"
+                            if owner == "work_grid"
+                            else f"nonwork.thread_mapping.{_token(axis.id)}"
+                        ),
                     ),
                     proof_evidence_ids=(evidence_id,),
                 )

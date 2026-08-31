@@ -265,6 +265,64 @@ class InterpretedWork:
 
 
 @dataclass(frozen=True)
+class WorkAxisOwnership:
+    """Proof that one semantic axis is multiplied outside phase-local Work."""
+
+    axis_fact_id: str
+    owner: Literal[
+        "periodic_iteration", "work_grid", "predicate", "non_work_mapping"
+    ]
+    source_fact_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_id("Work ownership axis_fact_id", self.axis_fact_id)
+        _require_choice(
+            "Work ownership owner",
+            self.owner,
+            ("periodic_iteration", "work_grid", "predicate", "non_work_mapping"),
+        )
+        _require_unique(
+            "Work ownership source_fact_ids", self.source_fact_ids, nonempty=True
+        )
+
+
+@dataclass(frozen=True)
+class WorkDomainOwnership:
+    """Narrow Stage-3 projection consumed by semantic Work interpretation."""
+
+    axes: tuple[WorkAxisOwnership, ...]
+
+    def __post_init__(self) -> None:
+        _require_unique(
+            "Work ownership axis IDs", tuple(item.axis_fact_id for item in self.axes)
+        )
+
+    @property
+    def lifted_axis_ids(self) -> frozenset[str]:
+        return frozenset(item.axis_fact_id for item in self.axes)
+
+
+@dataclass(frozen=True)
+class PhaseTopologyCostContext:
+    """Narrow topology facts permitted in a workload calibration key."""
+
+    phase_id: str
+    pipeline_stages: int | Literal["not_applicable"]
+    dependency_pattern: tuple[tuple[Any, ...], ...]
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_official_id("topology cost phase_id", self.phase_id)
+        if self.pipeline_stages != "not_applicable" and (
+            type(self.pipeline_stages) is not int or self.pipeline_stages <= 0
+        ):
+            raise ValueError("pipeline_stages must be positive or not_applicable")
+        if len(self.dependency_pattern) != len(set(self.dependency_pattern)):
+            raise ValueError("topology cost dependency_pattern cannot contain duplicates")
+        _require_unique("topology cost evidence_ids", self.evidence_ids)
+
+
+@dataclass(frozen=True)
 class LoweringEvidenceRecord:
     evidence_id: str
     kind: str
@@ -385,6 +443,10 @@ class CostBindingDescriptor:
     logical_resources: tuple[str, ...]
     calibration_key_fields: JsonFields
     context_fields: tuple[str, ...]
+    conflict_policy: Literal["exclusive_component"] = "exclusive_component"
+    composition_policy: Literal[
+        "calibrated_workload_timing"
+    ] = "calibrated_workload_timing"
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -406,6 +468,14 @@ class CostBindingDescriptor:
             _freeze_fields("calibration_key_fields", self.calibration_key_fields),
         )
         _require_unique("context_fields", self.context_fields)
+        _require_choice(
+            "cost conflict_policy", self.conflict_policy, ("exclusive_component",)
+        )
+        _require_choice(
+            "cost composition_policy",
+            self.composition_policy,
+            ("calibrated_workload_timing",),
+        )
 
 
 @dataclass(frozen=True)
@@ -493,7 +563,12 @@ class MultiplicityLedgerEntry:
     slice_spec: JsonFields
     extent: int | str
     applied_multiplier_owner: Literal[
-        "work", "actor_instances", "periodic_iteration", "work_grid", "predicate"
+        "work",
+        "actor_instances",
+        "periodic_iteration",
+        "work_grid",
+        "predicate",
+        "non_work_mapping",
     ]
     representational_mirrors: tuple[str, ...]
     proof_evidence_ids: tuple[str, ...]
@@ -1316,6 +1391,10 @@ class CalibrationRequirement:
     calibration_key_fields: JsonFields
     logical_resources: tuple[str, ...]
     context_fields: tuple[str, ...]
+    conflict_policy: Literal["exclusive_component"] = "exclusive_component"
+    composition_policy: Literal[
+        "calibrated_workload_timing"
+    ] = "calibrated_workload_timing"
 
     def __post_init__(self) -> None:
         _require_official_id("calibration phase_id", self.phase_id)
@@ -1331,6 +1410,14 @@ class CalibrationRequirement:
         for resource in self.logical_resources:
             _require_official_id("calibration logical resource", resource)
         _require_unique("calibration context_fields", self.context_fields)
+        _require_choice(
+            "calibration conflict_policy", self.conflict_policy, ("exclusive_component",)
+        )
+        _require_choice(
+            "calibration composition_policy",
+            self.composition_policy,
+            ("calibrated_workload_timing",),
+        )
 
 
 @dataclass(frozen=True)
@@ -1400,7 +1487,17 @@ class StaticClosureReceipt:
     selected_phase_ids: tuple[str, ...]
     actor_coverage: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], str], ...]
     component_coverage: tuple[
-        tuple[str, str, str, tuple[str, ...], JsonFields, tuple[str, ...]], ...
+        tuple[
+            str,
+            str,
+            str,
+            tuple[str, ...],
+            JsonFields,
+            tuple[str, ...],
+            str,
+            str,
+        ],
+        ...,
     ]
     resource_order_coverage: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
     dependency_ids: tuple[str, ...]
@@ -1455,7 +1552,7 @@ class StaticClosureReceipt:
                 "closure actors do not own each selected phase exactly once"
             )
         if any(
-            type(item) is not tuple or len(item) != 6
+            type(item) is not tuple or len(item) != 8
             for item in self.component_coverage
         ):
             raise TypeError("closure component coverage entries are malformed")
@@ -1470,10 +1567,20 @@ class StaticClosureReceipt:
             resources,
             _keys,
             _context,
+            conflict_policy,
+            composition_policy,
         ) in self.component_coverage:
             _require_official_id("closure component phase", phase)
             _require_id("closure component ID", component)
             _require_id("closure work schema", work_schema)
+            _require_choice(
+                "closure conflict policy", conflict_policy, ("exclusive_component",)
+            )
+            _require_choice(
+                "closure composition policy",
+                composition_policy,
+                ("calibrated_workload_timing",),
+            )
             for resource in resources:
                 _require_official_id("closure logical resource", resource)
                 expected_resources.setdefault(resource, set()).add(phase)
@@ -1614,12 +1721,14 @@ class TileSightReadinessReport:
                     item.logical_resources,
                     item.calibration_key_fields,
                     item.context_fields,
+                    item.conflict_policy,
+                    item.composition_policy,
                 )
                 for item in self.calibration_requirements
             )
             closure_requirement_payload = tuple(
-                (phase, component, resources, keys, context)
-                for phase, component, _schema, resources, keys, context in (
+                (phase, component, resources, keys, context, conflict, composition)
+                for phase, component, _schema, resources, keys, context, conflict, composition in (
                     closure.component_coverage
                 )
             )
@@ -1891,6 +2000,8 @@ def _static_closure_receipt(facts: ReadinessFacts) -> StaticClosureReceipt:
             item.logical_resources,
             item.calibration_key_fields,
             item.context_fields,
+            item.conflict_policy,
+            item.composition_policy,
         )
         for item in (binding_by_phase[phase] for phase in facts.selected_phase_ids)
     )

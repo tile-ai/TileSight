@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import tilelang  # noqa: F401
@@ -57,6 +59,18 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                 tilesight_revision=cls.manifest["environment"]["tilesight_revision"],
             )
             cls.semantic[case["case_id"]] = bundle.semantic
+
+    def _prepared(self, case_id):
+        from tilesight_for_tilelang.lowering.assembler import _prepare
+        from tilesight_for_tilelang.lowering.components import (
+            builtin_work_component_registry,
+        )
+
+        return _prepare(
+            self.semantic[case_id],
+            parameter_bindings=(),
+            registry=builtin_work_component_registry(),
+        )
 
     def test_analysis_matches_all_manifest_expectations(self):
         for case in self.manifest["cases"]:
@@ -173,6 +187,289 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                     self.assertTrue(all(len(items) == 1 for items in writers.values()))
                     for pipeline in loop.pipeline_buffers:
                         self.assertEqual(pipeline.buffer.slots, pipeline.capacity)
+
+    def test_full_native_ssa_preserves_cross_owner_storage_identity(self):
+        from tilesight_for_tilelang.lowering.assembler import (
+            _assemble,
+            _request_templates,
+        )
+
+        for case_id in (
+            "gemm_1024_fp16",
+            "reduce_sum_4096x1024_fp16",
+            "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+        ):
+            with self.subTest(case_id=case_id):
+                prepared = self._prepared(case_id)
+                request = next(
+                    item
+                    for item in _request_templates(prepared)
+                    if item.scope == "full_native"
+                )
+                assembled = _assemble(prepared, request)
+                loops = assembled.kernel_ir.launches[0].periodic_loops
+                phase_values = {
+                    phase.name: phase for loop in loops for phase in loop.phases
+                }
+                owner = {
+                    phase.name: index
+                    for index, loop in enumerate(loops)
+                    for phase in loop.phases
+                }
+                projections = {
+                    item.phase_id: item for item in prepared.topology.phases
+                }
+                for phase_id in assembled.selected_phase_ids:
+                    phase = phase_values[phase_id]
+                    if projections[phase_id].read_access_ids:
+                        self.assertTrue(phase.reads)
+                    if projections[phase_id].write_access_ids:
+                        self.assertTrue(phase.writes)
+                if case_id != "gemm_1024_fp16":
+                    continue
+                crossed = 0
+                dependency_names = {
+                    item.name for loop in loops for item in loop.dependencies
+                }
+                for dependency in prepared.topology.dependencies:
+                    if dependency.kind != "raw" or owner[
+                        dependency.source_phase_id
+                    ] == owner[dependency.target_phase_id]:
+                        continue
+                    crossed += 1
+                    source_aliases = {
+                        item.alias_group
+                        for item in phase_values[dependency.source_phase_id].writes
+                    }
+                    target_aliases = {
+                        item.alias_group
+                        for item in phase_values[dependency.target_phase_id].reads
+                    }
+                    self.assertTrue(source_aliases.intersection(target_aliases))
+                    self.assertLess(
+                        owner[dependency.source_phase_id],
+                        owner[dependency.target_phase_id],
+                    )
+                    self.assertNotIn(dependency.dependency_id, dependency_names)
+                self.assertGreater(crossed, 0)
+
+    def test_calibration_skeleton_is_phase_local_and_policy_complete(self):
+        from tilesight_for_tilelang.lowering.assembler import (
+            _region_descendant_phases,
+        )
+
+        expected_context = (
+            "wave_kind",
+            "physical_sm_count",
+            "logical_slot_count",
+            "active_physical_sms",
+            "active_logical_slots",
+            "resident_work_units_per_slot",
+            "work_units",
+            "topology",
+        )
+        for case_id, body_stages in (
+            ("gemm_1024_fp16", 3),
+            ("conv2d_1x1_n1_c128_h64_w64_o256_fp16", 2),
+        ):
+            prepared = self._prepared(case_id)
+            values = []
+            for binding in prepared.cost_bindings:
+                keys = dict(binding.calibration_key_fields)
+                values.append(keys["tl.topology.pipeline_stages"])
+                self.assertIn("tl.topology.dependency_pattern", keys)
+                self.assertEqual(binding.context_fields, expected_context)
+                self.assertEqual(binding.conflict_policy, "exclusive_component")
+                self.assertEqual(
+                    binding.composition_policy, "calibrated_workload_timing"
+                )
+            self.assertIn(body_stages, values)
+            self.assertIn("not_applicable", values)
+            loop_phases = {
+                phase_id
+                for region in prepared.topology.regions
+                if region.kind in {"loop", "periodic_loop"}
+                for phase_id in _region_descendant_phases(
+                    prepared.topology, region.region_id
+                )
+            }
+            binding_by_phase = {
+                item.phase_id: dict(item.calibration_key_fields)
+                for item in prepared.cost_bindings
+            }
+            for phase_id in set(prepared.topology.phase_ids) - loop_phases:
+                self.assertEqual(
+                    binding_by_phase[phase_id]["tl.topology.pipeline_stages"],
+                    "not_applicable",
+                )
+
+    def test_readiness_is_fail_closed_for_components_releases_and_backend(self):
+        from tilesight_for_tilelang.lowering import build_stage4_reports
+        from tilesight_for_tilelang.lowering.components import (
+            WorkComponentRegistry,
+            builtin_work_component_registry,
+        )
+
+        analysis, suite = build_stage4_reports(
+            self.semantic["gemm_1024_fp16"],
+            case_id="missing-component",
+            arch=self.arch,
+            registry=WorkComponentRegistry(),
+        )
+        self.assertEqual(
+            (analysis.semantic_status, analysis.work_status, analysis.topology_status),
+            ("complete", "complete", "complete"),
+        )
+        report = suite.report("lowering.unresolved")
+        self.assertEqual(report.readiness, "not_ready")
+        self.assertEqual(report.official_probe_status, "not_run")
+        self.assertTrue(
+            any(item.code == "DAG_COMPONENT_UNREGISTERED" for item in report.blockers)
+        )
+
+        builtin = builtin_work_component_registry()
+        ambiguous = WorkComponentRegistry()
+        for descriptor in builtin.descriptors():
+            ambiguous.register(descriptor)
+        ambiguous.register(
+            replace(builtin.descriptors()[0], component_id="duplicate.component.v1")
+        )
+        _analysis, suite = build_stage4_reports(
+            self.semantic["gemm_1024_fp16"],
+            case_id="ambiguous-component",
+            arch=self.arch,
+            registry=ambiguous,
+        )
+        report = suite.report("lowering.unresolved")
+        self.assertEqual(report.readiness, "not_ready")
+        self.assertTrue(
+            any(item.code == "DAG_COMPONENT_AMBIGUOUS" for item in report.blockers)
+        )
+
+        with patch(
+            "tilesight_for_tilelang.lowering.assembler.resolve_pipeline_releases",
+            return_value=((), ("injected unresolved release",)),
+        ):
+            _analysis, suite = build_stage4_reports(
+                self.semantic[
+                    "attention_persistent_b1_h32_s2048_d128_fp16"
+                ],
+                case_id="release-failure",
+                arch=self.arch,
+            )
+        report = suite.report("lowering.unresolved")
+        self.assertEqual(report.readiness, "not_ready")
+        self.assertTrue(
+            any(
+                item.code == "DAG_PIPELINE_RELEASE_UNRESOLVED"
+                for item in report.blockers
+            )
+        )
+
+        _analysis, suite = build_stage4_reports(
+            self.semantic["gemm_1024_fp16"], case_id="missing-arch", arch=None
+        )
+        self.assertEqual(
+            suite.report("gemm.full_native").readiness, "failed"
+        )
+        self.assertEqual(
+            suite.report("gemm.full_native").blockers[0].code,
+            "DAG_OFFICIAL_PROBE_FAILED",
+        )
+
+        with patch(
+            "tilesight_for_tilelang.lowering.assembler._probe",
+            side_effect=RuntimeError("injected"),
+        ):
+            _analysis, suite = build_stage4_reports(
+                self.semantic["gemm_1024_fp16"],
+                case_id="probe-failure",
+                arch=self.arch,
+            )
+        self.assertTrue(
+            all(item.readiness == "failed" for item in suite.reports.values())
+        )
+        self.assertTrue(
+            all(
+                item.blockers[0].code == "DAG_OFFICIAL_PROBE_FAILED"
+                for item in suite.reports.values()
+            )
+        )
+
+    def test_structure_fingerprint_binds_work_dependency_pipeline_and_launch(self):
+        from tilesight_for_tilelang.lowering.assembler import (
+            _assemble,
+            _request_templates,
+        )
+
+        prepared = self._prepared("gemm_1024_fp16")
+        request = next(
+            item
+            for item in _request_templates(prepared)
+            if item.scope == "periodic_dag"
+        )
+        baseline = _assemble(prepared, request).structure_fingerprint
+        repeated = _assemble(prepared, request)
+        self.assertEqual(repeated.structure_fingerprint, baseline)
+        selected = set(repeated.selected_phase_ids)
+        phase_id = next(item for item in prepared.phase_work if item in selected)
+        mutated_work = dict(prepared.phase_work)
+        mutated_work[phase_id] = replace(
+            mutated_work[phase_id], flops=mutated_work[phase_id].flops + 1
+        )
+        work_digest = _assemble(
+            replace(prepared, phase_work=mutated_work), request
+        ).structure_fingerprint
+
+        dependency = next(
+            item
+            for item in prepared.topology.dependencies
+            if {item.source_phase_id, item.target_phase_id}.issubset(selected)
+        )
+        dependency_digest = _assemble(
+            replace(
+                prepared,
+                topology=replace(
+                    prepared.topology,
+                    dependencies=tuple(
+                        item
+                        for item in prepared.topology.dependencies
+                        if item.dependency_id != dependency.dependency_id
+                    ),
+                ),
+            ),
+            request,
+        ).structure_fingerprint
+
+        pipeline = prepared.topology.pipeline_buffers[0]
+        pipeline_digest = _assemble(
+            replace(
+                prepared,
+                topology=replace(
+                    prepared.topology,
+                    pipeline_buffers=(
+                        replace(pipeline, capacity=pipeline.capacity + 1),
+                        *prepared.topology.pipeline_buffers[1:],
+                    ),
+                ),
+            ),
+            request,
+        ).structure_fingerprint
+        launch_request = replace(
+            request,
+            launch_binding=replace(
+                request.launch_binding, threads=request.launch_binding.threads + 32
+            ),
+        )
+        launch_digest = _assemble(prepared, launch_request).structure_fingerprint
+        digests = {
+            "baseline": baseline,
+            "work": work_digest,
+            "dependency": dependency_digest,
+            "pipeline": pipeline_digest,
+            "launch": launch_digest,
+        }
+        self.assertEqual(len(set(digests.values())), 5, digests)
 
     def test_softcap_mutation_preserves_non_pointwise_work(self):
         from experiments.reproducers.gate_dag_lowering_stage1_semantics import (

@@ -17,6 +17,8 @@ from .contracts import (
     MultiplicityLedger,
     MultiplicityLedgerEntry,
     WorkEvidence,
+    WorkAxisOwnership,
+    WorkDomainOwnership,
 )
 
 WORK_SCHEMA = "tl.work/v1"
@@ -88,23 +90,62 @@ def _payload_literals(operation: SemanticOperationFact) -> dict[str, Any]:
     return {item.name: item.literal for item in operation.primitive_payload.arguments}
 
 
+def build_work_domain_ownership(*, semantic: Any, topology: Any) -> WorkDomainOwnership:
+    """Project structural multiplicity ownership into the narrow Work contract."""
+
+    ownership: dict[str, WorkAxisOwnership] = {}
+    for axis in semantic.axes:
+        if axis.binding_tag is None:
+            continue
+        owner = (
+            "work_grid"
+            if axis.binding_tag.startswith("blockIdx")
+            else "non_work_mapping"
+        )
+        ownership[axis.id] = WorkAxisOwnership(axis.id, owner, (axis.id,))
+    loops = {item.id: item for item in semantic.loops}
+    loops_by_region = {item.region_id: item for item in semantic.loops}
+    lifted_loop_ids = {
+        loop_id
+        for item in topology.periodic_descriptors
+        for loop_id in item.source_loop_ids
+    }
+    for partition in topology.persistent_partitions:
+        lifted_loop_ids.update(partition.persistent_loop_ids)
+        lifted_loop_ids.update(partition.sub_loop_ids)
+        lifted_loop_ids.update(partition.iteration_loop_ids)
+    for region in topology.regions:
+        if region.kind not in {"loop", "periodic_loop"}:
+            continue
+        lifted_loop_ids.update(
+            loops_by_region[source].id
+            for source in region.source_region_ids
+            if source in loops_by_region
+        )
+    for loop_id in sorted(lifted_loop_ids):
+        if loop_id not in loops or loops[loop_id].axis_id is None:
+            continue
+        axis_id = loops[loop_id].axis_id
+        ownership[axis_id] = WorkAxisOwnership(
+            axis_id, "periodic_iteration", (loop_id,)
+        )
+    return WorkDomainOwnership(tuple(ownership[key] for key in sorted(ownership)))
+
+
 def _operation_domain(
-    operation: SemanticOperationFact, facts: Any
+    operation: SemanticOperationFact,
+    facts: Any,
+    lifted_axis_ids: frozenset[str],
 ) -> tuple[tuple[str, ...], tuple[int | str, ...]]:
-    """Return only axes owned by one phase occurrence, excluding owner loops."""
+    """Return logical axes owned by Work, excluding only proved lifted axes."""
 
     domain = facts.domains.get(operation.domain_id)
     if domain is None:
         return (), ()
-    loop_axis_ids = {
-        loop.axis_id
-        for loop in facts.loop_ancestors(operation.region_id)
-        if loop.axis_id is not None
-    }
     retained = tuple(
         (axis_id, extent)
         for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True)
-        if axis_id not in loop_axis_ids
+        if axis_id not in lifted_axis_ids
     )
     return tuple(item[0] for item in retained), tuple(item[1] for item in retained)
 
@@ -144,6 +185,64 @@ def _access_footprint(
         if extent is None or element_bytes is None:
             return None
         footprint = extent * element_bytes
+        if access.access_kind in {"read", "read_write", "atomic"}:
+            read_bytes += footprint
+        if access.access_kind in {"write", "read_write", "atomic"}:
+            write_bytes += footprint
+        records.append((access.access_kind, buffer.scope, buffer.dtype, footprint))
+    return read_bytes, write_bytes, tuple(records)
+
+
+def _expression_variable_names(expression_ids: tuple[str, ...], facts: Any) -> set[str]:
+    result: set[str] = set()
+    seen: set[str] = set()
+    stack = list(expression_ids)
+    while stack:
+        expression_id = stack.pop()
+        if expression_id in seen:
+            continue
+        seen.add(expression_id)
+        expression = facts.expressions.get(expression_id)
+        if expression is None:
+            continue
+        if expression.opcode.startswith("var:"):
+            result.add(expression.opcode.removeprefix("var:"))
+        stack.extend(expression.operand_ids)
+    return result
+
+
+def _projected_pointwise_footprint(
+    operation: SemanticOperationFact,
+    facts: Any,
+    bindings: dict[str, Any],
+    work_axis_ids: tuple[str, ...],
+) -> tuple[int, int, tuple[tuple[str, str, str, int], ...]] | None:
+    """Count unique addresses over Work-owned axes with proved index dependence."""
+
+    axes = {item.id: item for item in facts.semantic.axes}
+    read_bytes = 0
+    write_bytes = 0
+    records: list[tuple[str, str, str, int]] = []
+    for access_id in operation.access_ids:
+        access = facts.accesses[access_id]
+        buffer = facts.buffers[access.buffer_id]
+        base = _shape_product(access.region_shape or buffer.shape, bindings)
+        element_bytes = _dtype_bytes(buffer.dtype)
+        if base is None or element_bytes is None:
+            return None
+        variable_names = _expression_variable_names(
+            (*access.index_root_ids,), facts
+        )
+        multiplier = 1
+        for axis_id in work_axis_ids:
+            axis = axes[axis_id]
+            if axis_id not in access.enclosing_axis_ids or axis.name not in variable_names:
+                continue
+            extent = _resolve_dimension(axis.extent, bindings)
+            if extent is None:
+                return None
+            multiplier *= extent
+        footprint = base * multiplier * element_bytes
         if access.access_kind in {"read", "read_write", "atomic"}:
             read_bytes += footprint
         if access.access_kind in {"write", "read_write", "atomic"}:
@@ -213,6 +312,7 @@ class TileLangSemanticInterpreter:
         *,
         operation: SemanticOperationFact,
         facts: Any,
+        domain_ownership: WorkDomainOwnership = WorkDomainOwnership(()),
         parameter_bindings: JsonFields = (),
     ) -> InterpretedWork:
         bindings = dict(parameter_bindings)
@@ -231,9 +331,13 @@ class TileLangSemanticInterpreter:
         if operation.kind == "contraction":
             return self._contraction(operation, facts, bindings)
         if operation.kind == "reduction":
-            return self._reduction(operation, facts, bindings)
+            return self._reduction(
+                operation, facts, bindings, domain_ownership.lifted_axis_ids
+            )
         if operation.kind in {"arithmetic", "elementwise", "fill"}:
-            return self._pointwise(operation, facts, bindings)
+            return self._pointwise(
+                operation, facts, bindings, domain_ownership.lifted_axis_ids
+            )
         return self._incomplete(
             operation,
             facts,
@@ -243,12 +347,17 @@ class TileLangSemanticInterpreter:
         )
 
     def interpret_all(
-        self, *, facts: Any, parameter_bindings: JsonFields = ()
+        self,
+        *,
+        facts: Any,
+        domain_ownership: WorkDomainOwnership,
+        parameter_bindings: JsonFields = (),
     ) -> tuple[InterpretedWork, ...]:
         return tuple(
             self.interpret(
                 operation=operation,
                 facts=facts,
+                domain_ownership=domain_ownership,
                 parameter_bindings=parameter_bindings,
             )
             for operation in facts.operation_order()
@@ -423,9 +532,13 @@ class TileLangSemanticInterpreter:
         )
 
     def _pointwise(
-        self, operation: SemanticOperationFact, facts: Any, bindings: dict[str, Any]
+        self,
+        operation: SemanticOperationFact,
+        facts: Any,
+        bindings: dict[str, Any],
+        lifted_axis_ids: frozenset[str],
     ) -> InterpretedWork:
-        _axis_ids, shape = _operation_domain(operation, facts)
+        axis_ids, shape = _operation_domain(operation, facts, lifted_axis_ids)
         elements = _shape_product(shape, bindings)
         if elements is None:
             return self._incomplete(
@@ -456,7 +569,9 @@ class TileLangSemanticInterpreter:
         totals: Counter[str] = Counter()
         for category, _opcode, _dtype, count in histogram:
             totals[category] += count * elements
-        footprint = _access_footprint(operation, facts, bindings)
+        footprint = _projected_pointwise_footprint(
+            operation, facts, bindings, axis_ids
+        )
         if footprint is None:
             return self._incomplete(
                 operation,
@@ -489,10 +604,14 @@ class TileLangSemanticInterpreter:
         )
 
     def _reduction(
-        self, operation: SemanticOperationFact, facts: Any, bindings: dict[str, Any]
+        self,
+        operation: SemanticOperationFact,
+        facts: Any,
+        bindings: dict[str, Any],
+        lifted_axis_ids: frozenset[str],
     ) -> InterpretedWork:
         payload = _payload_literals(operation)
-        _axis_ids, shape = _operation_domain(operation, facts)
+        _axis_ids, shape = _operation_domain(operation, facts, lifted_axis_ids)
         total = _shape_product(shape, bindings)
         axis = payload.get("dimension")
         if total is None or type(axis) is not int or axis < 0 or axis >= len(shape):
@@ -596,25 +715,25 @@ def project_phase_work(
 
 
 def build_work_multiplicity(
-    *, semantic: Any, interpreted: tuple[InterpretedWork, ...], base: MultiplicityLedger
+    *,
+    semantic: Any,
+    topology: Any,
+    interpreted: tuple[InterpretedWork, ...],
+    base: MultiplicityLedger,
 ) -> MultiplicityLedger:
-    """Extend structural multiplicity with one owner per logical Work factor."""
+    """Close the ledger over Work, periodic, boundary, and grid factors."""
 
     operations = {item.id: item for item in semantic.operations}
-    loops_by_region = {item.region_id: item for item in semantic.loops}
-    regions = {item.id: item for item in semantic.regions}
-
-    def ancestors(region_id: str) -> tuple[str, ...]:
-        result: list[str] = []
-        current = regions[region_id].parent_id
-        while current is not None:
-            result.append(current)
-            current = regions[current].parent_id
-        return tuple(result)
+    axes = {item.id: item for item in semantic.axes}
+    lifted_axis_ids = build_work_domain_ownership(
+        semantic=semantic, topology=topology
+    ).lifted_axis_ids
 
     entries = list(base.entries)
     for item in interpreted:
         if item.status != "complete" or item.work is None:
+            continue
+        if item.work.flops + item.work.bytes == 0:
             continue
         operation = operations[item.operation_id]
         if operation.domain_id is None:
@@ -622,18 +741,12 @@ def build_work_multiplicity(
         domain = next(
             item for item in semantic.domains if item.id == operation.domain_id
         )
-        loop_axis_ids = {
-            loops_by_region[region_id].axis_id
-            for region_id in ancestors(operation.region_id)
-            if region_id in loops_by_region
-            and loops_by_region[region_id].axis_id is not None
-        }
         work_factors = tuple(
             (index, axis_id, extent)
             for index, (axis_id, extent) in enumerate(
                 zip(domain.axis_ids, domain.shape, strict=True)
             )
-            if axis_id not in loop_axis_ids and extent != 0
+            if axis_id not in lifted_axis_ids and extent != 0
         )
         for index, axis_id, extent in work_factors:
             entries.append(
@@ -644,6 +757,7 @@ def build_work_multiplicity(
                         "operation_id": operation.id,
                         "domain_id": domain.id,
                         "dimension": index,
+                        "formula_factor": axes[axis_id].name,
                     },
                     extent=extent,
                     applied_multiplier_owner="work",
@@ -669,12 +783,261 @@ def build_work_multiplicity(
                     proof_evidence_ids=(item.evidence.evidence_id,),
                 )
             )
+
+    loops = {item.id: item for item in semantic.loops}
+    if topology.persistent_work_unit_classes:
+        descriptor_by_region = {
+            item.region_id: item for item in topology.periodic_descriptors
+        }
+        for work_class in topology.persistent_work_unit_classes:
+            proof = work_class.evidence_ids
+            class_slice = {"work_class_id": work_class.class_id}
+            entries.append(
+                MultiplicityLedgerEntry(
+                    entry_id=f"persistent.class.{work_class.class_index}.work_grid",
+                    axis_fact_id=work_class.class_id,
+                    slice_spec={**class_slice, "factor": "outer_assignment"},
+                    extent=work_class.outer_assignment_multiplicity,
+                    applied_multiplier_owner="work_grid",
+                    representational_mirrors=(
+                        f"persistent.{work_class.class_id}.outer_assignment",
+                    ),
+                    proof_evidence_ids=proof,
+                )
+            )
+            iteration_loop_id = work_class.source_actor_loop_ids[-1]
+            iteration_axis = (
+                loops[iteration_loop_id].axis_id
+                if iteration_loop_id in loops
+                and loops[iteration_loop_id].axis_id is not None
+                else iteration_loop_id
+            )
+            for segment, count, region_id, owner in (
+                (
+                    "first",
+                    work_class.first_iteration_count,
+                    work_class.first_region_id,
+                    "predicate",
+                ),
+                (
+                    "middle",
+                    work_class.steady_middle_count,
+                    work_class.middle_region_id,
+                    "periodic_iteration",
+                ),
+                (
+                    "last",
+                    work_class.last_iteration_count,
+                    work_class.last_region_id,
+                    "predicate",
+                ),
+                (
+                    "finalize",
+                    work_class.drain_finalize_count,
+                    work_class.finalize_region_id,
+                    "predicate",
+                ),
+            ):
+                if count == 0:
+                    continue
+                mirrors = [f"persistent.{work_class.class_id}.{segment}.count"]
+                if segment == "middle":
+                    descriptor = descriptor_by_region[region_id]
+                    mirrors.extend(
+                        (
+                            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
+                            f"tilesight.region.{descriptor.region_id}.trip_count",
+                        )
+                    )
+                entries.append(
+                    MultiplicityLedgerEntry(
+                        entry_id=(
+                            f"persistent.class.{work_class.class_index}.{segment}"
+                        ),
+                        axis_fact_id=iteration_axis,
+                        slice_spec={**class_slice, "segment": segment},
+                        extent=count,
+                        applied_multiplier_owner=owner,
+                        representational_mirrors=tuple(mirrors),
+                        proof_evidence_ids=proof,
+                    )
+                )
+    else:
+        periodic_region_ids = {
+            item.region_id for item in topology.periodic_descriptors
+        }
+        for descriptor in topology.periodic_descriptors:
+            source_loop = loops[descriptor.source_loop_ids[-1]]
+            entries.append(
+                MultiplicityLedgerEntry(
+                    entry_id=f"periodic.factor.{_token(descriptor.descriptor_id)}",
+                    axis_fact_id=source_loop.axis_id or source_loop.id,
+                    slice_spec={"periodic_descriptor_id": descriptor.descriptor_id},
+                    extent=descriptor.iteration_semantics,
+                    applied_multiplier_owner="periodic_iteration",
+                    representational_mirrors=(
+                        f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
+                        f"tilesight.region.{descriptor.region_id}.trip_count",
+                    ),
+                    proof_evidence_ids=descriptor.partition_evidence_ids,
+                )
+            )
+        for region in topology.regions:
+            if (
+                region.kind not in {"loop", "periodic_loop"}
+                or region.region_id in periodic_region_ids
+                or region.trip_count is None
+            ):
+                continue
+            entries.append(
+                MultiplicityLedgerEntry(
+                    entry_id=f"region.factor.{_token(region.region_id)}",
+                    axis_fact_id=region.source_region_ids[0],
+                    slice_spec={"region_id": region.region_id},
+                    extent=region.trip_count,
+                    applied_multiplier_owner="periodic_iteration",
+                    representational_mirrors=(
+                        f"tilesight.region.{region.region_id}.trip_count",
+                    ),
+                    proof_evidence_ids=region.evidence_ids,
+                )
+            )
     return MultiplicityLedger(tuple(entries))
+
+
+def validate_work_multiplicity(
+    *,
+    semantic: Any,
+    topology: Any,
+    interpreted: tuple[InterpretedWork, ...],
+    ledger: MultiplicityLedger,
+) -> tuple[str, ...]:
+    """Return missing frozen multiplicity mirrors without guessing ownership."""
+
+    mirrors = {
+        mirror for item in ledger.entries for mirror in item.representational_mirrors
+    }
+    required: set[str] = set()
+    for descriptor in topology.periodic_descriptors:
+        required.add(f"tilesight.periodic.{descriptor.descriptor_id}.iterations")
+        required.add(f"tilesight.region.{descriptor.region_id}.trip_count")
+    for work_class in topology.persistent_work_unit_classes:
+        required.update(
+            {
+                f"persistent.{work_class.class_id}.outer_assignment",
+                f"persistent.{work_class.class_id}.first.count",
+                f"persistent.{work_class.class_id}.finalize.count",
+            }
+        )
+        if work_class.steady_middle_count:
+            required.add(f"persistent.{work_class.class_id}.middle.count")
+        if work_class.last_iteration_count:
+            required.add(f"persistent.{work_class.class_id}.last.count")
+    periodic_regions = {item.region_id for item in topology.periodic_descriptors}
+    if not topology.persistent_work_unit_classes:
+        required.update(
+            f"tilesight.region.{item.region_id}.trip_count"
+            for item in topology.regions
+            if item.kind in {"loop", "periodic_loop"}
+            and item.region_id not in periodic_regions
+            and item.trip_count is not None
+        )
+    errors = [
+        f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
+    ]
+    lifted = build_work_domain_ownership(
+        semantic=semantic, topology=topology
+    ).lifted_axis_ids
+    domains = {item.id: item for item in semantic.domains}
+    operations = {item.id: item for item in semantic.operations}
+    by_operation: dict[str, list[MultiplicityLedgerEntry]] = {}
+    for entry in ledger.entries:
+        operation_id = dict(entry.slice_spec).get("operation_id")
+        if type(operation_id) is str:
+            by_operation.setdefault(operation_id, []).append(entry)
+    for item in interpreted:
+        if item.status != "complete" or item.work is None:
+            continue
+        operation = operations[item.operation_id]
+        domain = domains.get(operation.domain_id)
+        if domain is None:
+            continue
+        expected = tuple(
+            (axis_id, extent)
+            for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True)
+            if axis_id not in lifted and extent != 0
+        )
+        observed = by_operation.get(operation.id, [])
+        observed_axes = tuple(
+            entry.axis_fact_id
+            for entry in observed
+            if not dict(entry.slice_spec).get("identity")
+        )
+        if observed_axes != tuple(axis_id for axis_id, _extent in expected):
+            errors.append(f"operation {operation.id} Work factors are not exhaustive")
+            continue
+        extents = tuple(
+            entry.extent for entry in observed if entry.axis_fact_id in observed_axes
+        )
+        if any(type(extent) is not int for extent in extents):
+            errors.append(f"operation {operation.id} has symbolic applied Work factors")
+            continue
+        logical_elements = prod(extents) if extents else 1
+        attrs = dict(item.work.attrs)
+        if item.work.kind == "contraction" and item.work.flops != 2 * logical_elements:
+            errors.append(
+                f"operation {operation.id} contraction factors disagree with FLOPs"
+            )
+        elif item.work.kind == "pointwise":
+            footprints = attrs.get("tl.work.access_footprints", ())
+            read_bytes = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"read", "read_write", "atomic"}
+            )
+            write_bytes = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"write", "read_write", "atomic"}
+            )
+            if (
+                attrs.get("tl.work.logical_elements") != logical_elements
+                or attrs.get("tl.work.read_bytes") != read_bytes
+                or attrs.get("tl.work.write_bytes") != write_bytes
+                or item.work.bytes != read_bytes + write_bytes
+            ):
+                errors.append(f"operation {operation.id} pointwise factors disagree")
+        elif item.work.kind == "reduction" and attrs.get(
+            "tl.work.reduced_elements"
+        ) != logical_elements:
+            errors.append(f"operation {operation.id} reduction factors disagree")
+        elif item.work.kind == "transfer":
+            footprints = attrs.get("tl.work.access_footprints", ())
+            read_bytes = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"read", "read_write", "atomic"}
+            )
+            write_bytes = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"write", "read_write", "atomic"}
+            )
+            if (
+                attrs.get("tl.work.read_bytes") != read_bytes
+                or attrs.get("tl.work.write_bytes") != write_bytes
+                or attrs.get("tl.work.request_bytes") != max(read_bytes, write_bytes)
+                or item.work.bytes != max(read_bytes, write_bytes)
+            ):
+                errors.append(f"operation {operation.id} transfer factors disagree")
+    return tuple(errors)
 
 
 __all__ = [
     "WORK_SCHEMA",
     "TileLangSemanticInterpreter",
     "build_work_multiplicity",
+    "build_work_domain_ownership",
     "project_phase_work",
+    "validate_work_multiplicity",
 ]

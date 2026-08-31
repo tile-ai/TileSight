@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from math import prod
 from pathlib import Path
 
 try:
@@ -31,8 +32,10 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         )
         from tilesight_for_tilelang.lowering.work import (
             TileLangSemanticInterpreter,
+            build_work_domain_ownership,
             build_work_multiplicity,
             project_phase_work,
+            validate_work_multiplicity,
         )
 
         manifest = json.loads(
@@ -60,7 +63,12 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             )
             facts = _Facts(bundle.semantic)
             topology = SemanticStructuralDeriver().derive(semantic=bundle.semantic)
-            interpreted = interpreter.interpret_all(facts=facts)
+            interpreted = interpreter.interpret_all(
+                facts=facts,
+                domain_ownership=build_work_domain_ownership(
+                    semantic=bundle.semantic, topology=topology
+                ),
+            )
             phase_work, diagnostics = project_phase_work(
                 topology=topology, interpreted=interpreted
             )
@@ -70,8 +78,16 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             cls.phase_work[case["case_id"]] = (phase_work, diagnostics)
             cls.ledgers[case["case_id"]] = build_work_multiplicity(
                 semantic=bundle.semantic,
+                topology=topology,
                 interpreted=interpreted,
                 base=topology.multiplicity,
+            )
+            cls.multiplicity_errors = getattr(cls, "multiplicity_errors", {})
+            cls.multiplicity_errors[case["case_id"]] = validate_work_multiplicity(
+                semantic=bundle.semantic,
+                topology=topology,
+                interpreted=interpreted,
+                ledger=cls.ledgers[case["case_id"]],
             )
 
     def _operation_work(self, case_id):
@@ -131,6 +147,19 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual(attrs["tl.work.reduced_elements"], 8 * 1024)
         self.assertEqual(attrs["tl.work.output_elements"], 8)
 
+    def test_reduce_pointwise_casts_include_finite_loop_work_and_bytes(self):
+        works = tuple(
+            item.work
+            for item in self.interpreted["reduce_sum_4096x1024_fp16"]
+            if item.work is not None and item.work.kind == "pointwise"
+        )
+        by_elements = {dict(item.attrs)["tl.work.logical_elements"]: item for item in works}
+        self.assertEqual(set(by_elements), {8, 8 * 1024})
+        self.assertEqual(by_elements[8 * 1024].flops, 8 * 1024)
+        self.assertEqual(by_elements[8 * 1024].bytes, 8 * 1024 * (2 + 4))
+        self.assertEqual(by_elements[8].flops, 8)
+        self.assertEqual(by_elements[8].bytes, 8 * (4 + 2))
+
     def test_pointwise_histogram_is_typed_and_domain_scaled(self):
         works = tuple(
             item.work
@@ -147,6 +176,43 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             self.assertTrue(
                 all(len(item) == 4 for item in attrs["tl.work.expression_signature"])
             )
+
+    def test_attention_pointwise_bytes_use_unique_address_projection(self):
+        dtype_bytes = {
+            "bool": 1,
+            "float16": 2,
+            "bfloat16": 2,
+            "float32": 4,
+            "int32": 4,
+        }
+        proved_broadcast = False
+        for item in self.interpreted[
+            "attention_persistent_b1_h32_s2048_d128_fp16"
+        ]:
+            work = item.work
+            if work is None or work.kind != "pointwise":
+                continue
+            attrs = dict(work.attrs)
+            footprints = attrs["tl.work.access_footprints"]
+            reads = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"read", "read_write", "atomic"}
+            )
+            writes = sum(
+                record[3]
+                for record in footprints
+                if record[0] in {"write", "read_write", "atomic"}
+            )
+            self.assertEqual(attrs["tl.work.read_bytes"], reads)
+            self.assertEqual(attrs["tl.work.write_bytes"], writes)
+            self.assertEqual(work.bytes, reads + writes)
+            elements = attrs["tl.work.logical_elements"]
+            proved_broadcast |= any(
+                dtype in dtype_bytes and footprint < elements * dtype_bytes[dtype]
+                for _kind, _scope, dtype, footprint in footprints
+            )
+        self.assertTrue(proved_broadcast)
 
     def test_multiplicity_has_one_owner_per_operation_domain_factor(self):
         for case_id, bundle in self.bundles.items():
@@ -170,6 +236,62 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                     is not None
                 }
                 self.assertEqual(owned, expected)
+
+    def test_multiplicity_closes_periodic_and_persistent_boundaries(self):
+        supported = {
+            key: value
+            for key, value in self.multiplicity_errors.items()
+            if key != "fft_c2c_batch1024_n1024_complex64"
+        }
+        self.assertFalse(any(supported.values()), supported)
+        gemm = self.ledgers["gemm_1024_fp16"].entries
+        periodic = tuple(
+            item for item in gemm if item.applied_multiplier_owner == "periodic_iteration"
+        )
+        self.assertTrue(any(item.extent == 32 for item in periodic))
+        self.assertFalse(
+            any(item.applied_multiplier_owner == "actor_instances" for item in gemm)
+        )
+        contraction = next(
+            item
+            for item in self.interpreted["gemm_1024_fp16"]
+            if item.work is not None and item.work.kind == "contraction"
+        )
+        factors = tuple(
+            item.extent
+            for item in gemm
+            if dict(item.slice_spec).get("operation_id")
+            == contraction.operation_id
+            and not dict(item.slice_spec).get("identity")
+        )
+        self.assertEqual(contraction.work.flops, 2 * prod(factors))
+
+        attention = self.ledgers[
+            "attention_persistent_b1_h32_s2048_d128_fp16"
+        ].entries
+        class_grid = tuple(
+            item
+            for item in attention
+            if dict(item.slice_spec).get("factor") == "outer_assignment"
+        )
+        finalize = tuple(
+            item
+            for item in attention
+            if dict(item.slice_spec).get("segment") == "finalize"
+        )
+        middle = tuple(
+            item
+            for item in attention
+            if dict(item.slice_spec).get("segment") == "middle"
+        )
+        self.assertEqual(len(class_grid), 16)
+        self.assertEqual({item.extent for item in class_grid}, {32})
+        self.assertEqual(len(finalize), 16)
+        self.assertEqual({item.extent for item in finalize}, {1})
+        self.assertEqual(len(middle), 14)
+        self.assertEqual(
+            sorted(item.extent for item in middle), list(range(1, 15))
+        )
 
 
 if __name__ == "__main__":

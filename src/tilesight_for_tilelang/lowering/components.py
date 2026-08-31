@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-
 from ..models import Diagnostic
-from .contracts import CostBindingDescriptor, JsonFields, LogicalWorkSpec
+from .contracts import (
+    CostBindingDescriptor,
+    JsonFields,
+    LogicalWorkSpec,
+    PhaseTopologyCostContext,
+)
 
 _COMMON_ATTRS = (
     "tl.work.schema",
@@ -25,6 +29,9 @@ class WorkComponentDescriptor:
     calibration_key_attrs: tuple[str, ...]
     context_fields: tuple[str, ...]
     required_attr_values: JsonFields = ()
+    topology_key_fields: tuple[str, ...] = ()
+    conflict_policy: str = "exclusive_component"
+    composition_policy: str = "calibrated_workload_timing"
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -40,6 +47,7 @@ class WorkComponentDescriptor:
             ("logical_resources", self.logical_resources),
             ("calibration_key_attrs", self.calibration_key_attrs),
             ("context_fields", self.context_fields),
+            ("topology_key_fields", self.topology_key_fields),
         ):
             if len(values) != len(set(values)):
                 raise ValueError(f"{label} cannot contain duplicates")
@@ -61,6 +69,10 @@ class WorkComponentDescriptor:
             raise ValueError("required_attr_values cannot contain duplicate keys")
         if not set(required_value_names).issubset(self.required_attrs):
             raise ValueError("required_attr_values must be required attrs")
+        if self.conflict_policy != "exclusive_component":
+            raise ValueError("unsupported component conflict policy")
+        if self.composition_policy != "calibrated_workload_timing":
+            raise ValueError("unsupported component composition policy")
 
     def accepts(self, work: LogicalWorkSpec) -> bool:
         attrs = {key for key, _value in work.attrs}
@@ -75,12 +87,28 @@ class WorkComponentDescriptor:
             )
         )
 
-    def bind(self, *, phase_id: str, work: LogicalWorkSpec) -> CostBindingDescriptor:
+    def bind(
+        self,
+        *,
+        phase_id: str,
+        work: LogicalWorkSpec,
+        topology_context: PhaseTopologyCostContext | None = None,
+    ) -> CostBindingDescriptor:
         attrs = dict(work.attrs)
         missing = set(self.calibration_key_attrs) - set(attrs)
         if missing:
             raise ValueError(
                 f"component {self.component_id} lacks calibration attrs {sorted(missing)}"
+            )
+        topology_fields = {} if topology_context is None else {
+            "tl.topology.pipeline_stages": topology_context.pipeline_stages,
+            "tl.topology.dependency_pattern": topology_context.dependency_pattern,
+        }
+        missing_topology = set(self.topology_key_fields) - set(topology_fields)
+        if missing_topology:
+            raise ValueError(
+                f"component {self.component_id} lacks topology calibration fields "
+                f"{sorted(missing_topology)}"
             )
         return CostBindingDescriptor(
             phase_id=phase_id,
@@ -89,8 +117,11 @@ class WorkComponentDescriptor:
             logical_resources=self.logical_resources,
             calibration_key_fields=tuple(
                 (name, attrs[name]) for name in self.calibration_key_attrs
-            ),
+            )
+            + tuple((name, topology_fields[name]) for name in self.topology_key_fields),
             context_fields=self.context_fields,
+            conflict_policy=self.conflict_policy,
+            composition_policy=self.composition_policy,
         )
 
 
@@ -123,12 +154,24 @@ class WorkComponentRegistry:
     def descriptors(self) -> tuple[WorkComponentDescriptor, ...]:
         return tuple(self._descriptors[key] for key in sorted(self._descriptors))
 
-    def select(self, *, phase_id: str, work: LogicalWorkSpec) -> ComponentSelection:
+    def select(
+        self,
+        *,
+        phase_id: str,
+        work: LogicalWorkSpec,
+        topology_context: PhaseTopologyCostContext | None = None,
+    ) -> ComponentSelection:
         candidates = tuple(item for item in self.descriptors() if item.accepts(work))
         if len(candidates) == 1:
             try:
                 return ComponentSelection(
-                    candidates[0].bind(phase_id=phase_id, work=work), "complete", ()
+                    candidates[0].bind(
+                        phase_id=phase_id,
+                        work=work,
+                        topology_context=topology_context,
+                    ),
+                    "complete",
+                    (),
                 )
             except ValueError as error:
                 return ComponentSelection(
@@ -168,6 +211,20 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
     """
 
     registry = WorkComponentRegistry()
+    wave_context = (
+        "wave_kind",
+        "physical_sm_count",
+        "logical_slot_count",
+        "active_physical_sms",
+        "active_logical_slots",
+        "resident_work_units_per_slot",
+        "work_units",
+        "topology",
+    )
+    topology_keys = (
+        "tl.topology.pipeline_stages",
+        "tl.topology.dependency_pattern",
+    )
     transfer_attrs = (
         *_COMMON_ATTRS,
         "tl.work.engine",
@@ -194,7 +251,8 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                     "tl.work.source_scope",
                     "tl.work.target_scope",
                 ),
-                context_fields=(),
+                context_fields=wave_context,
+                topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.engine", engine),),
             )
         )
@@ -224,7 +282,8 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "tl.work.mma_variant",
                 "tl.work.clear_accum",
             ),
-            context_fields=(),
+            context_fields=wave_context,
+            topology_key_fields=topology_keys,
         )
     )
     pointwise_attrs = (
@@ -256,7 +315,8 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                     "tl.work.expression_signature",
                     "tl.work.has_sfu",
                 ),
-                context_fields=(),
+                context_fields=wave_context,
+                topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.has_sfu", has_sfu),),
             )
         )
@@ -288,7 +348,8 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "tl.work.finalize_count",
                 "tl.work.clear",
             ),
-            context_fields=(),
+            context_fields=wave_context,
+            topology_key_fields=topology_keys,
         )
     )
     return registry

@@ -9,7 +9,9 @@ with ``timing=None``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, fields, is_dataclass
+from enum import Enum
 from hashlib import sha256
 from math import prod
 from typing import Any
@@ -37,6 +39,7 @@ from .contracts import (
     NativeExecutionBinding,
     NonExecutableIRSummary,
     PipelineReleaseBinding,
+    PhaseTopologyCostContext,
     ReadinessFacts,
     ResourceOrderBinding,
     SemanticAnalysisReport,
@@ -57,9 +60,102 @@ from .resource_order import (
 from .topology import SemanticStructuralDeriver, _Facts
 from .work import (
     TileLangSemanticInterpreter,
+    build_work_domain_ownership,
     build_work_multiplicity,
     project_phase_work,
+    validate_work_multiplicity,
 )
+
+
+def _region_descendant_phases(topology: StructuralProjection, region_id: str) -> tuple[str, ...]:
+    regions = {item.region_id: item for item in topology.regions}
+    phases = set(topology.phase_ids)
+    result: list[str] = []
+
+    def visit(item_id: str) -> None:
+        if item_id in phases:
+            result.append(item_id)
+            return
+        for child_id in regions[item_id].child_ids:
+            visit(child_id)
+
+    visit(region_id)
+    return tuple(result)
+
+
+def _phase_topology_cost_contexts(
+    topology: StructuralProjection,
+) -> dict[str, PhaseTopologyCostContext]:
+    """Freeze only phase-local topology facts needed by cost components."""
+
+    regions = {item.region_id: item for item in topology.regions}
+    parent = {
+        child_id: item.region_id
+        for item in topology.regions
+        for child_id in item.child_ids
+    }
+    result: dict[str, PhaseTopologyCostContext] = {}
+    for phase_id in topology.phase_ids:
+        owner_region_id = parent.get(phase_id)
+        while owner_region_id is not None and regions[owner_region_id].kind not in {
+            "loop",
+            "periodic_loop",
+        }:
+            owner_region_id = parent.get(owner_region_id)
+        owner = (
+            None
+            if owner_region_id is None
+            else (
+                owner_region_id,
+                _region_descendant_phases(topology, owner_region_id),
+            )
+        )
+        if owner is None:
+            stages: int | str = "not_applicable"
+            owner_phases: tuple[str, ...] = ()
+            evidence_ids: list[str] = []
+        else:
+            owner_phases = owner[1]
+            capacities = tuple(
+                item.capacity
+                for item in topology.pipeline_buffers
+                if item.acquire_phase_id in owner_phases
+            )
+            stages = max(capacities, default=1)
+            evidence_ids = list(regions[owner[0]].evidence_ids)
+            evidence_ids.extend(
+                evidence_id
+                for item in topology.pipeline_buffers
+                if item.acquire_phase_id in owner_phases
+                for evidence_id in item.evidence_ids
+            )
+        pattern: list[tuple[Any, ...]] = []
+        for item in topology.dependencies:
+            if item.source_phase_id == phase_id:
+                pattern.append(("out", item.kind, item.source_event, item.target_event, item.iteration_distance))
+                evidence_ids.extend(item.evidence_ids)
+            if item.target_phase_id == phase_id:
+                pattern.append(("in", item.kind, item.source_event, item.target_event, item.iteration_distance))
+                evidence_ids.extend(item.evidence_ids)
+        for item in topology.carries:
+            if item.source_phase_id == phase_id:
+                pattern.append(("carry_out", "carry", "done", "start", item.iteration_distance))
+                evidence_ids.extend(item.evidence_ids)
+            if item.target_phase_id == phase_id:
+                pattern.append(("carry_in", "carry", "done", "start", item.iteration_distance))
+                evidence_ids.extend(item.evidence_ids)
+        pattern_counts: dict[tuple[Any, ...], int] = {}
+        for item in pattern:
+            pattern_counts[item] = pattern_counts.get(item, 0) + 1
+        result[phase_id] = PhaseTopologyCostContext(
+            phase_id=phase_id,
+            pipeline_stages=stages,
+            dependency_pattern=tuple(
+                (*item, count) for item, count in sorted(pattern_counts.items())
+            ),
+            evidence_ids=tuple(dict.fromkeys(evidence_ids)),
+        )
+    return result
 
 _TILESIGHT_REVISION = "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
 
@@ -103,6 +199,8 @@ class _PreparedLowering:
     evidence: LoweringEvidence
     analysis: SemanticAnalysisReport
     parameter_bindings: tuple[tuple[str, Any], ...]
+    multiplicity_complete: bool
+    static_ready: bool
 
 
 @dataclass(frozen=True)
@@ -163,14 +261,20 @@ def _prepare(
         semantic=semantic, parameter_bindings=parameter_bindings
     )
     interpreter = TileLangSemanticInterpreter()
+    domain_ownership = build_work_domain_ownership(
+        semantic=semantic, topology=topology
+    )
     interpreted = interpreter.interpret_all(
-        facts=facts, parameter_bindings=parameter_bindings
+        facts=facts,
+        domain_ownership=domain_ownership,
+        parameter_bindings=parameter_bindings,
     )
     phase_work, phase_diagnostics = project_phase_work(
         topology=topology, interpreted=interpreted
     )
     multiplicity = build_work_multiplicity(
         semantic=semantic,
+        topology=topology,
         interpreted=interpreted,
         base=topology.multiplicity,
     )
@@ -179,6 +283,7 @@ def _prepare(
         *phase_diagnostics,
         *topology.diagnostics,
     ]
+    static_diagnostics: list[Diagnostic] = []
     semantic_status = "complete" if semantic.coverage_state == "complete" else "partial"
     work_status = join_status("work", (item.status for item in interpreted))
     fft_unregistered = any(
@@ -196,6 +301,23 @@ def _prepare(
             )
         )
 
+    multiplicity_issues: tuple[str, ...] = ()
+    if (
+        semantic_status == "complete"
+        and work_status == "complete"
+        and topology.status == "complete"
+    ):
+        multiplicity_issues = validate_work_multiplicity(
+            semantic=semantic,
+            topology=topology,
+            interpreted=interpreted,
+            ledger=multiplicity,
+        )
+        static_diagnostics.extend(
+            _diagnostic("DAG_MULTIPLICITY_INCOMPLETE", item, stage="multiplicity")
+            for item in multiplicity_issues
+        )
+
     actors: tuple[ActorAssignment, ...] = ()
     bindings: tuple[CostBindingDescriptor, ...] = ()
     resource_orders: tuple[ResourceOrderBinding, ...] = ()
@@ -206,12 +328,32 @@ def _prepare(
         and topology.status == "complete"
         and set(phase_work) == set(topology.phase_ids)
     ):
-        actors = DefaultModelingActorAssigner().assign(
-            topology=topology, interpreted=interpreted
-        )
-        selections = tuple(
-            registry.select(phase_id=phase_id, work=phase_work[phase_id])
-            for phase_id in topology.phase_ids
+        try:
+            actors = DefaultModelingActorAssigner().assign(
+                topology=topology, interpreted=interpreted
+            )
+        except ValueError as error:
+            static_diagnostics.append(
+                _diagnostic("DAG_ACTOR_ASSIGNMENT_INCOMPLETE", str(error))
+            )
+        try:
+            topology_contexts = _phase_topology_cost_contexts(topology)
+        except ValueError as error:
+            topology_contexts = {}
+            static_diagnostics.append(
+                _diagnostic("DAG_COST_CONTEXT_INCOMPLETE", str(error))
+            )
+        selections = (
+            tuple(
+                registry.select(
+                    phase_id=phase_id,
+                    work=phase_work[phase_id],
+                    topology_context=topology_contexts[phase_id],
+                )
+                for phase_id in topology.phase_ids
+            )
+            if len(topology_contexts) == len(topology.phase_ids)
+            else ()
         )
         diagnostics.extend(
             item for selection in selections for item in selection.diagnostics
@@ -221,35 +363,63 @@ def _prepare(
             for selection in selections
             if selection.binding is not None
         )
-        if len(bindings) == len(topology.phase_ids):
-            resource_orders = DefaultResourceOrderBinder().bind(
-                topology=topology,
-                actors=actors,
-                cost_bindings=bindings,
-            )
+        if len(bindings) == len(topology.phase_ids) and actors:
+            try:
+                resource_orders = DefaultResourceOrderBinder().bind(
+                    topology=topology,
+                    actors=actors,
+                    cost_bindings=bindings,
+                )
+            except ValueError as error:
+                static_diagnostics.append(
+                    _diagnostic("DAG_RESOURCE_ORDER_INCOMPLETE", str(error))
+                )
             requirements = tuple(
                 item.release_requirement
                 for item in topology.pipeline_buffers
                 if item.release_requirement is not None
             )
-            release_bindings, release_errors = resolve_pipeline_releases(
-                requirements=requirements,
-                phase_work_families={
-                    phase_id: work.kind for phase_id, work in phase_work.items()
-                },
-                cost_bindings=bindings,
-                resource_orders=resource_orders,
-            )
-            diagnostics.extend(
-                _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
-                for item in release_errors
-            )
-            diagnostics.extend(
-                _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
-                for item in validate_pipeline_release_bindings(
-                    requirements=requirements, bindings=release_bindings
+            if resource_orders:
+                try:
+                    release_bindings, release_errors = resolve_pipeline_releases(
+                        requirements=requirements,
+                        phase_work_families={
+                            phase_id: work.kind
+                            for phase_id, work in phase_work.items()
+                        },
+                        cost_bindings=bindings,
+                        resource_orders=resource_orders,
+                    )
+                except ValueError as error:
+                    release_bindings, release_errors = (), (str(error),)
+                static_diagnostics.extend(
+                    _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
+                    for item in release_errors
                 )
-            )
+                static_diagnostics.extend(
+                    _diagnostic("DAG_PIPELINE_RELEASE_UNRESOLVED", item)
+                    for item in validate_pipeline_release_bindings(
+                        requirements=requirements, bindings=release_bindings
+                    )
+                )
+
+    diagnostics.extend(static_diagnostics)
+    static_ready = (
+        semantic_status == "complete"
+        and work_status == "complete"
+        and topology.status == "complete"
+        and set(phase_work) == set(topology.phase_ids)
+        and len(bindings) == len(topology.phase_ids)
+        and not validate_actor_assignments(
+            phase_ids=topology.phase_ids, assignments=actors
+        )
+        and not validate_resource_orders(
+            phase_ids=topology.phase_ids,
+            cost_bindings=bindings,
+            resource_orders=resource_orders,
+        )
+        and not static_diagnostics
+    )
 
     evidence = _merge_evidence(topology, interpreted)
     analysis = SemanticAnalysisReport(
@@ -283,6 +453,8 @@ def _prepare(
         evidence=evidence,
         analysis=analysis,
         parameter_bindings=parameter_bindings,
+        multiplicity_complete=not multiplicity_issues,
+        static_ready=static_ready,
     )
 
 
@@ -950,18 +1122,6 @@ def _assemble_loop(
     return _LoopAssembly(kernel_ir, loop_name, phase_values)
 
 
-def _standalone_phase(prepared: _PreparedLowering, phase_id: str, actor_id: str) -> Any:
-    from tilesight.tilesight_new_api import Phase
-
-    return Phase(
-        name=phase_id,
-        actor=actor_id,
-        owner=f"{_token(prepared.semantic.kernel_id)}/standalone",
-        work=_work(prepared.phase_work[phase_id]),
-        timing=None,
-    )
-
-
 def _lower_region(
     *,
     topology: StructuralProjection,
@@ -1054,14 +1214,16 @@ def _assemble_native(
         raise ValueError("native assembly requires launch binding")
     selected = _region_phase_ids(prepared.topology, request.root_region_id)
     regions = {item.region_id: item for item in prepared.topology.regions}
-    temporal = tuple(
-        item
-        for item in regions.values()
-        if item.kind in {"loop", "periodic_loop"}
-        and set(_region_phase_ids(prepared.topology, item.region_id)).issubset(selected)
+    root = regions[request.root_region_id]
+    owner_regions = tuple(regions[item] for item in root.child_ids)
+    owner_phase_ids = tuple(
+        _region_phase_ids(prepared.topology, item.region_id) for item in owner_regions
     )
-    if not temporal:
-        raise ValueError("native assembly requires one temporal owner loop")
+    flattened = tuple(phase for values in owner_phase_ids for phase in values)
+    if flattened != selected or len(flattened) != len(set(flattened)):
+        raise ValueError(
+            "native root children must be an ordered disjoint phase partition"
+        )
     kernel = Kernel(
         f"{_token(prepared.semantic.kernel_id)}.native",
         params={"adapter_schema": "semantic-lowering/v1"},
@@ -1078,8 +1240,9 @@ def _assemble_native(
         swizzle=dict(launch_binding.swizzle or ()),
         name=launch_binding.name,
     ) as launch:
-        for index, region in enumerate(temporal):
-            owned = _region_phase_ids(prepared.topology, region.region_id)
+        for index, (region, owned) in enumerate(
+            zip(owner_regions, owner_phase_ids, strict=True)
+        ):
             loop_name = next(
                 (
                     item.tilesight_loop_name
@@ -1088,10 +1251,20 @@ def _assemble_native(
                 ),
                 f"native_owner_{index}",
             )
-            loop_names[region.region_id] = loop_name
+            if region.kind in {"loop", "periodic_loop"}:
+                loop_names[region.region_id] = loop_name
+            iterations = (
+                region.trip_count
+                if region.kind in {"loop", "periodic_loop"}
+                else 1
+            )
+            if iterations is None:
+                raise ValueError(
+                    f"native owner region {region.region_id!r} lacks trip count"
+                )
             loop = launch.periodic(
                 loop_name,
-                iterations=region.trip_count,
+                iterations=iterations,
                 stages=max(
                     (
                         item.capacity
@@ -1198,16 +1371,8 @@ def _assemble_native(
                         capacity=pipeline.capacity,
                     )
     kernel_ir = kernel.build()
-    actor_by_phase = {
-        phase_id: item.actor_id
-        for item in prepared.actors
-        for phase_id in item.phase_ids
-    }
-    for phase_id in selected:
-        if phase_id not in phase_values:
-            phase_values[phase_id] = _standalone_phase(
-                prepared, phase_id, actor_by_phase[phase_id]
-            )
+    if set(phase_values) != set(selected):
+        raise ValueError("native official owners do not cover every selected phase")
     ordered_phases = tuple(phase_values[item] for item in selected)
     errors = validate_production_phases(
         phases=ordered_phases, expected_phase_ids=selected
@@ -1223,32 +1388,44 @@ def _assemble_native(
     return kernel_ir, region_ir, ordered_phases
 
 
-def _fingerprint(
-    *,
-    request: LoweringRequestTemplate,
-    selected: tuple[str, ...],
-    actors: tuple[ActorAssignment, ...],
-    bindings: tuple[CostBindingDescriptor, ...],
-    orders: tuple[ResourceOrderBinding, ...],
-    dependencies: tuple[str, ...],
-    carries: tuple[str, ...],
-    pipelines: tuple[str, ...],
-    multiplicity: tuple[str, ...],
-) -> str:
-    payload = (
-        request.request_id,
-        request.scope,
-        request.periodic_region_ids,
-        request.root_region_id,
-        selected,
-        actors,
-        bindings,
-        orders,
-        dependencies,
-        carries,
-        pipelines,
-        multiplicity,
+def _canonical_structure(value: Any) -> Any:
+    """Project private/official assembly into a deterministic timing-free tree."""
+
+    if is_dataclass(value):
+        return (
+            type(value).__module__,
+            type(value).__qualname__,
+            tuple(
+                (item.name, _canonical_structure(getattr(value, item.name)))
+                for item in fields(value)
+                if item.name != "timing"
+            ),
+        )
+    if isinstance(value, Mapping):
+        return tuple(
+            (str(key), _canonical_structure(item))
+            for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+        )
+    if isinstance(value, (tuple, list)):
+        return tuple(_canonical_structure(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return tuple(sorted((_canonical_structure(item) for item in value), key=repr))
+    if value is None or type(value) in {str, int, float, bool}:
+        return value
+    if isinstance(value, Enum):
+        return (
+            type(value).__module__,
+            type(value).__qualname__,
+            _canonical_structure(value.value),
+        )
+    raise TypeError(
+        f"unsupported fingerprint node {type(value).__module__}."
+        f"{type(value).__qualname__}"
     )
+
+
+def _structure_fingerprint(*values: Any) -> str:
+    payload = _canonical_structure(values)
     return sha256(repr(payload).encode("utf-8")).hexdigest()
 
 
@@ -1285,20 +1462,35 @@ def _assemble(
         in selected_set
     )
     multiplicity_ids = tuple(item.entry_id for item in prepared.multiplicity.entries)
-    fingerprint = _fingerprint(
-        request=request,
-        selected=selected,
-        actors=actors,
-        bindings=bindings,
-        orders=orders,
-        dependencies=dependency_ids,
-        carries=carry_ids,
-        pipelines=pipeline_ids,
-        multiplicity=multiplicity_ids,
+    selected_dependencies = tuple(
+        item
+        for item in prepared.topology.dependencies
+        if item.dependency_id in dependency_ids
+    )
+    selected_carries = tuple(
+        item for item in prepared.topology.carries if item.carry_id in carry_ids
+    )
+    selected_pipelines = tuple(
+        item
+        for item in prepared.topology.pipeline_buffers
+        if item.pipeline_id in pipeline_ids
     )
     if request.scope == "periodic_dag":
         periodic = _assemble_periodic(prepared, request)
         phases = periodic[0][1].phases
+        fingerprint = _structure_fingerprint(
+            request,
+            tuple((region_id, item.kernel_ir) for region_id, item in periodic),
+            phases,
+            selected_dependencies,
+            selected_carries,
+            selected_pipelines,
+            prepared.release_bindings,
+            prepared.multiplicity.entries,
+            actors,
+            bindings,
+            orders,
+        )
         return _AssembledTileSightProgram(
             request=request,
             periodic=periodic,
@@ -1316,6 +1508,20 @@ def _assemble(
             structure_fingerprint=fingerprint,
         )
     kernel_ir, region_ir, phases = _assemble_native(prepared, request)
+    fingerprint = _structure_fingerprint(
+        request,
+        kernel_ir,
+        region_ir,
+        phases,
+        selected_dependencies,
+        selected_carries,
+        selected_pipelines,
+        prepared.release_bindings,
+        prepared.multiplicity.entries,
+        actors,
+        bindings,
+        orders,
+    )
     return _AssembledTileSightProgram(
         request=request,
         periodic=(),
@@ -1436,6 +1642,8 @@ def _readiness_facts(
             calibration_key_fields=item.calibration_key_fields,
             logical_resources=item.logical_resources,
             context_fields=item.context_fields,
+            conflict_policy=item.conflict_policy,
+            composition_policy=item.composition_policy,
         )
         for item in assembled.cost_bindings
     )
@@ -1467,7 +1675,7 @@ def _readiness_facts(
         actors_complete=True,
         resource_declarations_complete=True,
         resource_orders_complete=True,
-        multiplicity_complete=True,
+        multiplicity_complete=prepared.multiplicity_complete,
         component_selection_complete=True,
         calibration_key_skeleton_complete=True,
         context_requirements_complete=True,
@@ -1523,6 +1731,45 @@ def _not_ready_suite(
     return TileSightReadinessSuite(case_id=case_id, reports={request_id: report})
 
 
+def _failed_request_report(
+    *,
+    prepared: _PreparedLowering,
+    request: LoweringRequestTemplate,
+    code: str,
+    message: str,
+    assembly_passed: bool,
+) -> TileSightReadinessReport:
+    """Turn an internal assembly/probe exception into a stable failed report."""
+
+    selected_regions = (
+        request.periodic_region_ids
+        if request.scope == "periodic_dag"
+        else (request.root_region_id,)
+    )
+    return TileSightReadinessReport(
+        request_id=request.request_id,
+        readiness="failed",
+        request_template=request,
+        requested_scope=request.scope,
+        selected_region_ids=selected_regions,
+        static_assembly_status="passed" if assembly_passed else "failed",
+        official_probe_status="failed" if assembly_passed else "not_run",
+        calibration_requirements=(),
+        non_executable_summary=None,
+        probe_receipt=None,
+        static_closure_receipt=None,
+        evidence=prepared.evidence,
+        blockers=(
+            _diagnostic(
+                code,
+                message,
+                category="internal",
+                stage=("tilesight_official_probe" if assembly_passed else "tilesight_static_assembly"),
+            ),
+        ),
+    )
+
+
 def build_stage4_reports(
     semantic: KernelPlan,
     *,
@@ -1549,6 +1796,7 @@ def build_stage4_reports(
         prepared.analysis.semantic_status != "complete"
         or prepared.analysis.work_status != "complete"
         or prepared.analysis.topology_status != "complete"
+        or not prepared.static_ready
     ):
         return prepared.analysis, _not_ready_suite(case_id=case_id, prepared=prepared)
     templates = _request_templates(prepared)
@@ -1556,12 +1804,32 @@ def build_stage4_reports(
         return prepared.analysis, _not_ready_suite(case_id=case_id, prepared=prepared)
     reports: dict[str, TileSightReadinessReport] = {}
     for request in templates:
-        assembled = _assemble(prepared, request)
-        receipt = _probe(
-            assembled,
-            arch=arch,
-            tilesight_revision=tilesight_revision,
-        )
+        try:
+            assembled = _assemble(prepared, request)
+        except Exception as error:  # noqa: BLE001 - report boundary is deliberately total
+            reports[request.request_id] = _failed_request_report(
+                prepared=prepared,
+                request=request,
+                code="DAG_STATIC_ASSEMBLY_FAILED",
+                message=f"official static assembly failed ({type(error).__name__})",
+                assembly_passed=False,
+            )
+            continue
+        try:
+            receipt = _probe(
+                assembled,
+                arch=arch,
+                tilesight_revision=tilesight_revision,
+            )
+        except Exception as error:  # noqa: BLE001 - external API boundary is total
+            reports[request.request_id] = _failed_request_report(
+                prepared=prepared,
+                request=request,
+                code="DAG_OFFICIAL_PROBE_FAILED",
+                message=f"official structural probe failed ({type(error).__name__})",
+                assembly_passed=True,
+            )
+            continue
         facts = _readiness_facts(prepared, assembled, receipt)
         reports[request.request_id] = validate_tilesight_readiness(
             request_id=request.request_id, facts=facts
