@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from ..models import Diagnostic
 from .contracts import LoweringEvidence, MultiplicityLedger
 
 
@@ -33,6 +34,8 @@ class PhaseProjection:
     write_access_ids: tuple[str, ...]
     actor_hint_ids: tuple[str, ...]
     grouping_evidence_ids: tuple[str, ...]
+    semantic_kind: str = "unknown"
+    phase_role: str = "operation"
 
     def __post_init__(self) -> None:
         _identifier("phase_id", self.phase_id)
@@ -44,6 +47,8 @@ class PhaseProjection:
         _unique(
             "phase grouping_evidence_ids", self.grouping_evidence_ids, nonempty=True
         )
+        _identifier("phase semantic_kind", self.semantic_kind)
+        _identifier("phase role", self.phase_role)
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,9 @@ class RegionProjection:
     trip_count: int | None
     source_region_ids: tuple[str, ...]
     periodic_descriptor_id: str | None = None
+    role: str = "structural"
+    predicate: str | None = None
+    evidence_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _identifier("region_id", self.region_id)
@@ -72,6 +80,10 @@ class RegionProjection:
             raise ValueError("region trip_count must be positive")
         if self.periodic_descriptor_id is not None:
             _identifier("periodic descriptor ID", self.periodic_descriptor_id)
+        _identifier("region role", self.role)
+        if self.predicate is not None:
+            _identifier("region predicate", self.predicate)
+        _unique("region evidence_ids", self.evidence_ids)
 
 
 @dataclass(frozen=True)
@@ -131,6 +143,7 @@ class PipelineBufferProjection:
     acquire_phase_id: str
     release_phase_id: str
     evidence_ids: tuple[str, ...]
+    slot_buffer_fact_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -143,6 +156,139 @@ class PipelineBufferProjection:
         if type(self.capacity) is not int or self.capacity <= 0:
             raise ValueError("pipeline capacity must be positive")
         _unique("pipeline evidence_ids", self.evidence_ids, nonempty=True)
+        _unique("pipeline slot_buffer_fact_ids", self.slot_buffer_fact_ids)
+        if self.slot_buffer_fact_ids:
+            if self.buffer_fact_id not in self.slot_buffer_fact_ids:
+                raise ValueError(
+                    "pipeline representative buffer must be one of its semantic slots"
+                )
+            if len(self.slot_buffer_fact_ids) > self.capacity:
+                raise ValueError(
+                    "semantic pipeline slots cannot exceed the logical capacity"
+                )
+
+
+@dataclass(frozen=True)
+class PeriodicRegionDescriptor:
+    descriptor_id: str
+    region_id: str
+    source_loop_ids: tuple[str, ...]
+    class_predicate: str
+    source_iteration_predicate: str
+    phase_ids: tuple[str, ...]
+    actor_roles: tuple[str, ...]
+    fusion_evidence_ids: tuple[str, ...]
+    boundary_evidence_ids: tuple[str, ...]
+    iteration_semantics: int | str
+    occurrence_multiplicity: int
+    partition_evidence_ids: tuple[str, ...]
+    tilesight_loop_name: str
+
+    def __post_init__(self) -> None:
+        for label, value in (
+            ("periodic descriptor_id", self.descriptor_id),
+            ("periodic region_id", self.region_id),
+            ("periodic class_predicate", self.class_predicate),
+            (
+                "periodic source_iteration_predicate",
+                self.source_iteration_predicate,
+            ),
+            ("periodic tilesight_loop_name", self.tilesight_loop_name),
+        ):
+            _identifier(label, value)
+        _unique("periodic source_loop_ids", self.source_loop_ids, nonempty=True)
+        _unique("periodic phase_ids", self.phase_ids, nonempty=True)
+        _unique("periodic actor_roles", self.actor_roles, nonempty=True)
+        _unique(
+            "periodic fusion_evidence_ids",
+            self.fusion_evidence_ids,
+            nonempty=True,
+        )
+        _unique(
+            "periodic boundary_evidence_ids",
+            self.boundary_evidence_ids,
+            nonempty=True,
+        )
+        _unique(
+            "periodic partition_evidence_ids",
+            self.partition_evidence_ids,
+            nonempty=True,
+        )
+        if type(self.iteration_semantics) is int:
+            if self.iteration_semantics <= 0:
+                raise ValueError("periodic concrete iteration count must be positive")
+        elif type(self.iteration_semantics) is str:
+            _identifier("periodic iteration_semantics", self.iteration_semantics)
+        else:
+            raise TypeError("periodic iteration_semantics must be int or string")
+        if (
+            type(self.occurrence_multiplicity) is not int
+            or self.occurrence_multiplicity <= 0
+        ):
+            raise ValueError("periodic occurrence multiplicity must be positive")
+
+
+@dataclass(frozen=True)
+class PersistentWorkUnitClassDescriptor:
+    class_id: str
+    class_index: int
+    loop_range: int
+    source_actor_loop_ids: tuple[str, ...]
+    outer_assignment_multiplicity: int
+    first_iteration_count: int
+    steady_middle_count: int
+    last_iteration_count: int
+    drain_finalize_count: int
+    first_region_id: str
+    middle_region_id: str | None
+    last_region_id: str | None
+    finalize_region_id: str
+    evidence_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _identifier("persistent class_id", self.class_id)
+        if type(self.class_index) is not int or self.class_index < 0:
+            raise ValueError("persistent class_index must be non-negative")
+        if type(self.loop_range) is not int or self.loop_range <= 0:
+            raise ValueError("persistent loop_range must be positive")
+        _unique(
+            "persistent source_actor_loop_ids",
+            self.source_actor_loop_ids,
+            nonempty=True,
+        )
+        for label, value in (
+            ("outer_assignment_multiplicity", self.outer_assignment_multiplicity),
+            ("first_iteration_count", self.first_iteration_count),
+            ("steady_middle_count", self.steady_middle_count),
+            ("last_iteration_count", self.last_iteration_count),
+            ("drain_finalize_count", self.drain_finalize_count),
+        ):
+            if type(value) is not int or value < 0:
+                raise ValueError(f"persistent {label} must be non-negative")
+        if self.outer_assignment_multiplicity == 0:
+            raise ValueError("persistent class must own at least one work item")
+        if self.first_iteration_count != 1 or self.drain_finalize_count != 1:
+            raise ValueError("persistent class requires one first and one finalize")
+        expected_middle = max(self.loop_range - 2, 0)
+        expected_last = 0 if self.loop_range == 1 else 1
+        if self.steady_middle_count != expected_middle:
+            raise ValueError("persistent middle count disagrees with loop_range")
+        if self.last_iteration_count != expected_last:
+            raise ValueError("persistent last count disagrees with loop_range")
+        for label, value in (
+            ("first_region_id", self.first_region_id),
+            ("finalize_region_id", self.finalize_region_id),
+        ):
+            _identifier(label, value)
+        if (self.middle_region_id is None) != (expected_middle == 0):
+            raise ValueError("persistent middle region presence disagrees with count")
+        if self.middle_region_id is not None:
+            _identifier("middle_region_id", self.middle_region_id)
+        if (self.last_region_id is None) != (expected_last == 0):
+            raise ValueError("persistent last region presence disagrees with count")
+        if self.last_region_id is not None:
+            _identifier("last_region_id", self.last_region_id)
+        _unique("persistent evidence_ids", self.evidence_ids, nonempty=True)
 
 
 @dataclass(frozen=True)
@@ -168,6 +314,10 @@ class StructuralProjection:
     multiplicity: MultiplicityLedger
     evidence: LoweringEvidence
     status: Literal["complete", "partial", "unsupported", "failed"]
+    periodic_descriptors: tuple[PeriodicRegionDescriptor, ...] = ()
+    persistent_work_unit_classes: tuple[PersistentWorkUnitClassDescriptor, ...] = ()
+    native_root_region_ids: tuple[str, ...] = ()
+    diagnostics: tuple[Diagnostic, ...] = ()
 
     @property
     def phase_ids(self) -> tuple[str, ...]:
@@ -208,6 +358,15 @@ class StructuralProjection:
                 "resource-order hint resources",
                 tuple(item.resource for item in self.resource_order_hints),
             ),
+            (
+                "periodic descriptor IDs",
+                tuple(item.descriptor_id for item in self.periodic_descriptors),
+            ),
+            (
+                "persistent work-unit class IDs",
+                tuple(item.class_id for item in self.persistent_work_unit_classes),
+            ),
+            ("native root region IDs", self.native_root_region_ids),
         ):
             _unique(label, values)
         for dependency in self.dependencies:
@@ -221,6 +380,24 @@ class StructuralProjection:
                 raise ValueError(
                     "pipeline buffer references an unknown projected phase"
                 )
+        for descriptor in self.periodic_descriptors:
+            if descriptor.region_id not in known_regions:
+                raise ValueError("periodic descriptor references an unknown region")
+            if set(descriptor.phase_ids) - known_phases:
+                raise ValueError("periodic descriptor references an unknown phase")
+        for item in self.persistent_work_unit_classes:
+            referenced = {
+                item.first_region_id,
+                item.finalize_region_id,
+                *((item.middle_region_id,) if item.middle_region_id else ()),
+                *((item.last_region_id,) if item.last_region_id else ()),
+            }
+            if referenced - known_regions:
+                raise ValueError(
+                    "persistent work-unit class references an unknown region"
+                )
+        if set(self.native_root_region_ids) - known_regions:
+            raise ValueError("native roots reference unknown projected regions")
 
 
 __all__: list[str] = []

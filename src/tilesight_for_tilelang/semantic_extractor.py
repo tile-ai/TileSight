@@ -1329,6 +1329,7 @@ class _SemanticExtractor:
             kind = "fill"
             side_effect = "write"
         elif name in {"tl.tileop.gemm", "tl.tileop.wgmma_gemm"}:
+            clear_accum = bool(ir_value(built.clearAccum))
             lhs_id, _lhs_shape = self._region_access(
                 occurrence_id, built.a, built.aRegion.region, "read"
             )
@@ -1336,7 +1337,10 @@ class _SemanticExtractor:
                 occurrence_id, built.b, built.bRegion.region, "read"
             )
             accumulator_id, _accumulator_shape = self._region_access(
-                occurrence_id, built.c, built.cRegion.region, "read_write"
+                occurrence_id,
+                built.c,
+                built.cRegion.region,
+                "write" if clear_accum else "read_write",
             )
             access_ids.extend((lhs_id, rhs_id, accumulator_id))
             m, n, k = (int(ir_value(item)) for item in (built.m, built.n, built.k))
@@ -1351,7 +1355,9 @@ class _SemanticExtractor:
                     PrimitiveArgument("lhs", "read", semantic_fact_ids=(lhs_id,)),
                     PrimitiveArgument("rhs", "read", semantic_fact_ids=(rhs_id,)),
                     PrimitiveArgument(
-                        "accumulator", "read_write", semantic_fact_ids=(accumulator_id,)
+                        "accumulator",
+                        "write" if clear_accum else "read_write",
+                        semantic_fact_ids=(accumulator_id,),
                     ),
                     PrimitiveArgument("m", "extent", literal=m),
                     PrimitiveArgument("n", "extent", literal=n),
@@ -1372,6 +1378,9 @@ class _SemanticExtractor:
                             if bool(ir_value(built.isWgmma))
                             else "generic"
                         ),
+                    ),
+                    PrimitiveArgument(
+                        "clear_accum", "control", literal=clear_accum
                     ),
                 )
             )
