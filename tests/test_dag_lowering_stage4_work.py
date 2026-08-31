@@ -526,6 +526,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual(sorted(item.extent for item in middle), list(range(1, 15)))
 
     def test_typed_multiplicity_mirrors_reject_changed_targets(self):
+        from tilesight_for_tilelang.lowering import MultiplicityLedger
         from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
 
         case_id = "gemm_1024_fp16"
@@ -635,6 +636,52 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         )
         self.assertTrue(
             any("work." in item and "disagrees" in item for item in errors),
+            errors,
+        )
+
+        factor_without_mirror = replace(work_entry, representational_mirrors=())
+        missing_factor_mirror = MultiplicityLedger(
+            tuple(
+                factor_without_mirror if item is work_entry else item
+                for item in ledger.entries
+            )
+        )
+        errors = validate_work_multiplicity(
+            semantic=semantic,
+            topology=topology,
+            interpreted=interpreted,
+            ledger=missing_factor_mirror,
+        )
+        self.assertIn(
+            f"missing multiplicity mirror "
+            f"{work_entry.representational_mirrors[0].target_path}",
+            errors,
+        )
+
+        identity_case_id, identity_entry = next(
+            (candidate_case_id, item)
+            for candidate_case_id, candidate_ledger in self.ledgers.items()
+            for item in candidate_ledger.entries
+            if any(
+                mirror.target_path.endswith(".identity")
+                for mirror in item.representational_mirrors
+            )
+        )
+        identity_ledger = self.ledgers[identity_case_id]
+        missing_identity = MultiplicityLedger(
+            tuple(
+                item for item in identity_ledger.entries if item is not identity_entry
+            )
+        )
+        errors = validate_work_multiplicity(
+            semantic=self.bundles[identity_case_id].semantic,
+            topology=self.topologies[identity_case_id],
+            interpreted=self.interpreted[identity_case_id],
+            ledger=missing_identity,
+        )
+        self.assertIn(
+            f"missing multiplicity mirror "
+            f"{identity_entry.representational_mirrors[0].target_path}",
             errors,
         )
 

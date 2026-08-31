@@ -1225,9 +1225,6 @@ def validate_work_multiplicity(
             and item.region_id not in periodic_regions
             and item.trip_count is not None
         )
-    errors = [
-        f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
-    ]
     actual_targets: dict[str, int | str] = {}
     lifted = build_work_domain_ownership(
         semantic=semantic, topology=topology
@@ -1299,6 +1296,10 @@ def validate_work_multiplicity(
                 actual_targets[f"nonwork.thread_mapping.{token}"] = launch.block[
                     dimension[suffix]
                 ]
+    required.update(target for target in actual_targets if target.startswith("work."))
+    errors = [
+        f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
+    ]
     externally_typed_prefixes = (
         "work.",
         "tilesight.periodic.",
