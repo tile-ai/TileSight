@@ -7,6 +7,8 @@ __pycache__/
 build/
 dist/
 artifacts/*
+!artifacts/dag-lowering-stage0-*.json
+!artifacts/dag-lowering-stage0-*.txt
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*
 !artifacts/h200-gemm-goal-20260825/cache-control-comparison.json

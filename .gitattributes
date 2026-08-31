@@ -1,0 +1,2 @@
+# Raw tool/test transcripts preserve the producer's whitespace verbatim.
+artifacts/*-h200.txt whitespace=-trailing-space

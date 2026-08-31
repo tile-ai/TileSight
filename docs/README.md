@@ -44,6 +44,12 @@ Phase 3–9，冻结 phase-cost 核心链路、H200 cache/traffic 模型以及 k
 compatibility manifest、自动 inventory、generated surface/rule 文档和 H200 非回归证据见
 [Stage B 实施方案与状态](maintainability-catalog-stage-b-inventory-plan-cn.md)及[维护资料](internal/README.md)。
 
+[Semantic Fact IR 到 TileSight DAG 的薄 Lowering 计划](semantic-to-tilesight-dag-lowering-plan-cn.md)定义下一轮
+workload/backend 工作：以 semantic facts 为权威输入，分别完成 semantic interpretation 与 structural derivation，
+直接生成 TileSight `KernelIR/RegionIR`，并在五类 anchor 与全 TileOps census 上验证。该文档当前为待审计草案，
+尚未合入正式架构合同。五个固定 anchor 的真实 factory、specialization、H200 PrimFunc digest 与唯一预期状态见
+[DAG lowering anchor manifest](manifests/dag-lowering-anchor-manifest-v1.json)。
+
 ## 历史归档
 
 [archive/](archive/) 保存已经完成使命、但仍有研究或审计价值的材料，包括阶段审计、早期设计和

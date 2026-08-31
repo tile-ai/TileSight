@@ -1,0 +1,43 @@
+{
+  "schema_version": "dag-lowering-stage0-regression-comparison/v1",
+  "environment": {
+    "host": "183 H200",
+    "cuda_visible_devices": "7",
+    "python": "3.12.13",
+    "adapter_base_revision": "dae3ad03dbe8f317d9f2c9dd5d2b82a75b2c9dc7",
+    "adapter_base_tracked_clean": true,
+    "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+    "tileops_tracked_clean": true,
+    "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+    "tilesight_tracked_clean": true,
+    "tilelang_revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+    "tilelang_tracked_clean": true
+  },
+  "base_run": {
+    "command": "CUDA_VISIBLE_DEVICES=7 PYTHONPATH=<base>/src:<tileops>/src:<tilesight> <python> -m pytest -q",
+    "exit_code": 1,
+    "summary": "3 failed, 418 passed, 6 skipped, 113 subtests passed",
+    "evidence": "artifacts/dag-lowering-stage0-baseline-full-h200.txt"
+  },
+  "stage0_candidate_run": {
+    "command": "CUDA_VISIBLE_DEVICES=7 TILESIGHT_SOURCE_ROOT=<tilesight> TILESIGHT_PYTHON=<python> PYTHONPATH=<candidate>/src:<tileops>/src:<tilesight> <python> -m pytest -q",
+    "exit_code": 1,
+    "summary": "3 failed, 428 passed, 113 subtests passed",
+    "evidence": "artifacts/dag-lowering-stage0-regression-h200.txt"
+  },
+  "base_failure_node_ids": [
+    "tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry",
+    "tests/test_vnext_phase0_contracts.py::Phase0FixtureManifestTest::test_manifest_paths_and_digests_are_immutable",
+    "tests/test_vnext_phase1_semantic.py::VNextPhase1SemanticTest::test_unproven_nested_rng_call_fails_closed"
+  ],
+  "candidate_failure_node_ids": [
+    "tests/test_catalog_inventory_b1.py::RegistryInspectionTest::test_physical_inspection_is_generated_from_the_live_registry",
+    "tests/test_vnext_phase0_contracts.py::Phase0FixtureManifestTest::test_manifest_paths_and_digests_are_immutable",
+    "tests/test_vnext_phase1_semantic.py::VNextPhase1SemanticTest::test_unproven_nested_rng_call_fails_closed"
+  ],
+  "comparison": {
+    "failure_sets_equal": true,
+    "new_failures": [],
+    "resolved_failures": []
+  }
+}
