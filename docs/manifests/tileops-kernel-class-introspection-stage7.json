@@ -1,0 +1,3483 @@
+{
+  "abstract_class_count": 1,
+  "import_complete_count": 226,
+  "kernel_class_count": 226,
+  "rows": [
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.deepseek_mla_decode.MLADecodeWsKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_cmp_fwd.NSACmpFwdVarlenKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_fwd.NSAFwdVarlenKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_topk.NSATopkVarlenKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_bwd.FlashAttnBwdPreprocessKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_bwd.GQABwdWgmmaPipelinedKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_decode.GQADecodeKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.gqa_decode_bs1_common.GQADecodeBs1KernelMixin",
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_decode_bs1.GQADecodeBs1Kernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.gqa_decode_bs1_common.GQADecodeBs1KernelMixin",
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_decode_bs1_paged.GQADecodePagedBs1Kernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_decode_paged.GQADecodePagedKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.DensePrefillKernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.paged_prefill.PagedPrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithFP8KVCacheFwdKernel",
+      "supported_archs": [
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.paged_prefill.PagedPrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithKVCacheFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithKVCacheRopeAppendKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.paged_prefill.PagedPrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithKVCacheRopeFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.DensePrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_fp8.GQAFwdFP8Fa3ContractPtxAccBN224WsTmaVKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.DensePrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.DensePrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_prefill_fwd_ws.GQAPrefillFwdWsPersistentCausalKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.PackedPrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_prefill_varlen_fwd.GQAPrefillVarlenFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.DensePrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_sliding_window_fwd.GQASlidingWindowFwdWgmmaPipelinedKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.gqa_sliding_window_varlen_fwd._GQASlidingWindowVarlenFwdKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_sliding_window_varlen_fwd.GQASlidingWindowVarlenFwdWgmmaPipelinedKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.PackedPrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.gqa_sliding_window_varlen_fwd._GQASlidingWindowVarlenFwdKernelBase",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.mha_decode.MHADecodeKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.mha_decode_paged.MHADecodePagedKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.mha_decode_paged_ws.MHADecodePagedWsKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.paged_prefill.PagedPrefillKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.PrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.prefill.DensePrefillKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.attention.prefill.PrefillKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.attention.prefill.PackedPrefillKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [
+        "forward"
+      ],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": true,
+      "kernel_class": "tileops.kernels.attention.prefill.PrefillKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.bmm.BmmFp8Kernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.bmm.BmmKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv1dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv1dPointwiseKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv2d1x1Kernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv2dSymmetricKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.Conv3dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.GroupConv1dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.GroupConv2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.convolution.GroupConv3dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.deltanet.deltanet_bwd.DeltaNetBwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.deltanet.deltanet_fwd.DeltaNetFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeFP32Kernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeRawCudaFlaStyleKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.dropout.DropoutKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.AbsFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._AlphaScaledBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.AddFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.AlibiFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BinaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseAndFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.UnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseNotFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseOrFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.BitwiseXorFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.CeilFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ClampFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ClampTensorFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.CosFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.DivFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.DivTruncFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.EluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.EqBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.EqFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ErfFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ExpFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.Expm1FwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.FloatPredicateKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.UnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.FloatUnaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.FloorDivideFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.FloorFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.FusedGatedKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FusedGatedKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeluAndMulFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FusedGatedKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeluTanhAndMulFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GeluTanhFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GtBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.GtFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.HardsigmoidFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.HardswishFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.HardtanhFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatPredicateKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.IsfiniteFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatPredicateKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.IsinfFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatPredicateKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.IsnanFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LeBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LeFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LeakyReluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LerpFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LerpTensorFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.Log1pFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalAndBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalAndFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalNotBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.LogicalUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalNotFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalOrBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalOrFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.UnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LogicalUnaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LtBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.LtFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MaskedFillFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MaskedFillTensorValueFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MaximumFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MinimumFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MishFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.MulFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.NanToNumFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.NeBoolStorageFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.NeFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.NegFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ParametricUnaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.PowFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.PreluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ReciprocalFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.ReluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.RemainderFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.RoundFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.RsqrtFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SeluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SigmoidFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SignFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FusedGatedKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SiluAndMulFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SiluFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SinFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SinusoidalFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SoftplusFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SqrtFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise._AlphaScaledBinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.SubFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.TanhFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.FloatUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.TruncFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.UnaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.ParametricUnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise.WhereFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise._AlphaScaledBinaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.BinaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise._Uint8StorageBinaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.elementwise.UnaryKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.elementwise._Uint8StorageUnaryKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.engram.engram_bwd.EngramGateConvBwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.engram.engram_decode.EngramDecodeKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.engram.engram_fwd.EngramGateConvFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.fft.FFTC2CKernel",
+      "supported_archs": [
+        75,
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.fp8_lightning_indexer.FP8LightningIndexerKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.fp8_quant.FP8QuantKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet.gated_deltanet_bwd.GatedDeltaNetBwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet.gated_deltanet_fwd.GatedDeltaNetFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet.gated_deltanet_prefill.GatedDeltaNetPrefillFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeFP32Kernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeRawCudaFlaStyleKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm.GemmFp8BlockScaledKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm.GemmFp8EpilogueKernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm.GemmKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm.GemvKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+      "supported_archs": null
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gla.gla_bwd.GLABwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gla.gla_fwd.GLAFwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeFP32Kernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.grouped_gemm.grouped_gemm.GroupedGemmKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.grouped_gemm.grouped_gemm_persistent_3wg.GroupedGemmPersistent3WGKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.cb_producer.CBProducerKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.da_cumsum.DaCumsumFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.ssd_chunk_scan.SSDChunkScanFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.ssd_chunk_state.SSDChunkStateFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.ssd_decode.SSDDecodeKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mamba.ssd_state_passing.SSDStatePassingFwdKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mhc.mhc_post.MHCPostKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.mhc.mhc_pre.MHCPreKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.fused_topk.FusedTopKKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_nopad.MoeGroupedGemmNopadKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_persistent_3wg_fused_act.MoeGroupedGemmPersistent3WGFusedActKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": true,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_separate_act.MoeGroupedGemmSeparateActKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.permute_align.MoePermuteAlignKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.permute_nopad.MoePermuteNopadKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.shared_expert_mlp.SharedExpertMLPKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.moe.unpermute.MoeUnpermuteKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.ada_layer_norm.AdaLayerNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormBwdKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormFwdInferKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormFwdTrainKernel",
+      "supported_archs": [
+        80,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.fused_add_norm.FusedAddLayerNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.fused_add_norm.FusedAddRMSNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.group_norm.GroupNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.group_norm.GroupNormNoAffineKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.norm.group_norm.GroupNormNoAffineKernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.instance_norm.InstanceNormNoAffineKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.layer_norm.LayerNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.norm.rms_norm.RMSNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.common.AdaptivePool2dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.adaptive_avg_pool2d.AdaptiveAvgPool2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.common.AdaptivePool2dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.common.AdaptivePool2dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dWithIndicesKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool1d.AvgPool1dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool1d.AvgPool1dSpatialKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool2d.AvgPool2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool2d.AvgPool2dSpatialKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool3d.AvgPool3dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.avg_pool3d.AvgPool3dSpatialKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.common.AdaptivePool2dKernelBase",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool1d._MaxPool1dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool1d.MaxPool1dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool1d._MaxPool1dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool1d.MaxPool1dWithIndicesKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool1d._MaxPool1dKernelBase",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool2d._MaxPool2dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool2d.MaxPool2dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool2d._MaxPool2dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool2d.MaxPool2dWithIndicesKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool2d._MaxPool2dKernelBase",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool3d._MaxPool3dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool3d.MaxPool3dKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.pool.max_pool3d._MaxPool3dKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool3d.MaxPool3dWithIndicesKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.max_pool3d._MaxPool3dKernelBase",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.pool.mean_pooling.MeanPoolingFwdKernel",
+      "supported_archs": [
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.argreduce.ArgreduceKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90,
+        100
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.cumulative.CumulativeKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.logical_reduce.LogicalReduceKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.logsumexp.LogSumExpKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.reduce.ReduceKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.softmax.SoftmaxKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.reduction.vector_norm.VectorNormKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeLlama31Kernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeLongRopeKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeNeoxKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeNeoxPositionIdsKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeNonNeoxKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope.RopeYarnKernel",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.rope._RopeKernelBase",
+      "supported_archs": [
+        80,
+        86,
+        89,
+        90
+      ]
+    },
+    {
+      "abstract_methods": [],
+      "direct_bases": [
+        "tileops.kernels.kernel_base.Kernel"
+      ],
+      "general": false,
+      "import_status": "complete",
+      "is_abstract": false,
+      "kernel_class": "tileops.kernels.topk_selector.TopkSelectorKernel",
+      "supported_archs": [
+        90
+      ]
+    }
+  ],
+  "schema_version": "tileops-kernel-class-introspection/v1",
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8"
+}

@@ -1,0 +1,127 @@
+{
+  "schema_version": "tileops-representative-kernel-summary/v1",
+  "scope": "five representative concrete kernels; not every kernel in each TileOps family",
+  "environment": {
+    "gpu": "NVIDIA H200",
+    "device_index": 1,
+    "tilelang_version": "0.1.12",
+    "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+    "fresh_compile": true,
+    "cuda_event_used": false
+  },
+  "source_observation": {
+    "filename": "tileops-five-generic-r5.json",
+    "sha256": "b048b1765e57897ee34c9a6faa3194a03aea7e42d1df0cb85d96d8ed947bf3c2",
+    "publication": "raw observation intentionally excluded from Git because it is a reproducible 1.9 MB audit dump"
+  },
+  "counts": {
+    "discovered": 5,
+    "profiled": 5,
+    "complete": 4,
+    "partial": 1,
+    "infrastructure_errors": 0
+  },
+  "kernels": [
+    {
+      "fixture_id": "gemm-m1024-n1024-k1024-fp16-nt",
+      "kernel_class": "tileops.kernels.gemm.GemmKernel",
+      "specialization": {
+        "block_k": 64,
+        "block_m": 128,
+        "block_n": 128,
+        "num_stages": 3
+      },
+      "tir_structural_hash": "2af2b5b786cd0703",
+      "status": "complete",
+      "requests": [
+        {
+          "request_id": "native.full_kernel",
+          "phase_cost_count": 16,
+          "total_s": 1.2105012507650304e-05
+        },
+        {
+          "request_id": "periodic.primary",
+          "phase_cost_count": 10,
+          "periodic_region_count": 1,
+          "selected_ii_s": 1.1458196664957885e-06
+        }
+      ]
+    },
+    {
+      "fixture_id": "gqa-prefill-b1-h32-hkv32-s2048-d128-fp16-causal",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "specialization": {
+        "block_m": 128,
+        "block_n": 128
+      },
+      "tir_structural_hash": "d40f5eccf4f845d3",
+      "status": "complete",
+      "requests": [
+        {
+          "request_id": "periodic.primary",
+          "phase_cost_count": 34,
+          "periodic_region_count": 14,
+          "selected_ii_s": 1.9737749424746434e-06,
+          "numeric_scope": "homogeneous_persistent_steady_middle_ii_only"
+        }
+      ]
+    },
+    {
+      "fixture_id": "sum-m4096-n1024-fp16-last-dim",
+      "kernel_class": "tileops.kernels.reduction.reduce.ReduceKernel",
+      "specialization": {
+        "block_m": 8,
+        "threads": 128
+      },
+      "tir_structural_hash": "e1d250e88766abed",
+      "status": "complete",
+      "requests": [
+        {
+          "request_id": "native.full_kernel",
+          "phase_cost_count": 10,
+          "waves": 4,
+          "total_s": 5.305449342715089e-06
+        }
+      ]
+    },
+    {
+      "fixture_id": "conv2d-b1-ic128-ih64-iw64-oc256-k1-fp16",
+      "kernel_class": "tileops.kernels.convolution.Conv2d1x1Kernel",
+      "specialization": {
+        "block_k": 128,
+        "block_m": 64,
+        "block_n": 128,
+        "enable_rasterization": true,
+        "num_stages": 2,
+        "threads": 128
+      },
+      "tir_structural_hash": "c756193abbca4063",
+      "status": "complete",
+      "requests": [
+        {
+          "request_id": "native.full_kernel",
+          "phase_cost_count": 8,
+          "waves": 1,
+          "total_s": 2.442777536669445e-06
+        }
+      ]
+    },
+    {
+      "fixture_id": "fft-c2c-b1024-n1024-complex64-forward",
+      "kernel_class": "tileops.kernels.fft.FFTC2CKernel",
+      "specialization": {
+        "block_size": 1024,
+        "threads": 512
+      },
+      "tir_structural_hash": "83d26b5fb279f0c1",
+      "status": "partial",
+      "requests": [],
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE"
+      ]
+    }
+  ]
+}

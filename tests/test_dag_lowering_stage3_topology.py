@@ -113,28 +113,27 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         self.assertEqual(
             tuple(item.phase_role for item in projection.phases),
             (
-                "clear_prologue",
-                "load_a",
-                "load_b",
-                "gemm",
-                "cast_copy_to_shared",
-                "store_c",
+                "initialize.fragment",
+                "transfer.synchronous.global_to_dynamic_shared",
+                "transfer.synchronous.global_to_dynamic_shared",
+                "contraction.dynamic_shared_fragment",
+                "transfer.synchronous.fragment_to_dynamic_shared",
+                "transfer.synchronous.dynamic_shared_to_global",
             ),
         )
-        self.assertEqual(
-            tuple(item.region_id for item in projection.periodic_descriptors),
-            ("anchor.gemm.k_mainloop",),
-        )
+        self.assertEqual(len(projection.periodic_descriptors), 1)
+        periodic_region_id = projection.periodic_descriptors[0].region_id
+        self.assertTrue(periodic_region_id.startswith("schedule.loop."))
         self.assertEqual(
             projection.periodic_descriptors[0].iteration_semantics,
             32,
         )
         self.assertEqual(
             projection.native_root_region_ids,
-            ("anchor.gemm.full_kernel",),
+            ("schedule.root.full_kernel",),
         )
         self.assertCountEqual(
-            _region_phase_occurrences(projection, "anchor.gemm.full_kernel"),
+            _region_phase_occurrences(projection, "schedule.root.full_kernel"),
             projection.phase_ids,
         )
         self.assertEqual(
@@ -146,20 +145,22 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             projection.carries[0].source_phase_id,
             projection.carries[0].target_phase_id,
         )
-        gemm_phase = next(
-            item.phase_id for item in projection.phases if item.phase_role == "gemm"
+        contraction_phase = next(
+            item.phase_id
+            for item in projection.phases
+            if item.semantic_kind == "contraction"
         )
-        self.assertEqual(projection.carries[0].source_phase_id, gemm_phase)
+        self.assertEqual(projection.carries[0].source_phase_id, contraction_phase)
 
     def test_reduce_and_conv_are_full_native_without_fake_periodic_axes(self):
         expected = {
             "reduce_sum_4096x1024_fp16": (
-                "anchor.reduce.full_kernel",
+                "schedule.root.full_kernel",
                 5,
                 [],
             ),
             "conv2d_1x1_n1_c128_h64_w64_o256_fp16": (
-                "anchor.conv1x1.full_kernel",
+                "schedule.root.full_kernel",
                 8,
                 [2, 2],
             ),
@@ -229,13 +230,13 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         self.assertEqual(
             tuple(item.region_id for item in descriptors),
             tuple(
-                f"anchor.attention.tile_m_{index}.steady_middle"
+                f"schedule.persistent.class_{index}.steady_middle"
                 for index in range(2, 16)
             ),
         )
         self.assertTrue(
             all(
-                item.actor_roles == ("producer", "consumer_0", "consumer_1")
+                item.actor_roles == ("actor_0", "actor_1", "actor_2")
                 for item in descriptors
             )
         )
@@ -365,7 +366,7 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         projected_regions = {item.region_id: item for item in projection.regions}
         self.assertTrue(
             last_true_phase_ids.issubset(
-                set(projected_regions["anchor.attention.tile_m_0.first"].child_ids)
+                set(projected_regions["schedule.persistent.class_0.first"].child_ids)
             )
         )
 
@@ -658,7 +659,7 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         self.assertEqual(resolved.status, "complete")
         self.assertEqual(resolved.periodic_descriptors[0].iteration_semantics, 32)
 
-    def test_exact_motif_routing_rejects_near_misses(self):
+    def test_operation_kind_change_does_not_change_structural_routing(self):
         from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
 
         semantic = self.bundles["reduce_sum_4096x1024_fp16"].semantic
@@ -668,11 +669,12 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             operations=(semantic.operations[0], changed, *semantic.operations[2:]),
         )
         projection = SemanticStructuralDeriver().derive(semantic=mutated)
-        self.assertEqual(projection.status, "partial")
+        self.assertEqual(projection.status, "complete")
         self.assertEqual(
-            {item.code for item in projection.diagnostics},
-            {"DAG_STRUCTURAL_POLICY_UNREGISTERED"},
+            projection.native_root_region_ids, ("schedule.root.full_kernel",)
         )
+        self.assertFalse(projection.diagnostics)
+        self.assertEqual(projection.phases[1].semantic_kind, "arithmetic")
 
     def test_explicit_dependency_is_reconciled_into_phase_topology(self):
         from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
@@ -816,8 +818,11 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             (writer_1.region_id, reader.region_id),
         }
         facts = SimpleNamespace(
-            semantic=SimpleNamespace(controls=(), explicit_dependencies=()),
+            semantic=SimpleNamespace(
+                controls=(), explicit_dependencies=(), loops=()
+            ),
             accesses={item.id: item for item in (access_0, access_1, access_2)},
+            buffers={item.id: item for item in semantic.buffers},
             controls={},
             regions={},
             precedes=lambda left, right: (left, right) in before,
@@ -951,12 +956,17 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
     def test_fft_is_stably_partial_and_never_emits_a_model_region(self):
         projection = self.projections["fft_c2c_batch1024_n1024_complex64"]
         self.assertEqual(projection.status, "partial")
-        self.assertEqual(len(projection.phases), 191)
+        self.assertEqual(
+            len(projection.phases),
+            len(
+                self.bundles["fft_c2c_batch1024_n1024_complex64"].semantic.operations
+            ),
+        )
         self.assertFalse(projection.periodic_descriptors)
         self.assertFalse(projection.native_root_region_ids)
         self.assertEqual(
             {item.code for item in projection.diagnostics},
-            {"DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED"},
+            {"DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED"},
         )
 
 

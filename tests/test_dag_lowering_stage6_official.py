@@ -80,14 +80,18 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
 
     def test_gemm_periodic_and_full_native_are_complete(self):
         _analysis, _readiness, suite = self.outputs["gemm_1024_fp16"]
-        self.assertEqual(set(suite.results), {"gemm.periodic", "gemm.full_native"})
-        periodic = suite.results["gemm.periodic"]
-        native = suite.results["gemm.full_native"]
+        self.assertEqual(
+            set(suite.results), {"periodic.primary", "native.full_kernel"}
+        )
+        periodic = suite.results["periodic.primary"]
+        native = suite.results["native.full_kernel"]
         self.assertEqual(periodic.overall_status, "complete")
         self.assertEqual(periodic.executable_scope, "periodic")
-        self.assertEqual(periodic.numeric_scope, "k_mainloop_steady_ii")
-        self.assertEqual(set(periodic.artifact.periodic_dags), {"anchor.gemm.k_mainloop"})
-        schedule = periodic.artifact.schedules["anchor.gemm.k_mainloop"]
+        self.assertEqual(periodic.numeric_scope, "semantic_loop_steady_ii")
+        self.assertEqual(len(periodic.artifact.periodic_dags), 1)
+        periodic_region_id = next(iter(periodic.artifact.periodic_dags))
+        self.assertTrue(periodic_region_id.startswith("schedule.loop."))
+        schedule = periodic.artifact.schedules[periodic_region_id]
         self.assertGreater(schedule.selected_ii_s, 0.0)
         self.assertLessEqual(schedule.best_ii_s, schedule.worst_ii_s)
         self.assertEqual(native.overall_status, "complete")
@@ -108,8 +112,11 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
     def test_attention_has_fourteen_equal_middle_ii_results(self):
         case_id = "attention_persistent_b1_h32_s2048_d128_fp16"
         _analysis, _readiness, suite = self.outputs[case_id]
-        result = suite.results["attention.steady_middle.periodic"]
-        self.assertEqual(result.numeric_scope, "homogeneous_kv_steady_middle_ii_only")
+        result = suite.results["periodic.primary"]
+        self.assertEqual(
+            result.numeric_scope,
+            "homogeneous_persistent_steady_middle_ii_only",
+        )
         self.assertEqual(len(result.artifact.schedules), 14)
         values = {
             round(item.selected_ii_s, 18)
@@ -126,8 +133,8 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
 
     def test_reduce_and_conv_use_full_native(self):
         expected = {
-            "reduce_sum_4096x1024_fp16": "reduce.full_native",
-            "conv2d_1x1_n1_c128_h64_w64_o256_fp16": "conv1x1.full_native",
+            "reduce_sum_4096x1024_fp16": "native.full_kernel",
+            "conv2d_1x1_n1_c128_h64_w64_o256_fp16": "native.full_kernel",
         }
         for case_id, request_id in expected.items():
             with self.subTest(case_id=case_id):
@@ -218,7 +225,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         )
 
         case_id = "reduce_sum_4096x1024_fp16"
-        request_id = "reduce.full_native"
+        request_id = "native.full_kernel"
         _analysis, readiness, suite = self.outputs[case_id]
         result = suite.results[request_id]
         selected_phase_ids = tuple(
@@ -303,7 +310,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 environment=self.environment,
                 arch=self.arch,
             )
-        periodic = suite.results["gemm.periodic"]
+        periodic = suite.results["periodic.primary"]
         self.assertEqual(periodic.overall_status, "failed")
         self.assertEqual(periodic.error_code, "EXTERNAL_COMPONENT_FAILED")
         self.assertIsNone(periodic.artifact)
@@ -337,7 +344,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 environment=self.environment,
                 arch=self.arch,
             )
-        native = suite.results["gemm.full_native"]
+        native = suite.results["native.full_kernel"]
         self.assertEqual(native.overall_status, "failed")
         self.assertEqual(native.error_code, "EXTERNAL_COMPONENT_FAILED")
         self.assertEqual(native.cost_status, "complete")
@@ -354,7 +361,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
     def test_live_numeric_result_is_outside_the_data_only_codec(self):
         from tilesight_for_tilelang.lowering import encode_lowering_contract
 
-        result = self.outputs["gemm_1024_fp16"][2].results["gemm.periodic"]
+        result = self.outputs["gemm_1024_fp16"][2].results["periodic.primary"]
         with self.assertRaises(TypeError):
             encode_lowering_contract(result)
 

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from collections import deque
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from collections import deque
+from pathlib import Path
 from typing import Any
 
 from .cli_contracts import (
@@ -20,7 +20,6 @@ from .cli_contracts import (
 )
 from .cli_render import render_human, render_json
 from .report_validation import require_valid_report_payload
-
 
 _LOG_TAIL_LIMIT = 1024 * 1024
 _LOG_DISPLAY_LIMIT = 16 * 1024
@@ -105,11 +104,6 @@ def _parser() -> argparse.ArgumentParser:
     profile_parser.add_argument("--ir-only", action="store_true")
     profile_parser.add_argument("--device", type=int)
     profile_parser.add_argument("--calibration", default="auto", metavar="auto|none|PACK_ID")
-    profile_parser.add_argument(
-        "--fallback-policy",
-        choices=("capacity", "strict"),
-        default="capacity",
-    )
     profile_parser.add_argument("--compile-options", default="{}", metavar="JSON|@FILE")
     profile_parser.add_argument("--cache-dir")
     profile_parser.add_argument("--artifact-dir")
@@ -139,7 +133,6 @@ def _profile_request(arguments: argparse.Namespace) -> CliProfileRequest:
         "ir_only": bool(arguments.ir_only),
         "device": arguments.device,
         "calibration": None if arguments.calibration == "none" else arguments.calibration,
-        "fallback_policy": arguments.fallback_policy,
         "source_root": (
             None
             if arguments.source_root is None

@@ -164,6 +164,7 @@ def _request(scope: str = "periodic_dag") -> LoweringRequestTemplate:
         return LoweringRequestTemplate(
             request_id="request.periodic",
             scope="periodic_dag",
+            numeric_scope="semantic_loop_steady_ii",
             parameter_bindings=(("k", 1024),),
             periodic_region_ids=("region.k",),
             launch_binding=_launch(scope),
@@ -171,6 +172,7 @@ def _request(scope: str = "periodic_dag") -> LoweringRequestTemplate:
     return LoweringRequestTemplate(
         request_id="request.native",
         scope="full_native",
+        numeric_scope="kernel_duration_no_host_dispatch",
         parameter_bindings=(("k", 1024),),
         root_region_id="region.root",
         launch_binding=_launch(scope),

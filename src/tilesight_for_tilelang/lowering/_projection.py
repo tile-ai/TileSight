@@ -72,6 +72,7 @@ class BranchResolutionProjection:
         "guarded_equivalent",
         "iteration_boundary",
         "actor_partition",
+        "launch_predicate",
         "persistent_scheduler",
         "non_executable",
         "unresolved",

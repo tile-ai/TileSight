@@ -115,20 +115,20 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
 
     def test_attention_uses_three_explicit_modeling_actors(self):
         _analysis, suite = self.results["attention_persistent_b1_h32_s2048_d128_fp16"]
-        report = suite.report("attention.steady_middle.periodic")
+        report = suite.report("periodic.primary")
         closure = report.static_closure_receipt
         self.assertIsNotNone(closure)
         actors = {item[0]: item for item in closure.actor_coverage}
         self.assertEqual(
             set(actors),
-            {"actor.producer", "actor.consumer_0", "actor.consumer_1"},
+            {"actor.actor_0", "actor.actor_1", "actor.actor_2"},
         )
         self.assertEqual({item[4] for item in actors.values()}, {"warpgroup"})
         self.assertEqual(sum(len(item[2]) for item in actors.values()), 34)
 
     def test_attention_all_fourteen_regions_are_probed_as_one_request(self):
         _analysis, suite = self.results["attention_persistent_b1_h32_s2048_d128_fp16"]
-        report = suite.report("attention.steady_middle.periodic")
+        report = suite.report("periodic.primary")
         self.assertEqual(len(report.selected_region_ids), 14)
         self.assertEqual(report.non_executable_summary.phase_count, 34)
         self.assertEqual(report.non_executable_summary.pipeline_buffer_count, 2)
@@ -368,9 +368,9 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
         _analysis, suite = build_stage4_reports(
             self.semantic["gemm_1024_fp16"], case_id="missing-arch", arch=None
         )
-        self.assertEqual(suite.report("gemm.full_native").readiness, "failed")
+        self.assertEqual(suite.report("native.full_kernel").readiness, "failed")
         self.assertEqual(
-            suite.report("gemm.full_native").blockers[0].code,
+            suite.report("native.full_kernel").blockers[0].code,
             "DAG_OFFICIAL_PROBE_FAILED",
         )
 
@@ -499,7 +499,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
             (analysis.semantic_status, analysis.work_status, analysis.topology_status),
             ("complete", "complete", "complete"),
         )
-        report = suite.report("attention.steady_middle.periodic")
+        report = suite.report("periodic.primary")
         self.assertEqual(report.readiness, "complete_except_cost")
         self.assertEqual(len(report.selected_region_ids), 14)
 
@@ -592,11 +592,11 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
 
     def test_full_native_launch_policy_is_explicit_and_kernel_only(self):
         for case_id, request_id in (
-            ("gemm_1024_fp16", "gemm.full_native"),
-            ("reduce_sum_4096x1024_fp16", "reduce.full_native"),
+            ("gemm_1024_fp16", "native.full_kernel"),
+            ("reduce_sum_4096x1024_fp16", "native.full_kernel"),
             (
                 "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
-                "conv1x1.full_native",
+                "native.full_kernel",
             ),
         ):
             with self.subTest(case_id=case_id):
@@ -635,7 +635,7 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
 
     def test_fft_stops_before_assembly_probe_and_cost(self):
         analysis, suite = self.results["fft_c2c_batch1024_n1024_complex64"]
-        report = suite.report("fft.unresolved")
+        report = suite.report("lowering.unresolved")
         self.assertEqual(
             (analysis.work_status, analysis.topology_status), ("opaque", "partial")
         )
@@ -645,7 +645,10 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
         self.assertIsNone(report.request_template)
         self.assertFalse(report.calibration_requirements)
         self.assertTrue(
-            any(item.code.startswith("DAG_FFT_") for item in report.blockers)
+            any(
+                item.code == "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED"
+                for item in report.blockers
+            )
         )
 
     def test_reports_round_trip_without_official_objects_or_probe_timings(self):

@@ -1,0 +1,20 @@
+{
+  "alias_projection_class_count": 7,
+  "candidate_count": 177,
+  "cross_process_disposition_drift": [],
+  "cross_process_identity_drift": [],
+  "errors": [],
+  "kernel_class_count": 191,
+  "primary_sha256": "49f462d5c00e8f4da20c8a6aa1f923064e01ed2876310cfd228a50137c2885c0",
+  "repeat_sha256": "49f462d5c00e8f4da20c8a6aa1f923064e01ed2876310cfd228a50137c2885c0",
+  "schema_version": "tileops-entry-observation-stability-receipt/v1",
+  "signature_filter_class_count": 2,
+  "stable_specialization_id_count": 177,
+  "status": "passed",
+  "status_counts": {
+    "multi_inseparable": 6,
+    "multi_separable": 2,
+    "opaque": 11,
+    "single": 172
+  }
+}

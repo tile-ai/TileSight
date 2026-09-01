@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tilesight-for-tilelang"
-version = "0.2.0"
+version = "0.3.0"
 description = "A versioned TileLang TIRX to TileSight profiling adapter"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,3 +32,13 @@ where = ["src"]
 "share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-work-v1/payloads" = [
   "calibration_packs/h200-sm90a-1500mhz-work-v1/payloads/*.json",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Public/worker boundaries must translate arbitrary third-party exceptions into
+# stable adapter diagnostics; scanner entry points must record per-kernel faults.
+"src/tilesight_for_tilelang/vnext_api.py" = ["BLE001"]
+"src/tilesight_for_tilelang/report_validation.py" = ["BLE001"]
+"src/tilesight_for_tilelang/cli.py" = ["TRY004"]
+"src/tilesight_for_tilelang/cli_contracts.py" = ["TRY004"]
+"experiments/reproducers/gate_tileops_kernel_profiles_stage7.py" = ["BLE001"]
+"experiments/reproducers/inspect_tileops_kernel_enumeration.py" = ["BLE001"]

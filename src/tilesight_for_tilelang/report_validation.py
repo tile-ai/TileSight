@@ -1,4 +1,4 @@
-"""Capability-aware validation for public report artifacts."""
+"""Strict validation for the v0.3 public report/CLI artifact."""
 
 from __future__ import annotations
 
@@ -9,64 +9,52 @@ from enum import Enum
 from typing import Any, get_args, get_type_hints
 
 from . import models as adapter_models
+from . import public_contracts
 from .errors import ArtifactValidationError
-from .models import REPORT_SCHEMA_VERSION, AdapterProfileReport, _FrozenJsonMap
+from .models import _FrozenJsonMap
+from .public_contracts import REPORT_SCHEMA_VERSION, AdapterProfileReport
 
 _STAGE_STATUSES = frozenset({"complete", "partial", "skipped", "failed"})
 _OVERALL_STATUSES = frozenset({"complete", "partial", "failed"})
-_OUTCOME_STATUSES = frozenset({"complete", "incomplete", "invalid"})
-_COST_COUNT_FIELDS = (
-    "exact_count",
-    "mixed_evidence_count",
-    "capacity_bound_count",
-    "synthetic_contract_count",
-    "user_supplied_untyped_count",
-    "unresolved_count",
-)
-def _report_dataclass_types() -> frozenset[type[Any]]:
-    """Resolve the exact adapter dataclasses reachable from the public report."""
 
+
+def _report_dataclass_types() -> frozenset[type[Any]]:
     result: set[type[Any]] = set()
     pending = [AdapterProfileReport]
+    namespaces = {**vars(adapter_models), **vars(public_contracts)}
     while pending:
         candidate = pending.pop()
         if candidate in result:
             continue
         result.add(candidate)
-        annotations = get_type_hints(
-            candidate,
-            globalns=vars(adapter_models),
-            localns=vars(adapter_models),
-        )
-        annotation_stack = list(annotations.values())
-        while annotation_stack:
-            annotation = annotation_stack.pop()
+        annotations = get_type_hints(candidate, globalns=namespaces, localns=namespaces)
+        stack = list(annotations.values())
+        while stack:
+            annotation = stack.pop()
             if isinstance(annotation, type) and is_dataclass(annotation):
                 if annotation not in result:
                     pending.append(annotation)
-                continue
-            annotation_stack.extend(get_args(annotation))
+            else:
+                stack.extend(get_args(annotation))
     return frozenset(result)
 
 
-_REGISTERED_REPORT_DATACLASSES = _report_dataclass_types()
+_REGISTERED = _report_dataclass_types()
 
 
 def _fail(message: str) -> None:
     raise ArtifactValidationError(message, boundary="adapter.report.validate")
 
 
-def _canonicalize_report_graph(
+def _canonicalize(
     value: Any,
     *,
     path: str = "report",
-    active_ids: set[int] | None = None,
+    active: set[int] | None = None,
 ) -> Any:
-    """Create one strict canonical snapshot; never revisit caller containers."""
-
-    active = set() if active_ids is None else active_ids
+    active = set() if active is None else active
     if isinstance(value, Enum):
-        _fail(f"{path} contains a non-JSON value of type {type(value).__name__}")
+        _fail(f"{path} contains an enum")
     if value is None or type(value) in {str, bool, int}:
         return value
     if type(value) is float:
@@ -74,230 +62,179 @@ def _canonicalize_report_graph(
             _fail(f"{path} contains a non-finite number")
         return value
     value_type = type(value)
-    is_container = (
-        isinstance(value, Mapping)
-        or value_type in {list, tuple}
-        or value_type in _REGISTERED_REPORT_DATACLASSES
-    )
-    if not is_container:
-        _fail(f"{path} contains a non-JSON value of type {type(value).__name__}")
-    if isinstance(value, Mapping) and value_type not in {dict, _FrozenJsonMap}:
-        _fail(f"{path} uses an untrusted mapping type {type(value).__name__}")
+    if isinstance(value, Mapping):
+        if value_type not in {dict, _FrozenJsonMap}:
+            _fail(f"{path} uses an untrusted mapping type {value_type.__name__}")
+        kind = "mapping"
+    elif value_type in {tuple, list}:
+        kind = "sequence"
+    elif value_type in _REGISTERED:
+        kind = "dataclass"
+    else:
+        _fail(f"{path} contains unsupported type {value_type.__name__}")
     identity = id(value)
     if identity in active:
         _fail(f"{path} contains a cyclic object graph")
     active.add(identity)
     try:
-        if isinstance(value, Mapping):
-            snapshot: dict[str, Any] = {}
+        if kind == "mapping":
+            result: dict[str, Any] = {}
             for key, child in value.items():
                 if type(key) is not str:
-                    _fail(f"{path} contains a non-string JSON object key")
-                snapshot[key] = _canonicalize_report_graph(
-                    child, path=f"{path}.{key}", active_ids=active
-                )
-            return snapshot
-        if type(value) in {list, tuple}:
+                    _fail(f"{path} contains a non-string key")
+                result[key] = _canonicalize(child, path=f"{path}.{key}", active=active)
+            return result
+        if kind == "sequence":
             return [
-                _canonicalize_report_graph(
-                    child, path=f"{path}[{index}]", active_ids=active
-                )
+                _canonicalize(child, path=f"{path}[{index}]", active=active)
                 for index, child in enumerate(value)
             ]
         return {
-            member.name: _canonicalize_report_graph(
-                    getattr(value, member.name),
-                    path=f"{path}.{member.name}",
-                    active_ids=active,
-                )
-            for member in fields(value)
+            item.name: _canonicalize(
+                getattr(value, item.name), path=f"{path}.{item.name}", active=active
+            )
+            for item in fields(value)
         }
     finally:
         active.remove(identity)
 
 
-def _derived_overall_status(payload: Mapping[str, Any]) -> str:
-    stages = payload.get("stages")
-    if isinstance(stages, list) and stages:
-        by_name = {item["stage"]: item for item in stages}
-        if any(
-            name in by_name and by_name[name]["status"] == "failed"
-            for name in ("entry", "semantic")
-        ):
-            return "failed"
-        requested = tuple(item for item in stages if item.get("requested", True))
-        return (
-            "partial"
-            if any(item["status"] in {"partial", "failed"} for item in requested)
-            else "complete"
-        )
-    outcome = payload.get("outcome")
-    if not isinstance(outcome, Mapping) or outcome.get("status") == "invalid":
-        return "failed"
-    if outcome.get("status") == "incomplete":
-        return "partial"
-    return "complete"
-
-
-def _nonnegative_integer(value: Any, *, label: str) -> int:
-    if type(value) is not int or value < 0:
-        _fail(f"{label} must be a non-negative integer")
-    return value
-
-
-def _validate_outcome_and_cost(
-    payload: Mapping[str, Any],
-    by_stage: Mapping[str, Mapping[str, Any]],
-) -> None:
-    outcome = payload.get("outcome")
-    model = by_stage.get("model")
-    if model is not None and model.get("status") == "complete":
-        if not isinstance(outcome, Mapping):
-            _fail("a complete model stage requires an outcome")
-        if outcome.get("status") != "complete":
-            _fail("a complete model stage requires a complete outcome")
-        estimates = outcome.get("estimates")
-        if not isinstance(estimates, list):
-            _fail("a complete model outcome requires an estimates array")
-        positive_body = False
-        for index, estimate in enumerate(estimates):
-            if not isinstance(estimate, Mapping):
-                _fail(f"outcome estimate {index} must be a JSON object")
-            value = estimate.get("value_s")
-            if type(value) not in {int, float}:
-                _fail(f"outcome estimate {index} value_s must be numeric")
-            if not math.isfinite(float(value)) or float(value) < 0.0:
-                _fail(f"outcome estimate {index} value_s must be finite and non-negative")
-            if estimate.get("scope") == "kernel_body" and float(value) > 0.0:
-                positive_body = True
-        if not positive_body:
-            _fail("a complete model outcome requires a positive kernel_body estimate")
-    if not isinstance(outcome, Mapping):
-        return
-    if outcome.get("status") not in _OUTCOME_STATUSES:
-        _fail(f"invalid outcome status {outcome.get('status')!r}")
-    coverage = outcome.get("coverage")
-    if not isinstance(coverage, Mapping):
-        return
-    cost = coverage.get("cost")
-    if not isinstance(cost, Mapping):
-        return
-    counts = {
-        name: _nonnegative_integer(cost[name], label=f"cost coverage {name}")
-        for name in _COST_COUNT_FIELDS
-        if name in cost
-    }
-    unique_phase_count = cost.get("unique_phase_count")
-    if unique_phase_count is not None:
-        unique_phase_count = _nonnegative_integer(
-            unique_phase_count,
-            label="cost coverage unique_phase_count",
-        )
-        if sum(counts.values()) > unique_phase_count:
-            _fail("cost fidelity counts exceed unique_phase_count")
-    unresolved = counts.get("unresolved_count", 0)
-    if unresolved > 0 and model is not None and model.get("status") == "complete":
-        _fail("a complete model stage cannot have unresolved phase costs")
-    calibration = payload.get("calibration")
-    strict = (
-        isinstance(calibration, Mapping)
-        and calibration.get("fallback_policy") == "strict"
-    )
-    if strict and unresolved > 0 and (
-        model is None or model.get("status") not in {"partial", "failed"}
+def _derived_status(stages: list[Mapping[str, Any]]) -> str:
+    by_name = {item["stage"]: item for item in stages}
+    if any(
+        by_name.get(name, {}).get("status") == "failed"
+        for name in ("request", "entry", "semantic")
     ):
-        _fail("strict unresolved costs require a partial or failed model stage")
+        return "failed"
+    requested = tuple(item for item in stages if item.get("requested", True))
+    return (
+        "partial"
+        if any(item.get("status") in {"partial", "failed"} for item in requested)
+        else "complete"
+    )
 
 
-def _validate_canonical_report_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Validate a canonical snapshot without walking caller-owned objects."""
+def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
+    scope = result.get("executable_scope")
+    periodic = result.get("periodic")
+    native = result.get("native")
+    numeric_scope = result.get("numeric_scope")
+    if not isinstance(periodic, list):
+        _fail(f"numeric result {index} periodic must be an array")
+    if scope == "periodic":
+        if not periodic or native is not None or not isinstance(numeric_scope, str):
+            _fail(f"numeric result {index} has inconsistent periodic payload")
+    elif scope == "full_native":
+        if periodic or not isinstance(native, Mapping) or not isinstance(numeric_scope, str):
+            _fail(f"numeric result {index} has inconsistent native payload")
+    elif scope == "none":
+        if periodic or native is not None or numeric_scope is not None:
+            _fail(f"numeric result {index} has payload without executable scope")
+    else:
+        _fail(f"numeric result {index} has unknown executable scope")
+    for name in ("phase_cost_count", "context_count"):
+        if type(result.get(name)) is not int or result[name] < 0:
+            _fail(f"numeric result {index} {name} must be non-negative")
+    for estimate in periodic:
+        if not isinstance(estimate, Mapping):
+            _fail(f"numeric result {index} has a non-object periodic estimate")
+        for name in (
+            "selected_ii_s",
+            "best_ii_s",
+            "worst_ii_s",
+            "resource_ii_s",
+            "recurrence_ii_s",
+            "credit_ii_s",
+        ):
+            value = estimate.get(name)
+            if type(value) not in {int, float} or not math.isfinite(float(value)) or value < 0:
+                _fail(f"numeric result {index} has invalid {name}")
+    if isinstance(native, Mapping):
+        for name in ("kernel_body_s", "total_s", "per_work_unit_s"):
+            value = native.get(name)
+            if type(value) not in {int, float} or not math.isfinite(float(value)) or value < 0:
+                _fail(f"numeric result {index} has invalid {name}")
 
+
+def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
     if payload.get("schema_version") != REPORT_SCHEMA_VERSION:
         _fail(
-            "unsupported report schema version: "
-            f"{payload.get('schema_version')!r}; expected {REPORT_SCHEMA_VERSION!r}"
+            f"unsupported report schema {payload.get('schema_version')!r}; "
+            f"expected {REPORT_SCHEMA_VERSION!r}"
         )
-    overall = payload.get("overall_status")
-    if overall not in _OVERALL_STATUSES:
-        _fail(f"invalid overall_status {overall!r}")
     stages = payload.get("stages")
     if not isinstance(stages, list):
-        _fail("report stages must be a JSON array")
+        _fail("report stages must be an array")
     names: list[str] = []
     for index, stage in enumerate(stages):
         if not isinstance(stage, Mapping):
-            _fail(f"stage {index} must be a JSON object")
+            _fail(f"stage {index} must be an object")
         name = stage.get("stage")
         status = stage.get("status")
         if type(name) is not str or not name:
             _fail(f"stage {index} has no valid name")
         if status not in _STAGE_STATUSES:
-            _fail(f"stage {name!r} has invalid status {status!r}")
+            _fail(f"stage {name!r} has invalid status")
         if type(stage.get("requested", True)) is not bool:
-            _fail(f"stage {name!r} requested flag must be boolean")
+            _fail(f"stage {name!r} requested must be boolean")
         if not stage.get("requested", True) and status not in {"skipped", "complete"}:
-            _fail(f"unrequested stage {name!r} cannot have status {status!r}")
+            _fail(f"unrequested stage {name!r} has invalid status")
         names.append(name)
-        diagnostics = stage.get("diagnostics", [])
-        if not isinstance(diagnostics, list):
-            _fail(f"stage {name!r} diagnostics must be an array")
-        for diagnostic in diagnostics:
-            if not isinstance(diagnostic, Mapping):
-                _fail(f"stage {name!r} has a non-object diagnostic")
-            boundary = diagnostic.get("boundary")
-            if boundary is not None and (type(boundary) is not str or not boundary):
-                _fail(f"stage {name!r} has an invalid diagnostic boundary")
-        artifact_hashes = stage.get("artifact_hashes", {})
-        if not isinstance(artifact_hashes, Mapping) or any(
-            type(key) is not str or type(digest) is not str
-            for key, digest in artifact_hashes.items()
-        ):
-            _fail(f"stage {name!r} artifact_hashes must map strings to strings")
     if len(names) != len(set(names)):
         _fail("report stage names must be unique")
-    derived = _derived_overall_status(payload)
+    overall = payload.get("overall_status")
+    if overall not in _OVERALL_STATUSES:
+        _fail("report overall status is invalid")
+    derived = _derived_status(stages)
     if overall != derived:
-        _fail(f"overall_status {overall!r} is inconsistent with stages ({derived!r})")
-    _validate_outcome_and_cost(
-        payload,
-        {stage["stage"]: stage for stage in stages},
-    )
-    provenance = payload.get("analysis_provenance")
-    if provenance is not None and not isinstance(provenance, Mapping):
-        _fail("analysis_provenance must be a JSON object or null")
-    if isinstance(provenance, Mapping):
-        by_stage_hashes = provenance.get("stage_artifact_hashes", {})
-        if not isinstance(by_stage_hashes, Mapping) or any(
-            type(stage_name) is not str
-            or not isinstance(hashes, Mapping)
-            or any(
-                type(name) is not str or type(digest) is not str
-                for name, digest in hashes.items()
-            )
-            for stage_name, hashes in by_stage_hashes.items()
-        ):
-            _fail(
-                "analysis provenance stage_artifact_hashes must be nested string maps"
-            )
+        _fail(f"overall status {overall!r} differs from stages ({derived!r})")
+
+    semantic_plan = payload.get("semantic_plan")
+    semantic_analysis = payload.get("semantic_analysis")
+    readiness = payload.get("readiness")
+    by_name = {item["stage"]: item for item in stages}
+    if by_name.get("semantic", {}).get("status") == "complete":
+        if not isinstance(semantic_plan, Mapping):
+            _fail("complete semantic stage requires a semantic plan")
+        try:
+            from .vnext_codec import decode_analysis_plan_bundle
+
+            decode_analysis_plan_bundle(dict(semantic_plan))
+        except Exception as error:
+            _fail(f"embedded vNext artifact is invalid: {type(error).__name__}: {error}")
+    if by_name.get("readiness", {}).get("status") in {"complete", "partial"}:
+        if not all(isinstance(item, Mapping) for item in (semantic_analysis, readiness)):
+            _fail("completed readiness boundary requires analysis and readiness reports")
+        try:
+            from .lowering.codec import decode_lowering_contract
+
+            decode_lowering_contract(dict(semantic_analysis))
+            decode_lowering_contract(dict(readiness))
+        except Exception as error:
+            _fail(f"embedded readiness artifact is invalid: {type(error).__name__}: {error}")
+    numeric = payload.get("numeric_results")
+    if not isinstance(numeric, list):
+        _fail("numeric_results must be an array")
+    for index, result in enumerate(numeric):
+        if not isinstance(result, Mapping):
+            _fail(f"numeric result {index} must be an object")
+        _validate_numeric(result, index)
+    if by_name.get("model", {}).get("status") == "complete" and not numeric:
+        _fail("complete model stage requires a numeric result")
     return payload
 
 
 def require_valid_report_payload(value: Any) -> dict[str, Any]:
-    """Snapshot and validate a JSON-shaped report payload."""
-
-    payload = _canonicalize_report_graph(value)
+    payload = _canonicalize(value)
     if not isinstance(payload, dict):
-        _fail("report must be a JSON object")
-    return _validate_canonical_report_payload(payload)
+        _fail("report must be an object")
+    return _validate_payload(payload)
 
 
 def require_valid_report(value: Any) -> dict[str, Any]:
-    """Snapshot and validate an adapter-owned report object."""
-
-    payload = _canonicalize_report_graph(value)
-    if not isinstance(payload, dict):
-        _fail("report must be a JSON object")
-    return _validate_canonical_report_payload(payload)
+    if type(value) is not AdapterProfileReport:
+        _fail("public Python result must be exactly AdapterProfileReport")
+    return require_valid_report_payload(value)
 
 
 __all__ = ["require_valid_report", "require_valid_report_payload"]

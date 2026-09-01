@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from .cli_contracts import canonical_json
 
@@ -31,54 +32,47 @@ def _time(value: Any) -> str:
 
 
 def _cost_summary(report: Mapping[str, Any]) -> str:
-    outcome = _mapping(report.get("outcome"))
-    cost = _mapping(_mapping(outcome.get("coverage")).get("cost"))
-    if cost and any(
-        name in cost
-        for name in (
-            "exact_count",
-            "mixed_evidence_count",
-            "capacity_bound_count",
-            "unresolved_count",
-        )
-    ):
-        return (
-            f"exact={cost.get('exact_count', 0)} "
-            f"mixed={cost.get('mixed_evidence_count', 0)} "
-            f"capacity={cost.get('capacity_bound_count', 0)} "
-            f"unresolved={cost.get('unresolved_count', 0)}"
-        )
-    calibration = _mapping(report.get("calibration"))
-    matches = _mapping(calibration.get("match_summary"))
-    if matches:
-        return (
-            f"exact={matches.get('exact', 0)} mixed=0 capacity=0 "
-            f"unresolved={matches.get('missing', 0)}"
-        )
-    return "unavailable"
+    values = report.get("numeric_results")
+    if not isinstance(values, list) or not values:
+        return "not resolved"
+    phase_count = sum(
+        int(item.get("phase_cost_count", 0))
+        for item in values
+        if isinstance(item, Mapping)
+    )
+    contexts = sum(
+        int(item.get("context_count", 0))
+        for item in values
+        if isinstance(item, Mapping)
+    )
+    return f"resolved phases={phase_count} contexts={contexts}"
 
 
 def _estimate_lines(report: Mapping[str, Any]) -> list[str]:
-    outcome = _mapping(report.get("outcome"))
-    estimates = outcome.get("estimates")
-    if not isinstance(estimates, list):
+    results = report.get("numeric_results")
+    if not isinstance(results, list):
         return []
-    by_scope: dict[str, dict[str, Any]] = {}
-    for estimate in estimates:
-        if not isinstance(estimate, Mapping):
+    lines: list[str] = []
+    for result in results:
+        if not isinstance(result, Mapping):
             continue
-        by_scope.setdefault(str(estimate.get("scope")), {})[
-            str(estimate.get("order_policy"))
-        ] = estimate.get("value_s")
-    lines = []
-    for scope in ("kernel_body", "kernel_total"):
-        values = by_scope.get(scope)
-        if not values:
-            continue
-        label = "body" if scope == "kernel_body" else "total"
-        best = values.get("model_best", values.get("fixed", values.get("realized")))
-        worst = values.get("model_worst", best)
-        lines.append(f"{label}:   best {_time(best)} | worst {_time(worst)}")
+        request_id = str(result.get("request_id", "request"))
+        periodic = result.get("periodic")
+        if isinstance(periodic, list):
+            for estimate in periodic:
+                if isinstance(estimate, Mapping):
+                    lines.append(
+                        f"{request_id}/{estimate.get('region_id')}: "
+                        f"II {_time(estimate.get('selected_ii_s'))} "
+                        f"[best {_time(estimate.get('best_ii_s'))}, "
+                        f"worst {_time(estimate.get('worst_ii_s'))}]"
+                    )
+        native = result.get("native")
+        if isinstance(native, Mapping):
+            lines.append(
+                f"{request_id}: body {_time(native.get('kernel_body_s'))} | "
+                f"total {_time(native.get('total_s'))}"
+            )
     return lines
 
 
@@ -92,10 +86,12 @@ def _visible_diagnostics(report: Mapping[str, Any], *, verbose: bool) -> list[Ma
             diagnostics = stage.get("diagnostics")
             if isinstance(diagnostics, list):
                 values.extend(item for item in diagnostics if isinstance(item, Mapping))
-    outcome = _mapping(report.get("outcome"))
-    diagnostics = outcome.get("diagnostics")
-    if isinstance(diagnostics, list):
-        values.extend(item for item in diagnostics if isinstance(item, Mapping))
+    numeric = report.get("numeric_results")
+    if isinstance(numeric, list):
+        for result in numeric:
+            diagnostics = result.get("diagnostics") if isinstance(result, Mapping) else None
+            if isinstance(diagnostics, list):
+                values.extend(item for item in diagnostics if isinstance(item, Mapping))
     visible = []
     seen = set()
     for item in values:
@@ -140,19 +136,15 @@ def render_human(report: Mapping[str, Any], *, verbose: bool = False) -> str:
             f"target: {provenance.get('gpu_profile') or 'unknown'} / "
             f"{provenance.get('target_arch') or 'unknown'} / {device_text}"
         )
-    outcome = _mapping(report.get("outcome"))
-    if outcome:
-        lines.append(
-            f"model:  {outcome.get('model_semantics')} "
-            f"(physical attainability validated="
-            f"{str(bool(outcome.get('physical_attainability_validated'))).lower()})"
-        )
+    numeric = report.get("numeric_results")
+    if isinstance(numeric, list):
+        lines.append(f"model:  official TileSight requests={len(numeric)}")
     lines.append(f"cost:   {_cost_summary(report)}")
     lines.extend(_estimate_lines(report))
-    plan = _mapping(report.get("plan"))
+    plan = _mapping(report.get("semantic_plan"))
     facts_digest = plan.get("facts_digest")
     calibration = _mapping(report.get("calibration"))
-    pack_id = calibration.get("pack_id")
+    pack_id = calibration.get("profile_id")
     if facts_digest or pack_id:
         digest_text = str(facts_digest) if facts_digest else "unavailable"
         if facts_digest and not verbose and len(digest_text) > 12:

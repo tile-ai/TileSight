@@ -35,11 +35,11 @@
       "fft_c2c_batch1024_n1024_complex64"
     ],
     "expected_request_ids_by_case": {
-      "gemm_1024_fp16": ["gemm.periodic", "gemm.full_native"],
-      "attention_persistent_b1_h32_s2048_d128_fp16": ["attention.steady_middle.periodic"],
-      "reduce_sum_4096x1024_fp16": ["reduce.full_native"],
-      "conv2d_1x1_n1_c128_h64_w64_o256_fp16": ["conv1x1.full_native"],
-      "fft_c2c_batch1024_n1024_complex64": ["fft.unresolved"]
+      "gemm_1024_fp16": ["periodic.primary", "native.full_kernel"],
+      "attention_persistent_b1_h32_s2048_d128_fp16": ["periodic.primary"],
+      "reduce_sum_4096x1024_fp16": ["native.full_kernel"],
+      "conv2d_1x1_n1_c128_h64_w64_o256_fp16": ["native.full_kernel"],
+      "fft_c2c_batch1024_n1024_complex64": ["lowering.unresolved"]
     }
   },
   "cases": [
@@ -59,7 +59,7 @@
       "logical_problem": {"dtype": "float16", "k": 1024, "m": 1024, "n": 1024},
       "periodic_selection": {
         "expected_candidate_count": 1,
-        "region_id": "anchor.gemm.k_mainloop",
+        "region_id": "schedule.loop.loop.0005",
         "source_role": "pipelined_k_loop",
         "iteration_semantics": 32
       },
@@ -71,12 +71,12 @@
         "swizzle": [["panel_size", 10], ["enabled", true]]
       },
       "native_selection": {
-        "root_region_id": "anchor.gemm.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "k_loop_iterations": 32,
         "pipeline_stages": 3,
-        "region_roles": ["clear_prologue", "k_mainloop", "output_epilogue"],
-        "k_body_phase_roles": ["load_a", "load_b", "gemm"],
-        "output_phase_roles": ["cast_copy_to_shared", "store_c"]
+        "region_roles": ["periodic_body", "full_kernel"],
+        "k_body_phase_roles": ["transfer", "contraction"],
+        "output_phase_roles": ["transfer"]
       },
       "global_symbol": "kernel",
       "script_sha256": "1be81cc3e100e788171d7761a0b94fe1d602d41aabb3d6495b8c85766eb59a7e",
@@ -89,18 +89,18 @@
       "tilesight_readiness_expected": {
         "requests": [
           {
-            "request_id": "gemm.periodic",
+            "request_id": "periodic.primary",
             "readiness": "complete_except_cost",
             "scope": "periodic_dag",
-            "region_ids": ["anchor.gemm.k_mainloop"],
+            "region_ids": ["schedule.loop.loop.0005"],
             "static_assembly": "passed",
             "official_probe": "lower_periodic_passed_result_discarded"
           },
           {
-            "request_id": "gemm.full_native",
+            "request_id": "native.full_kernel",
             "readiness": "complete_except_cost",
             "scope": "full_native",
-            "root_region_id": "anchor.gemm.full_kernel",
+            "root_region_id": "schedule.root.full_kernel",
             "static_assembly": "passed",
             "official_probe": "model_native_passed_result_discarded"
           }
@@ -108,7 +108,7 @@
       },
       "periodic_lowering_expected": {
         "scope": "periodic_dag",
-        "region_ids": ["anchor.gemm.k_mainloop"],
+        "region_ids": ["schedule.loop.loop.0005"],
         "launch": "projected_periodic_container",
         "cost": "complete",
         "execution": "not_requested",
@@ -131,7 +131,7 @@
       },
       "full_native_lowering_expected": {
         "scope": "full_native",
-        "root_region_id": "anchor.gemm.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "launch": "complete",
         "cost": "complete",
         "execution": "complete",
@@ -192,28 +192,28 @@
         "public_output": {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]}
       },
       "periodic_selection": {
-        "actor_roles": ["producer", "consumer_0", "consumer_1"],
+        "actor_roles": ["actor_0", "actor_1", "actor_2"],
         "boundary_policy": "classify_first_last_and_repeated_finalize_outside_steady_middle_ii",
         "expected_work_unit_class_count": 16,
         "expected_periodic_candidate_count": 14,
         "fusion_proof": "per_fixed_tile_m_and_loop_range_shared_assignment_coordinate_plus_explicit_barrier_and_buffer_dependencies",
         "iteration_semantics": "steady_middle_specialization_1_le_n_idx_lt_loop_range_minus_1",
-        "region_id_template": "anchor.attention.tile_m_{tile_m}.steady_middle",
+        "region_id_template": "schedule.persistent.class_{class_index}.steady_middle",
         "region_ids": [
-          "anchor.attention.tile_m_2.steady_middle",
-          "anchor.attention.tile_m_3.steady_middle",
-          "anchor.attention.tile_m_4.steady_middle",
-          "anchor.attention.tile_m_5.steady_middle",
-          "anchor.attention.tile_m_6.steady_middle",
-          "anchor.attention.tile_m_7.steady_middle",
-          "anchor.attention.tile_m_8.steady_middle",
-          "anchor.attention.tile_m_9.steady_middle",
-          "anchor.attention.tile_m_10.steady_middle",
-          "anchor.attention.tile_m_11.steady_middle",
-          "anchor.attention.tile_m_12.steady_middle",
-          "anchor.attention.tile_m_13.steady_middle",
-          "anchor.attention.tile_m_14.steady_middle",
-          "anchor.attention.tile_m_15.steady_middle"
+          "schedule.persistent.class_2.steady_middle",
+          "schedule.persistent.class_3.steady_middle",
+          "schedule.persistent.class_4.steady_middle",
+          "schedule.persistent.class_5.steady_middle",
+          "schedule.persistent.class_6.steady_middle",
+          "schedule.persistent.class_7.steady_middle",
+          "schedule.persistent.class_8.steady_middle",
+          "schedule.persistent.class_9.steady_middle",
+          "schedule.persistent.class_10.steady_middle",
+          "schedule.persistent.class_11.steady_middle",
+          "schedule.persistent.class_12.steady_middle",
+          "schedule.persistent.class_13.steady_middle",
+          "schedule.persistent.class_14.steady_middle",
+          "schedule.persistent.class_15.steady_middle"
         ],
         "source_persistent_loop_count": 3,
         "class_contract": {
@@ -247,7 +247,7 @@
       "tilesight_readiness_expected": {
         "requests": [
           {
-            "request_id": "attention.steady_middle.periodic",
+            "request_id": "periodic.primary",
             "readiness": "complete_except_cost",
             "scope": "periodic_dag",
             "region_ids_source": "periodic_selection.region_ids",
@@ -263,7 +263,7 @@
         "cost": "complete",
         "prerequisite": "stage5_pointwise_reduce_sfu_components_passed",
         "execution": "not_requested",
-        "numeric_scope": "homogeneous_kv_steady_middle_ii_only",
+        "numeric_scope": "homogeneous_persistent_steady_middle_ii_only",
         "expected_selected_ii_s": 1.9737749424746434e-6,
         "relative_tolerance": 1e-7,
         "absolute_tolerance_s": 1e-12,
@@ -304,7 +304,7 @@
       "script_sha256": "8efa64bf81528e87f24f249cf99c2aa82b033c78ca6c8b667dec63d7a3b9e8c8",
       "structural_hash_u64": "16272157363277310957",
       "native_selection": {
-        "root_region_id": "anchor.reduce.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "owner_loop_iterations": 1,
         "periodic_axis": null,
         "phase_roles": [
@@ -330,10 +330,10 @@
       "tilesight_readiness_expected": {
         "requests": [
           {
-            "request_id": "reduce.full_native",
+            "request_id": "native.full_kernel",
             "readiness": "complete_except_cost",
             "scope": "full_native",
-            "root_region_id": "anchor.reduce.full_kernel",
+            "root_region_id": "schedule.root.full_kernel",
             "static_assembly": "passed",
             "official_probe": "model_native_passed_result_discarded"
           }
@@ -341,7 +341,7 @@
       },
       "full_native_lowering_expected": {
         "scope": "full_native",
-        "root_region_id": "anchor.reduce.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "launch": "complete",
         "cost": "complete",
         "execution": "complete",
@@ -422,7 +422,7 @@
       "script_sha256": "cfd5ff3a211d24692463e4f8555d5aa511e485ee7c326052c5aaa3a0bc005364",
       "structural_hash_u64": "14363695801594167395",
       "native_selection": {
-        "root_region_id": "anchor.conv1x1.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "k_loop_iterations": 1,
         "pipeline_stages": 2,
         "periodic_axis": null,
@@ -444,10 +444,10 @@
       "tilesight_readiness_expected": {
         "requests": [
           {
-            "request_id": "conv1x1.full_native",
+            "request_id": "native.full_kernel",
             "readiness": "complete_except_cost",
             "scope": "full_native",
-            "root_region_id": "anchor.conv1x1.full_kernel",
+            "root_region_id": "schedule.root.full_kernel",
             "static_assembly": "passed",
             "official_probe": "model_native_passed_result_discarded"
           }
@@ -455,7 +455,7 @@
       },
       "full_native_lowering_expected": {
         "scope": "full_native",
-        "root_region_id": "anchor.conv1x1.full_kernel",
+        "root_region_id": "schedule.root.full_kernel",
         "launch": "complete",
         "cost": "complete",
         "execution": "complete",
@@ -515,17 +515,17 @@
         "semantic": "complete",
         "work": "opaque",
         "topology": "partial",
-        "reason": "semantic extraction is complete; FFT workload/topology components remain unregistered"
+        "reason": "semantic extraction is complete; the single-kernel launch topology cannot represent all launch domains"
       },
       "tilesight_readiness_expected": {
         "requests": [
           {
-            "request_id": "fft.unresolved",
+            "request_id": "lowering.unresolved",
             "readiness": "not_ready",
             "scope": null,
             "static_assembly": "not_run",
             "official_probe": "not_run",
-            "reason": "FFT workload/topology components remain unregistered"
+            "reason": "multiple semantic launch domains are not representable by one TileSight kernel request"
           }
         ]
       },

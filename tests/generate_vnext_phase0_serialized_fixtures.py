@@ -225,6 +225,10 @@ def main() -> int:
         valid,
         semantic=replace(valid.semantic, schema_version="1.33"),
     )
+    invalid_immediate_previous_schema_134 = replace(
+        valid,
+        semantic=replace(valid.semantic, schema_version="1.34"),
+    )
 
     for name, bundle in (
         ("vnext-valid-minimal.json", valid),
@@ -277,6 +281,10 @@ def main() -> int:
         (
             "vnext-invalid-immediate-previous-schema-1.33.json",
             invalid_immediate_previous_schema_133,
+        ),
+        (
+            "vnext-invalid-immediate-previous-schema-1.34.json",
+            invalid_immediate_previous_schema_134,
         ),
     ):
         # Negative fixtures intentionally bypass the public encoder. The public

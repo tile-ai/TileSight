@@ -10,6 +10,7 @@ from math import prod
 from typing import Any
 
 from ..models import Diagnostic
+from ..semantic_literals import LossyLiteralProjectionError, literal_runtime_value
 from ..vnext_schema import SemanticOperationFact
 from .contracts import (
     InterpretedWork,
@@ -89,7 +90,20 @@ def _shape_product(
 def _payload_literals(operation: SemanticOperationFact) -> dict[str, Any]:
     if operation.primitive_payload is None:
         return {}
-    return {item.name: item.literal for item in operation.primitive_payload.arguments}
+    result: dict[str, Any] = {}
+    for item in operation.primitive_payload.arguments:
+        try:
+            result[item.name] = literal_runtime_value(item.literal)
+        except LossyLiteralProjectionError:
+            continue
+    return result
+
+
+def _exact_literal(value: object) -> object:
+    try:
+        return literal_runtime_value(value)
+    except LossyLiteralProjectionError:
+        return None
 
 
 def build_work_domain_ownership(*, semantic: Any, topology: Any) -> WorkDomainOwnership:
@@ -295,11 +309,15 @@ def _affine_work_coefficients(
     if opcode == "mul" and len(expression.operand_ids) == 2:
         left = facts.expressions.get(expression.operand_ids[0])
         right = facts.expressions.get(expression.operand_ids[1])
+        left_literal = None if left is None else _exact_literal(left.literal)
+        right_literal = (
+            None if right is None else _exact_literal(right.literal)
+        )
         literal, child_id = (
-            (left.literal, expression.operand_ids[1])
-            if left is not None and type(left.literal) in {int, float}
-            else (right.literal, expression.operand_ids[0])
-            if right is not None and type(right.literal) in {int, float}
+            (left_literal, expression.operand_ids[1])
+            if type(left_literal) in {int, float}
+            else (right_literal, expression.operand_ids[0])
+            if type(right_literal) in {int, float}
             else (None, "")
         )
         if literal is None:
@@ -778,11 +796,14 @@ class TileLangSemanticInterpreter:
                 "DAG_WORK_EXPRESSION_UNSUPPORTED",
                 "pointwise expression DAG contains an unknown node",
             )
-        if operation.kind == "fill" and not histogram:
+        if not histogram and any(
+            facts.accesses[item].access_kind in {"write", "read_write", "atomic"}
+            for item in operation.access_ids
+        ):
             histogram = (
                 (
                     "assignment",
-                    "fill",
+                    "fill" if operation.kind == "fill" else "store",
                     _primary_dtype(operation, facts) or "unknown",
                     1,
                 ),

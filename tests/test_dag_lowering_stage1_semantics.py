@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 try:
@@ -88,8 +89,10 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
             self.assertEqual(callee.literal, "stage1_unknown_extern")
             expressions = {item.id: item for item in semantic.expressions}
             typed_literals = opaque.primitive_payload.arguments[2:]
+            from tilesight_for_tilelang.semantic_literals import literal_runtime_value
+
             self.assertEqual(
-                [item.literal for item in typed_literals],
+                [literal_runtime_value(item.literal) for item in typed_literals],
                 [7, 1.25],
             )
             self.assertEqual(
@@ -156,6 +159,8 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
         )
         semantic = bundle.semantic
         expressions = {item.id: item for item in semantic.expressions}
+        from tilesight_for_tilelang.semantic_literals import literal_runtime_value
+
         opaque = tuple(
             item
             for item in semantic.operations
@@ -165,7 +170,10 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
         for operation in opaque:
             self.assertEqual(operation.side_effect_status, "unknown")
             typed_literals = operation.primitive_payload.arguments[1:]
-            self.assertEqual([item.literal for item in typed_literals], [7, 1.25])
+            self.assertEqual(
+                [literal_runtime_value(item.literal) for item in typed_literals],
+                [7, 1.25],
+            )
             self.assertEqual(
                 [expressions[item.value_expr_ids[0]].dtype for item in typed_literals],
                 ["int64", "float32"],
@@ -220,6 +228,99 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
             "VNEXT_EXTERNAL_CALL_UNREGISTERED",
             {item.code for item in semantic.diagnostics},
         )
+        call = next(
+            item
+            for item in semantic.calls
+            if item.callee_identity == "tl::tileops_tanh_approx_f32"
+        )
+        self.assertEqual(call.operator_identity, "tirx.call_extern")
+
+    def test_primitive_operation_and_call_payload_are_conserved(self):
+        from tests.test_gemm_vertical import build_kernel
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+        from tilesight_for_tilelang.vnext_schema import validate_kernel_plan_purity
+
+        specialization = {
+            "block_M": 128,
+            "block_N": 128,
+            "block_K": 32,
+            "num_stages": 3,
+            "thread_num": 128,
+        }
+        _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+            build_kernel().get_tir(**specialization),
+            kernel_id="stage1-call-payload-conservation",
+            target_arch="sm_90a",
+            specialization=specialization,
+        )
+        semantic = bundle.semantic
+        operation = next(
+            item
+            for item in semantic.operations
+            if item.call_identity == "tl.tileop.gemm"
+        )
+        call = next(
+            item for item in semantic.calls if item.id == operation.call_occurrence_id
+        )
+        self.assertEqual(operation.primitive_payload.call_identity, call.operator_identity)
+        self.assertEqual(
+            operation.primitive_payload.result_expr_ids, call.result_expr_ids
+        )
+
+        mutated = replace(
+            semantic,
+            calls=tuple(
+                replace(
+                    item, result_expr_ids=(semantic.expressions[0].id,)
+                )
+                if item.id == call.id
+                else item
+                for item in semantic.calls
+            ),
+        )
+        report = validate_kernel_plan_purity(mutated)
+        self.assertIn(
+            "VNEXT_CALL_PAYLOAD_CONSERVATION_MISMATCH",
+            {item.code for item in report.diagnostics},
+        )
+
+    def test_shared_call_node_preserves_two_lexical_occurrences(self):
+        from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+
+        pointer_type = ir.PointerType(ir.PrimType("float32"), "global")
+        data = tirx.Var("data", pointer_type)
+        buffer = tirx.decl_buffer(
+            (2,), "float32", name="data_buffer", data=data, scope="global"
+        )
+        shared_call = tirx.exp2(tirx.FloatImm("float32", 1.0))
+        prim_func = tirx.PrimFunc(
+            (data,),
+            tirx.SeqStmt(
+                (
+                    tirx.BufferStore(
+                        buffer, shared_call, (tirx.IntImm("int32", 0),)
+                    ),
+                    tirx.BufferStore(
+                        buffer, shared_call, (tirx.IntImm("int32", 1),)
+                    ),
+                )
+            ),
+            buffer_map={data: buffer},
+        )
+        _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
+            prim_func,
+            kernel_id="stage1-shared-call-occurrences",
+            target_arch="sm_90a",
+        )
+        calls = tuple(
+            item
+            for item in bundle.semantic.calls
+            if item.operator_identity == "tirx.exp2"
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len({item.occurrence_ids for item in calls}), 2)
+        self.assertEqual(len({item.source.source_ref for item in calls}), 2)
+        self.assertEqual(len({item.result_expr_ids for item in calls}), 2)
 
     def test_unregistered_tileop_preserves_buffer_region_arguments(self):
         from tests.test_gemm_vertical import build_kernel
@@ -315,15 +416,15 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
         forbidden = AssertionError("semantic-only entry crossed a forbidden boundary")
         with (
             patch(
-                "tilesight_for_tilelang.api.extract_cuda_physical_facts",
+                "tilesight_for_tilelang.physical_extractor.extract_cuda_physical_facts",
                 side_effect=forbidden,
             ),
             patch(
-                "tilesight_for_tilelang.api.build_primitive_analysis_bundle",
+                "tilesight_for_tilelang.primitive_graph.build_primitive_analysis_bundle",
                 side_effect=forbidden,
             ),
             patch(
-                "tilesight_for_tilelang.api.infer_primitive_graph_options",
+                "tilesight_for_tilelang.primitive_graph.infer_primitive_graph_options",
                 side_effect=forbidden,
             ),
             patch(

@@ -22,7 +22,7 @@ from .contracts import content_digest
 from .models import Diagnostic, FactSource, _FrozenJsonMap, _mapping_items
 from .semantic_order import semantic_region_ancestors, semantic_region_precedes
 
-VNEXT_SCHEMA_VERSION = "1.34"
+VNEXT_SCHEMA_VERSION = "1.35"
 
 CoverageState = Literal["complete", "partial", "failed"]
 OccurrenceState = Literal[
@@ -35,6 +35,17 @@ OccurrenceState = Literal[
 BindingKind = Literal["exact", "split", "fused", "candidate", "unknown"]
 BindingScope = Literal["action", "access", "control", "actor", "region"]
 ExpressionClass = Literal["load", "compute", "literal", "reference", "cast", "unknown"]
+CallEffect = Literal[
+    "pure_arithmetic",
+    "conversion",
+    "sfu",
+    "memory_read",
+    "memory_write",
+    "atomic",
+    "control",
+    "sync",
+    "opaque",
+]
 SemanticOperationKind = Literal[
     "primitive",
     "arithmetic",
@@ -363,10 +374,85 @@ def _collect_type_errors(
 
 
 def _require_json_literal(label: str, value: Any) -> None:
-    if value is not None and type(value) not in {str, int, float, bool}:
+    if value is not None and type(value) not in {
+        str,
+        int,
+        bool,
+        FloatLiteralFact,
+    }:
         raise TypeError(f"{label} must be an exact JSON primitive or null")
-    if type(value) is float and not isfinite(value):
-        raise ValueError(f"{label} must be finite")
+
+
+_FLOAT_LITERAL_WIDTHS = {
+    "float16": 16,
+    "bfloat16": 16,
+    "float32": 32,
+    "float64": 64,
+}
+
+
+@dataclass(frozen=True)
+class FloatLiteralFact:
+    """Bit-preserving floating literal used at the semantic boundary.
+
+    ``raw_bits_hex`` is authoritative. ``display_value`` is report-only. A
+    lossy fact is permitted only when the foreign IR surface did not expose
+    original payload bits; exact downstream projectors must reject it.
+    """
+
+    dtype: str
+    category: Literal[
+        "finite", "positive_infinity", "negative_infinity", "nan"
+    ]
+    raw_bits_hex: str
+    display_value: str
+    literal_fidelity: Literal["exact", "lossy"] = "exact"
+
+    def __post_init__(self) -> None:
+        width = _FLOAT_LITERAL_WIDTHS.get(self.dtype)
+        if width is None:
+            raise ValueError(f"unsupported floating literal dtype: {self.dtype!r}")
+        expected_digits = width // 4
+        if not re.fullmatch(r"[0-9a-f]+", self.raw_bits_hex):
+            raise ValueError("floating literal raw bits must be lowercase hexadecimal")
+        if len(self.raw_bits_hex) != expected_digits:
+            raise ValueError(
+                f"{self.dtype} raw bits require exactly {expected_digits} hex digits"
+            )
+        _require_choice(
+            "floating literal category",
+            self.category,
+            {"finite", "positive_infinity", "negative_infinity", "nan"},
+        )
+        _require_choice(
+            "floating literal fidelity", self.literal_fidelity, {"exact", "lossy"}
+        )
+        bits = int(self.raw_bits_hex, 16)
+        exponent_bits = (
+            8
+            if self.dtype in {"bfloat16", "float32"}
+            else 5
+            if self.dtype == "float16"
+            else 11
+        )
+        mantissa_bits = width - exponent_bits - 1
+        exponent = (bits >> mantissa_bits) & ((1 << exponent_bits) - 1)
+        mantissa = bits & ((1 << mantissa_bits) - 1)
+        sign = bits >> (width - 1)
+        all_ones = (1 << exponent_bits) - 1
+        actual = (
+            "nan"
+            if exponent == all_ones and mantissa != 0
+            else "negative_infinity"
+            if exponent == all_ones and sign == 1
+            else "positive_infinity"
+            if exponent == all_ones
+            else "finite"
+        )
+        if actual != self.category:
+            raise ValueError(
+                f"floating literal category {self.category!r} disagrees with raw bits ({actual})"
+            )
 
 
 @dataclass(frozen=True)
@@ -492,7 +578,7 @@ class ValueExpressionFact:
     dtype: str
     expression_class: ExpressionClass
     operand_ids: tuple[str, ...] = ()
-    literal: int | float | bool | str | None = None
+    literal: int | bool | str | FloatLiteralFact | None = None
     access_leaf_id: str | None = None
 
     def __post_init__(self) -> None:
@@ -622,7 +708,7 @@ class PrimitiveArgument:
     role: str
     value_expr_ids: tuple[str, ...] = ()
     semantic_fact_ids: tuple[str, ...] = ()
-    literal: int | float | bool | str | None = None
+    literal: int | bool | str | FloatLiteralFact | None = None
 
     def __post_init__(self) -> None:
         _require_json_literal("primitive argument literal", self.literal)
@@ -641,6 +727,64 @@ class PrimitiveCallPayload:
         )
 
 
+_CALL_EFFECT_RANK = {
+    "pure_arithmetic": 0,
+    "conversion": 1,
+    "sfu": 2,
+    "memory_read": 3,
+    "memory_write": 4,
+    "atomic": 5,
+    "control": 6,
+    "sync": 7,
+    "opaque": 8,
+}
+
+
+@dataclass(frozen=True)
+class PrimitiveCallOccurrence:
+    """One concrete TIR call with canonical surface/effect resolution."""
+
+    id: str
+    stable_id: str
+    source: FactSource
+    occurrence_ids: tuple[str, ...]
+    call_surface_id: str | None
+    operator_identity: str
+    callee_identity: str
+    argument_expr_ids: tuple[str, ...] = ()
+    argument_fact_ids: tuple[str, ...] = ()
+    result_expr_ids: tuple[str, ...] = ()
+    effect_set: tuple[CallEffect, ...] = ("opaque",)
+    resolution: Literal["exact", "opaque"] = "opaque"
+
+    def __post_init__(self) -> None:
+        if (
+            not self.operator_identity
+            or self.operator_identity.strip() != self.operator_identity
+        ):
+            raise ValueError("call operator identity must be normalized and non-empty")
+        if not self.callee_identity or self.callee_identity.strip() != self.callee_identity:
+            raise ValueError("call callee identity must be normalized and non-empty")
+        if not self.effect_set:
+            raise ValueError("call effect set must not be empty")
+        if any(item not in _CALL_EFFECT_RANK for item in self.effect_set):
+            raise ValueError("call effect set contains an unknown effect")
+        canonical = tuple(
+            sorted(set(self.effect_set), key=_CALL_EFFECT_RANK.__getitem__)
+        )
+        if self.effect_set != canonical:
+            raise ValueError("call effect set must be unique and canonically ordered")
+        if self.resolution == "exact":
+            if self.call_surface_id is None or "opaque" in self.effect_set:
+                raise ValueError(
+                    "exact call resolution requires a surface and no opaque effect"
+                )
+        elif self.call_surface_id is not None or "opaque" not in self.effect_set:
+            raise ValueError(
+                "opaque call resolution requires no surface and an opaque effect"
+            )
+
+
 @dataclass(frozen=True)
 class SemanticAnnotationFact:
     id: str
@@ -650,7 +794,7 @@ class SemanticAnnotationFact:
     key: str
     target_fact_ids: tuple[str, ...] = ()
     value_expr_ids: tuple[str, ...] = ()
-    literal: int | float | bool | str | None = None
+    literal: int | bool | str | FloatLiteralFact | None = None
 
     def __post_init__(self) -> None:
         _require_json_literal("semantic annotation literal", self.literal)
@@ -674,6 +818,7 @@ class SemanticOperationFact:
         "unknown"
     )
     primitive_payload: PrimitiveCallPayload | None = None
+    call_occurrence_id: str | None = None
 
     def __post_init__(self) -> None:
         _require_choice(
@@ -913,6 +1058,7 @@ SemanticFact = (
     | SemanticBufferFact
     | SemanticLaunchFact
     | ValueExpressionFact
+    | PrimitiveCallOccurrence
     | BufferAccessFact
     | LogicalDomainFact
     | LayoutMappingFact
@@ -943,6 +1089,7 @@ class KernelPlan:
     buffers: tuple[SemanticBufferFact, ...] = ()
     launch: SemanticLaunchFact | None = None
     expressions: tuple[ValueExpressionFact, ...] = ()
+    calls: tuple[PrimitiveCallOccurrence, ...] = ()
     accesses: tuple[BufferAccessFact, ...] = ()
     domains: tuple[LogicalDomainFact, ...] = ()
     layouts: tuple[LayoutMappingFact, ...] = ()
@@ -978,6 +1125,7 @@ class KernelPlan:
             ("axes", self.axes, SemanticAxisFact),
             ("buffers", self.buffers, SemanticBufferFact),
             ("expressions", self.expressions, ValueExpressionFact),
+            ("calls", self.calls, PrimitiveCallOccurrence),
             ("accesses", self.accesses, BufferAccessFact),
             ("domains", self.domains, LogicalDomainFact),
             ("layouts", self.layouts, LayoutMappingFact),
@@ -1006,6 +1154,7 @@ class KernelPlan:
             *self.buffers,
             *((self.launch,) if self.launch is not None else ()),
             *self.expressions,
+            *self.calls,
             *self.accesses,
             *self.domains,
             *self.layouts,
@@ -2854,6 +3003,7 @@ def validate_kernel_plan_purity(tree: KernelPlan) -> PostconditionReport:
                 )
             )
     facts_by_id = {fact.id: fact for fact in tree.all_facts()}
+    calls_by_id = {item.id: item for item in tree.calls}
     for disposition in tree.dispositions:
         owned = tuple(
             facts_by_id[fact_id]
@@ -2862,7 +3012,7 @@ def validate_kernel_plan_purity(tree: KernelPlan) -> PostconditionReport:
         )
         expected_type: type[Any] | tuple[type[Any], ...] | None = None
         if disposition.state == "decoded_operation":
-            expected_type = SemanticOperationFact
+            expected_type = (SemanticOperationFact, PrimitiveCallOccurrence)
         elif disposition.state == "decoded_control":
             expected_type = ControlFact
         elif disposition.state == "decoded_region_metadata":
@@ -2879,6 +3029,10 @@ def validate_kernel_plan_purity(tree: KernelPlan) -> PostconditionReport:
         elif disposition.state == "opaque_executable":
             if not any(
                 (isinstance(fact, SemanticOperationFact) and fact.kind == "opaque")
+                or (
+                    isinstance(fact, PrimitiveCallOccurrence)
+                    and fact.resolution == "opaque"
+                )
                 or (isinstance(fact, ControlFact) and fact.kind == "unknown_control")
                 or (isinstance(fact, SemanticRegionFact) and fact.kind == "unknown")
                 for fact in owned
@@ -2936,6 +3090,7 @@ def validate_kernel_plan_purity(tree: KernelPlan) -> PostconditionReport:
         or any(item.layout_kind == "unknown" for item in tree.layouts)
         or any(item.loop_kind == "unknown" for item in tree.loops)
         or any(item.side_effect_status == "unknown" for item in tree.operations)
+        or any(item.resolution == "opaque" for item in tree.calls)
     ):
         diagnostics.append(
             _error(
@@ -2944,6 +3099,52 @@ def validate_kernel_plan_purity(tree: KernelPlan) -> PostconditionReport:
             )
         )
     diagnostics.extend(_validate_semantic_references(tree))
+    for operation in tree.operations:
+        if operation.call_occurrence_id is None:
+            continue
+        call = calls_by_id.get(operation.call_occurrence_id)
+        if call is None or operation.primitive_payload is None:
+            continue
+        payload = operation.primitive_payload
+        payload_expr_ids = tuple(
+            expression_id
+            for argument in payload.arguments
+            for expression_id in argument.value_expr_ids
+        )
+        payload_fact_ids = tuple(
+            fact_id
+            for argument in payload.arguments
+            for fact_id in argument.semantic_fact_ids
+        )
+        mismatches: list[str] = []
+        if operation.call_identity != call.operator_identity:
+            mismatches.append("operation.call_identity")
+        if payload.call_identity != call.operator_identity:
+            mismatches.append("payload.call_identity")
+        if payload_expr_ids != call.argument_expr_ids:
+            mismatches.append("argument_expr_ids")
+        if payload_fact_ids != call.argument_fact_ids:
+            mismatches.append("argument_fact_ids")
+        if payload.result_expr_ids != call.result_expr_ids:
+            mismatches.append("result_expr_ids")
+        if call.callee_identity != call.operator_identity:
+            callee_arguments = tuple(
+                argument.literal
+                for argument in payload.arguments
+                if argument.role == "callee_symbol"
+            )
+            if callee_arguments != (call.callee_identity,):
+                mismatches.append("callee_identity")
+        if mismatches:
+            diagnostics.append(
+                _error(
+                    "VNEXT_CALL_PAYLOAD_CONSERVATION_MISMATCH",
+                    "operation payload and authoritative call occurrence disagree",
+                    operation_id=operation.id,
+                    call_occurrence_id=call.id,
+                    mismatches=tuple(mismatches),
+                )
+            )
     for control in tree.controls:
         if control.kind == "conditional_branch" and (
             control.condition_expr_id is None or control.true_region_id is None
@@ -2968,6 +3169,7 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
     axes = {fact.id for fact in tree.axes}
     buffers = {fact.id for fact in tree.buffers}
     expressions = {fact.id for fact in tree.expressions}
+    calls = {fact.id for fact in tree.calls}
     accesses = {fact.id for fact in tree.accesses}
     domains = {fact.id for fact in tree.domains}
     controls = {fact.id for fact in tree.controls}
@@ -3024,6 +3226,15 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
                     expression_id=expression.id,
                 )
             )
+    for call in tree.calls:
+        check(call.id, "call_argument_expr", call.argument_expr_ids, expressions)
+        check(
+            call.id,
+            "call_argument_fact",
+            call.argument_fact_ids,
+            facts - {call.id},
+        )
+        check(call.id, "call_result_expr", call.result_expr_ids, expressions)
     for access in tree.accesses:
         check(access.id, "buffer", (access.buffer_id,), buffers)
         check(access.id, "access_index", access.index_root_ids, expressions)
@@ -3150,6 +3361,16 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
         check(operation.id, "operation_value", operation.value_root_ids, expressions)
         check(operation.id, "operation_access", operation.access_ids, accesses)
         check(operation.id, "operation_control", operation.control_ids, controls)
+        check(
+            operation.id,
+            "operation_call_occurrence",
+            (
+                ()
+                if operation.call_occurrence_id is None
+                else (operation.call_occurrence_id,)
+            ),
+            calls,
+        )
         payload = operation.primitive_payload
         if payload is not None:
             if not payload.schema_id or not payload.call_identity:
@@ -8918,6 +9139,7 @@ __all__ = [
     "AnalysisPlanBundle",
     "BindingKind",
     "BufferAccessFact",
+    "CallEffect",
     "CandidateScheduleAction",
     "CompiledScheduleConstraints",
     "CompletionDerivationEvidence",
@@ -8930,6 +9152,7 @@ __all__ = [
     "DerivedEvidenceStatus",
     "ExplicitDependencyFact",
     "ExpressionClass",
+    "FloatLiteralFact",
     "GraphConstructionHint",
     "GraphHintKind",
     "GraphHintPolicy",
@@ -8969,6 +9192,7 @@ __all__ = [
     "PhysicalUnknownGroup",
     "PostconditionReport",
     "PrimitiveArgument",
+    "PrimitiveCallOccurrence",
     "PrimitiveCallPayload",
     "RealizedExecutionTrace",
     "ResolvedActor",

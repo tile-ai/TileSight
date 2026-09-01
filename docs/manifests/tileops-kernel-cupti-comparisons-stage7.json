@@ -1,0 +1,103 @@
+{
+  "schema_version": "tileops-kernel-cupti-comparisons/v1",
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+  "device": {
+    "name": "NVIDIA H200",
+    "sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "clock_lock_state": "locked"
+  },
+  "comparisons": [
+    {
+      "fixture_id": "gqa-prefill-b1-h32-hkv32-s2048-d128-fp16-causal",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "bound_type": "periodic_dag",
+      "numeric_scope": "homogeneous_kv_steady_middle_ii_only",
+      "model": {
+        "selected_ii_s": 1.9737749424746434e-06,
+        "best_ii_s": 1.9737749424746434e-06,
+        "worst_ii_s": 1.9737749424746434e-06
+      },
+      "measurement": {
+        "comparison_metric": "inferred_actual_steady_ii_s",
+        "inferred_actual_steady_ii_s": 2.1234678624509837e-06,
+        "derivation": "(CUPTI kernel body - retained prologue - retained epilogue) / steady iterations on critical SM",
+        "direct_phase_measurement": false,
+        "cupti_kernel_body_mean_s": 8.53713e-05,
+        "cupti_kernel_body_median_s": 8.5424e-05,
+        "cupti_kernel_body_stddev_s": 3.978e-07,
+        "instances": 20,
+        "warmup": 3,
+        "timing_source": "CUPTI activity timestamp",
+        "cuda_events_used": false,
+        "disjoint_input_slab_per_launch": true
+      },
+      "relative_error": -0.07049455403745052,
+      "source_artifacts": [
+        "artifacts/tileops-h200-prefill/b1_h32_hkv32_s2048_d128.json",
+        "artifacts/tileops-h200-prefill/comparison.json",
+        "artifacts/attention-primitive-calibration/end-to-end-comparison.json"
+      ]
+    },
+    {
+      "fixture_id": "sum-m4096-n1024-fp16-last-dim",
+      "kernel_class": "tileops.kernels.reduction.reduce.ReduceKernel",
+      "bound_type": "full_native",
+      "numeric_scope": "kernel_duration_no_host_dispatch",
+      "model": {
+        "kernel_body_s": 5.305449342715089e-06,
+        "total_s": 5.305449342715089e-06
+      },
+      "measurement": {
+        "comparison_metric": "cupti_kernel_duration_median_s",
+        "minimum_s": 4.7030000000000005e-06,
+        "p10_s": 4.736e-06,
+        "median_s": 4.768e-06,
+        "p90_s": 5.2160000000000005e-06,
+        "maximum_s": 5.664e-06,
+        "instances": 100,
+        "warmup": 5,
+        "timing_source": "CUPTI activity timestamp",
+        "cuda_events_used": false,
+        "disjoint_input_slab_per_launch": true,
+        "fresh_compile": true,
+        "generated_cuda_sha256": "9efd2d39db6ea7bffe8ff254b6b60a872f50f0afe9d97c620d8a9117452e9fd8"
+      },
+      "relative_error": 0.11272008026742641,
+      "source_artifacts": [
+        "artifacts/dag-lowering-stage6-official-gate-h200.json",
+        "docs/validation/dag-lowering-stage6-validation-cn.md"
+      ]
+    },
+    {
+      "fixture_id": "conv2d-b1-ic128-ih64-iw64-oc256-k1-fp16",
+      "kernel_class": "tileops.kernels.convolution.Conv2d1x1Kernel",
+      "bound_type": "full_native",
+      "numeric_scope": "kernel_duration_no_host_dispatch",
+      "model": {
+        "kernel_body_s": 2.442777536669445e-06,
+        "total_s": 2.442777536669445e-06
+      },
+      "measurement": {
+        "comparison_metric": "cupti_kernel_duration_median_s",
+        "minimum_s": 3.52e-06,
+        "p10_s": 3.552e-06,
+        "median_s": 3.6000000000000003e-06,
+        "p90_s": 3.7760000000000004e-06,
+        "maximum_s": 4.096e-06,
+        "instances": 100,
+        "warmup": 5,
+        "timing_source": "CUPTI activity timestamp",
+        "cuda_events_used": false,
+        "disjoint_input_slab_per_launch": true,
+        "fresh_compile": true,
+        "generated_cuda_sha256": "96ad9170b47b9dc857af74e563bf4fd412aecc6eefd0bf4518bb85ef0c6b9a5d"
+      },
+      "relative_error": -0.32145068425848755,
+      "source_artifacts": [
+        "artifacts/dag-lowering-stage6-official-gate-h200.json",
+        "docs/validation/dag-lowering-stage6-validation-cn.md"
+      ]
+    }
+  ]
+}

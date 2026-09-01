@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ..models import Diagnostic
+from ..semantic_literals import LossyLiteralProjectionError, literal_runtime_value
 from ..semantic_order import (
     semantic_region_ancestors,
     semantic_region_precedes,
@@ -65,10 +66,16 @@ def _payload_literal(operation: SemanticOperationFact, name: str) -> Any:
     payload = operation.primitive_payload
     if payload is None:
         return None
-    return next(
-        (argument.literal for argument in payload.arguments if argument.name == name),
+    argument = next(
+        (argument for argument in payload.arguments if argument.name == name),
         None,
     )
+    if argument is None:
+        return None
+    try:
+        return literal_runtime_value(argument.literal)
+    except LossyLiteralProjectionError:
+        return None
 
 
 @dataclass(frozen=True)
@@ -264,6 +271,28 @@ class _Facts:
 
         return visit(expression_id, frozenset())
 
+    def expression_variables(self, expression_id: str | None) -> tuple[str, ...]:
+        """Return normalized symbolic variable names from an expression DAG."""
+
+        if expression_id is None:
+            return ()
+        result: list[str] = []
+        stack = [expression_id]
+        visited: set[str] = set()
+        while stack:
+            item_id = stack.pop()
+            if item_id in visited:
+                continue
+            visited.add(item_id)
+            item = self.expressions.get(item_id)
+            if item is None:
+                raise ValueError(f"unresolved expression DAG node {item_id!r}")
+            opcode = item.opcode.lower().replace("tir.", "")
+            if opcode.startswith("var:"):
+                result.append(opcode.split(":", 1)[1])
+            stack.extend(reversed(item.operand_ids))
+        return tuple(dict.fromkeys(result))
+
     def precedes(self, left_region_id: str, right_region_id: str) -> bool:
         key = (left_region_id, right_region_id)
         cached = self._precedes_cache.get(key)
@@ -373,12 +402,12 @@ class SemanticStructuralDeriver:
         facts = _Facts(semantic)
         evidence = _EvidenceBuilder()
         operations = facts.operation_order()
-        signature = self._signature(facts, operations, bindings)
-        extent_issues = self._symbolic_extent_issues(facts, signature, bindings)
+        topology_kind = self._topology_kind(facts)
+        extent_issues = self._symbolic_extent_issues(facts, topology_kind, bindings)
         guarded_groups, slot_families, guarded_issues = (
             self._prove_slot_families_and_guarded_branches(facts, operations, evidence)
         )
-        phases = self._phases(facts, operations, evidence, guarded_groups, signature)
+        phases = self._phases(facts, operations, evidence, guarded_groups)
         phase_by_operation = {
             operation_id: phase.phase_id
             for phase in phases
@@ -431,7 +460,7 @@ class SemanticStructuralDeriver:
 
         proof_issues = (
             ()
-            if signature in {"fft_multilaunch", "unknown"}
+            if topology_kind == "unsupported_launch_topology"
             else (
                 *guarded_issues,
                 *branch_issues,
@@ -458,35 +487,23 @@ class SemanticStructuralDeriver:
                     "structural lowering cannot close over incomplete or opaque semantic facts",
                 )
             )
-        elif signature == "fft_multilaunch":
+        elif topology_kind == "unsupported_launch_topology":
             status = "partial"
             diagnostics.append(
                 self._diagnostic(
-                    "DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED",
-                    "the semantic tree contains multiple launch domains and FFT synchronization; no single-kernel TileSight request is emitted",
-                )
-            )
-        elif signature == "unknown":
-            status = "partial"
-            diagnostics.append(
-                self._diagnostic(
-                    "DAG_STRUCTURAL_POLICY_UNREGISTERED",
-                    "no structural policy matches this semantic topology",
+                    "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+                    "the semantic tree contains more block-bound launch axes than the single-kernel launch can represent",
                 )
             )
         elif status == "complete":
             try:
-                if signature == "gemm":
-                    new_regions, periodic, roots = self._gemm_regions(
-                        facts, phases, operations, bindings, evidence
-                    )
-                elif signature == "attention":
+                if topology_kind == "persistent":
                     (
                         new_regions,
                         periodic,
                         work_classes,
                         persistent_partitions,
-                    ) = self._attention_regions(
+                    ) = self._persistent_regions(
                         facts,
                         phases,
                         operations,
@@ -495,22 +512,15 @@ class SemanticStructuralDeriver:
                         evidence,
                     )
                     roots = ()
-                elif signature == "reduce":
-                    new_regions, roots = self._single_native_regions(
+                else:
+                    new_regions, periodic, roots = self._finite_regions(
                         facts,
                         phases,
                         operations,
+                        dependencies,
+                        bindings,
                         evidence,
-                        root_id="anchor.reduce.full_kernel",
-                        body_id="anchor.reduce.owner_once",
-                        body_role="owner_once",
                     )
-                elif signature == "conv1x1":
-                    new_regions, roots = self._conv_regions(
-                        facts, phases, operations, bindings, evidence
-                    )
-                else:  # pragma: no cover - signature is closed above
-                    raise AssertionError(f"unhandled structural signature {signature}")
                 regions.extend(new_regions)
             except (KeyError, TypeError, ValueError) as error:
                 status = "partial"
@@ -521,7 +531,7 @@ class SemanticStructuralDeriver:
                 diagnostics.append(
                     self._diagnostic(
                         "DAG_STRUCTURAL_PROOF_INCOMPLETE",
-                        f"the {signature} structure could not be proved: {error}",
+                        f"the semantic schedule structure could not be proved: {error}",
                     )
                 )
 
@@ -555,72 +565,22 @@ class SemanticStructuralDeriver:
             boundary="adapter.lowering.topology",
         )
 
-    def _signature(
-        self,
-        facts: _Facts,
-        operations: tuple[SemanticOperationFact, ...],
-        bindings: dict[str, Any],
-    ) -> str:
-        kinds = tuple(item.kind for item in operations)
-        counts = Counter(kinds)
-        persistent = tuple(item for item in facts.semantic.loops if item.persistent)
-        temporal_pipelines = tuple(
-            item
-            for item in facts.semantic.loops
-            if item.loop_kind == "pipelined" and item.pipeline_stages is not None
-        )
-        launch_block_axes = tuple(
+    @staticmethod
+    def _topology_kind(facts: _Facts) -> str:
+        """Classify only graph structure, never a kernel or workload family."""
+
+        launch = facts.semantic.launch
+        launch_rank = 0 if launch is None else len(launch.grid)
+        block_axes = tuple(
             item
             for item in facts.semantic.axes
             if item.binding_tag and item.binding_tag.startswith("blockIdx.")
         )
-        if (
-            len(persistent) == 3
-            and counts["contraction"] == 16
-            and counts["copy"] == 20
-            and counts["fill"] == 10
-            and counts["reduction"] == 8
-            and counts["arithmetic"] >= 28
-            and counts["elementwise"] >= 47
-            and counts["opaque"] == 0
-        ):
-            return "attention"
-        if (
-            len(launch_block_axes) > 3
-            and facts.semantic.controls
-            and counts == Counter({"arithmetic": 129, "elementwise": 62})
-        ):
-            return "fft_multilaunch"
-        if kinds == ("copy", "elementwise", "reduction", "elementwise", "copy"):
-            return "reduce"
-        if len(temporal_pipelines) == 1:
-            loop = temporal_pipelines[0]
-            try:
-                trip_count = self._resolved_trip_count(facts, loop, bindings)
-            except (TypeError, ValueError):
-                trip_count = None
-            if (
-                kinds
-                == (
-                    "fill",
-                    "copy",
-                    "copy",
-                    "contraction",
-                    "arithmetic",
-                    "arithmetic",
-                    "elementwise",
-                    "copy",
-                )
-                and trip_count == 1
-            ):
-                return "conv1x1"
-            if (
-                kinds == ("fill", "copy", "copy", "contraction", "copy", "copy")
-                and trip_count is not None
-                and trip_count > 1
-            ):
-                return "gemm"
-        return "unknown"
+        if len(block_axes) > launch_rank:
+            return "unsupported_launch_topology"
+        if any(item.persistent for item in facts.semantic.loops):
+            return "persistent"
+        return "finite"
 
     @staticmethod
     def _resolved_trip_count(
@@ -640,17 +600,68 @@ class SemanticStructuralDeriver:
             raise ValueError(f"loop {loop.id} resolved to a non-positive extent")
         return value
 
+    @staticmethod
+    def _repeated_primitive_loops(
+        facts: _Facts,
+        operations: tuple[SemanticOperationFact, ...],
+    ) -> tuple[SemanticLoopFact, ...]:
+        """Return outermost semantic loops that repeat scheduled primitive work.
+
+        Ordinary expression/reduction domains are priced by Work interpretation.
+        A finite loop becomes a schedule multiplicity owner only when it encloses
+        an explicit primitive call.  An explicitly pipelined loop is already a
+        semantic scheduling boundary and therefore does not require that test.
+        """
+
+        def contains_operation(loop: SemanticLoopFact) -> bool:
+            return any(
+                facts.descendant(operation.region_id, loop.region_id)
+                for operation in operations
+            )
+
+        def candidate(loop: SemanticLoopFact) -> bool:
+            if not contains_operation(loop):
+                return False
+            if loop.loop_kind == "pipelined":
+                return True
+            if loop.loop_kind != "finite" or loop.axis_id is None:
+                return False
+            axis = facts.axes.get(loop.axis_id)
+            return (
+                axis is not None
+                and axis.kind in {"serial", "reduction", "unrolled"}
+                and any(
+                    (operation.call_identity or operation.primitive_identity)
+                    and facts.descendant(operation.region_id, loop.region_id)
+                    for operation in operations
+                )
+            )
+
+        candidates = tuple(loop for loop in facts.semantic.loops if candidate(loop))
+        return tuple(
+            loop
+            for loop in candidates
+            if not any(
+                other.id != loop.id
+                and facts.descendant(loop.region_id, other.region_id)
+                for other in candidates
+            )
+        )
+
     def _symbolic_extent_issues(
         self,
         facts: _Facts,
-        signature: str,
+        topology_kind: str,
         bindings: dict[str, Any],
     ) -> tuple[str, ...]:
-        if signature == "attention":
-            # These loops are concretized per proved persistent work class.
-            return ()
         issues: list[str] = []
         for loop in facts.semantic.loops:
+            if topology_kind == "persistent" and any(
+                outer.persistent and facts.descendant(loop.region_id, outer.region_id)
+                for outer in facts.semantic.loops
+            ):
+                # Persistent inner extents are concretized per work class.
+                continue
             if loop.trip_count_expr_id is None:
                 continue
             try:
@@ -685,32 +696,45 @@ class SemanticStructuralDeriver:
                     and facts.descendant(item.region_id, control.false_region_id)
                 )
             )
-            opcodes: set[str] = set()
-            stack = [control.condition_expr_id] if control.condition_expr_id else []
-            while stack:
-                item_id = stack.pop()
-                item = facts.expressions.get(item_id)
-                if item is None:
-                    opcodes.add("unresolved")
-                    continue
-                opcodes.add(item.opcode.lower())
-                stack.extend(item.operand_ids)
+            variables = set(facts.expression_variables(control.condition_expr_id))
+            referenced_axes = tuple(
+                item for item in facts.semantic.axes if item.name in variables
+            )
+            loop_axis_ids = {
+                item.axis_id for item in facts.semantic.loops if item.axis_id is not None
+            }
+            persistent_axis_ids = {
+                item.axis_id
+                for item in facts.semantic.loops
+                if item.persistent and item.axis_id is not None
+            }
+            in_persistent = any(
+                loop.persistent and facts.descendant(control.region_id, loop.region_id)
+                for loop in facts.semantic.loops
+            )
             if control.id in guarded_controls:
                 policy = "guarded_equivalent"
-            elif any(item.startswith("var:n_idx") for item in opcodes):
-                policy = "iteration_boundary"
-            elif any(item.startswith("var:tx") for item in opcodes):
-                policy = "actor_partition"
             elif (
-                any(item.startswith("var:w") for item in opcodes)
-                and any(item.startswith("var:bx") for item in opcodes)
+                in_persistent
+                and any(item.id in persistent_axis_ids for item in referenced_axes)
                 and any(
-                    facts.descendant(control.region_id, loop.region_id)
-                    for loop in facts.semantic.loops
-                    if loop.persistent
+                    item.binding_tag and item.binding_tag.startswith("blockIdx.")
+                    for item in referenced_axes
                 )
             ):
                 policy = "persistent_scheduler"
+            elif any(
+                item.binding_tag and item.binding_tag.startswith("threadIdx.")
+                for item in referenced_axes
+            ):
+                policy = "actor_partition"
+            elif any(item.id in loop_axis_ids for item in referenced_axes):
+                policy = "iteration_boundary"
+            elif any(
+                item.binding_tag and item.binding_tag.startswith("blockIdx.")
+                for item in referenced_axes
+            ):
+                policy = "launch_predicate"
             elif not controlled and control.side_effects_known:
                 policy = "non_executable"
             else:
@@ -752,7 +776,6 @@ class SemanticStructuralDeriver:
         operations: tuple[SemanticOperationFact, ...],
         evidence: _EvidenceBuilder,
         guarded_groups: tuple[tuple[tuple[SemanticOperationFact, ...], str], ...],
-        signature: str,
     ) -> tuple[PhaseProjection, ...]:
         result: list[PhaseProjection] = []
         group_by_operation = {
@@ -761,12 +784,6 @@ class SemanticStructuralDeriver:
             for operation in group
         }
         emitted: set[str] = set()
-        loop_ids = {
-            loop.id: loop
-            for loop in facts.semantic.loops
-            if loop.loop_kind == "pipelined" or loop.trip_count_expr_id is not None
-        }
-        operation_index = {item.id: index for index, item in enumerate(operations)}
         for operation in operations:
             if operation.id in emitted:
                 continue
@@ -813,9 +830,7 @@ class SemanticStructuralDeriver:
                     in {"write", "read_write", "atomic"}
                 )
             )
-            role = self._phase_role(
-                signature, facts, operations, operation, operation_index, loop_ids
-            )
+            role = self._phase_role(facts, operation)
             result.append(
                 PhaseProjection(
                     phase_id=phase_id,
@@ -1214,65 +1229,47 @@ class SemanticStructuralDeriver:
 
     def _phase_role(
         self,
-        signature: str,
         facts: _Facts,
-        operations: tuple[SemanticOperationFact, ...],
         operation: SemanticOperationFact,
-        operation_index: dict[str, int],
-        loop_ids: dict[str, SemanticLoopFact],
     ) -> str:
-        index = operation_index[operation.id]
-        temporal = tuple(
-            loop
-            for loop in facts.loop_ancestors(operation.region_id)
-            if loop.id in loop_ids
+        """Describe a phase from semantic Work facts, not a kernel family."""
+
+        accesses = tuple(facts.accesses[item] for item in operation.access_ids)
+        read_scopes = tuple(
+            dict.fromkeys(
+                facts.buffers[item.buffer_id].scope
+                for item in accesses
+                if item.access_kind in {"read", "read_write", "atomic"}
+            )
         )
-        if signature == "gemm":
-            if operation.kind == "fill":
-                return "clear_prologue"
-            if temporal and operation.kind == "copy":
-                return "load_a" if index == 1 else "load_b"
-            if operation.kind == "contraction":
-                return "gemm"
-            return "cast_copy_to_shared" if index == len(operations) - 2 else "store_c"
-        if signature == "conv1x1":
-            if operation.kind == "fill":
-                return "clear_prologue"
-            if temporal and operation.kind == "copy":
-                return "load_weight" if index == 1 else "load_data"
-            if operation.kind == "contraction":
-                return "gemm"
-            if index == len(operations) - 1:
-                return "store_out"
-            return "output_transform"
-        if signature == "reduce":
-            return (
-                "load_x",
-                "cast_fp32",
-                "reduce_sum",
-                "cast_fp16",
-                "store_out",
-            )[index]
-        if signature == "attention":
-            if operation.kind == "contraction":
-                lhs_access = facts.accesses[operation.access_ids[0]]
-                lhs_scope = facts.buffers[lhs_access.buffer_id].scope
-                return (
-                    "qk_gemm"
-                    if lhs_scope in {"shared", "dynamic_shared"}
-                    else "pv_gemm"
-                )
-            if operation.kind == "copy":
-                if any(
-                    facts.accesses[item].requested_transport == "tma"
-                    for item in operation.access_ids
-                ):
-                    return "tma_load"
-                return "copy"
-            if operation.kind == "reduction":
-                return "softmax_reduce"
-            if operation.kind == "fill":
-                return "initialize"
+        write_scopes = tuple(
+            dict.fromkeys(
+                facts.buffers[item.buffer_id].scope
+                for item in accesses
+                if item.access_kind in {"write", "read_write", "atomic"}
+            )
+        )
+        if operation.kind == "copy":
+            transport = next(
+                (
+                    item.requested_transport
+                    for item in accesses
+                    if item.requested_transport is not None
+                ),
+                "synchronous",
+            )
+            source = read_scopes[0] if len(read_scopes) == 1 else "mixed"
+            target = write_scopes[0] if len(write_scopes) == 1 else "mixed"
+            return f"transfer.{transport}.{source}_to_{target}"
+        if operation.kind == "contraction":
+            operands = "_".join(read_scopes[:2]) if read_scopes else "unknown"
+            return f"contraction.{operands}"
+        if operation.kind == "fill":
+            target = write_scopes[0] if len(write_scopes) == 1 else "mixed"
+            return f"initialize.{target}"
+        if operation.kind == "reduction":
+            return "reduction"
+        if operation.kind in {"arithmetic", "elementwise"}:
             return "pointwise"
         return operation.kind
 
@@ -1356,6 +1353,29 @@ class SemanticStructuralDeriver:
                 )
                 access_owner[access_id] = operation
 
+        repeated_loops = self._repeated_primitive_loops(facts, operations)
+        repeated_owner_by_operation: dict[str, SemanticLoopFact] = {}
+        for operation in operations:
+            owners = tuple(
+                loop
+                for loop in repeated_loops
+                if facts.descendant(operation.region_id, loop.region_id)
+            )
+            if len(owners) == 1:
+                repeated_owner_by_operation[operation.id] = owners[0]
+
+        def same_iteration_domain(
+            left: SemanticLoopFact, right: SemanticLoopFact
+        ) -> bool:
+            if left.trip_count is not None or right.trip_count is not None:
+                return (
+                    left.trip_count is not None
+                    and left.trip_count == right.trip_count
+                )
+            return facts.expression_signature(
+                left.trip_count_expr_id
+            ) == facts.expression_signature(right.trip_count_expr_id)
+
         def maximal_predecessors(
             candidates: tuple[SemanticOperationFact, ...],
             target: SemanticOperationFact,
@@ -1437,6 +1457,55 @@ class SemanticStructuralDeriver:
                             "war",
                             (source.id, target.id, target_access_id),
                         )
+
+        # Warp-specialized actors are sibling regions: neither actor is ordered
+        # before the other in the semantic tree.  Program-order reaching
+        # definitions therefore cannot discover their producer/consumer edge.
+        # A unique explicit-primitive writer and reader over the same on-chip
+        # buffer and the same repeated iteration domain is nevertheless a direct
+        # semantic RAW fact, independent of the eventual hardware schedule.
+        concurrent_scopes = {
+            "shared",
+            "dynamic_shared",
+            "local",
+            "fragment",
+            "tensor_memory",
+        }
+        for buffer_id, records in accesses_by_buffer.items():
+            if facts.buffers[buffer_id].scope not in concurrent_scopes:
+                continue
+            writers = tuple(
+                operation
+                for operation, _access_id, kind in records
+                if kind in {"write", "read_write", "atomic"}
+                and operation.id in repeated_owner_by_operation
+            )
+            readers = tuple(
+                operation
+                for operation, _access_id, kind in records
+                if kind in {"read", "read_write", "atomic"}
+                and operation.id in repeated_owner_by_operation
+            )
+            writer_phases = {phase_by_operation[item.id] for item in writers}
+            if len(writer_phases) != 1:
+                continue
+            for source in writers:
+                source_loop = repeated_owner_by_operation[source.id]
+                for target in readers:
+                    target_loop = repeated_owner_by_operation[target.id]
+                    if (
+                        source_loop.id == target_loop.id
+                        or facts.precedes(source.region_id, target.region_id)
+                        or facts.precedes(target.region_id, source.region_id)
+                        or not same_iteration_domain(source_loop, target_loop)
+                    ):
+                        continue
+                    add(
+                        source,
+                        target,
+                        "raw",
+                        (buffer_id, source.id, source_loop.id, target.id, target_loop.id),
+                    )
 
         for control in facts.semantic.controls:
             if control.kind not in _BOUNDARY_CONTROLS:
@@ -1923,8 +1992,8 @@ class SemanticStructuralDeriver:
                     )
                 )
 
-        # Warp-specialized attention spells double buffering as two semantic
-        # shared buffers plus parity controls rather than one staged loop.
+        # Persistent producer/consumer graphs may spell double buffering as
+        # multiple semantic buffers selected by proved parity controls.
         persistent_regions = tuple(
             item.region_id for item in facts.semantic.loops if item.persistent
         )
@@ -1939,11 +2008,23 @@ class SemanticStructuralDeriver:
                 None,
             )
 
-        symbolic_loop_regions = tuple(
-            item.region_id
+        symbolic_loops = tuple(
+            item
             for item in facts.semantic.loops
             if item.trip_count_expr_id is not None
         )
+        symbolic_loop_regions = tuple(item.region_id for item in symbolic_loops)
+        steady_specialization: dict[str, int] = {}
+        for loop in symbolic_loops:
+            if loop.axis_id is None or loop.axis_id not in facts.axes:
+                continue
+            assert loop.trip_count_expr_id is not None
+            root = facts.expressions[loop.trip_count_expr_id]
+            opcode = root.opcode.lower().replace("tir.", "")
+            if not opcode.startswith("var:"):
+                continue
+            steady_specialization[facts.axes[loop.axis_id].name] = 1
+            steady_specialization[opcode.split(":", 1)[1]] = 3
 
         def in_symbolic_loop(operation: SemanticOperationFact) -> bool:
             return any(
@@ -1968,10 +2049,13 @@ class SemanticStructuralDeriver:
                 operation
                 for operation in operations
                 if in_symbolic_loop(operation)
-                and facts.operation_enabled(
-                    operation,
-                    {"n_idx": 1, "loop_range": 3},
-                    variable_prefixes=("n_idx", "loop_range"),
+                and (
+                    not steady_specialization
+                    or facts.operation_enabled(
+                        operation,
+                        steady_specialization,
+                        variable_prefixes=tuple(steady_specialization),
+                    )
                 )
                 and any(
                     facts.accesses[item].buffer_id in unique_slots
@@ -1993,9 +2077,9 @@ class SemanticStructuralDeriver:
                 owner = persistent_owner(reader)
                 if owner is not None:
                     readers_by_actor[owner].append(reader)
-            if len(readers_by_actor) < 2:
+            if not readers_by_actor:
                 issues.append(
-                    f"slot family {family.family_id} does not reach all consumer actors"
+                    f"slot family {family.family_id} has no persistent consumer actor"
                 )
                 continue
             release_candidates: list[str] = []
@@ -2027,15 +2111,27 @@ class SemanticStructuralDeriver:
             )
             for operation in operations:
                 operation_by_phase[phase_by_operation[operation.id]].append(operation)
-            if len(release_phases) > 1 and any(
-                {item.kind for item in operation_by_phase[phase_id]} != {"contraction"}
+            work_family_by_kind = {
+                "copy": "transfer",
+                "contraction": "contraction",
+                "fill": "pointwise",
+                "arithmetic": "pointwise",
+                "elementwise": "pointwise",
+                "reduction": "reduction",
+            }
+            release_families = {
+                work_family_by_kind.get(item.kind)
                 for phase_id in release_phases
-            ):
+                for item in operation_by_phase[phase_id]
+            }
+            if None in release_families or len(release_families) != 1:
                 issues.append(
                     f"slot family {family.family_id} multi-consumer frontier lacks "
-                    "a common contraction work-family proof"
+                    "a common Work-family proof"
                 )
                 continue
+            release_family = next(iter(release_families))
+            assert release_family is not None
             number = len(result)
             evidence_id = evidence.add(
                 f"evidence.pipeline.{number:04d}",
@@ -2075,7 +2171,7 @@ class SemanticStructuralDeriver:
                         else PipelineReleaseRequirement(
                             pipeline_id=f"pipeline.{number:04d}",
                             candidate_phase_ids=release_phases,
-                            required_work_family="contraction",
+                            required_work_family=release_family,
                             resolution_policy="last_on_common_resource",
                             evidence_ids=(evidence_id,),
                         )
@@ -2149,11 +2245,12 @@ class SemanticStructuralDeriver:
             )
         return MultiplicityLedger(tuple(entries))
 
-    def _gemm_regions(
+    def _finite_regions(
         self,
         facts: _Facts,
         phases: tuple[PhaseProjection, ...],
         operations: tuple[SemanticOperationFact, ...],
+        dependencies: tuple[DependencyProjection, ...],
         bindings: dict[str, Any],
         evidence: _EvidenceBuilder,
     ) -> tuple[
@@ -2161,235 +2258,322 @@ class SemanticStructuralDeriver:
         tuple[PeriodicRegionDescriptor, ...],
         tuple[str, ...],
     ]:
-        loop = next(
-            item for item in facts.semantic.loops if item.loop_kind == "pipelined"
-        )
-        trip_count = self._resolved_trip_count(facts, loop, bindings)
-        body = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if facts.descendant(operation.region_id, loop.region_id)
-        )
-        before = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if not facts.descendant(operation.region_id, loop.region_id)
-            and facts.preorder[operation.region_id] < facts.preorder[loop.region_id]
-        )
-        after = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if not facts.descendant(operation.region_id, loop.region_id)
-            and facts.preorder[operation.region_id] > facts.preorder[loop.region_id]
-        )
-        partition = evidence.add(
-            "evidence.anchor.gemm.partition",
-            "region_partition",
-            (loop.id, *(item.id for item in operations)),
-            "pre-loop, pipelined K body, and post-loop are disjoint and exhaustive",
-        )
-        periodic_id = "anchor.gemm.k_mainloop"
-        regions = (
-            RegionProjection(
-                "anchor.gemm.clear_prologue",
-                "sequence",
-                before,
-                None,
-                (facts.semantic.root_region_id,),
-                role="clear_prologue",
-                evidence_ids=(partition,),
-            ),
-            RegionProjection(
-                periodic_id,
-                "periodic_loop",
-                body,
-                trip_count,
-                (loop.region_id,),
-                periodic_descriptor_id="descriptor.anchor.gemm.k_mainloop",
-                role="k_mainloop",
-                predicate="all_k_iterations",
-                evidence_ids=(partition,),
-            ),
-            RegionProjection(
-                "anchor.gemm.output_epilogue",
-                "sequence",
-                after,
-                None,
-                (facts.semantic.root_region_id,),
-                role="output_epilogue",
-                evidence_ids=(partition,),
-            ),
-            RegionProjection(
-                "anchor.gemm.full_kernel",
-                "native_root",
-                (
-                    "anchor.gemm.clear_prologue",
-                    periodic_id,
-                    "anchor.gemm.output_epilogue",
-                ),
-                None,
-                (facts.semantic.root_region_id,),
-                role="full_kernel",
-                evidence_ids=(partition,),
-            ),
-        )
-        descriptor = PeriodicRegionDescriptor(
-            descriptor_id="descriptor.anchor.gemm.k_mainloop",
-            region_id=periodic_id,
-            source_loop_ids=(loop.id,),
-            class_predicate="all_ctas",
-            source_iteration_predicate="0_le_k_iter_lt_k_tiles",
-            phase_ids=body,
-            actor_roles=("cta",),
-            fusion_evidence_ids=(partition,),
-            boundary_evidence_ids=(partition,),
-            iteration_semantics=trip_count,
-            occurrence_multiplicity=1,
-            partition_evidence_ids=(partition,),
-            tilesight_loop_name="gemm_k_mainloop",
-        )
-        return regions, (descriptor,), ("anchor.gemm.full_kernel",)
+        """Project every non-persistent kernel through one structural policy."""
 
-    def _single_native_regions(
-        self,
-        facts: _Facts,
-        phases: tuple[PhaseProjection, ...],
-        operations: tuple[SemanticOperationFact, ...],
-        evidence: _EvidenceBuilder,
-        *,
-        root_id: str,
-        body_id: str,
-        body_role: str,
-    ) -> tuple[tuple[RegionProjection, ...], tuple[str, ...]]:
-        proof = evidence.add(
-            f"evidence.{_token(root_id)}.coverage",
+        operation_by_id = {item.id: item for item in operations}
+        phase_operation = {
+            phase.phase_id: operation_by_id[phase.operation_ids[0]] for phase in phases
+        }
+
+        modeled_loops = self._repeated_primitive_loops(facts, operations)
+        loop_owner_by_phase: dict[str, SemanticLoopFact] = {}
+        for phase in phases:
+            operation = phase_operation[phase.phase_id]
+            owners = tuple(
+                loop
+                for loop in modeled_loops
+                if facts.descendant(operation.region_id, loop.region_id)
+            )
+            if len(owners) > 1:
+                raise ValueError(
+                    f"phase {phase.phase_id} belongs to overlapping modeled loops"
+                )
+            if owners:
+                loop_owner_by_phase[phase.phase_id] = owners[0]
+
+        phase_by_id = {item.phase_id: item for item in phases}
+        trip_count_by_loop = {
+            loop.id: self._resolved_trip_count(facts, loop, bindings)
+            for loop in modeled_loops
+        }
+
+        def phase_buffers(phase_id: str, *, writes: bool) -> set[str]:
+            phase = phase_by_id[phase_id]
+            access_ids = phase.write_access_ids if writes else phase.read_access_ids
+            return {facts.accesses[item].buffer_id for item in access_ids}
+
+        on_chip_scopes = {
+            "shared",
+            "dynamic_shared",
+            "local",
+            "fragment",
+            "tensor_memory",
+        }
+        loop_adjacency: dict[str, set[str]] = {
+            item.id: set() for item in modeled_loops
+        }
+        fusion_dependencies: dict[frozenset[str], list[DependencyProjection]] = (
+            defaultdict(list)
+        )
+        for dependency in dependencies:
+            if dependency.kind != "raw" or dependency.iteration_distance != 0:
+                continue
+            source_owner = loop_owner_by_phase.get(dependency.source_phase_id)
+            target_owner = loop_owner_by_phase.get(dependency.target_phase_id)
+            if (
+                source_owner is None
+                or target_owner is None
+                or source_owner.id == target_owner.id
+                or trip_count_by_loop[source_owner.id]
+                != trip_count_by_loop[target_owner.id]
+            ):
+                continue
+            transferred = phase_buffers(
+                dependency.source_phase_id, writes=True
+            ) & phase_buffers(dependency.target_phase_id, writes=False)
+            if not transferred or not any(
+                facts.buffers[item].scope in on_chip_scopes for item in transferred
+            ):
+                continue
+            loop_adjacency[source_owner.id].add(target_owner.id)
+            loop_adjacency[target_owner.id].add(source_owner.id)
+            fusion_dependencies[
+                frozenset((source_owner.id, target_owner.id))
+            ].append(dependency)
+
+        loop_by_id = {item.id: item for item in modeled_loops}
+        loop_groups: list[tuple[SemanticLoopFact, ...]] = []
+        visited: set[str] = set()
+        for seed in sorted(
+            modeled_loops, key=lambda item: facts.preorder[item.region_id]
+        ):
+            if seed.id in visited:
+                continue
+            frontier = [seed.id]
+            component: list[SemanticLoopFact] = []
+            while frontier:
+                loop_id = frontier.pop()
+                if loop_id in visited:
+                    continue
+                visited.add(loop_id)
+                component.append(loop_by_id[loop_id])
+                frontier.extend(sorted(loop_adjacency[loop_id], reverse=True))
+            loop_groups.append(
+                tuple(sorted(component, key=lambda item: facts.preorder[item.region_id]))
+            )
+
+        group_by_loop_id = {
+            loop.id: group for group in loop_groups for loop in group
+        }
+        owner_group_by_phase = {
+            phase_id: group_by_loop_id[loop.id]
+            for phase_id, loop in loop_owner_by_phase.items()
+        }
+
+        regions: list[RegionProjection] = []
+        descriptors: list[PeriodicRegionDescriptor] = []
+        group_region_id: dict[tuple[str, ...], str] = {}
+        for group_number, group in enumerate(loop_groups):
+            group_key = tuple(item.id for item in group)
+            child_ids = tuple(
+                phase.phase_id
+                for phase in phases
+                if owner_group_by_phase.get(phase.phase_id) == group
+            )
+            if not child_ids:
+                continue
+            trip_counts = {trip_count_by_loop[item.id] for item in group}
+            if len(trip_counts) != 1:
+                raise ValueError("fused repeated-work loops disagree on trip count")
+            trip_count = trip_counts.pop()
+            token = _token(group[0].id)
+            region_id = (
+                f"schedule.loop.{token}"
+                if len(group) == 1
+                else f"schedule.loop_group.{group_number:04d}"
+            )
+            descriptor_id = (
+                f"descriptor.{region_id}" if trip_count > 1 else None
+            )
+            relevant_fusions = tuple(
+                dependency
+                for key, items in fusion_dependencies.items()
+                if key <= set(group_key)
+                for dependency in items
+            )
+            proof = evidence.add(
+                f"evidence.{region_id}.partition",
+                "region_partition",
+                (
+                    *group_key,
+                    *(item.dependency_id for item in relevant_fusions),
+                    *(
+                        item.id
+                        for item in operations
+                        if any(
+                            facts.descendant(item.region_id, loop.region_id)
+                            for loop in group
+                        )
+                    ),
+                ),
+                (
+                    "equal-trip repeated-work loops connected by on-chip RAW "
+                    "dependencies form one periodic actor group"
+                    if len(group) > 1
+                    else "outermost semantic repeated-work loop determines multiplicity"
+                ),
+                {
+                    "trip_count": trip_count,
+                    "source_loop_count": len(group),
+                    "fusion_dependency_count": len(relevant_fusions),
+                },
+            )
+            regions.append(
+                RegionProjection(
+                    region_id=region_id,
+                    kind="periodic_loop" if descriptor_id else "loop",
+                    child_ids=child_ids,
+                    trip_count=trip_count,
+                    source_region_ids=tuple(item.region_id for item in group),
+                    periodic_descriptor_id=descriptor_id,
+                    role="periodic_body" if descriptor_id else "finite_body",
+                    predicate="semantic_loop_extent",
+                    evidence_ids=(proof,),
+                )
+            )
+            group_region_id[group_key] = region_id
+            if descriptor_id is not None:
+                descriptors.append(
+                    PeriodicRegionDescriptor(
+                        descriptor_id=descriptor_id,
+                        region_id=region_id,
+                        source_loop_ids=group_key,
+                        class_predicate="all_launch_work_items",
+                        source_iteration_predicate="semantic_loop_domain",
+                        phase_ids=child_ids,
+                        actor_roles=(
+                            ("cta",)
+                            if len(group) == 1
+                            else tuple(
+                                f"actor_{index}" for index in range(len(group))
+                            )
+                        ),
+                        fusion_evidence_ids=(proof,),
+                        boundary_evidence_ids=(proof,),
+                        iteration_semantics=trip_count,
+                        occurrence_multiplicity=1,
+                        partition_evidence_ids=(proof,),
+                        tilesight_loop_name=f"semantic_loop_{token}",
+                    )
+                )
+
+        events: list[tuple[int, str]] = []
+        emitted_groups: set[tuple[str, ...]] = set()
+        for phase in phases:
+            group = owner_group_by_phase.get(phase.phase_id)
+            if group is None:
+                events.append(
+                    (
+                        facts.preorder[phase_operation[phase.phase_id].region_id],
+                        phase.region_id,
+                    )
+                )
+                continue
+            group_key = tuple(item.id for item in group)
+            if group_key not in emitted_groups:
+                events.append(
+                    (
+                        min(facts.preorder[item.region_id] for item in group),
+                        group_region_id[group_key],
+                    )
+                )
+                emitted_groups.add(group_key)
+        phase_by_region = {item.region_id: item for item in phases}
+        ordered_items = tuple(item for _position, item in sorted(events))
+        root_items: list[str] = []
+        pending_phases: list[PhaseProjection] = []
+
+        def flush_sequence() -> None:
+            if not pending_phases:
+                return
+            number = len(root_items)
+            region_id = f"schedule.sequence.{number:04d}"
+            proof = evidence.add(
+                f"evidence.{region_id}.coverage",
+                "region_partition",
+                tuple(
+                    operation_id
+                    for phase in pending_phases
+                    for operation_id in phase.operation_ids
+                ),
+                "consecutive semantic phases outside modeled loops form one ordered sequence",
+            )
+            regions.append(
+                RegionProjection(
+                    region_id=region_id,
+                    kind="sequence",
+                    child_ids=tuple(item.phase_id for item in pending_phases),
+                    trip_count=None,
+                    source_region_ids=tuple(
+                        operation_by_id[item.operation_ids[0]].region_id
+                        for item in pending_phases
+                    ),
+                    role="ordered_sequence",
+                    evidence_ids=(proof,),
+                )
+            )
+            root_items.append(region_id)
+            pending_phases.clear()
+
+        for item_id in ordered_items:
+            phase = phase_by_region.get(item_id)
+            if phase is not None:
+                pending_phases.append(phase)
+                continue
+            flush_sequence()
+            root_items.append(item_id)
+        flush_sequence()
+        root_children = tuple(root_items)
+        if not root_children:
+            raise ValueError("the semantic root has no executable schedule children")
+        root_proof = evidence.add(
+            "evidence.schedule.root.coverage",
             "native_region_coverage",
             (facts.semantic.root_region_id, *(item.id for item in operations)),
-            "trip-count-one owner covers every selected launch phase exactly once",
+            "root sequence and modeled loop regions cover every semantic phase exactly once",
         )
-        return (
+        root_id = "schedule.root.full_kernel"
+        regions.append(
             RegionProjection(
-                body_id,
-                "loop",
-                tuple(item.phase_id for item in phases),
-                1,
-                (facts.semantic.root_region_id,),
-                role=body_role,
-                evidence_ids=(proof,),
-            ),
-            RegionProjection(
-                root_id,
-                "native_root",
-                (body_id,),
-                None,
-                (facts.semantic.root_region_id,),
+                region_id=root_id,
+                kind="native_root",
+                child_ids=root_children,
+                trip_count=None,
+                source_region_ids=(facts.semantic.root_region_id,),
                 role="full_kernel",
-                evidence_ids=(proof,),
-            ),
-        ), (root_id,)
+                evidence_ids=(root_proof,),
+            )
+        )
+        return tuple(regions), tuple(descriptors), (root_id,)
 
-    def _conv_regions(
-        self,
-        facts: _Facts,
-        phases: tuple[PhaseProjection, ...],
-        operations: tuple[SemanticOperationFact, ...],
-        bindings: dict[str, Any],
-        evidence: _EvidenceBuilder,
-    ) -> tuple[tuple[RegionProjection, ...], tuple[str, ...]]:
-        loop = next(
-            item for item in facts.semantic.loops if item.loop_kind == "pipelined"
-        )
-        trip_count = self._resolved_trip_count(facts, loop, bindings)
-        if trip_count != 1:
-            raise ValueError("conv1x1 native anchor requires one real K iteration")
-        body = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if facts.descendant(operation.region_id, loop.region_id)
-        )
-        before = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if not facts.descendant(operation.region_id, loop.region_id)
-            and facts.preorder[operation.region_id] < facts.preorder[loop.region_id]
-        )
-        after = tuple(
-            phase.phase_id
-            for phase, operation in zip(phases, operations)
-            if not facts.descendant(operation.region_id, loop.region_id)
-            and facts.preorder[operation.region_id] > facts.preorder[loop.region_id]
-        )
-        proof = evidence.add(
-            "evidence.anchor.conv1x1.partition",
-            "native_region_coverage",
-            (loop.id, *(item.id for item in operations)),
-            "clear, one real K iteration, and epilogue are disjoint and exhaustive",
-            {"trip_count": trip_count},
-        )
-        regions = (
-            RegionProjection(
-                "anchor.conv1x1.clear_prologue",
-                "sequence",
-                before,
-                None,
-                (facts.semantic.root_region_id,),
-                role="clear_prologue",
-                evidence_ids=(proof,),
-            ),
-            RegionProjection(
-                "anchor.conv1x1.k_body_once",
-                "loop",
-                body,
-                1,
-                (loop.region_id,),
-                role="k_body",
-                predicate="single_real_k_iteration",
-                evidence_ids=(proof,),
-            ),
-            RegionProjection(
-                "anchor.conv1x1.output_epilogue",
-                "sequence",
-                after,
-                None,
-                (facts.semantic.root_region_id,),
-                role="output_epilogue",
-                evidence_ids=(proof,),
-            ),
-            RegionProjection(
-                "anchor.conv1x1.full_kernel",
-                "native_root",
-                (
-                    "anchor.conv1x1.clear_prologue",
-                    "anchor.conv1x1.k_body_once",
-                    "anchor.conv1x1.output_epilogue",
-                ),
-                None,
-                (facts.semantic.root_region_id,),
-                role="full_kernel",
-                evidence_ids=(proof,),
-            ),
-        )
-        return regions, ("anchor.conv1x1.full_kernel",)
-
-    def _prove_attention_partition(
+    def _prove_persistent_partition(
         self,
         facts: _Facts,
         persistent: tuple[SemanticLoopFact, ...],
         n_loops: tuple[SemanticLoopFact, ...],
         evidence: _EvidenceBuilder,
     ) -> tuple[PersistentPartitionProjection, dict[int, int]]:
-        """Execute the semantic assignment/loop expressions over their domain."""
+        """Execute persistent assignment and inner-loop expressions over their domain."""
 
         if (
             facts.semantic.launch is None
             or type(facts.semantic.launch.grid[0]) is not int
         ):
-            raise ValueError("attention assignment requires a concrete semantic grid")
+            raise ValueError("persistent assignment requires a concrete semantic grid")
         grid_x = facts.semantic.launch.grid[0]
         if grid_x <= 0:
-            raise ValueError("attention grid must be positive")
+            raise ValueError("persistent grid must be positive")
         if any(loop.trip_count is None or loop.trip_count <= 0 for loop in persistent):
-            raise ValueError("attention persistent wave extents are unresolved")
+            raise ValueError("persistent wave extents are unresolved")
+
+        block_x_axes = tuple(
+            item
+            for item in facts.semantic.axes
+            if item.binding_tag == "blockIdx.x"
+        )
+        if len(block_x_axes) != 1:
+            raise ValueError("persistent assignment requires one blockIdx.x axis")
+        block_variable = block_x_axes[0].name
 
         sub_loops: list[SemanticLoopFact] = []
         loop_signatures: list[tuple[Any, ...] | None] = []
@@ -2399,17 +2583,21 @@ class SemanticStructuralDeriver:
                 item
                 for item in facts.semantic.loops
                 if item.loop_kind == "finite"
-                and item.trip_count == 2
+                and item.trip_count is not None
+                and item.trip_count > 0
                 and facts.descendant(n_loop.region_id, item.region_id)
                 and facts.descendant(item.region_id, outer.region_id)
             )
-            if len(candidates) != 1:
+            if not candidates:
                 raise ValueError(
-                    "attention actor requires exactly one two-way sub loop"
+                    "persistent actor requires a concrete sub-work loop"
                 )
-            sub_loops.append(candidates[0])
+            sub_loop = max(
+                candidates, key=lambda item: len(facts.ancestors(item.region_id))
+            )
+            sub_loops.append(sub_loop)
             if n_loop.trip_count_expr_id is None:
-                raise ValueError("attention KV loop extent expression is missing")
+                raise ValueError("persistent inner-loop extent expression is missing")
             loop_signatures.append(
                 facts.canonical_expression(n_loop.trip_count_expr_id)
             )
@@ -2420,16 +2608,19 @@ class SemanticStructuralDeriver:
             )
             if len(exit_controls) != 1 or exit_controls[0].condition_expr_id is None:
                 raise ValueError(
-                    "attention persistent assignment has no unique exit proof"
+                    "persistent assignment has no unique exit proof"
                 )
             exit_control = exit_controls[0]
+            if outer.axis_id is None or outer.axis_id not in facts.axes:
+                raise ValueError("persistent loop has no semantic assignment axis")
+            outer_variable = facts.axes[outer.axis_id].name
             valid: list[tuple[int, int]] = []
             for wave in range(int(outer.trip_count)):
                 for bx in range(grid_x):
                     should_exit = bool(
                         facts.evaluate_expression(
                             exit_control.condition_expr_id,
-                            {"w": wave, "bx": bx},
+                            {outer_variable: wave, block_variable: bx},
                         )
                     )
                     if not should_exit:
@@ -2440,89 +2631,77 @@ class SemanticStructuralDeriver:
             valid_assignments_by_actor.append(tuple(valid))
 
         if len(set(loop_signatures)) != 1:
-            raise ValueError("attention actors disagree on the KV loop expression")
+            raise ValueError("persistent actors disagree on the inner-loop expression")
         if len(set(valid_assignments_by_actor)) != 1:
-            raise ValueError("attention actors disagree on persistent work assignment")
+            raise ValueError("persistent actors disagree on work assignment")
         valid_assignments = valid_assignments_by_actor[0]
+        sub_loop_counts = {item.trip_count for item in sub_loops}
+        if len(sub_loop_counts) != 1 or None in sub_loop_counts:
+            raise ValueError("persistent actors disagree on sub-work multiplicity")
+        sub_loop_count = next(iter(sub_loop_counts))
+        assert sub_loop_count is not None
         class_counts: Counter[int] = Counter()
         reference_expr = n_loops[0].trip_count_expr_id
         if reference_expr is None:  # defensive narrowing after the proof above
-            raise ValueError("attention reference KV loop expression is missing")
-        tile_expression_ids: set[str] = set()
-        stack = [reference_expr]
-        while stack:
-            expression_id = stack.pop()
-            item = facts.expressions.get(expression_id)
-            if item is None:
-                raise ValueError("attention KV expression contains an unknown node")
-            if item.opcode == "var:tile_m":
-                tile_expression_ids.add(item.id)
-            stack.extend(item.operand_ids)
-        if len(tile_expression_ids) != 1:
-            raise ValueError("attention KV expression has no unique tile_m definition")
-        tile_expression_id = next(iter(tile_expression_ids))
-        tile_counts: Counter[int] = Counter()
+            raise ValueError("persistent reference inner-loop expression is missing")
+        reference_outer = persistent[0]
+        reference_sub = sub_loops[0]
+        if (
+            reference_outer.axis_id is None
+            or reference_outer.axis_id not in facts.axes
+            or reference_sub.axis_id is None
+            or reference_sub.axis_id not in facts.axes
+        ):
+            raise ValueError("persistent work loops lack semantic axes")
+        outer_variable = facts.axes[reference_outer.axis_id].name
+        sub_variable = facts.axes[reference_sub.axis_id].name
         for wave, bx in valid_assignments:
-            for sub_index in range(sub_loops[0].trip_count or 0):
+            for sub_index in range(sub_loop_count):
                 expression_bindings = {
-                    "w": wave,
-                    "bx": bx,
-                    "sub_idx": sub_index,
+                    outer_variable: wave,
+                    block_variable: bx,
+                    sub_variable: sub_index,
                 }
                 loop_range = facts.evaluate_expression(
                     reference_expr,
                     expression_bindings,
                 )
-                tile_m = facts.evaluate_expression(
-                    tile_expression_id, expression_bindings
-                )
                 if loop_range <= 0:
-                    raise ValueError("attention KV loop range must be positive")
-                if tile_m < 0 or loop_range != tile_m + 1:
-                    raise ValueError(
-                        "attention KV loop range is not the proved tile_m + 1 mapping"
-                    )
+                    raise ValueError("persistent inner-loop range must be positive")
                 class_counts[loop_range] += 1
-                tile_counts[tile_m] += 1
         class_values = tuple(sorted(class_counts))
-        if class_values != tuple(range(1, len(class_values) + 1)):
-            raise ValueError("attention loop-range classes are not contiguous")
-        if tuple(sorted(tile_counts)) != tuple(range(len(class_values))):
-            raise ValueError("attention tile_m classes are not contiguous")
         evidence_id = evidence.add(
-            "evidence.anchor.attention.executable_partition",
+            "evidence.schedule.persistent.executable_partition",
             "persistent_class_partition",
             (
                 *(item.id for item in persistent),
                 *(item.id for item in sub_loops),
                 *(item.id for item in n_loops),
                 *(item.exit_control_ids[0] for item in persistent),
-                tile_expression_id,
                 facts.semantic.launch.id,
             ),
-            "semantic exit and KV expressions exhaustively enumerate the persistent work prefix",
+            "semantic exit and inner-loop expressions exhaustively enumerate persistent work classes",
             {
                 "grid_x": grid_x,
                 "assignment_count": len(valid_assignments),
                 "sub_work_items": sum(class_counts.values()),
                 "class_count": len(class_values),
-                "tile_m_class_count": len(tile_counts),
             },
         )
         partition = PersistentPartitionProjection(
-            partition_id="partition.anchor.attention.persistent_work",
+            partition_id="partition.schedule.persistent_work",
             persistent_loop_ids=tuple(item.id for item in persistent),
             sub_loop_ids=tuple(item.id for item in sub_loops),
             iteration_loop_ids=tuple(item.id for item in n_loops),
             assignment_count=len(valid_assignments),
-            sub_work_items_per_assignment=sub_loops[0].trip_count or 0,
+            sub_work_items_per_assignment=sub_loop_count,
             work_class_values=class_values,
             class_multiplicities=tuple(class_counts[item] for item in class_values),
             evidence_ids=(evidence_id,),
         )
         return partition, dict(class_counts)
 
-    def _attention_regions(
+    def _persistent_regions(
         self,
         facts: _Facts,
         phases: tuple[PhaseProjection, ...],
@@ -2537,37 +2716,40 @@ class SemanticStructuralDeriver:
         tuple[PersistentPartitionProjection, ...],
     ]:
         persistent = tuple(item for item in facts.semantic.loops if item.persistent)
-        n_loops = tuple(
-            item
-            for item in facts.semantic.loops
-            if item.trip_count_expr_id is not None
-            and any(
-                facts.descendant(item.region_id, outer.region_id)
-                for outer in persistent
-            )
+        if not persistent:
+            raise ValueError("persistent topology has no persistent loops")
+        symbolic_loops = tuple(
+            item for item in facts.semantic.loops if item.trip_count_expr_id is not None
         )
-        if len(persistent) != 3 or len(n_loops) != 3:
-            raise ValueError("attention anchor requires three persistent and KV loops")
+        if any(
+            len(
+                tuple(
+                    item
+                    for item in symbolic_loops
+                    if facts.descendant(item.region_id, outer.region_id)
+                )
+            )
+            != 1
+            for outer in persistent
+        ):
+            raise ValueError(
+                "persistent topology requires one inner symbolic loop per persistent actor"
+            )
         persistent = tuple(
             sorted(persistent, key=lambda item: facts.preorder[item.region_id])
         )
         n_loops = tuple(
             next(
                 item
-                for item in n_loops
+                for item in symbolic_loops
                 if facts.descendant(item.region_id, outer.region_id)
             )
             for outer in persistent
         )
-        partition_projection, class_counts = self._prove_attention_partition(
+        partition_projection, class_counts = self._prove_persistent_partition(
             facts, persistent, n_loops, evidence
         )
         class_values = partition_projection.work_class_values
-        if class_values != tuple(range(1, 17)):
-            raise ValueError(
-                "pinned attention anchor must derive 16 query-tile classes"
-            )
-
         phase_by_operation = {
             operation_id: phase.phase_id
             for phase in phases
@@ -2578,7 +2760,31 @@ class SemanticStructuralDeriver:
             facts.loops[item] for item in partition_projection.sub_loop_ids
         )
 
+        iteration_variables = tuple(
+            facts.axes[item.axis_id].name
+            for item in n_loops
+            if item.axis_id is not None and item.axis_id in facts.axes
+        )
+        if len(iteration_variables) != len(n_loops):
+            raise ValueError("persistent inner loops lack semantic iteration axes")
+        extent_variables: list[str] = []
+        for loop in n_loops:
+            assert loop.trip_count_expr_id is not None
+            root = facts.expressions[loop.trip_count_expr_id]
+            opcode = root.opcode.lower().replace("tir.", "")
+            if not opcode.startswith("var:"):
+                raise ValueError(
+                    "persistent inner-loop extent lacks a bindable expression root"
+                )
+            extent_variables.append(opcode.split(":", 1)[1])
+        if len(set(extent_variables)) != 1:
+            raise ValueError("persistent actors disagree on inner extent identity")
+
         def phases_for_iteration(n_idx: int, loop_range: int) -> tuple[str, ...]:
+            specialization = {
+                **{name: n_idx for name in iteration_variables},
+                extent_variables[0]: loop_range,
+            }
             selected: set[str] = set()
             for n_loop in n_loops:
                 for operation in operations:
@@ -2586,8 +2792,8 @@ class SemanticStructuralDeriver:
                         continue
                     if facts.operation_enabled(
                         operation,
-                        {"n_idx": n_idx, "loop_range": loop_range},
-                        variable_prefixes=("n_idx", "loop_range"),
+                        specialization,
+                        variable_prefixes=tuple(specialization),
                     ):
                         selected.add(phase_by_operation[operation.id])
             return tuple(item for item in ordered_phase_ids if item in selected)
@@ -2612,7 +2818,7 @@ class SemanticStructuralDeriver:
             item for item in ordered_phase_ids if item in finalize_phases
         )
         if not ordered_setup or not ordered_finalize:
-            raise ValueError("attention setup/finalize boundaries are unresolved")
+            raise ValueError("persistent setup/finalize boundaries are unresolved")
 
         # Fusion is proved from identical assignment/iteration expressions plus
         # cross-actor data/control surfaces.  Text alone is never evidence.
@@ -2662,15 +2868,16 @@ class SemanticStructuralDeriver:
             if len(item.slot_buffer_fact_ids) == 2
             and len(item.release_candidate_phase_ids) >= 2
         )
-        if (
-            any(not items for items in boundary_controls_by_actor)
-            or len(cross_actor_pipelines) < 2
+        if any(not items for items in boundary_controls_by_actor) or (
+            len(persistent) > 1
+            and not cross_actor_dependencies
+            and not cross_actor_pipelines
         ):
             raise ValueError(
-                "attention actor fusion lacks synchronization or shared-slot evidence"
+                "persistent actor fusion lacks synchronization or shared-slot evidence"
             )
         fusion = evidence.add(
-            "evidence.anchor.attention.actor_fusion",
+            "evidence.schedule.persistent.actor_fusion",
             "periodic_actor_fusion",
             (
                 *(item.id for item in persistent),
@@ -2684,7 +2891,7 @@ class SemanticStructuralDeriver:
                 ),
                 *partition_projection.evidence_ids,
             ),
-            "three actor loops have identical executable work partitions and synchronization surfaces",
+            "persistent actor loops have identical executable work partitions and synchronization surfaces",
             {
                 "boundary_control_count": len(boundary_controls),
                 "cross_actor_dependency_count": len(cross_actor_dependencies),
@@ -2692,7 +2899,7 @@ class SemanticStructuralDeriver:
             },
         )
         partition_evidence = evidence.add(
-            "evidence.anchor.attention.class_partition",
+            "evidence.schedule.persistent.class_partition",
             "persistent_class_partition",
             (
                 *partition_projection.evidence_ids,
@@ -2708,12 +2915,27 @@ class SemanticStructuralDeriver:
         regions: list[RegionProjection] = []
         descriptors: list[PeriodicRegionDescriptor] = []
         classes: list[PersistentWorkUnitClassDescriptor] = []
-        actor_roles = ("producer", "consumer_0", "consumer_1")
+        actor_roles = tuple(
+            (
+                facts.regions[outer.region_id].actor_hint
+                or next(
+                    (
+                        facts.regions[item].actor_hint
+                        for item in reversed(facts.ancestors(outer.region_id))
+                        if facts.regions[item].actor_hint
+                    ),
+                    None,
+                )
+                or f"actor_{index}"
+            )
+            for index, outer in enumerate(persistent)
+        )
+        if len(actor_roles) != len(set(actor_roles)):
+            actor_roles = tuple(f"actor_{index}" for index in range(len(persistent)))
         reference_middle_phases: tuple[str, ...] | None = None
         for class_index, loop_range in enumerate(class_values):
-            tile_m = loop_range - 1
             class_multiplicity = class_counts[loop_range]
-            prefix = f"anchor.attention.tile_m_{tile_m}"
+            prefix = f"schedule.persistent.class_{class_index}"
             first_id = f"{prefix}.first"
             middle_id = f"{prefix}.steady_middle" if loop_range >= 3 else None
             last_id = f"{prefix}.last" if loop_range >= 2 else None
@@ -2733,14 +2955,14 @@ class SemanticStructuralDeriver:
                 }
                 if len(middle_variants) != 1:
                     raise ValueError(
-                        "attention middle iterations are not structurally homogeneous"
+                        "persistent middle iterations are not structurally homogeneous"
                     )
                 middle_phases = next(iter(middle_variants))
                 if reference_middle_phases is None:
                     reference_middle_phases = middle_phases
                 elif middle_phases != reference_middle_phases:
                     raise ValueError(
-                        "attention work classes disagree on the steady-middle body"
+                        "persistent work classes disagree on the steady-middle body"
                     )
             else:
                 middle_phases = ()
@@ -2754,7 +2976,7 @@ class SemanticStructuralDeriver:
                 or (middle_id and not middle_phases)
                 or (last_id and not last_phases)
             ):
-                raise ValueError("attention concrete boundary specialization is empty")
+                raise ValueError("persistent boundary specialization is empty")
             regions.append(
                 RegionProjection(
                     first_id,
@@ -2763,7 +2985,7 @@ class SemanticStructuralDeriver:
                     None,
                     tuple(item.region_id for item in n_loops),
                     role="first_iteration",
-                    predicate=f"tile_m_eq_{tile_m}_and_n_idx_eq_0",
+                    predicate=f"class_{class_index}_iteration_0",
                     evidence_ids=(partition_evidence,),
                 )
             )
@@ -2778,7 +3000,7 @@ class SemanticStructuralDeriver:
                         tuple(item.region_id for item in n_loops),
                         periodic_descriptor_id=descriptor_id,
                         role="steady_middle",
-                        predicate=f"tile_m_eq_{tile_m}_and_1_le_n_idx_lt_{loop_range - 1}",
+                        predicate=f"class_{class_index}_steady_middle",
                         evidence_ids=(fusion, partition_evidence),
                     )
                 )
@@ -2787,8 +3009,8 @@ class SemanticStructuralDeriver:
                         descriptor_id=descriptor_id,
                         region_id=middle_id,
                         source_loop_ids=tuple(item.id for item in n_loops),
-                        class_predicate=f"tile_m_eq_{tile_m}_and_loop_range_eq_{loop_range}",
-                        source_iteration_predicate="1_le_n_idx_lt_loop_range_minus_1",
+                        class_predicate=f"work_class_{class_index}_extent_{loop_range}",
+                        source_iteration_predicate="strict_inner_iterations",
                         phase_ids=middle_phases,
                         actor_roles=actor_roles,
                         fusion_evidence_ids=(fusion,),
@@ -2796,7 +3018,7 @@ class SemanticStructuralDeriver:
                         iteration_semantics=loop_range - 2,
                         occurrence_multiplicity=class_multiplicity,
                         partition_evidence_ids=(partition_evidence,),
-                        tilesight_loop_name=f"attention_tile_m_{tile_m}_steady_middle",
+                        tilesight_loop_name=f"persistent_class_{class_index}_steady_middle",
                     )
                 )
             if last_id is not None:
@@ -2808,7 +3030,7 @@ class SemanticStructuralDeriver:
                         None,
                         tuple(item.region_id for item in n_loops),
                         role="last_iteration",
-                        predicate=f"tile_m_eq_{tile_m}_and_n_idx_eq_{loop_range - 1}",
+                        predicate=f"class_{class_index}_last_iteration",
                         evidence_ids=(partition_evidence,),
                     )
                 )
@@ -2820,7 +3042,7 @@ class SemanticStructuralDeriver:
                     None,
                     tuple(item.region_id for item in persistent),
                     role="repeated_finalize",
-                    predicate=f"tile_m_eq_{tile_m}_after_kv_loop",
+                    predicate=f"class_{class_index}_after_inner_loop",
                     evidence_ids=(partition_evidence,),
                 )
             )

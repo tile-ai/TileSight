@@ -1,0 +1,846 @@
+"""v0.3 public orchestration over the audited semantic DAG lowering path."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
+from pathlib import Path
+from time import perf_counter
+from typing import Any, Literal
+
+from .census import census_snapshot
+from .contracts import git_source_commit, normalize_target_arch
+from .errors import (
+    ARTIFACT_INVALID,
+    EXTERNAL_COMPONENT_FAILED,
+    diagnostic_from_exception,
+)
+from .instrumentation import StageTimer
+from .ir_utils import structural_hash
+from .models import (
+    AnalysisProvenance,
+    Diagnostic,
+    IRSnapshot,
+    KernelEntry,
+    Provenance,
+    StageResult,
+)
+from .public_contracts import (
+    AdapterProfileReport,
+    NativeEstimate,
+    NumericRequestResult,
+    PeriodicEstimate,
+    WorkCalibrationSelection,
+)
+
+_ADAPTER_VERSION = "0.3.0"
+
+
+def _package_version(module: Any, distribution_name: str) -> str:
+    declared = getattr(module, "__version__", None)
+    if declared not in (None, ""):
+        return str(declared)
+    try:
+        return str(importlib_metadata.version(distribution_name))
+    except Exception:
+        return "unknown"
+
+
+def _as_primfunc(value: Any) -> Any:
+    if type(value).__name__ == "PrimFunc":
+        return value
+    functions = getattr(value, "functions", None)
+    if functions is not None:
+        primfuncs = [
+            item for item in functions.values() if type(item).__name__ == "PrimFunc"
+        ]
+        if len(primfuncs) == 1:
+            return primfuncs[0]
+        raise ValueError(
+            f"Expected one PrimFunc in IRModule, found {len(primfuncs)}; "
+            "select the PrimFunc explicitly"
+        )
+    raise TypeError(
+        "Expected a TIRX PrimFunc or single-function IRModule, "
+        f"got {type(value)!r}"
+    )
+
+
+def _snapshot_and_census(
+    prim_func: Any,
+    *,
+    target_arch: str,
+    specialization: dict[str, Any] | None = None,
+    source_ref: str | None = None,
+    tilelang_commit: str | None = None,
+) -> tuple[Any, Any]:
+    import tilelang
+
+    prim_func = _as_primfunc(prim_func)
+    script = prim_func.script()
+    snapshot = IRSnapshot(
+        prim_func=prim_func,
+        entry_name=str(prim_func.attrs.get("global_symbol", "main")),
+        provenance=Provenance(
+            tilelang_version=str(getattr(tilelang, "__version__", "unknown")),
+            tilelang_commit=tilelang_commit,
+            target_arch=target_arch,
+            checkpoint="semantic_tir",
+            specialization=dict(specialization or {}),
+            structural_hash=structural_hash(prim_func, script),
+            source_ref=source_ref,
+        ),
+        script=script,
+    )
+    return snapshot, census_snapshot(snapshot)
+
+
+def analyze_semantic_primfunc_vnext(
+    prim_func: Any,
+    *,
+    kernel_id: str,
+    target_arch: str,
+    specialization: dict[str, Any] | None = None,
+    source_ref: str | None = None,
+    tilelang_commit: str | None = None,
+    extern_mode: Literal["audit", "strict"] = "audit",
+) -> tuple[Any, Any, Any]:
+    """Build the validated Semantic Fact IR without invoking a legacy projector."""
+
+    from .semantic_extractor import extract_semantic_analysis_bundle
+
+    snapshot, census = _snapshot_and_census(
+        prim_func,
+        target_arch=target_arch,
+        specialization=specialization,
+        source_ref=source_ref,
+        tilelang_commit=tilelang_commit,
+    )
+    bundle = extract_semantic_analysis_bundle(
+        snapshot,
+        census,
+        kernel_id=kernel_id,
+        extern_mode=extern_mode,
+    )
+    return snapshot, census, bundle
+
+
+def _diagnostic(
+    error: BaseException,
+    *,
+    code: str,
+    boundary: str,
+    message: str,
+    stage: str,
+    category: str = "internal",
+) -> Diagnostic:
+    return diagnostic_from_exception(
+        error,
+        code=code,
+        boundary=getattr(error, "boundary", boundary),
+        message=message,
+        category=category,
+        stage=stage,
+    )
+
+
+def _failed_report(
+    stage: str,
+    diagnostic: Diagnostic,
+    *,
+    started: float | None = None,
+    timestamp: str | None = None,
+) -> AdapterProfileReport:
+    timer = StageTimer(stage)
+    return AdapterProfileReport(
+        census=None,
+        semantic_plan=None,
+        semantic_analysis=None,
+        readiness=None,
+        stages=(timer.finish("failed", diagnostics=(diagnostic,)),),
+        analysis_provenance=AnalysisProvenance(
+            adapter_version=_ADAPTER_VERSION,
+            analysis_timestamp_utc=timestamp,
+            analysis_duration_s=(
+                None if started is None else perf_counter() - started
+            ),
+        ),
+    )
+
+
+def _load_profile(calibration: Any) -> tuple[Any | None, WorkCalibrationSelection]:
+    from .lowering import (
+        WorkCostProfile,
+        default_work_cost_profile_path,
+        load_work_cost_profile,
+    )
+
+    if calibration is None:
+        return None, WorkCalibrationSelection(None, None, None)
+    if isinstance(calibration, WorkCostProfile):
+        profile = calibration
+        requested = profile.profile_id
+    else:
+        requested = str(calibration)
+        if requested == "auto":
+            path = default_work_cost_profile_path()
+        else:
+            candidate = Path(requested).expanduser()
+            path = candidate if candidate.is_file() else default_work_cost_profile_path(requested)
+        profile = load_work_cost_profile(path)
+    return profile, WorkCalibrationSelection(
+        requested=requested,
+        profile_id=profile.profile_id,
+        profile_digest=profile.profile_digest,
+        target_arch=profile.target_arch,
+        gpu_name=profile.gpu_name,
+        sm_clock_mhz=profile.sm_clock_mhz,
+        clock_lock_state=profile.clock_lock_state,
+        model_count=len(profile.models),
+        source_count=len(profile.sources),
+    )
+
+
+def _numeric_result(value: Any) -> NumericRequestResult:
+    from .lowering.results import FullNativeArtifact, PeriodicArtifact
+
+    periodic: tuple[PeriodicEstimate, ...] = ()
+    native = None
+    if isinstance(value.artifact, PeriodicArtifact):
+        periodic = tuple(
+            PeriodicEstimate(
+                region_id=item.region_id,
+                selected_ii_s=item.selected_ii_s,
+                best_ii_s=item.best_ii_s,
+                worst_ii_s=item.worst_ii_s,
+                resource_ii_s=item.resource_ii_s,
+                recurrence_ii_s=item.recurrence_ii_s,
+                credit_ii_s=item.credit_ii_s,
+                search_complete=item.search_complete,
+                endpoint_scope=item.endpoint_scope,
+                phase_starts=item.phase_starts,
+                resource_orders=item.resource_orders,
+            )
+            for _region_id, item in sorted(value.artifact.schedules.items())
+        )
+    elif isinstance(value.artifact, FullNativeArtifact):
+        native = NativeEstimate(
+            kernel_body_s=value.artifact.kernel_body_s,
+            total_s=value.artifact.total_s,
+            per_work_unit_s=value.artifact.per_work_unit_s,
+            resident_ctas_per_sm=value.artifact.resident_ctas_per_sm,
+            effective_resident_ctas_per_sm=(
+                value.artifact.effective_resident_ctas_per_sm
+            ),
+            waves=value.artifact.waves,
+        )
+    profile_ids = tuple(
+        sorted(
+            {
+                item.evidence.profile_id
+                for item in value.cost_resolutions
+                if item.evidence is not None
+            }
+        )
+    )
+    return NumericRequestResult(
+        request_id=value.request_id,
+        request_scope=value.request_scope,
+        numeric_scope=value.numeric_scope,
+        overall_status=value.overall_status,
+        executable_scope=value.executable_scope,
+        error_code=value.error_code,
+        periodic=periodic,
+        native=native,
+        phase_cost_count=len(value.cost_resolutions),
+        context_count=len(value.cost_contexts),
+        profile_ids=profile_ids,
+        diagnostics=value.diagnostics,
+    )
+
+
+def _readiness_status(suite: Any) -> str:
+    values = tuple(suite.reports.values())
+    if any(item.readiness == "failed" for item in values):
+        return "failed"
+    if any(item.readiness != "complete_except_cost" for item in values):
+        return "partial"
+    return "complete"
+
+
+def profile_primfunc(
+    prim_func: Any,
+    *,
+    gpu: str,
+    kernel_id: str = "kernel",
+    target: str | None = None,
+    ir_only: bool = False,
+    device: int | None = None,
+    calibration: Any = "auto",
+    cache_dir: str | None = None,
+    artifact_dir: str | None = None,
+    compile_options: dict[str, Any] | None = None,
+    specialization: dict[str, Any] | None = None,
+    source_ref: str | None = None,
+    tilelang_commit: str | None = None,
+    extern_mode: Literal["audit", "strict"] = "audit",
+    arch: Any | None = None,
+) -> AdapterProfileReport:
+    """Profile one explicitly selected PrimFunc through the vNext DAG path."""
+
+    from .gpu_registry import DEFAULT_GPU_REGISTRY
+    from .lowering import (
+        WorkCostEnvironment,
+        build_stage4_reports,
+        build_stage6_lowering_results,
+    )
+    from .lowering.codec import encode_lowering_contract
+    from .vnext_codec import encode_analysis_plan_bundle
+
+    started = perf_counter()
+    timestamp = datetime.now(timezone.utc).isoformat()
+    request_timer = StageTimer("request")
+    try:
+        if type(gpu) is not str or not gpu:
+            raise ValueError("gpu must be a non-empty registered profile name")
+        if type(kernel_id) is not str or not kernel_id:
+            raise ValueError("kernel_id must be non-empty")
+        if ir_only and device is not None:
+            raise ValueError("ir_only=True and device are mutually exclusive")
+        if device is not None and (type(device) is not int or device < 0):
+            raise ValueError("device must be a non-negative integer")
+        if compile_options is not None and type(compile_options) is not dict:
+            raise TypeError("compile_options must be a plain dictionary")
+        gpu_profile = DEFAULT_GPU_REGISTRY.resolve(gpu)
+        target_arch = normalize_target_arch(target or gpu_profile.compile_target)
+    except (KeyError, TypeError, ValueError) as error:
+        return _failed_report(
+            "request",
+            _diagnostic(
+                error,
+                code="USER_INPUT_INVALID",
+                boundary="adapter.profile.request",
+                message="public profile request is invalid",
+                stage="request",
+                category="user",
+            ),
+            started=started,
+            timestamp=timestamp,
+        )
+    stages: list[StageResult] = [request_timer.finish("complete")]
+
+    semantic_timer = StageTimer("semantic")
+    try:
+        snapshot, census, bundle = analyze_semantic_primfunc_vnext(
+            prim_func,
+            kernel_id=kernel_id,
+            target_arch=target_arch,
+            specialization=specialization,
+            source_ref=source_ref,
+            tilelang_commit=tilelang_commit,
+            extern_mode=extern_mode,
+        )
+        semantic_plan = encode_analysis_plan_bundle(bundle)
+    except KeyboardInterrupt:
+        raise
+    except Exception as error:
+        diagnostic = _diagnostic(
+            error,
+            code=(
+                ARTIFACT_INVALID
+                if isinstance(error, (TypeError, ValueError))
+                else EXTERNAL_COMPONENT_FAILED
+            ),
+            boundary="adapter.semantic_analysis",
+            message="semantic TIR analysis failed",
+            stage="semantic",
+        )
+        stages.append(semantic_timer.finish("failed", diagnostics=(diagnostic,)))
+        return AdapterProfileReport(
+            None,
+            None,
+            None,
+            None,
+            stages=tuple(stages),
+            analysis_provenance=AnalysisProvenance(
+                adapter_version=_ADAPTER_VERSION,
+                target_arch=target_arch,
+                gpu_profile=gpu_profile.name,
+                analysis_timestamp_utc=timestamp,
+                analysis_duration_s=perf_counter() - started,
+            ),
+        )
+    stages.append(
+        semantic_timer.finish(
+            "complete",
+            coverage={
+                "semantic_operations": len(bundle.semantic.operations),
+                "census_calls": sum(census.call_op_counts.values()),
+            },
+            diagnostics=bundle.semantic.diagnostics,
+            artifact_hashes={"semantic_facts": bundle.facts_digest},
+        )
+    )
+
+    compilation = None
+    compile_timer = StageTimer("compilation", requested=not ir_only)
+    if ir_only:
+        stages.append(compile_timer.finish("skipped", coverage={"ir_only": True}))
+    else:
+        try:
+            from .compiler import TileLangCompiler
+
+            compile_result = TileLangCompiler(cache_dir=cache_dir).compile(
+                snapshot.prim_func,
+                target_arch=target_arch,
+                compile_options=compile_options,
+                artifact_dir=artifact_dir,
+            )
+            compilation = compile_result.artifact
+            compile_status = "complete" if compilation is not None else "failed"
+            stages.append(
+                compile_timer.finish(
+                    compile_status,
+                    coverage={
+                        "cache_hit": bool(compilation and compilation.cache_hit),
+                        "fresh_compile": bool(compilation and not compilation.cache_hit),
+                    },
+                    diagnostics=compile_result.diagnostics,
+                    artifact_hashes=(
+                        {}
+                        if compilation is None
+                        else {
+                            key: value
+                            for key, value in {
+                                "source": compilation.source_hash,
+                                "binary": compilation.binary_hash,
+                            }.items()
+                            if value is not None
+                        }
+                    ),
+                )
+            )
+        except KeyboardInterrupt:
+            raise
+        except Exception as error:
+            diagnostic = _diagnostic(
+                error,
+                code=EXTERNAL_COMPONENT_FAILED,
+                boundary="tilelang.compile",
+                message="TileLang compilation failed",
+                stage="compilation",
+                category="environment",
+            )
+            stages.append(compile_timer.finish("failed", diagnostics=(diagnostic,)))
+
+    device_info = None
+    device_errors: tuple[Diagnostic, ...] = ()
+    device_timer = StageTimer("device", requested=not ir_only)
+    if ir_only:
+        stages.append(device_timer.finish("skipped", coverage={"ir_only": True}))
+    else:
+        from .device import query_cuda_device
+
+        device_info, query_diagnostics = query_cuda_device(0 if device is None else device)
+        validation = (
+            ()
+            if device_info is None
+            else DEFAULT_GPU_REGISTRY.validate_device(gpu_profile, device_info)
+        )
+        device_errors = tuple(
+            item
+            for item in (*query_diagnostics, *validation)
+            if item.severity == "error"
+        )
+        stages.append(
+            device_timer.finish(
+                "failed" if device_info is None or device_errors else "complete",
+                coverage={
+                    "identity_present": device_info is not None,
+                    "profile": gpu_profile.name,
+                },
+                diagnostics=(*query_diagnostics, *validation),
+            )
+        )
+
+    selected_calibration = WorkCalibrationSelection(
+        None if calibration is None else str(calibration), None, None
+    )
+    cost_profile = None
+    calibration_timer = StageTimer("calibration", requested=not ir_only and calibration is not None)
+    if ir_only or calibration is None:
+        stages.append(
+            calibration_timer.finish(
+                "skipped", coverage={"reason": "ir_only" if ir_only else "not_requested"}
+            )
+        )
+    else:
+        try:
+            cost_profile, selected_calibration = _load_profile(calibration)
+            assert cost_profile is not None
+            stages.append(
+                calibration_timer.finish(
+                    "complete",
+                    coverage={
+                        "models": len(cost_profile.models),
+                        "sources": len(cost_profile.sources),
+                    },
+                    artifact_hashes={"profile": cost_profile.profile_digest},
+                )
+            )
+        except KeyboardInterrupt:
+            raise
+        except Exception as error:
+            diagnostic = _diagnostic(
+                error,
+                code="CALIBRATION_PACK_LOAD_FAILED",
+                boundary="adapter.calibration.resolve",
+                message="work-cost profile could not be loaded",
+                stage="calibration",
+                category="environment",
+            )
+            stages.append(calibration_timer.finish("failed", diagnostics=(diagnostic,)))
+
+    tilesight_arch = arch or gpu_profile.make_tilesight_arch()
+    readiness_timer = StageTimer("readiness")
+    try:
+        analysis, readiness = build_stage4_reports(
+            bundle.semantic,
+            case_id=kernel_id,
+            arch=tilesight_arch,
+            parameter_bindings=tuple(sorted((specialization or {}).items())),
+        )
+        semantic_analysis = encode_lowering_contract(analysis)
+        readiness_payload = encode_lowering_contract(readiness)
+        readiness_status = _readiness_status(readiness)
+        blockers = tuple(
+            diagnostic
+            for report in readiness.reports.values()
+            for diagnostic in report.blockers
+        )
+        stages.append(
+            readiness_timer.finish(
+                readiness_status,
+                coverage={
+                    "requests": len(readiness.reports),
+                    "ready": sum(
+                        item.readiness == "complete_except_cost"
+                        for item in readiness.reports.values()
+                    ),
+                },
+                diagnostics=blockers,
+            )
+        )
+    except KeyboardInterrupt:
+        raise
+    except Exception as error:
+        diagnostic = _diagnostic(
+            error,
+            code=EXTERNAL_COMPONENT_FAILED,
+            boundary="adapter.tilesight_readiness",
+            message="TileSight readiness assembly failed",
+            stage="readiness",
+        )
+        stages.append(readiness_timer.finish("failed", diagnostics=(diagnostic,)))
+        analysis = readiness = None
+        semantic_analysis = readiness_payload = None
+
+    numeric_results: tuple[NumericRequestResult, ...] = ()
+    model_requested = not ir_only and calibration is not None
+    model_can_run = (
+        not ir_only
+        and calibration is not None
+        and cost_profile is not None
+        and compilation is not None
+        and device_info is not None
+        and not device_errors
+        and readiness is not None
+        and all(
+            item.readiness == "complete_except_cost"
+            for item in readiness.reports.values()
+        )
+    )
+    model_timer = StageTimer("model", requested=model_requested)
+    if not model_can_run:
+        stages.append(
+            model_timer.finish(
+                "skipped",
+                coverage={
+                    "ir_only": ir_only,
+                    "calibration_available": cost_profile is not None,
+                    "compilation_available": compilation is not None,
+                    "device_validated": device_info is not None and not device_errors,
+                    "readiness_complete": bool(
+                        readiness is not None
+                        and all(
+                            item.readiness == "complete_except_cost"
+                            for item in readiness.reports.values()
+                        )
+                    ),
+                },
+            )
+        )
+    else:
+        try:
+            import tilelang
+
+            environment = WorkCostEnvironment(
+                target_arch=target_arch,
+                gpu_name=cost_profile.gpu_name,
+                sm_clock_mhz=cost_profile.sm_clock_mhz,
+                clock_lock_state=cost_profile.clock_lock_state,
+                physical_sm_count=device_info.sm_count,
+                tilelang_version=str(getattr(tilelang, "__version__", "unknown")),
+            )
+            _analysis, _readiness, suite = build_stage6_lowering_results(
+                bundle.semantic,
+                case_id=kernel_id,
+                profile=cost_profile,
+                environment=environment,
+                arch=tilesight_arch,
+                parameter_bindings=tuple(sorted((specialization or {}).items())),
+            )
+            numeric_results = tuple(
+                _numeric_result(item)
+                for _request_id, item in sorted(suite.results.items())
+            )
+            status = (
+                "complete"
+                if numeric_results
+                and all(item.overall_status == "complete" for item in numeric_results)
+                else "partial"
+            )
+            diagnostics = tuple(
+                diagnostic
+                for item in numeric_results
+                for diagnostic in item.diagnostics
+            )
+            stages.append(
+                model_timer.finish(
+                    status,
+                    coverage={
+                        "requests": len(numeric_results),
+                        "phase_costs": sum(
+                            item.phase_cost_count for item in numeric_results
+                        ),
+                        "contexts": sum(item.context_count for item in numeric_results),
+                    },
+                    diagnostics=diagnostics,
+                )
+            )
+        except KeyboardInterrupt:
+            raise
+        except Exception as error:
+            diagnostic = _diagnostic(
+                error,
+                code=EXTERNAL_COMPONENT_FAILED,
+                boundary="tilesight.official_model",
+                message="official TileSight numeric lowering failed",
+                stage="model",
+            )
+            stages.append(model_timer.finish("failed", diagnostics=(diagnostic,)))
+
+    import tilelang
+    import tilesight
+    try:
+        import tvm
+    except Exception:
+        tvm = None
+    provenance = AnalysisProvenance(
+        adapter_version=_ADAPTER_VERSION,
+        entry_hash=snapshot.provenance.structural_hash,
+        tilelang_version=_package_version(tilelang, "tilelang"),
+        tilelang_commit=tilelang_commit or git_source_commit(getattr(tilelang, "__file__", None)),
+        tvm_version=None if tvm is None else _package_version(tvm, "apache-tvm"),
+        cuda_toolkit_version=(None if compilation is None else compilation.cuda_toolkit_version),
+        tilesight_version=_package_version(tilesight, "tilesight"),
+        tilesight_commit=git_source_commit(getattr(tilesight, "__file__", None)),
+        target_kind="cuda",
+        target_arch=target_arch,
+        gpu_profile=gpu_profile.name,
+        analysis_timestamp_utc=timestamp,
+        analysis_duration_s=perf_counter() - started,
+        stage_artifact_hashes={
+            item.stage: dict(item.artifact_hashes) for item in stages
+        },
+    )
+    return AdapterProfileReport(
+        census=census,
+        semantic_plan=semantic_plan,
+        semantic_analysis=semantic_analysis,
+        readiness=readiness_payload,
+        numeric_results=numeric_results,
+        stages=tuple(stages),
+        compilation=compilation,
+        device=device_info,
+        calibration=selected_calibration,
+        analysis_provenance=provenance,
+    )
+
+
+def profile_tilelang_kernel(
+    kernel: Any,
+    *,
+    prim_func_name: str | None = None,
+    specialization: dict[str, Any] | None = None,
+    **profile_options: Any,
+) -> AdapterProfileReport:
+    """Materialize one selected TileLang kernel, then call ``profile_primfunc``."""
+
+    from .entry import select_primfunc
+
+    started = perf_counter()
+    timestamp = datetime.now(timezone.utc).isoformat()
+    try:
+        if type(kernel).__name__ == "PrimFunc":
+            materialized = kernel
+        elif hasattr(kernel, "get_tir") and callable(kernel.get_tir):
+            materialized = kernel.get_tir(**dict(specialization or {}))
+        elif getattr(kernel, "prim_func", None) is not None:
+            if specialization:
+                raise ValueError(
+                    "specialization cannot be applied to a materialized prim_func"
+                )
+            materialized = kernel.prim_func
+        else:
+            materialized = kernel
+        prim_func, selected_name, _selection = select_primfunc(
+            materialized, prim_func_name
+        )
+    except KeyboardInterrupt:
+        raise
+    except Exception as error:
+        diagnostic = getattr(
+            error,
+            "diagnostic",
+            _diagnostic(
+                error,
+                code=ARTIFACT_INVALID,
+                boundary="adapter.kernel.materialize",
+                message="TileLang kernel could not be materialized",
+                stage="entry",
+                category="user",
+            ),
+        )
+        return _failed_report(
+            "entry", diagnostic, started=started, timestamp=timestamp
+        )
+    return profile_primfunc(
+        prim_func,
+        kernel_id=str(profile_options.pop("kernel_id", selected_name)),
+        specialization=specialization,
+        **profile_options,
+    )
+
+
+def profile(
+    *,
+    file: str,
+    function: str,
+    factory_args: dict[str, Any] | None = None,
+    specialization: dict[str, Any] | None = None,
+    prim_func: str | None = None,
+    gpu: str,
+    target: str | None = None,
+    ir_only: bool = False,
+    device: int | None = None,
+    calibration: Any = "auto",
+    source_root: str | None = None,
+    cache_dir: str | None = None,
+    artifact_dir: str | None = None,
+    compile_options: dict[str, Any] | None = None,
+    **profile_options: Any,
+) -> AdapterProfileReport:
+    """Resolve ``FILE:FUNCTION`` and profile the explicitly selected kernel."""
+
+    from .entry import resolve_kernel_entry
+
+    started = perf_counter()
+    timestamp = datetime.now(timezone.utc).isoformat()
+    entry_timer = StageTimer("entry")
+    try:
+        if type(file) is not str or not file:
+            raise ValueError("file must be a non-empty string")
+        if type(function) is not str or not function:
+            raise ValueError("function must be a non-empty string")
+        if factory_args is not None and type(factory_args) is not dict:
+            raise TypeError("factory_args must be a plain dictionary")
+        if specialization is not None and type(specialization) is not dict:
+            raise TypeError("specialization must be a plain dictionary")
+        entry = KernelEntry(
+            file=file,
+            function=function,
+            factory_args=dict(factory_args or {}),
+            specialization=dict(specialization or {}),
+            prim_func_name=prim_func,
+            source_root=source_root,
+        )
+        resolved = resolve_kernel_entry(entry)
+    except KeyboardInterrupt:
+        raise
+    except Exception as error:
+        diagnostic = getattr(
+            error,
+            "diagnostic",
+            _diagnostic(
+                error,
+                code="USER_INPUT_INVALID",
+                boundary="adapter.entry.resolve",
+                message="kernel entry could not be resolved",
+                stage="entry",
+                category="user",
+            ),
+        )
+        return _failed_report(
+            "entry", diagnostic, started=started, timestamp=timestamp
+        )
+    entry_stage = entry_timer.finish(
+        "complete",
+        artifact_hashes={
+            "source_file": resolved.artifact.source_file_hash,
+            "prim_func": resolved.artifact.prim_func_structural_hash,
+        },
+    )
+    report = profile_primfunc(
+        resolved.prim_func,
+        gpu=gpu,
+        kernel_id=str(profile_options.pop("kernel_id", resolved.artifact.prim_func_name)),
+        target=target,
+        ir_only=ir_only,
+        device=device,
+        calibration=calibration,
+        cache_dir=cache_dir,
+        artifact_dir=artifact_dir,
+        compile_options=compile_options,
+        specialization=dict(specialization or {}),
+        source_ref=f"{resolved.artifact.canonical_file}:{function}",
+        **profile_options,
+    )
+    stages = (entry_stage, *report.stages)
+    provenance = report.analysis_provenance
+    if provenance is not None:
+        provenance = replace(
+            provenance,
+            entry_hash=resolved.artifact.prim_func_structural_hash,
+            analysis_timestamp_utc=timestamp,
+            analysis_duration_s=perf_counter() - started,
+            stage_artifact_hashes={
+                item.stage: dict(item.artifact_hashes) for item in stages
+            },
+        )
+    return replace(
+        report,
+        stages=stages,
+        entry=resolved.artifact,
+        analysis_provenance=provenance,
+    )
+
+
+__all__ = [
+    "_package_version",
+    "analyze_semantic_primfunc_vnext",
+    "profile",
+    "profile_primfunc",
+    "profile_tilelang_kernel",
+]

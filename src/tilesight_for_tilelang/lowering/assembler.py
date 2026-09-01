@@ -352,17 +352,17 @@ def _prepare(
     static_diagnostics: list[Diagnostic] = []
     semantic_status = "complete" if semantic.coverage_state == "complete" else "partial"
     work_status = join_status("work", (item.status for item in interpreted))
-    fft_unregistered = any(
-        item.code == "DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED"
+    unsupported_launch_topology = any(
+        item.code == "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED"
         for item in topology.diagnostics
     )
-    if fft_unregistered:
+    if unsupported_launch_topology:
         work_status = "opaque"
         diagnostics.append(
             _diagnostic(
-                "DAG_FFT_WORKLOAD_UNREGISTERED",
-                "the multi-launch FFT synchronization topology has no registered "
-                "aggregate Work interpretation",
+                "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+                "a multi-launch semantic topology cannot be assembled as one "
+                "single-kernel TileSight workload",
                 stage="work_interpret",
             )
         )
@@ -773,16 +773,15 @@ def _request_templates(
     bindings = prepared.parameter_bindings
     result: list[LoweringRequestTemplate] = []
     if topology.periodic_descriptors:
-        if topology.native_root_region_ids:
-            request_id = "gemm.periodic"
-        elif topology.persistent_work_unit_classes:
-            request_id = "attention.steady_middle.periodic"
-        else:
-            request_id = "periodic.primary"
         result.append(
             LoweringRequestTemplate(
-                request_id=request_id,
+                request_id="periodic.primary",
                 scope="periodic_dag",
+                numeric_scope=(
+                    "homogeneous_persistent_steady_middle_ii_only"
+                    if topology.persistent_work_unit_classes
+                    else "semantic_loop_steady_ii"
+                ),
                 parameter_bindings=bindings,
                 periodic_region_ids=tuple(
                     item.region_id for item in topology.periodic_descriptors
@@ -791,18 +790,11 @@ def _request_templates(
             )
         )
     for root_id in topology.native_root_region_ids:
-        if topology.periodic_descriptors:
-            request_id = "gemm.full_native"
-        elif any(item.kind == "reduction" for item in prepared.phase_work.values()):
-            request_id = "reduce.full_native"
-        elif any(item.kind == "contraction" for item in prepared.phase_work.values()):
-            request_id = "conv1x1.full_native"
-        else:
-            request_id = "native.full_kernel"
         result.append(
             LoweringRequestTemplate(
-                request_id=request_id,
+                request_id="native.full_kernel",
                 scope="full_native",
+                numeric_scope="kernel_duration_no_host_dispatch",
                 parameter_bindings=bindings,
                 root_region_id=root_id,
                 launch_binding=_native_launch(prepared.semantic),
@@ -1777,11 +1769,7 @@ def _not_ready_suite(
             "semantic analysis did not produce a complete TileSight request",
         ),
     )
-    request_id = (
-        "fft.unresolved"
-        if any(item.code.startswith("DAG_FFT_") for item in blockers)
-        else "lowering.unresolved"
-    )
+    request_id = "lowering.unresolved"
     report = TileSightReadinessReport(
         request_id=request_id,
         readiness="not_ready",
@@ -2168,11 +2156,7 @@ def _lowering_result(
                 )
                 summaries[region_id] = ready.non_executable_summary
             artifact: Any = PeriodicArtifact(dags, schedules, summaries)
-            numeric_scope = (
-                "homogeneous_kv_steady_middle_ii_only"
-                if request.request_id.startswith("attention.")
-                else "k_mainloop_steady_ii"
-            )
+            numeric_scope = request.numeric_scope
             actual_resolutions = program.oracle.audit_resolutions(
                 estimate_scope="calibration_reference"
             )
@@ -2213,7 +2197,7 @@ def _lowering_result(
                 ),
                 waves=native.grid.waves,
             )
-            numeric_scope = "kernel_duration_no_host_dispatch"
+            numeric_scope = request.numeric_scope
             actual_resolutions = program.oracle.audit_resolutions(
                 estimate_scope="official_wave"
             )
@@ -2310,7 +2294,7 @@ def build_stage6_lowering_results(
 ]:
     """Run the pinned official TileSight API after Stage-4/5 closure.
 
-    FFT and any future not-ready case retain their readiness report and return
+    Unsupported launch topologies and future not-ready cases retain their readiness report and return
     an empty numeric suite.  No fallback graph/backend is consulted.
     """
 

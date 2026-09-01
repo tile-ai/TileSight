@@ -1,25 +1,25 @@
 from __future__ import annotations
 
 import ast
-from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from tilesight_for_tilelang.cli import (
-    _BoundedByteTail,
     _LOG_TAIL_LIMIT,
+    _BoundedByteTail,
     _entry_reference,
     _json_object,
     _persist_worker_log,
     main,
 )
 from tilesight_for_tilelang.cli_contracts import (
-    CliProfileRequest,
     WORKER_PROTOCOL_VERSION,
+    CliProfileRequest,
     atomic_write_json,
     load_json_object,
     require_valid_worker_failure,
@@ -28,7 +28,8 @@ from tilesight_for_tilelang.cli_contracts import (
 from tilesight_for_tilelang.cli_render import render_human
 from tilesight_for_tilelang.cli_worker import run as run_worker
 from tilesight_for_tilelang.errors import INTERNAL_INVARIANT_VIOLATION
-from tilesight_for_tilelang.models import AdapterProfileReport, StageResult
+from tilesight_for_tilelang.models import StageResult
+from tilesight_for_tilelang.public_contracts import AdapterProfileReport
 from tilesight_for_tilelang.report_validation import require_valid_report
 
 
@@ -143,34 +144,24 @@ class CliContractTest(unittest.TestCase):
                 None,
                 None,
                 None,
+                None,
                 stages=(StageResult("entry", "complete"),),
             )
         )
         rendered = render_human(report)
         self.assertIn("status: complete", rendered)
-        self.assertIn("cost:   unavailable", rendered)
+        self.assertIn("cost:   not resolved", rendered)
 
-    def test_human_renderer_uses_calibration_counts_when_cost_is_deferred(self):
+    def test_human_renderer_summarizes_v03_numeric_results(self):
         report = {
             "overall_status": "complete",
-            "calibration": {
-                "match_summary": {
-                    "exact": 9,
-                    "missing": 2,
-                }
-            },
-            "outcome": {
-                "coverage": {
-                    "cost": {
-                        "status": "context_deferred",
-                        "candidate_count": 3,
-                    }
-                }
-            },
+            "numeric_results": [
+                {"phase_cost_count": 9, "context_count": 2, "periodic": []}
+            ],
             "stages": [],
         }
         rendered = render_human(report)
-        self.assertIn("cost:   exact=9 mixed=0 capacity=0 unresolved=2", rendered)
+        self.assertIn("cost:   resolved phases=9 contexts=2", rendered)
 
     def test_human_renderer_deduplicates_shared_stage_and_outcome_diagnostic(self):
         diagnostic = {
@@ -181,10 +172,7 @@ class CliContractTest(unittest.TestCase):
         }
         report = {
             "overall_status": "partial",
-            "outcome": {
-                "coverage": {},
-                "diagnostics": [diagnostic],
-            },
+            "numeric_results": [{"diagnostics": [diagnostic]}],
             "stages": [
                 {
                     "stage": "model",
@@ -200,9 +188,8 @@ class CliContractTest(unittest.TestCase):
         digest = "1234567890abcdef"
         report = {
             "overall_status": "complete",
-            "plan": {"facts_digest": digest},
-            "calibration": {"pack_id": "pack-v1"},
-            "outcome": {"coverage": {}},
+            "semantic_plan": {"facts_digest": digest},
+            "calibration": {"profile_id": "pack-v1"},
             "stages": [],
         }
         self.assertIn("facts:  1234567890ab... | calibration pack-v1", render_human(report))
@@ -268,6 +255,7 @@ class CliContractTest(unittest.TestCase):
                 None,
                 None,
                 None,
+                None,
                 stages=(StageResult("entry", "complete"),),
             )
         )
@@ -326,6 +314,7 @@ class CliContractTest(unittest.TestCase):
                 None,
                 None,
                 None,
+                None,
                 stages=(StageResult("entry", "complete"),),
             )
         )
@@ -365,6 +354,7 @@ class CliContractTest(unittest.TestCase):
     def test_artifact_log_failure_keeps_report_but_returns_protocol_error(self):
         payload = require_valid_report(
             AdapterProfileReport(
+                None,
                 None,
                 None,
                 None,

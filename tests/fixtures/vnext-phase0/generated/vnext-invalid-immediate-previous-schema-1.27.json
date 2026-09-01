@@ -29,7 +29,7 @@
   ],
   "compiled_constraints": null,
   "derived_evidence": [],
-  "facts_digest": "c74d13c2617ad7726ee383b8153a4e40772f0f3fa4c5980ce36ad986f4a9e67e",
+  "facts_digest": "cdda91cf71d4772ba9aeec56c90ac6972a42fcd45ed5e57388e2a7bf86a85cac",
   "phase_grouping_evidence": [],
   "physical_overlay": {
     "$type": "PhysicalExecutionOverlay",
@@ -475,7 +475,7 @@
     ],
     "reductions": [],
     "register_policies": [],
-    "schema_version": "1.34",
+    "schema_version": "1.35",
     "thread_groups": [
       {
         "$type": "PhysicalThreadGroup",
@@ -649,7 +649,7 @@
     "resolver_version": "1",
     "resource_orders": [],
     "root_execution_region_id": "resolved:root",
-    "schema_version": "1.34",
+    "schema_version": "1.35",
     "semantic_root_region_id": "region:root",
     "states": [],
     "unknown_physical_group_ids": [],
@@ -759,6 +759,7 @@
         "stable_id": "buffer:x"
       }
     ],
+    "calls": [],
     "carries": [],
     "census_occurrence_ids": [
       "occ:signature",
@@ -947,6 +948,7 @@
           "access:x"
         ],
         "call_identity": null,
+        "call_occurrence_id": null,
         "control_ids": [],
         "domain_id": "domain:i",
         "id": "op:add",

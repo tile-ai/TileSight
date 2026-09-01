@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from importlib import metadata as importlib_metadata
 import json
-from types import SimpleNamespace
 import unittest
+from importlib import metadata as importlib_metadata
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from tilesight_for_tilelang.contracts import (
+    content_digest,
+    normalize_compile_options,
+    normalize_target_arch,
+)
+from tilesight_for_tilelang.instrumentation import StageTimer
 from tilesight_for_tilelang.models import (
     AdapterProfileReport,
     AnalysisProvenance,
@@ -15,16 +21,14 @@ from tilesight_for_tilelang.models import (
     EntryArtifact,
     StageResult,
 )
-from tilesight_for_tilelang.contracts import content_digest, normalize_compile_options, normalize_target_arch
-from tilesight_for_tilelang.instrumentation import StageTimer
 from tilesight_for_tilelang.serialization import dumps
 
 
 class UserEntryContractsTest(unittest.TestCase):
     def test_package_version_prefers_module_then_distribution_metadata(self):
-        from tilesight_for_tilelang.api import _package_version
+        from tilesight_for_tilelang.vnext_api import _package_version
 
-        with patch("tilesight_for_tilelang.api.importlib_metadata.version") as version:
+        with patch("tilesight_for_tilelang.vnext_api.importlib_metadata.version") as version:
             self.assertEqual(
                 _package_version(SimpleNamespace(__version__="2.0"), "tilesight"),
                 "2.0",

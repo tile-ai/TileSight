@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import os
-from pathlib import Path
 import tempfile
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 from .errors import FALLBACK_ERROR_CODES
 
-
-WORKER_PROTOCOL_VERSION = "1.0"
+WORKER_PROTOCOL_VERSION = "2.0"
 WORKER_FAILURE_SCHEMA = "tilesight-for-tilelang-worker-failure/1.0"
 
 _PROFILE_KEYS = frozenset(
@@ -27,7 +27,6 @@ _PROFILE_KEYS = frozenset(
         "ir_only",
         "device",
         "calibration",
-        "fallback_policy",
         "source_root",
         "cache_dir",
         "artifact_dir",
@@ -116,7 +115,7 @@ class CliProfileRequest:
         }
 
     @classmethod
-    def from_payload(cls, value: Any) -> "CliProfileRequest":
+    def from_payload(cls, value: Any) -> CliProfileRequest:
         if not isinstance(value, Mapping):
             raise ValueError("worker request must be a JSON object")
         if set(value) != {"protocol_version", "profile_kwargs"}:
@@ -163,9 +162,9 @@ def require_valid_worker_failure(value: Any) -> dict[str, Any]:
 
 
 __all__ = [
-    "CliProfileRequest",
     "WORKER_FAILURE_SCHEMA",
     "WORKER_PROTOCOL_VERSION",
+    "CliProfileRequest",
     "atomic_write_bytes",
     "atomic_write_json",
     "canonical_json",

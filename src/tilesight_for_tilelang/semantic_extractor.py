@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from math import prod
+from math import isnan, prod
 from typing import Any, Literal
 
 from .identity import stable_plan_id
 from .ir_utils import expr_value, ir_value
 from .models import CensusReport, Diagnostic, FactSource, IRSnapshot
+from .semantic_callees import resolve_call_surface
 from .semantic_handler_registry import (
     get_semantic_tileop_handler,
     register_semantic_tileop_handler,
 )
-from .semantic_externs import resolve_pure_external_expression
+from .semantic_literals import float_literal_from_value
 from .vnext_schema import (
     VNEXT_SCHEMA_VERSION,
     AccessCanonicalizationEvidence,
@@ -34,6 +35,7 @@ from .vnext_schema import (
     MmaLoweringPolicyEvidence,
     OccurrenceDisposition,
     PrimitiveArgument,
+    PrimitiveCallOccurrence,
     PrimitiveCallPayload,
     SemanticAnnotationFact,
     SemanticAxisFact,
@@ -103,22 +105,6 @@ _REDUCE_TYPES = {
     5: "bitand",
     6: "bitor",
     7: "bitxor",
-}
-
-_KNOWN_TYPED_EXPRESSION_CALLS = {
-    "tirx.bitwise_and",
-    "tirx.bitwise_or",
-    "tirx.bitwise_xor",
-    "tirx.cos",
-    "tirx.exp2",
-    "tirx.if_then_else",
-    "tirx.shift_left",
-    "tirx.shift_right",
-    "tirx.sin",
-    "tirx.tvm_tuple",
-    "tl.infinity",
-    "tl.rng_init",
-    "tl.rng_rand_float",
 }
 
 _EXTERNAL_CALL_OPERATORS = {
@@ -241,13 +227,22 @@ def _structural_token(node: Any) -> str:
         )
 
 
-def _scalar(value: Any) -> int | float | bool | str | None:
-    if value is None or type(value) in {int, float, bool, str}:
+def _scalar(value: Any) -> Any:
+    if type(value) is float:
+        return float_literal_from_value(value, "float64")
+    if value is None or type(value) in {int, bool, str}:
         return value
     if type(value).__name__ not in {"IntImm", "FloatImm", "StringImm"}:
         return None
     result = ir_value(value)
-    if result is None or type(result) in {int, float, bool, str}:
+    if type(result) is float:
+        dtype = _plain_string(getattr(value, "dtype", "float64"))
+        return float_literal_from_value(
+            result,
+            dtype,
+            source_bits_exact=not isnan(result),
+        )
+    if result is None or type(result) in {int, bool, str}:
         return result
     if isinstance(result, str):
         return _plain_string(result)
@@ -326,6 +321,7 @@ class _SemanticExtractor:
             f"occ:{item.source_path}": item.source_path for item in census.occurrences
         }
         self.node_occurrences: dict[int, list[str]] = defaultdict(list)
+        self.node_occurrence_cursors: dict[int, int] = defaultdict(int)
         self.statement_occurrences: dict[str, list[str]] = defaultdict(list)
         self.statement_cursors: dict[str, int] = defaultdict(int)
         self.owned: dict[str, list[str]] = {item: [] for item in self.occurrence_ids}
@@ -336,6 +332,10 @@ class _SemanticExtractor:
         self.buffers: list[SemanticBufferFact] = []
         self.buffer_ids: dict[tuple[Any, ...], str] = {}
         self.expressions: list[ValueExpressionFact] = []
+        self.calls: list[PrimitiveCallOccurrence] = []
+        self.call_ids_by_occurrence: dict[tuple[int, str], str] = {}
+        self.call_id_by_result_expr: dict[str, str] = {}
+        self.call_payload_by_result_expr: dict[str, PrimitiveCallPayload] = {}
         self.accesses: list[BufferAccessFact] = []
         self.domains: list[LogicalDomainFact] = []
         self.annotations: list[SemanticAnnotationFact] = []
@@ -410,8 +410,13 @@ class _SemanticExtractor:
     def _node_occurrence(self, node: Any) -> str | None:
         """Resolve a child expression occurrence by its concrete TIR handle."""
 
-        candidates = self.node_occurrences.get(_node_key(node), ())
-        return candidates[0] if len(candidates) == 1 else None
+        node_key = _node_key(node)
+        candidates = self.node_occurrences.get(node_key, ())
+        cursor = self.node_occurrence_cursors[node_key]
+        if cursor >= len(candidates):
+            return None
+        self.node_occurrence_cursors[node_key] += 1
+        return candidates[cursor]
 
     def _source(self, occurrence_id: str) -> FactSource:
         return FactSource(
@@ -509,6 +514,7 @@ class _SemanticExtractor:
                 self.axes,
                 self.buffers,
                 self.expressions,
+                self.calls,
                 self.accesses,
                 self.domains,
                 self.annotations,
@@ -743,6 +749,7 @@ class _SemanticExtractor:
         access_leaf_id = None
         opaque_call_identity: str | None = None
         opaque_call_occurrence: str | None = None
+        opaque_call_surface = None
         call_argument_expr_ids: tuple[str | None, ...] | None = None
         if isinstance(node, tirx.BufferLoad):
             index_ids = tuple(
@@ -803,36 +810,30 @@ class _SemanticExtractor:
             )
             literal = None
         elif isinstance(node, tirx.Call):
-            opcode = _plain_string(getattr(node.op, "name", node.op))
-            external_handler = None
-            if opcode in _EXTERNAL_CALL_OPERATORS and node.args:
+            call_operator = _plain_string(getattr(node.op, "name", node.op))
+            opcode = call_operator
+            external_callee = None
+            if call_operator in _EXTERNAL_CALL_OPERATORS and node.args:
                 callee_symbol = _scalar(node.args[0])
                 if isinstance(callee_symbol, str):
-                    external_handler = resolve_pure_external_expression(
-                        opcode, callee_symbol
-                    )
-            effect_kind = None
-            try:
-                effect_kind = ir_value(node.op.get_attr("TCallEffectKind"))
-            except Exception:  # noqa: BLE001 - foreign extension attribute boundary
-                effect_kind = None
+                    external_callee = callee_symbol
+            call_surface = resolve_call_surface(call_operator, external_callee)
+            computational_effects = {
+                "pure_arithmetic",
+                "conversion",
+                "sfu",
+            }
             expression_class = (
                 "compute"
-                if external_handler is not None
-                else (
-                    "unknown"
-                    if opcode in _EXTERNAL_CALL_OPERATORS
-                    else (
-                        "compute"
-                        if effect_kind == 0 or opcode in _KNOWN_TYPED_EXPRESSION_CALLS
-                        else "unknown"
-                    )
-                )
+                if call_surface is not None
+                and set(call_surface.effect_set) <= computational_effects
+                else "unknown"
             )
-            if external_handler is not None:
-                opcode = external_handler.semantic_opcode
+            if call_surface is not None and call_surface.semantic_opcode is not None:
+                opcode = call_surface.semantic_opcode
             if expression_class == "unknown":
-                opaque_call_identity = opcode
+                opaque_call_identity = call_operator
+                opaque_call_surface = call_surface
                 opaque_call_occurrence = self._node_occurrence(node)
             argument_expr_ids: list[str | None] = []
             for item in node.args:
@@ -893,6 +894,23 @@ class _SemanticExtractor:
         )
         self.expressions.append(fact)
         self._own(occurrence_id, expression_id, disposition_state)
+        call_payload = None
+        call_fact_id = None
+        if isinstance(node, tirx.Call):
+            call_occurrence = (
+                opaque_call_occurrence
+                or self._node_occurrence(node)
+                or occurrence_id
+            )
+            call_payload = self._call_payload(
+                node,
+                call_occurrence,
+                expression_ids=call_argument_expr_ids,
+                result_expr_ids=(expression_id,),
+            )
+            call_fact_id = self._record_call(node, call_occurrence, call_payload)
+            self.call_id_by_result_expr[expression_id] = call_fact_id
+            self.call_payload_by_result_expr[expression_id] = call_payload
         if opaque_call_identity is not None:
             call_occurrence = opaque_call_occurrence or occurrence_id
             operation_id = self._new_id("operation")
@@ -910,18 +928,20 @@ class _SemanticExtractor:
                 self._active_domain(call_occurrence),
                 (expression_id,),
                 call_identity=opaque_call_identity,
-                side_effect_status="unknown",
-                primitive_payload=self._call_payload(
-                    node,
-                    call_occurrence,
-                    expression_ids=call_argument_expr_ids,
-                    result_expr_ids=(expression_id,),
+                side_effect_status=(
+                    "unknown"
+                    if opaque_call_surface is None
+                    else opaque_call_surface.legacy_side_effect_status
                 ),
+                primitive_payload=call_payload,
+                call_occurrence_id=call_fact_id,
             )
             self.operations.append(operation)
             self._operation_region(call_occurrence, operation, opaque=True)
             diagnostic_code = (
-                "VNEXT_EXTERNAL_CALL_UNREGISTERED"
+                "VNEXT_EXPRESSION_CALL_POSITION_UNSUPPORTED"
+                if opaque_call_surface is not None
+                else "VNEXT_EXTERNAL_CALL_UNREGISTERED"
                 if opaque_call_identity in _EXTERNAL_CALL_OPERATORS
                 else "VNEXT_UNKNOWN_EXPRESSION_CALL_EFFECT"
             )
@@ -930,14 +950,19 @@ class _SemanticExtractor:
                     code=diagnostic_code,
                     severity="warning",
                     message=(
-                        f"Expression call {opaque_call_identity} has no registered "
-                        "semantic effect"
+                        f"Registered call {opaque_call_identity} cannot be modeled "
+                        "in expression position"
+                        if opaque_call_surface is not None
+                        else f"Expression call {opaque_call_identity} has no "
+                        "registered semantic effect"
                     ),
                     source_path=self.occurrence_paths[call_occurrence],
                     category="unsupported",
                     stage="semantic_extract",
                     boundary=(
-                        "adapter.semantic.external_call"
+                        "adapter.semantic.expression_position"
+                        if opaque_call_surface is not None
+                        else "adapter.semantic.external_call"
                         if opaque_call_identity in _EXTERNAL_CALL_OPERATORS
                         else "adapter.semantic.expression_call"
                     ),
@@ -989,22 +1014,7 @@ class _SemanticExtractor:
             operation_id=operation.id,
             state="opaque_executable" if opaque else "decoded_operation",
         )
-        self.operations[-1] = SemanticOperationFact(
-            operation.id,
-            operation.stable_id,
-            operation.source,
-            operation.occurrence_ids,
-            operation.kind,
-            region_id,
-            operation.domain_id,
-            operation.value_root_ids,
-            operation.access_ids,
-            operation.control_ids,
-            operation.primitive_identity,
-            operation.call_identity,
-            operation.side_effect_status,
-            operation.primitive_payload,
-        )
+        self.operations[-1] = replace(operation, region_id=region_id)
         self._own(
             occurrence_id,
             operation.id,
@@ -1100,12 +1110,13 @@ class _SemanticExtractor:
                 else "pure"
             ),
             primitive_payload=(
-                PrimitiveCallPayload(
-                    schema_id=f"tilelang.call/{call_identity}/v1",
-                    call_identity=call_identity,
-                    result_expr_ids=(value_id,),
-                )
+                self.call_payload_by_result_expr.get(value_id)
                 if call_identity is not None
+                else None
+            ),
+            call_occurrence_id=(
+                self.call_id_by_result_expr.get(value_id)
+                if type(bind.value).__name__ == "Call"
                 else None
             ),
         )
@@ -1198,6 +1209,75 @@ class _SemanticExtractor:
             arguments=tuple(arguments),
             result_expr_ids=result_expr_ids,
         )
+
+    def _record_call(
+        self,
+        call: Any,
+        occurrence_id: str,
+        payload: PrimitiveCallPayload,
+    ) -> str:
+        node_key = (_node_key(call), occurrence_id)
+        existing_id = self.call_ids_by_occurrence.get(node_key)
+        if existing_id is not None:
+            existing_index = next(
+                index for index, item in enumerate(self.calls) if item.id == existing_id
+            )
+            existing = self.calls[existing_index]
+            if payload.result_expr_ids and not existing.result_expr_ids:
+                self.calls[existing_index] = replace(
+                    existing, result_expr_ids=payload.result_expr_ids
+                )
+            return existing_id
+        operator = self._call_name(call)
+        external_callee = None
+        if operator in _EXTERNAL_CALL_OPERATORS and call.args:
+            candidate = _scalar(call.args[0])
+            external_callee = candidate if type(candidate) is str else None
+        surface = resolve_call_surface(operator, external_callee)
+        call_id = self._new_id("call")
+        callee_identity = external_callee or operator
+        argument_expr_ids = tuple(
+            expression_id
+            for argument in payload.arguments
+            for expression_id in argument.value_expr_ids
+        )
+        argument_fact_ids = tuple(
+            fact_id
+            for argument in payload.arguments
+            for fact_id in argument.semantic_fact_ids
+        )
+        fact = PrimitiveCallOccurrence(
+            call_id,
+            self._stable_id(
+                "call",
+                occurrence_id,
+                (
+                    operator,
+                    external_callee,
+                    argument_expr_ids,
+                    argument_fact_ids,
+                    payload.result_expr_ids,
+                ),
+            ),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            None if surface is None else surface.surface_id,
+            operator,
+            callee_identity,
+            argument_expr_ids,
+            argument_fact_ids,
+            payload.result_expr_ids,
+            ("opaque",) if surface is None else surface.effect_set,
+            "opaque" if surface is None else "exact",
+        )
+        self.calls.append(fact)
+        self.call_ids_by_occurrence[node_key] = call_id
+        self._own(
+            occurrence_id,
+            call_id,
+            "opaque_executable" if surface is None else "decoded_operation",
+        )
+        return call_id
 
     def _primitive_axis(
         self,
@@ -1526,14 +1606,29 @@ class _SemanticExtractor:
             self._operation_region(occurrence_id, operation)
             return
         name = self._call_name(value)
+        external_callee = None
+        if name in _EXTERNAL_CALL_OPERATORS and value.args:
+            candidate = _scalar(value.args[0])
+            external_callee = candidate if type(candidate) is str else None
+        registered_surface = resolve_call_surface(name, external_callee)
+        registered_control = registered_surface is not None and set(
+            registered_surface.effect_set
+        ) <= {"control", "sync"}
         if name == "tl.tileop.region":
-            return
-        if name in _CONTROL_CALLS or name in _PERSISTENT_BREAK_CALLS:
-            kind = (
-                "persistent_break"
-                if name in _PERSISTENT_BREAK_CALLS
-                else _CONTROL_CALLS[name]
+            self._record_call(
+                value,
+                occurrence_id,
+                self._call_payload(value, occurrence_id),
             )
+            return
+        if name in _CONTROL_CALLS or name in _PERSISTENT_BREAK_CALLS or registered_control:
+            if name in _PERSISTENT_BREAK_CALLS:
+                kind = "persistent_break"
+            elif name in _CONTROL_CALLS:
+                kind = _CONTROL_CALLS[name]
+            else:
+                assert registered_surface is not None
+                kind = "sync" if "sync" in registered_surface.effect_set else "token"
             token_ids = tuple(
                 self._expression(
                     item,
@@ -1541,6 +1636,15 @@ class _SemanticExtractor:
                     disposition_state="decoded_control",
                 )
                 for item in value.args
+            )
+            self._record_call(
+                value,
+                occurrence_id,
+                self._call_payload(
+                    value,
+                    occurrence_id,
+                    expression_ids=tuple(token_ids),
+                ),
             )
             loop_region_id = (
                 next(
@@ -1574,7 +1678,9 @@ class _SemanticExtractor:
             control_id = self._new_id("control")
             control = ControlFact(
                 control_id,
-                self._stable_id("control", occurrence_id, (name, token_ids)),
+                self._stable_id(
+                    "control", occurrence_id, (external_callee or name, token_ids)
+                ),
                 self._source(occurrence_id),
                 (occurrence_id,),
                 kind,
@@ -1586,7 +1692,7 @@ class _SemanticExtractor:
                 loop_region_id=loop_region_id,
                 work_assignment_expr_id=None,
                 side_effects_known=True,
-                control_identity=name,
+                control_identity=external_callee or name,
             )
             self.controls.append(control)
             self.region_by_id[control_region_id].control_id = control_id
@@ -1605,7 +1711,10 @@ class _SemanticExtractor:
                         break
             return
         handler = get_semantic_tileop_handler(name)
-        known_generic = name in _KNOWN_TYPED_EXPRESSION_CALLS
+        generic_surface = registered_surface
+        known_generic = generic_surface is not None and not name.startswith(
+            "tl.tileop."
+        )
         primitive_identity = name if handler is not None or known_generic else None
         opaque = handler is None and not known_generic
         known = None
@@ -1661,9 +1770,14 @@ class _SemanticExtractor:
                 if occurrence_id in item.occurrence_ids
             )
             domain_id = self._active_domain(occurrence_id)
-            side_effect_status = "unknown" if opaque else "read_write"
+            side_effect_status = (
+                "unknown"
+                if opaque or generic_surface is None
+                else generic_surface.legacy_side_effect_status
+            )
         else:
             kind, access_ids, domain_id, payload, side_effect_status = known
+        call_fact_id = self._record_call(value, occurrence_id, payload)
         operation_id = self._new_id("operation")
         operation = SemanticOperationFact(
             operation_id,
@@ -1678,6 +1792,7 @@ class _SemanticExtractor:
             call_identity=name,
             side_effect_status=side_effect_status,
             primitive_payload=payload,
+            call_occurrence_id=call_fact_id,
         )
         self.operations.append(operation)
         self._operation_region(occurrence_id, operation, opaque=opaque)
@@ -1991,7 +2106,7 @@ class _SemanticExtractor:
                             disposition_state="decoded_region_metadata",
                         )
                     ),
-                    stages if type(stages) is int else None,
+                    stages if pipelined else None,
                     False,
                 )
                 extractor.loops.append(loop)
@@ -2087,6 +2202,7 @@ class _SemanticExtractor:
             buffers=tuple(self.buffers),
             launch=launch,
             expressions=tuple(self.expressions),
+            calls=tuple(self.calls),
             accesses=tuple(self.accesses),
             domains=tuple(self.domains),
             annotations=tuple(self.annotations),

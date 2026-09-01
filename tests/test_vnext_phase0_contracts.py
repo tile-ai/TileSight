@@ -3884,7 +3884,7 @@ class Phase0FixtureManifestTest(unittest.TestCase):
             REPO_ROOT / "tests" / "fixtures" / "vnext-phase0" / "manifest.json"
         )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["schema_version"], "1.34")
+        self.assertEqual(manifest["schema_version"], "1.35")
         case_ids = {case["case_id"] for case in manifest["cases"]}
         self.assertTrue(
             {
@@ -3912,6 +3912,7 @@ class Phase0FixtureManifestTest(unittest.TestCase):
                 "vnext-invalid-immediate-previous-schema-1.31",
                 "vnext-invalid-immediate-previous-schema-1.32",
                 "vnext-invalid-immediate-previous-schema-1.33",
+                "vnext-invalid-immediate-previous-schema-1.34",
             }.issubset(case_ids)
         )
         for case in manifest["cases"]:

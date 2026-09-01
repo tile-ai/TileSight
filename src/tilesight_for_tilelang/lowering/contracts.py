@@ -18,6 +18,11 @@ from ..dag_lowering_contract import ERROR_CODES, PROBE_BY_SCOPE, RESULT_AXES
 from ..models import Diagnostic
 
 LoweringScope = Literal["periodic_dag", "full_native"]
+NumericScope = Literal[
+    "semantic_loop_steady_ii",
+    "homogeneous_persistent_steady_middle_ii_only",
+    "kernel_duration_no_host_dispatch",
+]
 ReadinessState = Literal["complete_except_cost", "not_ready", "failed"]
 SemanticStatus = Literal["complete", "partial", "failed"]
 WorkStatus = Literal[
@@ -1300,6 +1305,7 @@ class CalibrationBinding:
 class LoweringRequestTemplate:
     request_id: str
     scope: LoweringScope
+    numeric_scope: NumericScope
     parameter_bindings: JsonFields
     periodic_region_ids: tuple[str, ...] = ()
     root_region_id: str | None = None
@@ -1310,6 +1316,15 @@ class LoweringRequestTemplate:
 
     def __post_init__(self) -> None:
         _require_id("request_id", self.request_id)
+        _require_choice(
+            "numeric scope",
+            self.numeric_scope,
+            (
+                "semantic_loop_steady_ii",
+                "homogeneous_persistent_steady_middle_ii_only",
+                "kernel_duration_no_host_dispatch",
+            ),
+        )
         object.__setattr__(
             self,
             "parameter_bindings",
@@ -1338,6 +1353,8 @@ class LoweringRequestTemplate:
         if self.extern_mode not in {"audit", "strict"}:
             raise ValueError("extern_mode must be 'audit' or 'strict'")
         if self.scope == "periodic_dag":
+            if self.numeric_scope == "kernel_duration_no_host_dispatch":
+                raise ValueError("periodic request cannot claim kernel-duration scope")
             if not self.periodic_region_ids or self.root_region_id is not None:
                 raise ValueError(
                     "periodic request requires region IDs and forbids a native root"
@@ -1347,6 +1364,8 @@ class LoweringRequestTemplate:
                     "periodic request cannot carry native execution policy"
                 )
         elif self.scope == "full_native":
+            if self.numeric_scope != "kernel_duration_no_host_dispatch":
+                raise ValueError("full-native request requires kernel-duration scope")
             if self.periodic_region_ids or not self.root_region_id:
                 raise ValueError(
                     "full-native request requires one root and forbids periodic selectors"
@@ -1380,6 +1399,7 @@ class LoweringRequestTemplate:
         return LoweringRequest(
             request_id=self.request_id,
             scope=self.scope,
+            numeric_scope=self.numeric_scope,
             parameter_bindings=self.parameter_bindings,
             periodic_region_ids=self.periodic_region_ids,
             root_region_id=self.root_region_id,
@@ -1394,6 +1414,7 @@ class LoweringRequestTemplate:
 class LoweringRequest:
     request_id: str
     scope: LoweringScope
+    numeric_scope: NumericScope
     parameter_bindings: JsonFields
     periodic_region_ids: tuple[str, ...]
     root_region_id: str | None
@@ -1406,6 +1427,7 @@ class LoweringRequest:
         template = LoweringRequestTemplate(
             request_id=self.request_id,
             scope=self.scope,
+            numeric_scope=self.numeric_scope,
             parameter_bindings=self.parameter_bindings,
             periodic_region_ids=self.periodic_region_ids,
             root_region_id=self.root_region_id,
@@ -2605,6 +2627,7 @@ __all__ = [
     "MultiplicityMirror",
     "NativeExecutionBinding",
     "NonExecutableIRSummary",
+    "NumericScope",
     "PhaseTopologyCostContext",
     "PipelineReleaseBinding",
     "PipelineReleaseRequirement",
