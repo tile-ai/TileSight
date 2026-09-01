@@ -758,8 +758,13 @@ def default_calibration_registry() -> CalibrationRegistry:
     )
     for root in roots:
         manifests = sorted(root.glob("*/manifest.json")) if root.is_dir() else []
-        if manifests:
-            for manifest in manifests:
+        supported = []
+        for manifest in manifests:
+            header = json.loads(manifest.read_text(encoding="utf-8"))
+            if header.get("schema_version") == "0.3":
+                supported.append(manifest)
+        if supported:
+            for manifest in supported:
                 registry.load(manifest)
             break
     return registry

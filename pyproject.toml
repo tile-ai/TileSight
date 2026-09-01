@@ -26,3 +26,9 @@ where = ["src"]
 "share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-v3/payloads" = [
   "calibration_packs/h200-sm90a-1500mhz-v3/payloads/*.json",
 ]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-work-v1" = [
+  "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json",
+]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-work-v1/payloads" = [
+  "calibration_packs/h200-sm90a-1500mhz-work-v1/payloads/*.json",
+]

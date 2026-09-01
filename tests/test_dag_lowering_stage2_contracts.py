@@ -764,6 +764,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
     def _topology_context(self):
         return PhaseTopologyCostContext(
             phase_id="phase:gemm",
+            semantic_threads=128,
             pipeline_stages="not_applicable",
             dependency_pattern=(),
             evidence_ids=(),

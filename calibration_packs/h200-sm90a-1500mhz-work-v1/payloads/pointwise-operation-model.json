@@ -1,0 +1,63 @@
+{
+  "clock_period_s": 6.666666666666666e-10,
+  "cta_latency_s_per_lane_op": {
+    "arithmetic": 3.6451628575870644e-10,
+    "assignment": 3.6451628575870644e-10,
+    "compare_select": 6.536589860407784e-10,
+    "conversion": 6.536589860407784e-10,
+    "sfu:sfu.tanh.approx.f32": 7.010415889303481e-08,
+    "sfu:tirx.exp2": 5.111559390547265e-09
+  },
+  "derivation": {
+    "arithmetic": "arithmetic slope / (8192 elements * 2 operations)",
+    "conversion_and_compare_select": "subtract one arithmetic operation from the combined cast/compare/select slope, then divide the remainder equally over four operations",
+    "exp2": "subtract two arithmetic operations from the exp2 chain slope",
+    "tanh": "subtract divide/multiply arithmetic work from the tanh chain slope"
+  },
+  "device_rates_per_s": {
+    "scalar_cuda": 46351838477758.44,
+    "sfu": 4093340000000.0005
+  },
+  "input_sources": {
+    "pointwise-arithmetic-64x128-20260901": "c0af5d8aafe3a7950a9a89ee0e0075f9cfcbb1993384cc655c8baaaa05852bf7",
+    "pointwise-compare-conversion-64x128-20260901": "39b54e3569d43224175cf9ccf19a6bab55110d8194b89d650d0dfc54a5fbc0a7",
+    "pointwise-exp2-64x128-20260901": "0c5b962c37a6a6ad69519c83a8801fb3870eb20676966445c964e8bfdd3ed6c2",
+    "pointwise-tanh-64x128-20260901": "eab757c1b8293215385a0f27a94164e884a6078ed44ca540cbbfabb88654c3df",
+    "tilesight-h200-capacities-c8be8db": "22d497987be02eff2203f8bc15ec87df35fe24fd3f7be48cc78acbb58b96dd97"
+  },
+  "latency_domain": {
+    "calibration_semantic_threads": 128,
+    "formula": "ceil(logical_elements / semantic_threads) * operation_count * lane_op_coefficient"
+  },
+  "resource_rate_derivation": {
+    "scalar_cuda": "132-CTA effective logical-operation throughput from the digest-bound 64x128 arithmetic workload slope",
+    "sfu": "pinned TileSight H200 capacity; operation latency remains workload-calibrated"
+  },
+  "schema_version": "tl.pointwise-operation-model/v1",
+  "startup_s": 1e-15,
+  "target": {
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "target_arch": "sm_90a",
+    "tilelang_version": "0.1.12"
+  },
+  "timing_source": "CUPTI activity; resource service rates from the pinned TileSight H200 capacity table",
+  "validity": {
+    "dtype_migration_assumption": "latency coefficients are measured on float32; bool, float16 and int32 reuse the same semantic operation-category coefficients and remain an explicit, unmeasured migration assumption",
+    "held_out_relative_error_limit": 0.25,
+    "supported_dtypes": [
+      "bool",
+      "float16",
+      "float32",
+      "int32"
+    ],
+    "supported_sfu_by_component": {
+      "cuda": [],
+      "cuda_sfu": [
+        "tirx.exp2",
+        "sfu.tanh.approx.f32"
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Semantic Fact IR 到 TileSight DAG 的薄 Lowering 计划
 
-> 状态：v0.6 已通过设计验收；Stage 0–4 已完成实施与独立验收，Stage 5–7 待实施
+> 状态：v0.6 已通过设计验收；Stage 0–5 已完成实施、H200 gate 与独立验收；Stage 6–7 待实施
 >
 > 日期：2026-08-31
 >

@@ -330,12 +330,15 @@ class PhaseTopologyCostContext:
     """Narrow topology facts permitted in a workload calibration key."""
 
     phase_id: str
+    semantic_threads: int
     pipeline_stages: int | Literal["not_applicable"]
     dependency_pattern: tuple[tuple[Any, ...], ...]
     evidence_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
         _require_official_id("topology cost phase_id", self.phase_id)
+        if type(self.semantic_threads) is not int or self.semantic_threads <= 0:
+            raise ValueError("semantic_threads must be a positive integer")
         if self.pipeline_stages != "not_applicable" and (
             type(self.pipeline_stages) is not int or self.pipeline_stages <= 0
         ):

@@ -1,0 +1,4965 @@
+{
+  "errors": [],
+  "observations": [
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "gemm_1024_fp16",
+      "requests": [
+        {
+          "calibration_counts": {
+            "pointwise.cuda.operation-mix.v1": 1,
+            "tensor.generic.fp16-accfp32.v1": 1,
+            "transfer.copy.fragment-shared.v1": 1,
+            "transfer.copy.global-shared.v1": 2,
+            "transfer.copy.shared-global.v1": 1
+          },
+          "calibration_keys": [
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65536,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "assignment",
+                    "fill",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 0,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 16384
+              },
+              "phase_id": "phase.operation.0000"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8192,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 8192,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0001"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8192,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 8192,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0002"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    3
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": false,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 1048576,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "generic",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  128,
+                  128,
+                  32
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": true
+              },
+              "phase_id": "phase.operation.0003"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65536,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 65536,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0004"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "dynamic_shared",
+                "tl.work.target_scope": "global"
+              },
+              "phase_id": "phase.operation.0005"
+            }
+          ],
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "phase_count": 6,
+          "request_id": "gemm.full_native",
+          "resolutions": [
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "56ba5aa2ebd3d623bf2279d13f1df5bf6ab6446eb8e9e9d0f07db3131667574d",
+              "latency_s": 4.665808557711442e-08,
+              "phase_id": "phase.operation.0000",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 4.6658084577114424e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "880a4496b8e8fd98ff23569d44079867c1411e9a8bf3dcc33a2a7e04058dafd6",
+              "latency_s": 1.909770811122956e-07,
+              "phase_id": "phase.operation.0001",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 1.909770811122956e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "880a4496b8e8fd98ff23569d44079867c1411e9a8bf3dcc33a2a7e04058dafd6",
+              "latency_s": 1.909770811122956e-07,
+              "phase_id": "phase.operation.0002",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 1.909770811122956e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.generic.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "46ada8718191c2ba8f774cd6519020d569d883ae2fa6632ce3fc2bf9a6ff3654",
+              "latency_s": 2.0659199538024168e-07,
+              "phase_id": "phase.operation.0003",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 1.859554229736328e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "562d5f86d15a0c581aef1f489bc79ab521178d70f7bca4bda0c873865f254763",
+              "latency_s": 3.1752054528036644e-07,
+              "phase_id": "phase.operation.0004",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.1752054528036644e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.shared-global.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "34db51ed9ce34c7c67fc1bd1aad0fc21b9a87b64aef9651153e3e5edde497786",
+              "latency_s": 1.0298514285714286e-06,
+              "phase_id": "phase.operation.0005",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 1.0298514285714286e-06
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            }
+          ],
+          "resource_counts": {
+            "memory_copy": 4,
+            "scalar_cuda": 1,
+            "tensor": 1
+          }
+        },
+        {
+          "calibration_counts": {
+            "tensor.generic.fp16-accfp32.v1": 1,
+            "transfer.copy.global-shared.v1": 2
+          },
+          "calibration_keys": [
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8192,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 8192,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0001"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8192,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 8192,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0002"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    3
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 3,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": false,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 1048576,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "generic",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  128,
+                  128,
+                  32
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": true
+              },
+              "phase_id": "phase.operation.0003"
+            }
+          ],
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "phase_count": 3,
+          "request_id": "gemm.periodic",
+          "resolutions": [
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "880a4496b8e8fd98ff23569d44079867c1411e9a8bf3dcc33a2a7e04058dafd6",
+              "latency_s": 1.909770811122956e-07,
+              "phase_id": "phase.operation.0001",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 1.909770811122956e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "880a4496b8e8fd98ff23569d44079867c1411e9a8bf3dcc33a2a7e04058dafd6",
+              "latency_s": 1.909770811122956e-07,
+              "phase_id": "phase.operation.0002",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 1.909770811122956e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.generic.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "46ada8718191c2ba8f774cd6519020d569d883ae2fa6632ce3fc2bf9a6ff3654",
+              "latency_s": 2.0659199538024168e-07,
+              "phase_id": "phase.operation.0003",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 1.859554229736328e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            }
+          ],
+          "resource_counts": {
+            "memory_copy": 2,
+            "tensor": 1
+          }
+        }
+      ]
+    },
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "attention_persistent_b1_h32_s2048_d128_fp16",
+      "requests": [
+        {
+          "calibration_counts": {
+            "pointwise.cuda-sfu.operation-mix.v1": 4,
+            "pointwise.cuda.operation-mix.v1": 16,
+            "reduction.max.fp32.v2": 2,
+            "reduction.sum-clear.fp32.v2": 2,
+            "tensor.attention-pv.fp16-accfp32.v1": 2,
+            "tensor.attention-qk.fp16-accfp32.v1": 2,
+            "transfer.copy.fragment-fragment.v1": 4,
+            "transfer.tma.global-shared.v1": 2
+          },
+          "calibration_keys": [
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "tma",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0016"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "tma",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0018"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0020"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0021"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": true,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 2097152,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "wgmma",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  64,
+                  128,
+                  128
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": true
+              },
+              "phase_id": "phase.operation.0053"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": false,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 2097152,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "wgmma",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  64,
+                  128,
+                  128
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": false
+              },
+              "phase_id": "phase.operation.0055"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 256,
+                "tl.work.dtype": "float32",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 256,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "fragment"
+              },
+              "phase_id": "phase.operation.0058"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 256,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "assignment",
+                    "fill",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 0,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0059"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear": false,
+                "tl.work.combine_count": 8128,
+                "tl.work.domain_shape": [
+                  64,
+                  128
+                ],
+                "tl.work.dtype": "float32",
+                "tl.work.finalize_count": 64,
+                "tl.work.flops": 8128,
+                "tl.work.kind": "reduction",
+                "tl.work.reduction_axis": 1,
+                "tl.work.reduction_kind": "max"
+              },
+              "phase_id": "phase.operation.0060"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 768,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "max",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 64,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0061"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 512,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "max",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 64,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0062"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 768,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    2
+                  ],
+                  [
+                    "arithmetic",
+                    "sub",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "sfu",
+                    "tirx.exp2",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 256,
+                "tl.work.has_sfu": true,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0063"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65792,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    2
+                  ],
+                  [
+                    "arithmetic",
+                    "sub",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "sfu",
+                    "tirx.exp2",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 32768,
+                "tl.work.has_sfu": true,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0064"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear": true,
+                "tl.work.combine_count": 8128,
+                "tl.work.domain_shape": [
+                  64,
+                  128
+                ],
+                "tl.work.dtype": "float32",
+                "tl.work.finalize_count": 64,
+                "tl.work.flops": 8128,
+                "tl.work.kind": "reduction",
+                "tl.work.reduction_axis": 1,
+                "tl.work.reduction_kind": "sum"
+              },
+              "phase_id": "phase.operation.0065"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    3
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 1024,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 128,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0066"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65792,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 8192,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0067"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "fragment"
+              },
+              "phase_id": "phase.operation.0068"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0069"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0070"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": true,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 2097152,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "wgmma",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  64,
+                  128,
+                  128
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": true
+              },
+              "phase_id": "phase.operation.0105"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": false,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 2097152,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "wgmma",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  64,
+                  128,
+                  128
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": false
+              },
+              "phase_id": "phase.operation.0107"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 256,
+                "tl.work.dtype": "float32",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 256,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "fragment"
+              },
+              "phase_id": "phase.operation.0110"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 256,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "assignment",
+                    "fill",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 0,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0111"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear": false,
+                "tl.work.combine_count": 8128,
+                "tl.work.domain_shape": [
+                  64,
+                  128
+                ],
+                "tl.work.dtype": "float32",
+                "tl.work.finalize_count": 64,
+                "tl.work.flops": 8128,
+                "tl.work.kind": "reduction",
+                "tl.work.reduction_axis": 1,
+                "tl.work.reduction_kind": "max"
+              },
+              "phase_id": "phase.operation.0112"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 768,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "max",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 64,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0113"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 512,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "max",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 64,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0114"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 768,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    2
+                  ],
+                  [
+                    "arithmetic",
+                    "sub",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "sfu",
+                    "tirx.exp2",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 256,
+                "tl.work.has_sfu": true,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0115"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65792,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    2
+                  ],
+                  [
+                    "arithmetic",
+                    "sub",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "sfu",
+                    "tirx.exp2",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 32768,
+                "tl.work.has_sfu": true,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0116"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear": true,
+                "tl.work.combine_count": 8128,
+                "tl.work.domain_shape": [
+                  64,
+                  128
+                ],
+                "tl.work.dtype": "float32",
+                "tl.work.finalize_count": 64,
+                "tl.work.flops": 8128,
+                "tl.work.kind": "reduction",
+                "tl.work.reduction_axis": 1,
+                "tl.work.reduction_kind": "sum"
+              },
+              "phase_id": "phase.operation.0117"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    3
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 1024,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "float32",
+                    1
+                  ],
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 128,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 64
+              },
+              "phase_id": "phase.operation.0118"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    2
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 65792,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "mul",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 8192,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0119"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "fragment"
+              },
+              "phase_id": "phase.operation.0120"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "war",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0121"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "carry_in",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "carry_out",
+                    "carry",
+                    "done",
+                    "start",
+                    1,
+                    1
+                  ],
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "control",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 8,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 1,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 1
+              },
+              "phase_id": "phase.operation.0122"
+            }
+          ],
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "phase_count": 34,
+          "request_id": "attention.steady_middle.periodic",
+          "resolutions": [
+            {
+              "calibration_id": "transfer.tma.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7ace3ef78a7cfe7097618e960ed8b0268cc2abfb77537268c1c45bd59296ea92",
+              "latency_s": 7.639083244491824e-07,
+              "phase_id": "phase.operation.0016",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tma",
+                  "service_time_s": 7.639083244491824e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.tma.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "425cd00ebb892b3018336437f00d346e14b0d10f9a4d1bb4e477798dae9eb4d3",
+              "latency_s": 7.639083244491824e-07,
+              "phase_id": "phase.operation.0018",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tma",
+                  "service_time_s": 7.639083244491824e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "37d0a011b2f0e14ae7dbf315b5499b510988dbdbb5344aee48786f25be90799d",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0020",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0021",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-qk.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d4e64ae3846469f884cb6ad73fb790cb8a4820202c961e8fac7c114221c56e64",
+              "latency_s": 3.8049855510752686e-07,
+              "phase_id": "phase.operation.0053",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-pv.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "6be1d7aca0f5127ab6b80ece8f533f4b7cafb7607675df72eff9ca6843c5419c",
+              "latency_s": 3.7473763440860216e-07,
+              "phase_id": "phase.operation.0055",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "ed1dc45ad14f148dfd0d29907cdf2f822d5ee1780037d1835995ac293f97623f",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0058",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 2.73224043715847e-10
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7b08ba64e8db69bd0d385185a898cce8175ea29c4b4d14eefff2e61217b60de8",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0059",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.max.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "44ca4d35f3910c8e8dfaca48506acc3665f69ef78fc906fc650fbaba4506a261",
+              "latency_s": 2.742640379580668e-07,
+              "phase_id": "phase.operation.0060",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.742640369580668e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "50e7093dbd3828b074fcbac8da1a5954bb94c3b92f61c52a2a35c25b645383a9",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0061",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "66d95e1e851787b0498d9b3df81a55448e04cbb1d15a52bf916267a618adc1e3",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0062",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "38913d4d6e3ea7048730f68765da42106b6e5444dc0d236df84188f8ccfac71b",
+              "latency_s": 6.205109247823384e-09,
+              "phase_id": "phase.operation.0063",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 5.467744286380597e-10
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.06384028690507e-09
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "db3687e35ae26a4963391816a1db6a4c7e52cbd23c2ae46da8372752259a9e22",
+              "latency_s": 3.971269288606966e-07,
+              "phase_id": "phase.operation.0064",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 6.998712686567164e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.sum-clear.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "19d39e0c18c1b6d1d7c732a91cb3e8924760e7dbdfc6ecb494e0bbb8e49706d0",
+              "latency_s": 2.7506428629784115e-07,
+              "phase_id": "phase.operation.0065",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.748820271549618e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "a2092514ca48c23149e92aaf8cda5f7a30da53f4ad348f9813c8e527787b789e",
+              "latency_s": 7.290335715174129e-10,
+              "phase_id": "phase.operation.0066",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 3.6451628575870644e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "eeece8b84676ad89e3eb5e6f014ab4e9f53092b0aef87ac400213eb26712761d",
+              "latency_s": 2.3329043288557212e-08,
+              "phase_id": "phase.operation.0067",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "13f43c8e298278300d4b42a8541a3e252a64cb829e10286f384f156f249941f8",
+              "latency_s": 3.497267759562842e-08,
+              "phase_id": "phase.operation.0068",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.497267759562842e-08
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "bb4d0a3952cf66e73bee1524e45869965634a761b243dddc921ae15cb3f76799",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0069",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0070",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-qk.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d4e64ae3846469f884cb6ad73fb790cb8a4820202c961e8fac7c114221c56e64",
+              "latency_s": 3.8049855510752686e-07,
+              "phase_id": "phase.operation.0105",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-pv.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "6be1d7aca0f5127ab6b80ece8f533f4b7cafb7607675df72eff9ca6843c5419c",
+              "latency_s": 3.7473763440860216e-07,
+              "phase_id": "phase.operation.0107",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "ed1dc45ad14f148dfd0d29907cdf2f822d5ee1780037d1835995ac293f97623f",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0110",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 2.73224043715847e-10
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7b08ba64e8db69bd0d385185a898cce8175ea29c4b4d14eefff2e61217b60de8",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0111",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.max.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "44ca4d35f3910c8e8dfaca48506acc3665f69ef78fc906fc650fbaba4506a261",
+              "latency_s": 2.742640379580668e-07,
+              "phase_id": "phase.operation.0112",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.742640369580668e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "50e7093dbd3828b074fcbac8da1a5954bb94c3b92f61c52a2a35c25b645383a9",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0113",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "66d95e1e851787b0498d9b3df81a55448e04cbb1d15a52bf916267a618adc1e3",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0114",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "38913d4d6e3ea7048730f68765da42106b6e5444dc0d236df84188f8ccfac71b",
+              "latency_s": 6.205109247823384e-09,
+              "phase_id": "phase.operation.0115",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 5.467744286380597e-10
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.06384028690507e-09
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "db3687e35ae26a4963391816a1db6a4c7e52cbd23c2ae46da8372752259a9e22",
+              "latency_s": 3.971269288606966e-07,
+              "phase_id": "phase.operation.0116",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 6.998712686567164e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.sum-clear.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "19d39e0c18c1b6d1d7c732a91cb3e8924760e7dbdfc6ecb494e0bbb8e49706d0",
+              "latency_s": 2.7506428629784115e-07,
+              "phase_id": "phase.operation.0117",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.748820271549618e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "a2092514ca48c23149e92aaf8cda5f7a30da53f4ad348f9813c8e527787b789e",
+              "latency_s": 7.290335715174129e-10,
+              "phase_id": "phase.operation.0118",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 3.6451628575870644e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "eeece8b84676ad89e3eb5e6f014ab4e9f53092b0aef87ac400213eb26712761d",
+              "latency_s": 2.3329043288557212e-08,
+              "phase_id": "phase.operation.0119",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "13f43c8e298278300d4b42a8541a3e252a64cb829e10286f384f156f249941f8",
+              "latency_s": 3.497267759562842e-08,
+              "phase_id": "phase.operation.0120",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.497267759562842e-08
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "bb4d0a3952cf66e73bee1524e45869965634a761b243dddc921ae15cb3f76799",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0121",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0122",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            }
+          ],
+          "resource_counts": {
+            "memory_copy": 4,
+            "scalar_cuda": 24,
+            "sfu": 4,
+            "tensor": 4,
+            "tma": 2
+          }
+        }
+      ]
+    },
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "reduce_sum_4096x1024_fp16",
+      "requests": [
+        {
+          "calibration_counts": {
+            "pointwise.cuda.operation-mix.v1": 2,
+            "reduction.sum-clear.fp32.v2": 1,
+            "transfer.copy.fragment-global.v1": 1,
+            "transfer.copy.global-shared.v1": 1
+          },
+          "calibration_keys": [
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 1,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 16384,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 16384,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0000"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 1,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 49152,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "conversion",
+                    "cast",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 8192,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0001"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 1,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear": true,
+                "tl.work.combine_count": 8184,
+                "tl.work.domain_shape": [
+                  8,
+                  1024
+                ],
+                "tl.work.dtype": "float32",
+                "tl.work.finalize_count": 8,
+                "tl.work.flops": 8184,
+                "tl.work.kind": "reduction",
+                "tl.work.reduction_axis": 1,
+                "tl.work.reduction_kind": "sum"
+              },
+              "phase_id": "phase.operation.0002"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 1,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 48,
+                "tl.work.dtype": "float16",
+                "tl.work.expression_signature": [
+                  [
+                    "conversion",
+                    "cast",
+                    "float16",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 8,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8
+              },
+              "phase_id": "phase.operation.0003"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 1,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 16,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 16,
+                "tl.work.source_scope": "fragment",
+                "tl.work.target_scope": "global"
+              },
+              "phase_id": "phase.operation.0004"
+            }
+          ],
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "phase_count": 5,
+          "request_id": "reduce.full_native",
+          "resolutions": [
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "408e01790641be8306cf40ba471e04acaa4f2345837464a3844d07dc2fc0d0b9",
+              "latency_s": 3.819541622245912e-07,
+              "phase_id": "phase.operation.0000",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.819541622245912e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "08a81d10fdf7bf0489f347c04e5605b2be368ef03001cefbfb9e7fe60488b2e9",
+              "latency_s": 4.1834176106609816e-08,
+              "phase_id": "phase.operation.0001",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.sum-clear.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "0c53dd5cba7d5ccf4dae69d13f59546b702c692701655121b4eaa7f60f610a7a",
+              "latency_s": 9.12815032566498e-07,
+              "phase_id": "phase.operation.0002",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 9.124732975485993e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "fed66b8101dd617be24f234960e6c2ffce8a0ece40bfa0619f9e79f1b231a4eb",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0003",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.2782267859919152e-11
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-global.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7321116750fe11bd79031c2d79b0eb207d2c5957a862dc80a6a0cb0fc2a2686b",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0004",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 5.028571428571429e-10
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            }
+          ],
+          "resource_counts": {
+            "memory_copy": 2,
+            "scalar_cuda": 3
+          }
+        }
+      ]
+    },
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "requests": [
+        {
+          "calibration_counts": {
+            "pointwise.cuda.operation-mix.v1": 4,
+            "tensor.generic-transpose-b-false.fp16-accfp32.v1": 1,
+            "transfer.copy.global-shared.v1": 2,
+            "transfer.copy.shared-global.v1": 1
+          },
+          "calibration_keys": [
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float32",
+                "tl.work.expression_signature": [
+                  [
+                    "assignment",
+                    "fill",
+                    "float32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 0,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0000"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 2,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 16384,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 16384,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0001"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 2,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 32768,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 32768,
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "dynamic_shared"
+              },
+              "phase_id": "phase.operation.0002"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    3
+                  ],
+                  [
+                    "in",
+                    "waw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": 2,
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.clear_accum": false,
+                "tl.work.dtype": "float32",
+                "tl.work.flops": 2097152,
+                "tl.work.kind": "contraction",
+                "tl.work.mma_variant": "generic",
+                "tl.work.operand_dtypes": [
+                  "float16",
+                  "float16",
+                  "float32"
+                ],
+                "tl.work.shape": [
+                  64,
+                  128,
+                  128
+                ],
+                "tl.work.transpose_a": false,
+                "tl.work.transpose_b": false
+              },
+              "phase_id": "phase.operation.0003"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ],
+                  [
+                    "arithmetic",
+                    "mul",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 16384,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0004"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 0,
+                "tl.work.dtype": "int32",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    1
+                  ],
+                  [
+                    "arithmetic",
+                    "mul",
+                    "int32",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 16384,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0005"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ],
+                  [
+                    "out",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 49152,
+                "tl.work.dtype": "float16",
+                "tl.work.expression_signature": [
+                  [
+                    "arithmetic",
+                    "add",
+                    "int32",
+                    2
+                  ],
+                  [
+                    "arithmetic",
+                    "mul",
+                    "int32",
+                    2
+                  ],
+                  [
+                    "compare",
+                    "lt",
+                    "bool",
+                    2
+                  ],
+                  [
+                    "conversion",
+                    "cast",
+                    "float16",
+                    1
+                  ],
+                  [
+                    "select_predicate",
+                    "tirx.bitwise.and",
+                    "bool",
+                    1
+                  ],
+                  [
+                    "select_predicate",
+                    "tirx.if.then.else",
+                    "float16",
+                    1
+                  ]
+                ],
+                "tl.work.flops": 73728,
+                "tl.work.has_sfu": false,
+                "tl.work.kind": "pointwise",
+                "tl.work.logical_elements": 8192
+              },
+              "phase_id": "phase.operation.0006"
+            },
+            {
+              "fields": {
+                "tl.topology.dependency_pattern": [
+                  [
+                    "in",
+                    "raw",
+                    "done",
+                    "start",
+                    0,
+                    1
+                  ]
+                ],
+                "tl.topology.pipeline_stages": "not_applicable",
+                "tl.topology.semantic_threads": 128,
+                "tl.work.bytes": 16384,
+                "tl.work.dtype": "float16",
+                "tl.work.engine": "copy",
+                "tl.work.flops": 0,
+                "tl.work.kind": "transfer",
+                "tl.work.request_bytes": 16384,
+                "tl.work.source_scope": "dynamic_shared",
+                "tl.work.target_scope": "global"
+              },
+              "phase_id": "phase.operation.0007"
+            }
+          ],
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "phase_count": 8,
+          "request_id": "conv1x1.full_native",
+          "resolutions": [
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "3d706b81a5c79f5ea2fc4c2a48a60abc01bfa211baa56772a4f2cfbdeb5cc0cd",
+              "latency_s": 2.3329043288557212e-08,
+              "phase_id": "phase.operation.0000",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "6caff57a75c77431f6ea25496a8857190bb78ba679ed13ab723c9dea6806a89d",
+              "latency_s": 3.819541622245912e-07,
+              "phase_id": "phase.operation.0001",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.819541622245912e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "60df5e4c5f92794c944a05f9352c6a7cd30e36ec9e4f06bf5dde8452b024c2db",
+              "latency_s": 7.639083244491824e-07,
+              "phase_id": "phase.operation.0002",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 7.639083244491824e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.generic-transpose-b-false.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "75909383554706e0cd9e5406b6408d0f0dae42c446fdd2018d1aa41786b8d6ad",
+              "latency_s": 4.1318399076048335e-07,
+              "phase_id": "phase.operation.0003",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "474ab6d3e2dea65ad6e79c772685d1b1afa517bf34de29e78df189535c5fceef",
+              "latency_s": 4.665808557711442e-08,
+              "phase_id": "phase.operation.0004",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 4.6658084577114424e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "474ab6d3e2dea65ad6e79c772685d1b1afa517bf34de29e78df189535c5fceef",
+              "latency_s": 4.665808557711442e-08,
+              "phase_id": "phase.operation.0005",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 4.6658084577114424e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "48edf83e7b6657fc2c1555099d5a7edd48eca421629c130b99367afe61cd4928",
+              "latency_s": 3.0248704568727796e-07,
+              "phase_id": "phase.operation.0006",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.0996138059701493e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.shared-global.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "b9c8cf8cf0bf9e7dd3b43a9bdcc738879383ec5fa6a7dd603a220f7200797a78",
+              "latency_s": 5.149257142857143e-07,
+              "phase_id": "phase.operation.0007",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 5.149257142857143e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            }
+          ],
+          "resource_counts": {
+            "memory_copy": 3,
+            "scalar_cuda": 4,
+            "tensor": 1
+          }
+        }
+      ]
+    },
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "partial",
+        "work": "opaque"
+      },
+      "case_id": "fft_c2c_batch1024_n1024_complex64",
+      "requests": []
+    },
+    {
+      "analysis_status": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "attention-persistent-softcap-50",
+      "requests": [
+        {
+          "contains_tanh_key": true,
+          "cost_status": "complete",
+          "estimate_scope": "calibration_reference",
+          "expression_signatures": [
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "sfu",
+                "sfu.tanh.approx.f32",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "assignment",
+                "fill",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "max",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "max",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "arithmetic",
+                "sub",
+                "float32",
+                1
+              ],
+              [
+                "sfu",
+                "tirx.exp2",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "arithmetic",
+                "sub",
+                "float32",
+                1
+              ],
+              [
+                "sfu",
+                "tirx.exp2",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "float32",
+                1
+              ],
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "sfu",
+                "sfu.tanh.approx.f32",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "assignment",
+                "fill",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "max",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "max",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "arithmetic",
+                "sub",
+                "float32",
+                1
+              ],
+              [
+                "sfu",
+                "tirx.exp2",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                2
+              ],
+              [
+                "arithmetic",
+                "sub",
+                "float32",
+                1
+              ],
+              [
+                "sfu",
+                "tirx.exp2",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "float32",
+                1
+              ],
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "mul",
+                "float32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ],
+            [
+              [
+                "arithmetic",
+                "add",
+                "int32",
+                1
+              ]
+            ]
+          ],
+          "phase_count": 36,
+          "request_id": "attention.steady_middle.periodic",
+          "resolutions": [
+            {
+              "calibration_id": "transfer.tma.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7ace3ef78a7cfe7097618e960ed8b0268cc2abfb77537268c1c45bd59296ea92",
+              "latency_s": 7.639083244491824e-07,
+              "phase_id": "phase.operation.0016",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tma",
+                  "service_time_s": 7.639083244491824e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.tma.global-shared.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "425cd00ebb892b3018336437f00d346e14b0d10f9a4d1bb4e477798dae9eb4d3",
+              "latency_s": 7.639083244491824e-07,
+              "phase_id": "phase.operation.0018",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tma",
+                  "service_time_s": 7.639083244491824e-07
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "37d0a011b2f0e14ae7dbf315b5499b510988dbdbb5344aee48786f25be90799d",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0020",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0021",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-qk.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "1e4035d5173d2d6e2bb2db5e19a93e80c360b0fec2c8ae6711502edd33453f49",
+              "latency_s": 3.8049855510752686e-07,
+              "phase_id": "phase.operation.0056",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-pv.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "4a559e49d07fd9b78551591dad3c854504dd60b8a7bbf8ac7f63f30fb9795d03",
+              "latency_s": 3.7473763440860216e-07,
+              "phase_id": "phase.operation.0058",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "c186e82837e77e3e4fad5c0778aed621fc6da1190bb74c919b185a4ba236bb2f",
+              "latency_s": 4.533324254731342e-06,
+              "phase_id": "phase.operation.0063",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 4.6658084577114424e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "ed1dc45ad14f148dfd0d29907cdf2f822d5ee1780037d1835995ac293f97623f",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0064",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 2.73224043715847e-10
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7b08ba64e8db69bd0d385185a898cce8175ea29c4b4d14eefff2e61217b60de8",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0065",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.max.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "00b5bef6c2750910d75e9f13c4b7195f1b5624c2284942c1430a42d7eaadfe56",
+              "latency_s": 2.742640379580668e-07,
+              "phase_id": "phase.operation.0066",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.742640369580668e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "50e7093dbd3828b074fcbac8da1a5954bb94c3b92f61c52a2a35c25b645383a9",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0067",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "66d95e1e851787b0498d9b3df81a55448e04cbb1d15a52bf916267a618adc1e3",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0068",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "38913d4d6e3ea7048730f68765da42106b6e5444dc0d236df84188f8ccfac71b",
+              "latency_s": 6.205109247823384e-09,
+              "phase_id": "phase.operation.0069",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 5.467744286380597e-10
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.06384028690507e-09
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "c7ec59566dda2fbb90d790307a471421053014a92f68944b252da3f1a97d18c7",
+              "latency_s": 3.971269288606966e-07,
+              "phase_id": "phase.operation.0070",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 6.998712686567164e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.sum-clear.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "19d39e0c18c1b6d1d7c732a91cb3e8924760e7dbdfc6ecb494e0bbb8e49706d0",
+              "latency_s": 2.7506428629784115e-07,
+              "phase_id": "phase.operation.0071",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.748820271549618e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "a2092514ca48c23149e92aaf8cda5f7a30da53f4ad348f9813c8e527787b789e",
+              "latency_s": 7.290335715174129e-10,
+              "phase_id": "phase.operation.0072",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 3.6451628575870644e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "eeece8b84676ad89e3eb5e6f014ab4e9f53092b0aef87ac400213eb26712761d",
+              "latency_s": 2.3329043288557212e-08,
+              "phase_id": "phase.operation.0073",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "13f43c8e298278300d4b42a8541a3e252a64cb829e10286f384f156f249941f8",
+              "latency_s": 3.497267759562842e-08,
+              "phase_id": "phase.operation.0074",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.497267759562842e-08
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "bb4d0a3952cf66e73bee1524e45869965634a761b243dddc921ae15cb3f76799",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0075",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0076",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-qk.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "1e4035d5173d2d6e2bb2db5e19a93e80c360b0fec2c8ae6711502edd33453f49",
+              "latency_s": 3.8049855510752686e-07,
+              "phase_id": "phase.operation.0115",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "tensor.attention-pv.fp16-accfp32.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "4a559e49d07fd9b78551591dad3c854504dd60b8a7bbf8ac7f63f30fb9795d03",
+              "latency_s": 3.7473763440860216e-07,
+              "phase_id": "phase.operation.0117",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "tensor",
+                  "service_time_s": 3.719108459472656e-07
+                }
+              ],
+              "source_id": "tensor-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "c186e82837e77e3e4fad5c0778aed621fc6da1190bb74c919b185a4ba236bb2f",
+              "latency_s": 4.533324254731342e-06,
+              "phase_id": "phase.operation.0123",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 4.6658084577114424e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "ed1dc45ad14f148dfd0d29907cdf2f822d5ee1780037d1835995ac293f97623f",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0124",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 2.73224043715847e-10
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "7b08ba64e8db69bd0d385185a898cce8175ea29c4b4d14eefff2e61217b60de8",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0125",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.max.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "00b5bef6c2750910d75e9f13c4b7195f1b5624c2284942c1430a42d7eaadfe56",
+              "latency_s": 2.742640379580668e-07,
+              "phase_id": "phase.operation.0126",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.742640369580668e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "50e7093dbd3828b074fcbac8da1a5954bb94c3b92f61c52a2a35c25b645383a9",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0127",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "66d95e1e851787b0498d9b3df81a55448e04cbb1d15a52bf916267a618adc1e3",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0128",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 1.8225814287935322e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "38913d4d6e3ea7048730f68765da42106b6e5444dc0d236df84188f8ccfac71b",
+              "latency_s": 6.205109247823384e-09,
+              "phase_id": "phase.operation.0129",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 5.467744286380597e-10
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.06384028690507e-09
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "c7ec59566dda2fbb90d790307a471421053014a92f68944b252da3f1a97d18c7",
+              "latency_s": 3.971269288606966e-07,
+              "phase_id": "phase.operation.0130",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 6.998712686567164e-08
+                },
+                {
+                  "offset_s": 0.0,
+                  "resource": "sfu",
+                  "service_time_s": 2.6417155672384894e-07
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "reduction.sum-clear.fp32.v2",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "19d39e0c18c1b6d1d7c732a91cb3e8924760e7dbdfc6ecb494e0bbb8e49706d0",
+              "latency_s": 2.7506428629784115e-07,
+              "phase_id": "phase.operation.0131",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.748820271549618e-07
+                }
+              ],
+              "source_id": "reduction-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "a2092514ca48c23149e92aaf8cda5f7a30da53f4ad348f9813c8e527787b789e",
+              "latency_s": 7.290335715174129e-10,
+              "phase_id": "phase.operation.0132",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 3.6451628575870644e-10
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "eeece8b84676ad89e3eb5e6f014ab4e9f53092b0aef87ac400213eb26712761d",
+              "latency_s": 2.3329043288557212e-08,
+              "phase_id": "phase.operation.0133",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.3329042288557212e-08
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "transfer.copy.fragment-fragment.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "13f43c8e298278300d4b42a8541a3e252a64cb829e10286f384f156f249941f8",
+              "latency_s": 3.497267759562842e-08,
+              "phase_id": "phase.operation.0134",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "memory_copy",
+                  "service_time_s": 3.497267759562842e-08
+                }
+              ],
+              "source_id": "transfer-workload-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "bb4d0a3952cf66e73bee1524e45869965634a761b243dddc921ae15cb3f76799",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0135",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            },
+            {
+              "calibration_id": "pointwise.cuda.operation-mix.v1",
+              "context_digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+              "diagnostics": [],
+              "key_digest": "d10761fa328c64fa4e36ba21480e7f5d03d44946be81c1b600fc3bce9431feed",
+              "latency_s": 6.666666666666666e-10,
+              "phase_id": "phase.operation.0136",
+              "resources": [
+                {
+                  "offset_s": 0.0,
+                  "resource": "scalar_cuda",
+                  "service_time_s": 2.847783482489894e-12
+                }
+              ],
+              "source_id": "pointwise-operation-model-20260901",
+              "status": "complete"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "observed_environment": {
+    "clock_lock_state": "locked",
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "target_arch": "sm_90a",
+    "tilelang_version": "0.1.12"
+  },
+  "profile": {
+    "clock_lock_state": "locked",
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "profile_digest": "018e96466bda4d1b73e33e02fcd0a7953bfc16431bcbf3027bdc6990c0eec88a",
+    "profile_id": "h200-sm90a-1500mhz-work-v1",
+    "sm_clock_mhz": 1500,
+    "target_arch": "sm_90a"
+  },
+  "schema_version": "dag-lowering-stage5-cost-gate/v1",
+  "status": "passed"
+}

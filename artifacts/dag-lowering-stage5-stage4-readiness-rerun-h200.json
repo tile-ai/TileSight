@@ -1,0 +1,436 @@
+{
+  "errors": [],
+  "observations": [
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "gemm_1024_fp16",
+      "periodic_ssa": {
+        "buffer_count": 6,
+        "maximum_writers_per_buffer": 1,
+        "phases_with_reads": 3,
+        "phases_with_writes": 3,
+        "pipeline_capacities": [
+          3,
+          3
+        ],
+        "writer_buffer_count": 3
+      },
+      "requests": [
+        {
+          "actor_count": 3,
+          "blocker_codes": [],
+          "calibration_requirement_count": 6,
+          "official_probe": "model_native_passed_result_discarded",
+          "phase_count": 6,
+          "pipeline_buffer_count": 2,
+          "readiness": "complete_except_cost",
+          "request_id": "gemm.full_native",
+          "scope": "full_native",
+          "selected_region_count": 1,
+          "static_assembly": "passed",
+          "structure_fingerprint": "21152568bdf76b7703f04f748657a18aa68ab784e2739e7d099b09e0d5de5744"
+        },
+        {
+          "actor_count": 1,
+          "blocker_codes": [],
+          "calibration_requirement_count": 3,
+          "official_probe": "lower_periodic_passed_result_discarded",
+          "phase_count": 3,
+          "pipeline_buffer_count": 2,
+          "readiness": "complete_except_cost",
+          "request_id": "gemm.periodic",
+          "scope": "periodic_dag",
+          "selected_region_count": 1,
+          "static_assembly": "passed",
+          "structure_fingerprint": "91fbdeb371dfe9ae0d392f96aff764d6db511fc7d661ca8746bfb4291f97e2a2"
+        }
+      ],
+      "work": {
+        "complete_work_count": 6,
+        "operation_work_count": 6,
+        "total_bytes_by_family": {
+          "contraction": 0,
+          "pointwise": 65536,
+          "transfer": 114688
+        },
+        "total_flops_by_family": {
+          "contraction": 1048576,
+          "pointwise": 0,
+          "transfer": 0
+        },
+        "work_family_counts": {
+          "contraction": 1,
+          "pointwise": 1,
+          "transfer": 4
+        }
+      }
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "attention_persistent_b1_h32_s2048_d128_fp16",
+      "periodic_ssa": {
+        "buffer_count": 728,
+        "maximum_writers_per_buffer": 1,
+        "phases_with_reads": 448,
+        "phases_with_writes": 476,
+        "pipeline_capacities": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "writer_buffer_count": 476
+      },
+      "requests": [
+        {
+          "actor_count": 3,
+          "blocker_codes": [],
+          "calibration_requirement_count": 34,
+          "official_probe": "lower_periodic_passed_result_discarded",
+          "phase_count": 34,
+          "pipeline_buffer_count": 2,
+          "readiness": "complete_except_cost",
+          "request_id": "attention.steady_middle.periodic",
+          "scope": "periodic_dag",
+          "selected_region_count": 14,
+          "static_assembly": "passed",
+          "structure_fingerprint": "a2f0dbfeee4c43df2cd88eb3bd1f7877b03b1db8377f619da7b8ce6a21dcf270"
+        }
+      ],
+      "work": {
+        "complete_work_count": 129,
+        "operation_work_count": 129,
+        "total_bytes_by_family": {
+          "contraction": 0,
+          "pointwise": 868472,
+          "reduction": 0,
+          "transfer": 459776
+        },
+        "total_flops_by_family": {
+          "contraction": 33554432,
+          "pointwise": 641176,
+          "reduction": 65024,
+          "transfer": 0
+        },
+        "work_family_counts": {
+          "contraction": 16,
+          "pointwise": 85,
+          "reduction": 8,
+          "transfer": 20
+        }
+      }
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "reduce_sum_4096x1024_fp16",
+      "periodic_ssa": null,
+      "requests": [
+        {
+          "actor_count": 3,
+          "blocker_codes": [],
+          "calibration_requirement_count": 5,
+          "official_probe": "model_native_passed_result_discarded",
+          "phase_count": 5,
+          "pipeline_buffer_count": 0,
+          "readiness": "complete_except_cost",
+          "request_id": "reduce.full_native",
+          "scope": "full_native",
+          "selected_region_count": 1,
+          "static_assembly": "passed",
+          "structure_fingerprint": "25132685994ef2ffc17c31a1ef24c4ec80c97363722141b59ba7517b622d8373"
+        }
+      ],
+      "work": {
+        "complete_work_count": 5,
+        "operation_work_count": 5,
+        "total_bytes_by_family": {
+          "pointwise": 49200,
+          "reduction": 0,
+          "transfer": 16400
+        },
+        "total_flops_by_family": {
+          "pointwise": 8200,
+          "reduction": 8184,
+          "transfer": 0
+        },
+        "work_family_counts": {
+          "pointwise": 2,
+          "reduction": 1,
+          "transfer": 2
+        }
+      }
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "periodic_ssa": null,
+      "requests": [
+        {
+          "actor_count": 3,
+          "blocker_codes": [],
+          "calibration_requirement_count": 8,
+          "official_probe": "model_native_passed_result_discarded",
+          "phase_count": 8,
+          "pipeline_buffer_count": 2,
+          "readiness": "complete_except_cost",
+          "request_id": "conv1x1.full_native",
+          "scope": "full_native",
+          "selected_region_count": 1,
+          "static_assembly": "passed",
+          "structure_fingerprint": "65bffc8f7a34c380796d4023eaad84f9cfc6c419aa11bd510488e7b71f3858ac"
+        }
+      ],
+      "work": {
+        "complete_work_count": 8,
+        "operation_work_count": 8,
+        "total_bytes_by_family": {
+          "contraction": 0,
+          "pointwise": 81920,
+          "transfer": 65536
+        },
+        "total_flops_by_family": {
+          "contraction": 2097152,
+          "pointwise": 106496,
+          "transfer": 0
+        },
+        "work_family_counts": {
+          "contraction": 1,
+          "pointwise": 4,
+          "transfer": 3
+        }
+      }
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "partial",
+        "work": "opaque"
+      },
+      "case_id": "fft_c2c_batch1024_n1024_complex64",
+      "periodic_ssa": null,
+      "requests": [
+        {
+          "actor_count": null,
+          "blocker_codes": [
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_PHASE_WORK_INCOMPLETE",
+            "DAG_FFT_MULTILAUNCH_TOPOLOGY_UNREGISTERED",
+            "DAG_FFT_WORKLOAD_UNREGISTERED"
+          ],
+          "calibration_requirement_count": 0,
+          "official_probe": "not_run",
+          "phase_count": null,
+          "pipeline_buffer_count": null,
+          "readiness": "not_ready",
+          "request_id": "fft.unresolved",
+          "scope": null,
+          "selected_region_count": 0,
+          "static_assembly": "not_run",
+          "structure_fingerprint": null
+        }
+      ],
+      "work": {
+        "complete_work_count": 129,
+        "operation_work_count": 191,
+        "total_bytes_by_family": {
+          "pointwise": 24760
+        },
+        "total_flops_by_family": {
+          "pointwise": 443934
+        },
+        "work_family_counts": {
+          "pointwise": 129
+        }
+      }
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "attention-persistent-softcap-50",
+      "non_pointwise_work_equal_to_baseline": true,
+      "request": {
+        "actor_count": 3,
+        "blocker_codes": [],
+        "calibration_requirement_count": 36,
+        "official_probe": "lower_periodic_passed_result_discarded",
+        "phase_count": 36,
+        "pipeline_buffer_count": 2,
+        "readiness": "complete_except_cost",
+        "request_id": "attention.steady_middle.periodic",
+        "scope": "periodic_dag",
+        "selected_region_count": 14,
+        "static_assembly": "passed",
+        "structure_fingerprint": "f554ee2a7c4a9f8250835dda150b5809e8a118e03b1ed56815a676ffb85e9e18"
+      },
+      "typed_tanh_work": true
+    }
+  ],
+  "schema_version": "dag-lowering-stage4-readiness-gate/v1",
+  "status": "pass",
+  "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
+}

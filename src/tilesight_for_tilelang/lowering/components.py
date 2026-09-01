@@ -102,6 +102,7 @@ class WorkComponentDescriptor:
                 f"component {self.component_id} lacks calibration attrs {sorted(missing)}"
             )
         topology_fields = {
+            "tl.topology.semantic_threads": topology_context.semantic_threads,
             "tl.topology.pipeline_stages": topology_context.pipeline_stages,
             "tl.topology.dependency_pattern": topology_context.dependency_pattern,
         }
@@ -116,7 +117,12 @@ class WorkComponentDescriptor:
             component_id=self.component_id,
             accepted_work_schema=self.accepted_work_schema,
             logical_resources=self.logical_resources,
-            calibration_key_fields=tuple(
+            calibration_key_fields=(
+                ("tl.work.kind", work.kind),
+                ("tl.work.flops", work.flops),
+                ("tl.work.bytes", work.bytes),
+            )
+            + tuple(
                 (name, attrs[name]) for name in self.calibration_key_attrs
             )
             + tuple((name, topology_fields[name]) for name in self.topology_key_fields),
@@ -223,6 +229,7 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
         "topology",
     )
     topology_keys = (
+        "tl.topology.semantic_threads",
         "tl.topology.pipeline_stages",
         "tl.topology.dependency_pattern",
     )

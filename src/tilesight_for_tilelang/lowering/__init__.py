@@ -3,7 +3,7 @@
 # ruff: noqa: PLE0604
 
 from .actors import DefaultModelingActorAssigner, validate_actor_assignments
-from .assembler import build_stage4_reports
+from .assembler import build_stage4_reports, build_stage5_cost_reports
 from .codec import decode_lowering_contract, encode_lowering_contract
 from .components import (
     ComponentSelection,
@@ -13,6 +13,22 @@ from .components import (
 )
 from .contracts import *
 from .contracts import __all__ as _contract_exports
+from .costs import (
+    CalibrationSource,
+    CostContextContract,
+    PhaseCostEvidence,
+    PhaseCostResolution,
+    ResourceCostEvidence,
+    TileLangWorkloadCostOracle,
+    WorkCalibrationModel,
+    WorkCostContext,
+    WorkCostCoverageReport,
+    WorkCostCoverageSuite,
+    WorkCostEnvironment,
+    WorkCostProfile,
+    default_work_cost_profile_path,
+    load_work_cost_profile,
+)
 from .protocols import (
     ModelingActorAssigner,
     ResourceOrderBinder,
@@ -51,5 +67,20 @@ __all__ = [
     "validate_actor_assignments",
     "build_work_multiplicity",
     "build_stage4_reports",
+    "build_stage5_cost_reports",
+    "CalibrationSource",
+    "CostContextContract",
+    "PhaseCostEvidence",
+    "PhaseCostResolution",
+    "ResourceCostEvidence",
+    "TileLangWorkloadCostOracle",
+    "WorkCalibrationModel",
+    "WorkCostContext",
+    "WorkCostCoverageReport",
+    "WorkCostCoverageSuite",
+    "WorkCostEnvironment",
+    "WorkCostProfile",
+    "default_work_cost_profile_path",
+    "load_work_cost_profile",
     "validate_resource_orders",
 ]

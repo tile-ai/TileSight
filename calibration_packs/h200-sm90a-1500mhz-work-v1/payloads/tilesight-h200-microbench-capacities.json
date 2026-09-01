@@ -1,0 +1,25 @@
+{
+  "schema_version": "tilesight-h200-capacity-snapshot/v1",
+  "source": {
+    "repository": "https://github.com/tile-ai/TileSight",
+    "revision": "c8be8db3e0230cb739effeae01fc65a5fd981561",
+    "constructor": "tilesight.arch.H200_SXM().set_to_microbench()",
+    "captured_on": "2026-09-01"
+  },
+  "target": {
+    "gpu_name": "NVIDIA H200",
+    "target_arch": "sm_90a",
+    "sm_count": 132
+  },
+  "device_capacities": {
+    "ddr_bandwidth_bytes_per_s": 4200000000000.0,
+    "l2_bandwidth_bytes_per_s": 11164000000000.0,
+    "smem_bandwidth_bytes_per_s": 27244700000000.0,
+    "register_bandwidth_bytes_per_s": 123678720000000.0,
+    "fp32_cuda_ops_per_s": 49470000000000.0,
+    "fp16_cuda_ops_per_s": 49417237000000.0,
+    "int32_cuda_ops_per_s": 30919680000000.0,
+    "sfu_ops_per_s": 4093340000000.0005
+  },
+  "scope": "TileSight architecture microbenchmark table; not a target-kernel measurement"
+}

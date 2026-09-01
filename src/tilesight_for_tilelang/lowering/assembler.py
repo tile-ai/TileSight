@@ -14,7 +14,16 @@ from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from hashlib import sha256
 from math import prod
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .costs import (
+        TileLangWorkloadCostOracle,
+        WorkCostCoverageReport,
+        WorkCostCoverageSuite,
+        WorkCostEnvironment,
+        WorkCostProfile,
+    )
 
 from ..dag_lowering_contract import PROBE_BY_SCOPE
 from ..models import Diagnostic
@@ -66,6 +75,8 @@ from .work import (
     validate_work_multiplicity,
 )
 
+_HOPPER_WARPGROUP_THREADS = 128
+
 
 def _region_descendant_phases(
     topology: StructuralProjection, region_id: str
@@ -87,6 +98,9 @@ def _region_descendant_phases(
 
 def _phase_topology_cost_contexts(
     topology: StructuralProjection,
+    *,
+    semantic_threads: int,
+    actors: tuple[ActorAssignment, ...],
 ) -> dict[str, PhaseTopologyCostContext]:
     """Freeze only phase-local topology facts needed by cost components."""
 
@@ -96,6 +110,17 @@ def _phase_topology_cost_contexts(
         for item in topology.regions
         for child_id in item.child_ids
     }
+    actor_threads = {
+        phase_id: (
+            _HOPPER_WARPGROUP_THREADS
+            if actor.execution_scope == "warpgroup"
+            else semantic_threads
+        )
+        for actor in actors
+        for phase_id in actor.phase_ids
+    }
+    if set(actor_threads) != set(topology.phase_ids):
+        raise ValueError("phase-local thread context requires complete actor ownership")
     result: dict[str, PhaseTopologyCostContext] = {}
     for phase_id in topology.phase_ids:
         owner_region_id = parent.get(phase_id)
@@ -171,6 +196,7 @@ def _phase_topology_cost_contexts(
             pattern_counts[item] = pattern_counts.get(item, 0) + 1
         result[phase_id] = PhaseTopologyCostContext(
             phase_id=phase_id,
+            semantic_threads=actor_threads[phase_id],
             pipeline_stages=stages,
             dependency_pattern=tuple(
                 (*item, count) for item, count in sorted(pattern_counts.items())
@@ -249,6 +275,15 @@ class _AssembledTileSightProgram:
     pipeline_buffer_ids: tuple[str, ...]
     multiplicity_entry_ids: tuple[str, ...]
     structure_fingerprint: str
+
+
+@dataclass(frozen=True)
+class _CostedTileSightProgram:
+    """Package-private handoff from Stage 5 to the official-call Stage 6."""
+
+    assembled: _AssembledTileSightProgram
+    oracle: TileLangWorkloadCostOracle
+    coverage: WorkCostCoverageReport
 
 
 def _merge_evidence(
@@ -358,7 +393,13 @@ def _prepare(
                 _diagnostic("DAG_ACTOR_ASSIGNMENT_INCOMPLETE", str(error))
             )
         try:
-            topology_contexts = _phase_topology_cost_contexts(topology)
+            if semantic.launch is None:
+                raise ValueError("phase cost context requires semantic launch")
+            topology_contexts = _phase_topology_cost_contexts(
+                topology,
+                semantic_threads=prod(semantic.launch.block),
+                actors=actors,
+            )
         except ValueError as error:
             topology_contexts = {}
             static_diagnostics.append(
@@ -1859,4 +1900,107 @@ def build_stage4_reports(
     return prepared.analysis, TileSightReadinessSuite(case_id=case_id, reports=reports)
 
 
-__all__ = ["build_stage4_reports"]
+def _build_costed_programs(
+    semantic: KernelPlan,
+    *,
+    case_id: str,
+    profile: WorkCostProfile,
+    environment: WorkCostEnvironment,
+    arch: Any = None,
+    parameter_bindings: tuple[tuple[str, Any], ...] = (),
+    registry: WorkComponentRegistry | None = None,
+    tilesight_revision: str = _TILESIGHT_REVISION,
+) -> tuple[
+    SemanticAnalysisReport,
+    TileSightReadinessSuite,
+    tuple[_CostedTileSightProgram, ...],
+]:
+    """Bind cost without changing the already validated Stage-4 structure."""
+
+    from .costs import TileLangWorkloadCostOracle
+
+    analysis, readiness = build_stage4_reports(
+        semantic,
+        case_id=case_id,
+        arch=arch,
+        parameter_bindings=parameter_bindings,
+        registry=registry,
+        tilesight_revision=tilesight_revision,
+    )
+    if not readiness.reports or not any(
+        item.readiness == "complete_except_cost"
+        for item in readiness.reports.values()
+    ):
+        return analysis, readiness, ()
+    if registry is None:
+        registry = builtin_work_component_registry()
+    prepared = _prepare(
+        semantic,
+        parameter_bindings=parameter_bindings,
+        registry=registry,
+    )
+    templates = {item.request_id: item for item in _request_templates(prepared)}
+    programs: list[_CostedTileSightProgram] = []
+    for request_id, ready in readiness.reports.items():
+        if ready.readiness != "complete_except_cost":
+            continue
+        request = templates[request_id]
+        assembled = _assemble(prepared, request)
+        requirements = tuple(
+            CalibrationRequirement(
+                phase_id=item.phase_id,
+                component_id=item.component_id,
+                calibration_key_fields=item.calibration_key_fields,
+                logical_resources=item.logical_resources,
+                context_fields=item.context_fields,
+                conflict_policy=item.conflict_policy,
+                composition_policy=item.composition_policy,
+            )
+            for item in assembled.cost_bindings
+        )
+        if requirements != ready.calibration_requirements:
+            raise ValueError("Stage-5 requirements drifted from Stage-4 readiness")
+        oracle = TileLangWorkloadCostOracle(requirements, profile, environment)
+        coverage = oracle.coverage(assembled.phases, request_id=request_id)
+        programs.append(_CostedTileSightProgram(assembled, oracle, coverage))
+    return analysis, readiness, tuple(programs)
+
+
+def build_stage5_cost_reports(
+    semantic: KernelPlan,
+    *,
+    case_id: str,
+    profile: WorkCostProfile,
+    environment: WorkCostEnvironment,
+    arch: Any = None,
+    parameter_bindings: tuple[tuple[str, Any], ...] = (),
+    registry: WorkComponentRegistry | None = None,
+    tilesight_revision: str = _TILESIGHT_REVISION,
+) -> tuple[SemanticAnalysisReport, TileSightReadinessSuite, WorkCostCoverageSuite]:
+    """Return Stage-4 reports plus auditable Work-cost coverage.
+
+    The function performs no TileSight scheduling call.  The reference full
+    wave is used only to prove that every selected phase has a valid workload
+    model; Stage 6 rebinds the same oracle to each official wave context.
+    """
+
+    from .costs import WorkCostCoverageSuite
+
+    analysis, readiness, programs = _build_costed_programs(
+        semantic,
+        case_id=case_id,
+        profile=profile,
+        environment=environment,
+        arch=arch,
+        parameter_bindings=parameter_bindings,
+        registry=registry,
+        tilesight_revision=tilesight_revision,
+    )
+    reports = {
+        item.coverage.request_id: item.coverage
+        for item in programs
+    }
+    return analysis, readiness, WorkCostCoverageSuite(case_id, reports)
+
+
+__all__ = ["build_stage4_reports", "build_stage5_cost_reports"]

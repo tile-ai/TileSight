@@ -1,0 +1,32 @@
+{
+  "clock_period_s": 6.666666666666666e-10,
+  "composition": "service=request_bytes*active_physical_sms/device_bandwidth; fitted boundary intercept is excluded",
+  "device_bandwidth_bytes_per_s": {
+    "dynamic_shared_to_global": 4200000000000.0,
+    "fragment_to_dynamic_shared": 27244700000000.0,
+    "fragment_to_fragment": 123678720000000.0,
+    "fragment_to_global": 4200000000000.0,
+    "global_to_dynamic_shared": 5662166337981.485
+  },
+  "input_payload_digests": {
+    "tilelang_tma_stream": "a67b313fddf50da57b7367a51a474fe3ff73f51720b73374746214ec9e854970",
+    "tilesight_h200_capacity_snapshot": "22d497987be02eff2203f8bc15ec87df35fe24fd3f7be48cc78acbb58b96dd97"
+  },
+  "migration": "global-to-shared bandwidth comes from the same TileLang T.copy workload; the physical TMA spelling is not a matcher field",
+  "schema_version": "tl.transfer-workload-model/v1",
+  "startup_s_by_path": {
+    "dynamic_shared_to_global": 0.0,
+    "fragment_to_dynamic_shared": 0.0,
+    "fragment_to_fragment": 0.0,
+    "fragment_to_global": 0.0,
+    "global_to_dynamic_shared": 0.0
+  },
+  "target": {
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "target_arch": "sm_90a",
+    "tilelang_version": "0.1.12"
+  },
+  "timing_source": "CUPTI activity plus the pinned TileSight H200 capacity table"
+}

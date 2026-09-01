@@ -1,0 +1,35 @@
+#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940
+#define _tl_orig_alignas alignas
+#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)
+#include <cuda.h>
+#undef alignas
+#define alignas _tl_orig_alignas
+#endif
+#include <tl_templates/cuda/reduce.h>
+#include <tl_templates/cuda/scan.h>
+#include <tl_templates/cuda/ldsm.h>
+#include <tl_templates/cuda/threadblock_swizzle.h>
+#include <tl_templates/cuda/debug.h>
+#ifdef ENABLE_BF16
+#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>
+#endif
+
+extern "C" __global__ void kernel_kernel(const float* __restrict__ input_value, float* __restrict__ output);
+extern "C" __global__ void __launch_bounds__(128, 1) kernel_kernel(const float* __restrict__ input_value, float* __restrict__ output) {
+  float values[64];
+  #pragma unroll
+  for (int i = 0; i < 16; ++i) {
+    *(float4*)(values + (i * 4)) = *(float4*)(input_value + (((((int)blockIdx.x) * 8192) + (i * 512)) + (((int)threadIdx.x) * 4)));
+  }
+  for (int __1 = 0; __1 < 128; ++__1) {
+    #pragma unroll
+    for (int i_1 = 0; i_1 < 64; ++i_1) {
+      values[i_1] = exp2f(((values[i_1] * 0x1.a36e2eb1c432dp-14f/*1.000000e-04*/) - 0x1p-1f/*5.000000e-01*/));
+    }
+  }
+  #pragma unroll
+  for (int i_2 = 0; i_2 < 16; ++i_2) {
+    *(float4*)(output + (((((int)blockIdx.x) * 8192) + (i_2 * 512)) + (((int)threadIdx.x) * 4))) = *(float4*)(values + (i_2 * 4));
+  }
+}
+

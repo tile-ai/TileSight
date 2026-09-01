@@ -14,6 +14,10 @@ from tilesight_for_tilelang.workload_models import (
 
 
 class RegistryTest(unittest.TestCase):
+    def test_legacy_registry_ignores_foreign_work_profile_schema(self):
+        registry = default_calibration_registry()
+        self.assertEqual(registry.pack_ids(), ("h200-sm90a-1500mhz-v3",))
+
     def test_gpu_alias_and_device_validation(self):
         profile = DEFAULT_GPU_REGISTRY.resolve("H200-SXM")
         self.assertEqual(profile.compile_target, "sm_90a")

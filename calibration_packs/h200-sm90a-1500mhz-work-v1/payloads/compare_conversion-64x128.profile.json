@@ -1,0 +1,82 @@
+{
+  "dependent_latency_s_per_iteration": 1.9066574271499648e-07,
+  "experiment": "locked_h200_tilelang_work_primitive_slope",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 4,
+  "fitted_intercept_s": 3.2861054726368164e-06,
+  "key": {
+    "boundary_policy": "one setup load and one final store outside fitted loop",
+    "captured_iterations": 20,
+    "combine_count": 8128,
+    "domain_shape": [
+      64,
+      128
+    ],
+    "dtype": "float32",
+    "finalize_count": 64,
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "logical_elements": 8192,
+    "mode": "compare_conversion",
+    "semantic_threads": 128,
+    "sm_count": 132,
+    "target_arch": "sm_90a"
+  },
+  "points": [
+    {
+      "average_us": 4.08,
+      "chain_iterations": 4,
+      "generated_cuda_sha256": "2fdeae55e9e2e438d0a3f236e50591b4e39c6474283c917e4bb68ca787f0245d",
+      "median_us": 4.064,
+      "stddev_us": 0.18180000000000002
+    },
+    {
+      "average_us": 4.780800000000001,
+      "chain_iterations": 8,
+      "generated_cuda_sha256": "82bd5fe1c8f243cfd02ffb135658a66e67ef996c0cbe66b0762271fbb8b00dff",
+      "median_us": 4.736,
+      "stddev_us": 0.1331
+    },
+    {
+      "average_us": 6.331100000000001,
+      "chain_iterations": 16,
+      "generated_cuda_sha256": "ee9ace2bf28285ebd15517e610b360a70d3fb6ff2982245e46173d9d280d8adf",
+      "median_us": 6.304,
+      "stddev_us": 0.1436
+    },
+    {
+      "average_us": 9.3871,
+      "chain_iterations": 32,
+      "generated_cuda_sha256": "33c60c266748c57f385cb30f2199a905fc2add5e63eb911bfd53a2bd632cc82b",
+      "median_us": 9.36,
+      "stddev_us": 0.12079999999999999
+    },
+    {
+      "average_us": 15.496000000000002,
+      "chain_iterations": 64,
+      "generated_cuda_sha256": "d1cff42babf6de05af5d21ba3a0455febaceab255f906c80542a97d8b33fe4bb",
+      "median_us": 15.456000000000003,
+      "stddev_us": 0.11040000000000001
+    },
+    {
+      "average_us": 27.689400000000003,
+      "chain_iterations": 128,
+      "generated_cuda_sha256": "7b7674f17049f723023770fc9d937ccb4111f3e47308891daf3ad7a964b566dc",
+      "median_us": 27.6475,
+      "stddev_us": 0.1721
+    }
+  ],
+  "provenance": {
+    "affine_intercept_applied": false,
+    "disjoint_slab_per_launch": true,
+    "generated_cuda_audited": true,
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "r_squared": 0.9999951060544479,
+  "schema_version": "tl.work-primitive-cupti/v1",
+  "statistic": "average",
+  "timing_source": "CUPTI activity"
+}

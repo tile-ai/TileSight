@@ -1,0 +1,69 @@
+{
+  "errors": [],
+  "observations": [
+    {
+      "calibration_id": "pointwise.cuda.operation-mix.v1",
+      "excluded_from_fitting": true,
+      "measured_s": 2.3444669509594886e-08,
+      "predicted_s": 2.3329043288557212e-08,
+      "relative_error": 0.00493187677439233,
+      "relative_error_limit": 0.03,
+      "source_id": "pointwise-arithmetic-32x128-heldout-20260901",
+      "status": "passed"
+    },
+    {
+      "calibration_id": "pointwise.cuda.operation-mix.v1",
+      "excluded_from_fitting": true,
+      "measured_s": 1.0532688343994316e-07,
+      "predicted_s": 9.533287235749823e-08,
+      "relative_error": 0.09488566219794647,
+      "relative_error_limit": 0.12,
+      "source_id": "pointwise-compare-conversion-32x128-heldout-20260901",
+      "status": "passed"
+    },
+    {
+      "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+      "excluded_from_fitting": true,
+      "measured_s": 2.439572316986497e-07,
+      "predicted_s": 1.868989437860697e-07,
+      "relative_error": 0.23388643786162377,
+      "relative_error_limit": 0.25,
+      "source_id": "pointwise-exp2-32x128-heldout-20260901",
+      "status": "passed"
+    },
+    {
+      "calibration_id": "pointwise.cuda-sfu.operation-mix.v1",
+      "excluded_from_fitting": true,
+      "measured_s": 2.224861531627577e-06,
+      "predicted_s": 2.2666621278656713e-06,
+      "relative_error": 0.01878795405641065,
+      "relative_error_limit": 0.03,
+      "source_id": "pointwise-tanh-32x128-heldout-20260901",
+      "status": "passed"
+    },
+    {
+      "calibration_id": "reduction.sum.fp32.v2",
+      "excluded_from_fitting": true,
+      "measured_s": 1.66841684434968e-07,
+      "predicted_s": 1.3734988550604123e-07,
+      "relative_error": 0.176765171298796,
+      "relative_error_limit": 0.21,
+      "source_id": "reduction-sum-32x128-heldout-20260901",
+      "status": "passed"
+    },
+    {
+      "calibration_id": "reduction.max.fp32.v2",
+      "excluded_from_fitting": true,
+      "measured_s": 1.7020097725657425e-07,
+      "predicted_s": 1.371320194790334e-07,
+      "relative_error": 0.1942935834480558,
+      "relative_error_limit": 0.21,
+      "source_id": "reduction-max-32x128-heldout-20260901",
+      "status": "passed"
+    }
+  ],
+  "profile_digest": "018e96466bda4d1b73e33e02fcd0a7953bfc16431bcbf3027bdc6990c0eec88a",
+  "profile_id": "h200-sm90a-1500mhz-work-v1",
+  "schema_version": "tl.work-cost-held-out-validation/v1",
+  "status": "passed"
+}

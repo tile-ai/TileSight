@@ -1,0 +1,79 @@
+{
+  "input_sources": {
+    "pointwise-operation-model-20260901": "aa78fd26cc01d359625e75274227de83254484552afe6818e06354c1de297395",
+    "reduction-max-64x128-20260901": "4cd44191d4ae562c9bb4fdfc3cadf0ebd3b98094183f83bffe2a86a679684095",
+    "reduction-sum-64x128-20260901": "2a4382b8ab7d6e531d3862e857119ab5d0dda8fbeb7eda2554e22f63552b6a12",
+    "reduction-sum-8x1024-20260901": "a9ddcc2488c54967ffaeac05b3bbcd75109a63dc5e9b1960194537cb1adf7c1e"
+  },
+  "models": {
+    "max": {
+      "axis_models": {
+        "128": {
+          "cta_s_per_work_item": 3.347949669898276e-11,
+          "device_combines_per_s": 3942711600082.407,
+          "reference_domain_shape": [
+            64,
+            128
+          ],
+          "reference_latency_s": 2.742640369580668e-07,
+          "reference_threads": 128,
+          "startup_s": 1e-15
+        }
+      },
+      "clear_cta_s_per_output": 3.6451628575870644e-10,
+      "clear_device_ops_per_s": 46351838477758.44,
+      "reference_threads": 128
+    },
+    "sum": {
+      "axis_models": {
+        "1024": {
+          "cta_s_per_work_item": 1.1138311954110588e-10,
+          "device_combines_per_s": 1185098788252.9675,
+          "reference_domain_shape": [
+            8,
+            1024
+          ],
+          "reference_latency_s": 9.124505152807393e-07,
+          "reference_threads": 128,
+          "startup_s": 1e-15
+        },
+        "128": {
+          "cta_s_per_work_item": 3.353268664698272e-11,
+          "device_combines_per_s": 3936457623859.298,
+          "reference_domain_shape": [
+            64,
+            128
+          ],
+          "reference_latency_s": 2.7469976901208245e-07,
+          "reference_threads": 128,
+          "startup_s": 1e-15
+        }
+      },
+      "clear_cta_s_per_output": 3.6451628575870644e-10,
+      "clear_device_ops_per_s": 46351838477758.44,
+      "reference_threads": 128
+    }
+  },
+  "schema_version": "tl.reduction-workload-model/v1",
+  "target": {
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "target_arch": "sm_90a",
+    "tilelang_version": "0.1.12"
+  },
+  "timing_source": "CUPTI activity; clear composition from the digest-bound pointwise model",
+  "validity": {
+    "held_out_relative_error_limit": 0.21,
+    "row_scaling": "linear_work_items",
+    "supported_reduction_axis_extents": {
+      "max": [
+        128
+      ],
+      "sum": [
+        128,
+        1024
+      ]
+    }
+  }
+}

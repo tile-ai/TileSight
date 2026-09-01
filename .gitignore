@@ -17,6 +17,12 @@ artifacts/*
 !artifacts/dag-lowering-stage1-legacy-*-gate-h200.json
 !artifacts/dag-lowering-stage2-*.json
 !artifacts/dag-lowering-stage2-*.txt
+!artifacts/dag-lowering-stage5-*.json
+!artifacts/dag-lowering-stage5-*.txt
+!artifacts/h200-work-calibration-20260901/
+artifacts/h200-work-calibration-20260901/*
+!artifacts/h200-work-calibration-20260901/*.json
+!artifacts/h200-work-calibration-20260901/*.cu
 artifacts/dag-lowering-stage2-contract-gate-local.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*
