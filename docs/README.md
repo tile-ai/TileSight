@@ -33,6 +33,11 @@ Phase 3–9，冻结 phase-cost 核心链路、H200 cache/traffic 模型以及 k
 [TileOps 算子扫描问题台账](operator-scan-issue-register-cn.md) 保存扫描期间尚未形成稳定公共抽象的
 问题、证据和候选方向。台账中的候选方案不定义当前 API，必须在跨算子扫描结束后统一评审。
 
+[TileOps readiness-partial 系统修复方案](readiness-partial-remediation-plan-cn.md)记录全仓 138 个
+readiness 缺口的分层修复路线；其中 W0/W1 的 access audit、Work facet 与 consumer requirement 已完成。
+实现边界、主动撤回的旧 latency 和 191-class H200 gate 见
+[W0/W1 实施报告](internal/work-facet-w0-w1-implementation-report-cn.md)。
+
 [架构 vNext：完整 Fact IR 与 Region Graph 重构提案](architecture-vnext-fact-region-redesign-cn.md)
 记录下一轮大修的设计、迁移和验收 gate。该提案已经通过两轮设计审计，当前状态为
 `Phase 0–3 implemented / Phase 4 next`。Fact IR、PhysicalExecutionOverlay 与 ResolvedScheduleGraph 已实现，

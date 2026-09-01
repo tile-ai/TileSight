@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import ast
 import itertools
+import json
 import os
 import subprocess
 import sys
 import unittest
 from dataclasses import dataclass, replace
 from pathlib import Path
+from unittest.mock import patch
 
 from tilesight_for_tilelang.lowering import (
+    AccessProjectionSet,
     ActorAssignment,
     AnalysisIncompleteError,
     CalibrationBinding,
@@ -18,6 +21,7 @@ from tilesight_for_tilelang.lowering import (
     CostBindingDescriptor,
     DimensionProvenance,
     FieldProvenance,
+    InterpretedWork,
     LaunchModelBinding,
     LaunchTopologyBinding,
     LogicalWorkSpec,
@@ -30,6 +34,7 @@ from tilesight_for_tilelang.lowering import (
     NativeExecutionBinding,
     NonExecutableIRSummary,
     PhaseTopologyCostContext,
+    PhaseWorkProjection,
     PipelineReleaseRequirement,
     ReadinessFacts,
     ResidentFixedOrderBinding,
@@ -37,11 +42,17 @@ from tilesight_for_tilelang.lowering import (
     ResourceOrderBinding,
     ResultObservations,
     SearchConfigBinding,
+    SemanticAnalysisReport,
     SmallTileLatencyBinding,
     StructuralProbeReceipt,
+    SynchronizationWork,
     TileSightReadinessSuite,
+    TopologySummary,
     WorkComponentDescriptor,
     WorkComponentRegistry,
+    WorkEvidence,
+    WorkFacet,
+    builtin_work_component_registry,
     decode_lowering_contract,
     derive_result_state,
     encode_lowering_contract,
@@ -53,6 +64,7 @@ from tilesight_for_tilelang.lowering import (
     validate_resource_orders,
     validate_tilesight_readiness,
 )
+from tilesight_for_tilelang.models import Diagnostic
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -772,6 +784,58 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             evidence_ids=(),
         )
 
+    def _projection(self, work=None, *, access_status="complete"):
+        work = work or self._work()
+        compute_evidence = WorkEvidence(
+            evidence_id="evidence:compute",
+            operation_ids=("operation:gemm",),
+            semantic_fact_ids=("operation:gemm",),
+            formula="fixture",
+            unit="flop",
+            proof_kind="exact",
+        )
+        access_evidence = WorkEvidence(
+            evidence_id="evidence:access",
+            operation_ids=("operation:gemm",),
+            semantic_fact_ids=("operation:gemm",),
+            formula="fixture",
+            unit="bytes",
+            proof_kind="exact" if access_status == "complete" else access_status,
+        )
+        access = WorkFacet(
+            "access",
+            access_status,
+            AccessProjectionSet(
+                access_scopes=()
+                if access_status == "complete"
+                else ("fragment",),
+                read_bytes=0 if access_status == "complete" else None,
+                write_bytes=0 if access_status == "complete" else None,
+                unproved_access_ids=("access:fixture",)
+                if access_status != "complete"
+                else (),
+            ),
+            (access_evidence,),
+            ()
+            if access_status == "complete"
+            else (
+                Diagnostic(
+                    code="TEST_ACCESS_INCOMPLETE",
+                    severity="error",
+                    message="fixture",
+                    category="unsupported",
+                    stage="test",
+                    boundary="test",
+                ),
+            ),
+        )
+        interpreted = InterpretedWork(
+            operation_id="operation:gemm",
+            compute=WorkFacet("compute", "complete", work, (compute_evidence,)),
+            access=access,
+        )
+        return PhaseWorkProjection("phase:gemm", work, (interpreted,))
+
     def test_component_selection_uses_only_work_schema_and_attrs(self):
         registry = WorkComponentRegistry()
         registry.register(
@@ -787,8 +851,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
             )
         )
         selection = registry.select(
-            phase_id="phase:gemm",
-            work=self._work(),
+            projection=self._projection(),
             topology_context=self._topology_context(),
         )
         self.assertEqual(selection.status, "complete")
@@ -804,8 +867,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         )
         self.assertEqual(
             registry.select(
-                phase_id="phase:gemm",
-                work=unknown,
+                projection=self._projection(unknown),
                 topology_context=self._topology_context(),
             ).status,
             "unsupported",
@@ -826,12 +888,468 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         registry.register(descriptor)
         registry.register(replace(descriptor, component_id="component.b"))
         selection = registry.select(
-            phase_id="phase:gemm",
-            work=self._work(),
+            projection=self._projection(),
             topology_context=self._topology_context(),
         )
         self.assertEqual(selection.status, "failed")
         self.assertEqual(selection.diagnostics[0].code, "DAG_COMPONENT_AMBIGUOUS")
+
+    def test_component_required_facets_fail_closed(self):
+        registry = WorkComponentRegistry()
+        registry.register(
+            WorkComponentDescriptor(
+                component_id="component.gemm.with-access.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="contraction",
+                required_attrs=("dtype", "shape"),
+                accepted_attrs=("dtype", "shape"),
+                logical_resources=("tensor",),
+                calibration_key_attrs=("dtype", "shape"),
+                context_fields=(),
+                required_facets=("compute", "access"),
+            )
+        )
+        selection = registry.select(
+            projection=self._projection(access_status="symbolic"),
+            topology_context=self._topology_context(),
+        )
+        self.assertEqual(selection.status, "unsupported")
+        self.assertEqual(selection.diagnostics[0].code, "DAG_COMPONENT_UNREGISTERED")
+
+    def test_phase_projection_rejects_canonical_work_drift(self):
+        alternative = self._projection().alternatives[0]
+        drifted = replace(self._work(), flops=self._work().flops + 1)
+        with self.assertRaisesRegex(ValueError, "canonical Work disagrees"):
+            PhaseWorkProjection("phase:gemm", drifted, (alternative,))
+
+    def test_interpreted_work_rejects_source_provenance_drift(self):
+        interpreted = self._projection().alternatives[0]
+        wrong_source = replace(
+            interpreted.compute.value,
+            source_operation_ids=("operation:other",),
+        )
+        with self.assertRaisesRegex(ValueError, "source must equal"):
+            replace(
+                interpreted,
+                compute=replace(interpreted.compute, value=wrong_source),
+            )
+        wrong_mirror = replace(
+            interpreted.compute.value,
+            attrs=(
+                ("dtype", "float16"),
+                ("shape", (128, 128, 32)),
+                ("tl.work.source_operation_ids", ("operation:other",)),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "source mirror disagrees"):
+            replace(
+                interpreted,
+                compute=replace(interpreted.compute, value=wrong_mirror),
+            )
+
+    def test_incomplete_access_requires_only_auditable_unknowns(self):
+        with self.assertRaisesRegex(ValueError, "requires unproved access IDs"):
+            AccessProjectionSet(("global",), None, None)
+        with self.assertRaisesRegex(ValueError, "explicit access scopes"):
+            AccessProjectionSet((), None, None, (), ("access:0",))
+        with self.assertRaisesRegex(ValueError, "cannot carry exact footprints"):
+            AccessProjectionSet(
+                ("global",),
+                None,
+                None,
+                (("read", "global", "float32", 4),),
+                ("access:0",),
+            )
+        with self.assertRaisesRegex(ValueError, "scopes must equal"):
+            AccessProjectionSet(
+                ("shared",),
+                4,
+                0,
+                (("read", "global", "float32", 4),),
+            )
+
+    def test_access_service_closure_is_generic_across_work_kinds(self):
+        for kind in ("contraction", "reduction"):
+            with self.subTest(kind=kind):
+                registry = WorkComponentRegistry()
+                registry.register(
+                    WorkComponentDescriptor(
+                        component_id=f"component.{kind}.local-only.v1",
+                        accepted_work_schema="tl.work/v1",
+                        accepted_kind=kind,
+                        required_attrs=("dtype", "shape"),
+                        accepted_attrs=("dtype", "shape"),
+                        logical_resources=("tensor",),
+                        calibration_key_attrs=("dtype", "shape"),
+                        context_fields=(),
+                        consumed_access_scopes=("local", "fragment"),
+                    )
+                )
+                work = replace(self._work(), kind=kind)
+                projection = self._projection(work)
+                interpreted = projection.alternatives[0]
+                global_access = replace(
+                    interpreted.access,
+                    value=AccessProjectionSet(
+                        access_scopes=("global",),
+                        read_bytes=4,
+                        write_bytes=0,
+                        access_footprints=(("read", "global", "float32", 4),),
+                    ),
+                )
+                projection = replace(
+                    projection,
+                    alternatives=(replace(interpreted, access=global_access),),
+                )
+                self.assertEqual(
+                    registry.select(
+                        projection=projection,
+                        topology_context=self._topology_context(),
+                    ).status,
+                    "unsupported",
+                )
+
+    def test_incomplete_access_scope_cannot_bypass_pointwise_closure(self):
+        work = replace(self._work(), kind="pointwise")
+        projection = self._projection(work, access_status="symbolic")
+        registry = WorkComponentRegistry()
+        registry.register(
+            WorkComponentDescriptor(
+                component_id="component.pointwise.no-access.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="pointwise",
+                required_attrs=("dtype", "shape"),
+                accepted_attrs=("dtype", "shape"),
+                logical_resources=("scalar_cuda",),
+                calibration_key_attrs=("dtype", "shape"),
+                context_fields=(),
+                consumed_access_scopes=(),
+            )
+        )
+        self.assertEqual(
+            registry.select(
+                projection=projection,
+                topology_context=self._topology_context(),
+            ).status,
+            "unsupported",
+        )
+
+    def test_transfer_binding_rejects_compute_access_quantity_mismatch(self):
+        work = LogicalWorkSpec(
+            schema_version="tl.work/v1",
+            kind="transfer",
+            flops=0,
+            bytes=8,
+            attrs=(
+                ("tl.work.dtype", "float32"),
+                ("tl.work.engine", "copy"),
+                ("tl.work.schema", "tl.work/v1"),
+                ("tl.work.source_operation_ids", ("operation:gemm",)),
+            ),
+            source_operation_ids=("operation:gemm",),
+        )
+        projection = self._projection(work)
+        interpreted = projection.alternatives[0]
+        access = replace(
+            interpreted.access,
+            value=AccessProjectionSet(
+                access_scopes=("global", "shared"),
+                read_bytes=4,
+                write_bytes=4,
+                access_footprints=(
+                    ("read", "global", "float32", 4),
+                    ("write", "shared", "float32", 4),
+                ),
+            ),
+        )
+        projection = replace(
+            projection,
+            alternatives=(replace(interpreted, access=access),),
+        )
+        selection = builtin_work_component_registry().select(
+            projection=projection,
+            topology_context=self._topology_context(),
+        )
+        self.assertEqual(selection.status, "partial")
+        self.assertEqual(selection.diagnostics[0].code, "DAG_COMPONENT_KEY_INCOMPLETE")
+
+    def test_transfer_binding_derives_direction_from_access_kind_not_order(self):
+        work = LogicalWorkSpec(
+            schema_version="tl.work/v1",
+            kind="transfer",
+            flops=0,
+            bytes=4,
+            attrs=(
+                ("tl.work.dtype", "float32"),
+                ("tl.work.engine", "copy"),
+                ("tl.work.schema", "tl.work/v1"),
+                ("tl.work.source_operation_ids", ("operation:gemm",)),
+            ),
+            source_operation_ids=("operation:gemm",),
+        )
+        projection = self._projection(work)
+        interpreted = projection.alternatives[0]
+        access = replace(
+            interpreted.access,
+            value=AccessProjectionSet(
+                access_scopes=("global", "shared"),
+                read_bytes=4,
+                write_bytes=4,
+                access_footprints=(
+                    ("write", "shared", "float32", 4),
+                    ("read", "global", "float32", 4),
+                ),
+            ),
+        )
+        selection = builtin_work_component_registry().select(
+            projection=replace(
+                projection,
+                alternatives=(replace(interpreted, access=access),),
+            ),
+            topology_context=self._topology_context(),
+        )
+        self.assertEqual(selection.status, "complete")
+        fields = dict(selection.binding.calibration_key_fields)
+        self.assertEqual(fields["tl.work.source_scope"], "global")
+        self.assertEqual(fields["tl.work.target_scope"], "shared")
+
+    def test_tilesight_work_assembly_rejects_identity_drift(self):
+        from tilesight_for_tilelang.lowering.assembler import _work as assemble_work
+
+        fake_package = type(sys)("tilesight")
+        fake_api = type(sys)("tilesight.tilesight_new_api")
+
+        class FakeWork:
+            def __init__(self, **values):
+                self.values = values
+
+        fake_api.Work = FakeWork
+        binding = CostBindingDescriptor(
+            phase_id="phase:gemm",
+            component_id="component.test",
+            accepted_work_schema="tl.work/v1",
+            logical_resources=("tensor",),
+            calibration_key_fields=(
+                ("tl.work.kind", "contraction"),
+                ("tl.work.flops", self._work().flops + 1),
+                ("tl.work.bytes", 0),
+            ),
+            context_fields=(),
+        )
+        with patch.dict(
+            sys.modules,
+            {
+                "tilesight": fake_package,
+                "tilesight.tilesight_new_api": fake_api,
+            },
+        ), self.assertRaisesRegex(ValueError, "identity.*disagrees"):
+            assemble_work(self._work(), binding)
+
+    def test_tilesight_work_assembly_requires_identity_and_injects_facet_key(self):
+        from tilesight_for_tilelang.lowering.assembler import _work as assemble_work
+
+        fake_package = type(sys)("tilesight")
+        fake_api = type(sys)("tilesight.tilesight_new_api")
+
+        class FakeWork:
+            def __init__(self, **values):
+                self.values = values
+
+        fake_api.Work = FakeWork
+        incomplete = CostBindingDescriptor(
+            phase_id="phase:gemm",
+            component_id="component.test",
+            accepted_work_schema="tl.work/v1",
+            logical_resources=("tensor",),
+            calibration_key_fields=(("dtype", "float16"),),
+            context_fields=(),
+        )
+        complete = replace(
+            incomplete,
+            calibration_key_fields=(
+                ("tl.work.kind", "contraction"),
+                ("tl.work.flops", self._work().flops),
+                ("tl.work.bytes", 0),
+                ("tl.work.source_scope", "shared"),
+            ),
+        )
+        modules = {
+            "tilesight": fake_package,
+            "tilesight.tilesight_new_api": fake_api,
+        }
+        with patch.dict(
+            sys.modules,
+            modules,
+        ), self.assertRaisesRegex(ValueError, "lacks Work identity"):
+            assemble_work(self._work(), incomplete)
+        with patch.dict(sys.modules, modules):
+            assembled = assemble_work(self._work(), complete)
+        self.assertEqual(assembled.values["attrs"]["tl.work.source_scope"], "shared")
+
+    def test_guarded_phase_requires_every_alternative_facet(self):
+        first = self._projection().alternatives[0]
+        second_work = replace(self._work(), source_operation_ids=("operation:other",))
+        second_compute_evidence = replace(
+            first.compute.evidence[0],
+            evidence_id="evidence:compute:other",
+            operation_ids=("operation:other",),
+            semantic_fact_ids=("operation:other",),
+        )
+        second_access_evidence = replace(
+            first.access.evidence[0],
+            evidence_id="evidence:access:other",
+            operation_ids=("operation:other",),
+            semantic_fact_ids=("operation:other",),
+            proof_kind="symbolic",
+        )
+        second = InterpretedWork(
+            operation_id="operation:other",
+            compute=WorkFacet(
+                "compute", "complete", second_work, (second_compute_evidence,)
+            ),
+            access=WorkFacet(
+                "access",
+                "symbolic",
+                AccessProjectionSet(
+                    ("fragment",), None, None, (), ("access:other",)
+                ),
+                (second_access_evidence,),
+                (
+                    Diagnostic(
+                        code="TEST_ACCESS_INCOMPLETE",
+                        severity="error",
+                        message="fixture",
+                        category="unsupported",
+                        stage="test",
+                        boundary="test",
+                    ),
+                ),
+            ),
+        )
+        phase_work = replace(
+            self._work(),
+            source_operation_ids=("operation:gemm", "operation:other"),
+        )
+        projection = PhaseWorkProjection("phase:gemm", phase_work, (first, second))
+        registry = WorkComponentRegistry()
+        registry.register(
+            WorkComponentDescriptor(
+                component_id="component.guard.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="contraction",
+                required_attrs=("dtype", "shape"),
+                accepted_attrs=("dtype", "shape"),
+                logical_resources=("tensor",),
+                calibration_key_attrs=("dtype", "shape"),
+                context_fields=(),
+                required_facets=("compute", "access"),
+            )
+        )
+        self.assertEqual(
+            registry.select(
+                projection=projection,
+                topology_context=self._topology_context(),
+            ).status,
+            "unsupported",
+        )
+
+    def test_synchronization_facet_has_a_typed_complete_value(self):
+        evidence = WorkEvidence(
+            evidence_id="evidence:sync",
+            operation_ids=("operation:gemm",),
+            semantic_fact_ids=("operation:gemm",),
+            formula="one barrier",
+            unit="operations",
+            proof_kind="exact",
+        )
+        facet = WorkFacet(
+            "synchronization",
+            "complete",
+            SynchronizationWork(
+                "tl.synchronization/v1",
+                "barrier",
+                1,
+                (),
+                ("operation:gemm",),
+            ),
+            (evidence,),
+        )
+        self.assertEqual(facet.value.operation_count, 1)
+        interpreted = self._projection().alternatives[0]
+        wrong_source = replace(
+            facet.value, source_operation_ids=("operation:other",)
+        )
+        with self.assertRaisesRegex(ValueError, "synchronization Work source"):
+            replace(
+                interpreted,
+                synchronization=replace(facet, value=wrong_source),
+            )
+
+    def test_unconsumed_synchronization_facet_fails_closed(self):
+        interpreted = self._projection().alternatives[0]
+        evidence = WorkEvidence(
+            evidence_id="evidence:sync:unconsumed",
+            operation_ids=("operation:gemm",),
+            semantic_fact_ids=("operation:gemm",),
+            formula="one barrier",
+            unit="operations",
+            proof_kind="exact",
+        )
+        synchronization = WorkFacet(
+            "synchronization",
+            "complete",
+            SynchronizationWork(
+                "tl.synchronization/v1",
+                "barrier",
+                1,
+                (),
+                ("operation:gemm",),
+            ),
+            (evidence,),
+        )
+        projection = replace(
+            self._projection(),
+            alternatives=(
+                replace(interpreted, synchronization=synchronization),
+            ),
+        )
+        selection = builtin_work_component_registry().select(
+            projection=projection,
+            topology_context=self._topology_context(),
+        )
+        self.assertEqual(selection.status, "unsupported")
+        self.assertEqual(selection.diagnostics[0].code, "DAG_COMPONENT_UNREGISTERED")
+        with self.assertRaisesRegex(ValueError, "implemented cost projection"):
+            WorkComponentDescriptor(
+                component_id="component.fake-sync.v1",
+                accepted_work_schema="tl.work/v1",
+                accepted_kind="contraction",
+                required_attrs=("dtype", "shape"),
+                accepted_attrs=("dtype", "shape"),
+                logical_resources=("tensor",),
+                calibration_key_attrs=("dtype", "shape"),
+                context_fields=(),
+                required_facets=("compute", "synchronization"),
+            )
+
+    def test_incomplete_access_facet_codec_round_trip_and_tamper_rejection(self):
+        interpreted = self._projection(access_status="symbolic").alternatives[0]
+        report = SemanticAnalysisReport(
+            semantic_status="complete",
+            work_status="complete",
+            topology_status="complete",
+            interpreted_work=(interpreted,),
+            topology_summary=TopologySummary((), (), 0, 0, 0, 0, 0),
+            evidence=LoweringEvidence(),
+        )
+        encoded = encode_lowering_contract(report)
+        self.assertEqual(decode_lowering_contract(encoded), report)
+        tampered = json.loads(json.dumps(encoded))
+        access = tampered["interpreted_work"][0]["access"]
+        access["status"] = "complete"
+        access["diagnostics"] = []
+        with self.assertRaisesRegex(ValueError, "exact byte projections"):
+            decode_lowering_contract(tampered)
 
     def test_actor_assignment_has_exactly_one_owner_per_phase(self):
         assignments = (

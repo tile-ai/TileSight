@@ -21,7 +21,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 class PointwiseAddressProjectionContractTest(unittest.TestCase):
     @staticmethod
-    def _facts(*, opcode: str, axis_names: tuple[str, ...] = ("i",)):
+    def _facts(
+        *,
+        opcode: str,
+        axis_names: tuple[str, ...] = ("i",),
+        scope: str = "global",
+    ):
         def expression(
             expression_id,
             expression_opcode,
@@ -82,13 +87,18 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             index_root_ids=(root_id,),
             region_shape=(1,),
             enclosing_axis_ids=axis_ids,
+            value_root_id=None,
+        )
+        domain = SimpleNamespace(
+            id="domain:i", axis_ids=axis_ids, shape=tuple(8 for _ in axis_ids)
         )
         return (
             SimpleNamespace(
                 semantic=SimpleNamespace(axes=tuple(axes.values())),
+                domains={domain.id: domain},
                 buffers={
                     "buffer:0": SimpleNamespace(
-                        id="buffer:0", shape=(8,), dtype="float32", scope="global"
+                        id="buffer:0", shape=(8,), dtype="float32", scope=scope
                     )
                 },
                 accesses={"access:0": access},
@@ -129,6 +139,126 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
 
         with self.assertRaises(_AddressProjectionUnproved):
             self._footprint(opcode="identity", axis_names=("i", "i"))
+
+    def test_compute_facet_and_access_consumer_are_independent(self):
+        from tilesight_for_tilelang.lowering import (
+            PhaseTopologyCostContext,
+            PhaseWorkProjection,
+            TileLangSemanticInterpreter,
+            WorkDomainOwnership,
+            builtin_work_component_registry,
+        )
+
+        def interpret(scope):
+            facts, _operation, _axis_ids = self._facts(opcode="mod", scope=scope)
+            operation = SimpleNamespace(
+                id="operation:pointwise",
+                kind="elementwise",
+                domain_id="domain:i",
+                access_ids=("access:0",),
+                value_root_ids=(),
+                primitive_payload=None,
+                call_identity=None,
+                primitive_identity=None,
+            )
+            return TileLangSemanticInterpreter().interpret(
+                operation=operation,
+                facts=facts,
+                domain_ownership=WorkDomainOwnership(()),
+            )
+
+        context = PhaseTopologyCostContext(
+            phase_id="phase:pointwise",
+            semantic_threads=128,
+            pipeline_stages="not_applicable",
+            dependency_pattern=(),
+            evidence_ids=(),
+        )
+        registry = builtin_work_component_registry()
+        local = interpret("fragment")
+        self.assertEqual(
+            (local.status, local.access.status), ("complete", "unsupported")
+        )
+        self.assertEqual(local.complete_facets, frozenset({"compute"}))
+        self.assertEqual(
+            registry.select(
+                projection=PhaseWorkProjection(context.phase_id, local.work, (local,)),
+                topology_context=context,
+            ).status,
+            "complete",
+        )
+
+        direct_global = interpret("global")
+        self.assertEqual(
+            (direct_global.status, direct_global.access.status),
+            ("complete", "unsupported"),
+        )
+        self.assertTrue(direct_global.access.value.has_global_access)
+        self.assertEqual(
+            registry.select(
+                projection=PhaseWorkProjection(
+                    context.phase_id, direct_global.work, (direct_global,)
+                ),
+                topology_context=context,
+            ).status,
+            "unsupported",
+        )
+
+        direct_shared = interpret("shared")
+        self.assertEqual(
+            registry.select(
+                projection=PhaseWorkProjection(
+                    context.phase_id, direct_shared.work, (direct_shared,)
+                ),
+                topology_context=context,
+            ).status,
+            "unsupported",
+        )
+
+        scalar_state = interpret("scalar_state")
+        self.assertEqual(
+            registry.select(
+                projection=PhaseWorkProjection(
+                    context.phase_id, scalar_state.work, (scalar_state,)
+                ),
+                topology_context=context,
+            ).status,
+            "complete",
+        )
+
+    def test_atomic_is_not_interpreted_as_copy(self):
+        from tilesight_for_tilelang.lowering import (
+            TileLangSemanticInterpreter,
+            WorkDomainOwnership,
+        )
+
+        operation = SimpleNamespace(
+            id="operation:atomic",
+            kind="atomic",
+            domain_id=None,
+            access_ids=(),
+            value_root_ids=(),
+            primitive_payload=None,
+            call_identity="tl.tileop.atomic_add",
+            primitive_identity="tl.tileop.atomic_add",
+        )
+        facts = SimpleNamespace(
+            semantic=SimpleNamespace(axes=()),
+            domains={},
+            buffers={},
+            accesses={},
+            expressions={},
+        )
+        interpreted = TileLangSemanticInterpreter().interpret(
+            operation=operation,
+            facts=facts,
+            domain_ownership=WorkDomainOwnership(()),
+        )
+        self.assertEqual(interpreted.status, "unsupported")
+        self.assertIn(
+            "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE",
+            {item.code for item in interpreted.diagnostics},
+        )
 
 
 class WorkDomainOwnershipContractTest(unittest.TestCase):
@@ -348,19 +478,24 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual(attrs["tl.work.output_elements"], 8)
 
     def test_reduce_pointwise_casts_include_finite_loop_work_and_bytes(self):
-        works = tuple(
-            item.work
+        projections = tuple(
+            item
             for item in self.interpreted["reduce_sum_4096x1024_fp16"]
             if item.work is not None and item.work.kind == "pointwise"
         )
         by_elements = {
-            dict(item.attrs)["tl.work.logical_elements"]: item for item in works
+            dict(item.work.attrs)["tl.work.logical_elements"]: item
+            for item in projections
         }
         self.assertEqual(set(by_elements), {8, 8 * 1024})
-        self.assertEqual(by_elements[8 * 1024].flops, 8 * 1024)
-        self.assertEqual(by_elements[8 * 1024].bytes, 8 * 1024 * (2 + 4))
-        self.assertEqual(by_elements[8].flops, 8)
-        self.assertEqual(by_elements[8].bytes, 8 * (4 + 2))
+        self.assertEqual(by_elements[8 * 1024].work.flops, 8 * 1024)
+        self.assertEqual(by_elements[8 * 1024].work.bytes, 0)
+        self.assertEqual(by_elements[8 * 1024].access.value.read_bytes, 8 * 1024 * 2)
+        self.assertEqual(by_elements[8 * 1024].access.value.write_bytes, 8 * 1024 * 4)
+        self.assertEqual(by_elements[8].work.flops, 8)
+        self.assertEqual(by_elements[8].work.bytes, 0)
+        self.assertEqual(by_elements[8].access.value.read_bytes, 8 * 4)
+        self.assertEqual(by_elements[8].access.value.write_bytes, 8 * 2)
 
     def test_pointwise_histogram_is_typed_and_domain_scaled(self):
         works = tuple(
@@ -393,7 +528,9 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             if work is None or work.kind != "pointwise":
                 continue
             attrs = dict(work.attrs)
-            footprints = attrs["tl.work.access_footprints"]
+            projection = item.access.value
+            self.assertEqual(item.access.status, "complete")
+            footprints = projection.access_footprints
             reads = sum(
                 record[3]
                 for record in footprints
@@ -404,9 +541,9 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                 for record in footprints
                 if record[0] in {"write", "read_write", "atomic"}
             )
-            self.assertEqual(attrs["tl.work.read_bytes"], reads)
-            self.assertEqual(attrs["tl.work.write_bytes"], writes)
-            self.assertEqual(work.bytes, reads + writes)
+            self.assertEqual(projection.read_bytes, reads)
+            self.assertEqual(projection.write_bytes, writes)
+            self.assertEqual(work.bytes, 0)
             elements = attrs["tl.work.logical_elements"]
             proved_broadcast |= any(
                 dtype in dtype_bytes and footprint < elements * dtype_bytes[dtype]
@@ -441,11 +578,12 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                 self.assertIn(operation_id, interpreted.evidence.semantic_fact_ids)
                 self.assertEqual(interpreted.work.kind, "pointwise")
                 self.assertEqual(interpreted.work.flops, flops)
-                self.assertEqual(interpreted.work.bytes, byte_count)
+                self.assertEqual(interpreted.work.bytes, 0)
                 attrs = dict(interpreted.work.attrs)
                 self.assertEqual(attrs["tl.work.logical_elements"], elements)
                 self.assertEqual(
-                    attrs["tl.work.read_bytes"] + attrs["tl.work.write_bytes"],
+                    interpreted.access.value.read_bytes
+                    + interpreted.access.value.write_bytes,
                     byte_count,
                 )
 
@@ -462,7 +600,13 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                     item.operation_id
                     for item in self.interpreted[case_id]
                     if item.work is not None
-                    and item.work.flops + item.work.bytes > 0
+                    and (
+                        item.work.flops + item.work.bytes > 0
+                        or (
+                            item.work.kind == "pointwise"
+                            and dict(item.work.attrs)["tl.work.logical_elements"] > 0
+                        )
+                    )
                     and next(
                         operation
                         for operation in bundle.semantic.operations

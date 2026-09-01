@@ -73,16 +73,12 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 profile=cls.profile,
                 environment=cls.environment,
                 arch=cls.arch,
-                tilesight_revision=cls.manifest["environment"][
-                    "tilesight_revision"
-                ],
+                tilesight_revision=cls.manifest["environment"]["tilesight_revision"],
             )
 
     def test_gemm_periodic_and_full_native_are_complete(self):
         _analysis, _readiness, suite = self.outputs["gemm_1024_fp16"]
-        self.assertEqual(
-            set(suite.results), {"periodic.primary", "native.full_kernel"}
-        )
+        self.assertEqual(set(suite.results), {"periodic.primary", "native.full_kernel"})
         periodic = suite.results["periodic.primary"]
         native = suite.results["native.full_kernel"]
         self.assertEqual(periodic.overall_status, "complete")
@@ -119,8 +115,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         )
         self.assertEqual(len(result.artifact.schedules), 14)
         values = {
-            round(item.selected_ii_s, 18)
-            for item in result.artifact.schedules.values()
+            round(item.selected_ii_s, 18) for item in result.artifact.schedules.values()
         }
         self.assertEqual(len(values), 1)
         self.assertTrue(all(value > 0.0 for value in values))
@@ -131,25 +126,29 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
             )
         )
 
-    def test_reduce_and_conv_use_full_native(self):
-        expected = {
-            "reduce_sum_4096x1024_fp16": "native.full_kernel",
-            "conv2d_1x1_n1_c128_h64_w64_o256_fp16": "native.full_kernel",
-        }
-        for case_id, request_id in expected.items():
+    def test_reduce_and_conv_reject_unmodeled_direct_smem_service(self):
+        for case_id in (
+            "reduce_sum_4096x1024_fp16",
+            "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+        ):
             with self.subTest(case_id=case_id):
-                _analysis, _readiness, suite = self.outputs[case_id]
-                result = suite.results[request_id]
-                self.assertEqual(result.overall_status, "complete")
-                self.assertEqual(result.executable_scope, "full_native")
-                self.assertTrue(math.isfinite(result.artifact.total_s))
-                self.assertGreater(result.artifact.total_s, 0.0)
-                self.assertGreaterEqual(result.artifact.waves, 1)
-                contexts = {
-                    item.evidence.context_digest for item in result.cost_resolutions
-                }
-                expected_contexts = 2 if case_id.startswith("reduce_") else 1
-                self.assertEqual(len(contexts), expected_contexts)
+                _analysis, readiness, suite = self.outputs[case_id]
+                self.assertFalse(suite.results)
+                self.assertTrue(readiness.reports)
+                self.assertTrue(
+                    all(
+                        report.readiness == "not_ready"
+                        for report in readiness.reports.values()
+                    )
+                )
+                self.assertIn(
+                    "DAG_COMPONENT_UNREGISTERED",
+                    {
+                        item.code
+                        for report in readiness.reports.values()
+                        for item in report.blockers
+                    },
+                )
 
     def test_numeric_references_contexts_and_consumed_phases_match_manifest(self):
         def context_payload(item):
@@ -176,9 +175,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                             request_id
                         ).calibration_requirements
                     }
-                    actual_phases = {
-                        item.phase_id for item in result.cost_resolutions
-                    }
+                    actual_phases = {item.phase_id for item in result.cost_resolutions}
                     self.assertEqual(actual_phases, expected_phases)
                     expected_key = (
                         "periodic_lowering_expected"
@@ -224,7 +221,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
             _validate_official_cost_consumption,
         )
 
-        case_id = "reduce_sum_4096x1024_fp16"
+        case_id = "gemm_1024_fp16"
         request_id = "native.full_kernel"
         _analysis, readiness, suite = self.outputs[case_id]
         result = suite.results[request_id]
@@ -232,22 +229,27 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
             item.phase_id
             for item in readiness.report(request_id).calibration_requirements
         )
-        second_context = result.cost_contexts[1]
         from tilesight_for_tilelang.contracts import content_digest
 
-        second_digest = content_digest(second_context)
-        victim = next(
-            item
-            for item in result.cost_resolutions
-            if item.evidence is not None
-            and item.evidence.context_digest == second_digest
+        second_context = replace(
+            result.cost_contexts[0],
+            wave_kind="tail",
+            work_units=max(1, result.cost_contexts[0].work_units - 1),
         )
-        mutated = tuple(item for item in result.cost_resolutions if item is not victim)
+        second_digest = content_digest(second_context)
+        second_wave = tuple(
+            replace(
+                item,
+                evidence=replace(item.evidence, context_digest=second_digest),
+            )
+            for item in result.cost_resolutions
+        )
+        mutated = (*result.cost_resolutions, *second_wave[:-1])
         with self.assertRaisesRegex(ValueError, "Cartesian product"):
             _validate_official_cost_consumption(
                 selected_phase_ids,
                 mutated,
-                result.cost_contexts,
+                (*result.cost_contexts, second_context),
                 estimate_scope="official_wave",
             )
 
@@ -273,11 +275,12 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 if item.component_id != "tilelang.transfer.copy.v1"
             ),
         )
-        with patch(
-            "tilesight.fused_op_pipeline_wave.periodic_schedule.schedule_periodic_dag"
-        ) as schedule, patch(
-            "tilesight.tilesight_new_api.model_native"
-        ) as native:
+        with (
+            patch(
+                "tilesight.fused_op_pipeline_wave.periodic_schedule.schedule_periodic_dag"
+            ) as schedule,
+            patch("tilesight.tilesight_new_api.model_native") as native,
+        ):
             _analysis, _readiness, suite = build_stage6_lowering_results(
                 semantic,
                 case_id="gemm_1024_fp16",
@@ -315,7 +318,10 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         self.assertEqual(periodic.error_code, "EXTERNAL_COMPONENT_FAILED")
         self.assertIsNone(periodic.artifact)
         self.assertTrue(
-            any(item.code == "DAG_OFFICIAL_NUMERIC_FAILED" for item in periodic.diagnostics)
+            any(
+                item.code == "DAG_OFFICIAL_NUMERIC_FAILED"
+                for item in periodic.diagnostics
+            )
         )
 
     def test_external_native_failure_is_typed_without_preflight_evidence(self):

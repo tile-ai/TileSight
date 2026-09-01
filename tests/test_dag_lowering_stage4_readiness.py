@@ -536,10 +536,12 @@ class DagLoweringStage4ReadinessTest(unittest.TestCase):
                             for value in attrs["tl.work.expression_signature"]
                         ),
                         tuple(
-                            tuple(value) for value in attrs["tl.work.access_footprints"]
+                            tuple(value)
+                            for value in item.access.value.access_footprints
                         ),
                         item.work.flops,
-                        item.work.bytes,
+                        item.access.value.read_bytes
+                        + item.access.value.write_bytes,
                     )
                 ] += 1
             return result

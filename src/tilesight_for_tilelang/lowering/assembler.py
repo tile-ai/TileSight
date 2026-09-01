@@ -56,6 +56,7 @@ from .contracts import (
     NativeExecutionBinding,
     NonExecutableIRSummary,
     PhaseTopologyCostContext,
+    PhaseWorkProjection,
     PipelineReleaseBinding,
     ReadinessFacts,
     ResourceOrderBinding,
@@ -82,6 +83,7 @@ from .work import (
     build_work_domain_ownership,
     build_work_multiplicity,
     project_phase_work,
+    project_phase_work_projections,
     validate_work_multiplicity,
 )
 
@@ -250,6 +252,7 @@ class _PreparedLowering:
     topology: StructuralProjection
     interpreted: tuple[InterpretedWork, ...]
     phase_work: dict[str, LogicalWorkSpec]
+    phase_projections: dict[str, PhaseWorkProjection]
     multiplicity: MultiplicityLedger
     actors: tuple[ActorAssignment, ...]
     cost_bindings: tuple[CostBindingDescriptor, ...]
@@ -300,21 +303,30 @@ def _merge_evidence(
     topology: StructuralProjection, interpreted: tuple[InterpretedWork, ...]
 ) -> LoweringEvidence:
     records = list(topology.evidence.records)
-    records.extend(
-        LoweringEvidenceRecord(
-            evidence_id=item.evidence.evidence_id,
-            kind="logical_work_formula",
-            semantic_fact_ids=item.evidence.semantic_fact_ids,
-            proof=item.evidence.formula,
-            attributes={
-                "operation_ids": item.evidence.operation_ids,
-                "unit": item.evidence.unit,
-                "proof_kind": item.evidence.proof_kind,
-                "parameter_bindings": item.evidence.parameter_bindings,
-            },
-        )
-        for item in interpreted
-    )
+    for item in interpreted:
+        for facet in (item.compute, item.access, item.synchronization):
+            if facet is None:
+                continue
+            records.extend(
+                LoweringEvidenceRecord(
+                    evidence_id=evidence.evidence_id,
+                    kind=(
+                        "logical_work_formula"
+                        if facet.facet == "compute"
+                        else f"{facet.facet}_work_formula"
+                    ),
+                    semantic_fact_ids=evidence.semantic_fact_ids,
+                    proof=evidence.formula,
+                    attributes={
+                        "facet": facet.facet,
+                        "operation_ids": evidence.operation_ids,
+                        "unit": evidence.unit,
+                        "proof_kind": evidence.proof_kind,
+                        "parameter_bindings": evidence.parameter_bindings,
+                    },
+                )
+                for evidence in facet.evidence
+            )
     return LoweringEvidence(tuple(records))
 
 
@@ -337,6 +349,9 @@ def _prepare(
     )
     phase_work, phase_diagnostics = project_phase_work(
         topology=topology, interpreted=interpreted
+    )
+    phase_projections = project_phase_work_projections(
+        topology=topology, interpreted=interpreted, phase_work=phase_work
     )
     multiplicity = build_work_multiplicity(
         semantic=semantic,
@@ -418,8 +433,7 @@ def _prepare(
         selections = (
             tuple(
                 registry.select(
-                    phase_id=phase_id,
-                    work=phase_work[phase_id],
+                    projection=phase_projections[phase_id],
                     topology_context=topology_contexts[phase_id],
                 )
                 for phase_id in topology.phase_ids
@@ -516,6 +530,7 @@ def _prepare(
         topology=topology,
         interpreted=interpreted,
         phase_work=phase_work,
+        phase_projections=phase_projections,
         multiplicity=multiplicity,
         actors=actors,
         cost_bindings=bindings,
@@ -894,10 +909,43 @@ def _filter_resource_orders(
     return result
 
 
-def _work(work: LogicalWorkSpec) -> Any:
+def _work(work: LogicalWorkSpec, binding: CostBindingDescriptor) -> Any:
     from tilesight.tilesight_new_api import Work
 
-    return Work(kind=work.kind, flops=work.flops, bytes=work.bytes, attrs=work.attrs)
+    attrs = dict(work.attrs)
+    identity = {
+        "tl.work.kind": work.kind,
+        "tl.work.flops": work.flops,
+        "tl.work.bytes": work.bytes,
+    }
+    binding_fields = dict(binding.calibration_key_fields)
+    missing_identity = set(identity) - set(binding_fields)
+    if missing_identity:
+        raise ValueError(
+            f"cost binding lacks Work identity fields {sorted(missing_identity)}"
+        )
+    for name, value in binding_fields.items():
+        if not name.startswith("tl.work."):
+            continue
+        if name in identity:
+            if identity[name] != value:
+                raise ValueError(f"Work identity {name!r} disagrees with cost binding")
+            continue
+        if name in attrs and attrs[name] != value:
+            raise ValueError(f"Work attr {name!r} disagrees with cost binding")
+        attrs[name] = value
+    return Work(kind=work.kind, flops=work.flops, bytes=work.bytes, attrs=attrs)
+
+
+def _phase_cost_binding(
+    prepared: _PreparedLowering, phase_id: str
+) -> CostBindingDescriptor:
+    matches = tuple(
+        item for item in prepared.cost_bindings if item.phase_id == phase_id
+    )
+    if len(matches) != 1:
+        raise ValueError(f"phase {phase_id!r} requires exactly one cost binding")
+    return matches[0]
 
 
 def _event(phase: Any, kind: str) -> Any:
@@ -1105,7 +1153,10 @@ def _assemble_loop(
         phases = {
             phase_id: actor_builders[owner_by_phase[phase_id]].phase(
                 phase_id,
-                work=_work(prepared.phase_work[phase_id]),
+                work=_work(
+                    prepared.phase_work[phase_id],
+                    _phase_cost_binding(prepared, phase_id),
+                ),
                 timing=None,
                 reads=phase_io[phase_id][0],
                 writes=phase_io[phase_id][1],
@@ -1360,7 +1411,10 @@ def _assemble_native(
             for phase_id in owned:
                 phase_values[phase_id] = actor_builders[owner_by_phase[phase_id]].phase(
                     phase_id,
-                    work=_work(prepared.phase_work[phase_id]),
+                    work=_work(
+                        prepared.phase_work[phase_id],
+                        _phase_cost_binding(prepared, phase_id),
+                    ),
                     timing=None,
                     reads=phase_io[phase_id][0],
                     writes=phase_io[phase_id][1],
@@ -1926,8 +1980,7 @@ def _build_costed_programs(
         tilesight_revision=tilesight_revision,
     )
     if not readiness.reports or not any(
-        item.readiness == "complete_except_cost"
-        for item in readiness.reports.values()
+        item.readiness == "complete_except_cost" for item in readiness.reports.values()
     ):
         return analysis, readiness, ()
     if registry is None:
@@ -1994,10 +2047,7 @@ def build_stage5_cost_reports(
         registry=registry,
         tilesight_revision=tilesight_revision,
     )
-    reports = {
-        item.coverage.request_id: item.coverage
-        for item in programs
-    }
+    reports = {item.coverage.request_id: item.coverage for item in programs}
     return analysis, readiness, WorkCostCoverageSuite(case_id, reports)
 
 
@@ -2017,9 +2067,7 @@ def _periodic_schedule_summary(
         recurrence_ii_s=lower.recurrence_ii,
         credit_ii_s=lower.credit_ii,
         search_complete=envelope.search_complete,
-        endpoint_scope=(
-            "model_exhaustive" if envelope.search_complete else "searched"
-        ),
+        endpoint_scope=("model_exhaustive" if envelope.search_complete else "searched"),
         phase_starts=tuple(sorted(witness.phase_starts.items())),
         resource_orders=tuple(
             (resource, tuple(phases))
@@ -2064,7 +2112,10 @@ def _validate_official_cost_consumption(
         for context_digest in context_digests
         for phase_id in expected_phase_ids
     }
-    if len(actual_identities) != len(resolutions) or actual_identities != expected_identities:
+    if (
+        len(actual_identities) != len(resolutions)
+        or actual_identities != expected_identities
+    ):
         raise ValueError(
             "official phase timings do not form the selected-phase/context "
             "Cartesian product"
@@ -2146,14 +2197,12 @@ def _lowering_result(
             summaries: dict[str, NonExecutableIRSummary] = {}
             assert ready.non_executable_summary is not None
             for region_id, item in assembled.periodic:
-                dag = item.kernel_ir.lower_periodic(item.loop_name, oracle=program.oracle)
-                envelope = schedule_periodic_dag(
-                    dag, SearchConfig(strategy="auto")
+                dag = item.kernel_ir.lower_periodic(
+                    item.loop_name, oracle=program.oracle
                 )
+                envelope = schedule_periodic_dag(dag, SearchConfig(strategy="auto"))
                 dags[region_id] = dag
-                schedules[region_id] = _periodic_schedule_summary(
-                    region_id, envelope
-                )
+                schedules[region_id] = _periodic_schedule_summary(region_id, envelope)
                 summaries[region_id] = ready.non_executable_summary
             artifact: Any = PeriodicArtifact(dags, schedules, summaries)
             numeric_scope = request.numeric_scope
@@ -2173,7 +2222,9 @@ def _lowering_result(
             from tilesight.tilesight_new_api import model_native
 
             if arch is None:
-                raise ValueError("full-native numeric lowering requires an architecture")
+                raise ValueError(
+                    "full-native numeric lowering requires an architecture"
+                )
             assert assembled.kernel_ir is not None and assembled.region_ir is not None
             assert request.native_execution is not None
             native = model_native(
@@ -2192,9 +2243,7 @@ def _lowering_result(
                 total_s=native.total_s,
                 per_work_unit_s=native.per_work_unit_s,
                 resident_ctas_per_sm=native.resident_ctas_per_sm,
-                effective_resident_ctas_per_sm=(
-                    native.effective_resident_ctas_per_sm
-                ),
+                effective_resident_ctas_per_sm=(native.effective_resident_ctas_per_sm),
                 waves=native.grid.waves,
             )
             numeric_scope = request.numeric_scope

@@ -13,21 +13,43 @@ from ..models import Diagnostic
 from ..semantic_literals import LossyLiteralProjectionError, literal_runtime_value
 from ..vnext_schema import SemanticOperationFact
 from .contracts import (
+    AccessProjectionSet,
     InterpretedWork,
     JsonFields,
     LogicalWorkSpec,
     MultiplicityLedger,
     MultiplicityLedgerEntry,
     MultiplicityMirror,
+    PhaseWorkProjection,
     WorkAxisOwnership,
     WorkDomainOwnership,
     WorkEvidence,
+    WorkFacet,
 )
 
 WORK_SCHEMA = "tl.work/v1"
 _COMPARE_OPS = {"eq", "ne", "lt", "le", "gt", "ge"}
 _SELECT_OPS = {"select", "if.then.else", "tirx.if.then.else", "where"}
 _SFU_TOKENS = ("exp", "log", "tanh", "sin", "cos", "sqrt", "rsqrt", "rcp")
+
+
+def semantic_kind_to_work_kind(kind: str) -> str | None:
+    """Return the generic Work kind owned by a semantic operation kind.
+
+    This is the single routing table shared by interpretation and audit gates.
+    ``None`` means that no built-in Work component currently owns the semantic
+    kind; it is not a kernel-family classification.
+    """
+
+    if kind in {"copy", "memory"}:
+        return "transfer"
+    if kind == "contraction":
+        return "contraction"
+    if kind == "reduction":
+        return "reduction"
+    if kind in {"arithmetic", "elementwise", "fill"}:
+        return "pointwise"
+    return None
 
 
 def _token(value: str) -> str:
@@ -310,9 +332,7 @@ def _affine_work_coefficients(
         left = facts.expressions.get(expression.operand_ids[0])
         right = facts.expressions.get(expression.operand_ids[1])
         left_literal = None if left is None else _exact_literal(left.literal)
-        right_literal = (
-            None if right is None else _exact_literal(right.literal)
-        )
+        right_literal = None if right is None else _exact_literal(right.literal)
         literal, child_id = (
             (left_literal, expression.operand_ids[1])
             if type(left_literal) in {int, float}
@@ -565,15 +585,25 @@ class TileLangSemanticInterpreter:
                 "DAG_WORK_OPAQUE",
                 f"opaque call {operation.call_identity or operation.primitive_identity}",
             )
-        if operation.kind in {"copy", "memory", "atomic"}:
+        if operation.kind == "atomic":
+            return self._incomplete(
+                operation,
+                facts,
+                "unsupported",
+                "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE",
+                "atomic access requires a dedicated workload component",
+                access=self._access_facet(operation, facts, bindings),
+            )
+        work_kind = semantic_kind_to_work_kind(operation.kind)
+        if work_kind == "transfer":
             return self._transfer(operation, facts, bindings)
-        if operation.kind == "contraction":
+        if work_kind == "contraction":
             return self._contraction(operation, facts, bindings)
-        if operation.kind == "reduction":
+        if work_kind == "reduction":
             return self._reduction(
                 operation, facts, bindings, domain_ownership.lifted_axis_ids
             )
-        if operation.kind in {"arithmetic", "elementwise", "fill"}:
+        if work_kind == "pointwise":
             return self._pointwise(
                 operation, facts, bindings, domain_ownership.lifted_axis_ids
             )
@@ -630,6 +660,8 @@ class TileLangSemanticInterpreter:
         status: str,
         code: str,
         message: str,
+        *,
+        access: WorkFacet | None = None,
     ) -> InterpretedWork:
         evidence = WorkEvidence(
             evidence_id=f"work.evidence.{_token(operation.id)}",
@@ -639,12 +671,17 @@ class TileLangSemanticInterpreter:
             unit="unknown",
             proof_kind=status,
         )
+        access = access or self._access_facet(operation, facts, {})
         return InterpretedWork(
-            operation.id,
-            None,
-            evidence,
-            status,
-            (_diagnostic(code, message),),
+            operation_id=operation.id,
+            compute=WorkFacet(
+                "compute",
+                status,
+                None,
+                (evidence,),
+                (_diagnostic(code, message),),
+            ),
+            access=access,
         )
 
     def _complete(
@@ -659,6 +696,7 @@ class TileLangSemanticInterpreter:
         attrs: dict[str, Any],
         formula: str,
         unit: str,
+        access: WorkFacet | None = None,
     ) -> InterpretedWork:
         common = {
             "tl.work.schema": WORK_SCHEMA,
@@ -675,33 +713,119 @@ class TileLangSemanticInterpreter:
             proof_kind="exact",
             parameter_bindings=tuple(sorted(bindings.items())),
         )
+        work = LogicalWorkSpec(
+            schema_version=WORK_SCHEMA,
+            kind=kind,
+            flops=flops,
+            bytes=byte_count,
+            attrs=common,
+            source_operation_ids=(operation.id,),
+        )
         return InterpretedWork(
-            operation.id,
-            LogicalWorkSpec(
-                schema_version=WORK_SCHEMA,
-                kind=kind,
-                flops=flops,
-                bytes=byte_count,
-                attrs=common,
-                source_operation_ids=(operation.id,),
+            operation_id=operation.id,
+            compute=WorkFacet(
+                "compute",
+                "complete",
+                work,
+                (evidence,),
             ),
-            evidence,
-            "complete",
+            access=access or self._access_facet(operation, facts, bindings),
+        )
+
+    def _access_facet(
+        self,
+        operation: SemanticOperationFact,
+        facts: Any,
+        bindings: dict[str, Any],
+        *,
+        pointwise_axis_ids: tuple[str, ...] | None = None,
+    ) -> WorkFacet:
+        """Project access independently of the operation's compute Work."""
+
+        access_scopes = tuple(
+            sorted(
+                {
+                    facts.buffers[facts.accesses[item].buffer_id].scope
+                    for item in operation.access_ids
+                }
+            )
+        )
+        formula = "sum(exact semantic access footprints)"
+        status = "complete"
+        diagnostic: Diagnostic | None = None
+        try:
+            footprint = (
+                _access_footprint(operation, facts, bindings)
+                if pointwise_axis_ids is None
+                else _projected_pointwise_footprint(
+                    operation, facts, bindings, pointwise_axis_ids
+                )
+            )
+        except _AddressProjectionUnproved as error:
+            footprint = None
+            status = "unsupported"
+            formula = str(error)
+            diagnostic = _diagnostic("DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE", formula)
+        if footprint is None and diagnostic is None:
+            status = "symbolic"
+            formula = "access footprint or dtype is unresolved"
+            diagnostic = _diagnostic(
+                "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC"
+                if pointwise_axis_ids is not None
+                else "DAG_WORK_ACCESS_SYMBOLIC",
+                formula,
+            )
+        evidence = WorkEvidence(
+            evidence_id=f"work.access.evidence.{_token(operation.id)}",
+            operation_ids=(operation.id,),
+            semantic_fact_ids=self._evidence_ids(operation, facts),
+            formula=formula,
+            unit="bytes_per_phase_occurrence",
+            proof_kind="exact" if status == "complete" else status,
+            parameter_bindings=tuple(sorted(bindings.items())),
+        )
+        if footprint is not None:
+            read_bytes, write_bytes, accesses = footprint
+            projection = AccessProjectionSet(
+                access_scopes=access_scopes,
+                read_bytes=read_bytes,
+                write_bytes=write_bytes,
+                access_footprints=accesses,
+            )
+        else:
+            projection = AccessProjectionSet(
+                access_scopes=access_scopes,
+                read_bytes=None,
+                write_bytes=None,
+                unproved_access_ids=operation.access_ids,
+            )
+        return WorkFacet(
+            "access",
+            status,
+            projection,
+            (evidence,),
+            () if diagnostic is None else (diagnostic,),
         )
 
     def _transfer(
         self, operation: SemanticOperationFact, facts: Any, bindings: dict[str, Any]
     ) -> InterpretedWork:
-        footprint = _access_footprint(operation, facts, bindings)
-        if footprint is None:
+        access = self._access_facet(operation, facts, bindings)
+        projection = access.value
+        assert isinstance(projection, AccessProjectionSet)
+        if access.status != "complete":
             return self._incomplete(
                 operation,
                 facts,
                 "symbolic",
                 "DAG_WORK_TRANSFER_SYMBOLIC",
                 "transfer footprint or dtype is unresolved",
+                access=access,
             )
-        read_bytes, write_bytes, accesses = footprint
+        assert projection.read_bytes is not None
+        assert projection.write_bytes is not None
+        read_bytes = projection.read_bytes
+        write_bytes = projection.write_bytes
         transports = tuple(
             sorted(
                 {
@@ -712,7 +836,6 @@ class TileLangSemanticInterpreter:
             )
         )
         engine = "tma" if "tma" in transports else "copy"
-        scopes = tuple(item[1] for item in accesses)
         return self._complete(
             operation,
             facts,
@@ -722,15 +845,10 @@ class TileLangSemanticInterpreter:
             byte_count=max(read_bytes, write_bytes),
             attrs={
                 "tl.work.engine": engine,
-                "tl.work.request_bytes": max(read_bytes, write_bytes),
-                "tl.work.read_bytes": read_bytes,
-                "tl.work.write_bytes": write_bytes,
-                "tl.work.source_scope": scopes[0] if scopes else "unknown",
-                "tl.work.target_scope": scopes[-1] if scopes else "unknown",
-                "tl.work.access_footprints": accesses,
             },
             formula="max(sum(read footprints), sum(write footprints))",
             unit="bytes_per_phase_occurrence",
+            access=access,
         )
 
     def _contraction(
@@ -811,27 +929,11 @@ class TileLangSemanticInterpreter:
         totals: Counter[str] = Counter()
         for category, _opcode, _dtype, count in histogram:
             totals[category] += count * elements
-        try:
-            footprint = _projected_pointwise_footprint(
-                operation, facts, bindings, axis_ids
-            )
-        except _AddressProjectionUnproved as error:
-            return self._incomplete(
-                operation,
-                facts,
-                "unsupported",
-                "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
-                str(error),
-            )
-        if footprint is None:
-            return self._incomplete(
-                operation,
-                facts,
-                "symbolic",
-                "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC",
-                "pointwise access footprint is unresolved",
-            )
-        read_bytes, write_bytes, accesses = footprint
+        access = self._access_facet(
+            operation, facts, bindings, pointwise_axis_ids=axis_ids
+        )
+        projection = access.value
+        assert isinstance(projection, AccessProjectionSet)
         operation_count = sum(totals.values()) - totals.get("assignment", 0)
         return self._complete(
             operation,
@@ -839,19 +941,17 @@ class TileLangSemanticInterpreter:
             bindings,
             kind="pointwise",
             flops=operation_count,
-            byte_count=read_bytes + write_bytes,
+            byte_count=0,
             attrs={
                 "tl.work.domain_shape": shape,
                 "tl.work.logical_elements": elements,
                 "tl.work.expression_signature": histogram,
                 "tl.work.operation_histogram": tuple(sorted(totals.items())),
                 "tl.work.has_sfu": totals.get("sfu", 0) > 0,
-                "tl.work.read_bytes": read_bytes,
-                "tl.work.write_bytes": write_bytes,
-                "tl.work.access_footprints": accesses,
             },
             formula="typed expression histogram * logical output domain",
             unit="ops_per_phase_occurrence",
+            access=access,
         )
 
     def _reduction(
@@ -965,6 +1065,38 @@ def project_phase_work(
     return result, tuple(diagnostics)
 
 
+def project_phase_work_projections(
+    *,
+    topology: Any,
+    interpreted: tuple[InterpretedWork, ...],
+    phase_work: dict[str, LogicalWorkSpec],
+) -> dict[str, PhaseWorkProjection]:
+    """Carry facet values and evidence into the phase/component boundary."""
+
+    by_operation = {item.operation_id: item for item in interpreted}
+    result: dict[str, PhaseWorkProjection] = {}
+    for phase in topology.phases:
+        members = tuple(by_operation.get(item) for item in phase.operation_ids)
+        if (
+            phase.phase_id not in phase_work
+            or not members
+            or any(item is None for item in members)
+        ):
+            continue
+        result[phase.phase_id] = PhaseWorkProjection(
+            phase_id=phase.phase_id,
+            work=phase_work[phase.phase_id],
+            alternatives=tuple(item for item in members if item is not None),
+        )
+    return result
+
+
+def _has_multiplicity_work(work: LogicalWorkSpec) -> bool:
+    if work.kind == "pointwise":
+        return dict(work.attrs).get("tl.work.logical_elements", 0) != 0
+    return work.flops + work.bytes != 0
+
+
 def build_work_multiplicity(
     *,
     semantic: Any,
@@ -989,7 +1121,7 @@ def build_work_multiplicity(
     for item in interpreted:
         if item.status != "complete" or item.work is None:
             continue
-        if item.work.flops + item.work.bytes == 0:
+        if not _has_multiplicity_work(item.work):
             continue
         operation = operations[item.operation_id]
         if operation.domain_id is None:
@@ -1027,7 +1159,7 @@ def build_work_multiplicity(
                     proof_evidence_ids=(item.evidence.evidence_id,),
                 )
             )
-        if not work_factors and item.work.flops + item.work.bytes > 0:
+        if not work_factors and _has_multiplicity_work(item.work):
             entries.append(
                 MultiplicityLedgerEntry(
                     entry_id=f"work.factor.{_token(operation.id)}.identity",
@@ -1274,7 +1406,7 @@ def validate_work_multiplicity(
     for item in interpreted:
         if item.status != "complete" or item.work is None:
             continue
-        if item.work.flops + item.work.bytes == 0:
+        if not _has_multiplicity_work(item.work):
             continue
         operation = operations[item.operation_id]
         domain = domains.get(operation.domain_id)
@@ -1511,22 +1643,9 @@ def validate_work_multiplicity(
                 f"operation {operation.id} contraction factors disagree with FLOPs"
             )
         elif item.work.kind == "pointwise":
-            footprints = attrs.get("tl.work.access_footprints", ())
-            read_bytes = sum(
-                record[3]
-                for record in footprints
-                if record[0] in {"read", "read_write", "atomic"}
-            )
-            write_bytes = sum(
-                record[3]
-                for record in footprints
-                if record[0] in {"write", "read_write", "atomic"}
-            )
             if (
                 attrs.get("tl.work.logical_elements") != logical_elements
-                or attrs.get("tl.work.read_bytes") != read_bytes
-                or attrs.get("tl.work.write_bytes") != write_bytes
-                or item.work.bytes != read_bytes + write_bytes
+                or item.work.bytes != 0
             ):
                 errors.append(f"operation {operation.id} pointwise factors disagree")
         elif (
@@ -1535,7 +1654,13 @@ def validate_work_multiplicity(
         ):
             errors.append(f"operation {operation.id} reduction factors disagree")
         elif item.work.kind == "transfer":
-            footprints = attrs.get("tl.work.access_footprints", ())
+            projection = item.access.value
+            if item.access.status != "complete" or not isinstance(
+                projection, AccessProjectionSet
+            ):
+                errors.append(f"operation {operation.id} transfer access is incomplete")
+                continue
+            footprints = projection.access_footprints
             read_bytes = sum(
                 record[3]
                 for record in footprints
@@ -1547,9 +1672,8 @@ def validate_work_multiplicity(
                 if record[0] in {"write", "read_write", "atomic"}
             )
             if (
-                attrs.get("tl.work.read_bytes") != read_bytes
-                or attrs.get("tl.work.write_bytes") != write_bytes
-                or attrs.get("tl.work.request_bytes") != max(read_bytes, write_bytes)
+                projection.read_bytes != read_bytes
+                or projection.write_bytes != write_bytes
                 or item.work.bytes != max(read_bytes, write_bytes)
             ):
                 errors.append(f"operation {operation.id} transfer factors disagree")
@@ -1562,5 +1686,6 @@ __all__ = [
     "build_work_domain_ownership",
     "build_work_multiplicity",
     "project_phase_work",
+    "project_phase_work_projections",
     "validate_work_multiplicity",
 ]

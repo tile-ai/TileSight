@@ -10,8 +10,8 @@ from .contracts import (
     CostBindingDescriptor,
     InterpretedWork,
     JsonFields,
-    LogicalWorkSpec,
     PhaseTopologyCostContext,
+    PhaseWorkProjection,
     ResourceOrderBinding,
     WorkDomainOwnership,
 )
@@ -65,8 +65,7 @@ class WorkComponentSelector(Protocol):
     def select(
         self,
         *,
-        phase_id: str,
-        work: LogicalWorkSpec,
+        projection: PhaseWorkProjection,
         topology_context: PhaseTopologyCostContext,
     ) -> ComponentSelection: ...
 

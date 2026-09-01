@@ -6,10 +6,11 @@ from dataclasses import dataclass
 
 from ..models import Diagnostic
 from .contracts import (
+    AccessProjectionSet,
     CostBindingDescriptor,
     JsonFields,
-    LogicalWorkSpec,
     PhaseTopologyCostContext,
+    PhaseWorkProjection,
 )
 
 _COMMON_ATTRS = (
@@ -29,6 +30,9 @@ class WorkComponentDescriptor:
     logical_resources: tuple[str, ...]
     calibration_key_attrs: tuple[str, ...]
     context_fields: tuple[str, ...]
+    required_facets: tuple[str, ...] = ("compute",)
+    consumed_access_scopes: tuple[str, ...] = ()
+    facet_calibration_key_fields: tuple[str, ...] = ()
     required_attr_values: JsonFields = ()
     topology_key_fields: tuple[str, ...] = ()
     conflict_policy: str = "exclusive_component"
@@ -49,15 +53,34 @@ class WorkComponentDescriptor:
             ("calibration_key_attrs", self.calibration_key_attrs),
             ("context_fields", self.context_fields),
             ("topology_key_fields", self.topology_key_fields),
+            ("required_facets", self.required_facets),
+            ("consumed_access_scopes", self.consumed_access_scopes),
+            ("facet_calibration_key_fields", self.facet_calibration_key_fields),
         ):
             if len(values) != len(set(values)):
                 raise ValueError(f"{label} cannot contain duplicates")
         if not self.logical_resources:
             raise ValueError("a Work component must declare logical resources")
+        if not self.required_facets or not set(self.required_facets).issubset(
+            {"compute", "access"}
+        ):
+            raise ValueError(
+                "required_facets must name facets with implemented cost projection"
+            )
         if not set(self.required_attrs).issubset(self.accepted_attrs):
             raise ValueError("required_attrs must be included in accepted_attrs")
         if not set(self.calibration_key_attrs).issubset(self.accepted_attrs):
             raise ValueError("calibration_key_attrs must be included in accepted_attrs")
+        supported_facet_fields = {
+            "tl.work.request_bytes",
+            "tl.work.read_bytes",
+            "tl.work.write_bytes",
+            "tl.work.source_scope",
+            "tl.work.target_scope",
+            "tl.work.access_footprints",
+        }
+        if not set(self.facet_calibration_key_fields).issubset(supported_facet_fields):
+            raise ValueError("unknown facet calibration key field")
         if self.accepted_kind not in {
             "transfer",
             "contraction",
@@ -75,11 +98,37 @@ class WorkComponentDescriptor:
         if self.composition_policy != "calibrated_workload_timing":
             raise ValueError("unsupported component composition policy")
 
-    def accepts(self, work: LogicalWorkSpec) -> bool:
+    def accepts(self, projection: PhaseWorkProjection) -> bool:
+        work = projection.work
         attrs = {key for key, _value in work.attrs}
+        access_facets = projection.facet_alternatives("access")
+        access_values = tuple(
+            item.value
+            for item in access_facets
+            if isinstance(item.value, AccessProjectionSet)
+        )
+        observed_scopes = {
+            scope for value in access_values for scope in value.access_scopes
+        }
+        required_access_is_uniform = "access" not in self.required_facets or (
+            len(access_facets) == len(projection.alternatives)
+            and all(item.status == "complete" for item in access_facets)
+            and len(access_values) == len(access_facets)
+            and len(set(access_values)) == 1
+        )
+        access_scope_facts_are_total = len(access_facets) == len(
+            projection.alternatives
+        ) and len(access_values) == len(access_facets)
+        synchronization_facets = projection.facet_alternatives("synchronization")
+        synchronization_is_consumed = not synchronization_facets
         return (
             work.schema_version == self.accepted_work_schema
             and work.kind == self.accepted_kind
+            and set(self.required_facets).issubset(projection.complete_facets)
+            and required_access_is_uniform
+            and access_scope_facts_are_total
+            and observed_scopes.issubset(self.consumed_access_scopes)
+            and synchronization_is_consumed
             and set(self.required_attrs).issubset(attrs)
             and attrs.issubset(self.accepted_attrs)
             and all(
@@ -91,10 +140,10 @@ class WorkComponentDescriptor:
     def bind(
         self,
         *,
-        phase_id: str,
-        work: LogicalWorkSpec,
+        projection: PhaseWorkProjection,
         topology_context: PhaseTopologyCostContext,
     ) -> CostBindingDescriptor:
+        work = projection.work
         attrs = dict(work.attrs)
         missing = set(self.calibration_key_attrs) - set(attrs)
         if missing:
@@ -112,8 +161,52 @@ class WorkComponentDescriptor:
                 f"component {self.component_id} lacks topology calibration fields "
                 f"{sorted(missing_topology)}"
             )
+        facet_fields: dict[str, object] = {}
+        if self.facet_calibration_key_fields:
+            access_facets = projection.facet_alternatives("access")
+            access_values = tuple(
+                item.value
+                for item in access_facets
+                if item.status == "complete"
+                and isinstance(item.value, AccessProjectionSet)
+            )
+            if (
+                len(access_values) != len(projection.alternatives)
+                or len(set(access_values)) != 1
+            ):
+                raise ValueError("access facet is not complete and uniform")
+            access = access_values[0]
+            assert access.read_bytes is not None and access.write_bytes is not None
+            footprints = access.access_footprints
+            source_scopes = {
+                record[1]
+                for record in footprints
+                if record[0] in {"read", "read_write", "atomic"}
+            }
+            target_scopes = {
+                record[1]
+                for record in footprints
+                if record[0] in {"write", "read_write", "atomic"}
+            }
+            if len(source_scopes) != 1 or len(target_scopes) != 1:
+                raise ValueError(
+                    "transfer access requires one source and one target scope"
+                )
+            facet_fields = {
+                "tl.work.request_bytes": max(access.read_bytes, access.write_bytes),
+                "tl.work.read_bytes": access.read_bytes,
+                "tl.work.write_bytes": access.write_bytes,
+                "tl.work.source_scope": next(iter(source_scopes)),
+                "tl.work.target_scope": next(iter(target_scopes)),
+                "tl.work.access_footprints": footprints,
+            }
+            if (
+                work.kind == "transfer"
+                and work.bytes != facet_fields["tl.work.request_bytes"]
+            ):
+                raise ValueError("transfer Work bytes disagree with access facet")
         return CostBindingDescriptor(
-            phase_id=phase_id,
+            phase_id=projection.phase_id,
             component_id=self.component_id,
             accepted_work_schema=self.accepted_work_schema,
             logical_resources=self.logical_resources,
@@ -122,8 +215,9 @@ class WorkComponentDescriptor:
                 ("tl.work.flops", work.flops),
                 ("tl.work.bytes", work.bytes),
             )
+            + tuple((name, attrs[name]) for name in self.calibration_key_attrs)
             + tuple(
-                (name, attrs[name]) for name in self.calibration_key_attrs
+                (name, facet_fields[name]) for name in self.facet_calibration_key_fields
             )
             + tuple((name, topology_fields[name]) for name in self.topology_key_fields),
             context_fields=self.context_fields,
@@ -148,7 +242,7 @@ class ComponentSelection:
 
 
 class WorkComponentRegistry:
-    """Versioned registry whose selection depends only on Work kind/attrs."""
+    """Versioned registry over canonical compute, facet, and topology facts."""
 
     def __init__(self) -> None:
         self._descriptors: dict[str, WorkComponentDescriptor] = {}
@@ -164,17 +258,17 @@ class WorkComponentRegistry:
     def select(
         self,
         *,
-        phase_id: str,
-        work: LogicalWorkSpec,
+        projection: PhaseWorkProjection,
         topology_context: PhaseTopologyCostContext,
     ) -> ComponentSelection:
-        candidates = tuple(item for item in self.descriptors() if item.accepts(work))
+        candidates = tuple(
+            item for item in self.descriptors() if item.accepts(projection)
+        )
         if len(candidates) == 1:
             try:
                 return ComponentSelection(
                     candidates[0].bind(
-                        phase_id=phase_id,
-                        work=work,
+                        projection=projection,
                         topology_context=topology_context,
                     ),
                     "complete",
@@ -193,7 +287,8 @@ class WorkComponentRegistry:
                 (
                     _diagnostic(
                         "DAG_COMPONENT_UNREGISTERED",
-                        f"no component accepts {work.schema_version}/{work.kind}",
+                        f"no component accepts {projection.work.schema_version}/"
+                        f"{projection.work.kind} and its access services",
                     ),
                 ),
             )
@@ -236,12 +331,6 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
     transfer_attrs = (
         *_COMMON_ATTRS,
         "tl.work.engine",
-        "tl.work.request_bytes",
-        "tl.work.read_bytes",
-        "tl.work.write_bytes",
-        "tl.work.source_scope",
-        "tl.work.target_scope",
-        "tl.work.access_footprints",
     )
     for engine, resources in (("tma", ("tma",)), ("copy", ("memory_copy",))):
         registry.register(
@@ -255,11 +344,21 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 calibration_key_attrs=(
                     "tl.work.dtype",
                     "tl.work.engine",
+                ),
+                facet_calibration_key_fields=(
                     "tl.work.request_bytes",
                     "tl.work.source_scope",
                     "tl.work.target_scope",
                 ),
                 context_fields=wave_context,
+                required_facets=("compute", "access"),
+                consumed_access_scopes=(
+                    "global",
+                    "shared",
+                    "dynamic_shared",
+                    "local",
+                    "fragment",
+                ),
                 topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.engine", engine),),
             )
@@ -291,6 +390,12 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "tl.work.clear_accum",
             ),
             context_fields=wave_context,
+            consumed_access_scopes=(
+                "shared",
+                "dynamic_shared",
+                "local",
+                "fragment",
+            ),
             topology_key_fields=topology_keys,
         )
     )
@@ -301,9 +406,6 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
         "tl.work.expression_signature",
         "tl.work.operation_histogram",
         "tl.work.has_sfu",
-        "tl.work.read_bytes",
-        "tl.work.write_bytes",
-        "tl.work.access_footprints",
     )
     for has_sfu, resources, suffix in (
         (False, ("scalar_cuda",), "cuda"),
@@ -326,6 +428,8 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 context_fields=wave_context,
                 topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.has_sfu", has_sfu),),
+                required_facets=("compute",),
+                consumed_access_scopes=("local", "fragment", "scalar_state"),
             )
         )
     reduction_attrs = (
@@ -357,10 +461,41 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "tl.work.clear",
             ),
             context_fields=wave_context,
+            consumed_access_scopes=(
+                "shared",
+                "dynamic_shared",
+                "local",
+                "fragment",
+            ),
             topology_key_fields=topology_keys,
         )
     )
     return registry
+
+
+def consumed_access_scopes_by_work_kind(
+    registry: WorkComponentRegistry,
+) -> dict[str, frozenset[str]]:
+    """Derive each Work kind's closed access service set from its components.
+
+    All variants of one Work kind must advertise the same closure.  This keeps
+    production selection and offline audit gates on one executable policy.
+    """
+
+    observed: dict[str, set[frozenset[str]]] = {}
+    for descriptor in registry.descriptors():
+        observed.setdefault(descriptor.accepted_kind, set()).add(
+            frozenset(descriptor.consumed_access_scopes)
+        )
+    disagreements = {
+        kind: values for kind, values in observed.items() if len(values) != 1
+    }
+    if disagreements:
+        raise ValueError(
+            "components of one Work kind disagree on consumed access scopes: "
+            f"{sorted(disagreements)}"
+        )
+    return {kind: next(iter(values)) for kind, values in observed.items()}
 
 
 def _diagnostic(code: str, message: str) -> Diagnostic:
@@ -379,4 +514,5 @@ __all__ = [
     "WorkComponentDescriptor",
     "WorkComponentRegistry",
     "builtin_work_component_registry",
+    "consumed_access_scopes_by_work_kind",
 ]
