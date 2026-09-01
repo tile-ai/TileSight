@@ -1,0 +1,1712 @@
+{
+  "cupti_comparisons": [
+    {
+      "acceptance": "reported_not_structural_gate",
+      "case_id": "gemm_1024_fp16",
+      "cuda_events_used": false,
+      "fresh_compile": {
+        "cache_directory": "/home/ang.gao/tilesight-stage6-cupti-20260901-v5/fresh-cache-gemm",
+        "compiled_entry_count": 12,
+        "initial_entry_count": 0
+      },
+      "generated_cuda_sha256": "40be2fa2909994876425cdf0a6b7b3c68a617a459f678801090f84605f474caa",
+      "instances": 100,
+      "kernel_name": "kernel_kernel",
+      "maximum_s": 1.4816e-05,
+      "median_s": 1.3536e-05,
+      "minimum_s": 1.3216e-05,
+      "model_s": 7.4960630636275155e-06,
+      "p10_s": 1.3408000000000001e-05,
+      "p90_s": 1.4179200000000001e-05,
+      "relative_error": -0.4462128351339011,
+      "signed_error_s": -6.039936936372485e-06,
+      "timing_source": "CUPTI activity timestamp"
+    },
+    {
+      "acceptance": "reported_not_structural_gate",
+      "case_id": "reduce_sum_4096x1024_fp16",
+      "cuda_events_used": false,
+      "fresh_compile": {
+        "cache_directory": "/home/ang.gao/tilesight-stage6-cupti-20260901-v5/fresh-cache-reduce",
+        "compiled_entry_count": 12,
+        "initial_entry_count": 0
+      },
+      "generated_cuda_sha256": "9efd2d39db6ea7bffe8ff254b6b60a872f50f0afe9d97c620d8a9117452e9fd8",
+      "instances": 100,
+      "kernel_name": "main_kernel",
+      "maximum_s": 5.664e-06,
+      "median_s": 4.768e-06,
+      "minimum_s": 4.7030000000000005e-06,
+      "model_s": 5.305449342715089e-06,
+      "p10_s": 4.736e-06,
+      "p90_s": 5.2160000000000005e-06,
+      "relative_error": 0.11272008026742641,
+      "signed_error_s": 5.374493427150887e-07,
+      "timing_source": "CUPTI activity timestamp"
+    },
+    {
+      "acceptance": "reported_not_structural_gate",
+      "case_id": "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "cuda_events_used": false,
+      "fresh_compile": {
+        "cache_directory": "/home/ang.gao/tilesight-stage6-cupti-20260901-v5/fresh-cache-conv1x1",
+        "compiled_entry_count": 12,
+        "initial_entry_count": 0
+      },
+      "generated_cuda_sha256": "96ad9170b47b9dc857af74e563bf4fd412aecc6eefd0bf4518bb85ef0c6b9a5d",
+      "instances": 100,
+      "kernel_name": "_conv2d_1x1_main_kernel",
+      "maximum_s": 4.096e-06,
+      "median_s": 3.6000000000000003e-06,
+      "minimum_s": 3.52e-06,
+      "model_s": 2.442777536669445e-06,
+      "p10_s": 3.552e-06,
+      "p90_s": 3.7760000000000004e-06,
+      "relative_error": -0.32145068425848755,
+      "signed_error_s": -1.1572224633305554e-06,
+      "timing_source": "CUPTI activity timestamp"
+    }
+  ],
+  "environment": {
+    "clock_lock_state": "locked",
+    "gpu_name": "NVIDIA H200",
+    "physical_sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "tilelang_version": "0.1.12",
+    "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
+  },
+  "errors": [],
+  "observations": [
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "gemm_1024_fp16",
+      "requests": [
+        {
+          "cost": {
+            "all_complete": true,
+            "context_count": 1,
+            "contexts": [
+              {
+                "active_logical_slots": 64,
+                "active_physical_sms": 64,
+                "digest": "690023de56580307eeaddce4b70f2a8aadb6972c2784ca7b66804b339604fb1c",
+                "estimate_scope": "official_wave",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "cluster_size": 1,
+                  "kind": "single",
+                  "operand_plan": [],
+                  "peer_smem_resources": [],
+                  "tma_multicast": false
+                },
+                "wave_kind": "underfilled",
+                "work_units": 64
+              }
+            ],
+            "estimate_scopes": [
+              "official_wave"
+            ],
+            "resolution_count": 6
+          },
+          "executable_scope": "full_native",
+          "full_native": {
+            "effective_resident_ctas_per_sm": 1,
+            "kernel_body_s": 7.4960630636275155e-06,
+            "per_work_unit_s": 7.4960630636275155e-06,
+            "resident_ctas_per_sm": 1,
+            "total_s": 7.4960630636275155e-06,
+            "waves": 1
+          },
+          "numeric_scope": "kernel_duration_no_host_dispatch",
+          "request_id": "gemm.full_native",
+          "scope": "full_native"
+        },
+        {
+          "cost": {
+            "all_complete": true,
+            "context_count": 1,
+            "contexts": [
+              {
+                "active_logical_slots": 132,
+                "active_physical_sms": 132,
+                "digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+                "estimate_scope": "calibration_reference",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "kind": "calibration_reference"
+                },
+                "wave_kind": "full",
+                "work_units": 132
+              }
+            ],
+            "estimate_scopes": [
+              "calibration_reference"
+            ],
+            "resolution_count": 3
+          },
+          "executable_scope": "periodic",
+          "numeric_scope": "k_mainloop_steady_ii",
+          "periodic": {
+            "anchor.gemm.k_mainloop": {
+              "best_ii_s": 3.819541622245912e-07,
+              "credit_ii_s": 2.0659199438005138e-07,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0001": 0.0,
+                "phase.operation.0002": 1.909770811122956e-07,
+                "phase.operation.0003": 3.819541622245912e-07
+              },
+              "recurrence_ii_s": 2.0659199438005138e-07,
+              "resource_ii_s": 3.819541622245912e-07,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0001",
+                  "phase.operation.0002"
+                ],
+                "tensor": [
+                  "phase.operation.0003"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 3.819541622245912e-07,
+              "worst_ii_s": 3.819541622245912e-07
+            }
+          },
+          "request_id": "gemm.periodic",
+          "scope": "periodic_dag"
+        }
+      ]
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "attention_persistent_b1_h32_s2048_d128_fp16",
+      "requests": [
+        {
+          "cost": {
+            "all_complete": true,
+            "context_count": 1,
+            "contexts": [
+              {
+                "active_logical_slots": 132,
+                "active_physical_sms": 132,
+                "digest": "c87f163d0149a4171ce9b024cb375589a183bb3ae85e8ba7b85eefb22c7df370",
+                "estimate_scope": "calibration_reference",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "kind": "calibration_reference"
+                },
+                "wave_kind": "full",
+                "work_units": 132
+              }
+            ],
+            "estimate_scopes": [
+              "calibration_reference"
+            ],
+            "resolution_count": 34
+          },
+          "executable_scope": "periodic",
+          "numeric_scope": "homogeneous_kv_steady_middle_ii_only",
+          "periodic": {
+            "anchor.attention.tile_m_10.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_11.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_12.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_13.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_14.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_15.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_2.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_3.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_4.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_5.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_6.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_7.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_8.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            },
+            "anchor.attention.tile_m_9.steady_middle": {
+              "best_ii_s": 1.9737749424746434e-06,
+              "credit_ii_s": 1.5278166478968376e-06,
+              "endpoint_scope": "model_exhaustive",
+              "phase_starts": {
+                "phase.operation.0016": 0.0,
+                "phase.operation.0018": 7.639083244491824e-07,
+                "phase.operation.0020": 1.5278166488983649e-06,
+                "phase.operation.0021": 1.5278194966818473e-06,
+                "phase.operation.0053": 7.639083244491824e-07,
+                "phase.operation.0055": 1.5278166488983649e-06,
+                "phase.operation.0058": 1.5278166488983649e-06,
+                "phase.operation.0059": 1.5284833155650315e-06,
+                "phase.operation.0060": 1.5291499822316982e-06,
+                "phase.operation.0061": 1.803414020189765e-06,
+                "phase.operation.0062": 1.8040806868564317e-06,
+                "phase.operation.0063": 1.8047473535230983e-06,
+                "phase.operation.0064": 1.8068111938100035e-06,
+                "phase.operation.0065": 2.2039381226707e-06,
+                "phase.operation.0066": 2.4790024089685413e-06,
+                "phase.operation.0067": 2.4797314425400585e-06,
+                "phase.operation.0068": 2.4797314425400585e-06,
+                "phase.operation.0069": 2.503060484828616e-06,
+                "phase.operation.0070": 2.5030633326120984e-06,
+                "phase.operation.0105": 1.8997274948456305e-06,
+                "phase.operation.0107": 2.2802260499531574e-06,
+                "phase.operation.0110": 2.514704120135687e-06,
+                "phase.operation.0111": 2.515370786802354e-06,
+                "phase.operation.0112": 2.5160374534690207e-06,
+                "phase.operation.0113": 2.7903014914270874e-06,
+                "phase.operation.0114": 2.790968158093754e-06,
+                "phase.operation.0115": 2.791634824760421e-06,
+                "phase.operation.0116": 2.793698665047326e-06,
+                "phase.operation.0117": 3.1908255939080227e-06,
+                "phase.operation.0118": 3.465889880205864e-06,
+                "phase.operation.0119": 3.4666189137773813e-06,
+                "phase.operation.0120": 3.4666189137773813e-06,
+                "phase.operation.0121": 3.4899479560659387e-06,
+                "phase.operation.0122": 3.489950803849421e-06
+              },
+              "recurrence_ii_s": 1.5278166478968376e-06,
+              "resource_ii_s": 1.5278166488983649e-06,
+              "resource_orders": {
+                "memory_copy": [
+                  "phase.operation.0058",
+                  "phase.operation.0068",
+                  "phase.operation.0110",
+                  "phase.operation.0120"
+                ],
+                "scalar_cuda": [
+                  "phase.operation.0020",
+                  "phase.operation.0021",
+                  "phase.operation.0059",
+                  "phase.operation.0060",
+                  "phase.operation.0061",
+                  "phase.operation.0062",
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0065",
+                  "phase.operation.0066",
+                  "phase.operation.0067",
+                  "phase.operation.0069",
+                  "phase.operation.0070",
+                  "phase.operation.0111",
+                  "phase.operation.0112",
+                  "phase.operation.0113",
+                  "phase.operation.0114",
+                  "phase.operation.0115",
+                  "phase.operation.0116",
+                  "phase.operation.0117",
+                  "phase.operation.0118",
+                  "phase.operation.0119",
+                  "phase.operation.0121",
+                  "phase.operation.0122"
+                ],
+                "sfu": [
+                  "phase.operation.0063",
+                  "phase.operation.0064",
+                  "phase.operation.0115",
+                  "phase.operation.0116"
+                ],
+                "tensor": [
+                  "phase.operation.0053",
+                  "phase.operation.0055",
+                  "phase.operation.0105",
+                  "phase.operation.0107"
+                ],
+                "tma": [
+                  "phase.operation.0016",
+                  "phase.operation.0018"
+                ]
+              },
+              "search_complete": true,
+              "selected_ii_s": 1.9737749424746434e-06,
+              "worst_ii_s": 1.9737749424746434e-06
+            }
+          },
+          "request_id": "attention.steady_middle.periodic",
+          "scope": "periodic_dag"
+        }
+      ]
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "reduce_sum_4096x1024_fp16",
+      "requests": [
+        {
+          "cost": {
+            "all_complete": true,
+            "context_count": 2,
+            "contexts": [
+              {
+                "active_logical_slots": 132,
+                "active_physical_sms": 132,
+                "digest": "07bc04aa105a999a744498c404edddaf8af838c5ae3f4af0f207e871c7f0b929",
+                "estimate_scope": "official_wave",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "cluster_size": 1,
+                  "kind": "single",
+                  "operand_plan": [],
+                  "peer_smem_resources": [],
+                  "tma_multicast": false
+                },
+                "wave_kind": "full",
+                "work_units": 132
+              },
+              {
+                "active_logical_slots": 116,
+                "active_physical_sms": 116,
+                "digest": "4919294fabfedb8babeb23df2c328b515880ed12def6ba21f9d54330d1cdaef0",
+                "estimate_scope": "official_wave",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "cluster_size": 1,
+                  "kind": "single",
+                  "operand_plan": [],
+                  "peer_smem_resources": [],
+                  "tma_multicast": false
+                },
+                "wave_kind": "underfilled",
+                "work_units": 116
+              }
+            ],
+            "estimate_scopes": [
+              "official_wave"
+            ],
+            "resolution_count": 10
+          },
+          "executable_scope": "full_native",
+          "full_native": {
+            "effective_resident_ctas_per_sm": 1,
+            "kernel_body_s": 5.305449342715089e-06,
+            "per_work_unit_s": 1.3379367042310323e-06,
+            "resident_ctas_per_sm": 1,
+            "total_s": 5.305449342715089e-06,
+            "waves": 4
+          },
+          "numeric_scope": "kernel_duration_no_host_dispatch",
+          "request_id": "reduce.full_native",
+          "scope": "full_native"
+        }
+      ]
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "complete",
+        "work": "complete"
+      },
+      "case_id": "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "requests": [
+        {
+          "cost": {
+            "all_complete": true,
+            "context_count": 1,
+            "contexts": [
+              {
+                "active_logical_slots": 128,
+                "active_physical_sms": 128,
+                "digest": "dab92797943149f532145938f2471f55a9fe119a7c5d09e497fd6364d5975f3c",
+                "estimate_scope": "official_wave",
+                "logical_slot_count": 132,
+                "physical_sm_count": 132,
+                "resident_work_units_per_slot": 1,
+                "topology": {
+                  "cluster_size": 1,
+                  "kind": "single",
+                  "operand_plan": [],
+                  "peer_smem_resources": [],
+                  "tma_multicast": false
+                },
+                "wave_kind": "underfilled",
+                "work_units": 128
+              }
+            ],
+            "estimate_scopes": [
+              "official_wave"
+            ],
+            "resolution_count": 8
+          },
+          "executable_scope": "full_native",
+          "full_native": {
+            "effective_resident_ctas_per_sm": 1,
+            "kernel_body_s": 2.442777536669445e-06,
+            "per_work_unit_s": 2.442777536669445e-06,
+            "resident_ctas_per_sm": 1,
+            "total_s": 2.442777536669445e-06,
+            "waves": 1
+          },
+          "numeric_scope": "kernel_duration_no_host_dispatch",
+          "request_id": "conv1x1.full_native",
+          "scope": "full_native"
+        }
+      ]
+    },
+    {
+      "analysis": {
+        "semantic": "complete",
+        "topology": "partial",
+        "work": "opaque"
+      },
+      "case_id": "fft_c2c_batch1024_n1024_complex64",
+      "requests": []
+    }
+  ],
+  "profile": {
+    "profile_digest": "018e96466bda4d1b73e33e02fcd0a7953bfc16431bcbf3027bdc6990c0eec88a",
+    "profile_id": "h200-sm90a-1500mhz-work-v1"
+  },
+  "schema_version": "dag-lowering-stage6-official-gate/v1",
+  "status": "passed"
+}

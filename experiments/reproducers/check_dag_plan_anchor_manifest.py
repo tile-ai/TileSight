@@ -16,6 +16,7 @@ import contextlib
 import hashlib
 import importlib
 import json
+import math
 import platform
 import re
 import subprocess
@@ -209,6 +210,75 @@ def _resolve_case_path(case: dict[str, Any], path: str) -> Any:
     return value
 
 
+def _validate_numeric_expectation(
+    expected: dict[str, Any],
+    *,
+    prefix: str,
+    scope: str,
+    errors: list[str],
+) -> None:
+    numeric_field = (
+        "expected_selected_ii_s"
+        if scope == "periodic_dag"
+        else "expected_total_s"
+    )
+    numeric = expected.get(numeric_field)
+    relative = expected.get("relative_tolerance")
+    absolute = expected.get("absolute_tolerance_s")
+    if (
+        type(numeric) not in {int, float}
+        or not math.isfinite(numeric)
+        or numeric <= 0
+    ):
+        errors.append(f"{prefix}: {numeric_field} must be positive")
+    if (
+        type(relative) not in {int, float}
+        or not math.isfinite(relative)
+        or relative <= 0
+    ):
+        errors.append(f"{prefix}: relative_tolerance must be positive")
+    if (
+        type(absolute) not in {int, float}
+        or not math.isfinite(absolute)
+        or absolute < 0
+    ):
+        errors.append(f"{prefix}: absolute_tolerance_s must be non-negative")
+    contexts = expected.get("cost_contexts")
+    if not isinstance(contexts, list) or not contexts:
+        errors.append(f"{prefix}: cost_contexts must be a non-empty list")
+        return
+    required = {
+        "wave_kind",
+        "physical_sm_count",
+        "logical_slot_count",
+        "active_physical_sms",
+        "active_logical_slots",
+        "resident_work_units_per_slot",
+        "work_units",
+        "topology",
+        "estimate_scope",
+    }
+    expected_scope = (
+        "calibration_reference" if scope == "periodic_dag" else "official_wave"
+    )
+    for index, context in enumerate(contexts):
+        context_prefix = f"{prefix}.cost_contexts[{index}]"
+        if not isinstance(context, dict) or set(context) != required:
+            errors.append(f"{context_prefix}: context fields differ from schema")
+            continue
+        integer_fields = required - {
+            "wave_kind",
+            "topology",
+            "estimate_scope",
+        }
+        if any(type(context[field]) is not int or context[field] <= 0 for field in integer_fields):
+            errors.append(f"{context_prefix}: context counts must be positive integers")
+        if not isinstance(context["topology"], dict) or not context["topology"]:
+            errors.append(f"{context_prefix}: topology must be a non-empty object")
+        if context["estimate_scope"] != expected_scope:
+            errors.append(f"{context_prefix}: estimate_scope differs from request scope")
+
+
 def _validate_expectation_contract(
     manifest: dict[str, Any],
     adapter_contract: dict[str, Any],
@@ -263,6 +333,9 @@ def _validate_expectation_contract(
                             f"{prefix}: periodic readiness needs matching lowering expectation"
                         )
                         expected = {}
+                    _validate_numeric_expectation(
+                        expected, prefix=prefix, scope=scope, errors=errors
+                    )
                     if "region_ids" in readiness:
                         selected_regions = readiness["region_ids"]
                     elif "region_ids_source" in readiness:
@@ -313,6 +386,9 @@ def _validate_expectation_contract(
                             f"{prefix}: full-native readiness needs matching lowering expectation"
                         )
                         expected = {}
+                    _validate_numeric_expectation(
+                        expected, prefix=prefix, scope=scope, errors=errors
+                    )
                     if not readiness.get("root_region_id"):
                         errors.append(f"{prefix}: full-native readiness has no root region")
                     selected_root = readiness.get("root_region_id")

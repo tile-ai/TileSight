@@ -91,6 +91,31 @@ class DagLoweringStage0ContractTest(unittest.TestCase):
         errors = self._expectation_errors(mutated)
         self.assertTrue(any("full-native roots differ" in item for item in errors))
 
+    def test_numeric_reference_and_context_are_required(self):
+        manifest, _contract = self._manifests()
+        mutated = copy.deepcopy(manifest)
+        periodic = mutated["cases"][0]["periodic_lowering_expected"]
+        del periodic["expected_selected_ii_s"]
+        periodic["cost_contexts"][0]["estimate_scope"] = "official_wave"
+        errors = self._expectation_errors(mutated)
+        self.assertTrue(any("expected_selected_ii_s" in item for item in errors))
+        self.assertTrue(any("estimate_scope differs" in item for item in errors))
+
+    def test_non_finite_numeric_contract_is_rejected(self):
+        manifest, _contract = self._manifests()
+        for field in (
+            "expected_total_s",
+            "relative_tolerance",
+            "absolute_tolerance_s",
+        ):
+            with self.subTest(field=field):
+                mutated = copy.deepcopy(manifest)
+                mutated["cases"][0]["full_native_lowering_expected"][field] = float(
+                    "nan"
+                )
+                errors = self._expectation_errors(mutated)
+                self.assertTrue(any(field in item for item in errors), errors)
+
     def test_attention_region_source_drift_is_rejected(self):
         manifest, _contract = self._manifests()
         mutated = copy.deepcopy(manifest)

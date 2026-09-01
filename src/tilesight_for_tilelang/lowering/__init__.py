@@ -3,7 +3,11 @@
 # ruff: noqa: PLE0604
 
 from .actors import DefaultModelingActorAssigner, validate_actor_assignments
-from .assembler import build_stage4_reports, build_stage5_cost_reports
+from .assembler import (
+    build_stage4_reports,
+    build_stage5_cost_reports,
+    build_stage6_lowering_results,
+)
 from .codec import decode_lowering_contract, encode_lowering_contract
 from .components import (
     ComponentSelection,
@@ -43,6 +47,13 @@ from .resource_order import (
     validate_pipeline_release_bindings,
     validate_resource_orders,
 )
+from .results import (
+    FullNativeArtifact,
+    PeriodicArtifact,
+    PeriodicScheduleSummary,
+    TileSightLoweringResult,
+    TileSightLoweringSuite,
+)
 from .work import TileLangSemanticInterpreter, build_work_multiplicity
 
 __all__ = [
@@ -68,6 +79,7 @@ __all__ = [
     "build_work_multiplicity",
     "build_stage4_reports",
     "build_stage5_cost_reports",
+    "build_stage6_lowering_results",
     "CalibrationSource",
     "CostContextContract",
     "PhaseCostEvidence",
@@ -82,5 +94,10 @@ __all__ = [
     "WorkCostProfile",
     "default_work_cost_profile_path",
     "load_work_cost_profile",
+    "FullNativeArtifact",
+    "PeriodicArtifact",
+    "PeriodicScheduleSummary",
+    "TileSightLoweringResult",
+    "TileSightLoweringSuite",
     "validate_resource_orders",
 ]

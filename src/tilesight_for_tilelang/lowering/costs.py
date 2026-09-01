@@ -958,6 +958,7 @@ def _resolve_model(
 @dataclass
 class _AuditSink:
     resolutions: dict[tuple[str, str], PhaseCostResolution] = field(default_factory=dict)
+    contexts: dict[str, WorkCostContext] = field(default_factory=dict)
 
 
 class TileLangWorkloadCostOracle:
@@ -1000,6 +1001,18 @@ class TileLangWorkloadCostOracle:
             context=bound,
             audit_sink=self._audit,
         )
+
+    def begin_audit_session(self) -> None:
+        """Discard preflight evidence before one official numeric call.
+
+        Stage 5 calls :meth:`coverage` to prove that a request is cost-ready.
+        Stage 6 must not present those speculative resolutions as evidence
+        consumed by ``lower_periodic`` or ``model_native``.  A fresh sink keeps
+        the two statements causally separate while remaining shared by all
+        wave-bound views created during the ensuing official call.
+        """
+
+        self._audit = _AuditSink()
 
     def _try_evidence(self, phase: Any) -> PhaseCostResolution:
         phase_id = getattr(phase, "name", "<unknown>")
@@ -1107,8 +1120,13 @@ class TileLangWorkloadCostOracle:
 
     def try_resolve_evidence(self, phase: Any) -> PhaseCostResolution:
         context = self.effective_context
-        identity = (content_digest(context), phase.name)
+        context_digest = content_digest(context)
+        identity = (context_digest, phase.name)
         resolution = self._try_evidence(phase)
+        if resolution.evidence is not None:
+            if resolution.evidence.context_digest != context_digest:
+                raise ValueError("cost evidence context digest is inconsistent")
+            self._audit.contexts[context_digest] = context
         self._audit.resolutions[identity] = resolution
         return resolution
 
@@ -1155,6 +1173,49 @@ class TileLangWorkloadCostOracle:
             resolutions=resolutions,
             diagnostics=diagnostics,
         )
+
+    def audit_resolutions(
+        self, *, estimate_scope: str | None = None
+    ) -> tuple[PhaseCostResolution, ...]:
+        """Return immutable evidence emitted by all bound oracle views.
+
+        ``model_native`` creates wave-bound oracle views through
+        :meth:`bind_context`.  They intentionally share the call-scoped audit
+        sink created by :meth:`begin_audit_session`, so this accessor is the
+        authoritative record of timings consumed by that official call.
+        """
+
+        values = tuple(self._audit.resolutions.values())
+        if estimate_scope is not None:
+            values = tuple(
+                item
+                for item in values
+                if item.evidence is not None
+                and item.evidence.estimate_scope == estimate_scope
+            )
+        return tuple(
+            sorted(
+                values,
+                key=lambda item: (
+                    item.phase_id,
+                    "" if item.evidence is None else item.evidence.context_digest,
+                ),
+            )
+        )
+
+    def audit_contexts(
+        self, *, estimate_scope: str | None = None
+    ) -> tuple[WorkCostContext, ...]:
+        """Return the concrete contexts corresponding to audit resolution digests."""
+
+        values = tuple(self._audit.contexts.items())
+        if estimate_scope is not None:
+            values = tuple(
+                (digest, context)
+                for digest, context in values
+                if context.estimate_scope == estimate_scope
+            )
+        return tuple(context for _digest, context in sorted(values))
 
 
 __all__ = [

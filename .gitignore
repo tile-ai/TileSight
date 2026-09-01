@@ -19,6 +19,9 @@ artifacts/*
 !artifacts/dag-lowering-stage2-*.txt
 !artifacts/dag-lowering-stage5-*.json
 !artifacts/dag-lowering-stage5-*.txt
+!artifacts/dag-lowering-stage6-*.json
+!artifacts/dag-lowering-stage6-*.txt
+!artifacts/dag-lowering-stage6-*.csv
 !artifacts/h200-work-calibration-20260901/
 artifacts/h200-work-calibration-20260901/*
 !artifacts/h200-work-calibration-20260901/*.json

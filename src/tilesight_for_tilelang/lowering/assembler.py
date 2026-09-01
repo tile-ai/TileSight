@@ -18,13 +18,21 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .costs import (
+        PhaseCostResolution,
         TileLangWorkloadCostOracle,
+        WorkCostContext,
         WorkCostCoverageReport,
         WorkCostCoverageSuite,
         WorkCostEnvironment,
         WorkCostProfile,
     )
+    from .results import (
+        PeriodicScheduleSummary,
+        TileSightLoweringResult,
+        TileSightLoweringSuite,
+    )
 
+from ..contracts import content_digest
 from ..dag_lowering_contract import PROBE_BY_SCOPE
 from ..models import Diagnostic
 from ..vnext_schema import KernelPlan
@@ -51,11 +59,13 @@ from .contracts import (
     PipelineReleaseBinding,
     ReadinessFacts,
     ResourceOrderBinding,
+    ResultObservations,
     SemanticAnalysisReport,
     StructuralProbeReceipt,
     TileSightReadinessReport,
     TileSightReadinessSuite,
     TopologySummary,
+    derive_result_state,
     join_status,
     validate_tilesight_readiness,
 )
@@ -2003,4 +2013,334 @@ def build_stage5_cost_reports(
     return analysis, readiness, WorkCostCoverageSuite(case_id, reports)
 
 
-__all__ = ["build_stage4_reports", "build_stage5_cost_reports"]
+def _periodic_schedule_summary(
+    region_id: str, envelope: Any
+) -> PeriodicScheduleSummary:
+    from .results import PeriodicScheduleSummary
+
+    witness = envelope.best
+    lower = envelope.lower_bounds
+    return PeriodicScheduleSummary(
+        region_id=region_id,
+        selected_ii_s=witness.ii,
+        best_ii_s=envelope.best.ii,
+        worst_ii_s=envelope.worst.ii,
+        resource_ii_s=lower.resource_ii,
+        recurrence_ii_s=lower.recurrence_ii,
+        credit_ii_s=lower.credit_ii,
+        search_complete=envelope.search_complete,
+        endpoint_scope=(
+            "model_exhaustive" if envelope.search_complete else "searched"
+        ),
+        phase_starts=tuple(sorted(witness.phase_starts.items())),
+        resource_orders=tuple(
+            (resource, tuple(phases))
+            for resource, phases in sorted(witness.resource_orders.items())
+        ),
+    )
+
+
+def _validate_official_cost_consumption(
+    selected_phase_ids: tuple[str, ...],
+    resolutions: tuple[PhaseCostResolution, ...],
+    contexts: tuple[WorkCostContext, ...],
+    *,
+    estimate_scope: str,
+) -> None:
+    """Prove that one official call consumed exactly its selected phase set."""
+
+    expected_phase_ids = set(selected_phase_ids)
+    actual_phase_ids = {item.phase_id for item in resolutions}
+    if actual_phase_ids != expected_phase_ids:
+        raise ValueError(
+            "official cost consumption differs from selected phases: "
+            f"missing={sorted(expected_phase_ids - actual_phase_ids)}, "
+            f"extra={sorted(actual_phase_ids - expected_phase_ids)}"
+        )
+    if any(item.status != "complete" or item.evidence is None for item in resolutions):
+        raise ValueError("official cost consumption contains unresolved phase timing")
+    if not contexts:
+        raise ValueError("official cost consumption did not record a context")
+    if {item.estimate_scope for item in contexts} != {estimate_scope}:
+        raise ValueError("official cost contexts have the wrong estimate scope")
+    context_digests = {content_digest(item) for item in contexts}
+    if len(context_digests) != len(contexts):
+        raise ValueError("official cost contexts contain duplicate payloads")
+    actual_identities = {
+        (item.evidence.context_digest, item.phase_id)
+        for item in resolutions
+        if item.evidence is not None
+    }
+    expected_identities = {
+        (context_digest, phase_id)
+        for context_digest in context_digests
+        for phase_id in expected_phase_ids
+    }
+    if len(actual_identities) != len(resolutions) or actual_identities != expected_identities:
+        raise ValueError(
+            "official phase timings do not form the selected-phase/context "
+            "Cartesian product"
+        )
+
+
+def _lowering_result(
+    *,
+    analysis: SemanticAnalysisReport,
+    ready: TileSightReadinessReport,
+    program: _CostedTileSightProgram,
+    arch: Any,
+) -> TileSightLoweringResult:
+    """Perform exactly one cost-bearing official TileSight request."""
+
+    from .results import (
+        FullNativeArtifact,
+        PeriodicArtifact,
+        TileSightLoweringResult,
+    )
+
+    assembled = program.assembled
+    request = assembled.request
+    coverage = program.coverage
+    launch_status = (
+        "projected_periodic_container"
+        if request.scope == "periodic_dag"
+        else "complete"
+    )
+    execution_status = (
+        "not_requested" if request.scope == "periodic_dag" else "complete"
+    )
+    observations = ResultObservations(
+        request_scope=request.scope,
+        semantic_statuses=(analysis.semantic_status,),
+        work_statuses=(analysis.work_status,),
+        topology_statuses=(analysis.topology_status,),
+        launch_statuses=(launch_status,),
+        cost_statuses=(coverage.cost_status,),
+        execution_statuses=(execution_status,),
+    )
+    decision = derive_result_state(observations)
+    diagnostics = tuple(analysis.diagnostics) + tuple(coverage.diagnostics)
+    if not decision.official_call_allowed:
+        return TileSightLoweringResult(
+            request_id=request.request_id,
+            request_scope=request.scope,
+            executable_scope="none",
+            artifact=None,
+            semantic_status=decision.semantic_status,
+            work_status=decision.work_status,
+            topology_status=decision.topology_status,
+            launch_status=decision.launch_status,
+            cost_status=decision.cost_status,
+            execution_status=decision.execution_status,
+            execution_reason=None,
+            overall_status=decision.overall_status,
+            error_code=decision.error_code,
+            numeric_scope=None,
+            cost_resolutions=coverage.resolutions,
+            cost_contexts=program.oracle.audit_contexts(),
+            evidence=ready.evidence,
+            diagnostics=diagnostics,
+            decision=decision,
+        )
+
+    # Stage-5 coverage is a readiness proof, not evidence that the official
+    # scheduler consumed a phase.  Start a clean, call-scoped audit here.
+    program.oracle.begin_audit_session()
+    try:
+        if request.scope == "periodic_dag":
+            from tilesight.fused_op_pipeline_wave.periodic_schedule import (
+                SearchConfig,
+                schedule_periodic_dag,
+            )
+
+            dags: dict[str, Any] = {}
+            schedules: dict[str, Any] = {}
+            summaries: dict[str, NonExecutableIRSummary] = {}
+            assert ready.non_executable_summary is not None
+            for region_id, item in assembled.periodic:
+                dag = item.kernel_ir.lower_periodic(item.loop_name, oracle=program.oracle)
+                envelope = schedule_periodic_dag(
+                    dag, SearchConfig(strategy="auto")
+                )
+                dags[region_id] = dag
+                schedules[region_id] = _periodic_schedule_summary(
+                    region_id, envelope
+                )
+                summaries[region_id] = ready.non_executable_summary
+            artifact: Any = PeriodicArtifact(dags, schedules, summaries)
+            numeric_scope = (
+                "homogeneous_kv_steady_middle_ii_only"
+                if request.request_id.startswith("attention.")
+                else "k_mainloop_steady_ii"
+            )
+            actual_resolutions = program.oracle.audit_resolutions(
+                estimate_scope="calibration_reference"
+            )
+            actual_contexts = program.oracle.audit_contexts(
+                estimate_scope="calibration_reference"
+            )
+            _validate_official_cost_consumption(
+                tuple(item.name for item in assembled.phases),
+                actual_resolutions,
+                actual_contexts,
+                estimate_scope="calibration_reference",
+            )
+        else:
+            from tilesight.tilesight_new_api import model_native
+
+            if arch is None:
+                raise ValueError("full-native numeric lowering requires an architecture")
+            assert assembled.kernel_ir is not None and assembled.region_ir is not None
+            assert request.native_execution is not None
+            native = model_native(
+                assembled.kernel_ir,
+                assembled.region_ir,
+                arch,
+                _native_options(request.native_execution),
+                oracle=program.oracle,
+            )
+            artifact = FullNativeArtifact(
+                kernel_ir=assembled.kernel_ir,
+                region_ir=assembled.region_ir,
+                execution_binding=request.native_execution,
+                native_result=native,
+                kernel_body_s=native.kernel_body_s,
+                total_s=native.total_s,
+                per_work_unit_s=native.per_work_unit_s,
+                resident_ctas_per_sm=native.resident_ctas_per_sm,
+                effective_resident_ctas_per_sm=(
+                    native.effective_resident_ctas_per_sm
+                ),
+                waves=native.grid.waves,
+            )
+            numeric_scope = "kernel_duration_no_host_dispatch"
+            actual_resolutions = program.oracle.audit_resolutions(
+                estimate_scope="official_wave"
+            )
+            actual_contexts = program.oracle.audit_contexts(
+                estimate_scope="official_wave"
+            )
+            _validate_official_cost_consumption(
+                tuple(item.name for item in assembled.phases),
+                actual_resolutions,
+                actual_contexts,
+                estimate_scope="official_wave",
+            )
+    except Exception as error:  # noqa: BLE001 - typed external boundary
+        failed_observations = ResultObservations(
+            request_scope=request.scope,
+            semantic_statuses=(analysis.semantic_status,),
+            work_statuses=(analysis.work_status,),
+            topology_statuses=(analysis.topology_status,),
+            launch_statuses=(launch_status,),
+            cost_statuses=(
+                "failed" if request.scope == "periodic_dag" else coverage.cost_status,
+            ),
+            execution_statuses=(
+                "not_requested" if request.scope == "periodic_dag" else "failed",
+            ),
+            failure_error_code="EXTERNAL_COMPONENT_FAILED",
+        )
+        failed_decision = derive_result_state(failed_observations)
+        failure = _diagnostic(
+            "DAG_OFFICIAL_NUMERIC_FAILED",
+            f"official numeric lowering failed ({type(error).__name__}): {error}",
+            category="internal",
+            stage="tilesight_official_numeric",
+        )
+        return TileSightLoweringResult(
+            request_id=request.request_id,
+            request_scope=request.scope,
+            executable_scope="none",
+            artifact=None,
+            semantic_status=failed_decision.semantic_status,
+            work_status=failed_decision.work_status,
+            topology_status=failed_decision.topology_status,
+            launch_status=failed_decision.launch_status,
+            cost_status=failed_decision.cost_status,
+            execution_status=failed_decision.execution_status,
+            execution_reason=str(error),
+            overall_status=failed_decision.overall_status,
+            error_code=failed_decision.error_code,
+            numeric_scope=None,
+            cost_resolutions=program.oracle.audit_resolutions(),
+            cost_contexts=program.oracle.audit_contexts(),
+            evidence=ready.evidence,
+            diagnostics=(*diagnostics, failure),
+            decision=failed_decision,
+        )
+
+    return TileSightLoweringResult(
+        request_id=request.request_id,
+        request_scope=request.scope,
+        executable_scope=decision.executable_scope,
+        artifact=artifact,
+        semantic_status=decision.semantic_status,
+        work_status=decision.work_status,
+        topology_status=decision.topology_status,
+        launch_status=decision.launch_status,
+        cost_status=decision.cost_status,
+        execution_status=decision.execution_status,
+        execution_reason=None,
+        overall_status=decision.overall_status,
+        error_code=decision.error_code,
+        numeric_scope=numeric_scope,
+        cost_resolutions=actual_resolutions,
+        cost_contexts=actual_contexts,
+        evidence=ready.evidence,
+        diagnostics=diagnostics,
+        decision=decision,
+    )
+
+
+def build_stage6_lowering_results(
+    semantic: KernelPlan,
+    *,
+    case_id: str,
+    profile: WorkCostProfile,
+    environment: WorkCostEnvironment,
+    arch: Any = None,
+    parameter_bindings: tuple[tuple[str, Any], ...] = (),
+    registry: WorkComponentRegistry | None = None,
+    tilesight_revision: str = _TILESIGHT_REVISION,
+) -> tuple[
+    SemanticAnalysisReport,
+    TileSightReadinessSuite,
+    TileSightLoweringSuite,
+]:
+    """Run the pinned official TileSight API after Stage-4/5 closure.
+
+    FFT and any future not-ready case retain their readiness report and return
+    an empty numeric suite.  No fallback graph/backend is consulted.
+    """
+
+    from .results import TileSightLoweringSuite
+
+    analysis, readiness, programs = _build_costed_programs(
+        semantic,
+        case_id=case_id,
+        profile=profile,
+        environment=environment,
+        arch=arch,
+        parameter_bindings=parameter_bindings,
+        registry=registry,
+        tilesight_revision=tilesight_revision,
+    )
+    ready_by_id = readiness.reports
+    results = {
+        item.assembled.request.request_id: _lowering_result(
+            analysis=analysis,
+            ready=ready_by_id[item.assembled.request.request_id],
+            program=item,
+            arch=arch,
+        )
+        for item in programs
+    }
+    return analysis, readiness, TileSightLoweringSuite(case_id, results)
+
+
+__all__ = [
+    "build_stage4_reports",
+    "build_stage5_cost_reports",
+    "build_stage6_lowering_results",
+]
