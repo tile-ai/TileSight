@@ -17,6 +17,7 @@ from typing import Any, Literal
 
 from ..contracts import content_digest
 from ..models import Diagnostic
+from .cache_cost import CacheIntegrationOutcome
 from .contracts import (
     CostStatus,
     ExecutionStatus,
@@ -236,6 +237,7 @@ class TileSightLoweringResult:
     numeric_scope: str | None
     cost_resolutions: tuple[PhaseCostResolution, ...]
     cost_contexts: tuple[WorkCostContext, ...]
+    cache_integration: CacheIntegrationOutcome
     evidence: LoweringEvidence
     diagnostics: tuple[Diagnostic, ...]
     decision: ResultDecision

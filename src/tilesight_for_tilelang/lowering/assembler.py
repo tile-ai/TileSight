@@ -298,6 +298,7 @@ class _CostedTileSightProgram:
     assembled: _AssembledTileSightProgram
     oracle: TileLangWorkloadCostOracle
     coverage: WorkCostCoverageReport
+    cache_integration: Any
 
 
 def _merge_evidence(
@@ -1336,9 +1337,7 @@ def _flatten_periodic_phases(
     """Return the phases consumed by every loop in one periodic request."""
 
     return tuple(
-        phase
-        for _region_id, assembly in periodic
-        for phase in assembly.phases
+        phase for _region_id, assembly in periodic for phase in assembly.phases
     )
 
 
@@ -1932,16 +1931,65 @@ def _failed_request_report(
     )
 
 
-def _cache_augmented_prepared(
+def _semantic_shared_bytes(plan: AnalysisPlanBundle) -> int | None:
+    """Return exact declared semantic shared bytes, or unknown if symbolic."""
+
+    from ..ir_utils import dtype_bytes
+
+    total = 0
+    for buffer in plan.semantic.buffers:
+        if buffer.scope not in {"shared", "dynamic_shared"}:
+            continue
+        if any(type(extent) is not int for extent in buffer.shape):
+            return None
+        width = dtype_bytes(buffer.dtype)
+        if type(width) is not int:
+            return None
+        total += prod(buffer.shape) * width
+    return total
+
+
+def _compiled_shared_bytes(
+    plan: AnalysisPlanBundle,
+) -> tuple[int | None, int | None]:
+    overlay = plan.physical_overlay
+    if overlay is None:
+        return None, None
+    allocations = tuple(
+        item for item in overlay.memory_allocations if item.scope == "shared"
+    )
+    static = (
+        sum(item.size_bytes for item in allocations)
+        if allocations
+        and all(
+            type(item.size_bytes) is int and not item.reused_with_allocation_ids
+            for item in allocations
+        )
+        else None
+    )
+    dynamic_values = {
+        item.dynamic_smem_bytes
+        for item in overlay.launches
+        if type(item.dynamic_smem_bytes) is int
+    }
+    dynamic = next(iter(dynamic_values)) if len(dynamic_values) == 1 else None
+    return static, dynamic
+
+
+def _cache_augmented_prepared_with_outcome(
     prepared: _PreparedLowering,
     request: LoweringRequestTemplate,
     *,
     arch: Any,
     tilesight_revision: str,
-) -> tuple[_PreparedLowering, Any | None]:
+) -> tuple[_PreparedLowering, Any | None, Any]:
     """Bind cache-owned hierarchy resources before official IR assembly."""
 
-    from .cache_cost import build_cache_phase_cost_provider
+    from .cache_cost import (
+        CacheIntegrationOutcome,
+        SharedMemoryPhaseEvidence,
+        build_cache_phase_cost_provider,
+    )
 
     plan = prepared.bundle
     if (
@@ -1960,7 +2008,14 @@ def _cache_augmented_prepared(
             )
         )
     ):
-        return prepared, None
+        return (
+            prepared,
+            None,
+            CacheIntegrationOutcome.fallback(
+                "CACHE_ARCH_INCOMPLETE",
+                "cache refinement requires a resolved bundle and H200 memory capacities",
+            ),
+        )
     graph = plan.resolved_schedule
     modeling_region_ids = (
         tuple(item.resolved_region_id for item in graph.periodic_annotations)
@@ -1974,7 +2029,14 @@ def _cache_augmented_prepared(
         tilesight_revision=tilesight_revision,
     )
     if provider is None:
-        return prepared, None
+        return (
+            prepared,
+            None,
+            CacheIntegrationOutcome.fallback(
+                "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
+                "one or more selected regions cannot be represented by the cache model",
+            ),
+        )
 
     actions = {item.id: item for item in plan.candidate_actions}
     phase_mapping: dict[str, str] = {}
@@ -1999,23 +2061,37 @@ def _cache_augmented_prepared(
         phase_mapping[phase.id] = matches[0]
     try:
         provider = provider.remap_phase_ids(phase_mapping)
-    except ValueError:
+    except ValueError as error:
         # Cache modeling is an optional refinement of the already validated
         # official TileSight route.  A many-to-one phase mapping with unequal
         # demands needs a typed branch-frequency contract that v1 does not yet
         # have, so preserve the pre-cache lowering instead of inventing an
         # average or making the formal entry unusable.
-        return prepared, None
+        return (
+            prepared,
+            None,
+            CacheIntegrationOutcome.fallback(
+                "CACHE_PHASE_FREQUENCY_UNRESOLVED", str(error)
+            ),
+        )
 
     # CacheProblem owns only the global side.  Replace the old whole-path
     # bandwidth only after the same phase's exact access facet also supplies
     # the shared-memory side under the documented ideal/no-bank-conflict
     # policy.  Guarded alternatives must agree; otherwise retain the old path.
     enriched_demands = []
+    shared_evidence = []
     for demand in provider.demands:
         projection = prepared.phase_projections.get(demand.phase_id)
         if projection is None:
-            return prepared, None
+            return (
+                prepared,
+                None,
+                CacheIntegrationOutcome.fallback(
+                    "CACHE_PHASE_BINDING_UNRESOLVED",
+                    "cache demand has no matching phase work projection",
+                ),
+            )
         alternative_footprints = tuple(
             (
                 alternative.access.value.access_footprints
@@ -2025,38 +2101,54 @@ def _cache_augmented_prepared(
             )
             for alternative in projection.alternatives
         )
-        if any(item is None for item in alternative_footprints) or len(
-            set(alternative_footprints)
-        ) != 1:
-            return prepared, None
+        if (
+            any(item is None for item in alternative_footprints)
+            or len(set(alternative_footprints)) != 1
+        ):
+            return (
+                prepared,
+                None,
+                CacheIntegrationOutcome.fallback(
+                    "CACHE_SHARED_ACCESS_UNRESOLVED",
+                    "shared-memory accesses differ across unresolved alternatives",
+                ),
+            )
         footprints = alternative_footprints[0]
         assert footprints is not None
-        shared_bytes = sum(
+        shared_read_bytes = sum(
             amount
-            * (
-                2
-                if direction == "read_write"
-                else 1
-            )
             for direction, scope, _dtype, amount in footprints
             if scope in {"shared", "dynamic_shared"}
-            and direction in {"read", "write", "read_write"}
+            and direction in {"read", "read_write"}
         )
+        shared_write_bytes = sum(
+            amount
+            for direction, scope, _dtype, amount in footprints
+            if scope in {"shared", "dynamic_shared"}
+            and direction in {"write", "read_write"}
+        )
+        shared_bytes = shared_read_bytes + shared_write_bytes
         resources = dict(demand.resource_bytes_per_occurrence)
         shared_evidence_digests = demand.shared_memory_evidence_digests
         if shared_bytes > 0:
             resources["memory.smem"] = float(shared_bytes)
-            shared_evidence_digests = (
-                content_digest(
-                    {
-                        "schema_version": "shared-memory-phase-evidence/v1",
-                        "phase_id": demand.phase_id,
-                        "source_operation_ids": projection.work.source_operation_ids,
-                        "access_footprints": footprints,
-                        "bytes_per_occurrence": shared_bytes,
-                        "assumption": "ideal_bank_conflict_free",
-                    }
-                ),
+            shared_payload = {
+                "schema_version": "shared-memory-phase-evidence/v1",
+                "phase_id": demand.phase_id,
+                "source_operation_ids": projection.work.source_operation_ids,
+                "access_footprints": footprints,
+                "read_bytes_per_occurrence": shared_read_bytes,
+                "write_bytes_per_occurrence": shared_write_bytes,
+                "assumption": "ideal_bank_conflict_free",
+            }
+            shared_evidence_digests = (content_digest(shared_payload),)
+            shared_evidence.append(
+                SharedMemoryPhaseEvidence(
+                    demand.phase_id,
+                    float(shared_read_bytes),
+                    float(shared_write_bytes),
+                    shared_evidence_digests[0],
+                )
             )
         enriched_demands.append(
             replace(
@@ -2113,6 +2205,23 @@ def _cache_augmented_prepared(
     )
     if errors:
         raise ValueError("; ".join(errors))
+    static_smem, dynamic_smem = _compiled_shared_bytes(plan)
+    status = (
+        "cache_approximate"
+        if any(item.status == "approximate" for item in provider.hierarchy_evidence)
+        else "cache_complete"
+    )
+    outcome = CacheIntegrationOutcome(
+        status,
+        provider,
+        provider.hierarchy_evidence,
+        tuple(shared_evidence),
+        tuple(sorted(phase_mapping.items())),
+        semantic_shared_bytes_per_cta=_semantic_shared_bytes(plan),
+        compiled_static_smem_bytes_per_cta=static_smem,
+        compiled_dynamic_smem_bytes_per_cta=dynamic_smem,
+        capacity_bytes_per_sm=int(arch.configurable_smem_capacity),
+    )
     return (
         replace(
             prepared,
@@ -2121,7 +2230,26 @@ def _cache_augmented_prepared(
             release_bindings=releases,
         ),
         provider,
+        outcome,
     )
+
+
+def _cache_augmented_prepared(
+    prepared: _PreparedLowering,
+    request: LoweringRequestTemplate,
+    *,
+    arch: Any,
+    tilesight_revision: str,
+) -> tuple[_PreparedLowering, Any | None]:
+    """Compatibility wrapper; product paths retain the typed outcome."""
+
+    augmented, provider, _outcome = _cache_augmented_prepared_with_outcome(
+        prepared,
+        request,
+        arch=arch,
+        tilesight_revision=tilesight_revision,
+    )
+    return augmented, provider
 
 
 def build_stage4_reports(
@@ -2160,11 +2288,13 @@ def build_stage4_reports(
     for request in templates:
         request_prepared = prepared
         try:
-            request_prepared, _cache_provider = _cache_augmented_prepared(
-                prepared,
-                request,
-                arch=arch,
-                tilesight_revision=tilesight_revision,
+            request_prepared, _cache_provider, _cache_outcome = (
+                _cache_augmented_prepared_with_outcome(
+                    prepared,
+                    request,
+                    arch=arch,
+                    tilesight_revision=tilesight_revision,
+                )
             )
             assembled = _assemble(request_prepared, request)
         except Exception as error:  # noqa: BLE001 - report boundary is deliberately total
@@ -2242,11 +2372,13 @@ def _build_costed_programs(
         if ready.readiness != "complete_except_cost":
             continue
         request = templates[request_id]
-        request_prepared, cache_provider = _cache_augmented_prepared(
-            prepared,
-            request,
-            arch=arch,
-            tilesight_revision=tilesight_revision,
+        request_prepared, cache_provider, cache_outcome = (
+            _cache_augmented_prepared_with_outcome(
+                prepared,
+                request,
+                arch=arch,
+                tilesight_revision=tilesight_revision,
+            )
         )
         assembled = _assemble(request_prepared, request)
         requirements = tuple(
@@ -2273,7 +2405,9 @@ def _build_costed_programs(
             _unique_cost_coverage_phases(assembled),
             request_id=request_id,
         )
-        programs.append(_CostedTileSightProgram(assembled, oracle, coverage))
+        programs.append(
+            _CostedTileSightProgram(assembled, oracle, coverage, cache_outcome)
+        )
     return analysis, readiness, tuple(programs)
 
 
@@ -2479,6 +2613,7 @@ def _lowering_result(
             numeric_scope=None,
             cost_resolutions=coverage.resolutions,
             cost_contexts=program.oracle.audit_contexts(),
+            cache_integration=program.cache_integration,
             evidence=ready.evidence,
             diagnostics=diagnostics,
             decision=decision,
@@ -2635,6 +2770,7 @@ def _lowering_result(
             numeric_scope=None,
             cost_resolutions=program.oracle.audit_resolutions(),
             cost_contexts=program.oracle.audit_contexts(),
+            cache_integration=program.cache_integration,
             evidence=ready.evidence,
             diagnostics=(*diagnostics, failure),
             decision=failed_decision,
@@ -2657,6 +2793,7 @@ def _lowering_result(
         numeric_scope=numeric_scope,
         cost_resolutions=actual_resolutions,
         cost_contexts=actual_contexts,
+        cache_integration=program.cache_integration,
         evidence=ready.evidence,
         diagnostics=diagnostics,
         decision=decision,

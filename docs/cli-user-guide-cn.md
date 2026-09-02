@@ -1,6 +1,6 @@
 # 命令行与 Python 用户指南
 
-适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.0`。
+适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.1`。
 
 ## 1. 最小示例
 
@@ -50,6 +50,7 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
 | `--calibration auto\|none\|PACK_ID` | 选择定标数据，默认 `auto` |
 | `--compile-options JSON|@FILE` | 传给编译步骤的额外选项 |
 | `--cache-dir DIR` | 编译缓存目录 |
+| `--cache-l2-hit-rate-threshold RATE` | 把预测 L2 命中率低于该值的访问标为问题，默认 `0.5` |
 | `--artifact-dir DIR` | 保存独立进程的日志 |
 | `--format human\|json` | 人工可读或 JSON 输出 |
 | `--output-file FILE` | 把最终结果写入文件 |
@@ -130,6 +131,18 @@ tilesight-tilelang profile path/to/kernel.py:make_kernel \
 - `periodic_dag`：重复循环每隔多久可以开始下一轮；
 - `full_native`：循环前工作、重复循环和循环后工作组合出的完整模型时间。
 
+每个 `numeric_results[*]` 还包含 `memory_analysis`。其状态为：
+
+- `cache_complete`：缓存分层结果完整，并已用于该项时间计算；
+- `cache_approximate`：结果使用了报告中列明的近似，并已用于时间计算；
+- `cache_fallback`：现有信息不足以做缓存分析，时间仍由原有成本路径计算；
+- `cache_failed`：缓存分析发生非预期错误，不会伪装成证据不足。
+
+报告保存 L1.5、L2 和显存流量及命中率、每个访问与 TileSight 阶段的对应关系、shared-memory
+流量和服务时间，以及仅由 shared-memory 容量推得的 CTA 上限。逐访问无法归因的脏数据写回字段为
+`null`，不会用零代替未知。`--cache-l2-hit-rate-threshold` 只改变问题标记，不会改变 TileSight
+计算出的缓存结果或时间。
+
 一个总报告可以是 `partial`，但其中某个数值已经成功。因此调用方应逐项读取
 `numeric_results[*].overall_status`，不要只看总状态。
 
@@ -174,6 +187,7 @@ profile_primfunc
 KernelEntry
 AdapterProfileReport
 NumericRequestResult
+RequestMemoryAnalysis
 Diagnostic
 ```
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from collections.abc import Mapping
@@ -31,18 +32,22 @@ _PROFILE_KEYS = frozenset(
         "cache_dir",
         "artifact_dir",
         "compile_options",
+        "cache_l2_hit_rate_threshold",
     }
 )
 
 
 def canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        indent=2,
-        allow_nan=False,
-    ) + "\n"
+    return (
+        json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            indent=2,
+            allow_nan=False,
+        )
+        + "\n"
+    )
 
 
 def atomic_write_json(path: str | Path, value: Any) -> None:
@@ -100,12 +105,26 @@ class CliProfileRequest:
         if missing:
             raise ValueError(f"worker request is missing fields: {sorted(missing)}")
         for name in ("file", "function", "gpu"):
-            if not isinstance(self.profile_kwargs[name], str) or not self.profile_kwargs[name]:
-                raise ValueError(f"worker request field {name!r} must be a non-empty string")
+            if (
+                not isinstance(self.profile_kwargs[name], str)
+                or not self.profile_kwargs[name]
+            ):
+                raise ValueError(
+                    f"worker request field {name!r} must be a non-empty string"
+                )
         for name in ("factory_args", "specialization", "compile_options"):
             value = self.profile_kwargs.get(name)
             if value is not None and not isinstance(value, dict):
                 raise ValueError(f"worker request field {name!r} must be an object")
+        threshold = self.profile_kwargs.get("cache_l2_hit_rate_threshold", 0.5)
+        if (
+            type(threshold) not in {int, float}
+            or not math.isfinite(float(threshold))
+            or not 0.0 <= float(threshold) <= 1.0
+        ):
+            raise ValueError(
+                "worker request cache_l2_hit_rate_threshold must lie in [0, 1]"
+            )
         canonical_json(self.to_payload())
 
     def to_payload(self) -> dict[str, Any]:

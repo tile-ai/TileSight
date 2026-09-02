@@ -76,6 +76,29 @@ def _estimate_lines(report: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _memory_lines(report: Mapping[str, Any]) -> list[str]:
+    results = report.get("numeric_results")
+    if not isinstance(results, list):
+        return []
+    lines = []
+    for result in results:
+        if not isinstance(result, Mapping):
+            continue
+        memory = _mapping(result.get("memory_analysis"))
+        if not memory:
+            continue
+        request_id = str(result.get("request_id", "request"))
+        status = str(memory.get("status", "unknown"))
+        used = bool(memory.get("used_for_latency", False))
+        hierarchy = memory.get("hierarchy")
+        records = len(hierarchy) if isinstance(hierarchy, list) else 0
+        detail = "used by latency" if used else str(memory.get("reason_code") or "not used")
+        lines.append(
+            f"memory {request_id}: {status}, hierarchy records={records}, {detail}"
+        )
+    return lines
+
+
 def _visible_diagnostics(report: Mapping[str, Any], *, verbose: bool) -> list[Mapping[str, Any]]:
     values: list[Mapping[str, Any]] = []
     stages = report.get("stages")
@@ -141,6 +164,7 @@ def render_human(report: Mapping[str, Any], *, verbose: bool = False) -> str:
         lines.append(f"model:  official TileSight requests={len(numeric)}")
     lines.append(f"cost:   {_cost_summary(report)}")
     lines.extend(_estimate_lines(report))
+    lines.extend(_memory_lines(report))
     plan = _mapping(report.get("semantic_plan"))
     facts_digest = plan.get("facts_digest")
     calibration = _mapping(report.get("calibration"))

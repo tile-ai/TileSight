@@ -156931,7 +156931,7 @@
     "producer_source_digests": [
       [
         "src/tilesight_for_tilelang/__init__.py",
-        "690c9c1202222cd3e8167f628f6b9ad79781365aedce49fdeeff35c0a6572535"
+        "ebcbd9164ff2a89285f43468a405f8607f3cbc69e0d6442fc86895a760f7a8e8"
       ],
       [
         "src/tilesight_for_tilelang/_tileops/__init__.py",
@@ -157127,15 +157127,15 @@
       ],
       [
         "src/tilesight_for_tilelang/cli.py",
-        "2633a64352ae1b321ec4aab715e59a8479b7e815bcc359537bd6bd3ee98f2387"
+        "7830c5a69555b0473b1fcc90fe454bf3a8901917b708d3a81d1088e7dc2882c9"
       ],
       [
         "src/tilesight_for_tilelang/cli_contracts.py",
-        "eaa060bec5e044462d3d33dc729fd4aff4d7018dc44ee9e9cff4bbcf365c89ff"
+        "cf43da46b830a7a6bf97d1ef46aaf73bb68308d90470cd3ed0fccd7826656b61"
       ],
       [
         "src/tilesight_for_tilelang/cli_render.py",
-        "3570bd161bb82975ee07f00d30f97096524970c48db56c7b96572a2ceb330d00"
+        "0fdee5ec9b5681b98104358fb8fb8e80d6e47ab130f7d894f8bd73bfe29d3c02"
       ],
       [
         "src/tilesight_for_tilelang/cli_worker.py",
@@ -157243,7 +157243,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/__init__.py",
-        "e48468e5ab805b8080e08be6c82eef331720490fd307c7907de5fd075b51b9ba"
+        "ef494eebfc2a983d61b1f6ce99f815b5d4311e2c263876b103a24edf6c02e9be"
       ],
       [
         "src/tilesight_for_tilelang/lowering/_projection.py",
@@ -157255,7 +157255,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/assembler.py",
-        "8f83c73fdeb96a5c7a35bf27fca3e0144947d9b19c4305553e2b2135b909ff56"
+        "d686f8d05650a21377e236038a24ac8afffedf4fb7a9a9d8a8e11f04774a75ea"
       ],
       [
         "src/tilesight_for_tilelang/lowering/cache.py",
@@ -157263,7 +157263,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/cache_cost.py",
-        "54eaa0ca2c62e433177e09a27dbb600351a1c01bee966bd1935e5362ba8e0dc9"
+        "d84c64a54ee8504a84a6d84b5fe879e4c8b8040c44a434c9729b8d5d30189290"
       ],
       [
         "src/tilesight_for_tilelang/lowering/cache_projection.py",
@@ -157303,7 +157303,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/results.py",
-        "ac4bf082083279f294afb49f15c9be0322a2a231fe7f19abb79a5e5916a36a1a"
+        "ce9c9ca16e3503492d2e2a0b193eaed7c9d14694495c63750f2ab93a92321aa9"
       ],
       [
         "src/tilesight_for_tilelang/lowering/topology.py",
@@ -157367,7 +157367,7 @@
       ],
       [
         "src/tilesight_for_tilelang/public_contracts.py",
-        "84076363343d96efe188af6d3c8ee276c703eef530e71405fef6daeb59b63de7"
+        "a0be0fa6be2743b96dbf301997e756c2f68d9f0169dfdcd54f8e4f0f927cc3fc"
       ],
       [
         "src/tilesight_for_tilelang/region_projector.py",
@@ -157375,7 +157375,7 @@
       ],
       [
         "src/tilesight_for_tilelang/report_validation.py",
-        "959a185572f8b9749a9b3a5a844bf3b49d80133bfed60db0be041e8d956c2d0b"
+        "991609438c93bcf845ae37e42acca36964a55ecd045113083b45d4336f4a5018"
       ],
       [
         "src/tilesight_for_tilelang/schedule_resolver.py",
@@ -157423,7 +157423,7 @@
       ],
       [
         "src/tilesight_for_tilelang/vnext_api.py",
-        "7df607ea1e86a9d591c2d14d7c48846fc9d8d6ec9db1f856bfc4e8ff3a819db5"
+        "56f475fe9fe3ed3ff5df812dca60697a1e5e406bdcd13619d082c3cdd6996ba9"
       ],
       [
         "src/tilesight_for_tilelang/vnext_codec.py",
@@ -181409,7 +181409,7 @@
     ],
     "superseded_call_occurrences": []
   },
-  "payload_digest": "58f82e55bc1df1ac568087295c0f3c1ca68af8582923a01d6e804ee21e40d912",
+  "payload_digest": "b1bf4af9c1eed826473d690de63b3c07af1cac7135fa08610343b9d92e8dea6b",
   "schema_version": "tileops-latency-stageb-closure-envelope/v1",
   "source_artifacts": {
     "contract_projection_digest": "d91312a7be5adcef2a9c9088aadb79cc10a31210a11e00378a663f85021dd08b",

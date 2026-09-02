@@ -14,7 +14,9 @@ from tilesight_for_tilelang.cli import (
     _BoundedByteTail,
     _entry_reference,
     _json_object,
+    _parser,
     _persist_worker_log,
+    _profile_request,
     main,
 )
 from tilesight_for_tilelang.cli_contracts import (
@@ -35,7 +37,9 @@ from tilesight_for_tilelang.report_validation import require_valid_report
 
 class CliContractTest(unittest.TestCase):
     def test_cli_controller_has_no_analysis_layer_imports(self):
-        source = Path(__file__).resolve().parents[1] / "src/tilesight_for_tilelang/cli.py"
+        source = (
+            Path(__file__).resolve().parents[1] / "src/tilesight_for_tilelang/cli.py"
+        )
         tree = ast.parse(source.read_text(encoding="utf-8"))
         imported = []
         for node in ast.walk(tree):
@@ -67,11 +71,15 @@ class CliContractTest(unittest.TestCase):
             _entry_reference("gemm.py")
 
     def test_json_object_inline_and_file_reject_noncanonical_values(self):
-        self.assertEqual(_json_object('{"b":2,"a":1}', option="--factory-args"), {"a": 1, "b": 2})
+        self.assertEqual(
+            _json_object('{"b":2,"a":1}', option="--factory-args"), {"a": 1, "b": 2}
+        )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "args.json"
             path.write_text('{"m":128}', encoding="utf-8")
-            self.assertEqual(_json_object(f"@{path}", option="--factory-args"), {"m": 128})
+            self.assertEqual(
+                _json_object(f"@{path}", option="--factory-args"), {"m": 128}
+            )
         for value in ("[]", "null", '{"x":NaN}'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 _json_object(value, option="--factory-args")
@@ -92,6 +100,29 @@ class CliContractTest(unittest.TestCase):
                 }
             )
 
+    def test_cli_forwards_cache_issue_threshold_to_python_api(self):
+        arguments = _parser().parse_args(
+            [
+                "profile",
+                "kernel.py:build",
+                "--gpu",
+                "h200",
+                "--cache-l2-hit-rate-threshold",
+                "0.75",
+            ]
+        )
+        request = _profile_request(arguments)
+        self.assertEqual(request.profile_kwargs["cache_l2_hit_rate_threshold"], 0.75)
+        with self.assertRaisesRegex(ValueError, "must lie in"):
+            CliProfileRequest(
+                {
+                    "file": "kernel.py",
+                    "function": "build",
+                    "gpu": "h200",
+                    "cache_l2_hit_rate_threshold": 2.0,
+                }
+            )
+
     def test_atomic_protocol_files_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "failure.json"
@@ -102,7 +133,9 @@ class CliContractTest(unittest.TestCase):
                 exception_message="failed",
             )
             atomic_write_json(path, payload)
-            self.assertEqual(require_valid_worker_failure(load_json_object(path)), payload)
+            self.assertEqual(
+                require_valid_worker_failure(load_json_object(path)), payload
+            )
 
     def test_invalid_worker_request_uses_private_failure_protocol(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -110,7 +143,9 @@ class CliContractTest(unittest.TestCase):
             request = root / "request.json"
             report = root / "report.json"
             failure = root / "failure.json"
-            atomic_write_json(request, {"protocol_version": "999", "profile_kwargs": {}})
+            atomic_write_json(
+                request, {"protocol_version": "999", "profile_kwargs": {}}
+            )
             code = run_worker(request, report, failure)
             self.assertNotEqual(code, 0)
             self.assertFalse(report.exists())
@@ -163,6 +198,32 @@ class CliContractTest(unittest.TestCase):
         rendered = render_human(report)
         self.assertIn("cost:   resolved phases=9 contexts=2", rendered)
 
+    def test_human_renderer_exposes_request_cache_status(self):
+        report = {
+            "overall_status": "complete",
+            "numeric_results": [
+                {
+                    "request_id": "periodic.primary",
+                    "phase_cost_count": 9,
+                    "context_count": 2,
+                    "periodic": [],
+                    "memory_analysis": {
+                        "status": "cache_fallback",
+                        "used_for_latency": False,
+                        "hierarchy": [],
+                        "reason_code": "CACHE_PHASE_FREQUENCY_UNRESOLVED",
+                    },
+                }
+            ],
+            "stages": [],
+        }
+        rendered = render_human(report)
+        self.assertIn(
+            "memory periodic.primary: cache_fallback, hierarchy records=0, "
+            "CACHE_PHASE_FREQUENCY_UNRESOLVED",
+            rendered,
+        )
+
     def test_human_renderer_deduplicates_shared_stage_and_outcome_diagnostic(self):
         diagnostic = {
             "code": "MODELING_INCOMPLETE",
@@ -192,7 +253,9 @@ class CliContractTest(unittest.TestCase):
             "calibration": {"profile_id": "pack-v1"},
             "stages": [],
         }
-        self.assertIn("facts:  1234567890ab... | calibration pack-v1", render_human(report))
+        self.assertIn(
+            "facts:  1234567890ab... | calibration pack-v1", render_human(report)
+        )
         self.assertIn(
             f"facts:  {digest} | calibration pack-v1",
             render_human(report, verbose=True),
@@ -201,7 +264,11 @@ class CliContractTest(unittest.TestCase):
     def test_real_worker_entry_failure_produces_clean_json(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             code = main(
                 [
                     "profile",
@@ -215,7 +282,9 @@ class CliContractTest(unittest.TestCase):
         payload = json.loads(stdout.getvalue())
         self.assertEqual(code, 3)
         self.assertEqual(payload["overall_status"], "failed")
-        self.assertEqual(payload["stages"][0]["diagnostics"][0]["code"], "ENTRY_FILE_NOT_FOUND")
+        self.assertEqual(
+            payload["stages"][0]["diagnostics"][0]["code"], "ENTRY_FILE_NOT_FOUND"
+        )
         self.assertEqual(stderr.getvalue(), "")
 
     def test_worker_output_cannot_pollute_cli_json(self):
@@ -266,9 +335,12 @@ class CliContractTest(unittest.TestCase):
 
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, patch(
-            "tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker
-        ), redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             code = main(
                 [
                     "profile",
@@ -291,9 +363,12 @@ class CliContractTest(unittest.TestCase):
 
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, patch(
-            "tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker
-        ), redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             code = main(
                 [
                     "profile",
@@ -334,9 +409,12 @@ class CliContractTest(unittest.TestCase):
 
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, patch(
-            "tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker
-        ), redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             code = main(
                 [
                     "profile",
@@ -368,12 +446,16 @@ class CliContractTest(unittest.TestCase):
 
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory, patch(
-            "tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker
-        ), patch(
-            "tilesight_for_tilelang.cli._persist_worker_log",
-            side_effect=PermissionError("read-only artifact directory"),
-        ), redirect_stdout(stdout), redirect_stderr(stderr):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker),
+            patch(
+                "tilesight_for_tilelang.cli._persist_worker_log",
+                side_effect=PermissionError("read-only artifact directory"),
+            ),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
             code = main(
                 [
                     "profile",

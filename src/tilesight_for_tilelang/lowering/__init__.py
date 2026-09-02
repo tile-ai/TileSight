@@ -8,7 +8,6 @@ from .assembler import (
     build_stage5_cost_reports,
     build_stage6_lowering_results,
 )
-from .codec import decode_lowering_contract, encode_lowering_contract
 from .cache import (
     AccessCacheEvidence,
     AccessCostOwnership,
@@ -25,12 +24,15 @@ from .cache import (
     MemoryServiceCapacitySnapshot,
     MemoryTrafficEvidence,
 )
-from .cache_projection import evaluate_cache_projection, project_cache_problem
 from .cache_cost import (
+    CacheIntegrationOutcome,
     CachePhaseCostProvider,
     PhaseMemoryServiceDemand,
+    SharedMemoryPhaseEvidence,
     build_cache_phase_cost_provider,
 )
+from .cache_projection import evaluate_cache_projection, project_cache_problem
+from .codec import decode_lowering_contract, encode_lowering_contract
 from .components import (
     ComponentSelection,
     WorkComponentDescriptor,
@@ -112,7 +114,9 @@ __all__ = [
     "evaluate_cache_projection",
     "project_cache_problem",
     "CachePhaseCostProvider",
+    "CacheIntegrationOutcome",
     "PhaseMemoryServiceDemand",
+    "SharedMemoryPhaseEvidence",
     "build_cache_phase_cost_provider",
     "resolve_pipeline_releases",
     "validate_pipeline_release_bindings",

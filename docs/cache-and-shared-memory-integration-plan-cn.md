@@ -1,6 +1,6 @@
 # TileSight 缓存与 shared memory 接入计划
 
-状态：`stage-0-to-3-code-pass-stage-4-next`
+状态：`stage-0-to-4-implemented-reviewed`
 
 适用版本：
 
@@ -9,7 +9,7 @@
 - NVIDIA H200；
 - 本项目当前通用依赖图分析路径。
 
-本文同时保存设计约束和 Stage 0–3 的实施结果。Stage 0–3 已通过独立代码审查；Stage 4 之后仍是计划。全部实现完成后，稳定结论应合入正式架构说明和支持状态，本文随后归档。
+本文同时保存设计约束和 Stage 0–4 的实施结果。Stage 0–4 已完成实现、本地/H200 gate 和独立代码审查；Stage 5 之后仍是计划。稳定的用户接口、架构边界和支持状态已同步到正式文档；后续全部实施完成后，本文归档。
 
 ## 0. Stage 0–3 实施状态
 
@@ -42,7 +42,7 @@ cache 接入不是第二条数值后端。正式入口把完整 `AnalysisPlanBun
 - persistent Attention 在 cache 分支因缺少分支频率证明而退出时，原有 TileSight periodic 路径仍完整返回 14 个 steady-region 结果；
 - CPU 合同、Stage A/B 发布清单及目标 DAG 回归均保持可验证。
 
-独立复审结论为 `CODE PASS`。复审覆盖核心 cache 合同、lowering/API、Stage 0/A/B 冻结合同、Ruff、compileall、diff-check，以及 H200 正式 GEMM/Attention 入口。当前顺序不跳过 Stage 4：先让正式报告稳定公开每个 request 的 cache 状态和证据，再在 Stage 5 运行 TileOps 全仓扫描；否则扫描只能从内部对象猜测状态，不能形成可长期比较的结果。
+独立复审结论为 `CODE PASS`。复审覆盖核心 cache 合同、lowering/API、Stage 3 DAG/cost 回归、Ruff、compileall、diff-check 和恶意修改报告的校验。最终候选快照随后通过 Stage A/B 冻结合同和 H200 正式 GEMM/Attention gate。当前顺序不跳过 Stage 4：先让正式报告稳定公开每个 request 的 cache 状态和证据，再在 Stage 5 运行 TileOps 全仓扫描；否则扫描只能从内部对象猜测状态，不能形成可长期比较的结果。
 
 ## 1. 要解决的问题
 
@@ -929,17 +929,81 @@ Gate：
 
 ### Stage 4：shared memory 与性能报告
 
-形成 `SharedMemoryEvidence`，实现缓存利用、跨层搬运和 shared memory 压力报告。
+Stage 4 已实现。正式 `profile_primfunc()` 的每个数值 request 现在都返回一个
+`RequestMemoryAnalysis`，而不是让扫描器读取 oracle 或 cache provider 的内部字段：
+
+```text
+NumericRequestResult
+  └─ memory_analysis: RequestMemoryAnalysis
+       ├─ status
+       ├─ used_for_latency
+       ├─ hierarchy[]
+       │    ├─ evidence schema/digest、TileSight revision 与模型参数来源
+       │    ├─ aggregate hit/miss rates
+       │    ├─ per-access hit/miss rates、semantic placement 与 TileSight placement
+       │    └─ payload/L1.5/L2/DDR/RFO/writeback traffic
+       ├─ phase_bindings[]
+       ├─ cache_findings[]
+       ├─ shared_memory_phases[]
+       └─ per-CTA allocation、per-SM capacity 与 shared-only CTA limit
+```
+
+`status` 使用四个互斥值：
+
+- `cache_complete`：完整 cache evidence 已进入本次 latency；
+- `cache_approximate`：带已声明近似的 evidence 已进入本次 latency；
+- `cache_fallback`：证据不足，cache 没有参与 latency，原有 TileSight 路径仍返回结果；
+- `cache_failed`：非预期 cache 失败；该状态不能伪装成 fallback。
+
+`used_for_latency` 与状态有强制后置条件。complete/approximate 必须带完整 hierarchy evidence、
+resolved-phase 到 TileSight-phase 的显式绑定和非空命中率/流量；fallback/failed 不得携带伪造的
+命中率或流量，必须带稳定 reason code 和说明。
+
+缓存利用问题目前使用公开参数 `cache_l2_hit_rate_threshold`（默认 `0.5`）。报告同时保存阈值、
+观察到的“到达 L2 后的命中率”和 `predicted_issue/not_detected/insufficient_evidence` 结论。
+更换阈值只改变问题结论，不改变 TileSight cache 结果。
+
+跨层搬运报告分列 payload read/write、L1.5 request、L2 request、DDR read/write、RFO、dirty
+eviction、terminal flush 和 resident dirty bytes，并直接给出 L2/DDR 相对有效 payload 的放大率。
+分母为零时放大率返回 `None`，不制造无穷大或零。dirty traffic 目前只能在 hierarchy 汇总层完整
+归因，因此单个 access 的四个 dirty 字段返回 `None`，不能用零冒充已知事实。公开内容可以重算
+hierarchy evidence digest；合法范围内修改命中率或流量也会因 digest 不一致而被拒绝。
+
+shared-memory 报告使用实际进入 oracle 的同一份 phase evidence，给出每次 phase occurrence 的
+read/write bytes、所有 full/tail context 上的 service-time 范围，以及 shared service 是否决定该
+phase completion latency。phase 字段明确命名为 `tilesight_phase_id`；cache access 则保存
+`resolved_phase_id`，二者通过 `phase_bindings` 关联，避免把两个命名空间混为一谈。
+
+空间报告区分：
+
+- semantic TIR 中声明的 shared bytes；
+- 编译产物中可证明且不存在复用歧义的 static shared bytes；
+- launch 中的 dynamic shared bytes；
+- H200 每 SM capacity；
+- 仅由 shared memory 推出的 resident CTA 上限。
+
+如果物理 allocation 有 reuse 关系，compiled static total 返回未知，不把逻辑 allocation 相加冒充
+物理 peak。当前没有完整 lifetime proof，因此不发布 `proved_peak_live_bytes_per_cta`。shared-only
+CTA limit 的依据同时标为 `compiled`、`semantic_declared`、`none` 或 `unknown`，不能冒充综合
+occupancy。bank conflict 明确标为 `ideal_conflict_free` 假设。
 
 Gate：
 
-- GEMM shared allocation 与编译产物 static/dynamic shared memory 可追溯；
-- phase shared 读写量与 access facts 守恒；
-- semantic allocation lower bound、compiled static/dynamic total 和 proved peak live bytes 分列；
-- shared-only CTA limit 不冒充总 occupancy；
-- 报告清楚区分预测、假设和不完整证据；
-- L2 阈值可以配置并进入报告；
-- bank conflict 明确显示为未建模，而不是零冲突实测值。
+- CPU 报告合同、cache 投影、CLI 和公开接口：`48 passed, 5 subtests passed`；
+- 更广的 DAG/lowering 回归：`265 passed, 59 skipped, 90 subtests passed`；
+- Stage A/B 冻结清单已重发，对应合同：`38 passed, 4 subtests passed`；
+- 独立复审：`CODE PASS`，复审环境目标测试 `94 passed, 11 skipped`；
+- 本机完整测试：`679 passed, 78 skipped, 273 subtests passed`；
+- Ruff 与 compileall 通过；
+- 183 锁频 H200（GPU0，SM 1500 MHz、HBM 3201 MHz）正式 GEMM/Attention gate：
+  `6 passed in 227.39s`；
+- GEMM native/periodic request 都返回 complete/approximate、非空 hierarchy/shared evidence，且
+  `used_for_latency=True`；
+- persistent Attention 仍返回 14 个 periodic 结果，同时明确报告 `cache_fallback`、reason code 和
+  `used_for_latency=False`；
+- 原 latency payload 和 TileSight 调用路径未被报告器替换。
+
+Stage A/B 冻结 source-digest 清单只在 Stage 4 代码定稿后统一重发，未在开发中间态反复刷新。
 
 ### Stage 5：TileOps 全仓扫描
 

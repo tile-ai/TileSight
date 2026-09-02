@@ -11,8 +11,18 @@ from typing import Any, get_args, get_type_hints
 from . import models as adapter_models
 from . import public_contracts
 from .errors import ArtifactValidationError
-from .models import _FrozenJsonMap
-from .public_contracts import REPORT_SCHEMA_VERSION, AdapterProfileReport
+from .models import Diagnostic, _FrozenJsonMap
+from .public_contracts import (
+    REPORT_SCHEMA_VERSION,
+    AdapterProfileReport,
+    CacheAccessReport,
+    CacheHierarchyReport,
+    CacheModelAssumptions,
+    CacheUtilizationFinding,
+    MemoryTrafficReport,
+    RequestMemoryAnalysis,
+    SharedMemoryPhaseReport,
+)
 
 _STAGE_STATUSES = frozenset({"complete", "partial", "skipped", "failed"})
 _OVERALL_STATUSES = frozenset({"complete", "partial", "failed"})
@@ -114,6 +124,318 @@ def _derived_status(stages: list[Mapping[str, Any]]) -> str:
     )
 
 
+def _exact_object(value: Any, owner: type[Any], path: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        _fail(f"{path} must be an object")
+    expected = {item.name for item in fields(owner)}
+    actual = set(value)
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        _fail(f"{path} fields differ: missing={missing}, extra={extra}")
+    return value
+
+
+def _array(value: Any, path: str) -> list[Any]:
+    if type(value) is not list:
+        _fail(f"{path} must be an array")
+    return value
+
+
+def _string(value: Any, path: str, *, nullable: bool = False) -> str | None:
+    if value is None and nullable:
+        return None
+    if type(value) is not str:
+        _fail(f"{path} must be a string")
+    return value
+
+
+def _number(value: Any, path: str, *, nullable: bool = False) -> float | None:
+    if value is None and nullable:
+        return None
+    if type(value) not in {int, float} or not math.isfinite(float(value)):
+        _fail(f"{path} must be a finite number")
+    return float(value)
+
+
+def _integer(value: Any, path: str, *, nullable: bool = False) -> int | None:
+    if value is None and nullable:
+        return None
+    if type(value) is not int:
+        _fail(f"{path} must be an integer")
+    return value
+
+
+def _strings(value: Any, path: str) -> tuple[str, ...]:
+    items = _array(value, path)
+    if any(type(item) is not str for item in items):
+        _fail(f"{path} must contain only strings")
+    return tuple(items)
+
+
+def _pairs(value: Any, path: str) -> tuple[tuple[str, str], ...]:
+    result: list[tuple[str, str]] = []
+    for index, item in enumerate(_array(value, path)):
+        if (
+            type(item) is not list
+            or len(item) != 2
+            or type(item[0]) is not str
+            or type(item[1]) is not str
+        ):
+            _fail(f"{path}[{index}] must be a pair of strings")
+        result.append((item[0], item[1]))
+    return tuple(result)
+
+
+def _decode_diagnostic(value: Any, path: str) -> Diagnostic:
+    item = _exact_object(value, Diagnostic, path)
+    details = item["details"]
+    if type(details) is not dict:
+        _fail(f"{path}.details must be an object")
+    return Diagnostic(
+        code=_string(item["code"], f"{path}.code"),
+        severity=_string(item["severity"], f"{path}.severity"),
+        message=_string(item["message"], f"{path}.message"),
+        source_path=_string(item["source_path"], f"{path}.source_path", nullable=True),
+        details=details,
+        category=_string(item["category"], f"{path}.category", nullable=True),
+        stage=_string(item["stage"], f"{path}.stage", nullable=True),
+        suggestion=_string(item["suggestion"], f"{path}.suggestion", nullable=True),
+        boundary=_string(item["boundary"], f"{path}.boundary", nullable=True),
+    )
+
+
+def _decode_traffic(value: Any, path: str) -> MemoryTrafficReport:
+    item = _exact_object(value, MemoryTrafficReport, path)
+    nullable_names = {
+        "dirty_created_bytes",
+        "dirty_eviction_writeback_bytes",
+        "dirty_terminal_flush_bytes",
+        "dirty_resident_bytes",
+    }
+    result = MemoryTrafficReport(
+        **{
+            member.name: _number(
+                item[member.name],
+                f"{path}.{member.name}",
+                nullable=member.name in nullable_names,
+            )
+            for member in fields(MemoryTrafficReport)
+            if member.init
+        }
+    )
+    for name in ("l2_request_amplification", "ddr_traffic_amplification"):
+        encoded = _number(item[name], f"{path}.{name}", nullable=True)
+        derived = getattr(result, name)
+        if encoded is None or derived is None:
+            if encoded is not derived:
+                _fail(f"{path}.{name} disagrees with traffic totals")
+        elif not math.isclose(encoded, derived, rel_tol=1e-12, abs_tol=1e-15):
+            _fail(f"{path}.{name} disagrees with traffic totals")
+    return result
+
+
+def _decode_access(value: Any, path: str) -> CacheAccessReport:
+    item = _exact_object(value, CacheAccessReport, path)
+    return CacheAccessReport(
+        access_name=_string(item["access_name"], f"{path}.access_name"),
+        semantic_access_ids=_strings(
+            item["semantic_access_ids"], f"{path}.semantic_access_ids"
+        ),
+        resolved_phase_id=_string(
+            item["resolved_phase_id"], f"{path}.resolved_phase_id"
+        ),
+        semantic_placement=_string(
+            item["semantic_placement"], f"{path}.semantic_placement"
+        ),
+        tilesight_placement=_string(
+            item["tilesight_placement"], f"{path}.tilesight_placement"
+        ),
+        modeled_occurrence_scope=_string(
+            item["modeled_occurrence_scope"], f"{path}.modeled_occurrence_scope"
+        ),
+        request_count=_number(item["request_count"], f"{path}.request_count"),
+        l1_5_hit_rate=_number(item["l1_5_hit_rate"], f"{path}.l1_5_hit_rate"),
+        l2_served_rate=_number(item["l2_served_rate"], f"{path}.l2_served_rate"),
+        l2_hit_rate_of_l1_5_misses=_number(
+            item["l2_hit_rate_of_l1_5_misses"],
+            f"{path}.l2_hit_rate_of_l1_5_misses",
+        ),
+        ddr_miss_rate=_number(item["ddr_miss_rate"], f"{path}.ddr_miss_rate"),
+        traffic=_decode_traffic(item["traffic"], f"{path}.traffic"),
+    )
+
+
+def _decode_model_assumptions(value: Any, path: str) -> CacheModelAssumptions:
+    item = _exact_object(value, CacheModelAssumptions, path)
+    return CacheModelAssumptions(
+        model_revision=_string(item["model_revision"], f"{path}.model_revision"),
+        backend=_string(item["backend"], f"{path}.backend"),
+        distance_unit=_string(item["distance_unit"], f"{path}.distance_unit"),
+        reuse_unit_bytes=_number(item["reuse_unit_bytes"], f"{path}.reuse_unit_bytes"),
+        reuse_unit_policy=_string(
+            item["reuse_unit_policy"], f"{path}.reuse_unit_policy"
+        ),
+        l2_associativity=_integer(item["l2_associativity"], f"{path}.l2_associativity"),
+        l2_cacheline_bytes=_integer(
+            item["l2_cacheline_bytes"], f"{path}.l2_cacheline_bytes"
+        ),
+        field_sources=_pairs(item["field_sources"], f"{path}.field_sources"),
+    )
+
+
+def _decode_hierarchy(value: Any, path: str) -> CacheHierarchyReport:
+    item = _exact_object(value, CacheHierarchyReport, path)
+    return CacheHierarchyReport(
+        evidence_digest=_string(item["evidence_digest"], f"{path}.evidence_digest"),
+        schema_version=_string(item["schema_version"], f"{path}.schema_version"),
+        request_digest=_string(item["request_digest"], f"{path}.request_digest"),
+        cache_problem_digest=_string(
+            item["cache_problem_digest"], f"{path}.cache_problem_digest"
+        ),
+        tilesight_revision=_string(
+            item["tilesight_revision"], f"{path}.tilesight_revision"
+        ),
+        status=_string(item["status"], f"{path}.status"),
+        aggregate_l1_5_hit_rate=_number(
+            item["aggregate_l1_5_hit_rate"], f"{path}.aggregate_l1_5_hit_rate"
+        ),
+        aggregate_l2_hit_rate_of_l1_5_misses=_number(
+            item["aggregate_l2_hit_rate_of_l1_5_misses"],
+            f"{path}.aggregate_l2_hit_rate_of_l1_5_misses",
+        ),
+        aggregate_ddr_miss_rate=_number(
+            item["aggregate_ddr_miss_rate"], f"{path}.aggregate_ddr_miss_rate"
+        ),
+        traffic=_decode_traffic(item["traffic"], f"{path}.traffic"),
+        accesses=tuple(
+            _decode_access(access, f"{path}.accesses[{index}]")
+            for index, access in enumerate(_array(item["accesses"], f"{path}.accesses"))
+        ),
+        model_assumptions=_decode_model_assumptions(
+            item["model_assumptions"], f"{path}.model_assumptions"
+        ),
+        assumptions=_strings(item["assumptions"], f"{path}.assumptions"),
+        diagnostics=tuple(
+            _decode_diagnostic(diagnostic, f"{path}.diagnostics[{index}]")
+            for index, diagnostic in enumerate(
+                _array(item["diagnostics"], f"{path}.diagnostics")
+            )
+        ),
+    )
+
+
+def _decode_finding(value: Any, path: str) -> CacheUtilizationFinding:
+    item = _exact_object(value, CacheUtilizationFinding, path)
+    return CacheUtilizationFinding(
+        evidence_digest=_string(
+            item["evidence_digest"], f"{path}.evidence_digest", nullable=True
+        ),
+        access_name=_string(item["access_name"], f"{path}.access_name", nullable=True),
+        l2_hit_rate_threshold=_number(
+            item["l2_hit_rate_threshold"], f"{path}.l2_hit_rate_threshold"
+        ),
+        observed_l2_hit_rate=_number(
+            item["observed_l2_hit_rate"], f"{path}.observed_l2_hit_rate", nullable=True
+        ),
+        l2_request_bytes=_number(
+            item["l2_request_bytes"], f"{path}.l2_request_bytes", nullable=True
+        ),
+        outcome=_string(item["outcome"], f"{path}.outcome"),
+    )
+
+
+def _decode_shared(value: Any, path: str) -> SharedMemoryPhaseReport:
+    item = _exact_object(value, SharedMemoryPhaseReport, path)
+    limiting = item["limits_phase_latency"]
+    if type(limiting) is not bool:
+        _fail(f"{path}.limits_phase_latency must be boolean")
+    return SharedMemoryPhaseReport(
+        tilesight_phase_id=_string(
+            item["tilesight_phase_id"], f"{path}.tilesight_phase_id"
+        ),
+        read_bytes_per_occurrence=_number(
+            item["read_bytes_per_occurrence"], f"{path}.read_bytes_per_occurrence"
+        ),
+        write_bytes_per_occurrence=_number(
+            item["write_bytes_per_occurrence"], f"{path}.write_bytes_per_occurrence"
+        ),
+        service_time_s_min=_number(
+            item["service_time_s_min"], f"{path}.service_time_s_min"
+        ),
+        service_time_s_max=_number(
+            item["service_time_s_max"], f"{path}.service_time_s_max"
+        ),
+        limits_phase_latency=limiting,
+        evidence_digest=_string(item["evidence_digest"], f"{path}.evidence_digest"),
+        bank_conflict_policy=_string(
+            item["bank_conflict_policy"], f"{path}.bank_conflict_policy"
+        ),
+    )
+
+
+def _decode_memory(value: Any, path: str) -> RequestMemoryAnalysis:
+    item = _exact_object(value, RequestMemoryAnalysis, path)
+    used_for_latency = item["used_for_latency"]
+    if type(used_for_latency) is not bool:
+        _fail(f"{path}.used_for_latency must be boolean")
+    return RequestMemoryAnalysis(
+        request_id=_string(item["request_id"], f"{path}.request_id"),
+        status=_string(item["status"], f"{path}.status"),
+        used_for_latency=used_for_latency,
+        hierarchy=tuple(
+            _decode_hierarchy(hierarchy, f"{path}.hierarchy[{index}]")
+            for index, hierarchy in enumerate(
+                _array(item["hierarchy"], f"{path}.hierarchy")
+            )
+        ),
+        phase_bindings=_pairs(item["phase_bindings"], f"{path}.phase_bindings"),
+        cache_findings=tuple(
+            _decode_finding(finding, f"{path}.cache_findings[{index}]")
+            for index, finding in enumerate(
+                _array(item["cache_findings"], f"{path}.cache_findings")
+            )
+        ),
+        shared_memory_phases=tuple(
+            _decode_shared(shared, f"{path}.shared_memory_phases[{index}]")
+            for index, shared in enumerate(
+                _array(item["shared_memory_phases"], f"{path}.shared_memory_phases")
+            )
+        ),
+        semantic_shared_bytes_per_cta=_integer(
+            item["semantic_shared_bytes_per_cta"],
+            f"{path}.semantic_shared_bytes_per_cta",
+            nullable=True,
+        ),
+        compiled_static_smem_bytes_per_cta=_integer(
+            item["compiled_static_smem_bytes_per_cta"],
+            f"{path}.compiled_static_smem_bytes_per_cta",
+            nullable=True,
+        ),
+        compiled_dynamic_smem_bytes_per_cta=_integer(
+            item["compiled_dynamic_smem_bytes_per_cta"],
+            f"{path}.compiled_dynamic_smem_bytes_per_cta",
+            nullable=True,
+        ),
+        capacity_bytes_per_sm=_integer(
+            item["capacity_bytes_per_sm"],
+            f"{path}.capacity_bytes_per_sm",
+            nullable=True,
+        ),
+        smem_allocation_basis=_string(
+            item["smem_allocation_basis"], f"{path}.smem_allocation_basis"
+        ),
+        smem_only_resident_ctas_per_sm_limit=_integer(
+            item["smem_only_resident_ctas_per_sm_limit"],
+            f"{path}.smem_only_resident_ctas_per_sm_limit",
+            nullable=True,
+        ),
+        reason_code=_string(item["reason_code"], f"{path}.reason_code", nullable=True),
+        reason=_string(item["reason"], f"{path}.reason", nullable=True),
+        assumptions=_strings(item["assumptions"], f"{path}.assumptions"),
+    )
+
+
 def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
     scope = result.get("executable_scope")
     periodic = result.get("periodic")
@@ -125,7 +447,11 @@ def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
         if not periodic or native is not None or not isinstance(numeric_scope, str):
             _fail(f"numeric result {index} has inconsistent periodic payload")
     elif scope == "full_native":
-        if periodic or not isinstance(native, Mapping) or not isinstance(numeric_scope, str):
+        if (
+            periodic
+            or not isinstance(native, Mapping)
+            or not isinstance(numeric_scope, str)
+        ):
             _fail(f"numeric result {index} has inconsistent native payload")
     elif scope == "none":
         if periodic or native is not None or numeric_scope is not None:
@@ -147,13 +473,35 @@ def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
             "credit_ii_s",
         ):
             value = estimate.get(name)
-            if type(value) not in {int, float} or not math.isfinite(float(value)) or value < 0:
+            if (
+                type(value) not in {int, float}
+                or not math.isfinite(float(value))
+                or value < 0
+            ):
                 _fail(f"numeric result {index} has invalid {name}")
     if isinstance(native, Mapping):
         for name in ("kernel_body_s", "total_s", "per_work_unit_s"):
             value = native.get(name)
-            if type(value) not in {int, float} or not math.isfinite(float(value)) or value < 0:
+            if (
+                type(value) not in {int, float}
+                or not math.isfinite(float(value))
+                or value < 0
+            ):
                 _fail(f"numeric result {index} has invalid {name}")
+    memory = result.get("memory_analysis")
+    try:
+        decoded_memory = _decode_memory(
+            memory, f"numeric_results[{index}].memory_analysis"
+        )
+    except ArtifactValidationError:
+        raise
+    except (TypeError, ValueError, KeyError, StopIteration) as error:
+        _fail(
+            f"numeric result {index} memory analysis is invalid: "
+            f"{type(error).__name__}: {error}"
+        )
+    if decoded_memory.request_id != result.get("request_id"):
+        _fail(f"numeric result {index} memory request identity differs")
 
 
 def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -201,17 +549,25 @@ def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
             decode_analysis_plan_bundle(dict(semantic_plan))
         except Exception as error:
-            _fail(f"embedded vNext artifact is invalid: {type(error).__name__}: {error}")
+            _fail(
+                f"embedded vNext artifact is invalid: {type(error).__name__}: {error}"
+            )
     if by_name.get("readiness", {}).get("status") in {"complete", "partial"}:
-        if not all(isinstance(item, Mapping) for item in (semantic_analysis, readiness)):
-            _fail("completed readiness boundary requires analysis and readiness reports")
+        if not all(
+            isinstance(item, Mapping) for item in (semantic_analysis, readiness)
+        ):
+            _fail(
+                "completed readiness boundary requires analysis and readiness reports"
+            )
         try:
             from .lowering.codec import decode_lowering_contract
 
             decode_lowering_contract(dict(semantic_analysis))
             decode_lowering_contract(dict(readiness))
         except Exception as error:
-            _fail(f"embedded readiness artifact is invalid: {type(error).__name__}: {error}")
+            _fail(
+                f"embedded readiness artifact is invalid: {type(error).__name__}: {error}"
+            )
     numeric = payload.get("numeric_results")
     if not isinstance(numeric, list):
         _fail("numeric_results must be an array")

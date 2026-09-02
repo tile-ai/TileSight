@@ -10,7 +10,7 @@ from time import perf_counter
 from typing import Any, Literal
 
 from .census import census_snapshot
-from .contracts import git_source_commit, normalize_target_arch
+from .contracts import content_digest, git_source_commit, normalize_target_arch
 from .errors import (
     ARTIFACT_INVALID,
     EXTERNAL_COMPONENT_FAILED,
@@ -28,9 +28,16 @@ from .models import (
 )
 from .public_contracts import (
     AdapterProfileReport,
+    CacheAccessReport,
+    CacheHierarchyReport,
+    CacheModelAssumptions,
+    CacheUtilizationFinding,
+    MemoryTrafficReport,
     NativeEstimate,
     NumericRequestResult,
     PeriodicEstimate,
+    RequestMemoryAnalysis,
+    SharedMemoryPhaseReport,
     WorkCalibrationSelection,
 )
 
@@ -62,8 +69,7 @@ def _as_primfunc(value: Any) -> Any:
             "select the PrimFunc explicitly"
         )
     raise TypeError(
-        "Expected a TIRX PrimFunc or single-function IRModule, "
-        f"got {type(value)!r}"
+        f"Expected a TIRX PrimFunc or single-function IRModule, got {type(value)!r}"
     )
 
 
@@ -162,9 +168,7 @@ def _failed_report(
         analysis_provenance=AnalysisProvenance(
             adapter_version=_ADAPTER_VERSION,
             analysis_timestamp_utc=timestamp,
-            analysis_duration_s=(
-                None if started is None else perf_counter() - started
-            ),
+            analysis_duration_s=(None if started is None else perf_counter() - started),
         ),
     )
 
@@ -187,7 +191,11 @@ def _load_profile(calibration: Any) -> tuple[Any | None, WorkCalibrationSelectio
             path = default_work_cost_profile_path()
         else:
             candidate = Path(requested).expanduser()
-            path = candidate if candidate.is_file() else default_work_cost_profile_path(requested)
+            path = (
+                candidate
+                if candidate.is_file()
+                else default_work_cost_profile_path(requested)
+            )
         profile = load_work_cost_profile(path)
     return profile, WorkCalibrationSelection(
         requested=requested,
@@ -202,7 +210,233 @@ def _load_profile(calibration: Any) -> tuple[Any | None, WorkCalibrationSelectio
     )
 
 
-def _numeric_result(value: Any) -> NumericRequestResult:
+def _traffic_report(value: Any) -> MemoryTrafficReport:
+    dirty_names = (
+        "dirty_created_bytes",
+        "dirty_eviction_writeback_bytes",
+        "dirty_terminal_flush_bytes",
+        "dirty_resident_bytes",
+    )
+    dirty_values = {
+        name: getattr(value, name) if hasattr(value, name) else None
+        for name in dirty_names
+    }
+    return MemoryTrafficReport(
+        payload_read_bytes=value.payload_read_bytes,
+        payload_write_bytes=value.payload_write_bytes,
+        l1_5_request_bytes=value.l1_5_request_bytes,
+        l2_request_bytes=value.l2_request_bytes,
+        ddr_read_bytes=value.ddr_read_bytes,
+        ddr_write_bytes=value.ddr_write_bytes,
+        rfo_bytes=value.rfo_bytes,
+        dirty_created_bytes=dirty_values["dirty_created_bytes"],
+        dirty_eviction_writeback_bytes=dirty_values["dirty_eviction_writeback_bytes"],
+        dirty_terminal_flush_bytes=dirty_values["dirty_terminal_flush_bytes"],
+        dirty_resident_bytes=dirty_values["dirty_resident_bytes"],
+        transaction_amplification_bytes=value.transaction_amplification_bytes,
+    )
+
+
+def _memory_analysis(
+    value: Any, *, l2_hit_rate_threshold: float
+) -> RequestMemoryAnalysis:
+    integration = value.cache_integration
+    if integration.status in {"cache_fallback", "cache_failed"}:
+        return RequestMemoryAnalysis(
+            request_id=value.request_id,
+            status=integration.status,
+            used_for_latency=False,
+            hierarchy=(),
+            phase_bindings=(),
+            cache_findings=(
+                CacheUtilizationFinding(
+                    None,
+                    None,
+                    l2_hit_rate_threshold,
+                    None,
+                    None,
+                    "insufficient_evidence",
+                ),
+            ),
+            shared_memory_phases=(),
+            semantic_shared_bytes_per_cta=None,
+            compiled_static_smem_bytes_per_cta=None,
+            compiled_dynamic_smem_bytes_per_cta=None,
+            capacity_bytes_per_sm=None,
+            smem_allocation_basis="unknown",
+            smem_only_resident_ctas_per_sm_limit=None,
+            reason_code=integration.reason_code,
+            reason=integration.reason,
+        )
+
+    hierarchy = []
+    findings = []
+    assumptions: list[str] = []
+    evidence_by_digest = {
+        content_digest(item): item for item in integration.hierarchy_evidence
+    }
+    for digest, evidence in evidence_by_digest.items():
+        accesses = tuple(
+            CacheAccessReport(
+                access_name=item.cache_access_name,
+                semantic_access_ids=item.semantic_access_ids,
+                resolved_phase_id=item.phase_id,
+                semantic_placement=item.semantic_placement,
+                tilesight_placement=item.tilesight_placement,
+                modeled_occurrence_scope=item.modeled_occurrence_scope,
+                request_count=item.request_count,
+                l1_5_hit_rate=item.l1_5_hit_rate,
+                l2_served_rate=item.l2_served_rate,
+                l2_hit_rate_of_l1_5_misses=(item.l2_hit_rate_of_l1_5_misses),
+                ddr_miss_rate=item.ddr_miss_rate,
+                traffic=_traffic_report(item),
+            )
+            for item in evidence.per_access
+        )
+        hierarchy.append(
+            CacheHierarchyReport(
+                evidence_digest=digest,
+                schema_version=evidence.schema_version,
+                request_digest=evidence.request_digest,
+                cache_problem_digest=evidence.cache_problem_digest,
+                tilesight_revision=evidence.tilesight_revision,
+                status=evidence.status,
+                aggregate_l1_5_hit_rate=evidence.aggregate_l1_5_hit_rate,
+                aggregate_l2_hit_rate_of_l1_5_misses=(
+                    evidence.aggregate_l2_hit_rate_of_l1_5_misses
+                ),
+                aggregate_ddr_miss_rate=evidence.aggregate_ddr_miss_rate,
+                traffic=_traffic_report(evidence.total_traffic),
+                accesses=accesses,
+                model_assumptions=CacheModelAssumptions(
+                    model_revision=evidence.model_assumptions.model_revision,
+                    backend=evidence.model_assumptions.backend,
+                    distance_unit=evidence.model_assumptions.distance_unit,
+                    reuse_unit_bytes=evidence.model_assumptions.reuse_unit_bytes,
+                    reuse_unit_policy=(evidence.model_assumptions.reuse_unit_policy),
+                    l2_associativity=evidence.model_assumptions.l2_associativity,
+                    l2_cacheline_bytes=(evidence.model_assumptions.l2_cacheline_bytes),
+                    field_sources=evidence.model_assumptions.field_sources,
+                ),
+                assumptions=evidence.assumptions,
+                diagnostics=evidence.diagnostics,
+            )
+        )
+        observations = (
+            (
+                None,
+                evidence.aggregate_l2_hit_rate_of_l1_5_misses,
+                evidence.total_traffic.l2_request_bytes,
+            ),
+            *(
+                (
+                    item.cache_access_name,
+                    item.l2_hit_rate_of_l1_5_misses,
+                    item.l2_request_bytes,
+                )
+                for item in evidence.per_access
+            ),
+        )
+        findings.extend(
+            CacheUtilizationFinding(
+                digest,
+                access_name,
+                l2_hit_rate_threshold,
+                observed,
+                l2_request_bytes,
+                (
+                    "predicted_issue"
+                    if l2_request_bytes > 0 and observed < l2_hit_rate_threshold
+                    else "not_detected"
+                ),
+            )
+            for access_name, observed, l2_request_bytes in observations
+        )
+        assumptions.extend(evidence.assumptions)
+
+    shared = []
+    for evidence in integration.shared_memory_evidence:
+        services = []
+        limiting = False
+        for resolution in value.cost_resolutions:
+            if resolution.phase_id != evidence.phase_id or resolution.evidence is None:
+                continue
+            phase = resolution.evidence
+            resource = next(
+                (item for item in phase.resources if item.resource == "memory.smem"),
+                None,
+            )
+            if resource is None:
+                continue
+            services.append(resource.service_time_s)
+            limiting = limiting or abs(
+                resource.offset_s + resource.service_time_s - phase.latency_s
+            ) <= max(phase.latency_s * 1e-9, 1e-18)
+        if not services:
+            raise ValueError(
+                "shared-memory evidence has no consumed memory.smem phase cost"
+            )
+        shared.append(
+            SharedMemoryPhaseReport(
+                tilesight_phase_id=evidence.phase_id,
+                read_bytes_per_occurrence=evidence.read_bytes_per_occurrence,
+                write_bytes_per_occurrence=evidence.write_bytes_per_occurrence,
+                service_time_s_min=min(services, default=0.0),
+                service_time_s_max=max(services, default=0.0),
+                limits_phase_latency=limiting,
+                evidence_digest=evidence.evidence_digest,
+            )
+        )
+    allocation = None
+    allocation_basis = "unknown"
+    compiled_static = integration.compiled_static_smem_bytes_per_cta
+    compiled_dynamic = integration.compiled_dynamic_smem_bytes_per_cta
+    semantic_shared = integration.semantic_shared_bytes_per_cta
+    compiled_complete = compiled_static is not None and compiled_dynamic is not None
+    if compiled_complete:
+        compiled_allocation = compiled_static + compiled_dynamic
+        if compiled_allocation > 0:
+            allocation = compiled_allocation
+            allocation_basis = "compiled"
+        elif semantic_shared in {None, 0}:
+            allocation_basis = "none"
+    elif semantic_shared is not None and semantic_shared > 0:
+        allocation = semantic_shared
+        allocation_basis = "semantic_declared"
+    elif semantic_shared == 0 and compiled_static is None and compiled_dynamic is None:
+        allocation_basis = "none"
+    limit = (
+        None
+        if not allocation or integration.capacity_bytes_per_sm is None
+        else integration.capacity_bytes_per_sm // allocation
+    )
+    if shared:
+        assumptions.append("shared-memory service assumes ideal conflict-free banks")
+    return RequestMemoryAnalysis(
+        request_id=value.request_id,
+        status=integration.status,
+        used_for_latency=True,
+        hierarchy=tuple(hierarchy),
+        phase_bindings=integration.phase_bindings,
+        cache_findings=tuple(findings),
+        shared_memory_phases=tuple(shared),
+        semantic_shared_bytes_per_cta=integration.semantic_shared_bytes_per_cta,
+        compiled_static_smem_bytes_per_cta=(
+            integration.compiled_static_smem_bytes_per_cta
+        ),
+        compiled_dynamic_smem_bytes_per_cta=(
+            integration.compiled_dynamic_smem_bytes_per_cta
+        ),
+        capacity_bytes_per_sm=integration.capacity_bytes_per_sm,
+        smem_allocation_basis=allocation_basis,
+        smem_only_resident_ctas_per_sm_limit=limit,
+        assumptions=tuple(dict.fromkeys(assumptions)),
+    )
+
+
+def _numeric_result(
+    value: Any, *, l2_hit_rate_threshold: float = 0.5
+) -> NumericRequestResult:
     from .lowering.results import FullNativeArtifact, PeriodicArtifact
 
     periodic: tuple[PeriodicEstimate, ...] = ()
@@ -257,6 +491,9 @@ def _numeric_result(value: Any) -> NumericRequestResult:
         context_count=len(value.cost_contexts),
         profile_ids=profile_ids,
         diagnostics=value.diagnostics,
+        memory_analysis=_memory_analysis(
+            value, l2_hit_rate_threshold=l2_hit_rate_threshold
+        ),
     )
 
 
@@ -286,6 +523,7 @@ def profile_primfunc(
     tilelang_commit: str | None = None,
     extern_mode: Literal["audit", "strict"] = "audit",
     arch: Any | None = None,
+    cache_l2_hit_rate_threshold: float = 0.5,
 ) -> AdapterProfileReport:
     """Profile one explicitly selected PrimFunc through the vNext DAG path."""
 
@@ -312,6 +550,11 @@ def profile_primfunc(
             raise ValueError("device must be a non-negative integer")
         if compile_options is not None and type(compile_options) is not dict:
             raise TypeError("compile_options must be a plain dictionary")
+        if (
+            type(cache_l2_hit_rate_threshold) not in {int, float}
+            or not 0.0 <= float(cache_l2_hit_rate_threshold) <= 1.0
+        ):
+            raise ValueError("cache_l2_hit_rate_threshold must lie in [0, 1]")
         gpu_profile = DEFAULT_GPU_REGISTRY.resolve(gpu)
         target_arch = normalize_target_arch(target or gpu_profile.compile_target)
     except (KeyError, TypeError, ValueError) as error:
@@ -404,7 +647,9 @@ def profile_primfunc(
                     compile_status,
                     coverage={
                         "cache_hit": bool(compilation and compilation.cache_hit),
-                        "fresh_compile": bool(compilation and not compilation.cache_hit),
+                        "fresh_compile": bool(
+                            compilation and not compilation.cache_hit
+                        ),
                     },
                     diagnostics=compile_result.diagnostics,
                     artifact_hashes=(
@@ -495,7 +740,9 @@ def profile_primfunc(
     else:
         from .device import query_cuda_device
 
-        device_info, query_diagnostics = query_cuda_device(0 if device is None else device)
+        device_info, query_diagnostics = query_cuda_device(
+            0 if device is None else device
+        )
         validation = (
             ()
             if device_info is None
@@ -521,11 +768,14 @@ def profile_primfunc(
         None if calibration is None else str(calibration), None, None
     )
     cost_profile = None
-    calibration_timer = StageTimer("calibration", requested=not ir_only and calibration is not None)
+    calibration_timer = StageTimer(
+        "calibration", requested=not ir_only and calibration is not None
+    )
     if ir_only or calibration is None:
         stages.append(
             calibration_timer.finish(
-                "skipped", coverage={"reason": "ir_only" if ir_only else "not_requested"}
+                "skipped",
+                coverage={"reason": "ir_only" if ir_only else "not_requested"},
             )
         )
     else:
@@ -666,7 +916,10 @@ def profile_primfunc(
                 tilesight_revision=tilesight_revision,
             )
             numeric_results = tuple(
-                _numeric_result(item)
+                _numeric_result(
+                    item,
+                    l2_hit_rate_threshold=float(cache_l2_hit_rate_threshold),
+                )
                 for _request_id, item in sorted(suite.results.items())
             )
             status = (
@@ -722,6 +975,7 @@ def profile_primfunc(
             stages.append(model_timer.finish("failed", diagnostics=(diagnostic,)))
 
     import tilelang
+
     try:
         import tvm
     except Exception:
@@ -730,9 +984,12 @@ def profile_primfunc(
         adapter_version=_ADAPTER_VERSION,
         entry_hash=snapshot.provenance.structural_hash,
         tilelang_version=_package_version(tilelang, "tilelang"),
-        tilelang_commit=tilelang_commit or git_source_commit(getattr(tilelang, "__file__", None)),
+        tilelang_commit=tilelang_commit
+        or git_source_commit(getattr(tilelang, "__file__", None)),
         tvm_version=None if tvm is None else _package_version(tvm, "apache-tvm"),
-        cuda_toolkit_version=(None if compilation is None else compilation.cuda_toolkit_version),
+        cuda_toolkit_version=(
+            None if compilation is None else compilation.cuda_toolkit_version
+        ),
         tilesight_version=_package_version(tilesight, "tilesight"),
         tilesight_commit=git_source_commit(getattr(tilesight, "__file__", None)),
         target_kind="cuda",
@@ -802,9 +1059,7 @@ def profile_tilelang_kernel(
                 category="user",
             ),
         )
-        return _failed_report(
-            "entry", diagnostic, started=started, timestamp=timestamp
-        )
+        return _failed_report("entry", diagnostic, started=started, timestamp=timestamp)
     return profile_primfunc(
         prim_func,
         kernel_id=str(profile_options.pop("kernel_id", selected_name)),
@@ -871,9 +1126,7 @@ def profile(
                 category="user",
             ),
         )
-        return _failed_report(
-            "entry", diagnostic, started=started, timestamp=timestamp
-        )
+        return _failed_report("entry", diagnostic, started=started, timestamp=timestamp)
     entry_stage = entry_timer.finish(
         "complete",
         artifact_hashes={
@@ -884,7 +1137,9 @@ def profile(
     report = profile_primfunc(
         resolved.prim_func,
         gpu=gpu,
-        kernel_id=str(profile_options.pop("kernel_id", resolved.artifact.prim_func_name)),
+        kernel_id=str(
+            profile_options.pop("kernel_id", resolved.artifact.prim_func_name)
+        ),
         target=target,
         ir_only=ir_only,
         device=device,

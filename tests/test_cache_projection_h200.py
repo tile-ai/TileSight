@@ -75,16 +75,29 @@ class CacheProjectionH200Test(unittest.TestCase):
         model = next(item for item in report.stages if item.stage == "model")
         self.assertEqual(model.status, "complete", model.diagnostics)
         self.assertGreater(model.coverage["memory_cost_phases"], 0)
-        self.assertGreater(
-            model.coverage["memory_hierarchy_evidence_records"], 0
-        )
+        self.assertGreater(model.coverage["memory_hierarchy_evidence_records"], 0)
         self.assertGreater(model.coverage["shared_memory_evidence_records"], 0)
         by_request = {item.request_id: item for item in report.numeric_results}
-        self.assertEqual(
-            set(by_request), {"native.full_kernel", "periodic.primary"}
-        )
+        self.assertEqual(set(by_request), {"native.full_kernel", "periodic.primary"})
         self.assertTrue(
             all(item.overall_status == "complete" for item in by_request.values())
+        )
+        self.assertTrue(
+            all(
+                item.memory_analysis is not None
+                and item.memory_analysis.status
+                in {"cache_complete", "cache_approximate"}
+                and item.memory_analysis.used_for_latency
+                and item.memory_analysis.hierarchy
+                for item in by_request.values()
+            )
+        )
+        self.assertTrue(
+            any(
+                item.memory_analysis.shared_memory_phases
+                for item in by_request.values()
+                if item.memory_analysis is not None
+            )
         )
         self.assertIsNotNone(by_request["native.full_kernel"].native)
         self.assertTrue(by_request["periodic.primary"].periodic)
@@ -111,6 +124,10 @@ class CacheProjectionH200Test(unittest.TestCase):
         self.assertEqual(periodic.overall_status, "complete")
         self.assertEqual(periodic.executable_scope, "periodic")
         self.assertEqual(len(periodic.periodic), 14)
+        self.assertIsNotNone(periodic.memory_analysis)
+        self.assertEqual(periodic.memory_analysis.status, "cache_fallback")
+        self.assertFalse(periodic.memory_analysis.used_for_latency)
+        self.assertTrue(periodic.memory_analysis.reason_code)
 
     @staticmethod
     def _project(bundle, region_id):
@@ -177,11 +194,15 @@ class CacheProjectionH200Test(unittest.TestCase):
             from tilesight_for_tilelang.schedule_resolver import resolve_schedule
 
             manifest = json.loads(
-                (REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json").read_text(
-                    encoding="utf-8"
-                )
+                (
+                    REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json"
+                ).read_text(encoding="utf-8")
             )
-            case = next(item for item in manifest["cases"] if item["case_id"] == "gemm_1024_fp16")
+            case = next(
+                item
+                for item in manifest["cases"]
+                if item["case_id"] == "gemm_1024_fp16"
+            )
             builder = _resolve_symbol(case["factory_symbol"])(
                 *case["factory_args"], **case["factory_kwargs"]
             )
@@ -207,9 +228,7 @@ class CacheProjectionH200Test(unittest.TestCase):
         arch = H200_SXM().set_to_microbench()
         provider = build_cache_phase_cost_provider(
             bundle,
-            modeling_region_ids=(
-                bundle.resolved_schedule.root_execution_region_id,
-            ),
+            modeling_region_ids=(bundle.resolved_schedule.root_execution_region_id,),
             arch=arch,
             tilesight_revision="c8be8db3e0230cb739effeae01fc65a5fd981561",
         )
@@ -263,13 +282,9 @@ class CacheProjectionH200Test(unittest.TestCase):
         )
 
     def test_attention_has_a_fact_selected_uniform_inner_subregion(self):
-        bundle = self.bundles[
-            "attention_persistent_b1_h32_s2048_d128_fp16"
-        ]
+        bundle = self.bundles["attention_persistent_b1_h32_s2048_d128_fp16"]
         graph = bundle.resolved_schedule
-        periodic_ids = {
-            item.resolved_region_id for item in graph.periodic_annotations
-        }
+        periodic_ids = {item.resolved_region_id for item in graph.periodic_annotations}
         regions = {item.id: item for item in graph.execution_regions}
 
         def inside_periodic(region):
@@ -303,13 +318,17 @@ class CacheProjectionH200Test(unittest.TestCase):
                 for action_id in phase.candidate_action_ids
                 for operation_id in actions[action_id].operation_ids
             }
-            if any(
-                access_id in accesses
-                and buffers[accesses[access_id].buffer_id].scope == "global"
-                for access_id in access_ids
-            ) and operation_ids and all(
-                operations[operation_id].kind == "copy"
-                for operation_id in operation_ids
+            if (
+                any(
+                    access_id in accesses
+                    and buffers[accesses[access_id].buffer_id].scope == "global"
+                    for access_id in access_ids
+                )
+                and operation_ids
+                and all(
+                    operations[operation_id].kind == "copy"
+                    for operation_id in operation_ids
+                )
             ):
                 candidates.append(owners[0])
         successful = []
@@ -334,9 +353,7 @@ class CacheProjectionH200Test(unittest.TestCase):
             _request_templates,
         )
 
-        bundle = self.bundles[
-            "attention_persistent_b1_h32_s2048_d128_fp16"
-        ]
+        bundle = self.bundles["attention_persistent_b1_h32_s2048_d128_fp16"]
         prepared = _prepare(
             bundle,
             parameter_bindings=(),

@@ -157,7 +157,8 @@ for result in report.numeric_results:
 - 当前有可靠定标数据的设备只有 H200 `sm_90a`、1500 MHz；
 - 一次只分析一个明确选中的 kernel，不自动合并一个算子启动的多个 kernel；
 - 一个 PrimFunc 中出现多个独立 GPU 执行入口时，当前会明确报告不支持；
-- 目前不预测 L2 命中率、缓存驻留、shared-memory bank conflict 或访存冲突；
+- 对能够完整投影访问与循环关系的 H200 kernel，报告 L1.5/L2/显存命中和流量，并把结果用于相应阶段的时间计算；paged、ragged 或证据不足的访问会明确回退；
+- 目前不预测 shared-memory bank conflict、访存冲突或低质量实现额外造成的损失；
 - 目前不自动运行 NCU/CUPTI，也不从 SASS 反推实际阶段顺序；
 - TileLang 的编译结果格式变化时，少数编译后信息可能暂时无法读取，但会留下明确错误。
 
@@ -168,7 +169,7 @@ python -m pip install -e .
 python -m pytest -q
 ```
 
-最近一次完整测试结果为 `649 passed, 72 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
+最近一次完整测试结果为 `679 passed, 78 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
 会跳过相应的真实编译测试，不会伪装成通过。
 
 ## 文档

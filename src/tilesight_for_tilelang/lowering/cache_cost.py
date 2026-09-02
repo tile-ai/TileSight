@@ -13,6 +13,7 @@ from .cache import (
     CacheModelConfigSnapshot,
     CacheProjectionPolicy,
     CacheProjectionRequest,
+    MemoryHierarchyEvidence,
     MemoryServiceCapacitySnapshot,
 )
 from .cache_projection import evaluate_cache_projection, project_cache_problem
@@ -45,7 +46,9 @@ class PhaseMemoryServiceDemand:
             set(self.semantic_access_ids)
         ):
             raise ValueError("phase memory demand requires unique semantic accesses")
-        if not self.evidence_digests or any(len(item) != 64 for item in self.evidence_digests):
+        if not self.evidence_digests or any(
+            len(item) != 64 for item in self.evidence_digests
+        ):
             raise ValueError("phase memory demand requires evidence digests")
         if len(self.shared_memory_evidence_digests) != len(
             set(self.shared_memory_evidence_digests)
@@ -60,11 +63,101 @@ class PhaseMemoryServiceDemand:
 
 
 @dataclass(frozen=True)
+class SharedMemoryPhaseEvidence:
+    """Adapter-owned shared-memory demand for one official TileSight phase."""
+
+    phase_id: str
+    read_bytes_per_occurrence: float
+    write_bytes_per_occurrence: float
+    evidence_digest: str
+    bank_conflict_policy: str = "ideal_conflict_free"
+
+    def __post_init__(self) -> None:
+        if not self.phase_id:
+            raise ValueError("shared-memory phase evidence needs a phase ID")
+        for name in ("read_bytes_per_occurrence", "write_bytes_per_occurrence"):
+            value = getattr(self, name)
+            if (
+                type(value) not in {int, float}
+                or not isfinite(float(value))
+                or value < 0
+            ):
+                raise ValueError(f"{name} must be finite and non-negative")
+        if self.read_bytes_per_occurrence + self.write_bytes_per_occurrence <= 0:
+            raise ValueError("shared-memory evidence must contain traffic")
+        if len(self.evidence_digest) != 64:
+            raise ValueError("shared-memory evidence digest must be SHA-256")
+        if self.bank_conflict_policy != "ideal_conflict_free":
+            raise ValueError("unsupported shared-memory bank-conflict policy")
+
+
+@dataclass(frozen=True)
+class CacheIntegrationOutcome:
+    """Typed result of the optional cache refinement for one model request."""
+
+    status: str
+    provider: CachePhaseCostProvider | None
+    hierarchy_evidence: tuple[MemoryHierarchyEvidence, ...] = ()
+    shared_memory_evidence: tuple[SharedMemoryPhaseEvidence, ...] = ()
+    phase_bindings: tuple[tuple[str, str], ...] = ()
+    reason_code: str | None = None
+    reason: str | None = None
+    semantic_shared_bytes_per_cta: int | None = None
+    compiled_static_smem_bytes_per_cta: int | None = None
+    compiled_dynamic_smem_bytes_per_cta: int | None = None
+    capacity_bytes_per_sm: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in {
+            "cache_complete",
+            "cache_approximate",
+            "cache_fallback",
+            "cache_failed",
+        }:
+            raise ValueError("unknown cache integration status")
+        usable = self.status in {"cache_complete", "cache_approximate"}
+        if usable != (self.provider is not None):
+            raise ValueError("cache integration status disagrees with provider")
+        if usable and not self.hierarchy_evidence:
+            raise ValueError("usable cache integration needs hierarchy evidence")
+        if usable and not self.phase_bindings:
+            raise ValueError(
+                "usable cache integration needs resolved/official phase bindings"
+            )
+        if not usable and (self.hierarchy_evidence or self.shared_memory_evidence):
+            raise ValueError("unusable cache integration cannot carry numeric evidence")
+        if not usable and self.phase_bindings:
+            raise ValueError("unusable cache integration cannot carry phase bindings")
+        if len(self.phase_bindings) != len(set(self.phase_bindings)) or any(
+            not source or not target for source, target in self.phase_bindings
+        ):
+            raise ValueError("cache integration has invalid phase bindings")
+        if usable and (self.reason_code is not None or self.reason is not None):
+            raise ValueError("usable cache integration cannot carry a decline reason")
+        if not usable and (not self.reason_code or not self.reason):
+            raise ValueError("cache fallback/failure requires a stable reason")
+        for name in (
+            "semantic_shared_bytes_per_cta",
+            "compiled_static_smem_bytes_per_cta",
+            "compiled_dynamic_smem_bytes_per_cta",
+            "capacity_bytes_per_sm",
+        ):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError(f"{name} must be a non-negative integer or unknown")
+
+    @classmethod
+    def fallback(cls, code: str, reason: str) -> CacheIntegrationOutcome:
+        return cls("cache_fallback", None, reason_code=code, reason=reason)
+
+
+@dataclass(frozen=True)
 class CachePhaseCostProvider:
     """Context-aware memory service provider consumed by the existing oracle."""
 
     capacity: MemoryServiceCapacitySnapshot
     demands: tuple[PhaseMemoryServiceDemand, ...]
+    hierarchy_evidence: tuple[MemoryHierarchyEvidence, ...] = ()
     incomplete_region_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
@@ -73,6 +166,10 @@ class CachePhaseCostProvider:
             raise ValueError("cache phase provider has duplicate phase demands")
         if len(self.incomplete_region_ids) != len(set(self.incomplete_region_ids)):
             raise ValueError("cache phase provider repeats incomplete regions")
+        expected = {digest for item in self.demands for digest in item.evidence_digests}
+        actual = {content_digest(item) for item in self.hierarchy_evidence}
+        if self.hierarchy_evidence and actual != expected:
+            raise ValueError("cache provider evidence differs from demand ownership")
 
     @property
     def digest(self) -> str:
@@ -168,11 +265,14 @@ class CachePhaseCostProvider:
         return CachePhaseCostProvider(
             self.capacity,
             tuple(remapped[item] for item in sorted(remapped)),
+            self.hierarchy_evidence,
             self.incomplete_region_ids,
         )
 
 
-def _architecture_snapshot(arch: Any, tilesight_revision: str) -> CacheArchitectureSnapshot:
+def _architecture_snapshot(
+    arch: Any, tilesight_revision: str
+) -> CacheArchitectureSnapshot:
     if type(getattr(arch, "sm_count", None)) is not int:
         raise ValueError("cache integration requires a concrete TileSight architecture")
     group = getattr(arch, "l1_5_group_size", None)
@@ -185,9 +285,7 @@ def _architecture_snapshot(arch: Any, tilesight_revision: str) -> CacheArchitect
         l1_5_capacity_per_group_bytes=(
             None if group is None else int(arch.l1_5_capacity_per_group)
         ),
-        l1_5_associativity=(
-            None if group is None else int(arch.l1_5_associativity)
-        ),
+        l1_5_associativity=(None if group is None else int(arch.l1_5_associativity)),
         l1_5_cacheline_bytes=(
             None if group is None else int(arch.l1_5_cacheline_bytes)
         ),
@@ -195,7 +293,9 @@ def _architecture_snapshot(arch: Any, tilesight_revision: str) -> CacheArchitect
     )
 
 
-def _capacity_snapshot(arch: Any, tilesight_revision: str) -> MemoryServiceCapacitySnapshot:
+def _capacity_snapshot(
+    arch: Any, tilesight_revision: str
+) -> MemoryServiceCapacitySnapshot:
     if type(arch).__name__ != "H200_SXM":
         raise ValueError("memory service integration currently supports H200_SXM only")
     payload = {
@@ -254,6 +354,7 @@ def build_cache_phase_cost_provider(
     )
     by_phase: dict[str, PhaseMemoryServiceDemand] = {}
     incomplete: list[str] = []
+    hierarchy_evidence: list[MemoryHierarchyEvidence] = []
     for region_id in modeling_region_ids:
         projection = project_cache_problem(
             CacheProjectionRequest(
@@ -271,6 +372,7 @@ def build_cache_phase_cost_provider(
         evidence = evaluate_cache_projection(
             projection, tilesight_revision=tilesight_revision
         )
+        hierarchy_evidence.append(evidence)
         evidence_digest = content_digest(evidence)
         access_ids_by_phase: dict[str, list[str]] = {}
         bytes_by_phase: dict[str, dict[str, float]] = {}
@@ -331,12 +433,15 @@ def build_cache_phase_cost_provider(
     return CachePhaseCostProvider(
         _capacity_snapshot(arch, tilesight_revision),
         tuple(by_phase[item] for item in sorted(by_phase)),
+        tuple(hierarchy_evidence),
         tuple(incomplete),
     )
 
 
 __all__ = [
+    "CacheIntegrationOutcome",
     "CachePhaseCostProvider",
     "PhaseMemoryServiceDemand",
+    "SharedMemoryPhaseEvidence",
     "build_cache_phase_cost_provider",
 ]

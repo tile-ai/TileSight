@@ -93,7 +93,9 @@ def _entry_reference(value: str) -> tuple[str, str]:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tilesight-tilelang")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    profile_parser = subparsers.add_parser("profile", help="profile one TileLang FILE:FUNCTION")
+    profile_parser = subparsers.add_parser(
+        "profile", help="profile one TileLang FILE:FUNCTION"
+    )
     profile_parser.add_argument("entry", metavar="FILE:FUNCTION")
     profile_parser.add_argument("--factory-args", default="{}", metavar="JSON|@FILE")
     profile_parser.add_argument("--specialization", default="{}", metavar="JSON|@FILE")
@@ -103,10 +105,19 @@ def _parser() -> argparse.ArgumentParser:
     profile_parser.add_argument("--target")
     profile_parser.add_argument("--ir-only", action="store_true")
     profile_parser.add_argument("--device", type=int)
-    profile_parser.add_argument("--calibration", default="auto", metavar="auto|none|PACK_ID")
+    profile_parser.add_argument(
+        "--calibration", default="auto", metavar="auto|none|PACK_ID"
+    )
     profile_parser.add_argument("--compile-options", default="{}", metavar="JSON|@FILE")
     profile_parser.add_argument("--cache-dir")
     profile_parser.add_argument("--artifact-dir")
+    profile_parser.add_argument(
+        "--cache-l2-hit-rate-threshold",
+        type=float,
+        default=0.5,
+        metavar="RATE",
+        help="report predicted L2 utilization issues below RATE (default: 0.5)",
+    )
     profile_parser.add_argument("--format", choices=("human", "json"), default="human")
     profile_parser.add_argument("--output-file")
     profile_parser.add_argument("--verbose", action="store_true")
@@ -119,20 +130,28 @@ def _profile_request(arguments: argparse.Namespace) -> CliProfileRequest:
         raise ValueError("--ir-only and --device are mutually exclusive")
     if arguments.device is not None and arguments.device < 0:
         raise ValueError("--device must be non-negative")
-    output_file = None if arguments.output_file is None else Path(arguments.output_file).expanduser()
+    output_file = (
+        None
+        if arguments.output_file is None
+        else Path(arguments.output_file).expanduser()
+    )
     if output_file is not None and output_file.exists() and output_file.is_dir():
         raise ValueError("--output-file must name a file, not a directory")
     kwargs: dict[str, Any] = {
         "file": str(Path(file).expanduser().resolve()),
         "function": function,
         "factory_args": _json_object(arguments.factory_args, option="--factory-args"),
-        "specialization": _json_object(arguments.specialization, option="--specialization"),
+        "specialization": _json_object(
+            arguments.specialization, option="--specialization"
+        ),
         "prim_func": arguments.prim_func,
         "gpu": arguments.gpu,
         "target": arguments.target,
         "ir_only": bool(arguments.ir_only),
         "device": arguments.device,
-        "calibration": None if arguments.calibration == "none" else arguments.calibration,
+        "calibration": None
+        if arguments.calibration == "none"
+        else arguments.calibration,
         "source_root": (
             None
             if arguments.source_root is None
@@ -148,12 +167,17 @@ def _profile_request(arguments: argparse.Namespace) -> CliProfileRequest:
             if arguments.artifact_dir is None
             else str(Path(arguments.artifact_dir).expanduser().resolve())
         ),
-        "compile_options": _json_object(arguments.compile_options, option="--compile-options"),
+        "compile_options": _json_object(
+            arguments.compile_options, option="--compile-options"
+        ),
+        "cache_l2_hit_rate_threshold": arguments.cache_l2_hit_rate_threshold,
     }
     return CliProfileRequest(kwargs)
 
 
-def _run_worker(request_path: Path, report_path: Path, failure_path: Path) -> tuple[int, bytes, bool]:
+def _run_worker(
+    request_path: Path, report_path: Path, failure_path: Path
+) -> tuple[int, bytes, bool]:
     command = [
         sys.executable,
         "-m",

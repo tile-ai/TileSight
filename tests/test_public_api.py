@@ -9,10 +9,13 @@ from tilesight_for_tilelang import (
     Diagnostic,
     KernelEntry,
     NumericRequestResult,
+    RequestMemoryAnalysis,
     profile,
     profile_primfunc,
     profile_tilelang_kernel,
+    public_contracts,
 )
+from tilesight_for_tilelang.public_contracts import CacheModelAssumptions
 
 
 class PrimFunc:
@@ -37,6 +40,7 @@ class PublicApiTest(unittest.TestCase):
                 "Diagnostic",
                 "KernelEntry",
                 "NumericRequestResult",
+                "RequestMemoryAnalysis",
                 "profile",
                 "profile_primfunc",
                 "profile_tilelang_kernel",
@@ -49,13 +53,28 @@ class PublicApiTest(unittest.TestCase):
             profile_tilelang_kernel,
         )
         self.assertTrue(
-            all((AdapterProfileReport, Diagnostic, KernelEntry, NumericRequestResult))
+            all(
+                (
+                    AdapterProfileReport,
+                    Diagnostic,
+                    KernelEntry,
+                    NumericRequestResult,
+                    RequestMemoryAnalysis,
+                )
+            )
         )
 
     def test_legacy_facade_is_not_resurrected(self):
         for name in ("analyze_primfunc", "ProfileOutcome"):
             with self.subTest(name=name):
                 self.assertFalse(hasattr(tilesight_for_tilelang, name))
+
+    def test_nested_cache_model_contract_is_publicly_enumerated(self):
+        self.assertIn("CacheModelAssumptions", public_contracts.__all__)
+        self.assertIs(
+            public_contracts.CacheModelAssumptions,
+            CacheModelAssumptions,
+        )
 
     @patch("tilesight_for_tilelang.vnext_api.profile_primfunc")
     def test_kernel_layer_materializes_tir_with_specialization(self, low_level):
