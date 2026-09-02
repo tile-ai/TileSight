@@ -2,7 +2,7 @@
 
 > Claude 审计时间：2026-08-26
 >
-> 审计对象：[architecture-vnext-fact-region-redesign-cn.md](architecture-vnext-fact-region-redesign-cn.md) v0.2
+> 审计对象：[architecture-vnext-fact-region-redesign-cn.md](../design-history/architecture-vnext-fact-region-redesign-cn.md) v0.2
 >
 > 本文档汇总两轮审计意见：v0.1（单层 IR）和 v0.2（三层分离）
 

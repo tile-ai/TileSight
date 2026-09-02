@@ -5,10 +5,9 @@
 Stage A 与 Stage B 已经完成实现、H200 非回归和独立审计。正式 compatibility manifest 绑定 adapter
 `958446d04790e0ae5e724dd922d918a70bdfa41f` 与 TileLang
 `2d63708c8ad57196051c4636a1167c5453c73a48`；人工可读视图由
-[`tilelang-surface-matrix-cn.md`](generated/tilelang-surface-matrix-cn.md)和
-[`hardening-rule-catalog-cn.md`](generated/hardening-rule-catalog-cn.md)生成。Stage B 闭环证据见
-[`B5 Gate 报告`](internal/maintainability-catalog-stage-b-b5-gate-report-cn.md)与
-[`B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。Stage C
+[`tilelang-surface-matrix-cn.md`](../../generated/tilelang-surface-matrix-cn.md)和
+[`hardening-rule-catalog-cn.md`](../../generated/hardening-rule-catalog-cn.md)生成。Stage B 的 B5/B6 报告已从
+工作树删除，可从 Git 历史恢复。Stage C
 升级演练与 Stage D refactor migration manifest 尚未实施。
 
 ## 1. 目标

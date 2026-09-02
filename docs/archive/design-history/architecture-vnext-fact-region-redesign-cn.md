@@ -5,7 +5,7 @@
 提案版本：`v0.36`。本版在 `v0.3` 的三层分离基础上，继续纳入 Phase 0 独立实现审计要求：冻结四项后置条件、
 calibration projector 防护、order policy 迁移规则、conditional branch schema、typed expression class、
 physical vocabulary、typed derived payload、compiled-constraint witness 和 candidate→accepted binding 守恒。完整设计审计记录见
-[`architecture-vnext-audit-response-cn.md`](architecture-vnext-audit-response-cn.md)。
+[`architecture-vnext-audit-response-cn.md`](../audits/architecture-vnext-audit-response-cn.md)。
 
 `v0.21` 是 Phase 1 由真实 FFT TIR 触发的最小 schema amendment：finite loop 允许静态 `trip_count=0`，以保留
 zero-trip 顶层/native region；负数仍非法，且 multiplicity analyzer 不把 zero-trip region 声明为正工作量。这一修订不改变
@@ -122,13 +122,9 @@ calibration execution key 和所有 JSON mapping key。calibration `match`/`matc
 
 本文描述下一轮架构大修的拟议设计与已通过 gate 的分阶段实现。Phase 0–3 已经完成并通过独立实现审计与
 GEMM/persistent Attention H200 fresh-compile 非回归；实现记录见
-[`vnext-phase0-implementation-report-cn.md`](internal/vnext-phase0-implementation-report-cn.md)、
-[`vnext-phase1-implementation-report-cn.md`](internal/vnext-phase1-implementation-report-cn.md)、
-[`vnext-phase2-implementation-report-cn.md`](internal/vnext-phase2-implementation-report-cn.md)、
-[`vnext-phase3-implementation-report-cn.md`](internal/vnext-phase3-implementation-report-cn.md)和
-[`Stage B B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。
+历史上的 Phase 0、1、2、3 实施报告和 Stage B B6 H200 非回归报告（可从 Git 历史恢复）。
 
-本文仍只记录相对[`architecture-workflow-cn.md`](architecture-workflow-cn.md)的修改、补充、迁移和验收要求。
+本文仍只记录相对[当前架构说明](../../architecture-workflow-cn.md)的修改、补充、迁移和验收要求。
 Phase 4–6 尚未把 workload cost、TileSight backend 和公共入口迁移到 vNext，因此本文尚不定义当前公共 API，
 也不能把内部 Phase 0–3 能力写成生产 profiling 主路径已经切换。
 
@@ -140,8 +136,7 @@ Phase 4–6 尚未把 workload cost、TileSight backend 和公共入口迁移到
 4. 实现审计通过后，把已经实现的内容合入正式架构文档；
 5. 届时本文转入 `docs/archive/`，不得长期形成两份相互竞争的现行设计。
 
-相关证据集中记录在
-[`operator-scan-issue-register-cn.md`](operator-scan-issue-register-cn.md)。本文不重复保存完整实验日志，
+相关证据曾集中记录在已删除的 `operator-scan-issue-register-cn.md` 中，可从 Git 历史恢复。本文不重复保存完整实验日志，
 也不使用目标 whole-kernel CUPTI latency 作为 cost 输入。
 
 ## 1. 结论摘要
@@ -1533,7 +1528,7 @@ Phase 7 不得反向改变 Phase 0–6 的事实边界；需要改变时必须�
 domain/layout/lane 分层、transport/cost 解耦、control taxonomy、partial physical extraction、provenance、
 calibration compatibility、backend capability、compiled/realized 用词与验证矩阵。结论为设计通过，可以进入
 Phase 0；逐项论证保存在
-[`architecture-vnext-audit-response-cn.md`](architecture-vnext-audit-response-cn.md)。
+[`architecture-vnext-audit-response-cn.md`](../audits/architecture-vnext-audit-response-cn.md)。
 
 审计提出的四项实施前防护已经合入本文：
 

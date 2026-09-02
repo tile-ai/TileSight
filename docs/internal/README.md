@@ -1,27 +1,14 @@
 # 维护者资料
 
-这里保存不属于公共接口、但维护发布产物时需要的资料。
+本目录只保存维护当前发布内容所需的说明，不再保存一次性的开发阶段报告。
 
-- [Tracked artifact provenance 与保留策略](artifact-provenance-cn.md)：说明提交到 `artifacts/` 的
-  JSON 由谁生成、被谁消费，以及哪些只是历史快照。
-- [Maintainability Catalog Stage A 实施报告](maintainability-catalog-stage-a-implementation-report-cn.md)：
-  记录 catalog 人工基线、完整性 gate、独立审计收敛过程和 H200 验证证据。
-- [Stage B Entry Checklist](stage-b-entry-checklist-cn.md)：Stage B 自动 inventory 开工前的基线、边界、
-  分阶段 gate 和禁止项清单；详细设计见
-  [Stage B 自动 Inventory 实施方案](../maintainability-catalog-stage-b-inventory-plan-cn.md)。
-- [Stage B B0 实施报告](maintainability-catalog-stage-b-b0-implementation-report-cn.md)：记录
-  inventory contracts、strict codec、三态条件求值器、非回归 gate 与独立审计结论。
-- [Stage B B1 实施报告](maintainability-catalog-stage-b-b1-implementation-report-cn.md)：记录
-  live registry inspection、四类强事实 scanner、失败状态加固、catalog 变更与三轮独立审计收敛过程。
-- [Stage B Open Questions 与 Gate 预算](stage-b-open-questions-and-gate-budget-cn.md)：记录 B2 bounded
-  static-analysis 精度边界、接受风险，以及 B6 前必须完成的重复扫描去重方案。
-- [Stage B B3/B4 验证报告](maintainability-catalog-stage-b-b3-b4-validation-report-cn.md)：记录
-  中央 authority、compatibility manifest、generated docs 与独立审计收敛过程。
-- [Stage B B5 Gate 报告](maintainability-catalog-stage-b-b5-gate-report-cn.md)：记录
-  真实源码扫描去重、preliminary full-suite 证据与正式发布 gate 的剩余边界。
-- [Stage B B6 Gate 去重与执行合同](stage-b-b6-gate-dedup-audit-cn.md)：冻结 B6 的两个 H200
-  案例、单入口执行方式、禁止重复的 B5 gate、环境身份与产物要求。
-- [Stage B B6 H200 非回归报告](maintainability-catalog-stage-b-b6-implementation-report-cn.md)：记录
-  GEMM 与 persistent Attention 两次 fresh-compile Phase 1–3 gate 的环境、结构结果和证据边界。
+- [测试数据的来源与保留规则](artifact-provenance-cn.md)：说明 `artifacts/` 中每份 JSON 由什么程序产生、
+  哪个测试或文档在使用，以及什么时候可以删除。
+- [运行时间测量工作单](runtime-ncu-work-order-cn.md)：其他同事使用 NCU/CUPTI 测量完整 kernel 时间时，
+  应向本项目提供哪些字段。它不是本项目的开发计划。
 
-公共接口和扩展约束仍以[用户指南](../cli-user-guide-cn.md)与[架构说明](../architecture-workflow-cn.md)为准。
+自动生成的兼容性表在 [`generated/`](../generated/)，H200 实验结果在
+[`validation/`](../validation/)，旧设计和审计在 [`archive/`](../archive/)。
+
+当前对外行为只以[用户指南](../cli-user-guide-cn.md)、[架构说明](../architecture-workflow-cn.md)和
+[支持状态](../support-status-cn.md)为准。

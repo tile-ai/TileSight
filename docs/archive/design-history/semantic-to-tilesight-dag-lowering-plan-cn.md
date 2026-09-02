@@ -589,7 +589,7 @@ external registry 精确 key 是 `(call_operator, callee_symbol, schema_version)
 
 新建 versioned `KernelSpecializationManifest`。每条包含 case ID、source revision、factory/import symbol、construction parameters、runtime input shapes/dtypes（若通过 Op 选择）、specialization kwargs、extraction method、expected PrimFunc count、selected kernel class、arch 与 `analysis_expected`。具备合法 request template 的条目必须有 `tilesight_readiness_expected`；进入数值模型的条目再按 scope 拥有 `periodic_lowering_expected` 或 `full_native_lowering_expected`。analysis-only 条目必须写 `model_request=not_requested`，不拥有 cost status。不支持原因保存在 readiness/analysis diagnostic。
 
-manifest 是 repo fixture，不依赖隐含 autotune cache。factory/config 无法独立复现时 case 失败。正式基线是 [dag-lowering-anchor-manifest-v1.json](manifests/dag-lowering-anchor-manifest-v1.json)，不是下表中的自然语言摘要。
+manifest 是 repo fixture，不依赖隐含 autotune cache。factory/config 无法独立复现时 case 失败。正式基线是 [dag-lowering-anchor-manifest-v1.json](../../manifests/dag-lowering-anchor-manifest-v1.json)，不是下表中的自然语言摘要。
 
 ### 9.2 首批固定 anchor
 

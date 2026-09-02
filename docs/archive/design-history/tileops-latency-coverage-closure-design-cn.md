@@ -8,7 +8,7 @@
 >
 > 建模目标：TileSight achievable bound，而非复现任意编译产物的实际效率
 >
-> 相关文档：[`semantic-to-tilesight-dag-lowering-plan-cn.md`](semantic-to-tilesight-dag-lowering-plan-cn.md)、[`architecture-workflow-cn.md`](architecture-workflow-cn.md)、[`work-facet-w0-w1-implementation-report-cn.md`](internal/work-facet-w0-w1-implementation-report-cn.md)
+> 相关文档：[`semantic-to-tilesight-dag-lowering-plan-cn.md`](semantic-to-tilesight-dag-lowering-plan-cn.md)、[当前架构说明](../../architecture-workflow-cn.md)；旧 `work-facet-w0-w1` 报告可从 Git 历史恢复。
 
 ## 1. 背景与目标
 
@@ -101,7 +101,7 @@ adapter_attempted = false
 - `FFTC2CKernel`
 - `MHCPreKernel`
 
-旧 numeric summary 只暴露了前述集合中的 5 个，是因为另外 5 个在到达 topology gate 前已被 semantic/work failure 挡住。Stage 0 的 launch audit 直接从每个 concrete PrimFunc 的 block-binding 结构独立投影，不依赖 semantic/readiness 是否成功，因此以 [`tileops-launch-cardinality-stage0-review.json`](manifests/tileops-launch-cardinality-stage0-review.json) 中经人工审阅的 10 个精确 compiled occurrence 为首版 capability boundary。旧 5 个必须是该集合的子集；不能再把旧 summary 的 5 当成完整分母。
+旧 numeric summary 只暴露了前述集合中的 5 个，是因为另外 5 个在到达 topology gate 前已被 semantic/work failure 挡住。Stage 0 的 launch audit 直接从每个 concrete PrimFunc 的 block-binding 结构独立投影，不依赖 semantic/readiness 是否成功，因此以 [`tileops-launch-cardinality-stage0-review.json`](../../manifests/tileops-launch-cardinality-stage0-review.json) 中经人工审阅的 10 个精确 compiled occurrence 为首版 capability boundary。旧 5 个必须是该集合的子集；不能再把旧 summary 的 5 当成完整分母。
 
 本轮不猜测它们是可分 region、persistent work assignment，还是扫描入口聚合错误。统一返回：
 
@@ -1643,8 +1643,8 @@ Stage E: complete_except_cost
 
 详细证据见：
 
-- [`h200-elementwise-global-fragment-calibration-cn.md`](validation/h200-elementwise-global-fragment-calibration-cn.md)
-- [`tileops-global-fragment-calibration-summary.json`](manifests/tileops-global-fragment-calibration-summary.json)
+- [`h200-elementwise-global-fragment-calibration-cn.md`](../../validation/h200-elementwise-global-fragment-calibration-cn.md)
+- [`tileops-global-fragment-calibration-summary.json`](../../manifests/tileops-global-fragment-calibration-summary.json)
 
 上述文件在本设计审阅时仍属于待提交 candidate；v0.6 将其正式验收提前为 Stage 0 gate。Stage 0 未通过时不得登记这 19 个预期 request；即使 Stage 0 通过，Stage A 也只冻结 identity 与 fail-closed decision，必须到 Stage P/C 正式 token 完成后才恢复 numeric。
 

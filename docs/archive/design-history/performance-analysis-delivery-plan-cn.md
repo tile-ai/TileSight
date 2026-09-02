@@ -172,8 +172,7 @@ Gate：所有 executable actions、accesses、physical groups 和 transports 均
 完成证据：GEMM fresh compile 得到 20 phases、31 execution regions；persistent Attention 得到 234 phases、
 354 execution regions 和 4 actors。两者均为 `cache_hit=false`，Phase 1–3 postcondition 与 strict round-trip
 通过；elementwise/reduction/FFT 等结构合同由 Phase 3 实现 gate 覆盖。详细证据见
-[`vNext Phase 3 实现报告`](internal/vnext-phase3-implementation-report-cn.md)和
-[`Stage B B6 H200 非回归报告`](internal/maintainability-catalog-stage-b-b6-implementation-report-cn.md)。
+历史上的 vNext Phase 3 实现报告和 Stage B B6 H200 非回归报告（可从 Git 历史恢复）。
 
 ### Phase 4：单一路径重构与 legacy 删除（下一阶段）
 
@@ -214,4 +213,4 @@ Gate：不同 binary、shape、device、scope、clock/cache policy 明确拒绝�
 
 ## 10. Runtime 并行任务
 
-独立派工入口为 [runtime-ncu-work-order-cn.md](runtime-ncu-work-order-cn.md)。双方唯一启动依赖是共同审阅并冻结 `KernelLatencyObservation 0.1`；runtime 团队无需等待 Phase 3–7，也不得依赖或修改 adapter 内部 phase schema。
+独立派工入口为 [runtime-ncu-work-order-cn.md](../../internal/runtime-ncu-work-order-cn.md)。双方唯一启动依赖是共同审阅并冻结 `KernelLatencyObservation 0.1`；runtime 团队无需等待 Phase 3–7，也不得依赖或修改 adapter 内部 phase schema。

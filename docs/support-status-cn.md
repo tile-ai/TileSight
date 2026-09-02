@@ -1,0 +1,76 @@
+# 当前支持范围
+
+本文记录 2026-09-02 的实际扫描结果。机器可读数据见
+[`tileops-calibration-closure-summary.json`](manifests/tileops-calibration-closure-summary.json)。
+
+## 验证环境
+
+| 项目 | 内容 |
+|---|---|
+| TileLang | `0.1.12` |
+| TileSight | 官方仓库 commit `c8be8db` |
+| GPU | NVIDIA H200，锁定 1500 MHz |
+| 取样方法 | 每个 TileOps kernel 类选择一个官方测试参数 |
+| 本轮目标 | 检查能否得到 TileSight 时间；暂不比较 CUPTI 误差 |
+
+## 扫描结果
+
+| 状态 | 数量 | 说明 |
+|---|---:|---|
+| 源码中发现的 kernel 类 | 226 | 全部候选 |
+| 有可用官方测试参数 | 191 | 能够尝试构造 kernel |
+| 成功取得 TIR | 172 | 已经进入本项目的通用分析路径 |
+| 完整得到 TileSight 时间 | 137 | 所需操作、依赖、工作量和阶段耗时都齐全 |
+| 尚未完整得到时间 | 35 | 程序可以读取，但仍缺少一部分分析信息 |
+| TileOps 未暴露分析入口 | 19 | 无法在启动 kernel 前取得可分析的 PrimFunc |
+| 当前没有测试参数 | 35 | 已发现类，但扫描器不知道怎样构造 |
+
+`137 + 35 = 172`。这 172 个 kernel 中，已经识别出的工作类型都有对应的 H200 阶段耗时数据；35 个未完成
+案例不是简单地“再测一张表”就能解决。
+
+## 35 个案例主要缺什么
+
+同一个 kernel 可能同时缺少多项，所以下表数字不能相加：
+
+| 问题 | 出现次数 | 含义 |
+|---|---:|---|
+| 一个函数中有多个 GPU 执行入口 | 10 | 当前只支持一个入口，不能擅自决定怎样拆分或合并 |
+| 某个阶段的工作量不完整 | 19 | 知道它做了什么，但还不能确定计算次数或访存量 |
+| 依赖或循环边界无法证明 | 15 | 不能可靠决定阶段顺序或重复次数 |
+| 局部操作含义不完整 | 4 | 能看到结构，但还不能完整解释其中某个操作 |
+| 访问次数仍是符号表达式 | 6 | 缺少具体参数，无法换算成字节数 |
+| 已知工作没有对应计算方法 | 3 | 需要补一个可复用的阶段耗时计算组件 |
+| TileLang 编译失败 | 1 | `BmmFp8Kernel` 在 TileLang lowering 内部失败 |
+
+报告中会保留对应错误码，便于程序处理。修复时按共同原因修改，不按 kernel 名增加特例。
+
+## 当前分析规则
+
+- 一次分析一个明确选中的 PrimFunc，而不是整个 TileOps 算子。
+- 不需要声明它是 GEMM、Attention、Conv、FFT 或 Reduce；程序直接使用操作和依赖关系。
+- 已支持矩阵乘、显式 TMA、普通 global 访存、逐元素计算和归约的组合。
+- 能处理一个 GPU 执行入口内的普通循环、重复流水循环和循环前后工作。
+- 缺少信息时返回已经取得的内容和明确原因，不把未知操作记成零耗时。
+
+## 时间数值表示什么
+
+TileSight 根据操作依赖、硬件资源限制和 H200 小工作负载测量，寻找可达到的较好执行顺序。因此输出是
+“良好实现可以达到的模型时间”，不是目标 kernel 的 CUPTI 实测值。
+
+本项目不会用目标 kernel 的完整实测时间反推它自己的阶段耗时。相关实验见：
+
+- [H200 GEMM 验证](validation/h200-gemm-workload-dag-validation-cn.md)
+- [H200 Attention 验证](validation/h200-attention-dual-wg-validation-cn.md)
+- [普通访存与逐元素计算定标](validation/h200-elementwise-global-fragment-calibration-cn.md)
+- [全仓定标覆盖检查](validation/h200-work-calibration-closure-cn.md)
+
+## 当前明确不支持
+
+- 自动合并一个算子启动的多个 kernel；
+- 自动处理一个 PrimFunc 中的多个独立 GPU 执行入口；
+- 预测 L2 命中率、缓存驻留、shared-memory bank conflict 或访存冲突；
+- 自动运行 NCU/CUPTI 并把实测结果写入报告；
+- 从 SASS 自动恢复每个阶段的实际执行顺序；
+- 把 TileSight 找到的最好顺序当成当前 TileLang 代码的实际顺序。
+
+尚未完成的工作统一记录在[下一步工作](roadmap-cn.md)。

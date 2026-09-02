@@ -1,15 +1,15 @@
-# 数值验证记录
+# 数值与覆盖验证
 
-本目录记录模型在明确实验条件下与测量结果的对照。数值只对文档中声明的 GPU、锁频状态、kernel、
-shape、软件版本和 calibration provenance 有效，不是公共接口或跨设备性能承诺。
+这里保存仍然支撑当前结论的实验记录。实验数值只适用于文档注明的 GPU、频率、kernel、输入大小和软件
+版本，不能直接推广到其他设备或配置。
 
-- [H200 GEMM workload-DAG 验证](h200-gemm-workload-dag-validation-cn.md)：GEMM primitive calibration、
-  graph 构造、TileSight 调度和 CUPTI 对照。
-- [H200 Attention 双 consumer-WG 验证](h200-attention-dual-wg-validation-cn.md)：QK、softmax、PV 的
-  显式 DAG 与双 warpgroup 调度实验。
-- [DAG Lowering Stage 0 验证](dag-lowering-stage0-validation-cn.md)：五类 anchor、双 scope request、
-  pinned TileSight 合同与 H200 gate 证据。
-- [DAG Lowering Stage 1 验证](dag-lowering-stage1-validation-cn.md)：semantic occurrence conservation、
-  unknown extern、launch/scheduler 保真与五类真实 PrimFunc gate。
+- [H200 GEMM 验证](h200-gemm-workload-dag-validation-cn.md)：GEMM 小工作单元的定标、依赖图分析和
+  CUPTI 对照。
+- [H200 Attention 验证](h200-attention-dual-wg-validation-cn.md)：QK、softmax、PV 之间的依赖和两个
+  consumer warpgroup 的调度实验。
+- [H200 普通访存与逐元素计算定标](h200-elementwise-global-fragment-calibration-cn.md)。
+- [H200 全仓定标覆盖检查](h200-work-calibration-closure-cn.md)：TileOps 中已经识别的工作类型是否都有
+  对应的 H200 耗时数据。
+- [TileOps 通用依赖图覆盖检查](tileops-thin-dag-coverage-cn.md)：代表性 kernel 和全仓扫描的阶段性结果。
 
-面向用户的入口见[用户指南](../cli-user-guide-cn.md)，模型结构见[架构与工作流程](../architecture-workflow-cn.md)。
+最新汇总数字见[支持状态](../support-status-cn.md)，调用方法见[用户指南](../cli-user-guide-cn.md)。

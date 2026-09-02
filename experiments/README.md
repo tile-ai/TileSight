@@ -64,8 +64,8 @@
 
 TileOps 接入扫描另由 `profile_tileops_gemm_entry.py`、`scan_tileops_single_kernel.py`、
 `scan_tileops_second_batch.py` 和 `scan_tileops_h200_prefill.py` 保存真实 `Op -> Kernel -> builder`
-选择、semantic coverage 与受控失败证据；对应未解决问题集中记录在
-[`docs/operator-scan-issue-register-cn.md`](../docs/operator-scan-issue-register-cn.md)。
+选择、语义覆盖与受控失败证据；当前汇总见
+[支持状态](../docs/support-status-cn.md)。
 
 这些程序可能被 tests 作为 executable fixture 调用，但不会被用户入口自动路由。
 

@@ -1,11 +1,8 @@
-# 用户指南
+# 命令行与 Python 用户指南
 
-> 适用版本：adapter package `0.2.x`、report schema `0.3`、worker protocol `1.0`。
+适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.0`。
 
-本文说明如何把一个 TileLang kernel 交给 adapter、如何选择分析模式，以及如何判断结果是否可信。安装
-TileLang、TileSight 和本项目的方法见仓库 [README](../README.md)。
-
-## 1. 最小命令
+## 1. 最小示例
 
 ```bash
 tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
@@ -15,358 +12,196 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --device 0
 ```
 
-adapter 会在独立 worker 中完成：
+命令行最终调用的就是公开 Python 函数 `profile(...)`。它把分析放到一个单独的短生命周期进程中，主要为了
+隔离 TileLang、TVM、CUDA 和 TileSight 的日志及全局状态，不是另一套分析实现。
+
+## 2. 怎样指定 kernel
+
+`FILE:FUNCTION` 中：
+
+- `FILE` 是 Python 文件；
+- `FUNCTION` 是构造 kernel 的 Python 函数，不是 PrimFunc 名；
+- 构造函数可以返回 TileLang kernel、PrimFunc 或 IRModule；
+- IRModule 中有多个 PrimFunc 时，必须再传 `--prim-func NAME`。
+
+参数分成两组，不能混用：
 
 ```text
-加载 FILE:FUNCTION
-  -> 调用 factory
-  -> kernel.get_tir(**specialization)
-  -> 选择 PrimFunc
-  -> semantic graph
-  -> CUDA 编译与 physical extraction
-  -> calibration/cost binding
-  -> TileSight modeling
-  -> AdapterProfileReport
+--factory-args    → FUNCTION(**factory_args)
+--specialization → kernel.get_tir(**specialization)
 ```
 
-CLI 只是 Python `profile(...)` 的进程隔离入口，不实现另一套分析逻辑。
+两者都接受 JSON 文本或 `@文件路径`。用户文件会像普通 Python 模块一样执行，拥有当前用户权限。因此不要
+分析来源不可信的 Python 文件；独立进程只隔离运行状态，不是安全沙箱。
 
-## 2. Kernel 文件需要满足什么合同
+## 3. 全部命令行参数
 
-命令形式是：
-
-```text
-tilesight-tilelang profile FILE:FUNCTION --gpu GPU [options]
-```
-
-`FUNCTION` 是可调用的 Python factory。它可以直接返回：
-
-- 具有 `get_tir(...)` 的 TileLang kernel；
-- 一个 PrimFunc；
-- 一个只包含单个 PrimFunc 的 IRModule；
-- 多 PrimFunc IRModule，此时必须配合 `--prim-func NAME`。
-
-例子：
-
-```python
-def build_kernel(m: int, n: int, k: int):
-    import tilelang
-    import tilelang.language as T
-
-    @tilelang.jit
-    def kernel(A, B, block_M: int, block_N: int, block_K: int):
-        ...
-
-    return kernel
-```
-
-两类参数必须分开：
-
-```text
-factory_args
-  -> build_kernel(m=..., n=..., k=...)
-
-specialization
-  -> kernel.get_tir(block_M=..., block_N=..., block_K=...)
-```
-
-adapter 不会根据变量名、文件名或 kernel family 猜测参数属于哪一层。
-
-### 多 PrimFunc
-
-factory 返回多 PrimFunc IRModule 时：
-
-```bash
-tilesight-tilelang profile kernels/grouped.py:build \
-  --gpu h200 \
-  --prim-func main_kernel
-```
-
-未指定时只允许“恰好一个 PrimFunc”的隐式选择。选择方式和 structural hash 会写入 provenance。
-
-### 文件执行安全
-
-用户文件按普通 Python 模块执行，顶层代码拥有当前用户的文件、网络和 GPU 权限。worker 用来隔离
-TileLang/TVM FFI 全局状态，不是安全沙箱；只分析可信文件。
-
-## 3. 参数参考
-
-| 参数 | 含义 |
+| 参数 | 作用 |
 |---|---|
-| `FILE:FUNCTION` | 按最后一个冒号分隔，兼容 Windows drive letter |
-| `--factory-args JSON\|@FILE` | 传给 Python factory 的 object |
-| `--specialization JSON\|@FILE` | 传给 `kernel.get_tir(...)` 的 object |
-| `--prim-func NAME` | 多 PrimFunc 时选择 GlobalVar/global symbol |
-| `--gpu NAME` | 选择 GPU profile、默认 target 和 calibration pack |
-| `--target ARCH` | 覆盖 profile 的默认 target |
-| `--device N` | 查询并校验实际 CUDA device |
-| `--ir-only` | 跳过 CUDA 编译和 device query |
-| `--calibration auto\|none\|PACK_ID` | 自动选择、禁用或指定 calibration pack |
-| `--fallback-policy capacity\|strict` | 缺失 exact workload cost 时的策略 |
-| `--compile-options JSON\|@FILE` | 传给 adapter compiler 的结构化选项 |
-| `--cache-dir DIR` | verified compilation cache |
-| `--artifact-dir DIR` | 保存 bounded worker log 等诊断产物 |
-| `--format human\|json` | stdout 呈现格式 |
-| `--output-file FILE` | 额外原子写入完整 JSON report |
-| `--verbose` | 增加 human/stderr 诊断，不改变 report |
+| `FILE:FUNCTION` | 必填，目标构造函数 |
+| `--gpu NAME` | 必填，例如 `h200` |
+| `--factory-args JSON|@FILE` | 传给构造函数的参数 |
+| `--specialization JSON|@FILE` | 传给 `get_tir(...)` 的参数 |
+| `--prim-func NAME` | IRModule 中明确选择 PrimFunc |
+| `--source-root DIR` | 解析相对源码路径时使用的根目录 |
+| `--target TARGET` | 覆盖默认 CUDA target |
+| `--ir-only` | 只读取和分析 TIR，不编译 CUDA |
+| `--device N` | 选择 CUDA 设备 |
+| `--calibration auto\|none\|PACK_ID` | 选择定标数据，默认 `auto` |
+| `--compile-options JSON|@FILE` | 传给编译步骤的额外选项 |
+| `--cache-dir DIR` | 编译缓存目录 |
+| `--artifact-dir DIR` | 保存独立进程的日志 |
+| `--format human\|json` | 人工可读或 JSON 输出 |
+| `--output-file FILE` | 把最终结果写入文件 |
+| `--verbose` | 显示更详细的步骤状态和日志尾部 |
 
-三个 JSON 参数必须是 JSON object，不接受 Python literal、YAML、NaN 或 Infinity。只有显式 `@FILE`
-才表示从文件读取，不会因为字符串碰巧对应一个现有路径就改变含义。
+程序没有 `--fallback-policy` 参数。缺少定标或分析信息时会明确返回未完成及原因，不会用一个隐藏的通用
+数值补齐。
 
-`--ir-only` 与 `--device` 互斥，因为前者明确不产生或加载可查询的 CUDA function。
+## 4. 三种常用方式
 
-## 4. 常用模式
+### 完整分析
 
-### 4.1 完整分析
+让程序取得 TIR、编译、补充编译后信息、建立依赖图、计算阶段耗时并调用 TileSight：
 
 ```bash
-tilesight-tilelang profile kernel.py:build \
+tilesight-tilelang profile path/to/kernel.py:make_kernel \
   --gpu h200 \
+  --factory-args @shape.json \
+  --specialization @schedule.json \
   --device 0
 ```
 
-依次请求 semantic、compile、physical、calibration、lowering 和 model。CUDA 编译在 worker 内完成，
-用户不需要预先传入 generated CUDA 或 cubin。
+用户不需要提供 CUDA 文件。当前环境需要有 TileLang、TileSight 和可用的 CUDA 编译工具。
 
-### 4.2 只检查 IR 与 graph
+### 只分析 TIR
 
 ```bash
-tilesight-tilelang profile kernel.py:build \
+tilesight-tilelang profile path/to/kernel.py:make_kernel \
   --gpu h200 \
-  --ir-only \
-  --format json
+  --factory-args @shape.json \
+  --specialization @schedule.json \
+  --ir-only
 ```
 
-用于检查 census、decoded/opaque operations、dependency 和 periodic-region selection。physical 和完整
-latency 阶段会明确 skipped/partial，不会伪造设备事实。
+这种方式适合检查程序树、操作和依赖。因为没有编译后的物理信息，最终 GPU 时间可能无法计算。
 
-### 4.3 Capacity fallback
-
-默认模式：
+### 保存 JSON
 
 ```bash
-tilesight-tilelang profile kernel.py:build \
+tilesight-tilelang profile path/to/kernel.py:make_kernel \
   --gpu h200 \
-  --fallback-policy capacity
-```
-
-没有 exact workload calibration 的 phase 可以使用已注册的 resource-capacity bound。报告仍可能是
-`complete`，但 cost coverage 会明确计入 `capacity_bound_count`。
-
-### 4.4 Strict coverage
-
-```bash
-tilesight-tilelang profile kernel.py:build \
-  --gpu h200 \
-  --fallback-policy strict
-```
-
-任何必要 phase 无法得到允许的 cost 时，model 为 `partial` 且没有伪 timing。适合 CI coverage gate。
-
-### 4.5 机器可读输出
-
-```bash
-tilesight-tilelang profile kernel.py:build \
-  --gpu h200 \
+  --factory-args @shape.json \
+  --specialization @schedule.json \
+  --device 0 \
   --format json \
   --output-file report.json
 ```
 
-JSON stdout 和 `--output-file` 都是完整 report。worker stdout/stderr 不会混入 JSON。
+第三方库打印的内容不会混进 JSON。进程之间只通过内部的 `report.json` 传递结果。
 
-## 5. Human 输出怎么读
+## 5. 报告字段
 
-典型摘要：
+最终对象是 `AdapterProfileReport`。主要字段如下：
 
-```text
-status: complete
-entry:  .../kernel.py:build -> kernel
-target: h200 / sm_90a / device 0 (NVIDIA H200)
-model:  model_feasible_order_envelope (physical attainability validated=false)
-cost:   exact=2 mixed=1 capacity=3 unresolved=0
-body:   best ... us | worst ... us
-total:  best ... us | worst ... us
-facts:  391028b03e21... | calibration h200-sm90a-1500mhz-v3
-```
-
-这几行分别回答：
-
-1. 分析流程是否完整；
-2. 实际选中了哪个 PrimFunc；
-3. 编译和模型针对什么 GPU/target；
-4. 输出是 model-feasible envelope 还是 fixed/realized estimate；
-5. cost 证据质量；
-6. kernel body 与含 launch/boundary 的 total scope；
-7. 本次分析绑定的事实和 calibration 身份。
-
-`complete` 不等于“所有 cost exact”，也不等于“当前编译 kernel 一定采用 model-best order”。
-
-## 6. JSON report 结构
-
-| 字段 | 内容 |
+| 字段 | 含义 |
 |---|---|
-| `schema_version` | public report schema |
 | `overall_status` | `complete`、`partial` 或 `failed` |
-| `entry` | 文件、factory、PrimFunc 选择和 hash |
-| `compilation` | target、generated source/binary hash、工具链与 cache 信息 |
-| `device` | runtime GPU identity；未查询时为 null |
-| `calibration` | pack、manifest、entry digest 和 fallback policy |
-| `stages` | 每个边界的 requested/status/coverage/diagnostic |
-| `census` | 已发现、decoded 和 opaque semantic structure |
-| `plan` | semantic、schedule、physical、occupancy、binding 与 facts digest |
-| `outcome` | estimate、order envelope、coverage、assumption 和 provenance |
-| `analysis_provenance` | adapter 与所有上游版本及 artifact hash |
+| `entry` | 用户指定的文件、函数、参数和 PrimFunc |
+| `compilation` | 是否编译以及编译结果摘要 |
+| `device` | GPU 和 target 信息 |
+| `calibration` | 使用的定标包、GPU、频率和内容摘要 |
+| `census` | TIR 中出现了哪些节点和调用 |
+| `semantic_plan` | 完整程序树、操作、数据访问、阶段和依赖 |
+| `semantic_analysis` | 读取 TIR 时发现的问题及来源位置 |
+| `readiness` | 每项数值还缺不缺信息；字段名保留为代码接口 |
+| `numeric_results` | TileSight 算出的重复循环时间或完整模型时间 |
+| `stages` | 取得程序、编译、建图、定标和调用模型等步骤的状态 |
+| `analysis_provenance` | 本项目和各上游软件版本、设备及输入摘要 |
 
-下游程序应读取结构化字段，不解析 human 文本或 exception message。
+`overall_status` 的含义：
 
-## 7. Cost coverage
+- `complete`：所需信息齐全并得到数值；
+- `partial`：返回已经取得的内容，但至少有一项数值算不出来；
+- `failed`：在取得或解析目标程序前失败。
 
-顶层统计按 unique graph phase，而不是 full/tail wave 中的 phase instance 数：
+`numeric_results` 目前主要包含两类数值：
 
-- `exact_count`：所有已绑定 context 都使用 exact workload calibration；
-- `mixed_evidence_count`：component 自身使用 mixed evidence，或不同 context 使用不同 fidelity；
-- `capacity_bound_count`：所有 context 都只使用 resource-capacity bound；
-- `synthetic_contract_count`：所有 context 都使用显式 synthetic contract；
-- `unresolved_count`：至少一个 context 无法解析；它优先于其他分类。
+- `periodic_dag`：重复循环每隔多久可以开始下一轮；
+- `full_native`：循环前工作、重复循环和循环后工作组合出的完整模型时间。
 
-例如 full wave exact、tail wave capacity 的同一 phase 计为 `mixed`，不会把 tail fallback 隐藏成 exact。
-`by_wave` 和 `evaluation_counts` 保留逐 context 审计信息。
+一个总报告可以是 `partial`，但其中某个数值已经成功。因此调用方应逐项读取
+`numeric_results[*].overall_status`，不要只看总状态。
 
-## 8. Estimate 的语义
-
-`ProfileOutcome.model_semantics` 有三类：
-
-- `model_feasible_order_envelope`：TileSight 在现有 dependency/resource constraints 下搜索合法顺序；
-- `fixed_schedule_estimate`：输入已经提供固定 resource order；
-- `structure_only`：只有结构，没有足够 timing 形成 latency。
-
-公开结果不自动取 best/worst 中点。只有 report 明确包含 realized schedule 证据并设置
-`physical_attainability_validated=true` 时，才能把对应 estimate 解释为已编译实现的执行顺序；否则
-model-best 是模型内的乐观可行界。
-
-## 9. 退出码与错误
-
-| code | 含义 |
-|---:|---|
-| 0 | 合法 report，`overall_status=complete` |
-| 1 | 合法 report，`overall_status=partial` |
-| 2 | CLI/JSON 使用错误，worker 未启动 |
-| 3 | 合法 report，`overall_status=failed` |
-| 4 | worker、protocol、output-file 或 artifact-log 失败 |
-| 130 | 用户中断 |
-
-diagnostic 使用 adapter-owned code 和开放的 dotted boundary，例如：
-
-```text
-ENTRY_FILE_NOT_FOUND @tilelang.import
-DEVICE_QUERY_FAILED @cuda.device_query
-EXTERNAL_COMPONENT_FAILED @tilelang.compile
-ARTIFACT_INVALID @tilesight.schedule
-```
-
-错误分类依赖 typed exception、结构化返回值和 artifact 后置条件，不匹配第三方 message。exception type
-和有界 message 只作为 evidence。
-
-如果 worker 已原子写下合法 report 后才在 FFI teardown 中异常退出，CLI 仍输出 report，但返回 4；
-不会把 teardown failure 吞成成功。
-
-## 10. Worker 日志
-
-默认仅在失败或 `--verbose` 时向 stderr 展示最多 16 KiB 尾部，内存中最多保留 1 MiB。显式指定：
-
-```bash
---artifact-dir artifacts/run-001
-```
-
-bounded raw log 会保存为 `cli-worker.log`。它可能包含源码打印、绝对路径和环境信息，应按敏感诊断产物
-处理。日志永远不参与模型数值或错误分类。
-
-## 11. Python API
-
-推荐的文件级入口：
+## 6. Python 接口
 
 ```python
 from tilesight_for_tilelang import profile
 
 report = profile(
-    file="kernels/gemm.py",
+    file="examples/kernels/gemm.py",
     function="build_kernel",
-    factory_args={"m": 128, "n": 4096, "k": 4096},
-    specialization={"block_M": 128, "block_N": 128, "block_K": 32},
+    factory_args={"m": 128, "n": 16896, "k": 8192},
+    specialization={
+        "block_M": 128,
+        "block_N": 128,
+        "block_K": 32,
+        "num_stages": 3,
+        "thread_num": 128,
+        "enable_rasteration": False,
+    },
     gpu="h200",
     device=0,
-    fallback_policy="capacity",
 )
+
+for result in report.numeric_results:
+    print(result.request_id, result.overall_status)
 ```
 
-已有对象的集成入口：
+已有 TileLang kernel 或 PrimFunc 时，可分别使用：
 
 ```python
-from tilesight_for_tilelang import profile_primfunc, profile_tilelang_kernel
-
-profile_tilelang_kernel(kernel, gpu="h200", ...)
-profile_primfunc(prim_func, ...)
+profile_tilelang_kernel(...)
+profile_primfunc(...)
 ```
 
-CLI 不能传递 PrimFunc、custom registry、cost oracle 或 backend Python object；需要高级注入时使用低层
-Python API。
+包根目录公开并保持兼容的名称为：
 
-### 11.1 稳定的包根目录
+```text
+profile
+profile_tilelang_kernel
+profile_primfunc
+KernelEntry
+AdapterProfileReport
+NumericRequestResult
+Diagnostic
+```
 
-`tilesight_for_tilelang` 的稳定顶层接口刻意保持很小：
+## 7. 退出码
 
-| 类别 | 名字 |
-|---|---|
-| 调用入口 | `profile`、`profile_tilelang_kernel`、`profile_primfunc` |
-| 请求/结果类型 | `KernelEntry`、`AdapterProfileReport`、`ProfileOutcome`、`Diagnostic` |
+| 退出码 | 含义 |
+|---:|---|
+| 0 | 报告完整 |
+| 1 | 报告可读，但至少一项数值未完成 |
+| 2 | 命令行或 JSON 参数错误，尚未启动分析进程 |
+| 3 | 得到合法报告，但分析失败 |
+| 4 | 独立进程、结果文件或日志文件发生错误 |
+| 130 | 用户中断 |
 
-`from tilesight_for_tilelang import *` 只包含这些名字。calibration、cost、graph、registry 等开发接口不在
-包根目录汇总，调用方应从 `tilesight_for_tilelang.calibration`、`tilesight_for_tilelang.costs`、
-`tilesight_for_tilelang.primitive_graph`、`tilesight_for_tilelang.workload_models` 等对应模块显式导入。
+第三方异常会被归到它发生的步骤，例如 `entry`、`compilation`、`calibration` 或
+`tilesight_backend`。原始日志只帮助排错，不用来决定错误类型，因此上游日志措辞变化不会破坏错误处理。
 
-旧的顶层低层名字在 `0.2.x` 保留为兼容别名，访问时产生 `DeprecationWarning`；别名将在 `0.3.0` 移除，
-对应子模块中的实现不会因此被移除。
+## 8. 日志和排错
 
-## 12. 常见问题
+第三方 stdout/stderr 只保留最后一部分，内存上限 1 MiB，失败时默认显示最多 16 KiB。指定
+`--artifact-dir DIR` 会保存 `cli-worker.log`。日志可能包含本机绝对路径，不要把它当作可公开报告。
 
-### 找不到文件或 symbol
+常见问题：
 
-确认 `FILE:FUNCTION` 指向 Python factory，不是返回的 PrimFunc 名。PrimFunc 名由 `--prim-func` 指定。
+- 目标函数找不到：确认 `FILE:FUNCTION` 指向 Python 构造函数；PrimFunc 名用 `--prim-func`。
+- 参数传错：形状和构造参数放 `--factory-args`，`get_tir(...)` 参数放 `--specialization`。
+- 完整模式不能编译：检查 TileLang、TileSight、CUDA 工具和 target；只检查 TIR 可先用 `--ir-only`。
+- 报告为 `partial`：查看 `stages`、`readiness` 和错误码，确定缺少的是程序信息、编译结果还是阶段耗时。
+- 与 CUPTI 不一致：确认 GPU 和频率与定标数据一致，并记住 TileSight 估计的是良好实现可以达到的时间。
 
-### factory 参数不匹配
-
-shape/构造参数放 `--factory-args`，调度 specialization 放 `--specialization`。adapter 使用 Python
-signature 判断缺失参数，不通过 `TypeError` message 猜测。
-
-### TileLang、TileSight 或 CUDA 不可用
-
-确认它们在启动 CLI 的同一 Python 环境可导入。完整模式由 adapter 调用 TileLang 编译，不要求用户
-提供外部 CUDA 产物，但机器必须具备工具链。只需查看 semantic graph 时使用 `--ir-only`。
-
-### Device query 失败但 plan 中仍有 physical facts
-
-generated CUDA 中恢复出的 block/thread-group/WGMMA 信息仍可保留，因此 report 可能是 partial。检查
-`DEVICE_QUERY_FAILED @cuda.device_query`；source-derived facts 不等于 runtime device 已验证。
-
-### complete 但 timing 与实测不一致
-
-依次检查：
-
-1. cost coverage 是否含 capacity/mixed；
-2. calibration pack 的 GPU/clock/key 是否匹配；
-3. `physical_attainability_validated` 是否为 false；
-4. resource order 是否 unconstrained；
-5. 是否存在 opaque op 或 partial physical binding。
-
-不要用完整 kernel latency 回填单个 phase cost；应新增可迁移的 workload microbenchmark 或补充事实
-extractor。
-
-## 13. 版本关系
-
-三个版本独立演进：
-
-- package `0.2.x`：Python/wheel 功能版本；
-- report schema `0.3`：`AdapterProfileReport` JSON 结构；
-- worker protocol `1.0`：controller/worker request、文件和退出语义。
-
-当前 controller 精确接受 schema `0.3` 和 protocol `1.0`，不未经验证地宣称兼容未来或旧 schema。
+当前已支持和未支持的范围见[支持状态](support-status-cn.md)。

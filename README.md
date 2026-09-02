@@ -1,113 +1,78 @@
 # TileSight for TileLang
 
-`tilesight-for-tilelang` 是 TileLang 与 TileSight 之间的分析适配器。用户提供一个 TileLang kernel 的
-Python 文件和 factory 函数；adapter 自动获得 semantic TIR、构建 primitive DAG、补充编译后的物理
-执行事实，再调用 TileSight new API 分析软件流水和执行时间。
-
-[TileLang](https://www.tilelang.com/) 是建立在 TVM 之上的 Pythonic tile-level DSL，用于编写 GEMM、
-FlashAttention 等高性能 GPU/CPU kernel。本项目不解析 DSL 源码文本，而是从 TileLang 产生的结构化
-TIR 开始分析。
-
-[TileSight](https://arxiv.org/abs/2607.22432) 是 tile-centric analytical performance model：以 tile
-为分析单元，描述 compute/memory resource、依赖与合法 overlap，并进一步建模 cache 和跨设备通信。
-本项目当前接入的是其 single-GPU new API 的 primitive scheduling 与 latency modeling 路径。
+本项目让 [TileSight](https://github.com/tile-ai/TileSight) 可以分析
+[TileLang](https://www.tilelang.com/) kernel。用户指定一个 Python 文件、其中用于构造 kernel 的函数和
+参数，程序会自动取得 TileLang 的 TIR，读出计算、访存、循环和依赖关系，调用 TileSight 估计运行时间。
 
 ```text
-TileLang FILE:FUNCTION
-  -> semantic TIR census and decoding
-  -> KernelPlan and primitive graph
-  -> generated-CUDA physical enrichment
-  -> workload calibration / capacity cost binding
-  -> TileSight PeriodicDAG / RegionIR
-  -> structured AdapterProfileReport
+TileLang kernel
+  → 读取 TIR 中的操作、循环、访存和依赖
+  → 建立带依赖关系的阶段图
+  → 为每个阶段计算耗时
+  → 交给 TileSight 分析各阶段怎样重叠
+  → 输出估计时间和详细依据
 ```
 
-## 为什么需要这个项目
+这里的 TIR 是 TileLang 经初步编译后得到的结构化程序。与直接分析 Python 源码相比，它已经明确表示循环、
+缓冲区、读写位置和 TileLang 操作，更适合作为稳定的分析入口。
 
-TileLang 描述 kernel 的语义和调度，TileSight 消费 primitive cost、dependency、resource order 与执行
-上下文。两者的数据形式和版本边界并不相同。本 adapter 在中间建立一层可审计事实：
+## 当前能做什么
 
-- 不要求用户声明 kernel 是 GEMM、Attention 或 elementwise；
-- 保留实际出现的 primitive、buffer dependency、pipeline 和 loop-carried state；
-- 将 semantic TIR 中的逻辑事实与 lowering 后才出现的物理事实分开；
-- 无法识别的操作以 `OpaqueOp` 和 diagnostic 保留，不会被静默忽略；
-- 每个 cost 都记录 exact、mixed、capacity、synthetic 或 unresolved fidelity；
-- TileLang、TileSight 和 calibration 可以独立升级，变化由各自的 extractor、component 或 backend
-  boundary 吸收。
+- 用户只需指定文件、构造函数和参数，不需要手工准备 CUDA 或 cubin 文件；
+- 支持矩阵乘、普通访存、逐元素计算和归约的组合，不要求用户声明 kernel 属于 GEMM 或 Attention；
+- 保留完整的程序树，并从中计算执行顺序、数据依赖和循环依赖；
+- 把重复执行的循环与循环前后的工作分开，既能估计单轮时间，也能估计整个 kernel 的模型时间；
+- 使用锁频 H200 上预先测好的小工作负载数据计算各阶段耗时；普通用户不需要重新定标；
+- 无法解释某个操作时会明确报告缺少什么，不会漏掉它或把它的耗时写成零；
+- 输出可保存为 JSON，其中包括每一步使用的事实、错误、定标数据和 TileSight 结果。
 
-## 主要能力
+TileSight 给出的是在这些依赖和硬件资源限制下“经过良好优化可以达到的时间”。它不是目标 kernel 的实际
+CUPTI 测量值，也不能保证一个未优化的实现达到同样结果。
 
-- 从用户指定的 `FILE:FUNCTION` 加载 TileLang kernel，不扫描文件猜测入口；
-- 解码 copy、fill、GEMM、reduction 以及 expression-tree elementwise 操作；
-- 构建 RAW/WAR/WAW、barrier、pipeline buffer 和 loop-carried state 依赖；
-- 从 generated CUDA 提取 physical block、warp specialization、非均匀寄存器分配和 occupancy 事实；
-- 将 finite/periodic primitive graph lower 到 TileSight new API；
-- 通过可扩展 workload component registry 绑定 calibration 或显式 capacity bound；
-- 输出 model-best/model-worst order、witness、cost fidelity、diagnostic 和完整 provenance；
-- 提供 Python API 与进程隔离的 CLI，二者使用同一条分析路径。
+## 当前覆盖情况
+
+验证环境为 TileLang `0.1.12`、TileSight commit `c8be8db`、锁定 1500 MHz 的 H200。我们从 TileOps
+仓库中为每个 kernel 类选择一个官方测试参数：
+
+| 项目 | 数量 |
+|---|---:|
+| 在源码中发现的 kernel 类 | 226 |
+| 有可用官方测试参数 | 191 |
+| 能取得 TIR 并进入本项目分析 | 172 |
+| 能完整得到 TileSight 时间 | 137 |
+| 能读出程序，但仍缺少分析所需信息 | 35 |
+| TileOps 暂时没有暴露可分析入口 | 19 |
+
+已经能进入分析的 172 个 kernel 中，没有一个因为缺少 H200 阶段耗时数据而停止。35 个未完整算出时间的
+kernel，主要缺少可确定的访问次数、工作量、单一执行入口或部分操作含义。详见
+[支持状态](docs/support-status-cn.md)。
 
 ## 安装
 
-### 环境要求
-
-- Python 3.10 或更高版本；
-- 可导入的 TileLang；
-- 可导入的 TileSight new API；
-- fresh compile 与 TileSight 静态估计需要匹配目标架构的 CUDA compiler，但不要求本机存在 GPU；
-- 设备属性查询和 CUPTI 实测验证才需要目标 GPU。
-
-本项目不 vendoring TileLang 或 TileSight，wheel 也不会安装 CUDA/GPU runtime。建议使用独立的 Python
-或 Conda 环境。
-
-当前可复现实验基线：
-
-| 组件 | 已验证版本 |
-|---|---|
-| TileLang | `0.1.12` |
-| TVM | `0.25.dev0` |
-| TileSight | [`tile-ai/TileSight@c8be8db`](https://github.com/tile-ai/TileSight/commit/c8be8db3e0230cb739effeae01fc65a5fd981561) |
-| Adapter package | `0.2.0` |
-| Public report schema | `0.3` |
-
-### 1. 安装 TileLang
-
-TileLang 官方提供 PyPI、nightly、源码和 Docker 安装方式；完整说明见
-[TileLang Installation Guide](https://www.tilelang.com/get_started/Installation.html)。最简 PyPI 安装为：
+要求 Python 3.10 或更高版本。要得到完整的 H200 数值，当前 Python 环境还需要可以导入 TileLang 和
+TileSight，并可以调用 CUDA 编译工具。
 
 ```bash
+# TileLang；当前验证版本为 0.1.12
 python -m pip install tilelang
-python -c "import tilelang; print(tilelang.__version__)"
-```
 
-本项目的当前回归基线是 TileLang `0.1.12`。使用更新版本时，semantic TIR 或 generated-CUDA pattern
-可能变化；adapter 会通过 coverage/diagnostic 暴露未支持结构。
-
-### 2. 准备 TileSight new API
-
-```bash
+# TileSight；当前验证的是下面这个提交
 git clone https://github.com/tile-ai/TileSight.git
 git -C TileSight checkout c8be8db3e0230cb739effeae01fc65a5fd981561
 python -m pip install -e ./TileSight
-```
 
-这里锁定的是 adapter 已通过 contract tests 的正式仓库 snapshot。TileSight 与 adapter 仍是两个独立
-package；升级 TileSight 时，应先运行 backend contract tests，再更新这里的受支持 commit。
-
-### 3. 安装 adapter
-
-```bash
+# 本项目
 git clone https://github.com/superAngGao/tilesight-for-tilelang.git
 cd tilesight-for-tilelang
 python -m pip install -e .
 tilesight-tilelang --help
 ```
 
-editable 安装适合开发。构建 wheel 时，版本化 H200 calibration packs 会随 adapter 安装到
-`sys.prefix/share/tilesight-for-tilelang/calibration_packs`。
+安装本项目时会一并安装已经准备好的 H200 定标数据，但不会复制 TileLang、TileSight 或 CUDA。
 
-## 快速开始
+## 命令行示例
 
-仓库提供了一个可直接运行的 Hopper GEMM specimen：
+仓库内置了一个可直接分析的 Hopper GEMM：
 
 ```bash
 tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
@@ -117,197 +82,110 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --device 0
 ```
 
-参数含义：
+- `examples/kernels/gemm.py:build_kernel` 表示文件路径和构造 kernel 的 Python 函数；
+- `--factory-args` 是传给 `build_kernel(...)` 的参数；
+- `--specialization` 是传给 `kernel.get_tir(...)` 的编译参数；
+- 一个文件中有多个 PrimFunc 时，用 `--prim-func NAME` 明确选择；
+- `--ir-only` 只读取和分析 TIR，不做后续 CUDA 编译，因此不会给出最终 GPU 时间；
+- `--calibration auto|none|PACK_ID` 选择定标数据。普通用户使用默认的 `auto` 即可。
 
-- `FILE:FUNCTION` 指向返回 TileLang kernel 的 Python factory；
-- `--factory-args` 只传给 factory，例如 tensor shape；
-- `--specialization` 只传给 `kernel.get_tir(...)`，例如 block shape、stage 和 thread 数；
-- `--device` 是当前进程可见设备中的 ordinal；
-- `--gpu` 选择编译 target、TileSight architecture profile 与默认 calibration pack。
-
-如果 factory 返回的 IRModule 中有多个 PrimFunc，使用 `--prim-func NAME` 明确指定。系统不会按函数名
-或 kernel family 自动挑选。
-
-### 输出 JSON report
+保存完整 JSON：
 
 ```bash
-tilesight-tilelang profile kernels/my_kernel.py:build \
+tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --gpu h200 \
-  --factory-args '{"m":128,"n":4096,"k":4096}' \
-  --specialization @schedule.json \
+  --factory-args @examples/configs/gemm-h200-shape.json \
+  --specialization @examples/configs/gemm-h200-schedule.json \
   --device 0 \
   --format json \
-  --output-file profile-report.json
+  --output-file report.json
 ```
 
-`--format json` 的 stdout 只包含一个合法 `AdapterProfileReport`。用户 kernel、TileLang、TVM、CUDA 和
-TileSight 的日志由短生命周期 worker 隔离，不会混入 JSON。
-
-### Strict calibration 模式
-
-默认 `capacity` 模式允许缺少 workload calibration 的 phase 使用资源容量上界，并在报告中明确标为
-`capacity`。如果只接受完整 cost coverage：
-
-```bash
-tilesight-tilelang profile kernels/my_kernel.py:build \
-  --gpu h200 \
-  --fallback-policy strict
-```
-
-strict 模式遇到 unresolved cost 时返回 partial，不会填入伪 timing。
-
-### 只分析 semantic IR
-
-```bash
-tilesight-tilelang profile kernels/my_kernel.py:build \
-  --gpu h200 \
-  --ir-only
-```
-
-`--ir-only` 跳过 CUDA 编译和设备查询，适合检查 semantic census 与 graph；它不能提供完整 physical facts
-或最终 GPU latency。
-
-## Python API
-
-文件级 `profile(...)` 是推荐入口：
+## Python 示例
 
 ```python
 from tilesight_for_tilelang import profile
 
 report = profile(
-    file="kernels/gemm.py",
+    file="examples/kernels/gemm.py",
     function="build_kernel",
-    factory_args={"m": 128, "n": 4096, "k": 4096},
+    factory_args={"m": 128, "n": 16896, "k": 8192},
     specialization={
         "block_M": 128,
         "block_N": 128,
         "block_K": 32,
         "num_stages": 3,
         "thread_num": 128,
+        "enable_rasteration": False,
     },
     gpu="h200",
     device=0,
-    cache_dir=".tilesight-cache",
 )
 
 print(report.overall_status)
-if report.outcome is not None:
-    for estimate in report.outcome.estimates:
-        print(estimate.scope, estimate.order_policy, estimate.value_s)
+for result in report.numeric_results:
+    if result.native is not None:
+        print(result.request_id, result.native.total_s)
+    for periodic in result.periodic:
+        print(result.request_id, periodic.region_id, periodic.selected_ii_s)
 ```
 
-库内已经持有 TileLang kernel 或 PrimFunc 时，也可以使用：
-
-- `profile_tilelang_kernel(kernel, ...)`；
-- `profile_primfunc(prim_func, ...)`。
-
-包根目录只承诺 3 个调用入口，以及 `KernelEntry`、`AdapterProfileReport`、`ProfileOutcome` 和
-`Diagnostic` 4 个接口类型。decoder、graph、calibration、cost component 和 backend 的扩展接口位于明确的
-子模块中；低层 API 允许显式注入 graph options、cost oracle 和 backend，主要面向 adapter 开发与集成，
-不建议普通用户用它们重新实现文件入口逻辑。
-
-`0.2.x` 以前曾从包根目录导出的低层名字仍有兼容别名，但会产生 `DeprecationWarning`，并将在 `0.3.0`
-移除。新代码应直接从对应子模块导入。完整边界见[架构与扩展指南](docs/architecture-workflow-cn.md)。
+如果调用方已经持有 TileLang kernel 或 PrimFunc，也可以使用 `profile_tilelang_kernel(...)` 或
+`profile_primfunc(...)`。完整参数和返回字段见[用户指南](docs/cli-user-guide-cn.md)。
 
 ## 如何理解结果
 
-`AdapterProfileReport` 的主要部分：
+`report.overall_status` 有三种值：
 
-| 字段 | 含义 |
+- `complete`：该请求所需的信息齐全，并得到数值；
+- `partial`：仍会返回已经取得的信息，但至少有一个数值无法计算；
+- `failed`：在取得或解析目标程序前就失败。
+
+重点字段：
+
+| 字段 | 内容 |
 |---|---|
-| `overall_status` | 请求整体为 `complete`、`partial` 或 `failed` |
-| `stages` | entry、semantic、compile、physical、calibration、lowering、model 各阶段状态 |
-| `census` | TIR 中发现、识别和保留为 opaque 的结构统计 |
-| `plan` | semantic graph、schedule intent、physical facts 与稳定 `facts_digest` |
-| `outcome.estimates` | kernel body/total 的 model-best、model-worst、fixed 或 realized estimate |
-| `outcome.order_envelopes` | TileSight 搜索得到的 II、resource order 和 witness |
-| `outcome.coverage.cost` | exact、mixed、capacity、synthetic、unresolved cost coverage |
-| `diagnostics` | 带稳定 code 和 boundary 的结构化问题 |
-| `analysis_provenance` | adapter、TileLang、TVM、CUDA、TileSight、GPU 和 artifact hash |
+| `stages` | 每一步是否成功，以及失败发生在哪里 |
+| `semantic_plan` | 从 TIR 读出的程序树、操作、依赖和执行区域 |
+| `readiness` | 每个数值请求还缺少什么信息 |
+| `numeric_results` | TileSight 算出的循环单轮时间或完整模型时间 |
+| `calibration` | 使用了哪套 GPU 小工作负载测量数据 |
+| `analysis_provenance` | 本项目、上游软件、设备和输入的版本信息 |
 
-需要注意：
+## 已知限制
 
-- `complete` 表示所请求阶段形成了合法结果，不表示所有 phase 都使用 exact calibration；
-- `model_best` 是依赖和资源约束下的模型最优顺序，除非
-  `physical_attainability_validated=true`，否则不代表已编译 kernel 一定采用该顺序；
-- 同一 phase 在 full/tail context 使用不同 fidelity 时会计入 `mixed`，不会把 tail fallback 隐藏为
-  exact；
-- CLI 不输出 best/worst 中点，也不使用完整 kernel latency 反向拟合预测。
-
-详细 schema、退出码和排障方式见 [CLI 使用指南](docs/cli-user-guide-cn.md)。
-
-## 支持的 GPU profiles
-
-| `--gpu` | 编译 target | 随包提供的 workload calibration |
-|---|---|---|
-| `h200` | `sm_90a` | 锁频 1500 MHz H200 v3 pack（GEMM + Attention evidence） |
-| `h100_sxm` | `sm_90a` | 无默认 pack |
-| `h100_pcie` | `sm_90a` | 无默认 pack |
-| `a100` | `sm_80` | 无默认 pack |
-
-GPU profile 存在不等于 workload calibration 已经完整。没有匹配 pack 时，capacity 模式会明确使用
-fallback；strict 模式会返回缺失 coverage。
-
-## 当前状态与限制
-
-当前已经用 GEMM、elementwise/reduction 和带 softcap 的 Attention specimen 验证统一 graph 路径，但
-仍有以下边界：
-
-- 尚未完成 TileOps 全仓 census、decoder 和 cost coverage，不能声称支持所有 tile-op；
-- physical extraction 是版本化 pattern extractor，新 TileLang lowering pattern 可能产生 partial
-  diagnostic；
-- dependency 目前主要按 buffer ID 保守分析，尚未完成全部 region-overlap 精化；
-- reduction execution scope 仍需要更多 layout/lowering enrichment；
-- Attention 自动路径尚未完整恢复双 consumer-WG 的 realized actor/order；
-- 除 H200 外尚未随包提供 workload calibration；
-- TileSight 输出主要是 model-feasible performance envelope，不保证低优化 kernel 的实测时间一定等于
-  point estimate。
-
-未知结构会保留在 report 中。遇到 partial 或 unsupported 时，应检查 coverage 和 diagnostic，而不是把
-缺失节点当成零成本。
+- 当前有可靠定标数据的设备只有 H200 `sm_90a`、1500 MHz；
+- 一次只分析一个明确选中的 kernel，不自动合并一个算子启动的多个 kernel；
+- 一个 PrimFunc 中出现多个独立 GPU 执行入口时，当前会明确报告不支持；
+- 目前不预测 L2 命中率、缓存驻留、shared-memory bank conflict 或访存冲突；
+- 目前不自动运行 NCU/CUPTI，也不从 SASS 反推实际阶段顺序；
+- TileLang 的编译结果格式变化时，少数编译后信息可能暂时无法读取，但会留下明确错误。
 
 ## 开发与测试
 
-安装 editable package 后：
-
 ```bash
-python -m unittest discover -s tests -q
+python -m pip install -e .
+python -m pytest -q
 ```
 
-未安装 adapter 时：
-
-```bash
-PYTHONPATH=src python -m unittest discover -s tests -q
-```
-
-没有 TileLang/TileSight/GPU 的环境会明确 skip 对应 vertical tests。正式 GPU 回归使用 CUPTI CUDA kernel
-activity timestamp，不使用 CUDA event 作为性能 ground truth。
-
-仓库目录职责：
-
-```text
-src/                 adapter production code
-tests/               unit, contract and vertical gates
-examples/            import-safe kernel factories and one public Python example
-experiments/         drivers, harnesses, analyzers, reproducers and archive
-calibration_packs/   versioned distributable calibration data
-artifacts/           minimal tracked validation evidence
-docs/                current contracts, validation and historical audits
-```
+最近一次完整测试结果为 `649 passed, 72 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
+会跳过相应的真实编译测试，不会伪装成通过。
 
 ## 文档
 
-- [完整文档导航与权威级别](docs/README.md)
-- [CLI 使用、退出码与排障](docs/cli-user-guide-cn.md)
-- [架构、组件职责与接口边界](docs/architecture-workflow-cn.md)
-- [Microbenchmark 与 calibration pack 指南](docs/calibration-guide-cn.md)
-- [H200 数值验证](docs/validation/README.md)
-- [Experiment inventory](experiments/README.md)
+- [文档导航](docs/README.md)
+- [命令行与 Python 用户指南](docs/cli-user-guide-cn.md)
+- [程序怎样从 TIR 走到 TileSight](docs/architecture-workflow-cn.md)
+- [当前支持范围](docs/support-status-cn.md)
+- [H200 小工作负载测量与定标](docs/calibration-guide-cn.md)
+- [下一步工作](docs/roadmap-cn.md)
+- [H200 实验记录](docs/validation/README.md)
+
+旧计划和研究记录位于[历史归档](docs/archive/README.md)，不再定义当前程序行为。
 
 ## 上游资料
 
-- [TileSight paper: *A First-Principles Tile-Centric Analytical GPU Performance Model from Cores to Clusters*](https://arxiv.org/abs/2607.22432)
-- [TileSight source and new API examples](https://github.com/tile-ai/TileSight/tree/main/tilesight/tilesight_new_api)
-- [TileLang documentation](https://www.tilelang.com/)
-- [TileLang Programming Guides](https://www.tilelang.com/programming_guides/overview.html)
-- [TileLang language API](https://www.tilelang.com/autoapi/tilelang/language/index.html)
+- [TileSight 论文](https://arxiv.org/abs/2607.22432)
+- [TileSight 官方仓库](https://github.com/tile-ai/TileSight)
+- [TileLang 文档](https://www.tilelang.com/)
+- [TileLang 编程指南](https://www.tilelang.com/programming_guides/overview.html)

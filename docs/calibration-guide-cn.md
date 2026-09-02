@@ -1,107 +1,87 @@
-# Calibration 与 Microbenchmark 指南
+# H200 小工作负载测量与定标指南
 
-本文说明 adapter 为什么需要 calibration、测量什么粒度、如何匹配 workload，以及怎样增加一个可维护
-的 calibration pack。系统架构见[架构与扩展指南](architecture-workflow-cn.md)。
+TileLang TIR 能告诉我们每个阶段做了什么、做多少次以及依赖谁，但不能单独告诉我们这些工作在 H200 上要
+花多长时间。因此本项目预先测量一组小而明确的工作负载，再用这些测量计算阶段耗时。
 
-## 1. Calibration 的角色
+## 1. 测什么，不测什么
 
-TileSight DAG 需要每个 phase 的 completion latency 和各硬件资源 service time。graph 可以从 TileLang
-静态提取，但这些时间不能只由 op 名称决定：instruction shape、operand mode、dependency chain、warpgroup
-数量、pipeline stage、residency 和 wave context 都可能改变 cost。
+测量对象不是单条汇编指令，也不是完整目标 kernel，而是一小段能稳定代表实际工作的代码。例如：
 
-calibration 解决的是：
+- 连续执行若干条、前后有累加依赖的 WGMMA；
+- 软件流水一轮中实际发出的若干次 TMA 搬运；
+- 使用真实累加器布局的 online softmax 计算链；
+- 从 global/shared memory 搬到 fragment 的一段固定字节数访问；
+- 固定长度的逐元素或归约计算。
 
-```text
-可迁移的 workload execution key
-  -> 在明确 GPU/clock/context 下测得的局部 timing evidence
-```
+选择这个粒度有两个原因：单条指令无法表达真实依赖和发射方式，完整 kernel 又会把很多不相关因素混在
+一起，测出的时间难以迁移到其他 kernel。
 
-它不解决：
+定标不负责：
 
-- 目标完整 kernel 的实测 latency；
-- 为了命中一个 case 而加入的 efficiency patch；
-- NCU 报出的目标 kernel effective utilization；
-- TileSight 应该搜索什么 dependency/order。
+- 测目标 kernel 的完整运行时间；
+- 用目标 kernel 的 NCU 利用率修正它自己；
+- 通过一个“效率系数”强行拟合某个案例；
+- 决定阶段之间的依赖和执行顺序。这是程序分析与 TileSight 的工作。
 
-## 2. 测量粒度
+## 2. 一个阶段需要两个时间
 
-本项目采用 workload-level primitive calibration，而不是“每条汇编指令一张表”，也不是 whole-kernel
-拟合。
+每个阶段至少可能有两种不同的时间：
 
-合适的 subject 示例：
+1. **完成延迟**：从阶段开始到结果可以被下一阶段使用，要等多久；
+2. **硬件占用时间**：这个阶段占用 tensor core、TMA、CUDA core 等资源多久。
 
-- accumulator-carried WGMMA dependency chain；
-- 一轮软件流水中的 TMA request bundle；
-- 具有真实 accumulator layout 的 online-softmax dependency chain；
-- 明确 dtype/scope 的 tensor capacity。
+两者不能混为一谈。一个阶段可能要 100 ns 才完成，但 tensor core 只被占用其中 40 ns；其他阶段有机会在
+剩余时间使用 tensor core。反过来，只知道吞吐量也不能推断第一个依赖结果要多久出现。
 
-一个 calibration entry 可以覆盖多个 phase，前提是 benchmark 本身测量了 aggregate workload，并且
-projection 规则是 schema 的一部分。不能先看到目标 graph，再临时把若干 phase 拼成一个 subject。
+代码和 JSON 中分别使用 `completion_latency` 与 `resource_service(...)` 表示这两个概念。
 
-## 3. Latency 与 service 必须分开
+## 3. 怎样从短测量中得到稳定时间
 
-同一 phase 可以同时提供：
+同一工作重复不同次数 `x`，用 CUPTI 测量完整 kernel 时间：
 
 ```text
-completion_latency
-resource_service(tensor)
-resource_service(tma)
-resource_service(cuda)
-resource_offset(...)
+测得时间(x) = 固定启动与收尾时间 + x × 每轮时间
 ```
 
-completion latency 决定 dependency 何时解除；resource service 决定不同 phase 如何争用或 overlap。两者
-不能互相替代。只测到 latency 时不能假设整个 latency 都占用 tensor pipe；只测到吞吐时也不能推断
-dependent first-result latency。
+对多个 `x` 做直线拟合，斜率才是每轮时间。截距会混入清零、建立流水、排空流水、写回和测试程序自身的
+固定开销，不能直接加到每个阶段上。
 
-## 4. Benchmark 设计
+若要测前后依赖的延迟，测试代码必须让下一轮真正使用上一轮结果。例如 WGMMA 累加器或 online softmax
+状态跨轮传递。若要测硬件吞吐，则需要提供足够多的并行工作，使目标硬件资源持续工作。
 
-### 4.1 用 sweep 分离 steady work 和 boundary
+短 kernel 的正式计时使用 CUPTI kernel activity timestamp，不使用 CUDA event 作为权威结果。
 
-对 iteration count `x` 测量：
+## 4. 访存测试必须注明地址行为
 
-```text
-kernel_time(x) = intercept + x * steady_service
-```
+每份访存测量都要回答：
 
-slope 才进入 periodic phase calibration。intercept 可以包含 clear、pipeline establishment、drain、store
-和 benchmark harness boundary，除非另有匹配实验把它们逐项隔离，否则只作为 diagnostic 保存。
+- 不同 block 和不同轮是否访问相同地址；
+- 是否使用互不重叠的数据区域；
+- 是否主动清空缓存；
+- 目标是 shared memory、L2 还是显存带宽；
+- 使用显式 TMA 还是普通 load/store；
+- 普通 load/store 是否按线程连续访问，能够合并。
 
-### 4.2 Dependency latency
+“冷”这个词不够准确。它可能指没有地址复用、L2 未命中，也可能只是第一次建立软件流水。这三件事必须
+分别记录。
 
-构造显式 loop-carried dependency，使下一次迭代必须等待前一次结果。例如 WGMMA accumulator carried 或
-online-softmax state carried。使用多个 iteration 点拟合 slope，不用单次短 kernel 的 event timing。
+## 5. 必须记录实验环境
 
-### 4.3 Resource service
+正式测量至少保存：
 
-构造足够并行、稳定且能隔离目标资源的 workload。benchmark 必须记录其他并发工作，例如 TMA producer
-旁边的 consumer shared-memory traffic；否则测量不能迁移到实际 pipeline context。
+- GPU 型号与计算架构；
+- SM 频率、显存频率、功耗限制和是否锁频；
+- CUDA、TileLang、本项目和测量程序版本；
+- block/warpgroup 数量、输入形状和数据类型；
+- 地址复用和缓存处理方式；
+- 重复次数、均值、标准差和直线拟合误差；
+- CUPTI 原始时间的摘要。
 
-### 4.4 Memory 与地址策略
+还要检查生成的 CUDA，确认编译器没有删除目标计算、把访存提出循环，或生成了与预期不同的 WGMMA 操作。
 
-必须明确：
+## 6. 怎样描述一种测量
 
-- launch/CTA/iteration 是否复用地址；
-- 是否使用 disjoint slab；
-- 是否主动 flush cache；
-- 测量目标是 L1/SMEM、L2 还是 device memory service。
-
-不能用“cold”一个词同时表示无地址复用、L2 miss 和首次 pipeline establishment。
-
-### 4.5 Timing 与 GPU 状态
-
-正式 calibration：
-
-- 使用 CUPTI CUDA kernel activity timestamp；
-- 固定并记录 SM clock；
-- 尽可能记录 memory clock、power limit 和 clock lock state；
-- 多次 repetition，并保存 statistic、stddev/R²；
-- audit generated CUDA，确认实际 instruction/warp specialization 与 key 一致；
-- 不使用 CUDA event 作为短 kernel 的权威 ground truth。
-
-## 5. Workload execution key
-
-key 分为 workload 和 implementation：
+每条定标数据都有一个键，用来说明“测的到底是什么”。以下是 WGMMA 的简化例子：
 
 ```json
 {
@@ -123,32 +103,13 @@ key 分为 workload 和 implementation：
 }
 ```
 
-key 必须由 `AnalysisFactView` 中真实存在的事实生成。不能包含目标 kernel latency、NCU utilization 或无法
-从输入/编译产物获得的标签。
+这些字段必须能从 TIR 或编译结果中取得，不能包含目标 kernel 的实测时间、NCU 利用率或人工猜出的标签。
+即使都是矩阵乘，shared×shared 与 register×shared WGMMA 也要分开，因为实际操作不同。
 
-SS 和 RS WGMMA 必须使用不同 implementation key；同是“矩阵乘”不构成可合并依据。
+除了工作本身，测量还要说明适用环境，例如 H200 `sm_90a`、锁定 1500 MHz、每个 SM 同驻留多少 CTA、
+完整 wave 还是最后不足一轮的 wave。条件不一致时不能把测量冒充成完全匹配。
 
-## 6. Applicability
-
-workload key 相同仍不代表 measurement 可用。entry 还声明：
-
-```text
-target kind / arch
-SM and memory clock
-clock lock state
-resident CTAs per SM
-full/tail wave kind
-active CTAs
-adapter/TileLang/CUDA/component compatibility
-extensions
-```
-
-当前 H200 v3 pack 的 component-bound exact entries 绑定 `sm_90a`、1500 MHz locked SM clock、
-TileLang `0.1.12`、component version 和 full-wave context。tail 或其他 residency 不会偷偷复用为
-exact。QK-SS/PV-RS 复用 WGMMA component；softmax measurement 也保存在同一 pack 中，但在通用
-softmax component 实现前明确标记为未绑定。
-
-## 7. Pack 结构
+## 7. 定标包的文件形式
 
 ```text
 calibration_packs/
@@ -158,90 +119,69 @@ calibration_packs/
       measurement-summary.json
 ```
 
-manifest 保存 identity、compatibility、entries 和 digest；payload 保存测量点、拟合、provenance 和实际
-timing。entry 通过 `source + json_pointer + payload_digest` 绑定 payload 中的 observation。
+`manifest.json` 是目录：记录定标包编号、GPU、频率、适用软件版本、有哪些测量和各文件摘要。
+`payloads/` 保存测量点与拟合结果。程序加载时会重新计算摘要，防止目录与内容不一致。
 
-核心字段：
+定标包一经发布就不原地修改。测量、键或适用条件变化时创建新版本，并在目录中注明它替代哪个旧版本。
 
-```text
-pack_id
-gpu_profile / target_arch
-replaces
-component_schema
-calibration_schema
-workload_key
-applicability
-projection (optional)
-validity
-payload_digest
-manifest_digest
-```
+## 8. 程序怎样选择定标数据
 
-pack 是不可变、版本化输入。修改 measurement、key、applicability 或 projection 都创建新 pack/entry，
-不能原地改旧 digest。
-
-## 8. 匹配和 fallback
-
-运行时顺序：
+运行时按以下顺序处理：
 
 ```text
-component.find_candidates(facts)
-  -> component.build_key(candidate)
-  -> registry.match_workload(key, applicability)
-  -> component.decode_calibration(entry)
-  -> component.resolve(..., wave_context)
-  -> CostEvidence
-  -> CostComposer
+从阶段中读出工作类型和数量
+  → 生成描述这项工作的键
+  → 在当前 GPU 定标包中找相同键和适用环境
+  → 读取测得的完成延迟与硬件占用时间
+  → 交给 TileSight
 ```
 
-结果 fidelity：
+可能出现四种结果：
 
-- exact workload：key 与 applicability 精确匹配的 measured/projected evidence；
-- mixed：同一 phase 组合不同 source，或跨 wave context fidelity 不同；
-- capacity：只有资源容量 bound；
-- unresolved：没有合法 evidence 或发生冲突。
+- 完全匹配：工作和实验条件都相同；
+- 部分匹配：一个阶段组合了来源或适用条件不同的测量，报告会明确指出；
+- 只有硬件容量：只能根据理论吞吐给出较弱上界；
+- 无法计算：没有合法测量或数据互相冲突。
 
-strict 不允许 missing cost 被通用 capacity 补齐；capacity policy 则显式调用 fallback component。两种模式
-共享相同 graph 和 facts。
+当前公开路径不会在缺少阶段耗时后悄悄使用一个通用数字。缺少时会明确返回错误码。
 
-## 9. 新增 calibration 的标准流程
+## 9. 增加新测量的步骤
 
-1. 定义/选择 `WorkloadModelComponent` schema；
-2. 写 candidate extraction，列出 consumed fact refs；
-3. 冻结 workload execution key；
-4. 设计 CUPTI benchmark，明确 latency/service 和地址策略；
-5. 在目标 GPU/clock/context 做 sweep；
-6. 保存 raw data 到外部实验存储，提交最小 measurement summary；
-7. 生成 versioned pack entry 和 digest；
-8. 增加 exact match、applicability reject、strict miss、capacity fallback 测试；
-9. 用不同 shape/context 验证迁移，不使用目标 whole-kernel latency回填；
-10. 记录 producer、consumer 和替换关系。
+1. 明确要支持的基础工作和 TIR 中可取得的字段；
+2. 冻结描述工作负载的键；
+3. 设计能隔离目标工作、并能区分完成延迟与硬件占用时间的测试；
+4. 在目标 GPU 和固定频率下测量多个重复次数；
+5. 检查生成的 CUDA 和拟合结果；
+6. 保存最小可复查数据，不提交大体积性能分析器原始文件；
+7. 生成新定标包并计算文件摘要；
+8. 增加完全匹配、条件不匹配、缺少测量和摘要错误测试；
+9. 用未参与拟合的输入大小检查能否迁移；
+10. 记录产生数据的脚本和使用这份数据的测试或组件。
 
-## 10. 验收清单
+## 10. 发布前检查
 
-- [ ] benchmark 测量的是 schema 声明的 workload；
-- [ ] generated CUDA/instruction layout 已审计；
-- [ ] timing 来自 CUPTI activity；
-- [ ] GPU、clock、residency、wave 和地址策略已记录；
-- [ ] latency 与 resource service 没有混用；
-- [ ] affine intercept 未被静默应用到 periodic slope；
-- [ ] key 所有字段可由统一 facts 提取；
-- [ ] payload/manifest digest 可复算；
-- [ ] strict miss 和 capacity fallback 都如实报告；
-- [ ] 没有使用目标完整 kernel latency 或 NCU utilization 拟合。
+- [ ] 测试代码实际执行了声称测量的工作；
+- [ ] 生成的 CUDA 与预期操作和线程布局一致；
+- [ ] 时间来自 CUPTI activity；
+- [ ] GPU、频率、驻留 CTA、wave 和地址方式都有记录；
+- [ ] 完成延迟与硬件占用时间没有混用；
+- [ ] 直线拟合的固定开销没有被重复加到每轮时间；
+- [ ] 描述工作负载的所有字段都能从程序分析中取得；
+- [ ] 定标包文件摘要可以重新计算；
+- [ ] 缺少数据时能够明确报告；
+- [ ] 没有用目标完整 kernel 时间或 NCU 利用率反向拟合。
 
-## 11. 当前 H200 pack 的闭环范围
+## 11. 当前 H200 定标范围
 
-`h200-sm90a-1500mhz-work-v1` 当前在锁频 H200 上以 CUPTI activity 完成以下 workload 级标定：
+当前定标包为 `h200-sm90a-1500mhz-work-v1`，使用锁定 1500 MHz 的 H200 和 CUPTI activity 完成：
 
-- tensor contraction：generic、attention QK/PV，以及 TileOps 实际出现的 operand orientation；
-- pointwise：arithmetic、assignment、compare/select、conversion、exp/exp2、log/log2、sqrt/rsqrt、
-  sin/cos 与 tanh；
-- reduction：当前 concrete census 出现的 sum/max `(semantic_threads, axis_extent)` 组合；
-- transfer：global/shared/fragment 间当前 Work graph 需要的路径，其中 shared→fragment 使用四 tile ring
-  防止编译器把不变 shared load 提出循环。
+- 矩阵乘：普通矩阵乘、Attention QK/PV，以及 TileOps 中实际出现的输入方向；
+- 逐元素计算：普通算术、赋值、比较与选择、类型转换、exp/exp2、log/log2、sqrt/rsqrt、sin/cos、tanh；
+- 归约：当前 TileOps 测试参数中出现的 sum/max 线程数和归约长度；
+- 数据搬运：当前依赖图需要的 global、shared 和 fragment 之间路径。
 
-这些 entry 只填充已在当前 concrete TileOps census 中出现、且能够由统一 Work facts 精确选择的组合；没有
-为 kernel class 注册特例。四层 H200 capture 合并后，172 个进入 adapter 的 kernel 中 137 个完整返回
-TileSight latency，其余 35 个停在 calibration 之前的 readiness 边界；`DAG_COST_CALIBRATION_MISSING=0`。
-详细数值和 provenance 见[闭环报告](internal/h200-work-calibration-closure-cn.md)。
+这些数据只覆盖当前 TileOps 扫描中实际出现、且能从 TIR 明确区分的组合，没有为某个 kernel 类添加专用
+条目。172 个成功取得 TIR 的 kernel 中，137 个完整得到 TileSight 时间；另外 35 个在查找定标数据之前
+就因程序信息不足而停止。当前没有“已识别工作但缺少 H200 测量”的案例。
+
+详细数据和来源见[全仓定标覆盖检查](validation/h200-work-calibration-closure-cn.md)。
