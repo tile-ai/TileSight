@@ -1,0 +1,68 @@
+{
+  "dependent_latency_s_per_iteration": 7.937269020596889e-07,
+  "experiment": "locked_h200_tilelang_work_primitive_slope",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 4,
+  "fitted_intercept_s": 3.2478741908364845e-06,
+  "key": {
+    "boundary_policy": "one setup load and one final store outside fitted loop",
+    "captured_iterations": 20,
+    "combine_count": 8160,
+    "domain_shape": [
+      32,
+      256
+    ],
+    "dtype": "float32",
+    "finalize_count": 32,
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "logical_elements": 8192,
+    "mode": "reduce_sum",
+    "semantic_threads": 128,
+    "sm_count": 132,
+    "target_arch": "sm_90a"
+  },
+  "points": [
+    {
+      "average_us": 6.5201,
+      "chain_iterations": 4,
+      "generated_cuda_sha256": "d1d7eb7a06d240e8a797634c1602153d780123d06d5589894467d540bfdf2408",
+      "median_us": 6.496,
+      "stddev_us": 0.37760000000000005
+    },
+    {
+      "average_us": 15.8305,
+      "chain_iterations": 16,
+      "generated_cuda_sha256": "68aa8a86a31ae44894fd1c1b7bda75f07c46781cc0c94d2a9275f3c85a1d8576",
+      "median_us": 15.888000000000002,
+      "stddev_us": 0.2792
+    },
+    {
+      "average_us": 54.062599999999996,
+      "chain_iterations": 64,
+      "generated_cuda_sha256": "05982e59382c4715d576f7db7c6bed308eb20a154ea3458a3eb759793871558f",
+      "median_us": 54.048,
+      "stddev_us": 0.3413
+    },
+    {
+      "average_us": 104.8484,
+      "chain_iterations": 128,
+      "generated_cuda_sha256": "e3e18f8d5098bdc1ff2daaf8006e10f68d55f5d9250bdb06a8d1fb5e017840ee",
+      "median_us": 104.78450000000001,
+      "stddev_us": 0.2587
+    }
+  ],
+  "provenance": {
+    "affine_intercept_applied": false,
+    "disjoint_slab_per_launch": true,
+    "generated_cuda_audited": true,
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "r_squared": 0.9999960908891347,
+  "schema_version": "tl.work-primitive-cupti/v1",
+  "statistic": "average",
+  "timing_source": "CUPTI activity"
+}

@@ -102,7 +102,10 @@ def _model_key(model, **overrides):
         key["tl.work.flops"] = 2 * prod(key["tl.work.shape"])
     elif model.model_kind == "transfer_bandwidth" and "tl.work.bytes" not in overrides:
         key["tl.work.bytes"] = key["tl.work.request_bytes"]
-    elif model.model_kind == "pointwise_operation_mix" and "tl.work.flops" not in overrides:
+    elif (
+        model.model_kind == "pointwise_operation_mix"
+        and "tl.work.flops" not in overrides
+    ):
         key["tl.work.flops"] = key["tl.work.logical_elements"] * sum(
             item[3]
             for item in key["tl.work.expression_signature"]
@@ -123,7 +126,9 @@ def _model_key(model, **overrides):
 
 
 def _subject(profile, calibration_id: str, **overrides):
-    model = next(item for item in profile.models if item.calibration_id == calibration_id)
+    model = next(
+        item for item in profile.models if item.calibration_id == calibration_id
+    )
     key = _model_key(model, **overrides)
     requirement = CalibrationRequirement(
         phase_id="phase.test",
@@ -164,11 +169,14 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             / "lowering"
             / "costs.py"
         ).read_text(encoding="utf-8")
-        self.assertIn('Path(__file__).resolve().parents[2]', source)
+        self.assertIn("Path(__file__).resolve().parents[2]", source)
         self.assertIn("Path(sys.prefix)", source)
 
     def test_profile_and_all_payload_digests_are_verified(self):
-        self.assertEqual(self.profile.profile_digest, json.loads(PROFILE_PATH.read_text())["profile_digest"])
+        self.assertEqual(
+            self.profile.profile_digest,
+            json.loads(PROFILE_PATH.read_text())["profile_digest"],
+        )
         with tempfile.TemporaryDirectory() as directory:
             copied = Path(directory) / "pack"
             shutil.copytree(PROFILE_PATH.parent, copied)
@@ -365,9 +373,13 @@ class DagLoweringStage5CostTest(unittest.TestCase):
                         "tl.work.expression_signature": signature,
                     },
                 )
-                evidence = TileLangWorkloadCostOracle(
-                    (requirement,), self.profile, ENVIRONMENT
-                ).try_resolve_evidence(phase).evidence
+                evidence = (
+                    TileLangWorkloadCostOracle(
+                        (requirement,), self.profile, ENVIRONMENT
+                    )
+                    .try_resolve_evidence(phase)
+                    .evidence
+                )
                 self.assertIsNotNone(evidence)
                 source = self.profile.source(source_id)
                 measured = json.loads(
@@ -397,15 +409,123 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             "pointwise.cuda-sfu.operation-mix.v1",
             **{"tl.work.expression_signature": tanh_signature},
         )
-        exp_evidence = TileLangWorkloadCostOracle(
-            (exp_requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(exp_phase).evidence
-        tanh_evidence = TileLangWorkloadCostOracle(
-            (tanh_requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(tanh_phase).evidence
+        exp_evidence = (
+            TileLangWorkloadCostOracle((exp_requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(exp_phase)
+            .evidence
+        )
+        tanh_evidence = (
+            TileLangWorkloadCostOracle((tanh_requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(tanh_phase)
+            .evidence
+        )
         self.assertIsNotNone(exp_evidence)
         self.assertIsNotNone(tanh_evidence)
         self.assertGreater(tanh_evidence.latency_s, exp_evidence.latency_s * 10)
+
+    def test_tileops_gap_calibrations_are_resolvable(self):
+        pointwise = next(
+            item
+            for item in self.profile.models
+            if item.calibration_id == "pointwise.cuda-sfu.operation-mix.v1"
+        )
+        validity = dict(pointwise.validity)
+        self.assertTrue(
+            {
+                "tirx.exp",
+                "tirx.log",
+                "tirx.log2",
+                "tirx.sqrt",
+                "tirx.rsqrt",
+                "tirx.sin",
+                "tirx.cos",
+                "tirx.tanh",
+            }.issubset(validity["supported_sfu"])
+        )
+        self.assertTrue(
+            {"bfloat16", "int8", "uint8"}.issubset(validity["supported_dtypes"])
+        )
+        for operation in validity["supported_sfu"]:
+            with self.subTest(sfu=operation):
+                _model, requirement, phase = _subject(
+                    self.profile,
+                    pointwise.calibration_id,
+                    **{
+                        "tl.work.expression_signature": (
+                            ("assignment", "tirx.assignment", "float32", 1),
+                            ("sfu", operation, "float32", 1),
+                        )
+                    },
+                )
+                resolution = TileLangWorkloadCostOracle(
+                    (requirement,), self.profile, ENVIRONMENT
+                ).try_resolve_evidence(phase)
+                self.assertEqual(resolution.status, "complete")
+
+        shared, requirement, phase = _subject(
+            self.profile,
+            "transfer.copy.shared-fragment.v1",
+            **{"tl.work.request_bytes": 32768},
+        )
+        self.assertEqual(
+            dict(shared.selector_fields)["tl.work.source_scope"],
+            "dynamic_shared",
+        )
+        self.assertEqual(
+            TileLangWorkloadCostOracle((requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(phase)
+            .status,
+            "complete",
+        )
+
+        tensor, requirement, phase = _subject(
+            self.profile,
+            "tensor.generic-transpose-a-true-b-false.fp16-accfp32.v1",
+        )
+        tensor_evidence = (
+            TileLangWorkloadCostOracle((requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(phase)
+            .evidence
+        )
+        self.assertIsNotNone(tensor_evidence)
+        tensor_source = self.profile.source("tensor-transpose-a-bfalse-20260902")
+        measured = json.loads(
+            (PROFILE_PATH.parent / tensor_source.path).read_text(encoding="utf-8")
+        )["profile"]["dependent_latency_s_per_iteration"]
+        self.assertAlmostEqual(tensor_evidence.latency_s, measured)
+        self.assertEqual(
+            dict(tensor.validity)["operand_orientation"],
+            "transpose_a_true_transpose_b_false",
+        )
+
+        reduction_pairs = (
+            ("sum", True, 32, (64, 32)),
+            ("sum", True, 128, (64, 64)),
+            ("sum", True, 128, (32, 256)),
+            ("sum", True, 128, (2, 4096)),
+            ("sum", True, 128, (1, 8192)),
+            ("sum", True, 256, (16, 256)),
+            ("max", False, 128, (64, 64)),
+            ("max", False, 256, (16, 256)),
+            ("max", True, 128, (8, 512)),
+        )
+        for kind, clear, threads, shape in reduction_pairs:
+            with self.subTest(
+                reduction=kind, clear=clear, threads=threads, shape=shape
+            ):
+                calibration_id = f"reduction.{kind}{'-clear' if clear else ''}.fp32.v2"
+                _model, requirement, phase = _subject(
+                    self.profile,
+                    calibration_id,
+                    **{
+                        "tl.work.domain_shape": shape,
+                        "tl.topology.semantic_threads": threads,
+                    },
+                )
+                resolution = TileLangWorkloadCostOracle(
+                    (requirement,), self.profile, ENVIRONMENT
+                ).try_resolve_evidence(phase)
+                self.assertEqual(resolution.status, "complete")
 
     def test_reduction_held_out_shapes_match_cupti_and_clear_is_explicit(self):
         for kind in ("sum", "max"):
@@ -416,9 +536,13 @@ class DagLoweringStage5CostTest(unittest.TestCase):
                     f"reduction.{kind}.fp32.v2",
                     **{"tl.work.domain_shape": (32, 128)},
                 )
-                evidence = TileLangWorkloadCostOracle(
-                    (requirement,), self.profile, ENVIRONMENT
-                ).try_resolve_evidence(phase).evidence
+                evidence = (
+                    TileLangWorkloadCostOracle(
+                        (requirement,), self.profile, ENVIRONMENT
+                    )
+                    .try_resolve_evidence(phase)
+                    .evidence
+                )
                 self.assertIsNotNone(evidence)
                 source = self.profile.source(source_id)
                 measured = json.loads(
@@ -437,12 +561,16 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             "reduction.sum-clear.fp32.v2",
             **{"tl.work.domain_shape": (64, 128)},
         )
-        plain = TileLangWorkloadCostOracle(
-            (plain_requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(plain_phase).evidence
-        clear = TileLangWorkloadCostOracle(
-            (clear_requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(clear_phase).evidence
+        plain = (
+            TileLangWorkloadCostOracle((plain_requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(plain_phase)
+            .evidence
+        )
+        clear = (
+            TileLangWorkloadCostOracle((clear_requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(clear_phase)
+            .evidence
+        )
         self.assertIsNotNone(plain)
         self.assertIsNotNone(clear)
         self.assertGreater(clear.latency_s, plain.latency_s)
@@ -451,9 +579,7 @@ class DagLoweringStage5CostTest(unittest.TestCase):
         _model, requirement, phase = _subject(
             self.profile, "transfer.tma.global-shared.v1"
         )
-        oracle = TileLangWorkloadCostOracle(
-            (requirement,), self.profile, ENVIRONMENT
-        )
+        oracle = TileLangWorkloadCostOracle((requirement,), self.profile, ENVIRONMENT)
         full = oracle.try_resolve_evidence(phase).evidence
         half_context = _OfficialContext(
             wave_kind="tail",
@@ -480,9 +606,11 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             "transfer.copy.fragment-fragment.v1",
             **{"tl.work.request_bytes": 256},
         )
-        evidence = TileLangWorkloadCostOracle(
-            (requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(phase).evidence
+        evidence = (
+            TileLangWorkloadCostOracle((requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(phase)
+            .evidence
+        )
         self.assertIsNotNone(evidence)
         floor = dict(model.parameters)["clock_period_s"]
         self.assertGreaterEqual(evidence.latency_s, floor)
@@ -501,7 +629,9 @@ class DagLoweringStage5CostTest(unittest.TestCase):
         self.assertEqual(selectors["tl.work.target_scope"], "fragment")
 
         source = self.profile.source("global-fragment-stream-64x128-20260901")
-        self.assertEqual(dict(source.provenance)["kind"], "local_workload_microbenchmark")
+        self.assertEqual(
+            dict(source.provenance)["kind"], "local_workload_microbenchmark"
+        )
         payload = json.loads(
             (PROFILE_PATH.parent / source.path).read_text(encoding="utf-8")
         )
@@ -521,9 +651,11 @@ class DagLoweringStage5CostTest(unittest.TestCase):
         )
         self.assertGreater(payload["r_squared"], 0.999)
 
-        evidence = TileLangWorkloadCostOracle(
-            (requirement,), self.profile, ENVIRONMENT
-        ).try_resolve_evidence(phase).evidence
+        evidence = (
+            TileLangWorkloadCostOracle((requirement,), self.profile, ENVIRONMENT)
+            .try_resolve_evidence(phase)
+            .evidence
+        )
         self.assertIsNotNone(evidence)
         self.assertEqual(evidence.calibration_id, model.calibration_id)
         expected_service = (
@@ -549,7 +681,9 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             for item in self.profile.models
             if item.calibration_id == "pointwise.cuda.operation-mix.v1"
         )
-        duplicate = replace(original, calibration_id="pointwise.cuda.operation-mix.copy")
+        duplicate = replace(
+            original, calibration_id="pointwise.cuda.operation-mix.copy"
+        )
         ambiguous_profile = replace(
             self.profile, models=self.profile.models + (duplicate,)
         )
@@ -589,9 +723,7 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             (requirement,), profile, ENVIRONMENT
         ).try_resolve_evidence(phase)
         self.assertEqual(resolution.status, "failed")
-        self.assertEqual(
-            resolution.diagnostics[0].code, "DAG_COST_COMPOSITION_FAILED"
-        )
+        self.assertEqual(resolution.diagnostics[0].code, "DAG_COST_COMPOSITION_FAILED")
 
     def test_official_work_mismatch_fails_closed(self):
         _model, requirement, phase = _subject(
@@ -651,9 +783,7 @@ class DagLoweringStage5CostTest(unittest.TestCase):
                 self.subTest(environment=name),
                 self.assertRaisesRegex(ValueError, "incompatible"),
             ):
-                TileLangWorkloadCostOracle(
-                    (requirement,), self.profile, environment
-                )
+                TileLangWorkloadCostOracle((requirement,), self.profile, environment)
 
         incomplete = replace(
             requirement, context_fields=requirement.context_fields[:-1]
@@ -662,9 +792,7 @@ class DagLoweringStage5CostTest(unittest.TestCase):
             (incomplete,), self.profile, ENVIRONMENT
         ).try_resolve_evidence(phase)
         self.assertEqual(resolution.status, "failed")
-        self.assertEqual(
-            resolution.diagnostics[0].code, "DAG_COST_COMPOSITION_FAILED"
-        )
+        self.assertEqual(resolution.diagnostics[0].code, "DAG_COST_COMPOSITION_FAILED")
 
     def test_cost_module_does_not_import_legacy_graph_or_backend(self):
         source = (

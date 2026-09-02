@@ -52,9 +52,11 @@ compatibility manifest、自动 inventory、generated surface/rule 文档和 H20
 [Semantic Fact IR 到 TileSight DAG 的薄 Lowering 计划](semantic-to-tilesight-dag-lowering-plan-cn.md)定义下一轮
 workload/backend 工作：以 semantic facts 为权威输入，分别完成 semantic interpretation 与 structural derivation，
 直接生成 TileSight `KernelIR/RegionIR`，并在五类 anchor 与全 TileOps census 上验证。当前 production thin DAG
-路径已经贯通；191-class H200 扫描中 81 个 kernel class、92 个 request 得到数值结果，59 个 request
-仅缺 calibration。详见 [Thin DAG Stage P/C 实施报告](internal/thin-dag-stage-pc-implementation-report-cn.md)
-和[机器可读数值汇总](manifests/tileops-thin-dag-numeric-summary.json)。五个固定 anchor 的真实 factory、
+路径已经贯通；191-class H200 concrete 扫描中 172 个 kernel 进入 adapter，137 个完整产出 latency；
+原有 59 个 `cost_incomplete` request 已全部由 workload calibration 闭合，当前不存在
+`DAG_COST_CALIBRATION_MISSING`。详见 [Thin DAG Stage P/C 实施报告](internal/thin-dag-stage-pc-implementation-report-cn.md)、
+[H200 calibration 闭环报告](internal/h200-work-calibration-closure-cn.md)和
+[机器可读闭环汇总](manifests/tileops-calibration-closure-summary.json)。五个固定 anchor 的真实 factory、
 specialization、H200 PrimFunc digest 与唯一预期状态见
 [DAG lowering anchor manifest](manifests/dag-lowering-anchor-manifest-v1.json)。
 

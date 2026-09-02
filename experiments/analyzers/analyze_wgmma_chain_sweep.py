@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 import json
-from pathlib import Path
 import sys
-
+from dataclasses import asdict
+from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from tilesight_for_tilelang.calibration import (  # noqa: E402
+from tilesight_for_tilelang.calibration import (
     CalibrationProvenance,
     WgmmaWorkloadCalibration,
     WgmmaWorkloadKey,
 )
-from tilesight_for_tilelang.gemm_validation import (  # noqa: E402
+from tilesight_for_tilelang.gemm_validation import (
     fit_cupti_k_sweep,
     read_nsys_kernel_summary,
 )
@@ -55,6 +54,8 @@ def main() -> None:
         "instruction_shape",
         "instructions_per_macro_iteration",
         "operand_mode",
+        "transpose_a",
+        "transpose_b",
         "input_dtype",
         "accumulator_dtype",
         "consumer_warpgroups_per_cta",
@@ -84,9 +85,7 @@ def main() -> None:
             operand_mode=str(reference["operand_mode"]),
             input_dtype=str(reference["input_dtype"]),
             accumulator_dtype=str(reference["accumulator_dtype"]),
-            consumer_warpgroups_per_cta=int(
-                reference["consumer_warpgroups_per_cta"]
-            ),
+            consumer_warpgroups_per_cta=int(reference["consumer_warpgroups_per_cta"]),
             active_ctas=int(reference["grid_ctas"]),
             resident_ctas_per_sm=1,
             wait_group=int(reference["wait_group"]),
@@ -101,8 +100,7 @@ def main() -> None:
         provenance=CalibrationProvenance(
             kind="local_workload_microbenchmark",
             source=(
-                "TileLang "
-                f"{reference['operand_mode']} WGMMA dependency-chain K-sweep"
+                f"TileLang {reference['operand_mode']} WGMMA dependency-chain K-sweep"
             ),
             timing_source="CUPTI activity",
             gpu_name=str(reference["gpu_name"]),
@@ -111,6 +109,8 @@ def main() -> None:
                 "disjoint_slab_per_launch": True,
                 "generated_cuda_audited": True,
                 "affine_intercept_not_applied": True,
+                "transpose_a": bool(reference.get("transpose_a", False)),
+                "transpose_b": bool(reference.get("transpose_b", True)),
             },
         ),
     )

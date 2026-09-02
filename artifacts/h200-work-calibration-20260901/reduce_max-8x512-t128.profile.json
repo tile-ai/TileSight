@@ -1,0 +1,68 @@
+{
+  "dependent_latency_s_per_iteration": 8.584786044556534e-07,
+  "experiment": "locked_h200_tilelang_work_primitive_slope",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 4,
+  "fitted_intercept_s": 1.8932339638503724e-06,
+  "key": {
+    "boundary_policy": "one setup load and one final store outside fitted loop",
+    "captured_iterations": 20,
+    "combine_count": 4088,
+    "domain_shape": [
+      8,
+      512
+    ],
+    "dtype": "float32",
+    "finalize_count": 8,
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "logical_elements": 4096,
+    "mode": "reduce_max",
+    "semantic_threads": 128,
+    "sm_count": 132,
+    "target_arch": "sm_90a"
+  },
+  "points": [
+    {
+      "average_us": 5.001600000000001,
+      "chain_iterations": 4,
+      "generated_cuda_sha256": "3d18d932f6d76858d231abeb693ce5cb9a898e1e548b5982febb090713bd7afa",
+      "median_us": 5.024000000000001,
+      "stddev_us": 0.1431
+    },
+    {
+      "average_us": 15.9265,
+      "chain_iterations": 16,
+      "generated_cuda_sha256": "88085409a656f0169065c06c4049a1ab3b524df588a52c9152f10478c08f4d3a",
+      "median_us": 15.8725,
+      "stddev_us": 0.1446
+    },
+    {
+      "average_us": 56.945800000000006,
+      "chain_iterations": 64,
+      "generated_cuda_sha256": "88637e49faecd588112051c36dbca635e8249236b72e59c3e0439784b9fac2b3",
+      "median_us": 56.96,
+      "stddev_us": 0.14850000000000002
+    },
+    {
+      "average_us": 111.6965,
+      "chain_iterations": 128,
+      "generated_cuda_sha256": "aa86330c54c6a03d8b17695077c0bd940d559bf030be7453641db54bed87e325",
+      "median_us": 111.6965,
+      "stddev_us": 0.15280000000000002
+    }
+  ],
+  "provenance": {
+    "affine_intercept_applied": false,
+    "disjoint_slab_per_launch": true,
+    "generated_cuda_audited": true,
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "r_squared": 0.9999695778806129,
+  "schema_version": "tl.work-primitive-cupti/v1",
+  "statistic": "average",
+  "timing_source": "CUPTI activity"
+}

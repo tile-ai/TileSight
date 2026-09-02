@@ -28,6 +28,25 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _merge_observation_layers(paths: list[Path]) -> dict[str, Any]:
+    """Overlay later calibration/replay captures by kernel-class identity."""
+
+    layers = [_load(path) for path in paths]
+    if not layers:
+        raise ValueError("at least one numeric observation layer is required")
+    by_class: dict[str, dict[str, Any]] = {}
+    for path, layer in zip(paths, layers, strict=True):
+        if layer.get("pytest_exitstatus") != 0:
+            raise ValueError(f"observation layer did not complete: {path}")
+        for profile in layer.get("profile_observations", ()):
+            by_class[profile["kernel_class"]] = profile
+    merged = dict(layers[0])
+    merged["profile_observations"] = list(by_class.values())
+    merged["profile_observation_count"] = len(by_class)
+    merged["pytest_exitstatus"] = 0
+    return merged
+
+
 def _stage_status(profile: dict[str, Any], name: str) -> str | None:
     return next(
         (
@@ -332,22 +351,32 @@ def build_summary(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--static-inventory", type=Path, required=True)
-    parser.add_argument("--observations", type=Path, required=True)
+    parser.add_argument(
+        "--observations",
+        type=Path,
+        action="append",
+        required=True,
+        help=(
+            "numeric capture layer; repeat in chronological order so focused "
+            "replays replace their earlier kernel-class observation"
+        ),
+    )
     parser.add_argument("--json-output", type=Path, required=True)
     parser.add_argument("--markdown-output", type=Path, required=True)
     arguments = parser.parse_args()
     summary = build_summary(
-        _load(arguments.static_inventory), _load(arguments.observations)
+        _load(arguments.static_inventory),
+        _merge_observation_layers(arguments.observations),
     )
     summary["source_artifacts"] = {
         "static_inventory": {
             "name": arguments.static_inventory.name,
             "sha256": _sha256(arguments.static_inventory),
         },
-        "numeric_observations": {
-            "name": arguments.observations.name,
-            "sha256": _sha256(arguments.observations),
-        },
+        "numeric_observations": [
+            {"name": path.name, "sha256": _sha256(path)}
+            for path in arguments.observations
+        ],
     }
     arguments.json_output.parent.mkdir(parents=True, exist_ok=True)
     arguments.markdown_output.parent.mkdir(parents=True, exist_ok=True)

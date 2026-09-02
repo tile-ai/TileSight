@@ -1,0 +1,68 @@
+{
+  "dependent_latency_s_per_iteration": 1.713307587221522e-07,
+  "experiment": "locked_h200_tilelang_work_primitive_slope",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 4,
+  "fitted_intercept_s": 1.447094787725935e-06,
+  "key": {
+    "boundary_policy": "one setup load and one final store outside fitted loop",
+    "captured_iterations": 20,
+    "combine_count": 1984,
+    "domain_shape": [
+      64,
+      32
+    ],
+    "dtype": "float32",
+    "finalize_count": 64,
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "logical_elements": 2048,
+    "mode": "reduce_sum",
+    "semantic_threads": 32,
+    "sm_count": 132,
+    "target_arch": "sm_90a"
+  },
+  "points": [
+    {
+      "average_us": 2.12,
+      "chain_iterations": 4,
+      "generated_cuda_sha256": "7167e6f9d308feb1fbad36c2d73629f7657811204b2aadd2b33a4d1236b75eed",
+      "median_us": 2.112,
+      "stddev_us": 0.0291
+    },
+    {
+      "average_us": 4.2,
+      "chain_iterations": 16,
+      "generated_cuda_sha256": "a51756af1ef2d50dd4fd177268fea62d86a718716a85c96befc543943fdb7a32",
+      "median_us": 4.16,
+      "stddev_us": 0.0726
+    },
+    {
+      "average_us": 12.416,
+      "chain_iterations": 64,
+      "generated_cuda_sha256": "6ac6bf45fdb4372c5bb321319b65e4aa940a12f59f0cdc08cf5f14984e61e728",
+      "median_us": 12.384,
+      "stddev_us": 0.07840000000000001
+    },
+    {
+      "average_us": 23.3745,
+      "chain_iterations": 128,
+      "generated_cuda_sha256": "f0c45a62a459706e098ae8419551555a87c298b5e1c32a8a328c66d7a857b57e",
+      "median_us": 23.328,
+      "stddev_us": 0.08770000000000001
+    }
+  ],
+  "provenance": {
+    "affine_intercept_applied": false,
+    "disjoint_slab_per_launch": true,
+    "generated_cuda_audited": true,
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "r_squared": 0.9999988844067139,
+  "schema_version": "tl.work-primitive-cupti/v1",
+  "statistic": "average",
+  "timing_source": "CUPTI activity"
+}

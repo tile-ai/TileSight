@@ -35,11 +35,27 @@ def main() -> None:
         source = metadata_path.with_name(
             metadata_path.name.replace(".metadata.json", ".cu")
         )
+        kernel_name = (
+            "sfu_kernel_kernel"
+            if metadata["mode"]
+            in {
+                "exp_chain",
+                "log_chain",
+                "log2_chain",
+                "sqrt_chain",
+                "rsqrt_chain",
+                "sin_chain",
+                "cos_chain",
+            }
+            else "kernel_kernel"
+        )
         records.append(
             (
                 count,
                 metadata,
-                read_nsys_kernel_summary(summary, k=count, block_k=1),
+                read_nsys_kernel_summary(
+                    summary, k=count, block_k=1, kernel_name=kernel_name
+                ),
                 sha256(source.read_bytes()).hexdigest(),
             )
         )
@@ -62,6 +78,16 @@ def main() -> None:
         "target_arch",
         "boundary_policy",
     )
+    optional_invariant_fields = tuple(
+        name
+        for name in (
+            "sfu_operation",
+            "sfu_operations_per_element",
+            "arithmetic_operations_per_element",
+        )
+        if name in reference
+    )
+    invariant_fields = (*invariant_fields, *optional_invariant_fields)
     for _count, metadata, _point, _source_digest in records[1:]:
         for name in invariant_fields:
             if metadata[name] != reference[name]:

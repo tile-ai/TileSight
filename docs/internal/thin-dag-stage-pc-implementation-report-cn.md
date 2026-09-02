@@ -27,7 +27,7 @@ Stage B 的 67 个 call descriptor 已成为 production semantic extractor 的�
 
 Pointwise phase 可以同时携带 CUDA/SFU compute 与 memory service，phase latency 由这些资源 service 的可重叠上界组合，不需要拆成 kernel-family 特例。
 
-## 2. H200 全仓结果
+## 2. H200 全仓结果（calibration 补齐前基线）
 
 环境为 183 服务器锁频 H200，SM clock 1500 MHz。对冻结 reconciliation 中 191 个真实 TileOps kernel class 各运行一个官方 pytest specialization，停在第一个 kernel launch 边界，不执行被测 kernel。
 
@@ -56,19 +56,41 @@ Pointwise phase 可以同时携带 CUDA/SFU compute 与 memory service，phase l
 
 机器可读汇总为 [tileops-thin-dag-numeric-summary.json](../manifests/tileops-thin-dag-numeric-summary.json)。它绑定一次 191-class full capture 和一次两反例修复后的 override capture，并保存每个 kernel 的 request scope、latency/II 与 diagnostic。
 
-## 3. 剩余缺口
+## 3. Calibration 闭环后的状态
+
+锁频 H200 workload microbenchmark 补齐后，对原有 calibration-only kernel 做 fresh compile/CUPTI-bound
+重放，并按 kernel class 覆盖回全量扫描。结果为：
+
+| 项目 | 数量 |
+|---|---:|
+| 静态发现 kernel class | 226 |
+| 有官方 concrete fixture | 191 |
+| 成功进入 adapter | 172 |
+| 完整产出 latency | 137 |
+| 仍为 readiness partial | 35 |
+| `DAG_COST_CALIBRATION_MISSING` | 0 |
+
+补齐内容包括 SFU operation、缺失 reduction thread/axis workload、shared→fragment transfer，以及最后一个
+`transpose_A=True, transpose_B=False` contraction orientation。最后一项在 H200 1500 MHz 上的 CUPTI
+dependency-chain slope 为 `206.082489 ns`，`R²=0.99999914`，没有复用另一 orientation 的系数冒充实测。
+
+完整实验、pack digest 与证据路径见
+[H200 calibration 闭环报告](h200-work-calibration-closure-cn.md)，机器可读结果见
+[tileops-calibration-closure-summary.json](../manifests/tileops-calibration-closure-summary.json)。
+
+## 4. 剩余非 calibration 缺口
 
 剩余项已不再混成“通用 DAG 不工作”：
 
-1. 56 个 class 至少有一个 request 仅缺 H200 calibration；结构、Work 与 TileSight assembly 已闭合。
-2. 19 个 class 仍有 phase Work 不完整，主要是 symbolic pointwise/access/transfer extent，需要继续加强表达式与形状求值。
-3. 15 个 class 缺 structural proof；其中 10 个是本阶段明确不支持的 multi-launch domain。
-4. 19 个 builder unavailable 属于 TileOps entry 接入边界，不是 adapter semantic/DAG 失败；其中含 opaque 或 multi-kernel entry。
-5. atomic、少量特殊 expression position 和 FP8 footprint 仍缺通用 component/semantic 支持。
+1. 35 个 concrete kernel 仍为 readiness partial，主要是 symbolic Work/shape、structural proof、multi-launch
+   scope，以及少量尚未注册的 semantic component。
+2. 19 个 builder unavailable 属于 TileOps entry 接入边界，不是 adapter semantic/DAG 失败；其中含 opaque
+   或 multi-kernel entry。
+3. 静态 inventory 中另有 35 个 class 没有当前官方 fixture，不能据此判定 adapter 支持或不支持。
 
-下一步应优先补 calibration，因为它能直接把 59 个 `cost_incomplete` request 转成 latency；随后再按上述事实缺口成组补表达式/结构能力，不按 kernel family 添加规则。
+下一步只需按剩余事实缺口成组加强 readiness；无需再把 calibration miss 与 semantic/topology 问题混在一起。
 
-## 4. Gate
+## 5. Gate
 
 - 本地全量（修复多-region bug前）：647 passed，72 skipped，252 subtests passed；
 - 多-region 修复后相关 gate：31 passed，11 skipped，4 subtests passed；
@@ -77,3 +99,6 @@ Pointwise phase 可以同时携带 CUDA/SFU compute 与 memory service，phase l
 - Stage B fresh capture：两次 163 passed，closure 1334/1334 call exact；
 - Stage B manifest rebuild 与 contract projection：通过；
 - wheel 构建通过，包含 production call registry、Stage-B closure decoder 与 thin lowering/capability 模块。
+- calibration-only H200 重放：56/56 official pytest 通过，其中 55 个 class 首轮 complete；补测最后一个
+  tensor orientation 后，`SSDChunkStateFwdKernel` 的 full-native 与 periodic request 均 complete；
+- 四层 capture 合并后：137 个 kernel class complete，calibration-missing diagnostic 为 0。

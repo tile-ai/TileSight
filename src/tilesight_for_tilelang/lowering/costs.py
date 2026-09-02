@@ -33,6 +33,7 @@ ModelKind = Literal[
 class CalibrationCoverageMiss(ValueError):
     """The Work is valid but lies outside the installed calibration domain."""
 
+
 def _freeze(value: Any) -> Any:
     if type(value) is dict:
         return tuple((key, _freeze(item)) for key, item in sorted(value.items()))
@@ -184,14 +185,18 @@ class WorkCalibrationModel:
         selector_names = set(_mapping(self.selector_fields))
         variable_names = set(self.variable_fields)
         invariant_names = set(self.invariant_fields)
-        if (selector_names & variable_names) or (selector_names & invariant_names) or (
-            variable_names & invariant_names
+        if (
+            (selector_names & variable_names)
+            or (selector_names & invariant_names)
+            or (variable_names & invariant_names)
         ):
             raise ValueError("selector, variable and invariant fields must be disjoint")
         if invariant_names and not self.invariant_claim:
             raise ValueError("invariant key fields require an auditable claim")
         if set(_mapping(self.parameters)) != set(_mapping(self.parameter_projection)):
-            raise ValueError("every model parameter requires exactly one source projection")
+            raise ValueError(
+                "every model parameter requires exactly one source projection"
+            )
         if set(_mapping(self.validity)) != set(_mapping(self.validity_projection)):
             raise ValueError(
                 "every model validity field requires exactly one source projection"
@@ -200,7 +205,11 @@ class WorkCalibrationModel:
     @property
     def consumed_key_fields(self) -> frozenset[str]:
         return frozenset(
-            (*_mapping(self.selector_fields), *self.variable_fields, *self.invariant_fields)
+            (
+                *_mapping(self.selector_fields),
+                *self.variable_fields,
+                *self.invariant_fields,
+            )
         )
 
 
@@ -287,9 +296,7 @@ class WorkCostProfile:
             )
 
 
-def _source_payload(
-    profile_dir: Path, spec: Mapping[str, Any]
-) -> tuple[str, Any]:
+def _source_payload(profile_dir: Path, spec: Mapping[str, Any]) -> tuple[str, Any]:
     source_path = (profile_dir / str(spec["path"])).resolve()
     if not source_path.is_file():
         raise ValueError(f"calibration source does not exist: {source_path}")
@@ -331,7 +338,9 @@ def load_work_cost_profile(path: str | Path) -> WorkCostProfile:
     profile_path = Path(path).expanduser().resolve()
     raw = json.loads(profile_path.read_text(encoding="utf-8"))
     declared = raw.get("profile_digest")
-    digest = content_digest({key: value for key, value in raw.items() if key != "profile_digest"})
+    digest = content_digest(
+        {key: value for key, value in raw.items() if key != "profile_digest"}
+    )
     if declared != digest:
         raise ValueError(
             f"Work cost profile digest mismatch: expected {declared}, got {digest}"
@@ -431,21 +440,21 @@ def load_work_cost_profile(path: str | Path) -> WorkCostProfile:
             )
         models_list.append(
             WorkCalibrationModel(
-            calibration_id=item["calibration_id"],
-            component_id=item["component_id"],
-            model_kind=item["model_kind"],
-            logical_resources=tuple(item["logical_resources"]),
-            selector_fields=_fields(item.get("selector_fields", {})),
-            variable_fields=tuple(item.get("variable_fields", ())),
-            invariant_fields=tuple(item.get("invariant_fields", ())),
-            invariant_claim=item.get("invariant_claim", ""),
-            parameters=_fields(item["parameters"]),
-            parameter_projection=_fields(projection),
-            source_id=source_id,
-            context_contract_id=item["context_contract_id"],
-            validity=_fields(item.get("validity", {})),
-            validity_projection=_fields(validity_projection),
-        )
+                calibration_id=item["calibration_id"],
+                component_id=item["component_id"],
+                model_kind=item["model_kind"],
+                logical_resources=tuple(item["logical_resources"]),
+                selector_fields=_fields(item.get("selector_fields", {})),
+                variable_fields=tuple(item.get("variable_fields", ())),
+                invariant_fields=tuple(item.get("invariant_fields", ())),
+                invariant_claim=item.get("invariant_claim", ""),
+                parameters=_fields(item["parameters"]),
+                parameter_projection=_fields(projection),
+                source_id=source_id,
+                context_contract_id=item["context_contract_id"],
+                validity=_fields(item.get("validity", {})),
+                validity_projection=_fields(validity_projection),
+            )
         )
     models = tuple(models_list)
     target = raw["target"]
@@ -457,7 +466,9 @@ def load_work_cost_profile(path: str | Path) -> WorkCostProfile:
         sm_clock_mhz=int(target["sm_clock_mhz"]),
         clock_lock_state=target["clock_lock_state"],
         physical_sm_count=int(target["physical_sm_count"]),
-        tilelang_versions=tuple(raw.get("compatibility", {}).get("tilelang_versions", ())),
+        tilelang_versions=tuple(
+            raw.get("compatibility", {}).get("tilelang_versions", ())
+        ),
         sources=sources,
         context_contracts=context_contracts,
         models=models,
@@ -532,7 +543,7 @@ class WorkCostContext:
             active_logical_slots=profile.physical_sm_count,
             resident_work_units_per_slot=1,
             work_units=profile.physical_sm_count,
-            topology=(('kind', 'calibration_reference'),),
+            topology=(("kind", "calibration_reference"),),
             estimate_scope="calibration_reference",
         )
 
@@ -602,7 +613,9 @@ class PhaseCostEvidence:
         source_ids = tuple(item[0] for item in self.supporting_source_evidence)
         if len(source_ids) != len(set(source_ids)):
             raise ValueError("supporting calibration sources must be unique")
-        if any(len(digest) != 64 for _source_id, digest in self.supporting_source_evidence):
+        if any(
+            len(digest) != 64 for _source_id, digest in self.supporting_source_evidence
+        ):
             raise ValueError("supporting calibration payload digest is invalid")
 
 
@@ -816,7 +829,9 @@ def _tensor_timing(
             "device_tensor_flops_per_s", parameters["device_tensor_flops_per_s"]
         )
     )
-    reference_flops = _require_positive("reference_flops", parameters["reference_flops"])
+    reference_flops = _require_positive(
+        "reference_flops", parameters["reference_flops"]
+    )
     reference_latency = _require_positive(
         "reference_latency_s", parameters["reference_latency_s"]
     )
@@ -873,9 +888,7 @@ def _pointwise_timing(
     validity = _mapping(model.validity)
     supported_dtypes = set(validity.get("supported_dtypes", ()))
     if key["tl.work.dtype"] not in supported_dtypes:
-        raise CalibrationCoverageMiss(
-            "pointwise Work dtype is outside model validity"
-        )
+        raise CalibrationCoverageMiss("pointwise Work dtype is outside model validity")
     supported_sfu = set(validity.get("supported_sfu", ()))
     rates = dict(parameters["device_rates_per_s"])
     latency_coefficients = dict(parameters["cta_latency_s_per_lane_op"])
@@ -900,9 +913,13 @@ def _pointwise_timing(
             raise CalibrationCoverageMiss(
                 f"missing pointwise latency calibration for {category!r}"
             )
-        latency += float(item[3]) * lane_span * _require_positive(
-            f"pointwise {category} latency coefficient",
-            latency_coefficients[category],
+        latency += (
+            float(item[3])
+            * lane_span
+            * _require_positive(
+                f"pointwise {category} latency coefficient",
+                latency_coefficients[category],
+            )
         )
         if item[0] != "assignment":
             expected_flops += count
@@ -949,13 +966,11 @@ def _reduction_timing(
     semantic_threads = int(
         _require_positive("semantic threads", key["tl.topology.semantic_threads"])
     )
-    if semantic_threads != int(parameters["reference_threads"]):
-        raise CalibrationCoverageMiss(
-            "reduction semantic threads differ from calibration"
-        )
     shape = key["tl.work.domain_shape"]
-    if type(shape) is not tuple or len(shape) < 1 or any(
-        type(item) is not int or item <= 0 for item in shape
+    if (
+        type(shape) is not tuple
+        or len(shape) < 1
+        or any(type(item) is not int or item <= 0 for item in shape)
     ):
         raise ValueError("reduction domain shape must contain positive integers")
     axis = key["tl.work.reduction_axis"]
@@ -968,15 +983,19 @@ def _reduction_timing(
     axis_models = parameters["axis_models"]
     if type(axis_models) is not tuple:
         raise ValueError("reduction axis calibration table is malformed")
-    axis_model = dict(axis_models).get(str(shape[axis]))
+    axis_table = dict(axis_models)
+    axis_model = axis_table.get(f"{semantic_threads}:{shape[axis]}")
+    if axis_model is None and semantic_threads == int(parameters["reference_threads"]):
+        # Backward compatibility for the v1 payload, whose keys implied the
+        # single reference thread count.
+        axis_model = axis_table.get(str(shape[axis]))
     if axis_model is None:
         raise CalibrationCoverageMiss(
-            f"reduction axis extent {shape[axis]} is outside model validity"
+            "reduction (semantic threads, axis extent) pair "
+            f"({semantic_threads}, {shape[axis]}) is outside model validity"
         )
     axis_parameters = dict(axis_model)
-    startup = _require_positive(
-        "reduction startup", axis_parameters["startup_s"]
-    )
+    startup = _require_positive("reduction startup", axis_parameters["startup_s"])
     latency = startup + (combine + finalize) * _require_positive(
         "reduction workload coefficient",
         axis_parameters["cta_s_per_work_item"],
@@ -1087,7 +1106,9 @@ def _pointwise_access_timing(
 
 @dataclass
 class _AuditSink:
-    resolutions: dict[tuple[str, str], PhaseCostResolution] = field(default_factory=dict)
+    resolutions: dict[tuple[str, str], PhaseCostResolution] = field(
+        default_factory=dict
+    )
     contexts: dict[str, WorkCostContext] = field(default_factory=dict)
 
 

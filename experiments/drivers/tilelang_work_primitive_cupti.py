@@ -24,7 +24,8 @@ def _build_kernel(
     import tilelang
     import tilelang.language as T
 
-    if mode == "global_fragment_stream":
+    if mode in {"global_fragment_stream", "shared_fragment_stream"}:
+        shared_ring_tiles = 4
 
         @tilelang.jit(
             pass_configs={tilelang.PassConfigKey.TL_ENABLE_FAST_MATH: True},
@@ -39,27 +40,107 @@ def _build_kernel(
             thread_num: int,
         ):
             input_value: T.Tensor(
-                (grid_ctas * chain_iterations * rows, columns), T.float32
+                (
+                    grid_ctas
+                    * (
+                        chain_iterations
+                        if mode == "global_fragment_stream"
+                        else shared_ring_tiles
+                    )
+                    * rows,
+                    columns,
+                ),
+                T.float32,
             )
             output = T.empty((grid_ctas * rows, columns), T.float32)
 
             with T.Kernel(grid_ctas, threads=thread_num) as bx:
+                shared = T.alloc_shared((shared_ring_tiles * rows, columns), T.float32)
                 values = T.alloc_fragment((rows, columns), T.float32)
                 accumulator = T.alloc_fragment((rows, columns), T.float32)
                 T.clear(accumulator)
+                if mode == "shared_fragment_stream":
+                    T.copy(input_value[bx * shared_ring_tiles * rows, 0], shared)
                 for stream_index in T.serial(chain_iterations):
-                    T.copy(
-                        input_value[
-                            (bx * chain_iterations + stream_index) * rows, 0
-                        ],
-                        values,
-                    )
+                    if mode == "global_fragment_stream":
+                        T.copy(
+                            input_value[
+                                (bx * chain_iterations + stream_index) * rows, 0
+                            ],
+                            values,
+                        )
+                    else:
+                        T.copy(
+                            shared[(stream_index % shared_ring_tiles) * rows, 0],
+                            values,
+                        )
                     for i, j in T.Parallel(rows, columns):
                         accumulator[i, j] = accumulator[i, j] + values[i, j]
                 T.copy(accumulator, output[bx * rows, 0])
             return output
 
         return stream_kernel
+
+    if mode in {
+        "exp_chain",
+        "log_chain",
+        "log2_chain",
+        "sqrt_chain",
+        "rsqrt_chain",
+        "sin_chain",
+        "cos_chain",
+    }:
+
+        @tilelang.jit(
+            pass_configs={tilelang.PassConfigKey.TL_ENABLE_FAST_MATH: True},
+            compile_flags=["-O3", "--use_fast_math"],
+        )
+        def sfu_kernel(
+            input_value,
+            grid_ctas: int,
+            chain_iterations: int,
+            rows: int,
+            columns: int,
+            thread_num: int,
+        ):
+            input_value: T.Tensor((grid_ctas * rows, columns), T.float32)
+            output = T.empty((grid_ctas * rows, columns), T.float32)
+
+            with T.Kernel(grid_ctas, threads=thread_num) as bx:
+                values = T.alloc_fragment((rows, columns), T.float32)
+                T.copy(input_value[bx * rows, 0], values)
+                if mode == "exp_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.exp(values[i, j] * 0.0001 - 0.5)
+                elif mode == "log_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.log(values[i, j] * 0.0001 + 1.5)
+                elif mode == "log2_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.log2(values[i, j] * 0.0001 + 1.5)
+                elif mode == "sqrt_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.sqrt(values[i, j] * 0.0001 + 1.5)
+                elif mode == "rsqrt_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.rsqrt(values[i, j] * 0.0001 + 1.5)
+                elif mode == "sin_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.sin(values[i, j])
+                elif mode == "cos_chain":
+                    for _ in T.serial(chain_iterations):
+                        for i, j in T.Parallel(rows, columns):
+                            values[i, j] = T.cos(values[i, j])
+                T.copy(values, output[bx * rows, 0])
+            return output
+
+        return sfu_kernel
 
     @tilelang.jit(
         pass_configs={tilelang.PassConfigKey.TL_ENABLE_FAST_MATH: True},
@@ -131,9 +212,17 @@ def _arguments() -> argparse.Namespace:
             "compare_conversion",
             "exp2_chain",
             "tanh_chain",
+            "exp_chain",
+            "log_chain",
+            "log2_chain",
+            "sqrt_chain",
+            "rsqrt_chain",
+            "sin_chain",
+            "cos_chain",
             "reduce_sum",
             "reduce_max",
             "global_fragment_stream",
+            "shared_fragment_stream",
         ),
     )
     parser.add_argument("--grid-ctas", type=int, default=132)
@@ -152,15 +241,18 @@ def _arguments() -> argparse.Namespace:
 
 def main() -> None:
     arguments = _arguments()
-    if min(
-        arguments.grid_ctas,
-        arguments.chain_iterations,
-        arguments.rows,
-        arguments.columns,
-        arguments.threads,
-        arguments.warmup,
-        arguments.iterations,
-    ) <= 0:
+    if (
+        min(
+            arguments.grid_ctas,
+            arguments.chain_iterations,
+            arguments.rows,
+            arguments.columns,
+            arguments.threads,
+            arguments.warmup,
+            arguments.iterations,
+        )
+        <= 0
+    ):
         raise ValueError("all sizes and iteration counts must be positive")
     os.environ.setdefault("TILELANG_DISABLE_CACHE", "1")
     import tilelang
@@ -196,6 +288,8 @@ def main() -> None:
     input_rows = arguments.grid_ctas * arguments.rows
     if arguments.mode == "global_fragment_stream":
         input_rows *= arguments.chain_iterations
+    elif arguments.mode == "shared_fragment_stream":
+        input_rows *= 4
     input_value = torch.randn(
         (slab_count, input_rows, arguments.columns),
         device="cuda",
@@ -233,7 +327,7 @@ def main() -> None:
         "target_arch": arguments.target_arch,
         "boundary_policy": "one setup load and one final store outside fitted loop",
     }
-    if arguments.mode == "global_fragment_stream":
+    if arguments.mode in {"global_fragment_stream", "shared_fragment_stream"}:
         metadata.update(
             {
                 "request_bytes_per_iteration_per_cta": (
@@ -242,12 +336,48 @@ def main() -> None:
                 "checksum_lane_operations_per_iteration": (
                     arguments.rows * arguments.columns // arguments.threads
                 ),
-                "stream_addresses_reused_within_launch": False,
-                "boundary_policy": (
-                    "one fragment clear and one final global store outside the "
-                    "fitted loop; each iteration reads a disjoint global tile and "
-                    "performs one register add per loaded element to prevent DCE"
+                "stream_addresses_reused_within_launch": (
+                    arguments.mode == "shared_fragment_stream"
                 ),
+                "shared_ring_tiles": (
+                    4 if arguments.mode == "shared_fragment_stream" else 0
+                ),
+                "boundary_policy": (
+                    (
+                        "one four-tile global-to-shared setup copy, one fragment "
+                        "clear and "
+                        "one final global store outside the fitted loop; each "
+                        "iteration reads the next tile in a four-tile shared ring "
+                        "and performs one "
+                        "register add per loaded element to prevent DCE"
+                    )
+                    if arguments.mode == "shared_fragment_stream"
+                    else (
+                        "one fragment clear and one final global store outside the "
+                        "fitted loop; each iteration reads a disjoint global tile "
+                        "and performs one register add per loaded element to prevent DCE"
+                    )
+                ),
+            }
+        )
+    expression_contracts = {
+        "exp2_chain": ("tirx.exp2", 2),
+        "tanh_chain": ("tirx.tanh", 2),
+        "exp_chain": ("tirx.exp", 2),
+        "log_chain": ("tirx.log", 2),
+        "log2_chain": ("tirx.log2", 2),
+        "sqrt_chain": ("tirx.sqrt", 2),
+        "rsqrt_chain": ("tirx.rsqrt", 2),
+        "sin_chain": ("tirx.sin", 0),
+        "cos_chain": ("tirx.cos", 0),
+    }
+    if arguments.mode in expression_contracts:
+        sfu_operation, arithmetic_operations = expression_contracts[arguments.mode]
+        metadata.update(
+            {
+                "sfu_operation": sfu_operation,
+                "sfu_operations_per_element": 1,
+                "arithmetic_operations_per_element": arithmetic_operations,
             }
         )
     text = json.dumps(metadata, indent=2, sort_keys=True)

@@ -13,7 +13,8 @@ iterations=${ITERATIONS:-20}
 counts=${CHAIN_ITERATIONS_VALUES:-"4 8 16 32 64 128"}
 counts=${counts//,/ }
 expected_clock=${EXPECTED_SM_CLOCK_MHZ:-1500}
-modes=${MODES:-"arithmetic compare_conversion exp2_chain tanh_chain reduce_sum reduce_max"}
+modes=${MODES:-"arithmetic compare_conversion exp2_chain tanh_chain exp_chain log_chain log2_chain sqrt_chain rsqrt_chain sin_chain cos_chain reduce_sum reduce_max"}
+modes=${modes//,/ }
 
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
 export CUDA_VISIBLE_DEVICES="$gpu_index"
@@ -31,7 +32,7 @@ fi
 for mode in $modes; do
   rows=${ROWS:-64}
   columns=${COLUMNS:-128}
-  if [[ "$mode" == "global_fragment_stream" ]]; then
+  if [[ "$mode" == "global_fragment_stream" || "$mode" == "shared_fragment_stream" ]]; then
     rows=${STREAM_ROWS:-64}
     columns=${STREAM_COLUMNS:-128}
   fi

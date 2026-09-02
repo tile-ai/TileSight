@@ -12,6 +12,8 @@ block_n=${BLOCK_N:-128}
 block_k=${BLOCK_K:-32}
 threads=${THREADS:-128}
 operand_mode=${OPERAND_MODE:-shared_shared}
+transpose_a=${TRANSPOSE_A:-0}
+transpose_b=${TRANSPOSE_B:-1}
 warmup=${WARMUP:-3}
 iterations=${ITERATIONS:-20}
 macro_iterations_values=${MACRO_ITERATIONS_VALUES:-"8 16 32 64 128 256"}
@@ -46,6 +48,13 @@ nvidia-smi \
 
 for macro_iterations in $macro_iterations_values; do
   prefix="$output_dir/grid${grid_ctas}_mi${macro_iterations}"
+  transpose_args=()
+  if [[ "$transpose_a" == "1" ]]; then
+    transpose_args+=(--transpose-a)
+  fi
+  if [[ "$transpose_b" == "0" ]]; then
+    transpose_args+=(--no-transpose-b)
+  fi
   "$nsys_bin" profile \
     --trace=cuda \
     --cuda-event-trace=false \
@@ -63,6 +72,7 @@ for macro_iterations in $macro_iterations_values; do
       --block-n "$block_n" \
       --block-k "$block_k" \
       --operand-mode "$operand_mode" \
+      "${transpose_args[@]}" \
       --warmup "$warmup" \
       --iterations "$iterations" \
       --metadata-output "$prefix.metadata.json" \

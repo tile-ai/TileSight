@@ -1,4 +1,4 @@
-"""Fit effective global-to-fragment bandwidth from locked-H200 CUPTI data."""
+"""Fit effective memory-to-fragment bandwidth from locked-H200 CUPTI data."""
 
 from __future__ import annotations
 
@@ -39,12 +39,17 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sm-clock-mhz", type=int, required=True)
     parser.add_argument("--memory-clock-mhz", type=int, required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("global_fragment_stream", "shared_fragment_stream"),
+        default="global_fragment_stream",
+    )
     arguments = parser.parse_args()
 
     records = []
     for metadata_path in arguments.input_dir.glob("*.metadata.json"):
         metadata = _load(metadata_path)
-        if metadata["mode"] != "global_fragment_stream":
+        if metadata["mode"] != arguments.mode:
             raise ValueError("input directory contains a non-stream profile")
         count = int(metadata["chain_iterations_per_cta"])
         summary = metadata_path.with_name(
@@ -87,6 +92,8 @@ def main() -> None:
         "disjoint_slab_per_launch",
         "boundary_policy",
     )
+    if "shared_ring_tiles" in reference:
+        invariant_fields = (*invariant_fields, "shared_ring_tiles")
     for _count, metadata, _point, _source_digest in records[1:]:
         for name in invariant_fields:
             if metadata[name] != reference[name]:
@@ -107,8 +114,16 @@ def main() -> None:
     sm_count = int(reference["sm_count"])
     bandwidth = request_bytes * sm_count / transfer_latency
     output = {
-        "schema_version": "tl.global-fragment-stream-cupti/v1",
-        "experiment": "locked_h200_tilelang_global_fragment_stream_slope",
+        "schema_version": (
+            "tl.global-fragment-stream-cupti/v1"
+            if arguments.mode == "global_fragment_stream"
+            else "tl.memory-fragment-stream-cupti/v1"
+        ),
+        "experiment": (
+            "locked_h200_tilelang_global_fragment_stream_slope"
+            if arguments.mode == "global_fragment_stream"
+            else "locked_h200_tilelang_shared_fragment_stream_slope"
+        ),
         "key": {name: reference[name] for name in invariant_fields},
         "raw_dependent_latency_s_per_iteration": fit.slope_s_per_iteration,
         "checksum_latency_s_per_iteration": checksum_latency,

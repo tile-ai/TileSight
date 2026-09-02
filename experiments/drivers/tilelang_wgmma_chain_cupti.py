@@ -23,6 +23,8 @@ def _build_kernel(
     block_n: int,
     block_k: int,
     operand_mode: str,
+    transpose_a: bool,
+    transpose_b: bool,
 ):
     import tilelang
     import tilelang.language as T
@@ -38,26 +40,42 @@ def _build_kernel(
         block_k: int,
         thread_num: int,
     ):
-        A: T.Tensor((block_m, block_k), T.float16)
-        B: T.Tensor((grid_ctas * block_n, block_k), T.float16)
+        a_rows = block_k if transpose_a else block_m
+        a_cols = block_m if transpose_a else block_k
+        b_rows_per_cta = block_n if transpose_b else block_k
+        b_cols = block_k if transpose_b else block_n
+        A: T.Tensor((a_rows, a_cols), T.float16)
+        B: T.Tensor((grid_ctas * b_rows_per_cta, b_cols), T.float16)
         O = T.empty((grid_ctas * block_m, block_n), T.float16)
 
         with T.Kernel(grid_ctas, threads=thread_num) as bx:
-            A_shared = T.alloc_shared((block_m, block_k), T.float16)
-            B_shared = T.alloc_shared((block_n, block_k), T.float16)
-            A_fragment = T.alloc_fragment((block_m, block_k), T.float16)
+            A_shared = T.alloc_shared((a_rows, a_cols), T.float16)
+            B_shared = T.alloc_shared((b_rows_per_cta, b_cols), T.float16)
+            A_fragment = T.alloc_fragment((a_rows, a_cols), T.float16)
             C_local = T.alloc_fragment((block_m, block_n), T.float32)
             C_shared = T.alloc_shared((block_m, block_n), T.float16)
             T.copy(A, A_shared)
-            T.copy(B[bx * block_n, 0], B_shared)
+            T.copy(B[bx * b_rows_per_cta, 0], B_shared)
             if operand_mode == "register_shared":
                 T.copy(A_shared, A_fragment)
             T.clear(C_local)
             for _ in T.serial(macro_iterations):
                 if operand_mode == "shared_shared":
-                    T.gemm(A_shared, B_shared, C_local, transpose_B=True)
+                    T.gemm(
+                        A_shared,
+                        B_shared,
+                        C_local,
+                        transpose_A=transpose_a,
+                        transpose_B=transpose_b,
+                    )
                 else:
-                    T.gemm(A_fragment, B_shared, C_local, transpose_B=True)
+                    T.gemm(
+                        A_fragment,
+                        B_shared,
+                        C_local,
+                        transpose_A=transpose_a,
+                        transpose_B=transpose_b,
+                    )
             T.copy(C_local, C_shared)
             T.copy(C_shared, O[bx * block_m, 0])
         return O
@@ -78,6 +96,9 @@ def _parse_args() -> argparse.Namespace:
         choices=("shared_shared", "register_shared"),
         default="shared_shared",
     )
+    parser.add_argument("--transpose-a", action="store_true")
+    parser.add_argument("--no-transpose-b", dest="transpose_b", action="store_false")
+    parser.set_defaults(transpose_b=True)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--iterations", type=int, default=20)
     parser.add_argument("--target-arch", default="sm_90a")
@@ -89,13 +110,16 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-    if min(
-        args.grid_ctas,
-        args.macro_iterations,
-        args.threads,
-        args.warmup,
-        args.iterations,
-    ) <= 0:
+    if (
+        min(
+            args.grid_ctas,
+            args.macro_iterations,
+            args.threads,
+            args.warmup,
+            args.iterations,
+        )
+        <= 0
+    ):
         raise ValueError("all sizes and iteration counts must be positive")
 
     block_m, block_n, block_k = args.block_m, args.block_n, args.block_k
@@ -118,6 +142,8 @@ def main() -> None:
         block_n,
         block_k,
         args.operand_mode,
+        args.transpose_a,
+        args.transpose_b,
     )
     prim_func = kernel.get_tir(**specialization)
     compiled = tilelang.compile(
@@ -135,13 +161,17 @@ def main() -> None:
     # The global copies are boundary work and disappear from the fitted slope.
     # Distinct slabs prevent a prior launch from initializing the next input.
     slab_count = args.warmup + args.iterations
+    a_rows = block_k if args.transpose_a else block_m
+    a_cols = block_m if args.transpose_a else block_k
+    b_rows_per_cta = block_n if args.transpose_b else block_k
+    b_cols = block_k if args.transpose_b else block_n
     a = torch.empty(
-        (slab_count, block_m, block_k),
+        (slab_count, a_rows, a_cols),
         device="cuda",
         dtype=torch.float16,
     )
     b = torch.empty(
-        (slab_count, args.grid_ctas * block_n, block_k),
+        (slab_count, args.grid_ctas * b_rows_per_cta, b_cols),
         device="cuda",
         dtype=torch.float16,
     )
@@ -167,6 +197,8 @@ def main() -> None:
         "instruction_shape": [64, block_n, 16],
         "instructions_per_macro_iteration": (block_m // 64) * (block_k // 16),
         "operand_mode": args.operand_mode,
+        "transpose_a": args.transpose_a,
+        "transpose_b": args.transpose_b,
         "input_dtype": "float16",
         "accumulator_dtype": "float32",
         "consumer_warpgroups_per_cta": 1,

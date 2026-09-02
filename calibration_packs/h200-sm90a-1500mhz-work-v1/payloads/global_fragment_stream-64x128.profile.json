@@ -5,8 +5,8 @@
     "kind": "digest_bound_pointwise_arithmetic_subtraction",
     "lane_operation_latency_s": 3.6451628575870644e-10,
     "lane_operations_per_iteration": 64,
-    "pointwise_model_file_sha256": "32c0bf945a577dd7e0db8490cfbcad446332d074b8e8873ed2e2597698a23eae",
-    "pointwise_model_payload_digest": "aa78fd26cc01d359625e75274227de83254484552afe6818e06354c1de297395"
+    "pointwise_model_file_sha256": "3105c21e4ebc0eb0784bc6d439d7f8689819a5eab45343f0594afc7ddf20e58a",
+    "pointwise_model_payload_digest": "5dcd0cd64dba53ca75cf6f50f274544e3894602c84e05d2fdd43cc477b40464b"
   },
   "effective_device_bandwidth_bytes_per_s": 4219659545331.431,
   "experiment": "locked_h200_tilelang_global_fragment_stream_slope",
@@ -14,7 +14,7 @@
   "fit_iteration_min": 4,
   "fitted_intercept_s": 3.6369577114428014e-06,
   "input_sources": {
-    "pointwise-operation-model-20260901": "aa78fd26cc01d359625e75274227de83254484552afe6818e06354c1de297395"
+    "pointwise-operation-model-20260901": "5dcd0cd64dba53ca75cf6f50f274544e3894602c84e05d2fdd43cc477b40464b"
   },
   "key": {
     "boundary_policy": "one fragment clear and one final global store outside the fitted loop; each iteration reads a disjoint global tile and performs one register add per loaded element to prevent DCE",
@@ -83,13 +83,13 @@
   "provenance": {
     "affine_intercept_applied": false,
     "disjoint_address_stream": true,
-    "generated_cuda_audited": true,
     "evidence_sha256": {
       "cupti_activity_summary": "c91fde01d402cc3dcc08f868da6c95d369c71bbca7752bec581d4784573cab44",
       "generated_cuda_chain128": "ed6f44ecdb7e7fe6cf41ec9c5f119930b64fa7d1640267daff1ece0720c2daef",
       "gpu_state_after": "86520995781a678f372d1266087c0e2f59119395730e12649dd9e907147e3fe6",
       "gpu_state_before": "86520995781a678f372d1266087c0e2f59119395730e12649dd9e907147e3fe6"
     },
+    "generated_cuda_audited": true,
     "gpu_name": "NVIDIA H200",
     "kind": "local_workload_microbenchmark",
     "memory_clock_mhz": 3201,

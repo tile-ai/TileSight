@@ -157275,7 +157275,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/costs.py",
-        "ed46ae45e67ae5b6da3778c794eae7bf84118ba1c3f726127078ec81146c88d9"
+        "7d0375192cd93ce4c1e1178378a13311650bad6bd6b238cd0082fbf627609da1"
       ],
       [
         "src/tilesight_for_tilelang/lowering/postconditions.py",
@@ -181397,7 +181397,7 @@
     ],
     "superseded_call_occurrences": []
   },
-  "payload_digest": "6871884f3db0f81b0658290a51b73e428c4bd4ecd5220bdc1809a48f51f6f8ca",
+  "payload_digest": "fbe28a1ae494489e2c189de44cbcc916b3436386621b6eceda5ed0f11d9db202",
   "schema_version": "tileops-latency-stageb-closure-envelope/v1",
   "source_artifacts": {
     "contract_projection_digest": "d91312a7be5adcef2a9c9088aadb79cc10a31210a11e00378a663f85021dd08b",

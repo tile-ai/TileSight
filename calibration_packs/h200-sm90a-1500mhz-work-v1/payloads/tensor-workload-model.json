@@ -7,9 +7,16 @@
     "generic_gemm_chain": "5ba31ff39527c413ae5688243d58b1f87cc9796bb24c6b1f45e20a868c4ec94b",
     "tensor_capacity": "24941484e691bfde6f1d483293ed5afe5a3685da307b443f8b8419d24d693b62"
   },
+  "input_sources": {
+    "tensor-transpose-a-bfalse-20260902": "a01a76cad3437b628a3019da2a9b80fa141abf55c67e287eba1002a7f18a1840"
+  },
   "reference_workloads": {
     "generic_m128_n128_k32": {
       "dependent_latency_s": 2.0659199538024168e-07,
+      "reference_flops": 1048576
+    },
+    "generic_m128_n128_k32_transpose_a_true_b_false": {
+      "dependent_latency_s": 2.0608248933901923e-07,
       "reference_flops": 1048576
     },
     "wgmma_pv_m64_n128_k128": {
@@ -32,6 +39,7 @@
   "timing_source": "CUPTI activity",
   "validity": {
     "bound": "achievable",
+    "measured_operand_orientation": "transpose_a_true_transpose_b_false",
     "operand_orientation_assumption": "migrated_capacity_assumption",
     "shape_scaling": "linear_flops"
   }

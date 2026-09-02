@@ -1,0 +1,106 @@
+{
+  "checksum_latency_s_per_iteration": 2.3329042288557212e-08,
+  "clock_period_s": 6.666666666666666e-10,
+  "correction": {
+    "kind": "digest_bound_pointwise_arithmetic_subtraction",
+    "lane_operation_latency_s": 3.6451628575870644e-10,
+    "lane_operations_per_iteration": 64,
+    "pointwise_model_file_sha256": "3105c21e4ebc0eb0784bc6d439d7f8689819a5eab45343f0594afc7ddf20e58a",
+    "pointwise_model_payload_digest": "5dcd0cd64dba53ca75cf6f50f274544e3894602c84e05d2fdd43cc477b40464b"
+  },
+  "effective_device_bandwidth_bytes_per_s": 25822911568690.03,
+  "experiment": "locked_h200_tilelang_shared_fragment_stream_slope",
+  "fit_iteration_max": 128,
+  "fit_iteration_min": 4,
+  "fitted_intercept_s": 7.162217910447763e-06,
+  "input_sources": {
+    "pointwise-operation-model-20260901": "5dcd0cd64dba53ca75cf6f50f274544e3894602c84e05d2fdd43cc477b40464b"
+  },
+  "key": {
+    "boundary_policy": "one four-tile global-to-shared setup copy, one fragment clear and one final global store outside the fitted loop; each iteration reads the next tile in a four-tile shared ring and performs one register add per loaded element to prevent DCE",
+    "captured_iterations": 20,
+    "checksum_lane_operations_per_iteration": 64,
+    "disjoint_slab_per_launch": true,
+    "domain_shape": [
+      64,
+      128
+    ],
+    "dtype": "float32",
+    "gpu_name": "NVIDIA H200",
+    "grid_ctas": 132,
+    "logical_elements": 8192,
+    "mode": "shared_fragment_stream",
+    "request_bytes_per_iteration_per_cta": 32768,
+    "semantic_threads": 128,
+    "shared_ring_tiles": 4,
+    "sm_count": 132,
+    "stream_addresses_reused_within_launch": true,
+    "target_arch": "sm_90a"
+  },
+  "points": [
+    {
+      "average_us": 7.9952000000000005,
+      "chain_iterations": 4,
+      "generated_cuda_sha256": "65057d59281f71d331e0898b8cd021817c114ca65c87573443f87e96dcdfcdd3",
+      "median_us": 7.776,
+      "stddev_us": 0.45260000000000006
+    },
+    {
+      "average_us": 8.648000000000001,
+      "chain_iterations": 8,
+      "generated_cuda_sha256": "d58f049cf6a963bbab83bfbdad7596c27e9be017301399f86542456a0b5b3c55",
+      "median_us": 8.528,
+      "stddev_us": 0.2897
+    },
+    {
+      "average_us": 10.193600000000002,
+      "chain_iterations": 16,
+      "generated_cuda_sha256": "93eba52011ac89ac11233642e273c3a20eef80a6e198c57fcf9db653d4ce3114",
+      "median_us": 10.096000000000002,
+      "stddev_us": 0.27399999999999997
+    },
+    {
+      "average_us": 13.262500000000001,
+      "chain_iterations": 32,
+      "generated_cuda_sha256": "d978e5ccd0ae4f120fd0d1ab39b30478913e4d6148af66e03e3b729a17af0523",
+      "median_us": 13.136000000000001,
+      "stddev_us": 0.33180000000000004
+    },
+    {
+      "average_us": 19.364800000000002,
+      "chain_iterations": 64,
+      "generated_cuda_sha256": "389a2300fe00edb932cef01e366b814bac70ef7ef93dd0a2399dd565f60638f3",
+      "median_us": 19.232000000000003,
+      "stddev_us": 0.322
+    },
+    {
+      "average_us": 31.598499999999998,
+      "chain_iterations": 128,
+      "generated_cuda_sha256": "520a8974a0a6a3cf9abb705fba090b4492b5200fea18a145523c354221bacae7",
+      "median_us": 31.4725,
+      "stddev_us": 0.3234
+    }
+  ],
+  "provenance": {
+    "affine_intercept_applied": false,
+    "disjoint_address_stream": true,
+    "generated_cuda_audited": true,
+    "gpu_name": "NVIDIA H200",
+    "kind": "local_workload_microbenchmark",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "r_squared": 0.999982305850504,
+  "raw_dependent_latency_s_per_iteration": 1.9083052594171995e-07,
+  "schema_version": "tl.memory-fragment-stream-cupti/v1",
+  "startup_s": 0.0,
+  "statistic": "average",
+  "timing_source": "CUPTI activity",
+  "transfer_latency_s_per_iteration": 1.6750148365316274e-07,
+  "validity": {
+    "address_policy": "disjoint_global_stream",
+    "dtype_scaling": "byte_equivalent",
+    "reference_request_bytes_per_cta": 32768,
+    "request_scaling": "linear_bytes"
+  }
+}

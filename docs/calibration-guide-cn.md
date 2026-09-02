@@ -229,3 +229,19 @@ strict 不允许 missing cost 被通用 capacity 补齐；capacity policy 则显
 - [ ] payload/manifest digest 可复算；
 - [ ] strict miss 和 capacity fallback 都如实报告；
 - [ ] 没有使用目标完整 kernel latency 或 NCU utilization 拟合。
+
+## 11. 当前 H200 pack 的闭环范围
+
+`h200-sm90a-1500mhz-work-v1` 当前在锁频 H200 上以 CUPTI activity 完成以下 workload 级标定：
+
+- tensor contraction：generic、attention QK/PV，以及 TileOps 实际出现的 operand orientation；
+- pointwise：arithmetic、assignment、compare/select、conversion、exp/exp2、log/log2、sqrt/rsqrt、
+  sin/cos 与 tanh；
+- reduction：当前 concrete census 出现的 sum/max `(semantic_threads, axis_extent)` 组合；
+- transfer：global/shared/fragment 间当前 Work graph 需要的路径，其中 shared→fragment 使用四 tile ring
+  防止编译器把不变 shared load 提出循环。
+
+这些 entry 只填充已在当前 concrete TileOps census 中出现、且能够由统一 Work facts 精确选择的组合；没有
+为 kernel class 注册特例。四层 H200 capture 合并后，172 个进入 adapter 的 kernel 中 137 个完整返回
+TileSight latency，其余 35 个停在 calibration 之前的 readiness 边界；`DAG_COST_CALIBRATION_MISSING=0`。
+详细数值和 provenance 见[闭环报告](internal/h200-work-calibration-closure-cn.md)。
