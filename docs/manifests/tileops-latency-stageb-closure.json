@@ -157243,7 +157243,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/__init__.py",
-        "337ec9f898f202d380f43d34073fc96e2d24e5a81fa64279e20c1bfef7d91a0e"
+        "e48468e5ab805b8080e08be6c82eef331720490fd307c7907de5fd075b51b9ba"
       ],
       [
         "src/tilesight_for_tilelang/lowering/_projection.py",
@@ -157255,7 +157255,19 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/assembler.py",
-        "80c42c66d2139ee7993edd1a962b0ae111fae46822d80933d01dc6f9b4b5d014"
+        "8f83c73fdeb96a5c7a35bf27fca3e0144947d9b19c4305553e2b2135b909ff56"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/cache.py",
+        "a6ab799e6c57a3d543a996cc1f18150c9e883e28b6b2ee096c59e1f0a9352d60"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/cache_cost.py",
+        "54eaa0ca2c62e433177e09a27dbb600351a1c01bee966bd1935e5362ba8e0dc9"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/cache_projection.py",
+        "b1dd4f8c04deb2f08651e255f49d8b103c18be773990014cf3e82456ac6d2069"
       ],
       [
         "src/tilesight_for_tilelang/lowering/capability.py",
@@ -157275,7 +157287,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/costs.py",
-        "7d0375192cd93ce4c1e1178378a13311650bad6bd6b238cd0082fbf627609da1"
+        "3a27edd77c862f5ffc4f4ddec08a639a24324fc3de62af62ab7d6aaec3ed036c"
       ],
       [
         "src/tilesight_for_tilelang/lowering/postconditions.py",
@@ -157343,7 +157355,7 @@
       ],
       [
         "src/tilesight_for_tilelang/physical_overlay.py",
-        "1f53fd0851f5cb3eaf94437a480e2c6225e4c03d2c39f44b576fbeb145c4c58f"
+        "39ec4fbac912af32c9bcc3a6abfb2dea43448043c115d08f3bc256563d4d8f09"
       ],
       [
         "src/tilesight_for_tilelang/plan_validation.py",
@@ -157411,7 +157423,7 @@
       ],
       [
         "src/tilesight_for_tilelang/vnext_api.py",
-        "65accdc2999497f71877e5178f880505d9ef1162652e0a2c9d79b22cf6bfffd7"
+        "7df607ea1e86a9d591c2d14d7c48846fc9d8d6ec9db1f856bfc4e8ff3a819db5"
       ],
       [
         "src/tilesight_for_tilelang/vnext_codec.py",
@@ -181397,7 +181409,7 @@
     ],
     "superseded_call_occurrences": []
   },
-  "payload_digest": "fbe28a1ae494489e2c189de44cbcc916b3436386621b6eceda5ed0f11d9db202",
+  "payload_digest": "58f82e55bc1df1ac568087295c0f3c1ca68af8582923a01d6e804ee21e40d912",
   "schema_version": "tileops-latency-stageb-closure-envelope/v1",
   "source_artifacts": {
     "contract_projection_digest": "d91312a7be5adcef2a9c9088aadb79cc10a31210a11e00378a663f85021dd08b",

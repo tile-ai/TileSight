@@ -39,6 +39,23 @@ class PeriodicAssemblyContractTest(unittest.TestCase):
             (phase_a, phase_b, phase_c),
         )
 
+    def test_cost_coverage_deduplicates_shared_persistent_class_phases(self):
+        from tilesight_for_tilelang.lowering.assembler import (
+            _unique_cost_coverage_phases,
+        )
+
+        phase_a_first = SimpleNamespace(name="phase.a")
+        phase_b_first = SimpleNamespace(name="phase.b")
+        phase_a_second = SimpleNamespace(name="phase.a")
+        assembled = SimpleNamespace(
+            phases=(phase_a_first, phase_b_first, phase_a_second),
+            selected_phase_ids=("phase.a", "phase.b"),
+        )
+        self.assertEqual(
+            _unique_cost_coverage_phases(assembled),
+            (phase_a_first, phase_b_first),
+        )
+
 
 @unittest.skipUnless(HAVE_STACK, "TileLang and TileSight are importable")
 class DagLoweringStage6OfficialTest(unittest.TestCase):

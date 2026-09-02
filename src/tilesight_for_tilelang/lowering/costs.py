@@ -597,6 +597,10 @@ class PhaseCostEvidence:
     context_digest: str
     supporting_calibration_ids: tuple[str, ...] = ()
     supporting_source_evidence: tuple[tuple[str, str], ...] = ()
+    memory_demand_digest: str | None = None
+    memory_hierarchy_evidence_digests: tuple[str, ...] = ()
+    shared_memory_evidence_digests: tuple[str, ...] = ()
+    memory_capacity_digest: str | None = None
 
     def __post_init__(self) -> None:
         _require_positive("phase latency", self.latency_s)
@@ -617,6 +621,29 @@ class PhaseCostEvidence:
             len(digest) != 64 for _source_id, digest in self.supporting_source_evidence
         ):
             raise ValueError("supporting calibration payload digest is invalid")
+        memory_enabled = self.memory_demand_digest is not None
+        if memory_enabled != bool(self.memory_hierarchy_evidence_digests) or (
+            memory_enabled != (self.memory_capacity_digest is not None)
+        ):
+            raise ValueError(
+                "memory demand, hierarchy evidence and capacity must appear together"
+            )
+        memory_digests = (
+            *((self.memory_demand_digest,) if self.memory_demand_digest else ()),
+            *self.memory_hierarchy_evidence_digests,
+            *self.shared_memory_evidence_digests,
+            *((self.memory_capacity_digest,) if self.memory_capacity_digest else ()),
+        )
+        if len(self.memory_hierarchy_evidence_digests) != len(
+            set(self.memory_hierarchy_evidence_digests)
+        ):
+            raise ValueError("memory hierarchy evidence digests must be unique")
+        if len(self.shared_memory_evidence_digests) != len(
+            set(self.shared_memory_evidence_digests)
+        ):
+            raise ValueError("shared-memory evidence digests must be unique")
+        if any(len(item) != 64 for item in memory_digests):
+            raise ValueError("memory cost digest is invalid")
 
 
 @dataclass(frozen=True)
@@ -730,6 +757,8 @@ def _model_match(
     profile: WorkCostProfile,
     requirement: CalibrationRequirement,
     key: Mapping[str, Any],
+    *,
+    memory_owned: bool = False,
 ) -> WorkCalibrationModel:
     from .components import calibration_contract_for_component
 
@@ -754,10 +783,14 @@ def _model_match(
         required_model_resources = tuple(
             item
             for item in requirement.logical_resources
-            if not pointwise_requirement or item in pointwise_resources
+            if (
+                (not memory_owned or not item.startswith("memory."))
+                and (not pointwise_requirement or item in pointwise_resources)
+            )
         )
         if (
             not pointwise_requirement
+            and not (memory_owned and model.model_kind == "transfer_bandwidth")
             and model.logical_resources != requirement.logical_resources
         ) or (
             pointwise_requirement
@@ -1123,6 +1156,7 @@ class TileLangWorkloadCostOracle:
         *,
         context: WorkCostContext | None = None,
         audit_sink: _AuditSink | None = None,
+        memory_cost_provider: Any | None = None,
     ) -> None:
         phase_ids = tuple(item.phase_id for item in requirements)
         if len(phase_ids) != len(set(phase_ids)):
@@ -1134,6 +1168,7 @@ class TileLangWorkloadCostOracle:
         self.context = context
         self._by_phase = {item.phase_id: item for item in requirements}
         self._audit = audit_sink or _AuditSink()
+        self.memory_cost_provider = memory_cost_provider
 
     @property
     def effective_context(self) -> WorkCostContext:
@@ -1151,6 +1186,7 @@ class TileLangWorkloadCostOracle:
             self.environment,
             context=bound,
             audit_sink=self._audit,
+            memory_cost_provider=self.memory_cost_provider,
         )
 
     def begin_audit_session(self) -> None:
@@ -1195,7 +1231,15 @@ class TileLangWorkloadCostOracle:
                 ),
             )
         try:
-            model = _model_match(self.profile, requirement, key)
+            model = _model_match(
+                self.profile,
+                requirement,
+                key,
+                memory_owned=(
+                    self.memory_cost_provider is not None
+                    and self.memory_cost_provider.demand(phase_id) is not None
+                ),
+            )
         except KeyError as error:
             return PhaseCostResolution(
                 phase_id,
@@ -1224,14 +1268,52 @@ class TileLangWorkloadCostOracle:
             context = self.effective_context
             latency, services = _resolve_model(key, model, context)
             supporting_models: tuple[WorkCalibrationModel, ...] = ()
-            if model.model_kind == "pointwise_operation_mix":
+            memory_resolution = (
+                None
+                if self.memory_cost_provider is None
+                else self.memory_cost_provider.services(
+                    phase_id,
+                    active_physical_sms=context.active_physical_sms,
+                )
+            )
+            if model.model_kind == "pointwise_operation_mix" and memory_resolution is None:
                 access_services, supporting_models = _pointwise_access_timing(
                     key, self.profile, context
                 )
                 services.update(access_services)
                 if access_services:
                     latency = max(latency, *access_services.values())
-            resources = _resource_evidence(requirement.logical_resources, services)
+            memory_demand_digest = None
+            memory_hierarchy_evidence_digests: tuple[str, ...] = ()
+            shared_memory_evidence_digests: tuple[str, ...] = ()
+            memory_capacity_digest = None
+            if memory_resolution is not None:
+                (
+                    hierarchy_services,
+                    memory_demand_digest,
+                    memory_hierarchy_evidence_digests,
+                    shared_memory_evidence_digests,
+                ) = memory_resolution
+                if model.model_kind == "transfer_bandwidth":
+                    parameters = _mapping(model.parameters)
+                    startup = _require_positive(
+                        "transfer startup",
+                        parameters.get("startup_s", 0.0),
+                        allow_zero=True,
+                    )
+                    clock_floor = _require_positive(
+                        "transfer completion latency floor",
+                        parameters["clock_period_s"],
+                    )
+                    services = dict(hierarchy_services)
+                    latency = max(startup + max(services.values()), clock_floor)
+                else:
+                    services.update(hierarchy_services)
+                    latency = max(latency, max(hierarchy_services.values()))
+                memory_capacity_digest = content_digest(
+                    self.memory_cost_provider.capacity
+                )
+            resources = _resource_evidence(tuple(services), services)
             source = self.profile.source(model.source_id)
             context_digest = content_digest(
                 {
@@ -1274,6 +1356,14 @@ class TileLangWorkloadCostOracle:
                             item.source_id for item in supporting_models
                         )
                     ),
+                    memory_demand_digest=memory_demand_digest,
+                    memory_hierarchy_evidence_digests=(
+                        memory_hierarchy_evidence_digests
+                    ),
+                    shared_memory_evidence_digests=(
+                        shared_memory_evidence_digests
+                    ),
+                    memory_capacity_digest=memory_capacity_digest,
                 ),
             )
         except CalibrationCoverageMiss as error:

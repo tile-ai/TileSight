@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass, replace
 from enum import Enum
 from hashlib import sha256
 from math import prod
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 from ..contracts import content_digest
 from ..dag_lowering_contract import PROBE_BY_SCOPE
 from ..models import Diagnostic
-from ..vnext_schema import KernelPlan
+from ..vnext_schema import AnalysisPlanBundle, KernelPlan
 from ._projection import StructuralProjection
 from .actors import DefaultModelingActorAssigner, validate_actor_assignments
 from .components import WorkComponentRegistry, builtin_work_component_registry
@@ -247,6 +247,7 @@ def _diagnostic(
 
 @dataclass(frozen=True)
 class _PreparedLowering:
+    bundle: AnalysisPlanBundle | None
     semantic: KernelPlan
     facts: _Facts
     topology: StructuralProjection
@@ -331,11 +332,22 @@ def _merge_evidence(
 
 
 def _prepare(
-    semantic: KernelPlan,
+    plan: AnalysisPlanBundle | KernelPlan,
     *,
     parameter_bindings: tuple[tuple[str, Any], ...],
     registry: WorkComponentRegistry,
 ) -> _PreparedLowering:
+    if type(plan) is AnalysisPlanBundle:
+        bundle: AnalysisPlanBundle | None = plan
+        semantic = plan.semantic
+    elif type(plan) is KernelPlan:
+        # Temporary compatibility boundary for repository-local Stage-4/6
+        # tests and reproducers.  Production vNext entry points pass the full
+        # bundle; cache projection is never enabled on this semantic-only path.
+        bundle = None
+        semantic = plan
+    else:
+        raise TypeError("lowering requires AnalysisPlanBundle or exact KernelPlan")
     facts = _Facts(semantic)
     topology = SemanticStructuralDeriver().derive(
         semantic=semantic, parameter_bindings=parameter_bindings
@@ -525,6 +537,7 @@ def _prepare(
         diagnostics=tuple(diagnostics),
     )
     return _PreparedLowering(
+        bundle=bundle,
         semantic=semantic,
         facts=facts,
         topology=topology,
@@ -1329,6 +1342,28 @@ def _flatten_periodic_phases(
     )
 
 
+def _unique_cost_coverage_phases(
+    assembled: _AssembledTileSightProgram,
+) -> tuple[Any, ...]:
+    """Return one representative object for every selected semantic phase.
+
+    A persistent request may evaluate several iteration classes.  Each class
+    owns a separate official loop but intentionally reuses the same semantic
+    phase IDs.  Stage-5 coverage proves that each distinct phase has a cost
+    model; it must not confuse repeated class evaluation with duplicate phase
+    ownership.  Stage 6 still lowers every loop and audits every context.
+    """
+
+    by_name: dict[str, Any] = {}
+    for phase in assembled.phases:
+        by_name.setdefault(phase.name, phase)
+    if set(by_name) != set(assembled.selected_phase_ids):
+        raise ValueError(
+            "cost coverage representatives differ from selected semantic phases"
+        )
+    return tuple(by_name[phase_id] for phase_id in assembled.selected_phase_ids)
+
+
 def _assemble_native(
     prepared: _PreparedLowering, request: LoweringRequestTemplate
 ) -> tuple[Any, Any, tuple[Any, ...]]:
@@ -1897,8 +1932,200 @@ def _failed_request_report(
     )
 
 
+def _cache_augmented_prepared(
+    prepared: _PreparedLowering,
+    request: LoweringRequestTemplate,
+    *,
+    arch: Any,
+    tilesight_revision: str,
+) -> tuple[_PreparedLowering, Any | None]:
+    """Bind cache-owned hierarchy resources before official IR assembly."""
+
+    from .cache_cost import build_cache_phase_cost_provider
+
+    plan = prepared.bundle
+    if (
+        type(plan) is not AnalysisPlanBundle
+        or plan.resolved_schedule is None
+        or arch is None
+        or type(arch).__name__ != "H200_SXM"
+        or not all(
+            hasattr(arch, name)
+            for name in (
+                "sm_count",
+                "l2_capacity",
+                "ddr_bandwidth",
+                "l2_bandwidth",
+                "smem_bandwidth",
+            )
+        )
+    ):
+        return prepared, None
+    graph = plan.resolved_schedule
+    modeling_region_ids = (
+        tuple(item.resolved_region_id for item in graph.periodic_annotations)
+        if request.scope == "periodic_dag"
+        else (graph.root_execution_region_id,)
+    )
+    provider = build_cache_phase_cost_provider(
+        plan,
+        modeling_region_ids=modeling_region_ids,
+        arch=arch,
+        tilesight_revision=tilesight_revision,
+    )
+    if provider is None:
+        return prepared, None
+
+    actions = {item.id: item for item in plan.candidate_actions}
+    phase_mapping: dict[str, str] = {}
+    demanded = {item.phase_id for item in provider.demands}
+    for phase in graph.phases:
+        if phase.id not in demanded:
+            continue
+        operation_ids = {
+            operation_id
+            for action_id in phase.candidate_action_ids
+            for operation_id in actions[action_id].operation_ids
+        }
+        matches = tuple(
+            item.phase_id
+            for item in prepared.topology.phases
+            if operation_ids and operation_ids.issubset(set(item.operation_ids))
+        )
+        if len(matches) != 1:
+            raise ValueError(
+                "resolved cache phase has no unique official phase identity"
+            )
+        phase_mapping[phase.id] = matches[0]
+    try:
+        provider = provider.remap_phase_ids(phase_mapping)
+    except ValueError:
+        # Cache modeling is an optional refinement of the already validated
+        # official TileSight route.  A many-to-one phase mapping with unequal
+        # demands needs a typed branch-frequency contract that v1 does not yet
+        # have, so preserve the pre-cache lowering instead of inventing an
+        # average or making the formal entry unusable.
+        return prepared, None
+
+    # CacheProblem owns only the global side.  Replace the old whole-path
+    # bandwidth only after the same phase's exact access facet also supplies
+    # the shared-memory side under the documented ideal/no-bank-conflict
+    # policy.  Guarded alternatives must agree; otherwise retain the old path.
+    enriched_demands = []
+    for demand in provider.demands:
+        projection = prepared.phase_projections.get(demand.phase_id)
+        if projection is None:
+            return prepared, None
+        alternative_footprints = tuple(
+            (
+                alternative.access.value.access_footprints
+                if alternative.access.status == "complete"
+                and alternative.access.value is not None
+                else None
+            )
+            for alternative in projection.alternatives
+        )
+        if any(item is None for item in alternative_footprints) or len(
+            set(alternative_footprints)
+        ) != 1:
+            return prepared, None
+        footprints = alternative_footprints[0]
+        assert footprints is not None
+        shared_bytes = sum(
+            amount
+            * (
+                2
+                if direction == "read_write"
+                else 1
+            )
+            for direction, scope, _dtype, amount in footprints
+            if scope in {"shared", "dynamic_shared"}
+            and direction in {"read", "write", "read_write"}
+        )
+        resources = dict(demand.resource_bytes_per_occurrence)
+        shared_evidence_digests = demand.shared_memory_evidence_digests
+        if shared_bytes > 0:
+            resources["memory.smem"] = float(shared_bytes)
+            shared_evidence_digests = (
+                content_digest(
+                    {
+                        "schema_version": "shared-memory-phase-evidence/v1",
+                        "phase_id": demand.phase_id,
+                        "source_operation_ids": projection.work.source_operation_ids,
+                        "access_footprints": footprints,
+                        "bytes_per_occurrence": shared_bytes,
+                        "assumption": "ideal_bank_conflict_free",
+                    }
+                ),
+            )
+        enriched_demands.append(
+            replace(
+                demand,
+                resource_bytes_per_occurrence=tuple(sorted(resources.items())),
+                shared_memory_evidence_digests=shared_evidence_digests,
+            )
+        )
+    provider = replace(provider, demands=tuple(enriched_demands))
+    demand_by_phase = {item.phase_id: item for item in provider.demands}
+    legacy_global_resources = {"memory_copy", "tma", "hbm_read", "hbm_write"}
+    bindings = tuple(
+        replace(
+            binding,
+            logical_resources=tuple(
+                dict.fromkeys(
+                    (
+                        *(
+                            resource
+                            for resource in binding.logical_resources
+                            if resource not in legacy_global_resources
+                        ),
+                        *(
+                            resource
+                            for resource, _amount in demand_by_phase[
+                                binding.phase_id
+                            ].resource_bytes_per_occurrence
+                        ),
+                    )
+                )
+            ),
+        )
+        if binding.phase_id in demand_by_phase
+        else binding
+        for binding in prepared.cost_bindings
+    )
+    orders = DefaultResourceOrderBinder().bind(
+        topology=prepared.topology,
+        actors=prepared.actors,
+        cost_bindings=bindings,
+    )
+    release_requirements = tuple(
+        item.release_requirement
+        for item in prepared.topology.pipeline_buffers
+        if item.release_requirement is not None
+    )
+    releases, errors = resolve_pipeline_releases(
+        requirements=release_requirements,
+        phase_work_families={
+            phase_id: work.kind for phase_id, work in prepared.phase_work.items()
+        },
+        cost_bindings=bindings,
+        resource_orders=orders,
+    )
+    if errors:
+        raise ValueError("; ".join(errors))
+    return (
+        replace(
+            prepared,
+            cost_bindings=bindings,
+            resource_orders=orders,
+            release_bindings=releases,
+        ),
+        provider,
+    )
+
+
 def build_stage4_reports(
-    semantic: KernelPlan,
+    plan: AnalysisPlanBundle | KernelPlan,
     *,
     case_id: str,
     arch: Any = None,
@@ -1915,7 +2142,7 @@ def build_stage4_reports(
     if registry is None:
         registry = builtin_work_component_registry()
     prepared = _prepare(
-        semantic,
+        plan,
         parameter_bindings=parameter_bindings,
         registry=registry,
     )
@@ -1931,11 +2158,18 @@ def build_stage4_reports(
         return prepared.analysis, _not_ready_suite(case_id=case_id, prepared=prepared)
     reports: dict[str, TileSightReadinessReport] = {}
     for request in templates:
+        request_prepared = prepared
         try:
-            assembled = _assemble(prepared, request)
+            request_prepared, _cache_provider = _cache_augmented_prepared(
+                prepared,
+                request,
+                arch=arch,
+                tilesight_revision=tilesight_revision,
+            )
+            assembled = _assemble(request_prepared, request)
         except Exception as error:  # noqa: BLE001 - report boundary is deliberately total
             reports[request.request_id] = _failed_request_report(
-                prepared=prepared,
+                prepared=request_prepared,
                 request=request,
                 code="DAG_STATIC_ASSEMBLY_FAILED",
                 message=f"official static assembly failed ({type(error).__name__})",
@@ -1957,7 +2191,7 @@ def build_stage4_reports(
                 assembly_passed=True,
             )
             continue
-        facts = _readiness_facts(prepared, assembled, receipt)
+        facts = _readiness_facts(request_prepared, assembled, receipt)
         reports[request.request_id] = validate_tilesight_readiness(
             request_id=request.request_id, facts=facts
         )
@@ -1965,7 +2199,7 @@ def build_stage4_reports(
 
 
 def _build_costed_programs(
-    semantic: KernelPlan,
+    plan: AnalysisPlanBundle | KernelPlan,
     *,
     case_id: str,
     profile: WorkCostProfile,
@@ -1984,7 +2218,7 @@ def _build_costed_programs(
     from .costs import TileLangWorkloadCostOracle
 
     analysis, readiness = build_stage4_reports(
-        semantic,
+        plan,
         case_id=case_id,
         arch=arch,
         parameter_bindings=parameter_bindings,
@@ -1998,7 +2232,7 @@ def _build_costed_programs(
     if registry is None:
         registry = builtin_work_component_registry()
     prepared = _prepare(
-        semantic,
+        plan,
         parameter_bindings=parameter_bindings,
         registry=registry,
     )
@@ -2008,7 +2242,13 @@ def _build_costed_programs(
         if ready.readiness != "complete_except_cost":
             continue
         request = templates[request_id]
-        assembled = _assemble(prepared, request)
+        request_prepared, cache_provider = _cache_augmented_prepared(
+            prepared,
+            request,
+            arch=arch,
+            tilesight_revision=tilesight_revision,
+        )
+        assembled = _assemble(request_prepared, request)
         requirements = tuple(
             CalibrationRequirement(
                 phase_id=item.phase_id,
@@ -2023,14 +2263,22 @@ def _build_costed_programs(
         )
         if requirements != ready.calibration_requirements:
             raise ValueError("Stage-5 requirements drifted from Stage-4 readiness")
-        oracle = TileLangWorkloadCostOracle(requirements, profile, environment)
-        coverage = oracle.coverage(assembled.phases, request_id=request_id)
+        oracle = TileLangWorkloadCostOracle(
+            requirements,
+            profile,
+            environment,
+            memory_cost_provider=cache_provider,
+        )
+        coverage = oracle.coverage(
+            _unique_cost_coverage_phases(assembled),
+            request_id=request_id,
+        )
         programs.append(_CostedTileSightProgram(assembled, oracle, coverage))
     return analysis, readiness, tuple(programs)
 
 
 def build_stage5_cost_reports(
-    semantic: KernelPlan,
+    plan: AnalysisPlanBundle | KernelPlan,
     *,
     case_id: str,
     profile: WorkCostProfile,
@@ -2050,7 +2298,7 @@ def build_stage5_cost_reports(
     from .costs import WorkCostCoverageSuite
 
     analysis, readiness, programs = _build_costed_programs(
-        semantic,
+        plan,
         case_id=case_id,
         profile=profile,
         environment=environment,
@@ -2416,7 +2664,7 @@ def _lowering_result(
 
 
 def build_stage6_lowering_results(
-    semantic: KernelPlan,
+    plan: AnalysisPlanBundle | KernelPlan,
     *,
     case_id: str,
     profile: WorkCostProfile,
@@ -2440,7 +2688,7 @@ def build_stage6_lowering_results(
     from .results import TileSightLoweringSuite
 
     analysis, readiness, programs = _build_costed_programs(
-        semantic,
+        plan,
         case_id=case_id,
         profile=profile,
         environment=environment,

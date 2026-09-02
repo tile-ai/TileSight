@@ -434,6 +434,59 @@ def profile_primfunc(
             )
             stages.append(compile_timer.finish("failed", diagnostics=(diagnostic,)))
 
+    # The resolved bundle is the single fact owner for every downstream
+    # consumer.  Compilation artifacts must be attached before resolution;
+    # readiness, cache projection and cost lowering must not each reconstruct
+    # their own view of the program.
+    resolution_timer = StageTimer("fact_resolution")
+    try:
+        if compilation is not None:
+            from .physical_overlay import (
+                PhysicalArtifactInputs,
+                build_physical_overlay,
+                compiled_kernel_name_from_cuda,
+            )
+
+            bundle = build_physical_overlay(
+                bundle,
+                PhysicalArtifactInputs(
+                    compilation,
+                    kernel_name=compiled_kernel_name_from_cuda(
+                        compilation.generated_device_source
+                    ),
+                ),
+            )
+        from .schedule_resolver import resolve_schedule
+
+        bundle = resolve_schedule(bundle)
+        semantic_plan = encode_analysis_plan_bundle(bundle)
+        graph = bundle.resolved_schedule
+        assert graph is not None
+        stages.append(
+            resolution_timer.finish(
+                "complete",
+                coverage={
+                    "resolved_schedule": True,
+                    "coverage_state": graph.coverage_state,
+                    "phases": len(graph.phases),
+                    "physical_overlay": bundle.physical_overlay is not None,
+                },
+                diagnostics=graph.diagnostics,
+                artifact_hashes={"resolved_facts": bundle.facts_digest},
+            )
+        )
+    except KeyboardInterrupt:
+        raise
+    except Exception as error:
+        diagnostic = _diagnostic(
+            error,
+            code=ARTIFACT_INVALID,
+            boundary="adapter.fact_resolution",
+            message="physical facts and resolved schedule could not be assembled",
+            stage="fact_resolution",
+        )
+        stages.append(resolution_timer.finish("failed", diagnostics=(diagnostic,)))
+
     device_info = None
     device_errors: tuple[Diagnostic, ...] = ()
     device_timer = StageTimer("device", requested=not ir_only)
@@ -502,14 +555,24 @@ def profile_primfunc(
             )
             stages.append(calibration_timer.finish("failed", diagnostics=(diagnostic,)))
 
+    # Bind every official call, cache projection and provenance record to the
+    # TileSight package that this formal entry actually imported.  Internal
+    # lower-level APIs retain their pinned default for reproducibility, but the
+    # public route must not silently label current code with an older commit.
+    import tilesight
+
+    tilesight_revision = git_source_commit(getattr(tilesight, "__file__", None))
+    if tilesight_revision is None:
+        tilesight_revision = f"package:{_package_version(tilesight, 'tilesight')}"
     tilesight_arch = arch or gpu_profile.make_tilesight_arch()
     readiness_timer = StageTimer("readiness")
     try:
         analysis, readiness = build_stage4_reports(
-            bundle.semantic,
+            bundle,
             case_id=kernel_id,
             arch=tilesight_arch,
             parameter_bindings=tuple(sorted((specialization or {}).items())),
+            tilesight_revision=tilesight_revision,
         )
         semantic_analysis = encode_lowering_contract(analysis)
         readiness_payload = encode_lowering_contract(readiness)
@@ -552,10 +615,10 @@ def profile_primfunc(
         not ir_only
         and calibration is not None
         and cost_profile is not None
-        and compilation is not None
         and device_info is not None
         and not device_errors
         and readiness is not None
+        and bundle.resolved_schedule is not None
         and all(
             item.readiness == "complete_except_cost"
             for item in readiness.reports.values()
@@ -594,12 +657,13 @@ def profile_primfunc(
                 tilelang_version=str(getattr(tilelang, "__version__", "unknown")),
             )
             _analysis, _readiness, suite = build_stage6_lowering_results(
-                bundle.semantic,
+                bundle,
                 case_id=kernel_id,
                 profile=cost_profile,
                 environment=environment,
                 arch=tilesight_arch,
                 parameter_bindings=tuple(sorted((specialization or {}).items())),
+                tilesight_revision=tilesight_revision,
             )
             numeric_results = tuple(
                 _numeric_result(item)
@@ -616,6 +680,13 @@ def profile_primfunc(
                 for item in numeric_results
                 for diagnostic in item.diagnostics
             )
+            memory_costs = tuple(
+                resolution.evidence
+                for result in suite.results.values()
+                for resolution in result.cost_resolutions
+                if resolution.evidence is not None
+                and resolution.evidence.memory_demand_digest is not None
+            )
             stages.append(
                 model_timer.finish(
                     status,
@@ -625,6 +696,15 @@ def profile_primfunc(
                             item.phase_cost_count for item in numeric_results
                         ),
                         "contexts": sum(item.context_count for item in numeric_results),
+                        "memory_cost_phases": len(memory_costs),
+                        "memory_hierarchy_evidence_records": sum(
+                            len(item.memory_hierarchy_evidence_digests)
+                            for item in memory_costs
+                        ),
+                        "shared_memory_evidence_records": sum(
+                            len(item.shared_memory_evidence_digests)
+                            for item in memory_costs
+                        ),
                     },
                     diagnostics=diagnostics,
                 )
@@ -642,7 +722,6 @@ def profile_primfunc(
             stages.append(model_timer.finish("failed", diagnostics=(diagnostic,)))
 
     import tilelang
-    import tilesight
     try:
         import tvm
     except Exception:

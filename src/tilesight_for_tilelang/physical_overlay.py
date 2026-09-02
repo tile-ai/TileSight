@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Protocol
@@ -163,6 +164,32 @@ class PhysicalArtifactInputs:
         ):
             checkpoints.append("explicit_physical")
         return tuple(checkpoints)
+
+
+def compiled_kernel_name_from_cuda(source: str | None) -> str:
+    """Return the unique compiled kernel definition in generated CUDA.
+
+    The name is artifact identity needed by all physical extractors.  Keeping
+    this parser beside :class:`PhysicalArtifactInputs` avoids each user entry
+    or gate carrying a private regex with subtly different semantics.
+    """
+
+    if source is None:
+        raise ValueError("generated CUDA is required to identify the compiled kernel")
+    matches = tuple(
+        re.finditer(
+            r'extern\s+"C"\s+__global__\s+void\s+'
+            r"(?:__launch_bounds__\s*\([^)]*\)\s*)?"
+            r"(?P<name>[A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{",
+            source,
+        )
+    )
+    if len(matches) != 1:
+        raise ValueError(
+            "generated CUDA must expose exactly one compiled kernel definition; "
+            f"found {[item.group('name') for item in matches]}"
+        )
+    return matches[0].group("name")
 
 
 @dataclass(frozen=True)
@@ -864,5 +891,6 @@ __all__ = [
     "RuntimeOccupancyInput",
     "build_physical_overlay",
     "compiled_kernel_id",
+    "compiled_kernel_name_from_cuda",
     "default_physical_extractor_registry",
 ]

@@ -1,0 +1,1049 @@
+"""Fact-only projection into TileSight's passive-cache frontend."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import fields
+from math import ceil, prod
+from typing import Any
+
+from ..models import Diagnostic
+from ..vnext_schema import BufferAccessFact, SemanticOperationFact, ValueExpressionFact
+from .cache import (
+    AccessCacheEvidence,
+    AccessCostOwnership,
+    CacheAccessBinding,
+    CacheModelAssumptionSnapshot,
+    CacheProjectionReport,
+    CacheProjectionRequest,
+    CacheProjectionResult,
+    MemoryHierarchyEvidence,
+    MemoryResourceCostOwnership,
+    MemoryTrafficEvidence,
+)
+
+_DTYPE_BYTES = {
+    "bool": 1,
+    "int8": 1,
+    "uint8": 1,
+    "float8_e4m3fn": 1,
+    "float16": 2,
+    "bfloat16": 2,
+    "int16": 2,
+    "uint16": 2,
+    "float32": 4,
+    "int32": 4,
+    "uint32": 4,
+    "float64": 8,
+    "int64": 8,
+    "uint64": 8,
+}
+
+
+class _RegularContractionContradiction(ValueError):
+    """A recognized regular contraction disagrees with its own semantic facts."""
+
+
+def _diagnostic(code: str, message: str) -> Diagnostic:
+    return Diagnostic(
+        code,
+        "warning",
+        message,
+        category="unsupported",
+        stage="cache_projection",
+        boundary="adapter.cache_projection",
+    )
+
+
+def _descendant_region_ids(request: CacheProjectionRequest) -> tuple[str, ...]:
+    graph = request.bundle.resolved_schedule
+    assert graph is not None
+    regions = {item.id: item for item in graph.execution_regions}
+    result: list[str] = []
+
+    def visit(region_id: str) -> None:
+        result.append(region_id)
+        for child_id in regions[region_id].child_ids:
+            visit(child_id)
+
+    visit(request.modeling_region_id)
+    return tuple(result)
+
+
+def _selected_phase_ids(request: CacheProjectionRequest) -> tuple[str, ...]:
+    graph = request.bundle.resolved_schedule
+    assert graph is not None
+    selected_regions = set(_descendant_region_ids(request))
+    return tuple(
+        phase.id
+        for phase in graph.phases
+        if any(
+            phase.id in region.phase_ids
+            for region in graph.execution_regions
+            if region.id in selected_regions
+        )
+    )
+
+
+def _variable_dependencies(
+    roots: tuple[str, ...],
+    expressions: dict[str, ValueExpressionFact],
+) -> frozenset[str]:
+    result: set[str] = set()
+    pending = list(roots)
+    seen: set[str] = set()
+    while pending:
+        expression_id = pending.pop()
+        if expression_id in seen:
+            continue
+        seen.add(expression_id)
+        expression = expressions.get(expression_id)
+        if expression is None:
+            raise ValueError(f"missing address expression {expression_id!r}")
+        opcode = expression.opcode.lower()
+        if opcode.startswith("var:"):
+            name = opcode.split(":", 1)[1]
+            result.add(name)
+        pending.extend(expression.operand_ids)
+    return frozenset(result)
+
+
+def _axis_dependencies(
+    roots: tuple[str, ...],
+    expressions: dict[str, ValueExpressionFact],
+    block_axis_names: frozenset[str],
+) -> frozenset[str]:
+    return _variable_dependencies(roots, expressions) & block_axis_names
+
+
+def _argument_literal(operation: SemanticOperationFact, name: str) -> Any:
+    payload = operation.primitive_payload
+    if payload is None:
+        raise ValueError("contraction has no typed primitive payload")
+    matches = tuple(item for item in payload.arguments if item.name == name)
+    if len(matches) != 1 or matches[0].literal is None:
+        raise ValueError(f"contraction argument {name!r} is not an exact literal")
+    return matches[0].literal
+
+
+def _argument_access_id(operation: SemanticOperationFact, name: str) -> str:
+    payload = operation.primitive_payload
+    if payload is None:
+        raise ValueError("operation has no typed primitive payload")
+    matches = tuple(item for item in payload.arguments if item.name == name)
+    if len(matches) != 1 or len(matches[0].semantic_fact_ids) != 1:
+        raise ValueError(f"operation argument {name!r} has no unique access fact")
+    return matches[0].semantic_fact_ids[0]
+
+
+def _global_source_for_operand(
+    operand_access_id: str,
+    operations: tuple[SemanticOperationFact, ...],
+    accesses: dict[str, BufferAccessFact],
+    global_buffer_ids: frozenset[str],
+) -> str:
+    operand_buffer = accesses[operand_access_id].buffer_id
+    candidates: list[str] = []
+    for operation in operations:
+        if operation.kind != "copy" or operation.primitive_payload is None:
+            continue
+        try:
+            source_id = _argument_access_id(operation, "source")
+            destination_id = _argument_access_id(operation, "destination")
+        except ValueError:
+            continue
+        if (
+            accesses[destination_id].buffer_id == operand_buffer
+            and accesses[source_id].buffer_id in global_buffer_ids
+        ):
+            candidates.append(source_id)
+    if len(candidates) != 1:
+        raise ValueError("contraction operand has no unique global copy source")
+    return candidates[0]
+
+
+def _regular_contraction_projection(request: CacheProjectionRequest) -> CacheProjectionResult:
+    """Project one regular contraction by semantic lineage, never by family name."""
+
+    from tilesight.tilesight_new_api.cache import (
+        CacheAccessIR,
+        CacheLevelConfig,
+        CacheProblem,
+        PanelTraversal,
+        Projection,
+        ReductionConfig,
+        SamplingConfig,
+        TensorTileRegion,
+        TileGrid,
+        WritePolicy,
+    )
+
+    bundle = request.bundle
+    semantic = bundle.semantic
+    graph = bundle.resolved_schedule
+    assert graph is not None
+    index = request.phase_fact_index()
+    selected_phases = set(_selected_phase_ids(request))
+    phase_actions = {
+        action_id
+        for phase in graph.phases
+        if phase.id in selected_phases
+        for action_id in phase.candidate_action_ids
+    }
+    selected_action_accesses = {
+        access_id
+        for action in bundle.candidate_actions
+        if action.id in phase_actions
+        for access_id in action.access_ids
+    }
+    buffers = {item.id: item for item in semantic.buffers}
+    accesses = {item.id: item for item in semantic.accesses}
+    global_buffer_ids = frozenset(
+        item.id for item in semantic.buffers if item.scope == "global"
+    )
+    selected_global = tuple(
+        item
+        for item in semantic.accesses
+        if item.id in selected_action_accesses and item.buffer_id in global_buffer_ids
+    )
+    if not selected_global:
+        raise ValueError("selected region has no global cache events")
+    if any(item.access_kind not in {"read", "write"} for item in selected_global):
+        raise ValueError("selected global access has unsupported read/write semantics")
+
+    contractions = tuple(
+        item
+        for item in semantic.operations
+        if item.kind == "contraction"
+        and any(
+            phase_id in selected_phases
+            for phase_id in index.relevant_phase_ids_for_semantic_fact(item.id)
+        )
+    )
+    if len(contractions) != 1:
+        raise ValueError("regular projection requires one contraction in the selected region")
+    contraction = contractions[0]
+    lhs_source = _global_source_for_operand(
+        _argument_access_id(contraction, "lhs"),
+        semantic.operations,
+        accesses,
+        global_buffer_ids,
+    )
+    rhs_source = _global_source_for_operand(
+        _argument_access_id(contraction, "rhs"),
+        semantic.operations,
+        accesses,
+        global_buffer_ids,
+    )
+    output_candidates = tuple(
+        item.id for item in selected_global if item.access_kind == "write"
+    )
+    if len(output_candidates) != 1:
+        raise ValueError("regular contraction requires one global output event")
+    output_access = output_candidates[0]
+    if {item.id for item in selected_global} != {lhs_source, rhs_source, output_access}:
+        raise ValueError("selected region has global events outside regular contraction lineage")
+
+    block_axes = tuple(
+        item
+        for item in semantic.axes
+        if item.kind == "block_binding" and item.binding_tag in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
+    )
+    block_axis_names = frozenset(item.name for item in block_axes)
+    expressions = {item.id: item for item in semantic.expressions}
+    lhs_deps = _axis_dependencies(accesses[lhs_source].index_root_ids, expressions, block_axis_names)
+    rhs_deps = _axis_dependencies(accesses[rhs_source].index_root_ids, expressions, block_axis_names)
+    if len(lhs_deps) != 1 or len(rhs_deps) != 1 or lhs_deps == rhs_deps:
+        raise ValueError("contraction inputs do not prove distinct M/N work axes")
+    logical_axis_names = (next(iter(lhs_deps)), next(iter(rhs_deps)))
+    axis_extents = {item.name: item.extent for item in block_axes}
+    if any(type(axis_extents[name]) is not int for name in logical_axis_names):
+        raise ValueError("logical work grid has symbolic block extents")
+    grid_shape = tuple(int(axis_extents[name]) for name in logical_axis_names)
+
+    axes = {item.id: item for item in semantic.axes}
+    lhs_variables = _variable_dependencies(
+        accesses[lhs_source].index_root_ids, expressions
+    )
+    rhs_variables = _variable_dependencies(
+        accesses[rhs_source].index_root_ids, expressions
+    )
+    lhs_k_axes = {
+        axis_id
+        for axis_id in accesses[lhs_source].enclosing_axis_ids
+        if axis_id in axes and axes[axis_id].name in lhs_variables - block_axis_names
+    }
+    rhs_k_axes = {
+        axis_id
+        for axis_id in accesses[rhs_source].enclosing_axis_ids
+        if axis_id in axes and axes[axis_id].name in rhs_variables - block_axis_names
+    }
+    common_k_axes = lhs_k_axes & rhs_k_axes
+    exact_k = tuple(
+        int(axes[axis_id].extent)
+        for axis_id in common_k_axes
+        if axis_id in axes and type(axes[axis_id].extent) is int
+    )
+    if len(exact_k) != 1 or exact_k[0] <= 0:
+        raise ValueError("contraction global inputs have no unique uniform inner iteration")
+    inner_iterations = exact_k[0]
+    tb_m = int(_argument_literal(contraction, "m"))
+    tb_n = int(_argument_literal(contraction, "n"))
+    tb_k = int(_argument_literal(contraction, "k"))
+    if tuple(accesses[lhs_source].region_shape) != (tb_m, tb_k):
+        raise _RegularContractionContradiction(
+            "lhs access tile differs from contraction M/K tile"
+        )
+    if tuple(accesses[rhs_source].region_shape) not in {(tb_n, tb_k), (tb_k, tb_n)}:
+        raise _RegularContractionContradiction(
+            "rhs access tile differs from contraction N/K tile"
+        )
+    logical_tile_shapes = {
+        lhs_source: (tb_m, tb_k),
+        rhs_source: (tb_k, tb_n),
+        output_access: (tb_m, tb_n),
+    }
+
+    projection_assumptions: list[str] = []
+    swizzles = tuple(
+        item
+        for item in semantic.annotations
+        if item.key == "threadblock_swizzle_pattern"
+    )
+    if not swizzles and request.policy.unknown_traversal == "row_major_if_proved":
+        # A plan without an explicit swizzle still has a deterministic default
+        # traversal when its two block axes and their access projections are
+        # exact.  Keep the fallback visible: an older semantic capture may
+        # have omitted an annotation that a current extractor would retain.
+        row_panel = 1
+        projection_assumptions.append(
+            "no explicit swizzle; exact two-axis grid uses row-major traversal"
+        )
+    else:
+        if len(swizzles) != 1 or len(swizzles[0].value_expr_ids) != 1:
+            raise ValueError("regular contraction traversal is not explicitly proved")
+        swizzle_root = expressions[swizzles[0].value_expr_ids[0]]
+        swizzle_values = tuple(
+            expressions[item] for item in swizzle_root.operand_ids
+        )
+        if (
+            len(swizzle_values) != 2
+            or swizzle_values[0].literal != "rasterization2DRow"
+            or type(swizzle_values[1].literal) is not int
+        ):
+            raise ValueError("unsupported contraction traversal annotation")
+        row_panel = int(swizzle_values[1].literal)
+
+    element_bytes = {
+        access_id: _DTYPE_BYTES.get(buffers[accesses[access_id].buffer_id].dtype)
+        for access_id in (lhs_source, rhs_source, output_access)
+    }
+    if any(value is None for value in element_bytes.values()):
+        raise ValueError("cache access dtype has no registered byte width")
+    dependency_by_access = {
+        item.id: _axis_dependencies(item.index_root_ids, expressions, block_axis_names)
+        for item in selected_global
+    }
+    axis_positions = {name: position for position, name in enumerate(logical_axis_names)}
+
+    periodic_region_ids = {
+        item.resolved_region_id for item in graph.periodic_annotations
+    }
+    regions = {item.id: item for item in graph.execution_regions}
+
+    def phase_is_inner(phase_id: str) -> bool:
+        phase_regions = tuple(
+            item for item in graph.execution_regions if phase_id in item.phase_ids
+        )
+        if len(phase_regions) != 1:
+            raise ValueError("phase has no unique execution-region owner")
+        region = phase_regions[0]
+        current: str | None = region.id
+        while current is not None:
+            if current in periodic_region_ids:
+                return True
+            current = regions[current].parent_id
+        # A semantic inner loop is still exact when physical evidence did not
+        # create a periodic annotation, as long as the access itself carries
+        # the unique uniform K axis proved above.
+        phase_accesses = tuple(
+            access_id
+            for access_id in (lhs_source, rhs_source, output_access)
+            if phase_id in index.direct_phase_ids_for_semantic_fact(access_id)
+        )
+        if len(phase_accesses) != 1:
+            return False
+        return bool(
+            common_k_axes.intersection(
+                accesses[phase_accesses[0]].enclosing_axis_ids
+            )
+        )
+
+    allocation_bytes: dict[str, float] = {}
+    regions_by_access: dict[str, Any] = {}
+    for access in selected_global:
+        physical_shape = tuple(int(item) for item in access.region_shape)
+        if not physical_shape or any(type(item) is not int or item <= 0 for item in access.region_shape):
+            raise ValueError("cache access tile shape is not exact and positive")
+        shape = logical_tile_shapes[access.id]
+        # BufferAccessFact.region_shape is the region of one semantic access
+        # occurrence.  A scalar store nested under the CTA output loops is
+        # therefore (1, 1), while the cache event is the complete contraction
+        # output tile.  The contraction lineage proves that aggregate shape;
+        # never mistake the per-thread leaf region for CTA traffic.
+        if prod(physical_shape) > prod(shape):
+            raise ValueError("physical access region exceeds its logical CTA tile")
+        payload = float(prod(shape) * int(element_bytes[access.id]))
+        allocation_bytes[access.id] = payload
+        kept_axes = tuple(
+            axis_positions[name]
+            for name in logical_axis_names
+            if name in dependency_by_access[access.id]
+        )
+        regions_by_access[access.id] = TensorTileRegion(
+            value=access.buffer_id.replace(":", "_"),
+            index_map=Projection(kept_axes),
+            tile_shape=shape,
+            element_bytes=float(element_bytes[access.id]),
+            payload_bytes=payload,
+            allocation_bytes=payload,
+        )
+    reuse_unit = min(allocation_bytes[lhs_source], allocation_bytes[rhs_source])
+    official_accesses: list[Any] = []
+    bindings: list[CacheAccessBinding] = []
+    ownership: list[AccessCostOwnership] = []
+    resource_ownership: list[MemoryResourceCostOwnership] = []
+    for access in selected_global:
+        phase_ids = index.direct_phase_ids_for_semantic_fact(access.id)
+        if len(phase_ids) != 1 or phase_ids[0] not in selected_phases:
+            raise ValueError("global cache event has no unique selected phase owner")
+        phase_id = phase_ids[0]
+        inner = access.id in {lhs_source, rhs_source} and phase_is_inner(phase_id)
+        mode = access.access_kind
+        name = re.sub(r"[^A-Za-z0-9_]", "_", f"{access.id}_{mode}")
+        transaction = allocation_bytes[access.id]
+        if request.policy.transaction_policy == "ideal_aligned":
+            transaction = float(ceil(transaction / request.model_config.l2_cacheline_bytes) * request.model_config.l2_cacheline_bytes)
+        if mode == "read":
+            official = CacheAccessIR.load(name, regions_by_access[access.id], transaction_bytes=transaction)
+            tilesight_placement = "tile"
+        else:
+            tilesight_placement = "legacy_wave_boundary" if not inner else "tile"
+            official = CacheAccessIR.store(
+                name,
+                regions_by_access[access.id],
+                transaction_bytes=transaction,
+                write_policy=WritePolicy(propagation="write_through"),
+                include_in_hit_rate=False,
+                placement=tilesight_placement,
+            )
+        official_accesses.append(official)
+        binding = CacheAccessBinding(
+            cache_access_name=name,
+            semantic_access_ids=(access.id,),
+            phase_id=phase_id,
+            buffer_id=access.buffer_id,
+            allocation_id=access.buffer_id,
+            mode=mode,
+            transport=access.requested_transport or "unspecified",
+            payload_bytes_per_request=allocation_bytes[access.id],
+            semantic_placement="inner" if inner else "post_loop",
+            tilesight_placement=tilesight_placement,
+            modeled_occurrence_scope=("once_per_inner_iteration" if inner else "once_per_outer_tile"),
+            cache_events_per_phase_occurrence=1,
+            inner_expansion_factor_for_kernel_report=inner_iterations if inner else 1,
+            repetitions=1,
+            frequency_weight=1.0,
+        )
+        bindings.append(binding)
+        ownership.append(AccessCostOwnership(access.id, phase_id, "cache_hierarchy", (access.id,)))
+        for resource in (
+            "memory.ddr",
+            "memory.l2",
+            *(("memory.l1_5",) if request.architecture.l1_5_group_size is not None else ()),
+        ):
+            resource_ownership.append(
+                MemoryResourceCostOwnership(phase_id, access.id, resource, "cache_hierarchy", (access.id,))
+            )
+
+    assumptions = CacheModelAssumptionSnapshot(
+        request.model_config.model_revision,
+        request.model_config.backend,
+        request.model_config.distance_unit,
+        reuse_unit,
+        request.model_config.reuse_unit_policy,
+        request.model_config.l2_associativity,
+        request.model_config.l2_cacheline_bytes,
+        request.model_config.field_sources,
+    )
+    l2 = CacheLevelConfig(
+        "l2",
+        request.architecture.l2_capacity_bytes,
+        reuse_unit,
+        request.model_config.l2_associativity,
+        request.model_config.l2_cacheline_bytes,
+        distance_unit="tile_allocation",
+    )
+    l1_5 = None
+    if request.architecture.l1_5_group_size is not None:
+        l1_5 = CacheLevelConfig(
+            "l1_5",
+            request.architecture.l1_5_capacity_per_group_bytes,
+            reuse_unit,
+            request.architecture.l1_5_associativity,
+            request.architecture.l1_5_cacheline_bytes,
+            distance_unit="tile_allocation",
+        )
+    reduction_mode = (
+        "anonymous_inner"
+        if request.policy.reduction_mode in {"auto", "anonymous_inner"}
+        else "stable_shadow_cohort"
+    )
+    problem = CacheProblem(
+        grid=TileGrid(grid_shape, axes=("m", "n")),
+        accesses=tuple(official_accesses),
+        traversal=PanelTraversal(row_panel=row_panel, sm_count=request.architecture.sm_count),
+        l2=l2,
+        l1_5=l1_5,
+        l1_5_group_size=request.architecture.l1_5_group_size or 0,
+        inner_iterations=inner_iterations,
+        reduction=ReductionConfig(mode=reduction_mode),
+        sampling=SamplingConfig(seed=request.policy.seed, sample_budget=request.policy.sample_budget),
+        backend=request.model_config.backend,
+    )
+    assumption_labels = (
+        *projection_assumptions,
+        "uniform inner reduction projected with TileSight reduction model",
+        *(("ideal 128-byte transaction alignment",) if request.policy.transaction_policy == "ideal_aligned" else ()),
+        *(("deterministic cache traversal sampling",) if request.policy.sample_budget is not None else ()),
+    )
+    covered = tuple(item.id for item in selected_global)
+    report = CacheProjectionReport(
+        "approximate" if assumption_labels else "complete",
+        problem.digest,
+        covered,
+        (),
+        assumption_labels,
+        (),
+    )
+    return CacheProjectionResult(
+        request.request_digest,
+        problem,
+        assumptions,
+        tuple(bindings),
+        tuple(ownership),
+        tuple(resource_ownership),
+        report,
+    )
+
+
+def _phase_region_ancestors(
+    request: CacheProjectionRequest, phase_id: str
+) -> tuple[str, ...]:
+    graph = request.bundle.resolved_schedule
+    assert graph is not None
+    regions = {item.id: item for item in graph.execution_regions}
+    owners = tuple(item for item in regions.values() if phase_id in item.phase_ids)
+    if len(owners) != 1:
+        raise ValueError("phase has no unique execution-region owner")
+    result: list[str] = []
+    current: str | None = owners[0].id
+    while current is not None:
+        result.append(current)
+        current = regions[current].parent_id
+    return tuple(result)
+
+
+def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjectionResult:
+    """Project ordinary semantic cache events without naming a kernel family."""
+
+    from tilesight.tilesight_new_api.cache import (
+        CacheAccessIR,
+        CacheLevelConfig,
+        CacheProblem,
+        PanelTraversal,
+        Projection,
+        ReductionConfig,
+        RowMajorTraversal,
+        SamplingConfig,
+        TensorTileRegion,
+        TileGrid,
+        WritePolicy,
+    )
+
+    bundle = request.bundle
+    semantic = bundle.semantic
+    graph = bundle.resolved_schedule
+    assert graph is not None
+    index = request.phase_fact_index()
+    selected_phases = set(_selected_phase_ids(request))
+    actions = {item.id: item for item in bundle.candidate_actions}
+    selected_action_ids = {
+        action_id
+        for phase in graph.phases
+        if phase.id in selected_phases
+        for action_id in phase.candidate_action_ids
+    }
+    selected_access_ids = {
+        access_id
+        for action_id in selected_action_ids
+        for access_id in actions[action_id].access_ids
+    }
+    buffers = {item.id: item for item in semantic.buffers}
+    expressions = {item.id: item for item in semantic.expressions}
+    axes = {item.id: item for item in semantic.axes}
+    domains = {item.id: item for item in semantic.domains}
+    operations = tuple(
+        item
+        for item in semantic.operations
+        if item.id
+        in {
+            operation_id
+            for action_id in selected_action_ids
+            for operation_id in actions[action_id].operation_ids
+        }
+    )
+    selected_global = tuple(
+        item
+        for item in semantic.accesses
+        if item.id in selected_access_ids and buffers[item.buffer_id].scope == "global"
+    )
+    if not selected_global:
+        raise ValueError("selected region has no global cache events")
+    if any(item.access_kind not in {"read", "write"} for item in selected_global):
+        raise ValueError("selected global access has unsupported read/write semantics")
+
+    operation_by_access: dict[str, SemanticOperationFact] = {}
+    for operation in operations:
+        for access_id in operation.access_ids:
+            if access_id not in selected_access_ids:
+                continue
+            if access_id in operation_by_access:
+                raise ValueError("semantic access is owned by multiple operations")
+            operation_by_access[access_id] = operation
+    if any(item.id not in operation_by_access for item in selected_global):
+        raise ValueError("global cache event has no unique semantic operation owner")
+
+    block_axes = tuple(
+        sorted(
+            (
+                item
+                for item in semantic.axes
+                if item.kind == "block_binding"
+                and item.binding_tag
+                in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
+                and type(item.extent) is int
+                and item.extent > 1
+            ),
+            key=lambda item: ("blockIdx.x", "blockIdx.y", "blockIdx.z").index(
+                item.binding_tag
+            ),
+        )
+    )
+    projection_assumptions: list[str] = []
+    if block_axes:
+        grid_shape = tuple(int(item.extent) for item in block_axes)
+        grid_axis_names = tuple(item.binding_tag.rsplit(".", 1)[-1] for item in block_axes)
+        block_axis_names = frozenset(item.name for item in block_axes)
+    else:
+        concrete_launch = tuple(
+            int(item) for item in semantic.launch.grid if type(item) is int and item > 1
+        )
+        grid_shape = concrete_launch or (1,)
+        grid_axis_names = tuple(f"grid{index}" for index in range(len(grid_shape)))
+        block_axis_names = frozenset()
+        projection_assumptions.append(
+            "work-grid axes come from the concrete launch because no semantic block axis is retained"
+        )
+    axis_positions = {item.name: index for index, item in enumerate(block_axes)}
+
+    annotation_by_region = {
+        item.resolved_region_id: item for item in graph.periodic_annotations
+    }
+    periodic_by_phase: dict[str, tuple[Any, ...]] = {}
+    for phase_id in selected_phases:
+        ancestors = set(_phase_region_ancestors(request, phase_id))
+        periodic_by_phase[phase_id] = tuple(
+            annotation
+            for region_id, annotation in annotation_by_region.items()
+            if region_id in ancestors
+        )
+    used_annotations = {
+        annotation.id: annotation
+        for access in selected_global
+        for phase_id in index.direct_phase_ids_for_semantic_fact(access.id)
+        for annotation in periodic_by_phase.get(phase_id, ())
+    }
+    if len(used_annotations) > 1:
+        raise ValueError(
+            "selected cache events span multiple periodic regions; select one subregion"
+        )
+    if used_annotations:
+        periodic = next(iter(used_annotations.values()))
+        if periodic.iterations is None:
+            inner_iterations = 1
+            projection_assumptions.append(
+                "symbolic periodic extent is modeled as one representative inner iteration"
+            )
+        else:
+            inner_iterations = periodic.iterations
+    else:
+        periodic = None
+        inner_iterations = 1
+
+    swizzles = tuple(
+        item
+        for item in semantic.annotations
+        if item.key == "threadblock_swizzle_pattern"
+    )
+    if len(grid_shape) == 2 and len(swizzles) == 1 and len(swizzles[0].value_expr_ids) == 1:
+        root = expressions[swizzles[0].value_expr_ids[0]]
+        values = tuple(expressions[item] for item in root.operand_ids)
+        if (
+            len(values) == 2
+            and values[0].literal == "rasterization2DRow"
+            and type(values[1].literal) is int
+        ):
+            traversal: Any = PanelTraversal(
+                row_panel=int(values[1].literal),
+                sm_count=request.architecture.sm_count,
+            )
+        else:
+            raise ValueError("unsupported generic traversal annotation")
+    else:
+        traversal = RowMajorTraversal(
+            wave_size=request.architecture.sm_count,
+            sm_count=request.architecture.sm_count,
+        )
+        if swizzles:
+            projection_assumptions.append(
+                "non-panel traversal uses deterministic row-major scheduling"
+            )
+
+    official_accesses: list[Any] = []
+    bindings: list[CacheAccessBinding] = []
+    ownership: list[AccessCostOwnership] = []
+    resource_ownership: list[MemoryResourceCostOwnership] = []
+    allocation_bytes: dict[str, float] = {}
+    for access in selected_global:
+        operation = operation_by_access[access.id]
+        element_bytes = _DTYPE_BYTES.get(buffers[access.buffer_id].dtype)
+        if element_bytes is None:
+            raise ValueError("cache access dtype has no registered byte width")
+        if not access.region_shape or any(
+            type(item) is not int or item <= 0 for item in access.region_shape
+        ):
+            raise ValueError("cache access region is not exact and positive")
+        element_count = prod(int(item) for item in access.region_shape)
+        if operation.kind in {"arithmetic", "elementwise", "fill", "reduction"}:
+            domain = domains.get(operation.domain_id)
+            if domain is None:
+                raise ValueError("direct semantic access lacks a logical domain")
+            for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True):
+                if axis_id not in access.enclosing_axis_ids:
+                    continue
+                axis = axes[axis_id]
+                if axis.kind == "block_binding":
+                    continue
+                if type(extent) is not int or extent <= 0:
+                    raise ValueError("direct semantic access has symbolic CTA extent")
+                element_count *= extent
+        payload = float(element_count * element_bytes)
+        allocation_bytes[access.id] = payload
+        dependencies = _axis_dependencies(
+            access.index_root_ids, expressions, block_axis_names
+        )
+        kept_axes = tuple(
+            axis_positions[name]
+            for name in axis_positions
+            if name in dependencies
+        )
+        region = TensorTileRegion(
+            value=access.buffer_id.replace(":", "_"),
+            index_map=Projection(kept_axes),
+            tile_shape=(element_count,),
+            element_bytes=float(element_bytes),
+            payload_bytes=payload,
+            allocation_bytes=payload,
+        )
+        phase_ids = index.direct_phase_ids_for_semantic_fact(access.id)
+        if len(phase_ids) != 1 or phase_ids[0] not in selected_phases:
+            raise ValueError("global cache event has no unique selected phase owner")
+        phase_id = phase_ids[0]
+        is_inner = periodic is not None and periodic in periodic_by_phase[phase_id]
+        if periodic is None:
+            is_inner = True
+        mode = access.access_kind
+        name = re.sub(r"[^A-Za-z0-9_]", "_", f"{access.id}_{mode}")
+        transaction = payload
+        if request.policy.transaction_policy == "ideal_aligned":
+            transaction = float(
+                ceil(transaction / request.model_config.l2_cacheline_bytes)
+                * request.model_config.l2_cacheline_bytes
+            )
+        if mode == "read":
+            official = CacheAccessIR.load(name, region, transaction_bytes=transaction)
+        else:
+            official = CacheAccessIR.store(
+                name,
+                region,
+                transaction_bytes=transaction,
+                write_policy=WritePolicy(propagation="write_through"),
+                include_in_hit_rate=False,
+                placement="tile",
+            )
+        official_accesses.append(official)
+        binding = CacheAccessBinding(
+            name,
+            (access.id,),
+            phase_id,
+            access.buffer_id,
+            access.buffer_id,
+            mode,
+            access.requested_transport or "coalesced_ldst",
+            payload,
+            "inner" if is_inner else "post_loop",
+            "tile",
+            "once_per_inner_iteration" if is_inner else "once_per_outer_tile",
+            1,
+            inner_iterations if is_inner else 1,
+            1,
+            1.0,
+        )
+        bindings.append(binding)
+        ownership.append(
+            AccessCostOwnership(access.id, phase_id, "cache_hierarchy", (access.id,))
+        )
+        for resource in (
+            "memory.ddr",
+            "memory.l2",
+            *(("memory.l1_5",) if request.architecture.l1_5_group_size is not None else ()),
+        ):
+            resource_ownership.append(
+                MemoryResourceCostOwnership(
+                    phase_id,
+                    access.id,
+                    resource,
+                    "cache_hierarchy",
+                    (access.id,),
+                )
+            )
+
+    read_units = tuple(
+        allocation_bytes[item.id]
+        for item in selected_global
+        if item.access_kind == "read"
+    )
+    if not read_units:
+        raise ValueError("generic cache model requires at least one global read")
+    reuse_unit = min(read_units)
+    assumptions = CacheModelAssumptionSnapshot(
+        request.model_config.model_revision,
+        request.model_config.backend,
+        request.model_config.distance_unit,
+        reuse_unit,
+        request.model_config.reuse_unit_policy,
+        request.model_config.l2_associativity,
+        request.model_config.l2_cacheline_bytes,
+        request.model_config.field_sources,
+    )
+    l2 = CacheLevelConfig(
+        "l2",
+        request.architecture.l2_capacity_bytes,
+        reuse_unit,
+        request.model_config.l2_associativity,
+        request.model_config.l2_cacheline_bytes,
+        distance_unit="tile_allocation",
+    )
+    l1_5_enabled = (
+        request.architecture.l1_5_group_size is not None
+        and request.architecture.l1_5_capacity_per_group_bytes / reuse_unit
+        > request.architecture.l1_5_associativity
+    )
+    l1_5 = (
+        CacheLevelConfig(
+            "l1_5",
+            request.architecture.l1_5_capacity_per_group_bytes,
+            reuse_unit,
+            request.architecture.l1_5_associativity,
+            request.architecture.l1_5_cacheline_bytes,
+            distance_unit="tile_allocation",
+        )
+        if l1_5_enabled
+        else None
+    )
+    if request.architecture.l1_5_group_size is not None and not l1_5_enabled:
+        projection_assumptions.append(
+            "L1.5 SDCM is omitted because the access allocation leaves no valid associativity domain"
+        )
+        resource_ownership = [
+            item for item in resource_ownership if item.resource != "memory.l1_5"
+        ]
+    problem = CacheProblem(
+        grid=TileGrid(grid_shape, axes=grid_axis_names),
+        accesses=tuple(official_accesses),
+        traversal=traversal,
+        l2=l2,
+        l1_5=l1_5,
+        l1_5_group_size=(request.architecture.l1_5_group_size or 0) if l1_5_enabled else 0,
+        inner_iterations=inner_iterations,
+        reduction=ReductionConfig(mode="anonymous_inner"),
+        sampling=SamplingConfig(
+            seed=request.policy.seed,
+            sample_budget=request.policy.sample_budget,
+        ),
+        backend=request.model_config.backend,
+    )
+    projection_assumptions.append(
+        "ordinary global LD/ST uses ideal coalesced transaction service"
+    )
+    if request.policy.transaction_policy == "ideal_aligned":
+        projection_assumptions.append("ideal 128-byte transaction alignment")
+    report = CacheProjectionReport(
+        "approximate",
+        problem.digest,
+        tuple(item.id for item in selected_global),
+        (),
+        tuple(projection_assumptions),
+        (),
+    )
+    return CacheProjectionResult(
+        request.request_digest,
+        problem,
+        assumptions,
+        tuple(bindings),
+        tuple(ownership),
+        tuple(resource_ownership),
+        report,
+    )
+
+
+def project_cache_problem(request: CacheProjectionRequest) -> CacheProjectionResult:
+    """Project facts or return a stable all-or-nothing incomplete result."""
+
+    if type(request) is not CacheProjectionRequest:
+        raise TypeError("cache projection requires an exact CacheProjectionRequest")
+    try:
+        return _regular_contraction_projection(request)
+    except _RegularContractionContradiction as contradiction:
+        error: Exception = contradiction
+    except (KeyError, TypeError, ValueError):
+        try:
+            return _generic_access_projection(request)
+        except (KeyError, TypeError, ValueError) as generic_error:
+            error = generic_error
+    index = request.phase_fact_index()
+    selected = set(_selected_phase_ids(request))
+    buffers = {item.id: item for item in request.bundle.semantic.buffers}
+    relevant = tuple(
+        access.id
+        for access in request.bundle.semantic.accesses
+        if buffers[access.buffer_id].scope == "global"
+        and any(
+            phase_id in selected
+            for phase_id in index.direct_phase_ids_for_semantic_fact(access.id)
+        )
+    )
+    if not relevant:
+        relevant = ("cache-access-unresolved",)
+    owners = tuple(
+        AccessCostOwnership(
+            access_id,
+            (
+                index.direct_phase_ids_for_semantic_fact(access_id)[0]
+                if len(index.direct_phase_ids_for_semantic_fact(access_id)) == 1
+                else "phase:unresolved"
+            ),
+            "unresolved",
+            (access_id,),
+        )
+        for access_id in relevant
+    )
+    return CacheProjectionResult(
+        request.request_digest,
+        None,
+        None,
+        (),
+        owners,
+        (),
+        CacheProjectionReport(
+            "insufficient_evidence",
+            None,
+            (),
+            relevant,
+            (),
+            (_diagnostic("CACHE_PROJECTION_UNSUPPORTED", str(error)),),
+        ),
+    )
+
+
+def _traffic(value: Any) -> MemoryTrafficEvidence:
+    return MemoryTrafficEvidence(
+        **{item.name: float(getattr(value, item.name)) for item in fields(MemoryTrafficEvidence)}
+    )
+
+
+def evaluate_cache_projection(
+    projection: CacheProjectionResult,
+    *,
+    tilesight_revision: str,
+) -> MemoryHierarchyEvidence:
+    """Evaluate one official problem and immediately own the stable result."""
+
+    if projection.problem is None or projection.model_assumptions is None:
+        raise ValueError("insufficient cache projection cannot be evaluated")
+    from tilesight.tilesight_new_api.cache import model_cache
+
+    result = model_cache(projection.problem)
+    result_by_name = {item.name: item for item in result.per_access}
+    evidence: list[AccessCacheEvidence] = []
+    for binding in projection.bindings:
+        item = result_by_name[binding.cache_access_name]
+        expected = projection.problem.grid.total_tiles * binding.repetitions
+        if abs(item.request_count - expected) > 1e-9 * max(expected, 1):
+            raise ValueError("cache request count violates outer-grid multiplicity")
+        traffic = item.traffic
+        evidence.append(
+            AccessCacheEvidence(
+                binding.cache_access_name,
+                binding.semantic_access_ids,
+                binding.phase_id,
+                binding.semantic_placement,
+                binding.tilesight_placement,
+                binding.modeled_occurrence_scope,
+                item.request_count,
+                item.l1_5_hit_rate,
+                item.l2_served_rate,
+                item.l2_hit_rate_of_l1_5_misses,
+                item.ddr_miss_rate,
+                traffic.payload_read_bytes,
+                traffic.payload_write_bytes,
+                traffic.l1_5_request_bytes,
+                traffic.l2_request_bytes,
+                traffic.ddr_read_bytes,
+                traffic.ddr_write_bytes,
+                traffic.rfo_bytes,
+                traffic.transaction_amplification_bytes,
+            )
+        )
+    return MemoryHierarchyEvidence(
+        "memory-hierarchy-evidence/v1",
+        projection.request_digest,
+        result.problem_digest,
+        tilesight_revision,
+        projection.report.status,
+        tuple(evidence),
+        result.aggregate.l1_5_hit_rate,
+        result.aggregate.l2_hit_rate,
+        result.aggregate.ddr_miss_rate,
+        _traffic(result.traffic),
+        projection.model_assumptions,
+        projection.report.assumptions,
+        tuple(
+            _diagnostic("CACHE_MODEL_DIAGNOSTIC", message)
+            for message in result.diagnostics
+        ),
+    )
+
+
+__all__ = ["evaluate_cache_projection", "project_cache_problem"]

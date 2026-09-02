@@ -1,0 +1,801 @@
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from dataclasses import fields, replace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
+
+from tests.test_vnext_phase3_schedule import _unresolved_fixture
+from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.lowering.cache import (
+    AccessCostOwnership,
+    CacheAccessBinding,
+    CacheArchitectureSnapshot,
+    CacheModelAssumptionSnapshot,
+    CacheModelConfigSnapshot,
+    CacheProjectionPolicy,
+    CacheProjectionReport,
+    CacheProjectionRequest,
+    CacheProjectionResult,
+    MemoryResourceCostOwnership,
+    MemoryServiceCapacitySnapshot,
+)
+from tilesight_for_tilelang.lowering.cache_cost import (
+    CachePhaseCostProvider,
+    PhaseMemoryServiceDemand,
+    build_cache_phase_cost_provider,
+)
+from tilesight_for_tilelang.lowering.cache_projection import (
+    evaluate_cache_projection,
+    project_cache_problem,
+)
+from tilesight_for_tilelang.physical_overlay import compiled_kernel_name_from_cuda
+from tilesight_for_tilelang.schedule_resolver import resolve_schedule
+from tilesight_for_tilelang.vnext_schema import (
+    VNEXT_SCHEMA_VERSION,
+    AnalysisPlanBundle,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OFFICIAL_TILESIGHT_ROOT = (
+    REPO_ROOT.parent / ".codex-tmp-tilesight-official-20260827"
+)
+
+
+def _real_gemm_bundle(*, contraction_m: int | None = None) -> AnalysisPlanBundle:
+    """Load the committed real TileLang GEMM capture across schema 1.34/1.35."""
+
+    from tilesight_for_tilelang import vnext_codec
+
+    payload = json.loads(
+        (
+            REPO_ROOT
+            / "tests/fixtures/stage7/tileops-ws-gemm-semantic.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    def migrate(value):
+        if type(value) is dict:
+            if value.get("schema_version") == "1.34":
+                value["schema_version"] = VNEXT_SCHEMA_VERSION
+            if value.get("$type") == "KernelPlan":
+                value.setdefault("calls", [])
+            if value.get("$type") == "SemanticOperationFact":
+                value.setdefault("call_occurrence_id", None)
+            for item in value.values():
+                migrate(item)
+        elif type(value) is list:
+            for item in value:
+                migrate(item)
+
+    migrate(payload)
+    registry = vnext_codec._type_registry()
+    init_fields = (
+        "semantic",
+        "derived_evidence",
+        "candidate_actions",
+        "phase_grouping_evidence",
+        "unresolved_semantic_fact_ids",
+        "accepted_hints",
+        "physical_overlay",
+        "compiled_constraints",
+        "resolved_schedule",
+        "realized_trace",
+    )
+    bundle = AnalysisPlanBundle(
+        **{
+            name: vnext_codec._decode(payload[name], registry)
+            for name in init_fields
+        }
+    )
+    if contraction_m is not None:
+        operations = []
+        for operation in bundle.semantic.operations:
+            if operation.kind != "contraction":
+                operations.append(operation)
+                continue
+            assert operation.primitive_payload is not None
+            arguments = tuple(
+                replace(argument, literal=contraction_m)
+                if argument.name == "m"
+                else argument
+                for argument in operation.primitive_payload.arguments
+            )
+            operations.append(
+                replace(
+                    operation,
+                    primitive_payload=replace(
+                        operation.primitive_payload,
+                        arguments=arguments,
+                    ),
+                )
+            )
+        bundle = replace(
+            bundle,
+            semantic=replace(bundle.semantic, operations=tuple(operations)),
+        )
+    return resolve_schedule(bundle)
+
+
+def _import_official_cache():
+    try:
+        from tilesight.tilesight_new_api.cache import (  # type: ignore[import-not-found]
+            SamplingConfig,
+            gemm_cache_problem,
+            model_cache,
+        )
+    except (ImportError, OSError):
+        if not OFFICIAL_TILESIGHT_ROOT.is_dir():
+            raise unittest.SkipTest("official TileSight source is unavailable")
+        sys.path.insert(0, str(OFFICIAL_TILESIGHT_ROOT))
+        from tilesight.tilesight_new_api.cache import (
+            SamplingConfig,
+            gemm_cache_problem,
+            model_cache,
+        )
+    return SamplingConfig, gemm_cache_problem, model_cache
+
+
+def _bundle():
+    return resolve_schedule(_unresolved_fixture())
+
+
+def _pointwise_cache_bundle(*, broadcast: bool) -> AnalysisPlanBundle:
+    """Turn the small schedule fixture into a four-CTA cache access."""
+
+    bundle = _unresolved_fixture()
+    semantic = bundle.semantic
+    axis = replace(
+        semantic.axes[0],
+        name="bx",
+        extent=4,
+        kind="block_binding",
+        binding_tag="blockIdx.x",
+    )
+    expression = replace(
+        semantic.expressions[0],
+        opcode="intimm" if broadcast else "var:bx",
+        expression_class="literal" if broadcast else "reference",
+        literal=0 if broadcast else None,
+    )
+    semantic = replace(
+        semantic,
+        launch=replace(semantic.launch, grid=(4, 1, 1)),
+        axes=(axis,),
+        expressions=(expression,),
+        domains=(replace(semantic.domains[0], shape=(1,)),),
+    )
+    return resolve_schedule(
+        replace(bundle, semantic=semantic, physical_overlay=None)
+    )
+
+
+def _architecture() -> CacheArchitectureSnapshot:
+    return CacheArchitectureSnapshot(
+        architecture_id="h200-sxm",
+        source_revision="c8be8db3e0230cb739effeae01fc65a5fd981561",
+        sm_count=132,
+        l2_capacity_bytes=50 * 1024 * 1024,
+        l1_5_group_size=8,
+        l1_5_capacity_per_group_bytes=180 * 1024,
+        l1_5_associativity=8,
+        l1_5_cacheline_bytes=128,
+        smem_capacity_per_sm_bytes=228 * 1024,
+    )
+
+
+def _model_config() -> CacheModelConfigSnapshot:
+    return CacheModelConfigSnapshot(
+        model_revision="cache-ir-v2-tile-units",
+        backend="tile_reuse_distance",
+        distance_unit="tile_allocation",
+        reuse_unit_policy="minimum_enabled_allocation",
+        l2_associativity=8,
+        l2_cacheline_bytes=128,
+        field_sources=(
+            ("l2_associativity", "pinned TileSight general GEMM helper"),
+            ("l2_cacheline_bytes", "pinned TileSight general GEMM helper"),
+        ),
+    )
+
+
+class CacheProjectionContractTests(unittest.TestCase):
+    def test_phase_memory_services_scale_once_by_active_sms(self):
+        capacity = MemoryServiceCapacitySnapshot(
+            "c8be8db3e0230cb739effeae01fc65a5fd981561",
+            "H200_SXM.set_to_microbench",
+            "a" * 64,
+            "locked",
+            1000.0,
+            2000.0,
+            4000.0,
+            8000.0,
+            (
+                ("memory.ddr", "fixture"),
+                ("memory.l2", "fixture"),
+                ("memory.l1_5", "fixture"),
+                ("memory.smem", "fixture"),
+            ),
+        )
+        demand = PhaseMemoryServiceDemand(
+            "phase.transfer",
+            (
+                ("memory.ddr", 100.0),
+                ("memory.l2", 200.0),
+                ("memory.smem", 400.0),
+            ),
+            ("access:x",),
+            ("b" * 64,),
+            shared_memory_evidence_digests=("c" * 64,),
+        )
+        provider = CachePhaseCostProvider(capacity, (demand,))
+        full, digest, evidence_digests, shared_digests = provider.services(
+            "phase.transfer", active_physical_sms=10
+        )
+        tail, same_digest, same_evidence_digests, same_shared_digests = provider.services(
+            "phase.transfer", active_physical_sms=4
+        )
+        self.assertEqual(
+            full,
+            {"memory.ddr": 1.0, "memory.l2": 1.0, "memory.smem": 0.5},
+        )
+        self.assertEqual(
+            tail,
+            {"memory.ddr": 0.4, "memory.l2": 0.4, "memory.smem": 0.2},
+        )
+        self.assertEqual(digest, same_digest)
+        self.assertEqual(evidence_digests, ("b" * 64,))
+        self.assertEqual(evidence_digests, same_evidence_digests)
+        self.assertEqual(shared_digests, ("c" * 64,))
+        self.assertEqual(shared_digests, same_shared_digests)
+
+    def test_unequal_demands_fail_closed_without_frequency_contract(self):
+        capacity = MemoryServiceCapacitySnapshot(
+            "c8be8db3e0230cb739effeae01fc65a5fd981561",
+            "H200_SXM.set_to_microbench",
+            "a" * 64,
+            "locked",
+            1000.0,
+            2000.0,
+            None,
+            8000.0,
+            (("memory.ddr", "fixture"),),
+        )
+        provider = CachePhaseCostProvider(
+            capacity,
+            (
+                PhaseMemoryServiceDemand(
+                    "resolved.a", (("memory.l2", 32.0),), ("access:a",), ("b" * 64,)
+                ),
+                PhaseMemoryServiceDemand(
+                    "resolved.b", (("memory.ddr", 32.0),), ("access:b",), ("c" * 64,)
+                ),
+            ),
+        )
+        mapping = {"resolved.a": "phase.guard", "resolved.b": "phase.guard"}
+        with self.assertRaisesRegex(ValueError, "frequency is not part"):
+            provider.remap_phase_ids(mapping)
+
+    def test_generic_pointwise_projection_distinguishes_streaming_and_broadcast(self):
+        _import_official_cache()
+        results = []
+        for broadcast in (False, True):
+            bundle = _pointwise_cache_bundle(broadcast=broadcast)
+            projected = project_cache_problem(
+                CacheProjectionRequest(
+                    "cache-projection-request/v1",
+                    bundle,
+                    bundle.resolved_schedule.root_execution_region_id,
+                    _architecture(),
+                    _model_config(),
+                    CacheProjectionPolicy(
+                        sample_budget=None,
+                        transaction_policy="payload_only",
+                    ),
+                )
+            )
+            self.assertEqual(projected.report.status, "approximate")
+            self.assertEqual(len(projected.bindings), 1)
+            self.assertEqual(projected.bindings[0].transport, "coalesced_ldst")
+            self.assertEqual(projected.bindings[0].payload_bytes_per_request, 2.0)
+            results.append(
+                evaluate_cache_projection(
+                    projected,
+                    tilesight_revision=_architecture().source_revision,
+                )
+            )
+        streaming, broadcast = results
+        self.assertLess(
+            broadcast.total_traffic.ddr_read_bytes,
+            streaming.total_traffic.ddr_read_bytes,
+        )
+
+    def test_partial_region_set_disables_cache_provider_instead_of_leaking_demand(self):
+        _import_official_cache()
+        from tilesight.arch import H200_SXM
+
+        bundle = _pointwise_cache_bundle(broadcast=False)
+        regions = bundle.resolved_schedule.execution_regions
+        self.assertGreaterEqual(len(regions), 2)
+        usable = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                regions[0].id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(
+                    sample_budget=None,
+                    transaction_policy="payload_only",
+                ),
+            )
+        )
+        self.assertIsNotNone(usable.problem)
+
+        def one_success_one_failure(request):
+            if request.modeling_region_id == regions[0].id:
+                return replace(usable, request_digest=request.request_digest)
+            access_ids = usable.report.covered_access_ids
+            owners = tuple(
+                AccessCostOwnership(
+                    access_id,
+                    "phase:unresolved",
+                    "unresolved",
+                    (access_id,),
+                )
+                for access_id in access_ids
+            )
+            return CacheProjectionResult(
+                request.request_digest,
+                None,
+                None,
+                (),
+                owners,
+                (),
+                CacheProjectionReport(
+                    "insufficient_evidence",
+                    None,
+                    (),
+                    access_ids,
+                    (),
+                    (),
+                ),
+            )
+
+        with patch(
+            "tilesight_for_tilelang.lowering.cache_cost.project_cache_problem",
+            side_effect=one_success_one_failure,
+        ):
+            provider = build_cache_phase_cost_provider(
+                bundle,
+                modeling_region_ids=(regions[0].id, regions[1].id),
+                arch=H200_SXM().set_to_microbench(),
+                tilesight_revision=_architecture().source_revision,
+            )
+        self.assertIsNone(provider)
+
+    def test_gemm_projection_rejects_fact_inconsistency_instead_of_using_shape_side_channel(self):
+        _import_official_cache()
+        bundle = _real_gemm_bundle(contraction_m=64)
+        request = CacheProjectionRequest(
+            "cache-projection-request/v1",
+            bundle,
+            bundle.resolved_schedule.root_execution_region_id,
+            _architecture(),
+            _model_config(),
+            CacheProjectionPolicy(
+                sample_budget=None,
+                unknown_traversal="row_major_if_proved",
+                transaction_policy="payload_only",
+            ),
+        )
+        projected = project_cache_problem(request)
+        self.assertEqual(projected.report.status, "insufficient_evidence")
+        self.assertIsNone(projected.problem)
+        self.assertIn(
+            "lhs access tile differs from contraction M/K tile",
+            projected.report.diagnostics[0].message,
+        )
+
+    def test_real_gemm_facts_match_official_cache_helper(self):
+        SamplingConfig, gemm_cache_problem, model_cache = _import_official_cache()
+        bundle = _real_gemm_bundle()
+        request = CacheProjectionRequest(
+            "cache-projection-request/v1",
+            bundle,
+            bundle.resolved_schedule.root_execution_region_id,
+            _architecture(),
+            _model_config(),
+            CacheProjectionPolicy(
+                sample_budget=None,
+                unknown_traversal="row_major_if_proved",
+                transaction_policy="payload_only",
+            ),
+        )
+        projected = project_cache_problem(request)
+        self.assertEqual(projected.report.status, "approximate")
+        self.assertEqual(len(projected.bindings), 3)
+        self.assertEqual(
+            tuple(item.inner_expansion_factor_for_kernel_report for item in projected.bindings),
+            (16, 16, 1),
+        )
+        official = gemm_cache_problem(
+            M=1024,
+            N=1024,
+            K=1024,
+            tb_m=128,
+            tb_n=128,
+            tb_k=64,
+            l2_capacity_bytes=50 * 1024 * 1024,
+            sm_count=132,
+            mem_levels={
+                "in1": (1, 0, 0, 2),
+                "in2": (1, 0, 0, 2),
+                "out1": (1, 0, 0, 2),
+            },
+            row_panel=1,
+            l1_5_group_size=8,
+            l1_5_capacity_per_group=180 * 1024,
+            l1_5_associativity=8,
+            l1_5_cacheline_bytes=128,
+            sampling=SamplingConfig(seed=0, sample_budget=None),
+        )
+        self.assertEqual(projected.problem.grid, official.grid)
+        self.assertEqual(projected.problem.traversal, official.traversal)
+        self.assertEqual(projected.problem.l2, official.l2)
+        self.assertEqual(projected.problem.l1_5, official.l1_5)
+        self.assertEqual(projected.problem.inner_iterations, official.inner_iterations)
+        self.assertEqual(projected.problem.reduction, official.reduction)
+        self.assertEqual(projected.problem.sampling, official.sampling)
+        for actual, expected in zip(projected.problem.accesses, official.accesses):
+            actual_payload = actual.canonical()
+            expected_payload = expected.canonical()
+            actual_payload["name"] = expected_payload["name"]
+            actual_payload["region"]["value"] = expected_payload["region"]["value"]
+            self.assertEqual(actual_payload, expected_payload)
+
+        projected_result = model_cache(projected.problem)
+        official_result = model_cache(official)
+        self.assertEqual(len(projected_result.per_access), len(official_result.per_access))
+        for actual, expected in zip(projected_result.per_access, official_result.per_access):
+            for item in fields(type(expected)):
+                if item.name == "name":
+                    continue
+                self.assertEqual(getattr(actual, item.name), getattr(expected, item.name))
+        self.assertEqual(projected_result.aggregate, official_result.aggregate)
+        self.assertEqual(projected_result.traffic, official_result.traffic)
+
+        stable = evaluate_cache_projection(
+            projected,
+            tilesight_revision=_architecture().source_revision,
+        )
+        self.assertEqual(
+            stable.aggregate_l2_hit_rate_of_l1_5_misses,
+            official_result.aggregate.l2_hit_rate,
+        )
+        self.assertEqual(
+            tuple(getattr(stable.total_traffic, item.name) for item in fields(stable.total_traffic)),
+            tuple(getattr(official_result.traffic, item.name) for item in fields(stable.total_traffic)),
+        )
+
+    def test_full_bundle_entry_preserves_existing_stage4_path(self):
+        from tilesight_for_tilelang.lowering import build_stage4_reports
+
+        bundle = _bundle()
+        old_analysis, old_suite = build_stage4_reports(
+            bundle.semantic, case_id="equivalence", arch=object()
+        )
+        new_analysis, new_suite = build_stage4_reports(
+            bundle, case_id="equivalence", arch=object()
+        )
+        self.assertEqual(new_analysis, old_analysis)
+        self.assertEqual(new_suite, old_suite)
+
+    def test_formal_profile_entry_passes_resolved_bundle_to_stage4(self):
+        from tilesight_for_tilelang.lowering import build_stage4_reports
+        from tilesight_for_tilelang.vnext_api import profile_primfunc
+
+        unresolved = _unresolved_fixture()
+        expected = resolve_schedule(unresolved)
+        analysis, readiness = build_stage4_reports(
+            expected.semantic, case_id="formal-entry", arch=object()
+        )
+        observed: list[object] = []
+        tilelang_module = ModuleType("tilelang")
+        tilelang_module.__version__ = "test"
+        tilesight_module = ModuleType("tilesight")
+        tilesight_module.__version__ = "test"
+
+        def capture(plan, **_kwargs):
+            observed.append(plan)
+            return analysis, readiness
+
+        with (
+            patch(
+                "tilesight_for_tilelang.vnext_api.analyze_semantic_primfunc_vnext",
+                return_value=(
+                    SimpleNamespace(
+                        provenance=SimpleNamespace(structural_hash="f" * 64)
+                    ),
+                    SimpleNamespace(call_op_counts={}),
+                    unresolved,
+                ),
+            ),
+            patch("tilesight_for_tilelang.lowering.build_stage4_reports", capture),
+            patch.dict(
+                sys.modules,
+                {"tilelang": tilelang_module, "tilesight": tilesight_module},
+            ),
+        ):
+            report = profile_primfunc(
+                object(),
+                gpu="h200",
+                kernel_id="formal-entry",
+                ir_only=True,
+                calibration=None,
+                arch=object(),
+            )
+        self.assertTrue(observed)
+        self.assertIs(type(observed[0]), AnalysisPlanBundle)
+        self.assertIsNotNone(observed[0].resolved_schedule)
+        self.assertEqual(observed[0].facts_digest, expected.facts_digest)
+        self.assertIsNotNone(report.semantic_plan)
+
+    def test_formal_profile_keeps_numeric_path_when_optional_compilation_is_unavailable(self):
+        from tilesight_for_tilelang.compiler import CompilationResult
+        from tilesight_for_tilelang.lowering import build_stage4_reports
+        from tilesight_for_tilelang.lowering.contracts import TileSightReadinessSuite
+        from tilesight_for_tilelang.lowering.results import TileSightLoweringSuite
+        from tilesight_for_tilelang.models import DeviceInfo, Diagnostic
+        from tilesight_for_tilelang.vnext_api import profile_primfunc
+
+        _import_official_cache()
+        unresolved = _unresolved_fixture()
+        real_bundle = _real_gemm_bundle()
+        analysis, readiness_all = build_stage4_reports(
+            real_bundle.semantic,
+            case_id="formal-entry",
+            arch=object(),
+        )
+        ready = readiness_all.reports["periodic.primary"]
+        readiness = TileSightReadinessSuite(
+            "formal-entry",
+            {ready.request_id: ready},
+        )
+        observed: list[object] = []
+        tilelang_module = ModuleType("tilelang")
+        tilelang_module.__version__ = "0.1.12"
+        tilesight_module = sys.modules["tilesight"]
+
+        def capture(plan, **kwargs):
+            observed.append(plan)
+            return analysis, readiness, TileSightLoweringSuite(
+                kwargs["case_id"], {}
+            )
+
+        compile_failure = CompilationResult(
+            None,
+            diagnostics=(
+                Diagnostic(
+                    "COMPILATION_FAILED",
+                    "error",
+                    "optional physical artifact unavailable",
+                    category="compilation",
+                    stage="compilation",
+                    boundary="tilelang.compile",
+                ),
+            ),
+        )
+        with (
+            patch(
+                "tilesight_for_tilelang.vnext_api.analyze_semantic_primfunc_vnext",
+                return_value=(
+                    SimpleNamespace(
+                        provenance=SimpleNamespace(structural_hash="f" * 64),
+                        prim_func=object(),
+                    ),
+                    SimpleNamespace(call_op_counts={}),
+                    unresolved,
+                ),
+            ),
+            patch(
+                "tilesight_for_tilelang.compiler.TileLangCompiler.compile",
+                return_value=compile_failure,
+            ),
+            patch(
+                "tilesight_for_tilelang.device.query_cuda_device",
+                return_value=(
+                    DeviceInfo(0, "NVIDIA H200", (9, 0), 132, 140 * 1024**3),
+                    (),
+                ),
+            ),
+            patch(
+                "tilesight_for_tilelang.lowering.build_stage4_reports",
+                return_value=(analysis, readiness),
+            ),
+            patch(
+                "tilesight_for_tilelang.lowering.build_stage6_lowering_results",
+                side_effect=capture,
+            ),
+            patch.dict(
+                sys.modules,
+                {"tilelang": tilelang_module, "tilesight": tilesight_module},
+            ),
+        ):
+            report = profile_primfunc(
+                object(),
+                gpu="h200",
+                kernel_id="formal-entry",
+                device=0,
+                calibration="auto",
+                arch=object(),
+            )
+        self.assertTrue(observed)
+        self.assertIs(type(observed[0]), AnalysisPlanBundle)
+        self.assertIsNotNone(observed[0].resolved_schedule)
+        self.assertEqual(
+            next(item for item in report.stages if item.stage == "compilation").status,
+            "failed",
+        )
+        self.assertNotEqual(
+            next(item for item in report.stages if item.stage == "model").status,
+            "skipped",
+        )
+
+    def test_compiled_kernel_identity_has_one_product_parser(self):
+        source = (
+            'extern "C" __global__ void '
+            '__launch_bounds__(256, 1) main_kernel(float* a) { a[0] = 0; }'
+        )
+        self.assertEqual(compiled_kernel_name_from_cuda(source), "main_kernel")
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            compiled_kernel_name_from_cuda(source + source.replace("main_kernel", "other"))
+
+    def test_request_digest_is_deterministic_and_index_is_internal(self):
+        bundle = _bundle()
+        region = next(
+            item
+            for item in bundle.resolved_schedule.execution_regions
+            if item.phase_ids
+        )
+        first = CacheProjectionRequest(
+            "cache-projection-request/v1",
+            bundle,
+            region.id,
+            _architecture(),
+            _model_config(),
+            CacheProjectionPolicy(sample_budget=None),
+        )
+        second = CacheProjectionRequest(
+            "cache-projection-request/v1",
+            bundle,
+            region.id,
+            _architecture(),
+            _model_config(),
+            CacheProjectionPolicy(sample_budget=None),
+        )
+        self.assertEqual(first.request_digest, second.request_digest)
+        self.assertEqual(first.phase_fact_index().bundle.facts_digest, bundle.facts_digest)
+        self.assertEqual(
+            first.request_digest,
+            content_digest(
+                {
+                    "schema_version": first.schema_version,
+                    "facts_digest": bundle.facts_digest,
+                    "modeling_region_id": region.id,
+                    "architecture": first.architecture,
+                    "model_config": first.model_config,
+                    "policy": first.policy,
+                }
+            ),
+        )
+        root = CacheProjectionRequest(
+            "cache-projection-request/v1",
+            bundle,
+            bundle.resolved_schedule.root_execution_region_id,
+            _architecture(),
+            _model_config(),
+        )
+        self.assertNotEqual(root.request_digest, first.request_digest)
+
+    def test_result_enforces_access_and_resource_ownership(self):
+        digest = "a" * 64
+        assumptions = CacheModelAssumptionSnapshot(
+            "cache-ir-v2-tile-units",
+            "tile_reuse_distance",
+            "tile_allocation",
+            32768.0,
+            "minimum_enabled_allocation",
+            8,
+            128,
+            _model_config().field_sources,
+        )
+        binding = CacheAccessBinding(
+            "load_access_a",
+            ("access:a",),
+            "phase:a",
+            "buffer:a",
+            "buffer:a",
+            "read",
+            "tma",
+            32768.0,
+            "inner",
+            "tile",
+            "once_per_inner_iteration",
+            1,
+            4,
+            1,
+            1.0,
+        )
+        result = CacheProjectionResult(
+            digest,
+            object(),
+            assumptions,
+            (binding,),
+            (AccessCostOwnership("access:a", "phase:a", "cache_hierarchy", ("fact:a",)),),
+            (
+                MemoryResourceCostOwnership(
+                    "phase:a", "access:a", "memory.ddr", "cache_hierarchy", ("fact:a",)
+                ),
+                MemoryResourceCostOwnership(
+                    "phase:a", "access:a", "memory.l2", "cache_hierarchy", ("fact:a",)
+                ),
+            ),
+            CacheProjectionReport(
+                "complete",
+                "b" * 64,
+                ("access:a",),
+                (),
+                (),
+                (),
+            ),
+        )
+        self.assertNotIn("problem", result.public_payload())
+        with self.assertRaisesRegex(ValueError, "exactly one numeric owner"):
+            CacheProjectionResult(
+                digest,
+                object(),
+                assumptions,
+                (binding,),
+                result.cost_ownership,
+                (*result.resource_cost_ownership, result.resource_cost_ownership[0]),
+                result.report,
+            )
+
+    def test_outer_tile_event_cannot_multiply_inner_iterations(self):
+        with self.assertRaisesRegex(ValueError, "cannot expand"):
+            CacheAccessBinding(
+                "store_access_c",
+                ("access:c",),
+                "phase:c",
+                "buffer:c",
+                "buffer:c",
+                "write",
+                "tma",
+                32768.0,
+                "post_loop",
+                "legacy_wave_boundary",
+                "once_per_outer_tile",
+                1,
+                4,
+                1,
+                1.0,
+            )
+
+    def test_incomplete_projection_cannot_keep_partial_problem(self):
+        with self.assertRaisesRegex(ValueError, "no problem"):
+            CacheProjectionReport(
+                "insufficient_evidence",
+                "b" * 64,
+                (),
+                ("access:unknown",),
+                (),
+                (),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
