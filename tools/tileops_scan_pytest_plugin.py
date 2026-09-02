@@ -14,9 +14,11 @@ Set ``TILESIGHT_TILEOPS_CAPTURE`` to the output JSON path, select ``ir-only`` or
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
 from collections.abc import Mapping
+from math import isfinite, isnan
 from pathlib import Path
 from typing import Any
 
@@ -40,8 +42,15 @@ def _type_id(value: Any) -> str:
 
 
 def _json_value(value: Any) -> Any:
-    if value is None or isinstance(value, (bool, int, float, str)):
+    if value is None or isinstance(value, (bool, int, str)):
         return value
+    if isinstance(value, float):
+        if isfinite(value):
+            return value
+        return {
+            "kind": "nonfinite_float",
+            "value": "nan" if isnan(value) else "inf" if value > 0 else "-inf",
+        }
     if isinstance(value, (tuple, list)):
         return [_json_value(item) for item in value]
     if isinstance(value, Mapping):
@@ -225,6 +234,231 @@ def _semantic_access_audit(plan: Any) -> dict[str, Any]:
     }
 
 
+def _periodic_descriptors(readiness_payload: Any) -> list[dict[str, Any]]:
+    if not isinstance(readiness_payload, Mapping):
+        return []
+    reports = readiness_payload.get("reports")
+    if not isinstance(reports, Mapping):
+        return []
+    entries = reports.get("$map")
+    if not isinstance(entries, list):
+        return []
+    result = []
+    for entry in entries:
+        if not isinstance(entry, list) or len(entry) != 2:
+            continue
+        request_id, report = entry
+        if (
+            not isinstance(report, Mapping)
+            or report.get("requested_scope") != "periodic_dag"
+        ):
+            continue
+        for region_id in report.get("selected_region_ids", ()):
+            if type(request_id) is str and type(region_id) is str:
+                result.append(
+                    {
+                        "descriptor_id": f"{request_id}:{region_id}",
+                        "region_id": region_id,
+                        "readiness_request_id": request_id,
+                    }
+                )
+    return result
+
+
+def _native_root_regions(readiness_payload: Any) -> list[str]:
+    if not isinstance(readiness_payload, Mapping):
+        return []
+    reports = readiness_payload.get("reports")
+    entries = reports.get("$map") if isinstance(reports, Mapping) else None
+    if not isinstance(entries, list):
+        return []
+    result = []
+    for entry in entries:
+        if not isinstance(entry, list) or len(entry) != 2:
+            continue
+        report = entry[1]
+        if (
+            not isinstance(report, Mapping)
+            or report.get("requested_scope") != "full_native"
+        ):
+            continue
+        result.extend(
+            item for item in report.get("selected_region_ids", ()) if type(item) is str
+        )
+    return list(dict.fromkeys(result))
+
+
+def _stage0_semantic_universe(plan: Any, readiness_payload: Any) -> dict[str, Any]:
+    """Capture complete identity inputs; make no support or cost decision."""
+
+    if not isinstance(plan, Mapping) or not isinstance(plan.get("semantic"), Mapping):
+        return {"status": "unavailable"}
+    semantic = plan["semantic"]
+
+    def records(name: str, fields: tuple[str, ...]) -> list[dict[str, Any]]:
+        result = []
+        for item in semantic.get(name, ()):
+            if not isinstance(item, Mapping) or not isinstance(item.get("id"), str):
+                continue
+            result.append({key: _json_value(item.get(key)) for key in fields})
+        return result
+
+    calls = records(
+        "calls",
+        (
+            "id",
+            "stable_id",
+            "occurrence_ids",
+            "call_surface_id",
+            "operator_identity",
+            "callee_identity",
+            "effect_set",
+            "resolution",
+        ),
+    )
+    accesses = records(
+        "accesses",
+        (
+            "id",
+            "stable_id",
+            "occurrence_ids",
+            "buffer_id",
+            "access_kind",
+            "index_root_ids",
+            "value_root_id",
+            "predicate_expr_id",
+            "requested_transport",
+            "region_shape",
+            "enclosing_axis_ids",
+        ),
+    )
+    buffers = records(
+        "buffers", ("id", "stable_id", "name", "shape", "dtype", "scope", "role")
+    )
+    axes = records("axes", ("id", "stable_id", "name", "extent", "kind", "binding_tag"))
+    loops = records(
+        "loops",
+        (
+            "id",
+            "stable_id",
+            "region_id",
+            "axis_id",
+            "loop_kind",
+            "trip_count",
+            "trip_count_expr_id",
+            "pipeline_stages",
+            "persistent",
+        ),
+    )
+    launch = semantic.get("launch")
+    block_axes = [
+        item
+        for item in axes
+        if isinstance(item.get("binding_tag"), str)
+        and item["binding_tag"].startswith("blockIdx.")
+    ]
+    launch_rank = len(launch.get("grid", ())) if isinstance(launch, Mapping) else 0
+    launch_audit = {
+        "launch": _json_value(launch),
+        "block_axes": block_axes,
+        "topology_kind": (
+            "review_candidate_multi"
+            if len(block_axes) > launch_rank
+            else "single_candidate"
+        ),
+    }
+
+    periodic = _periodic_descriptors(readiness_payload)
+    native_roots = _native_root_regions(readiness_payload)
+    return {
+        "status": "complete",
+        "calls": calls,
+        "accesses": accesses,
+        "buffers": buffers,
+        "axes": axes,
+        "loops": loops,
+        "launch": launch_audit,
+        "structural_status": "request_projection_only",
+        "periodic_descriptors": periodic,
+        "native_root_region_ids": native_roots,
+    }
+
+
+def _materialize_stage0_entry(
+    builder: Any, specialization: Mapping[str, Any]
+) -> tuple[Any | None, dict[str, Any]]:
+    """Materialize once so entry identity survives later semantic failures."""
+
+    try:
+        from tilesight_for_tilelang.entry import select_primfunc
+
+        if callable(getattr(builder, "get_tir", None)):
+            materialized = builder.get_tir(**dict(specialization))
+        else:
+            materialized = getattr(builder, "prim_func", None)
+        prim_func, symbol, _selection = select_primfunc(materialized, None)
+        script = prim_func.script()
+        record = {
+            "status": "concrete_primfunc",
+            "primfunc_symbol": symbol,
+            "primfunc_digest": hashlib.sha256(script.encode("utf-8")).hexdigest(),
+        }
+        try:
+            block_axes = []
+            from tvm import tirx
+
+            def visit(node: Any) -> bool:
+                if not isinstance(node, tirx.For) or node.thread_binding is None:
+                    return True
+                tag = str(node.thread_binding.thread_tag)
+                if tag.startswith("blockIdx."):
+                    block_axes.append(
+                        {
+                            "ordinal": len(block_axes),
+                            "binding_tag": tag,
+                            "extent": str(node.extent),
+                        }
+                    )
+                return True
+
+            tirx.stmt_functor.pre_order_visit(prim_func.body, visit)
+            from tilesight_for_tilelang.coverage_stage0 import (
+                project_repeated_block_binding_domains,
+            )
+
+            launch_domains = project_repeated_block_binding_domains(block_axes)
+            record["tir_launch_evidence"] = {
+                "status": "complete",
+                "block_axes": block_axes,
+                "launch_domains": launch_domains,
+                "canonical_grid_rank": 3,
+                "topology_kind": (
+                    "review_candidate_multi"
+                    if len(launch_domains) > 1
+                    else "single_candidate"
+                ),
+            }
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except Exception as error:  # noqa: BLE001 - separate launch evidence axis
+            record["tir_launch_evidence"] = {
+                "status": "failed",
+                "exception_type": type(error).__name__,
+                "exception_message": str(error)[:500],
+            }
+        return prim_func, record
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception as error:  # noqa: BLE001 - typed scan evidence
+        return None, {
+            "status": "adapter_entry_failed",
+            "diagnostic_code": "ARTIFACT_INVALID",
+            "diagnostic_boundary": "adapter.kernel.materialize",
+            "exception_type": type(error).__name__,
+            "exception_message": str(error)[:500],
+        }
+
+
 def _work_facet_audit(payload: Any) -> dict[str, Any]:
     """Persist compact facet evidence instead of inferring it from diagnostics."""
 
@@ -296,7 +530,13 @@ def _work_facet_audit(payload: Any) -> dict[str, Any]:
     }
 
 
-def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
+def _profile_kernel(
+    kernel: Any,
+    *,
+    numeric: bool,
+    call_args: tuple[Any, ...] = (),
+    call_kwargs: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     kernel_class = _type_id(kernel)
     base = {
         "test_id": _CURRENT_TEST,
@@ -314,7 +554,33 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
         entry_surface = "_compiled_fn"
         builder = compiled
         specialization = {}
+    entry_resolution = None
+    try:
+        from tilesight_for_tilelang._tileops.entry_provider import (
+            SUPPORTED_TILEOPS_REVISION,
+            TileOpsEntryProviderV1,
+        )
+
+        entry_resolution = TileOpsEntryProviderV1(
+            tileops_revision=SUPPORTED_TILEOPS_REVISION
+        ).resolve(
+            kernel,
+            call_args=call_args,
+            call_kwargs=call_kwargs,
+        )
+        if entry_resolution.status == "single":
+            candidate = entry_resolution.candidates[0]
+            entry_surface = "tileops_entry_provider_v1"
+            builder = candidate.prim_func
+            specialization = {}
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception:  # noqa: BLE001 - scan fallback remains observable below
+        entry_resolution = None
     if not (
+        entry_resolution is not None
+        and entry_resolution.status == "single"
+    ) and not (
         callable(getattr(builder, "get_tir", None))
         or getattr(builder, "prim_func", None) is not None
     ):
@@ -322,13 +588,28 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
             **base,
             "disposition": "builder_unavailable",
             "entry_surface": None,
+            "entry_provider_status": (
+                None if entry_resolution is None else entry_resolution.status
+            ),
+            "entry_materialization": {
+                "status": "entry_provider_unavailable",
+                "diagnostic_code": "TILEOPS_ENTRY_PROVIDER_UNAVAILABLE",
+                "diagnostic_boundary": "tileops.entry_provider",
+            },
         }
     try:
         from tilesight_for_tilelang import profile_tilelang_kernel
         from tilesight_for_tilelang.report_validation import require_valid_report
 
+        stage0 = os.environ.get("TILESIGHT_TILEOPS_STAGE0") == "1"
+        prim_func = None
+        entry_materialization = None
+        if stage0:
+            prim_func, entry_materialization = _materialize_stage0_entry(
+                builder, specialization
+            )
         structural_report = profile_tilelang_kernel(
-            builder,
+            prim_func if prim_func is not None else builder,
             gpu="h200",
             ir_only=True,
             specialization=specialization,
@@ -339,7 +620,7 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
         report = structural_report
         if numeric and not extern:
             report = profile_tilelang_kernel(
-                builder,
+                prim_func if prim_func is not None else builder,
                 gpu="h200",
                 device=int(os.environ.get("TILESIGHT_TILEOPS_DEVICE", "0")),
                 ir_only=False,
@@ -351,6 +632,9 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
             **base,
             "disposition": "excluded_call_extern" if extern else "profiled",
             "entry_surface": entry_surface,
+            "entry_provider_status": (
+                None if entry_resolution is None else entry_resolution.status
+            ),
             "entry_specialization": _json_value(specialization),
             "overall_status": report.overall_status,
             "tir_structural_hash": (
@@ -360,6 +644,11 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
             ),
             "concrete_extern_evidence": extern,
             "profile_mode": "numeric" if numeric else "ir-only",
+            **(
+                {"entry_materialization": entry_materialization}
+                if entry_materialization is not None
+                else {}
+            ),
             "readiness": _json_value(report.readiness),
             "numeric_requests": _numeric_summary(report),
             **(
@@ -372,6 +661,19 @@ def _profile_kernel(kernel: Any, *, numeric: bool) -> dict[str, Any]:
                     ),
                 }
                 if os.environ.get("TILESIGHT_TILEOPS_INCLUDE_ACCESS_AUDIT") == "1"
+                or stage0
+                else {}
+            ),
+            **(
+                {
+                    "stage0_semantic_universe": _stage0_semantic_universe(
+                        structural_report.semantic_plan,
+                        structural_report.readiness,
+                    )
+                }
+                if stage0
+                and entry_materialization is not None
+                and entry_materialization.get("status") == "concrete_primfunc"
                 else {}
             ),
             "stages": [
@@ -450,7 +752,12 @@ def pytest_configure(config: pytest.Config) -> None:
         ):
             _PROFILED_CLASSES.add(kernel_class)
             _PROFILE_RECORDS.append(
-                _profile_kernel(self, numeric=profile_mode == "numeric")
+                _profile_kernel(
+                    self,
+                    numeric=profile_mode == "numeric",
+                    call_args=args,
+                    call_kwargs=kwargs,
+                )
             )
         raise _KernelBoundaryCaptured()
 
@@ -502,4 +809,11 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "profile_observation_count": len(_PROFILE_RECORDS),
         "profile_observations": _PROFILE_RECORDS,
     }
+    if os.environ.get("TILESIGHT_TILEOPS_STAGE0") == "1":
+        environment_digest = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE0_ENVIRONMENT_DIGEST"
+        )
+        if not environment_digest:
+            raise RuntimeError("Stage-0 capture has no environment identity")
+        payload["stage0_environment_identity_digest"] = environment_digest
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")

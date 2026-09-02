@@ -10,6 +10,7 @@ from tilesight_for_tilelang._tileops.entry_provider import (
     SUPPORTED_TILEOPS_REVISION,
     TileOpsEntryProviderV1,
     encode_entry_resolution,
+    validate_encoded_entry_candidate,
     validate_entry_resolution,
 )
 from tools.build_tileops_scan_candidate_r1 import build_candidate
@@ -78,6 +79,61 @@ def test_signature_projection_uses_versioned_aliases_once() -> None:
     assert evidence.details["ignored_config_keys"] == ["unused"]
 
 
+def test_encoded_candidate_replays_stable_and_occurrence_identities() -> None:
+    def signature(threads_arg):
+        pass
+
+    resolution = _provider().resolve(
+        _Kernel(_Builder(signature, _primfunc()), {"threads": 128}),
+        discovering_op="test.Op",
+        launch_group_id="launch:test",
+    )
+    candidate = encode_entry_resolution(resolution)["candidates"][0]
+    assert (
+        validate_encoded_entry_candidate(
+            candidate,
+            discovering_op="test.Op",
+            launch_group_id="launch:test",
+        )
+        == []
+    )
+    forged_surface = deepcopy(candidate)
+    forged_surface["source_surface_id"] = "forged.surface"
+    forged_surface["identity_payload"]["source_surface_id"] = "forged.surface"
+    for evidence in forged_surface["evidence"]:
+        evidence["source_surface_id"] = "forged.surface"
+    assert "encoded candidate stable specialization identity drifted" in (
+        validate_encoded_entry_candidate(
+            forged_surface,
+            discovering_op="test.Op",
+            launch_group_id="launch:test",
+        )
+    )
+    forged_entry = deepcopy(candidate)
+    forged_entry["entry_id"] = "tke1:" + "0" * 64
+    assert "encoded candidate entry identity drifted" in (
+        validate_encoded_entry_candidate(
+            forged_entry,
+            discovering_op="test.Op",
+            launch_group_id="launch:test",
+        )
+    )
+
+
+def test_signature_projection_drops_stale_tile_n_without_class_routing() -> None:
+    def signature(block_m, threads):
+        pass
+
+    builder = _Builder(signature, _primfunc())
+    resolution = _provider().resolve(
+        _Kernel(builder, {"block_m": 16, "threads": 256, "tile_n": 0})
+    )
+    assert resolution.status == "single"
+    assert builder.calls == [{"block_m": 16, "threads": 256}]
+    evidence = resolution.candidates[0].evidence[0]
+    assert evidence.details["ignored_config_keys"] == ["tile_n"]
+
+
 def test_missing_required_parameter_is_opaque_and_never_calls_builder() -> None:
     def signature(tile_n):
         pass
@@ -105,7 +161,9 @@ def test_materialized_module_splits_into_independent_candidates() -> None:
     kernel = _Kernel(Module(), {})
     resolution = _provider().resolve(kernel, launch_group_id="launch:1")
     assert resolution.status == "multi_separable"
-    assert [item.identity_payload["tir_global_symbol"] for item in resolution.candidates] == [
+    assert [
+        item.identity_payload["tir_global_symbol"] for item in resolution.candidates
+    ] == [
         "first",
         "second",
     ]
@@ -291,12 +349,8 @@ def test_versioned_split_surface_selection_uses_runtime_predicate() -> None:
         def forward(self, q, k, v, real_seqlen_kv):
             return q, k, v, real_seqlen_kv
 
-    short = _provider().resolve(
-        ConditionalKernel(), call_args=(None, None, None, 128)
-    )
-    long = _provider().resolve(
-        ConditionalKernel(), call_args=(None, None, None, 512)
-    )
+    short = _provider().resolve(ConditionalKernel(), call_args=(None, None, None, 128))
+    long = _provider().resolve(ConditionalKernel(), call_args=(None, None, None, 512))
     assert short.status == long.status == "single"
     assert short.candidates[0].source_surface_id.endswith(".no_split_jit.V1")
     assert long.candidates[0].source_surface_id.endswith(".split_jit.V1")
@@ -309,12 +363,8 @@ def test_versioned_unmaterialized_catalog_distinguishes_dynamic_and_multi() -> N
         owner.__module__ = module
         return owner()
 
-    dynamic = make_kernel(
-        "tileops.kernels.norm.rms_norm", "RMSNormKernel"
-    )
-    multi = make_kernel(
-        "tileops.kernels.deltanet.deltanet_fwd", "DeltaNetFwdKernel"
-    )
+    dynamic = make_kernel("tileops.kernels.norm.rms_norm", "RMSNormKernel")
+    multi = make_kernel("tileops.kernels.deltanet.deltanet_fwd", "DeltaNetFwdKernel")
     dynamic_resolution = _provider().resolve(dynamic)
     multi_resolution = _provider().resolve(multi)
     assert dynamic_resolution.status == "opaque"
@@ -373,9 +423,7 @@ def test_r1_candidate_is_deterministic_and_split_aware() -> None:
     observation = json.loads(
         (MANIFESTS / "tileops-entry-provider-observation-r1.json").read_text()
     )
-    published = json.loads(
-        (MANIFESTS / "tileops-scan-candidate-r1.json").read_text()
-    )
+    published = json.loads((MANIFESTS / "tileops-scan-candidate-r1.json").read_text())
     rebuilt = build_candidate(baseline, observation, manifest_dir=MANIFESTS)
     assert rebuilt == published
     assert validate_candidate_snapshot(rebuilt, manifest_dir=MANIFESTS) == []

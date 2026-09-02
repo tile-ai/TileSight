@@ -26,6 +26,8 @@ artifacts/*
 artifacts/h200-work-calibration-20260901/*
 !artifacts/h200-work-calibration-20260901/*.json
 !artifacts/h200-work-calibration-20260901/*.cu
+!artifacts/h200-work-calibration-20260901/global_fragment_stream-64x128.gpu-state-before.csv
+!artifacts/h200-work-calibration-20260901/global_fragment_stream-64x128.gpu-state-after.csv
 artifacts/dag-lowering-stage2-contract-gate-local.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*

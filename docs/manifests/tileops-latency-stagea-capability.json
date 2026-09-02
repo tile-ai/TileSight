@@ -1,0 +1,985 @@
+{
+  "payload": {
+    "capability_contract_snapshot_digest": "b0050e16ee961d5c88bdd626ddea794b123fc99fef416997a11614879c10acd6",
+    "capture_projection_digest": "6f13c3fc4d4e9014bc4701ddd3452db22735fc60abcf4b6734294714c06690ca",
+    "counts": {
+      "diagnostic_subjects": 22,
+      "guarded_accesses": 64,
+      "official_calls_allowed": 0,
+      "requests": 19,
+      "service_demands": 64
+    },
+    "generator_source_digests": [
+      [
+        "src/tilesight_for_tilelang/lowering/capability.py",
+        "9ec31797178ac238a9cefbe61b0420bd2401bbe29b4a1b71959ff16596e7fad5"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/codec.py",
+        "fd0edbcaccb19d1b913da7bb5aea847b236e8907fd668ad1bdd87c3f04d131db"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/results.py",
+        "ac4bf082083279f294afb49f15c9be0322a2a231fe7f19abb79a5e5916a36a1a"
+      ],
+      [
+        "src/tilesight_for_tilelang/lowering/assembler.py",
+        "617ff0927a1baefc24978268117b02a5aa9d946862d392551f310eea8bf6eb85"
+      ],
+      [
+        "src/tilesight_for_tilelang/coverage_stagea.py",
+        "40488eefd95dfbd2e7c4f543dc8d254c860bafe09e95d2fc6747038c48154ded"
+      ],
+      [
+        "tools/build_tileops_latency_stagea_capability.py",
+        "79a1c82ab30990fe030dccb72906fd2dcfc5311a8a65c30002553a64cb21f672"
+      ]
+    ],
+    "primary_capture_byte_digest": "cc9d98fac5e50ddfcc9e43edb962a3f03327cd009dec13e41ced5b92c128bb57",
+    "records": [
+      {
+        "capability_assessment_digest": "89506135cdf882b61b50b905c619a0a121d74d94e36d5ff2bd0954769570d443",
+        "compiled_kernel_digest": "8fad8cde2f548e4f7631167846eaa1084da3ac4d6208a6ffe59131462f9d4288",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.MaximumFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "970f23d10b227227877b625520fdf849faecd98cf8ab0aabd9ac575f5131d342",
+        "record_digest": "1b9dd32af568ce53b883eb6db9d0c65e89684b6717408d336cbb9eb70a5de460",
+        "request_digest": "1e71d3a72a876f4de9063ecdb123f048af29f3fd1b0b22c50fe62e64d1f6c150",
+        "request_membership_digest": "1f91e43f63492fbe094888b20d37865a8d30a312f29374d60cdb1b7f05dffa3f",
+        "result_decision_digest": "fd1f9d0e754bab095cb38cd0a1bed8c2083112236e4fde773691a019ce637358",
+        "service_demand_count": 7,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "60adb038aee880585ef1d95ffb451d73e6ab52058f19aabaa1f9bbd333812451",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "980d35d561cb3de26400fd5afccc5d19030ffcf4398e004e643b138a7ae3bd12",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "4d26cc0c06044e20b2d73dfae0044a5412a1f858eb446aae17f4a7346700c639",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0006"
+              },
+              {
+                "access_key_digest": "df3c58f7dadf5b41933431119ac456c5f2dff5fb970acf9291af592e7004d432",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0007"
+              },
+              {
+                "access_key_digest": "8661a6c23dd656e88c966139f5376d526c6f30527ee49aaa790d3c26231e060d",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0008"
+              },
+              {
+                "access_key_digest": "bde92b6b537a5bf1e9961b7ac3061629ac9135c1abcb24039019dc1ed9001362",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0009"
+              },
+              {
+                "access_key_digest": "9fc2184ab9499c11b75e054ba1ce2a20a4480c8b2b64f1953e440266c923e3ff",
+                "alternative_key_digest": "5878247b2126df0ae946c2414eb9e17ae78a3357ffd7b9677e2c7226935fb1fb",
+                "semantic_access_id": "access:0010"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "745cef43083f20ee9c678bdc47297287c3526cb552792bf5bc24e041c9109119"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "f78200ddd8c70c2d383a20bbc6cd0765caeb938189465567518488631ba5ec54",
+        "compiled_kernel_digest": "03e0d486baa35edfb93b26762012faf480d3d3d183feaeef7285c14bab20b6ed",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.MinimumFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "49eb396934e0e0bee9bc6874a36bf0d0725f0d8227057ea8752754f89f1a23d5",
+        "record_digest": "51aaf0c6fca4575e1e894188fd5fa702c1f2c689f47ecb6d1442ab7e428c29d3",
+        "request_digest": "2826d3f456662103c842ffc252308ce07f298647eea8e93abf7eab1cc70009b9",
+        "request_membership_digest": "56bda6631054687a951fa9223ed2ebf2c9d18e78cbefc89496a559fc6c469b27",
+        "result_decision_digest": "3d83f879a6db17f3751bb6278850ca83925563bec7c2ba7064091a0891dd08e7",
+        "service_demand_count": 7,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "aee625c9b6c596070fe005048377db375c4f7842999849cb3733802c31e3db86",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "3f0bcebfc73fb5ff3dfb3064b91fbedd0d0a97965aba808eb1f35013cb9085ab",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "126d58e1e490fde81d6da3577ff383a1db53951600698c28f92ac21e241eef68",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0006"
+              },
+              {
+                "access_key_digest": "9f47f3ee9e616aaed9cfca8cc4327fdd9e6cfb4c6283fb7c67a4ec7ae6973196",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0007"
+              },
+              {
+                "access_key_digest": "fa839563629fa407df50a2253e6b0c880ab0cda7e43b23e7c93eca3532d9d443",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0008"
+              },
+              {
+                "access_key_digest": "a9ecc02825c4f743b0f80de0951851b3532844e7da2e30ef628f9fb8546677e8",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0009"
+              },
+              {
+                "access_key_digest": "14948c81096cfef5f3902669c3c3505f245eb2b2fbe0ce36585433bff79ad126",
+                "alternative_key_digest": "85cee484ae9b863d71ac6da5d0e42e2207a6e84002ce1c1028833f864017fbb8",
+                "semantic_access_id": "access:0010"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "f26bfac14165807644034e26156f7bdd5f13bdf0814de6e92b17cff0ea9d1ff4"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "db728721860d71f28f7606b38683933f61ffccf36bd479b01321ea60c89b5a0c",
+        "compiled_kernel_digest": "109dffff136aa0ebf0235dba25dede668161ef1a018a6f805e68bff697dec78c",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.HardsigmoidFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "7d8eabf70a5969cf32e5743ba768b791497dec66a2db7beed2e3226f40176827",
+        "record_digest": "815fda6cb31736ded262e413ec5f07135e735efdefa227d79c7c0541b4299dcb",
+        "request_digest": "3694512a6a342bd780a39bf9c23d03f806e6b7f744a1cb1d68a8fb30b9706c5b",
+        "request_membership_digest": "5ae825ba4582cd0b70723d3f0c998a81c53d0cd8a3777ddeea972ba3a1ca1937",
+        "result_decision_digest": "b9006b4a50640362b2afc1eee80bb94938d634262efd4d9c7e1f7a0c80bd4c71",
+        "service_demand_count": 2,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "eec5b1b955d1d90ee0864fa176534944dea84bebefb161a6d1c83344bd45eb3f",
+                "alternative_key_digest": "73ac5199062ccb3971a4aef2713220ecd6ace774e5af6cc29fc3e52f8968202f",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "aa8250cdd7626f623b76938183ce5a9ca36cd43cfb49169f462f80953c1b373e",
+                "alternative_key_digest": "73ac5199062ccb3971a4aef2713220ecd6ace774e5af6cc29fc3e52f8968202f",
+                "semantic_access_id": "access:0003"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "9730fa9393e2e00a7d82392e982d5313424adfbe5575bb45ac80b15517cde8bb"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "824fa28e1367ccb0465dd1ecc4c40ec4c9ef6eb3044c97d4342b388c487e73e1",
+        "compiled_kernel_digest": "b7a54f70f755ce483c686c4ea4b16a8a12b73813230a9d9e60e9708e571cb0b5",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.SignFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "4c6050bf00add8ea04441e1810f51f8c2f9b24f8c8b03e969f13d33860615036",
+        "record_digest": "517ac9cdf861ed4267f5e77f6c4191e0f6f82cb002e8b0f5d88e975eb80c3c4c",
+        "request_digest": "4a2f6ab973d5823f1ae3675b18d87e14ed4d937b30468854fb1346cc278fdc35",
+        "request_membership_digest": "23847c3aae3863de1467c570693d756ca5340e011239f467996962f1b5f12e67",
+        "result_decision_digest": "e35281af061b37aa15282c35e7f17cf03d27c6949cae126a9422601938abedb2",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "9734c01319d9a511086b2b4d55a137605793926194b5bab985cf5f6c262e3e45",
+                "alternative_key_digest": "49a7e5b86b5dc8fff886492d1f2ed86f60c92b3d369cd4256fa2cd69d671b1f4",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "79e87827cd848c8a386617d8787e882b887e96b0e2780c46329c27e6ecb8e9a3",
+                "alternative_key_digest": "49a7e5b86b5dc8fff886492d1f2ed86f60c92b3d369cd4256fa2cd69d671b1f4",
+                "semantic_access_id": "access:0003"
+              },
+              {
+                "access_key_digest": "1349f00887a735f14634331b06bff568bf03818b42c71b63a97b1b9a3e3c7f62",
+                "alternative_key_digest": "49a7e5b86b5dc8fff886492d1f2ed86f60c92b3d369cd4256fa2cd69d671b1f4",
+                "semantic_access_id": "access:0004"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "68c3cf896aa46b6be87c522b32b6c2510c57a09361136322475a17e2cc5bf696"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "99e1e7dcf3b8b31cbeb1996e16d2dbee9ffc76306bfaaae620da933b25396f74",
+        "compiled_kernel_digest": "b2cfbad3a610b86436de4155fe5aed87057b353b1b54dcc151865664a49b5462",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.BitwiseXorFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "9754a7975cbb47c45fb26f66b31ba0f9506ee2f6168cb85700808fd33e84129b",
+        "record_digest": "af6f968c474ee76534bc5d395b79239e6236d4e5e87dca9187341b120fc53b6d",
+        "request_digest": "550b3ebbff12e71a827d16d214cd95d185fe0a03d24bcb3de92d5625b5290a4a",
+        "request_membership_digest": "0389ef1e74e618a65dd45ea337a6828c55a0717e47de0afd8a90f8659c261503",
+        "result_decision_digest": "67c9c792d60f1b60d60653626e23f44e2e1ae0333333897891b2d56ddc0ea5b9",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "402161d456c5d67326101de9ef542eec7f68df1b2323ac11e3cdb7039e4864af",
+                "alternative_key_digest": "49004f581d35bb5deeb149365048a371a05f442c3135b1865fd8b9a3e6a5c99f",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "2dbe19a0622aca8f6bee81082a0f13eefefde1059577f3056650005fce2b1d5c",
+                "alternative_key_digest": "49004f581d35bb5deeb149365048a371a05f442c3135b1865fd8b9a3e6a5c99f",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "489973b065cb1a8082035d9e48ad9381f72763481c98f59a01cdafe2bc1c0669",
+                "alternative_key_digest": "49004f581d35bb5deeb149365048a371a05f442c3135b1865fd8b9a3e6a5c99f",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "5a9f132ef66f4743cd03c43daabdf38b5ccb28313e84e9610e430451b49f7c5e"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "1fa742efa2aa7bf3904ce2d066fcbff0dac8ac1c76ab504aba47683586f08c79",
+        "compiled_kernel_digest": "a665f342950c3804eb458c8e0923d9bbbb85072a51e8eaf35a762394279b52a9",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.MulFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "450082ff9647c175de6d770e5ede2472970e597847af564b5da0a046d7f3d7e2",
+        "record_digest": "3d72d237a94ca72a31755c1955ceb0d19ee89b127349705ead9ab29cb3cbfb4b",
+        "request_digest": "5d1d116baeb438269d7c0d84f8716eec7d945f41eceda253847b3703c442bc8b",
+        "request_membership_digest": "72a4f3541fdad859250b5e5cb03e72c7d1243792d8eabfa5f73dee1bc9d7307a",
+        "result_decision_digest": "800ed2836a3bdb7152e1ca16bf9a44f6212170bacdc2d4721d199b92c81a7d16",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "43129eb6faa898a5fe7d004a9951d63aa50294dcf5dd42df16d45d05c0aee666",
+                "alternative_key_digest": "c4bacfe0db6a093376fd9ef4c1b33b89e05270267f413062e806a6eb54580661",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "c8f53f778738e6b1efcd2c2d6c97f8291df85f8e3ec531d9b1f20487e6d2e6e5",
+                "alternative_key_digest": "c4bacfe0db6a093376fd9ef4c1b33b89e05270267f413062e806a6eb54580661",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "1d5fb982711794dcec3000ae7e70306c175946563945a2000d6e3c43cf40d3f0",
+                "alternative_key_digest": "c4bacfe0db6a093376fd9ef4c1b33b89e05270267f413062e806a6eb54580661",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "a2f16576f8f96c4bca6aa037a6511509ec6726080f8ef3f6bbfb2d583b109af2"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "c95974ebcdc5d5ff942018eda1ac9c9020070f83e966a0050a1dcee70b0726ef",
+        "compiled_kernel_digest": "ac82294097253b5cdf977d0d90d4617590f93188d5807364888e92a3e0484a23",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.ReciprocalFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "45e3934aa8f3a80d90964be2636a8d219a2c87979138761207c1be286f81b60e",
+        "record_digest": "dc43c984af44883e336ece707296bd69110cf837f6ea47385d2cd57b824dc6aa",
+        "request_digest": "7138f50d694a3fdb3e4e273e5c7dce2ad63b0c1fc33263aa654aeef5b69ae2fb",
+        "request_membership_digest": "97c59cb4c354b9c26a408defd8c2b1de7ccd91d54ef76938cabedac4d776aaab",
+        "result_decision_digest": "c6bd2f0399c55188ff4848071e076bec44ce709dda408f4eef67dd47230752b5",
+        "service_demand_count": 2,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "5f6a190d671578c7d9ee4b664d1e38836a7a77d09b795b387bc6ab5d6893a4ff",
+                "alternative_key_digest": "2048b914d6ddd077527dc1cfbd806a93da08888d00ff834d578d2bb013e839d3",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "70b93d2366bc2522b1c57540c839fd8fe11637b4448e758cd8b17d7947593177",
+                "alternative_key_digest": "2048b914d6ddd077527dc1cfbd806a93da08888d00ff834d578d2bb013e839d3",
+                "semantic_access_id": "access:0003"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "a2cda78eff6f5f134a601eb38124f5614ce25364eeca5c5bb3e08021cea68533"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "1490974ec827472af4f72a255fe378d9bf03492e7a3f7d82cb5b5a7e84ba76c1",
+        "compiled_kernel_digest": "2d8a8e982e92d673948ab5102341679d96fe5adc1c63e650dffa83d1529a3887",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.AbsFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "36f7db3f3c8bb925d151d6b978c5056ad5a10c930de9b44b14a119958c6970ce",
+        "record_digest": "21dbd345509fdb9e5d5c7f1f79bc557f4d4637eba6ab0258cc0bcc12e0019492",
+        "request_digest": "739048bec4df93051feb3e12d9ba64b3ed205f6c1e01e4b6499616f85e74babd",
+        "request_membership_digest": "7bdc5a32efed674a5692c2ffeca32d48d88294172c5676d1fe9ea0c8eae81e76",
+        "result_decision_digest": "b6220af61ed9d37882536972d6353ff5ea7af55aa1f9d53d2517dee9a64b5a0b",
+        "service_demand_count": 2,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "775401a72835af6ff6d6d6decf1b69b375bde74dc7bd4ea3e51250d32d01502a",
+                "alternative_key_digest": "d2b857ca225b5858b799c8f7c78033c8bc4bae5fb66f3dc63ef7e1b878c64f11",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "a8b27cd97917b3ad9ee7cab52b2467ddc9fc228667ed283f5f6fdc14925adf7c",
+                "alternative_key_digest": "d2b857ca225b5858b799c8f7c78033c8bc4bae5fb66f3dc63ef7e1b878c64f11",
+                "semantic_access_id": "access:0003"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "c28c4c8d09050f75e338b899cd725f44439c9ebc47b5639104d3ffea6351923d"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "1675425af77319c48daa30978e8cdc8320c33a30f504891cc8be12286bd87c7d",
+        "compiled_kernel_digest": "c4be8099949dcb962c72b3ecd325aad537369133604b4542a32e2028f036acb9",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.AddFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "ca9c7e1c01a498ea191b29d8248cdfab1f317e521dce86e1c5a723163fb07a87",
+        "record_digest": "0906259f7a54c72fe2133e8e44417e92311ea42006e9b76f8b803279f12d208e",
+        "request_digest": "7a4a0872bab2f3c95eceb8a23d904e4d6cdc2faadd6697004e72b1018bd57b29",
+        "request_membership_digest": "4af92ba50a8b660478b36a05e4f3fa00fe02b464dce6da09cb534ede08389d67",
+        "result_decision_digest": "a759867ff0e433ad8c133b67be64c51592906f776729559b2bc426a6811b76e5",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "c5956332432102342a3deb125e71b92a5c8d59f2fbfa2f39d703c2c2e7e0a167",
+                "alternative_key_digest": "4fe70fe17a4918ad5410ec23f20ed7d6fab07a8403d81ad4376745934090cac4",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "e10a873f46f9f58cd2c67be6b4a00e4ae7cc7413253eb38a11c34cdac0d645af",
+                "alternative_key_digest": "4fe70fe17a4918ad5410ec23f20ed7d6fab07a8403d81ad4376745934090cac4",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "2adde0b2449e76f1ef2d1d07aec578d0fc5a38db95c13febab91c5cb1afb34bc",
+                "alternative_key_digest": "4fe70fe17a4918ad5410ec23f20ed7d6fab07a8403d81ad4376745934090cac4",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "50a82d60968ad19183302748246f827bf30191d35561c1c6a7dd4719c4a02baf"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "e6b457248fbcfe83233b8712f84a43bbb9dc105ef48dc7d00ebfbebfb67b33d0",
+        "compiled_kernel_digest": "59dc3021a21e9f8b9ef696c321fe6c45db4425463bd72bcccf7f2c6204d9f6f0",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.LerpTensorFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "fc3e58221854f6196fb7be5ec7d2ba0fd6e58246fecc1f2d0800eb2b7dc3e0c4",
+        "record_digest": "3f81899db0c07ccd70a07520fe8930c748cdcb418f16bb56a3e5200134a541f3",
+        "request_digest": "81826da66236ceed654c76de2e77809bb569ed2b79cf0e2ce3e18c7326d68923",
+        "request_membership_digest": "c6d769e5a445e8d86c08bedb5cb6c22d936c164abc7871458336c687ac75c5a2",
+        "result_decision_digest": "be105dea4c9e1f6c9c83dacb08aca242c0627ca53819705c161c30dc040b78b0",
+        "service_demand_count": 5,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0004"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "05a69375e6c64cb55c21aea0132e7f927066f1c3c1b5308cb9e6148555c44678",
+                "alternative_key_digest": "e6a223274e0d34c989c59359c267f97e52b86b6f1da6c4d9adc10caa12dbc563",
+                "semantic_access_id": "access:0006"
+              },
+              {
+                "access_key_digest": "7dd7d793de221f44f4045b582d1f8493c4885ac190a1dc5434028f7e8755ac1b",
+                "alternative_key_digest": "e6a223274e0d34c989c59359c267f97e52b86b6f1da6c4d9adc10caa12dbc563",
+                "semantic_access_id": "access:0007"
+              },
+              {
+                "access_key_digest": "1a9c5ea1d4a462fc224e0ca304878f6d4534d8d736c7b410657effb14c7434d2",
+                "alternative_key_digest": "e6a223274e0d34c989c59359c267f97e52b86b6f1da6c4d9adc10caa12dbc563",
+                "semantic_access_id": "access:0008"
+              },
+              {
+                "access_key_digest": "e05e5002b21456b2a86c53dc826df98a8579f1e09dfc4ae692c190bc33640d98",
+                "alternative_key_digest": "e6a223274e0d34c989c59359c267f97e52b86b6f1da6c4d9adc10caa12dbc563",
+                "semantic_access_id": "access:0009"
+              },
+              {
+                "access_key_digest": "1739523e8bfb38378d2efb909c46b841c081294c39bcd14b2a996509a2529409",
+                "alternative_key_digest": "e6a223274e0d34c989c59359c267f97e52b86b6f1da6c4d9adc10caa12dbc563",
+                "semantic_access_id": "access:0010"
+              }
+            ],
+            "operation_id": "operation:0004",
+            "raw_access_status": "unsupported",
+            "subject_digest": "a2d25cc91336b05f554ea4d5a631d7996122cc3cada4401d7cb15737dc9eb236"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "f411786e13789ddfac35f826b06bda9b374d86d301425ebb79b35cde46e73616",
+        "compiled_kernel_digest": "73ef8ec55b5d26528fe55f095df06df9783aa00e814e10adc2886738ac925765",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.WhereFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "09eff4867b04d86a71dfadc8c7c8244be56c0f0a8fb03f7ee1779d5aa4548457",
+        "record_digest": "b83e83a3572367483e9f2fc1219e67ec2a57c0c24d16767a949711206015ceab",
+        "request_digest": "8cbffac53c154794c2332e4ffe34e848b7bc38b1b11e18fc92134a034a10a863",
+        "request_membership_digest": "519f5be481400cbcae317669d0bbca9108ba1dd022aafc0dc2f95150492c2ef6",
+        "result_decision_digest": "269799c6b0779df1af3453a7773a479b51465becd2adc15da8cefc16024fde9a",
+        "service_demand_count": 4,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0004"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "e1700b521145998ec349de675deb3a3fced61530e0643a9b532bb41a7ab28067",
+                "alternative_key_digest": "6a49461a96c4942ae4f9110ec2094c4511dde6463bb7853b6bef928e1fa3b259",
+                "semantic_access_id": "access:0006"
+              },
+              {
+                "access_key_digest": "03015de8083aef224222f27a43d1a7a575d20da728abff5c4c4d013fc8832fc7",
+                "alternative_key_digest": "6a49461a96c4942ae4f9110ec2094c4511dde6463bb7853b6bef928e1fa3b259",
+                "semantic_access_id": "access:0007"
+              },
+              {
+                "access_key_digest": "66d2a084c138cc8009926d031201a8002ad149253d57d0938a21320709f83bf9",
+                "alternative_key_digest": "6a49461a96c4942ae4f9110ec2094c4511dde6463bb7853b6bef928e1fa3b259",
+                "semantic_access_id": "access:0008"
+              },
+              {
+                "access_key_digest": "73762299c06322d797635e6f4f05d3aef88f91e628d1613304004353e92c86f4",
+                "alternative_key_digest": "6a49461a96c4942ae4f9110ec2094c4511dde6463bb7853b6bef928e1fa3b259",
+                "semantic_access_id": "access:0009"
+              }
+            ],
+            "operation_id": "operation:0004",
+            "raw_access_status": "unsupported",
+            "subject_digest": "bc6e7063de58044f0d0d2d4d265e25b4d39fe0013f42219ba7530dd43f12f9b7"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "5bb80a3d212ab45dbbdb1cba91cb00d841399621bef6bd26436bb631a1af6bbe",
+        "compiled_kernel_digest": "398c326e708fe369b1c29d6c5754f04433a663bcbaade0d8188f298efc1bcc60",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.NegFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "940780c3abc2eab460fc73f284a092e55a1042523385fb7f2fad43b1dffa60f6",
+        "record_digest": "5e692f5d7ab9978d28aa1ae240d7ae01996bc9f98ed59389111dbb8cfa73079e",
+        "request_digest": "9ad08cef293af596da6c612e6af11670da1bac5f83949feb7d6e71ee8b907519",
+        "request_membership_digest": "f6df8343aacf19860253017c79ff717461840b8efe43569ff35dd5a6392b49bc",
+        "result_decision_digest": "230b3072b293d6244cfb33994bef846e29340a7e2c4708ea1c2e69c86aa7b603",
+        "service_demand_count": 2,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "ac0b9e82152ef2760fe692227955c613cd2746d6c15a9d16404fd2c877af8dfe",
+                "alternative_key_digest": "6bd88c458cfdacc42431d2bf3ad16b7fda8818c3124e37c9b924cb874b12f9cd",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "d18e1d197a2f3d7c94439c194fa0ad22364aafee5d0c1c3849c76f10f260d184",
+                "alternative_key_digest": "6bd88c458cfdacc42431d2bf3ad16b7fda8818c3124e37c9b924cb874b12f9cd",
+                "semantic_access_id": "access:0003"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "c364032d79d0d9329f8a45aa38d9a0b5f3db3d8e7657f090fe5bca02b3ce4d8b"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "d3dcd858984f96178d99123acea419534e7001382f539b91bf84fa5213bdc430",
+        "compiled_kernel_digest": "34c0eba18b8158d0a6b844389612438501b4ccfa7427d4c64b7aa780ec7b31f1",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.HardswishFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "c4b23469b57d9f21f6fd59891251869b2ec257c27114abab8c43b293032d81f0",
+        "record_digest": "a9bd78f89ff83186e5010d9ace4ac90683b3a5e7e83787cb9a02dbca12787d09",
+        "request_digest": "a0bf9421519537dff1c3dde2c83bb8e42bff05c8a2accc79f56ee29712b14411",
+        "request_membership_digest": "ddf01472e7273d06e0fb08ee3656a4b0245dbb1f293e708798cdaced2abc476c",
+        "result_decision_digest": "d07b306081a8540a2fcee7081abf9e463a452ed2790a0534f61d2cebe4ca3541",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "8cf7bd620ef671d5a2637bd41476f5f2f4f46d42fe7b41ba66db4460cac470e9",
+                "alternative_key_digest": "4ef1cba74d9e1da644f5c2456ea8ea5f05ac297d0022557dd45ba74430ee512a",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "034a0bb75d207b8286d2e8b0fa2314582a591e30ce08ef22c0b4735ba4eb27fe",
+                "alternative_key_digest": "4ef1cba74d9e1da644f5c2456ea8ea5f05ac297d0022557dd45ba74430ee512a",
+                "semantic_access_id": "access:0003"
+              },
+              {
+                "access_key_digest": "202f18463597c6d1d120de1dc26a9de02af9237f0aadec2684782bc2257b8321",
+                "alternative_key_digest": "4ef1cba74d9e1da644f5c2456ea8ea5f05ac297d0022557dd45ba74430ee512a",
+                "semantic_access_id": "access:0004"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "fd62e56d52a0f7914c3e004c376c0b04cc926680b5f4f0dcd3ce3ed962bfa590"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "bc4198a8016e310e49abbb18d8d0007064f639163bd72cbcd69b94465593cfad",
+        "compiled_kernel_digest": "cb1da1e809329a80deb376df2bf49c9f9093e1559bb6e5cf9448dc8d9dcdc2b8",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.DivFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "88d0873eeb9160ed1ec599cea7c5b1cb2569520d602a7615bf3b14ecb7a4a977",
+        "record_digest": "0a2bb5a5b8ba4131cda2a59702a5b477f3f70745c7a134ee5d233b47fbc0996b",
+        "request_digest": "c50dc9b64513bb3ae1cb3946b684c082fa8ecb6b09b50e9ab846764a5404e7e9",
+        "request_membership_digest": "5c0fe94ab0e7da5ad3b11d1ead58fea93d367f5549719fd713042aeef279b4c0",
+        "result_decision_digest": "f0957ee9d650c0a81ad909d89f25e53a92f3a2286e0474019954d6582cc947e4",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "08b63af43d99f73f430de05a14367e8d7519864c2de8eef48619f10725c45261",
+                "alternative_key_digest": "ad4f468cd77d5f9c46cbc99a8b269181bacdb98cd9d17beb917457c890cac294",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "57a89236aa48a0e769bdb5e600adcfb54fa83fcd2a3feb069181e99b8e9032ad",
+                "alternative_key_digest": "ad4f468cd77d5f9c46cbc99a8b269181bacdb98cd9d17beb917457c890cac294",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "c07c6e6a18493b8a96b98f0b6d91a01dac53ba16617aad6407a00e35a9277774",
+                "alternative_key_digest": "ad4f468cd77d5f9c46cbc99a8b269181bacdb98cd9d17beb917457c890cac294",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "085f1ef4a42aa0a307f625e7a1fa549b1da2b6188c150f9e9eeee2ad5a0e65a8"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "301f97d2d022f9e84b1941aa3694e962f020d5dfe47afd688b53f7d0d57dbf6a",
+        "compiled_kernel_digest": "b8f06151deb113bc980a9bc5f2a99a23425409d43543897df51bceb2eadfd515",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.BitwiseOrFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "6e50dc800c68ac0ca76c71348e5e43a3555e6eaaed4cff89797bb687e8749866",
+        "record_digest": "8751aa4f86a8d34e50b1c507af201932aa59ae6c464e61c14a0b6ee23ee4b42f",
+        "request_digest": "c9326d204c8e28d0d665562a940c8438f3a4837af4af7bb0afb1a5271fdd3f15",
+        "request_membership_digest": "1428d4348260e6ad3f2e7955b59aaf03e3dc125f7e190417d25d3cd17b7975e2",
+        "result_decision_digest": "ada0a854b9345da5d140b6eb2b83d075bac5dbf1201c84ca3cdae1ae04671aac",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "9d040ebd0e760b8a014c8fe5c5d3b4415844c9f495d3b89ab8daf2796355ad0c",
+                "alternative_key_digest": "1fb923da18f9ae74b2c1a1100ebe201965e4362458a8544acd5f6734648f1817",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "87679d8b14f8ca38fc3f40dd2b4761ec4068d4ed6acccb80a919cfc3923d2fa7",
+                "alternative_key_digest": "1fb923da18f9ae74b2c1a1100ebe201965e4362458a8544acd5f6734648f1817",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "6b9d06c6ca0e81218711d27f061166b4cff2ad3e9fbf0a1c4f9227bc5c8d92f5",
+                "alternative_key_digest": "1fb923da18f9ae74b2c1a1100ebe201965e4362458a8544acd5f6734648f1817",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "ae552820f54b51ebb8fd24c768893c85ea2333cff21fc59817d30b7f20e2c7f2"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "da6c915f808a58eed14b5e28e2434d8df1f8b632b1a988d157f3bcfc07672de6",
+        "compiled_kernel_digest": "328c3174f69db0ea466be7be1cce5a532d6147d4d419ac2321009f3a9c924fe4",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.BitwiseAndFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "a9187e3d4ebacdbaa2c3e9a907a2fac85f66902fcce7e651636b53e486e0b91b",
+        "record_digest": "c39a017f372bd26ec6b8271c2f556cc46a79c62368b01a85d5471a5a511d38b6",
+        "request_digest": "cde551ae43281afd55caef6dcc86b1e5dd01012d534e6a9cccacc68e86c45f61",
+        "request_membership_digest": "0a74dd56e5a96b554e68ada0b534558dd114846d8c2427bd62ba182ed4c2e692",
+        "result_decision_digest": "6e55a48e2a22f7d23fa7dd50328a471e71ee0f4bbfadbe0e515561d6f011c531",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "1aee5aa9f8bb774ca6e3965f904933fbe40042f29d4f067a10c4d9945e75160b",
+                "alternative_key_digest": "ac11138395dcfeb3a899372c70b51c54d499b0eaeebb18090b7c91e74a3028c3",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "9d87d9c22efef71989584a283b6f10921667e3d23498425508ad80aa977fed97",
+                "alternative_key_digest": "ac11138395dcfeb3a899372c70b51c54d499b0eaeebb18090b7c91e74a3028c3",
+                "semantic_access_id": "access:0005"
+              },
+              {
+                "access_key_digest": "17edd4bba97c8778a67fb364bc3ac923e28f24afaa9b6cd4e4d6a25ac1cd4e30",
+                "alternative_key_digest": "ac11138395dcfeb3a899372c70b51c54d499b0eaeebb18090b7c91e74a3028c3",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "f7bc613e1933336f33146486d75afdbe82232cc08579b7ca6789c1b80e726dae"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "c5e761b7506b784c430d21025d649c124d29fe240ee95fb400f92fd3545662fd",
+        "compiled_kernel_digest": "7e8e0e3ddc77289a065db93c0d03e3439bd02276986dcbbea065cd1436a67d2f",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.ClampTensorFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "7982e33899573f36435a936ef86fbbee1c34d5adf90bb351cdbafa317779a653",
+        "record_digest": "3f8f26114450b444f2a1c2d0a5f682f315d32edd18e09bf1e52d86a4504e1502",
+        "request_digest": "f88cc61032f8bd9274f469e5a166ba32d5c73550048ca70e4436fbe2c6fa0ae9",
+        "request_membership_digest": "73e000a430bf6446c15825d980d0c99c30996abbdb2d1e637e1539fff2310e9e",
+        "result_decision_digest": "739a7e942bb2d57d11f6d30d8f58c533bb336b2b7af150ec5819867c893cd24a",
+        "service_demand_count": 4,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0004"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "f860fa17bfba95374b6e22e69cab8f7fa0c8f7c4085f50de6508fe596a9ef87c",
+                "alternative_key_digest": "2d8f434c9c649b8ccba11d7a77ee2ff97baa43c89ae01dd384b56bffb1036533",
+                "semantic_access_id": "access:0006"
+              }
+            ],
+            "operation_id": "operation:0004",
+            "raw_access_status": "unsupported",
+            "subject_digest": "36e54621814d19759fee71c2052ba8cc0c0736bde609be376d1ddf50fa8b3264"
+          },
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0005"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "6b2baf0d9e01a8bc23b235e8d1f05d13e1ff47fea82786ebdd7570e890a2bb09",
+                "alternative_key_digest": "28f8ee77224c7e0f120411662f303fec49e76a44c72c411d4763a1dc8b5cf103",
+                "semantic_access_id": "access:0007"
+              }
+            ],
+            "operation_id": "operation:0005",
+            "raw_access_status": "unsupported",
+            "subject_digest": "1a355e3279b7fcfbe31551ab421e9ef20a9a13473bcdcc1cc536d12cb2a370a9"
+          },
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0006"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "a95fdfb48888c4b34c765bd7d91d718c2cff15d8e359df8aae55dd97bd328586",
+                "alternative_key_digest": "444db559c45e2f579cb6c2210562ff437f6fdda701ed5423c698e50eec246880",
+                "semantic_access_id": "access:0008"
+              }
+            ],
+            "operation_id": "operation:0006",
+            "raw_access_status": "unsupported",
+            "subject_digest": "0da5e0b4f622731f9a4e2b9cb9e34d9ce0083232641e4bc40b2d85a11242918d"
+          },
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0012"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "950e94890de8e3525138a2925faa7af412c4f2a4b3ee7cb859fbad89d0691db5",
+                "alternative_key_digest": "01c12a92f3c65db7f6e6a6cb3497d7a66740577c61a807b82b0200a2fa05c4c9",
+                "semantic_access_id": "access:0009"
+              }
+            ],
+            "operation_id": "operation:0012",
+            "raw_access_status": "unsupported",
+            "subject_digest": "4564c250022a3567dd9116666f56ed88e7f0c460741160cfbc56400882f2486e"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "494262dd6217ff5b324d2a8f8b2c30d367ae16bea7edd4645c27a40f054891a4",
+        "compiled_kernel_digest": "c2572cbe5bceb1759f0656b5028dd18a88e18979bf7a9527a3b48102268b3c38",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.ReluFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "14441373d87f70a704edde0f376e29d6ee0e5faa694daf88f3da3e30f9818ac9",
+        "record_digest": "29b970e398668eef59fd94a3c89aaf5ed454110b63f0fa784847f7e24daf734f",
+        "request_digest": "f9a9aa92ae4973c2c196e702ea7015983d3feb71184b6f8a74ee8532f1582fd0",
+        "request_membership_digest": "1f9f1b959bc6e11d7ba59478d95d0a0496bb8e3e72b5a039b02ae611b9c9b845",
+        "result_decision_digest": "1b713a7a796c931a5ebe28cf1976c5f2e26cb5588dcef489bfde577c7148ff52",
+        "service_demand_count": 3,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0001"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "0cbf911d936abc0cca6d3428ceaa9328e7a0fcdeff914f7c572b28208c09799e",
+                "alternative_key_digest": "74d7d037a994941ef89656cff216ba1e079acd7e0d6a54044e004062709a9286",
+                "semantic_access_id": "access:0002"
+              },
+              {
+                "access_key_digest": "8fc8d5088cb66b2706253acf496b66eca75330e8a89c5cff444a540640eb85b9",
+                "alternative_key_digest": "74d7d037a994941ef89656cff216ba1e079acd7e0d6a54044e004062709a9286",
+                "semantic_access_id": "access:0003"
+              },
+              {
+                "access_key_digest": "692b9053b0419d7bd42df09a6282efb20e1d788bca92e215e56314eedbf221e0",
+                "alternative_key_digest": "74d7d037a994941ef89656cff216ba1e079acd7e0d6a54044e004062709a9286",
+                "semantic_access_id": "access:0004"
+              }
+            ],
+            "operation_id": "operation:0001",
+            "raw_access_status": "unsupported",
+            "subject_digest": "93fe59624714343b31bdb924c6044162cdb76652d525a838ff3fbaa7dc572802"
+          }
+        ]
+      },
+      {
+        "capability_assessment_digest": "9cd5b2f4b2639270c8f14894ba23ac603e32326519ef00c39f1f7578c647704a",
+        "compiled_kernel_digest": "857749304b29ffd4b4965f4e4eebd49c448c5da141d51666270d654ae0f0c05a",
+        "expected_preflight_status": "service_incomplete",
+        "expected_service_status": "partial",
+        "kernel_class": "tileops.kernels.elementwise.LerpFwdKernel",
+        "official_call_allowed": false,
+        "preflight_digest": "3f61df7a995b740313a3518655817bcfdd0596ac2534a06024d84ebed3fa3715",
+        "record_digest": "ea478fc94967db9d672e3f3619cdf97e84fb2b4d2d18a21536398733e9182c6b",
+        "request_digest": "ff51a3f8ee13c0ed24122f31059d79fb0608b3eff586f18991a78c10b43610c8",
+        "request_membership_digest": "97a68ac2a44a143cec14693b1e2c1ce73deac691f1e570deae801d76debde5ad",
+        "result_decision_digest": "c644fffd4297afcc3477f2b51e6f08b0a0fca5b3a9f492b83340372971ec6679",
+        "service_demand_count": 2,
+        "subjects": [
+          {
+            "access_scopes": [
+              "fragment"
+            ],
+            "diagnostic_code": "DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE",
+            "evidence_ids": [
+              "work.access.evidence.operation.0003"
+            ],
+            "guarded_accesses": [
+              {
+                "access_key_digest": "dc48a8ee372d521d53356a2b47a4ee184da78d277459ff4a060b7ec4db72629b",
+                "alternative_key_digest": "3f71b6bd2ac17f0907ffb81f6da623c893852669232e13ffa5737eaf3f2ece76",
+                "semantic_access_id": "access:0004"
+              },
+              {
+                "access_key_digest": "f1d6fa4db5c9a99289ca670930646f13d7f5c5918714b327ac47b5345db31a3f",
+                "alternative_key_digest": "3f71b6bd2ac17f0907ffb81f6da623c893852669232e13ffa5737eaf3f2ece76",
+                "semantic_access_id": "access:0005"
+              }
+            ],
+            "operation_id": "operation:0003",
+            "raw_access_status": "unsupported",
+            "subject_digest": "863abbf036555326c410ed0a80908b7a85e1a6212c6e57aaa655de770f557e25"
+          }
+        ]
+      }
+    ],
+    "repeat_capture_byte_digest": "3bd5b2631a7e2601adc271241ec7e082e28d3bef5e7c309e33a25fcc2eb58533",
+    "schema_version": "tileops-latency-stagea-capability/v1",
+    "source_stage0_payload_digest": "a8dc2289a0d495add340e19645af1b0f85e1cc9c6b73f26e0925593cdeb2c418"
+  },
+  "payload_digest": "865dcb0b12044905b7fc5ca157a1e27e12a8bb659af67f6de37d48320c5f54aa",
+  "schema_version": "tileops-latency-stagea-capability/v1",
+  "source_artifacts": {
+    "calibration_summary": "docs/manifests/tileops-global-fragment-calibration-summary.json",
+    "primary_capture": "external://tileops-stage0/fresh-capture-primary.json",
+    "repeat_capture": "external://tileops-stage0/fresh-capture-repeat.json",
+    "stage0_baseline": "docs/manifests/tileops-latency-stage0-baseline.json"
+  }
+}

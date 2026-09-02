@@ -295,6 +295,23 @@ class _RegionDraft:
     control_id: str | None = None
 
 
+def _positive_mma_warp_tile(
+    m: int,
+    n: int,
+    k: int,
+    m_partitions: int,
+    n_partitions: int,
+) -> tuple[int, int, int]:
+    """Return an exact positive warp tile or leave policy evidence unresolved."""
+
+    if m_partitions <= 0 or n_partitions <= 0:
+        raise ValueError("TileLang policy produced a non-positive MMA partition")
+    warp_tile = (m // m_partitions, n // n_partitions, k)
+    if any(item <= 0 for item in warp_tile):
+        raise ValueError("TileLang policy produced a non-positive MMA warp tile")
+    return warp_tile
+
+
 class _SemanticExtractor:
     producer_id = "tilelang.semantic_fact_extractor"
     producer_version = "1"
@@ -898,9 +915,7 @@ class _SemanticExtractor:
         call_fact_id = None
         if isinstance(node, tirx.Call):
             call_occurrence = (
-                opaque_call_occurrence
-                or self._node_occurrence(node)
-                or occurrence_id
+                opaque_call_occurrence or self._node_occurrence(node) or occurrence_id
             )
             call_payload = self._call_payload(
                 node,
@@ -1473,9 +1488,7 @@ class _SemanticExtractor:
                             else "generic"
                         ),
                     ),
-                    PrimitiveArgument(
-                        "clear_accum", "control", literal=clear_accum
-                    ),
+                    PrimitiveArgument("clear_accum", "control", literal=clear_accum),
                 )
             )
             kind = "contraction"
@@ -1506,9 +1519,16 @@ class _SemanticExtractor:
                     target,
                     instruction,
                 )
+                warp_tile = _positive_mma_warp_tile(
+                    m,
+                    n,
+                    k,
+                    int(m_partitions),
+                    int(n_partitions),
+                )
                 self.mma_policy_candidates[occurrence_id] = (
                     instruction,
-                    (m // int(m_partitions), n // int(n_partitions), k),
+                    warp_tile,
                     thread_count,
                     tuple(item.id for item in thread_axes),
                 )
@@ -1621,7 +1641,11 @@ class _SemanticExtractor:
                 self._call_payload(value, occurrence_id),
             )
             return
-        if name in _CONTROL_CALLS or name in _PERSISTENT_BREAK_CALLS or registered_control:
+        if (
+            name in _CONTROL_CALLS
+            or name in _PERSISTENT_BREAK_CALLS
+            or registered_control
+        ):
             if name in _PERSISTENT_BREAK_CALLS:
                 kind = "persistent_break"
             elif name in _CONTROL_CALLS:
@@ -1712,9 +1736,11 @@ class _SemanticExtractor:
             return
         handler = get_semantic_tileop_handler(name)
         generic_surface = registered_surface
-        known_generic = generic_surface is not None and not name.startswith(
-            "tl.tileop."
-        )
+        # A registered call surface is already a semantic contract.  Tile-ops
+        # with a richer handler still use it; registered extension tile-ops
+        # fall back to the generic call/access representation instead of
+        # becoming opaque merely because no TLOpBuilder adapter is needed.
+        known_generic = generic_surface is not None and handler is None
         primitive_identity = name if handler is not None or known_generic else None
         opaque = handler is None and not known_generic
         known = None
@@ -1749,7 +1775,7 @@ class _SemanticExtractor:
                         boundary="adapter.semantic.tileop_handler",
                     )
                 )
-        elif name.startswith("tl.tileop."):
+        elif name.startswith("tl.tileop.") and not known_generic:
             self.diagnostics.append(
                 Diagnostic(
                     code="VNEXT_TILEOP_SEMANTIC_HANDLER_MISSING",
@@ -1762,7 +1788,20 @@ class _SemanticExtractor:
                 )
             )
         if known is None:
-            kind = "primitive" if not opaque else "opaque"
+            if opaque or generic_surface is None:
+                kind = "opaque"
+            elif generic_surface.semantic_kind is not None:
+                kind = generic_surface.semantic_kind
+            elif set(generic_surface.effect_set) <= {
+                "pure_arithmetic",
+                "conversion",
+                "sfu",
+            }:
+                kind = "elementwise"
+            elif "atomic" in generic_surface.effect_set:
+                kind = "atomic"
+            else:
+                kind = "memory"
             payload = self._call_payload(value, occurrence_id)
             access_ids = tuple(
                 item.id
@@ -1777,6 +1816,13 @@ class _SemanticExtractor:
             )
         else:
             kind, access_ids, domain_id, payload, side_effect_status = known
+            if (
+                kind == "primitive"
+                and generic_surface is not None
+                and set(generic_surface.effect_set)
+                <= {"pure_arithmetic", "conversion", "sfu"}
+            ):
+                kind = generic_surface.semantic_kind or "elementwise"
         call_fact_id = self._record_call(value, occurrence_id, payload)
         operation_id = self._new_id("operation")
         operation = SemanticOperationFact(

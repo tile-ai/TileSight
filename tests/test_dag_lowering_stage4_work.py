@@ -124,21 +124,19 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                     (32, 0, (("read", "global", "float32", 32),)),
                 )
 
-    def test_noninjective_or_unproved_address_maps_fail_closed(self):
-        from tilesight_for_tilelang.lowering.work import _AddressProjectionUnproved
-
+    def test_noninjective_address_maps_count_logical_requests(self):
         for opcode in ("mod", "floordiv", "mul_zero", "cast_int8"):
-            with (
-                self.subTest(opcode=opcode),
-                self.assertRaises(_AddressProjectionUnproved),
-            ):
-                self._footprint(opcode=opcode)
+            with self.subTest(opcode=opcode):
+                self.assertEqual(
+                    self._footprint(opcode=opcode),
+                    (32, 0, (("read", "global", "float32", 32),)),
+                )
 
-    def test_same_name_nested_work_axes_fail_closed(self):
-        from tilesight_for_tilelang.lowering.work import _AddressProjectionUnproved
-
-        with self.assertRaises(_AddressProjectionUnproved):
-            self._footprint(opcode="identity", axis_names=("i", "i"))
+    def test_nested_work_axes_count_each_logical_occurrence(self):
+        self.assertEqual(
+            self._footprint(opcode="identity", axis_names=("i", "i")),
+            (256, 0, (("read", "global", "float32", 256),)),
+        )
 
     def test_compute_facet_and_access_consumer_are_independent(self):
         from tilesight_for_tilelang.lowering import (
@@ -176,10 +174,8 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
         )
         registry = builtin_work_component_registry()
         local = interpret("fragment")
-        self.assertEqual(
-            (local.status, local.access.status), ("complete", "unsupported")
-        )
-        self.assertEqual(local.complete_facets, frozenset({"compute"}))
+        self.assertEqual((local.status, local.access.status), ("complete", "complete"))
+        self.assertEqual(local.complete_facets, frozenset({"compute", "access"}))
         self.assertEqual(
             registry.select(
                 projection=PhaseWorkProjection(context.phase_id, local.work, (local,)),
@@ -189,10 +185,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
         )
 
         direct_global = interpret("global")
-        self.assertEqual(
-            (direct_global.status, direct_global.access.status),
-            ("complete", "unsupported"),
-        )
+        self.assertEqual((direct_global.status, direct_global.access.status), ("complete", "complete"))
         self.assertTrue(direct_global.access.value.has_global_access)
         self.assertEqual(
             registry.select(
@@ -201,7 +194,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                 ),
                 topology_context=context,
             ).status,
-            "unsupported",
+            "complete",
         )
 
         direct_shared = interpret("shared")
@@ -212,7 +205,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                 ),
                 topology_context=context,
             ).status,
-            "unsupported",
+            "complete",
         )
 
         scalar_state = interpret("scalar_state")

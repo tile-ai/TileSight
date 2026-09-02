@@ -11,6 +11,7 @@ threads=${THREADS:-128}
 warmup=${WARMUP:-3}
 iterations=${ITERATIONS:-20}
 counts=${CHAIN_ITERATIONS_VALUES:-"4 8 16 32 64 128"}
+counts=${counts//,/ }
 expected_clock=${EXPECTED_SM_CLOCK_MHZ:-1500}
 modes=${MODES:-"arithmetic compare_conversion exp2_chain tanh_chain reduce_sum reduce_max"}
 
@@ -30,6 +31,10 @@ fi
 for mode in $modes; do
   rows=${ROWS:-64}
   columns=${COLUMNS:-128}
+  if [[ "$mode" == "global_fragment_stream" ]]; then
+    rows=${STREAM_ROWS:-64}
+    columns=${STREAM_COLUMNS:-128}
+  fi
   if [[ "$mode" == "reduce_sum" && "${REDUCE_SUM_SHAPE:-}" == "8x1024" ]]; then
     rows=8
     columns=1024

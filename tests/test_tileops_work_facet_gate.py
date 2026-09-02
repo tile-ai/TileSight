@@ -88,7 +88,7 @@ def test_atomic_global_access_is_not_classified_as_explicit_copy() -> None:
     ]
 
 
-def test_access_service_gate_distinguishes_scalar_state_and_direct_smem() -> None:
+def test_access_service_gate_accepts_direct_smem_for_pointwise_work() -> None:
     audit = {
         "operations": [
             {
@@ -115,6 +115,4 @@ def test_access_service_gate_distinguishes_scalar_state_and_direct_smem() -> Non
             {"operation_id": "operation:mma", "kind": "contraction"},
         ]
     }
-    assert _unmodeled_access_operation_ids(audit, semantic_audit) == [
-        "operation:smem"
-    ]
+    assert _unmodeled_access_operation_ids(audit, semantic_audit) == []

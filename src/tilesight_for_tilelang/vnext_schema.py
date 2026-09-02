@@ -384,6 +384,7 @@ def _require_json_literal(label: str, value: Any) -> None:
 
 
 _FLOAT_LITERAL_WIDTHS = {
+    "float8_e4m3fn": 8,
     "float16": 16,
     "bfloat16": 16,
     "float32": 32,
@@ -401,9 +402,7 @@ class FloatLiteralFact:
     """
 
     dtype: str
-    category: Literal[
-        "finite", "positive_infinity", "negative_infinity", "nan"
-    ]
+    category: Literal["finite", "positive_infinity", "negative_infinity", "nan"]
     raw_bits_hex: str
     display_value: str
     literal_fidelity: Literal["exact", "lossy"] = "exact"
@@ -429,7 +428,9 @@ class FloatLiteralFact:
         )
         bits = int(self.raw_bits_hex, 16)
         exponent_bits = (
-            8
+            4
+            if self.dtype == "float8_e4m3fn"
+            else 8
             if self.dtype in {"bfloat16", "float32"}
             else 5
             if self.dtype == "float16"
@@ -440,15 +441,18 @@ class FloatLiteralFact:
         mantissa = bits & ((1 << mantissa_bits) - 1)
         sign = bits >> (width - 1)
         all_ones = (1 << exponent_bits) - 1
-        actual = (
-            "nan"
-            if exponent == all_ones and mantissa != 0
-            else "negative_infinity"
-            if exponent == all_ones and sign == 1
-            else "positive_infinity"
-            if exponent == all_ones
-            else "finite"
-        )
+        if self.dtype == "float8_e4m3fn":
+            actual = "nan" if exponent == all_ones and mantissa == 0b111 else "finite"
+        else:
+            actual = (
+                "nan"
+                if exponent == all_ones and mantissa != 0
+                else "negative_infinity"
+                if exponent == all_ones and sign == 1
+                else "positive_infinity"
+                if exponent == all_ones
+                else "finite"
+            )
         if actual != self.category:
             raise ValueError(
                 f"floating literal category {self.category!r} disagrees with raw bits ({actual})"
@@ -763,7 +767,10 @@ class PrimitiveCallOccurrence:
             or self.operator_identity.strip() != self.operator_identity
         ):
             raise ValueError("call operator identity must be normalized and non-empty")
-        if not self.callee_identity or self.callee_identity.strip() != self.callee_identity:
+        if (
+            not self.callee_identity
+            or self.callee_identity.strip() != self.callee_identity
+        ):
             raise ValueError("call callee identity must be normalized and non-empty")
         if not self.effect_set:
             raise ValueError("call effect set must not be empty")
@@ -3554,8 +3561,7 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
                 loop_region_counts[region.id] > 1
                 or (
                     tree.coverage_state == "complete"
-                    and region.kind
-                    in {"loop", "pipelined_loop", "persistent_loop"}
+                    and region.kind in {"loop", "pipelined_loop", "persistent_loop"}
                     and loop_region_counts[region.id] != 1
                 )
             )
@@ -6306,8 +6312,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         semantic_region = semantic_regions_by_id[semantic_region_id]
         if (
             len(execution_region.semantic_region_ids) != 1
-            or execution_region.kind
-            != expected_execution_kind[semantic_region.kind]
+            or execution_region.kind != expected_execution_kind[semantic_region.kind]
         ):
             diagnostics.append(
                 _error(
@@ -6342,9 +6347,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             child_id
             for child_id in execution_region.child_ids
             if child_id in execution_regions_by_id_for_topology
-            and execution_regions_by_id_for_topology[
-                child_id
-            ].semantic_region_ids
+            and execution_regions_by_id_for_topology[child_id].semantic_region_ids
         )
         if actual_semantic_children != expected_semantic_children:
             diagnostics.append(
@@ -6391,11 +6394,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         semantic_region_id = (
             item.semantic_region_id
             if semantic_region_ids is None
-            else (
-                semantic_region_ids[0]
-                if len(semantic_region_ids) == 1
-                else None
-            )
+            else (semantic_region_ids[0] if len(semantic_region_ids) == 1 else None)
         )
         return (
             semantic_region_id,
@@ -6434,9 +6433,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
 
     periodic_projection = project_periodic_regions(bundle, resolved.phases)
     expected_periodic = periodic_projection.annotations
-    execution_region_by_id = {
-        item.id: item for item in resolved.execution_regions
-    }
+    execution_region_by_id = {item.id: item for item in resolved.execution_regions}
 
     def periodic_signature(item: object) -> tuple[object, ...]:
         resolved_region_id = getattr(item, "resolved_region_id", None)
@@ -6483,9 +6480,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 ),
             )
         )
-    expected_periodic_regions = {
-        item.semantic_region_id for item in expected_periodic
-    }
+    expected_periodic_regions = {item.semantic_region_id for item in expected_periodic}
     actual_periodic_regions = {
         region.semantic_region_ids[0]
         for region in resolved.execution_regions
@@ -6624,9 +6619,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             if item in bindings_by_id and bindings_by_id[item].scope == "actor"
         )
         expected_actor = actor_binding_projection[phase.id]
-        selected_actor_binding_ids = {
-            item.id for item in selected_actor_bindings
-        }
+        selected_actor_binding_ids = {item.id for item in selected_actor_bindings}
         if selected_actor is not None and selected_actor.role != expected_actor.role:
             diagnostics.append(
                 _error(
@@ -7223,8 +7216,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             derived_dependency = derived_dependencies_by_id.get(evidence_id)
             if derived_dependency is not None and (
                 derived_dependency.status == "exact"
-                and
-                derived_dependency.dependency_kind == dependency.kind
+                and derived_dependency.dependency_kind == dependency.kind
                 and derived_dependency.iteration_distance
                 == dependency.iteration_distance
                 and set(derived_dependency.source_fact_ids).issubset(source_semantics)
@@ -7331,10 +7323,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             )
         )
     if extra := tuple(
-        sorted(
-            unresolved_typed_dependency_evidence_ids
-            - typed_dependency_evidence_ids
-        )
+        sorted(unresolved_typed_dependency_evidence_ids - typed_dependency_evidence_ids)
     ):
         diagnostics.append(
             _error(
@@ -7345,8 +7334,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         )
     if extra := tuple(
         sorted(
-            consumed_internal_dependency_evidence_ids
-            - typed_dependency_evidence_ids
+            consumed_internal_dependency_evidence_ids - typed_dependency_evidence_ids
         )
     ):
         diagnostics.append(
@@ -7398,6 +7386,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         dependency_projection.consumed_internal_evidence_ids
     )
     required_unresolved_dependency_ids = dependency_projection.unresolved_evidence_ids
+
     def dependency_signature(item: object) -> tuple[object, ...]:
         return (
             item.source_phase_id,
@@ -7463,9 +7452,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 actual_ids=resolved.unresolved_dependency_evidence_ids,
             )
         )
-    required_diagnostic_codes = {
-        item.code for item in required_dependency_diagnostics
-    }
+    required_diagnostic_codes = {item.code for item in required_dependency_diagnostics}
     actual_diagnostic_codes = {item.code for item in resolved.diagnostics}
     if missing_codes := tuple(
         sorted(required_diagnostic_codes - actual_diagnostic_codes)
@@ -7570,8 +7557,10 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         state_proven = False
         for evidence_id in state.evidence_ids:
             payload = derived_states_by_id.get(evidence_id)
-            if payload is not None and payload.status == "exact" and set(payload.state_access_ids) == set(
-                state.semantic_fact_ids
+            if (
+                payload is not None
+                and payload.status == "exact"
+                and set(payload.state_access_ids) == set(state.semantic_fact_ids)
             ):
                 common_state_loops = set.intersection(
                     *(enclosing_loop_regions(phase_id) for phase_id in state.phase_ids)
@@ -7629,9 +7618,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 evidence_ids=overlap,
             )
         )
-    expected_resolved_state_ids = {
-        item.evidence_id for item in state_projection.states
-    }
+    expected_resolved_state_ids = {item.evidence_id for item in state_projection.states}
     if resolved_derived_state_ids != expected_resolved_state_ids:
         diagnostics.append(
             _error(
@@ -7641,9 +7628,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 actual_ids=tuple(sorted(resolved_derived_state_ids)),
             )
         )
-    if unresolved_derived_state_ids != set(
-        state_projection.unresolved_evidence_ids
-    ):
+    if unresolved_derived_state_ids != set(state_projection.unresolved_evidence_ids):
         diagnostics.append(
             _error(
                 "VNEXT_UNRESOLVED_STATE_PROJECTION_MISMATCH",
@@ -7872,7 +7857,9 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             tuple(item.semantic_fact_ids),
         )
 
-    def actual_semantic_state_signatures(item: object) -> tuple[tuple[object, ...], ...]:
+    def actual_semantic_state_signatures(
+        item: object,
+    ) -> tuple[tuple[object, ...], ...]:
         owner = execution_regions_by_id.get(item.region_id)
         semantic_region_id = (
             owner.semantic_region_ids[0]
@@ -7911,15 +7898,13 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 missing=tuple(
                     (item, count)
                     for item, count in (
-                        expected_semantic_state_counts
-                        - actual_semantic_state_counts
+                        expected_semantic_state_counts - actual_semantic_state_counts
                     ).items()
                 ),
                 unexpected=tuple(
                     (item, count)
                     for item, count in (
-                        actual_semantic_state_counts
-                        - expected_semantic_state_counts
+                        actual_semantic_state_counts - expected_semantic_state_counts
                     ).items()
                 ),
             )
@@ -7972,15 +7957,13 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 missing=tuple(
                     (item, count)
                     for item, count in (
-                        expected_semantic_carry_counts
-                        - actual_semantic_carry_counts
+                        expected_semantic_carry_counts - actual_semantic_carry_counts
                     ).items()
                 ),
                 unexpected=tuple(
                     (item, count)
                     for item, count in (
-                        actual_semantic_carry_counts
-                        - expected_semantic_carry_counts
+                        actual_semantic_carry_counts - expected_semantic_carry_counts
                     ).items()
                 ),
             )
@@ -8088,7 +8071,11 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             item.resource,
             tuple(item.phase_ids),
             item.policy,
-            tuple(sorted((item.hint_id,) if hasattr(item, "hint_id") else item.evidence_ids)),
+            tuple(
+                sorted(
+                    (item.hint_id,) if hasattr(item, "hint_id") else item.evidence_ids
+                )
+            ),
         )
 
     required_resource_order_counts = Counter(
@@ -8133,10 +8120,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         for evidence_id in annotation.selection_evidence_ids
     }
     if missing := tuple(
-        sorted(
-            set(hint_projection.consumed_periodic_hint_ids)
-            - periodic_hint_evidence
-        )
+        sorted(set(hint_projection.consumed_periodic_hint_ids) - periodic_hint_evidence)
     ):
         diagnostics.append(
             _error(
@@ -8357,7 +8341,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         }
         if not unresolved_constraint and (
             missing := tuple(
-            sorted(set(constraints.semantic_dependency_ids) - dependency_evidence)
+                sorted(set(constraints.semantic_dependency_ids) - dependency_evidence)
             )
         ):
             diagnostics.append(
@@ -8376,10 +8360,10 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         }
         if not unresolved_constraint and (
             missing := tuple(
-            sorted(
-                set(constraints.control_fact_ids)
-                - (dependency_evidence | bound_control_ids)
-            )
+                sorted(
+                    set(constraints.control_fact_ids)
+                    - (dependency_evidence | bound_control_ids)
+                )
             )
         ):
             diagnostics.append(

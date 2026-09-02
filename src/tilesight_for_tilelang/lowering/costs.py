@@ -30,6 +30,9 @@ ModelKind = Literal[
 ]
 
 
+class CalibrationCoverageMiss(ValueError):
+    """The Work is valid but lies outside the installed calibration domain."""
+
 def _freeze(value: Any) -> Any:
     if type(value) is dict:
         return tuple((key, _freeze(item)) for key, item in sorted(value.items()))
@@ -581,6 +584,8 @@ class PhaseCostEvidence:
     estimate_scope: str
     key_digest: str
     context_digest: str
+    supporting_calibration_ids: tuple[str, ...] = ()
+    supporting_source_evidence: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         _require_positive("phase latency", self.latency_s)
@@ -590,6 +595,15 @@ class PhaseCostEvidence:
             self.latency_s + 1e-18
         ):
             raise ValueError("resource interval exceeds completion latency")
+        if len(self.supporting_calibration_ids) != len(
+            set(self.supporting_calibration_ids)
+        ):
+            raise ValueError("supporting calibration IDs must be unique")
+        source_ids = tuple(item[0] for item in self.supporting_source_evidence)
+        if len(source_ids) != len(set(source_ids)):
+            raise ValueError("supporting calibration sources must be unique")
+        if any(len(digest) != 64 for _source_id, digest in self.supporting_source_evidence):
+            raise ValueError("supporting calibration payload digest is invalid")
 
 
 @dataclass(frozen=True)
@@ -704,18 +718,51 @@ def _model_match(
     requirement: CalibrationRequirement,
     key: Mapping[str, Any],
 ) -> WorkCalibrationModel:
+    from .components import calibration_contract_for_component
+
+    expected_model_kind = calibration_contract_for_component(requirement.component_id)
+    if expected_model_kind is None:
+        raise KeyError("component has no registered calibration contract")
     candidates: list[WorkCalibrationModel] = []
     rejection: list[str] = []
     key_names = frozenset(key)
     for model in profile.models:
         if model.component_id != requirement.component_id:
             continue
-        if model.logical_resources != requirement.logical_resources:
+        if model.model_kind != expected_model_kind:
+            rejection.append(
+                f"{model.calibration_id}: model kind differs from component contract"
+            )
+            continue
+        pointwise_resources = {"scalar_cuda", "sfu"}
+        pointwise_requirement = requirement.component_id.startswith(
+            "tilelang.pointwise."
+        )
+        required_model_resources = tuple(
+            item
+            for item in requirement.logical_resources
+            if not pointwise_requirement or item in pointwise_resources
+        )
+        if (
+            not pointwise_requirement
+            and model.logical_resources != requirement.logical_resources
+        ) or (
+            pointwise_requirement
+            and not set(required_model_resources).issubset(model.logical_resources)
+        ):
             rejection.append(f"{model.calibration_id}: logical resources differ")
             continue
-        if model.consumed_key_fields != key_names:
-            missing = sorted(key_names - model.consumed_key_fields)
-            extra = sorted(model.consumed_key_fields - key_names)
+        access_fields = {
+            "tl.work.read_bytes",
+            "tl.work.write_bytes",
+            "tl.work.access_footprints",
+        }
+        required_model_fields = (
+            key_names - access_fields if pointwise_requirement else key_names
+        )
+        if model.consumed_key_fields != required_model_fields:
+            missing = sorted(required_model_fields - model.consumed_key_fields)
+            extra = sorted(model.consumed_key_fields - required_model_fields)
             rejection.append(
                 f"{model.calibration_id}: key coverage differs "
                 f"(missing={missing}, extra={extra})"
@@ -826,11 +873,13 @@ def _pointwise_timing(
     validity = _mapping(model.validity)
     supported_dtypes = set(validity.get("supported_dtypes", ()))
     if key["tl.work.dtype"] not in supported_dtypes:
-        raise ValueError("pointwise Work dtype is outside model validity")
+        raise CalibrationCoverageMiss(
+            "pointwise Work dtype is outside model validity"
+        )
     supported_sfu = set(validity.get("supported_sfu", ()))
     rates = dict(parameters["device_rates_per_s"])
     latency_coefficients = dict(parameters["cta_latency_s_per_lane_op"])
-    resource_ops = {resource: 0.0 for resource in model.logical_resources}
+    resource_ops: dict[str, float] = {}
     latency = _require_positive(
         "pointwise startup", parameters.get("startup_s", 0.0), allow_zero=True
     )
@@ -839,12 +888,18 @@ def _pointwise_timing(
     for item in signature:
         category = _operation_category(item)
         if item[2] not in supported_dtypes:
-            raise ValueError("pointwise expression dtype is outside model validity")
+            raise CalibrationCoverageMiss(
+                "pointwise expression dtype is outside model validity"
+            )
         if category.startswith("sfu:") and item[1] not in supported_sfu:
-            raise ValueError(f"SFU operation {item[1]!r} is outside model validity")
+            raise CalibrationCoverageMiss(
+                f"SFU operation {item[1]!r} is outside model validity"
+            )
         count = float(item[3]) * elements
         if category not in latency_coefficients:
-            raise ValueError(f"missing pointwise latency calibration for {category!r}")
+            raise CalibrationCoverageMiss(
+                f"missing pointwise latency calibration for {category!r}"
+            )
         latency += float(item[3]) * lane_span * _require_positive(
             f"pointwise {category} latency coefficient",
             latency_coefficients[category],
@@ -852,26 +907,27 @@ def _pointwise_timing(
         if item[0] != "assignment":
             expected_flops += count
         resource = "sfu" if category.startswith("sfu:") else "scalar_cuda"
-        if resource not in resource_ops:
+        if resource not in model.logical_resources:
             raise ValueError(f"operation requires undeclared resource {resource!r}")
-        resource_ops[resource] += count
+        resource_ops[resource] = resource_ops.get(resource, 0.0) + count
     services: dict[str, float] = {}
     for resource, operations in resource_ops.items():
         rate = _require_positive(f"{resource} device rate", rates[resource])
-        # Keep every declared service positive; a mixed CUDA/SFU component may
-        # contain no operation for one resource only if its schema is wrong.
-        if operations <= 0:
-            raise ValueError(f"no operation maps to declared resource {resource!r}")
         services[resource] = operations * context.active_physical_sms / rate
     if key["tl.work.kind"] != "pointwise":
         raise ValueError("pointwise Work kind is invalid")
     if float(key["tl.work.flops"]) != expected_flops:
         raise ValueError("pointwise Work FLOPs disagree with expression signature")
     _require_positive("pointwise Work bytes", key["tl.work.bytes"], allow_zero=True)
+    clock_period = _require_positive("SM clock period", parameters["clock_period_s"])
+    if not services:
+        # Empty semantic bookkeeping phases still need a finite scheduling
+        # token in TileSight.  They carry no modeled throughput demand.
+        services[model.logical_resources[0]] = clock_period
     latency = max(
         latency,
         max(services.values()),
-        _require_positive("SM clock period", parameters["clock_period_s"]),
+        clock_period,
     )
     return latency, services
 
@@ -894,7 +950,9 @@ def _reduction_timing(
         _require_positive("semantic threads", key["tl.topology.semantic_threads"])
     )
     if semantic_threads != int(parameters["reference_threads"]):
-        raise ValueError("reduction semantic threads differ from calibration")
+        raise CalibrationCoverageMiss(
+            "reduction semantic threads differ from calibration"
+        )
     shape = key["tl.work.domain_shape"]
     if type(shape) is not tuple or len(shape) < 1 or any(
         type(item) is not int or item <= 0 for item in shape
@@ -912,7 +970,7 @@ def _reduction_timing(
         raise ValueError("reduction axis calibration table is malformed")
     axis_model = dict(axis_models).get(str(shape[axis]))
     if axis_model is None:
-        raise ValueError(
+        raise CalibrationCoverageMiss(
             f"reduction axis extent {shape[axis]} is outside model validity"
         )
     axis_parameters = dict(axis_model)
@@ -944,6 +1002,11 @@ def _reduction_timing(
 def _resolve_model(
     key: Mapping[str, Any], model: WorkCalibrationModel, context: WorkCostContext
 ) -> tuple[float, dict[str, float]]:
+    from .components import calibration_contract_for_component
+
+    expected_model_kind = calibration_contract_for_component(model.component_id)
+    if expected_model_kind is None or model.model_kind != expected_model_kind:
+        raise ValueError("calibration model violates its component contract")
     if model.model_kind == "tensor_workload":
         return _tensor_timing(key, model, context)
     if model.model_kind == "transfer_bandwidth":
@@ -953,6 +1016,73 @@ def _resolve_model(
     if model.model_kind == "reduction_workload":
         return _reduction_timing(key, model, context)
     raise ValueError(f"unregistered model kind {model.model_kind!r}")
+
+
+def _pointwise_access_timing(
+    key: Mapping[str, Any],
+    profile: WorkCostProfile,
+    context: WorkCostContext,
+) -> tuple[dict[str, float], tuple[WorkCalibrationModel, ...]]:
+    """Compose ideal direct LD/ST services from installed transfer slopes."""
+
+    footprints = key.get("tl.work.access_footprints", ())
+    if not footprints:
+        return {}, ()
+    path_by_resource = {
+        "hbm_read": ("global", "fragment"),
+        "hbm_write": ("fragment", "global"),
+        # H200 SMEM capacity is treated as direction-symmetric under the
+        # ideal-bank-conflict-free achievable-bound policy.
+        "smem_read": ("fragment", "dynamic_shared"),
+        "smem_write": ("fragment", "dynamic_shared"),
+    }
+    bytes_by_resource: dict[str, int] = {}
+    for direction, scope, _dtype, amount in footprints:
+        prefix = (
+            "hbm"
+            if scope == "global"
+            else "smem"
+            if scope in {"shared", "dynamic_shared"}
+            else None
+        )
+        if prefix is None:
+            continue
+        if type(amount) is not int or amount < 0:
+            raise ValueError("pointwise access footprint is not concrete")
+        if direction in {"read", "read_write"}:
+            resource = f"{prefix}_read"
+            bytes_by_resource[resource] = bytes_by_resource.get(resource, 0) + amount
+        if direction in {"write", "read_write"}:
+            resource = f"{prefix}_write"
+            bytes_by_resource[resource] = bytes_by_resource.get(resource, 0) + amount
+    services: dict[str, float] = {}
+    models: list[WorkCalibrationModel] = []
+    for resource, amount in sorted(bytes_by_resource.items()):
+        source_scope, target_scope = path_by_resource[resource]
+        candidates = tuple(
+            item
+            for item in profile.models
+            if item.model_kind == "transfer_bandwidth"
+            and dict(item.selector_fields).get("tl.work.source_scope") == source_scope
+            and dict(item.selector_fields).get("tl.work.target_scope") == target_scope
+            and dict(item.selector_fields).get("tl.work.engine") == "copy"
+        )
+        if len(candidates) != 1:
+            raise CalibrationCoverageMiss(
+                f"direct access service {resource!r} has no unique bandwidth model"
+            )
+        model = candidates[0]
+        parameters = _mapping(model.parameters)
+        services[resource] = _require_positive(
+            "direct access startup",
+            parameters.get("startup_s", 0.0),
+            allow_zero=True,
+        ) + amount * context.active_physical_sms / _require_positive(
+            "direct access device bandwidth",
+            parameters["device_bandwidth_bytes_per_s"],
+        )
+        models.append(model)
+    return services, tuple(dict.fromkeys(models))
 
 
 @dataclass
@@ -1072,7 +1202,15 @@ class TileLangWorkloadCostOracle:
             _validate_context_contract(self.profile, model, requirement)
             context = self.effective_context
             latency, services = _resolve_model(key, model, context)
-            resources = _resource_evidence(model.logical_resources, services)
+            supporting_models: tuple[WorkCalibrationModel, ...] = ()
+            if model.model_kind == "pointwise_operation_mix":
+                access_services, supporting_models = _pointwise_access_timing(
+                    key, self.profile, context
+                )
+                services.update(access_services)
+                if access_services:
+                    latency = max(latency, *access_services.values())
+            resources = _resource_evidence(requirement.logical_resources, services)
             source = self.profile.source(model.source_id)
             context_digest = content_digest(
                 {
@@ -1103,6 +1241,30 @@ class TileLangWorkloadCostOracle:
                     estimate_scope=context.estimate_scope,
                     key_digest=key_digest,
                     context_digest=context_digest,
+                    supporting_calibration_ids=tuple(
+                        item.calibration_id for item in supporting_models
+                    ),
+                    supporting_source_evidence=tuple(
+                        (
+                            source_id,
+                            self.profile.source(source_id).payload_digest,
+                        )
+                        for source_id in dict.fromkeys(
+                            item.source_id for item in supporting_models
+                        )
+                    ),
+                ),
+            )
+        except CalibrationCoverageMiss as error:
+            return PhaseCostResolution(
+                phase_id,
+                "partial",
+                diagnostics=(
+                    _diagnostic(
+                        "DAG_COST_CALIBRATION_MISSING",
+                        f"Work lies outside installed calibration for "
+                        f"{phase_id!r}: {error}",
+                    ),
                 ),
             )
         except (KeyError, TypeError, ValueError) as error:

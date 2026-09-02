@@ -1,0 +1,11 @@
+{
+  "adapter_base_revision": "676f17bec91df27f46a70ecc1a969c1d75c13423",
+  "adapter_base_tree_digest": "c98b233202b1dabcda7618383401b874a78f6a8b29750f31153de4beff09976a",
+  "schema_version": "tileops-stage0-generator/v1",
+  "source_file_digests": [
+    ["src/tilesight_for_tilelang/coverage_contracts.py", "7b57de5c26fdd5f43580f708a1bb9c55626388d40867f5bae9cdba9d603ff8cd"],
+    ["src/tilesight_for_tilelang/coverage_stage0.py", "e24ab320618d78446b06ebece85f338dacd3aeaef09ef261a38bbead43af3b74"],
+    ["tools/build_tileops_latency_stage0_baseline.py", "3801a4d34444f8afac9ffbf6912ed697424e8372fb03353b68634cbeedbb52e4"],
+    ["tools/build_tileops_stage0_launch_review.py", "0b9852a1702fc215d99c27648f4cc540a0893eee2330347e88c6e5f642e24432"]
+  ]
+}

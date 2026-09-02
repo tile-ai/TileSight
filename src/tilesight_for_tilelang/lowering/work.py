@@ -460,7 +460,14 @@ def _projected_pointwise_footprint(
     bindings: dict[str, Any],
     work_axis_ids: tuple[str, ...],
 ) -> tuple[int, int, tuple[tuple[str, str, str, int], ...]] | None:
-    """Count unique addresses over Work-owned axes with proved index dependence."""
+    """Count logical memory requests made by pointwise Work occurrences.
+
+    TileSight models an achievable implementation bound.  Address aliasing is
+    therefore not a reason to reject otherwise well-defined Work: ordinary
+    global accesses are later assigned the ideal-coalesced service policy and
+    ordinary shared accesses the bank-conflict-free policy.  The amount here
+    is dynamic logical traffic, not a unique-address or cache-traffic claim.
+    """
 
     axes = {item.id: item for item in facts.semantic.axes}
     read_bytes = 0
@@ -473,14 +480,10 @@ def _projected_pointwise_footprint(
         element_bytes = _dtype_bytes(buffer.dtype)
         if base is None or element_bytes is None:
             return None
-        dependent_axis_ids = _injective_work_axes(
-            access=access,
-            facts=facts,
-            axes=axes,
-            work_axis_ids=work_axis_ids,
-        )
         multiplier = 1
-        for axis_id in dependent_axis_ids:
+        for axis_id in work_axis_ids:
+            if axis_id not in access.enclosing_axis_ids:
+                continue
             axis = axes[axis_id]
             extent = _resolve_dimension(axis.extent, bindings)
             if extent is None:
@@ -753,19 +756,15 @@ class TileLangSemanticInterpreter:
         formula = "sum(exact semantic access footprints)"
         status = "complete"
         diagnostic: Diagnostic | None = None
-        try:
-            footprint = (
-                _access_footprint(operation, facts, bindings)
-                if pointwise_axis_ids is None
-                else _projected_pointwise_footprint(
-                    operation, facts, bindings, pointwise_axis_ids
-                )
+        footprint = (
+            _access_footprint(operation, facts, bindings)
+            if pointwise_axis_ids is None
+            else _projected_pointwise_footprint(
+                operation, facts, bindings, pointwise_axis_ids
             )
-        except _AddressProjectionUnproved as error:
-            footprint = None
-            status = "unsupported"
-            formula = str(error)
-            diagnostic = _diagnostic("DAG_WORK_POINTWISE_ADDRESS_NONINJECTIVE", formula)
+        )
+        if pointwise_axis_ids is not None:
+            formula = "sum(logical access requests over Work-owned axes)"
         if footprint is None and diagnostic is None:
             status = "symbolic"
             formula = "access footprint or dtype is unresolved"

@@ -77,7 +77,9 @@ class PeriodicScheduleSummary:
             "recurrence_ii_s",
             "credit_ii_s",
         ):
-            object.__setattr__(self, name, _positive(name, getattr(self, name), zero=True))
+            object.__setattr__(
+                self, name, _positive(name, getattr(self, name), zero=True)
+            )
         if not self.best_ii_s <= self.selected_ii_s <= self.worst_ii_s:
             raise ValueError("selected periodic II must lie inside its envelope")
         if type(self.search_complete) is not bool:
@@ -85,7 +87,10 @@ class PeriodicScheduleSummary:
         expected_scope = "model_exhaustive" if self.search_complete else "searched"
         if self.endpoint_scope != expected_scope:
             raise ValueError("periodic endpoint scope differs from search completeness")
-        starts = tuple((str(name), _positive("phase start", value, zero=True)) for name, value in self.phase_starts)
+        starts = tuple(
+            (str(name), _positive("phase start", value, zero=True))
+            for name, value in self.phase_starts
+        )
         if len({name for name, _ in starts}) != len(starts):
             raise ValueError("periodic phase starts contain duplicates")
         object.__setattr__(self, "phase_starts", starts)
@@ -108,19 +113,42 @@ class PeriodicArtifact:
     periodic_dags: Mapping[str, Any]
     schedules: Mapping[str, PeriodicScheduleSummary]
     summaries: Mapping[str, NonExecutableIRSummary]
+    producer_request_digest: str
+    producer_artifact_context_digest: str
+    producer_live_payload_digest: str
 
     def __post_init__(self) -> None:
         dags = _mapping("periodic_dags", self.periodic_dags)
         schedules = _mapping("periodic schedules", self.schedules)
         summaries = _mapping("periodic summaries", self.summaries)
         if not dags or set(dags) != set(schedules) or set(dags) != set(summaries):
-            raise ValueError("periodic artifact mappings must have the same non-empty keys")
+            raise ValueError(
+                "periodic artifact mappings must have the same non-empty keys"
+            )
         for region_id, schedule in schedules.items():
-            if not isinstance(schedule, PeriodicScheduleSummary) or schedule.region_id != region_id:
+            if (
+                not isinstance(schedule, PeriodicScheduleSummary)
+                or schedule.region_id != region_id
+            ):
                 raise TypeError("periodic schedule differs from its mapping key")
         for region_id, summary in summaries.items():
-            if not isinstance(summary, NonExecutableIRSummary) or region_id not in summary.selected_region_ids:
+            if (
+                not isinstance(summary, NonExecutableIRSummary)
+                or region_id not in summary.selected_region_ids
+            ):
                 raise TypeError("periodic summary does not cover its mapping key")
+        for label in (
+            "producer_request_digest",
+            "producer_artifact_context_digest",
+            "producer_live_payload_digest",
+        ):
+            value = getattr(self, label)
+            if (
+                type(value) is not str
+                or len(value) != 64
+                or any(character not in "0123456789abcdef" for character in value)
+            ):
+                raise ValueError(f"{label} must be SHA-256")
         object.__setattr__(self, "periodic_dags", dags)
         object.__setattr__(self, "schedules", schedules)
         object.__setattr__(self, "summaries", summaries)
@@ -134,20 +162,51 @@ class FullNativeArtifact:
     region_ir: Any
     execution_binding: NativeExecutionBinding
     native_result: Any
+    static_structure_digest: str
     kernel_body_s: float
     total_s: float
     per_work_unit_s: float
     resident_ctas_per_sm: int
     effective_resident_ctas_per_sm: int
     waves: int
+    producer_request_digest: str
+    producer_artifact_context_digest: str
+    producer_live_payload_digest: str
 
     def __post_init__(self) -> None:
-        if self.kernel_ir is None or self.region_ir is None or self.native_result is None:
+        if (
+            self.kernel_ir is None
+            or self.region_ir is None
+            or self.native_result is None
+        ):
             raise ValueError("full-native artifact requires official IR and result")
         if not isinstance(self.execution_binding, NativeExecutionBinding):
             raise TypeError("full-native execution binding has the wrong type")
+        if (
+            type(self.static_structure_digest) is not str
+            or len(self.static_structure_digest) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in self.static_structure_digest
+            )
+        ):
+            raise ValueError("full-native static structure digest must be SHA-256")
+        for label in (
+            "producer_request_digest",
+            "producer_artifact_context_digest",
+            "producer_live_payload_digest",
+        ):
+            value = getattr(self, label)
+            if (
+                type(value) is not str
+                or len(value) != 64
+                or any(character not in "0123456789abcdef" for character in value)
+            ):
+                raise ValueError(f"{label} must be SHA-256")
         for name in ("kernel_body_s", "total_s", "per_work_unit_s"):
-            object.__setattr__(self, name, _positive(name, getattr(self, name), zero=True))
+            object.__setattr__(
+                self, name, _positive(name, getattr(self, name), zero=True)
+            )
         if self.total_s < self.kernel_body_s:
             raise ValueError("full-native total cannot be smaller than kernel body")
         for name in (
@@ -213,7 +272,9 @@ class TileSightLoweringResult:
             raise ValueError("lowering result axes differ from the central decision")
         if self.executable_scope == "none":
             if self.artifact is not None or self.numeric_scope is not None:
-                raise ValueError("non-executable result cannot carry an artifact or numeric scope")
+                raise ValueError(
+                    "non-executable result cannot carry an artifact or numeric scope"
+                )
         elif self.executable_scope == "periodic":
             if not isinstance(self.artifact, PeriodicArtifact):
                 raise TypeError("periodic result requires PeriodicArtifact")
@@ -256,7 +317,10 @@ class TileSightLoweringSuite:
             raise ValueError("lowering suite case_id must be non-empty")
         results = _mapping("lowering results", self.results)
         for request_id, result in results.items():
-            if not isinstance(result, TileSightLoweringResult) or result.request_id != request_id:
+            if (
+                not isinstance(result, TileSightLoweringResult)
+                or result.request_id != request_id
+            ):
                 raise TypeError("lowering result differs from its mapping key")
         object.__setattr__(self, "results", results)
 

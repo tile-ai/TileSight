@@ -1,0 +1,14 @@
+{
+  "capture_contract": "CUPTI activity kernel duration; one fresh launch per observation",
+  "points": [
+    {"average_us": 6.745600000000001, "chain_iterations": 4, "median_us": 6.672000000000001, "stddev_us": 0.24009999999999998},
+    {"average_us": 12.2974, "chain_iterations": 8, "median_us": 12.192000000000002, "stddev_us": 0.3684},
+    {"average_us": 21.0687, "chain_iterations": 16, "median_us": 20.976, "stddev_us": 0.5356},
+    {"average_us": 37.526300000000006, "chain_iterations": 32, "median_us": 37.264, "stddev_us": 0.7325},
+    {"average_us": 70.6603, "chain_iterations": 64, "median_us": 70.78350000000002, "stddev_us": 0.8701000000000001},
+    {"average_us": 137.7158, "chain_iterations": 128, "median_us": 137.391, "stddev_us": 1.2942}
+  ],
+  "schema_version": "tilesight-cupti-activity-summary/v1",
+  "statistic": "average",
+  "target": "NVIDIA H200 sm_90a, SM clock 1500 MHz, memory clock 3201 MHz"
+}

@@ -1317,6 +1317,18 @@ def _assemble_periodic(
     return tuple(result)
 
 
+def _flatten_periodic_phases(
+    periodic: tuple[tuple[str, _LoopAssembly], ...],
+) -> tuple[Any, ...]:
+    """Return the phases consumed by every loop in one periodic request."""
+
+    return tuple(
+        phase
+        for _region_id, assembly in periodic
+        for phase in assembly.phases
+    )
+
+
 def _assemble_native(
     prepared: _PreparedLowering, request: LoweringRequestTemplate
 ) -> tuple[Any, Any, tuple[Any, ...]]:
@@ -1592,7 +1604,7 @@ def _assemble(
     )
     if request.scope == "periodic_dag":
         periodic = _assemble_periodic(prepared, request)
-        phases = periodic[0][1].phases
+        phases = _flatten_periodic_phases(periodic)
         fingerprint = _structure_fingerprint(
             request,
             tuple((region_id, item.kernel_ir) for region_id, item in periodic),
@@ -2128,6 +2140,7 @@ def _lowering_result(
     ready: TileSightReadinessReport,
     program: _CostedTileSightProgram,
     arch: Any,
+    authorized_preflight: Any | None = None,
 ) -> TileSightLoweringResult:
     """Perform exactly one cost-bearing official TileSight request."""
 
@@ -2140,6 +2153,47 @@ def _lowering_result(
     assembled = program.assembled
     request = assembled.request
     coverage = program.coverage
+    if authorized_preflight is None:
+        producer_request_digest = content_digest(
+            {
+                "schema_version": "legacy-stage6-producer/v1",
+                "request": request,
+                "structure": assembled.structure_fingerprint,
+            }
+        )
+        producer_artifact_context_digest = content_digest(
+            {
+                "schema_version": "legacy-stage6-artifact-context/v1",
+                "request_digest": producer_request_digest,
+                "structure": assembled.structure_fingerprint,
+            }
+        )
+    else:
+        from .capability import PreflightDecisionV2
+
+        if type(authorized_preflight) is not PreflightDecisionV2:
+            raise TypeError("authorized official producer requires PreflightDecisionV2")
+        expected_kind = "periodic" if request.scope == "periodic_dag" else "full_native"
+        if (
+            not authorized_preflight.official_call_allowed
+            or authorized_preflight.request_scope != request.scope
+            or authorized_preflight.expected_artifact_kind != expected_kind
+        ):
+            raise ValueError("preflight does not authorize this official producer")
+        if (
+            authorized_preflight.official_static_structure_digest
+            != assembled.structure_fingerprint
+        ):
+            raise ValueError("preflight structure differs from official producer")
+        expected_execution_digest = (
+            content_digest("periodic-execution-not-requested")
+            if request.scope == "periodic_dag"
+            else content_digest(request.native_execution)
+        )
+        if authorized_preflight.execution_binding_digest != expected_execution_digest:
+            raise ValueError("preflight execution differs from official producer")
+        producer_request_digest = authorized_preflight.request_key.digest
+        producer_artifact_context_digest = authorized_preflight.artifact_context_digest
     launch_status = (
         "projected_periodic_container"
         if request.scope == "periodic_dag"
@@ -2204,7 +2258,19 @@ def _lowering_result(
                 dags[region_id] = dag
                 schedules[region_id] = _periodic_schedule_summary(region_id, envelope)
                 summaries[region_id] = ready.non_executable_summary
-            artifact: Any = PeriodicArtifact(dags, schedules, summaries)
+            from .capability import live_payload_digest, periodic_live_payload
+
+            producer_live_payload_digest = live_payload_digest(
+                periodic_live_payload(dags, schedules, summaries)
+            )
+            artifact: Any = PeriodicArtifact(
+                dags,
+                schedules,
+                summaries,
+                producer_request_digest=producer_request_digest,
+                producer_artifact_context_digest=(producer_artifact_context_digest),
+                producer_live_payload_digest=producer_live_payload_digest,
+            )
             numeric_scope = request.numeric_scope
             actual_resolutions = program.oracle.audit_resolutions(
                 estimate_scope="calibration_reference"
@@ -2234,17 +2300,40 @@ def _lowering_result(
                 _native_options(request.native_execution),
                 oracle=program.oracle,
             )
+            from .capability import full_native_live_payload, live_payload_digest
+
+            producer_live_payload_digest = live_payload_digest(
+                full_native_live_payload(
+                    kernel_ir=assembled.kernel_ir,
+                    region_ir=assembled.region_ir,
+                    execution_binding=request.native_execution,
+                    native_result=native,
+                    static_structure_digest=assembled.structure_fingerprint,
+                    kernel_body_s=native.kernel_body_s,
+                    total_s=native.total_s,
+                    per_work_unit_s=native.per_work_unit_s,
+                    resident_ctas_per_sm=native.resident_ctas_per_sm,
+                    effective_resident_ctas_per_sm=(
+                        native.effective_resident_ctas_per_sm
+                    ),
+                    waves=native.grid.waves,
+                )
+            )
             artifact = FullNativeArtifact(
                 kernel_ir=assembled.kernel_ir,
                 region_ir=assembled.region_ir,
                 execution_binding=request.native_execution,
                 native_result=native,
+                static_structure_digest=assembled.structure_fingerprint,
                 kernel_body_s=native.kernel_body_s,
                 total_s=native.total_s,
                 per_work_unit_s=native.per_work_unit_s,
                 resident_ctas_per_sm=native.resident_ctas_per_sm,
                 effective_resident_ctas_per_sm=(native.effective_resident_ctas_per_sm),
                 waves=native.grid.waves,
+                producer_request_digest=producer_request_digest,
+                producer_artifact_context_digest=(producer_artifact_context_digest),
+                producer_live_payload_digest=producer_live_payload_digest,
             )
             numeric_scope = request.numeric_scope
             actual_resolutions = program.oracle.audit_resolutions(
@@ -2336,6 +2425,7 @@ def build_stage6_lowering_results(
     parameter_bindings: tuple[tuple[str, Any], ...] = (),
     registry: WorkComponentRegistry | None = None,
     tilesight_revision: str = _TILESIGHT_REVISION,
+    authorized_preflights: Mapping[str, Any] | None = None,
 ) -> tuple[
     SemanticAnalysisReport,
     TileSightReadinessSuite,
@@ -2360,12 +2450,21 @@ def build_stage6_lowering_results(
         tilesight_revision=tilesight_revision,
     )
     ready_by_id = readiness.reports
+    preflights = dict(authorized_preflights or {})
+    request_ids = {item.assembled.request.request_id for item in programs}
+    unknown_preflights = set(preflights) - request_ids
+    if unknown_preflights:
+        raise ValueError(
+            "authorized preflight has no matching official request: "
+            f"{sorted(unknown_preflights)}"
+        )
     results = {
         item.assembled.request.request_id: _lowering_result(
             analysis=analysis,
             ready=ready_by_id[item.assembled.request.request_id],
             program=item,
             arch=arch,
+            authorized_preflight=preflights.get(item.assembled.request.request_id),
         )
         for item in programs
     }

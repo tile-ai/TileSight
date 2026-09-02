@@ -140,6 +140,93 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
 
 
+def validate_encoded_entry_candidate(
+    candidate: Mapping[str, Any],
+    *,
+    discovering_op: str | None,
+    launch_group_id: str | None,
+) -> list[str]:
+    """Replay the identity postconditions of one wire-format candidate.
+
+    This is the artifact-side counterpart of :func:`validate_entry_resolution`.
+    It deliberately accepts only the exact payload emitted by
+    :func:`encode_entry_resolution`, then recomputes both provider identities
+    from their canonical inputs.  Consumers therefore do not have to trust
+    serialized ``tks1``/``tke1`` strings.
+    """
+
+    errors: list[str] = []
+    expected_fields = {
+        "entry_id",
+        "concrete_specialization_id",
+        "kind",
+        "builder_kwargs",
+        "source_surface_id",
+        "launch_group_id",
+        "execution_ordinal",
+        "identity_payload",
+        "evidence",
+    }
+    if set(candidate) != expected_fields:
+        errors.append("encoded candidate field inventory drifted")
+    identity = candidate.get("identity_payload")
+    if not isinstance(identity, Mapping):
+        return [*errors, "encoded candidate identity payload is not a mapping"]
+    expected_identity_fields = {
+        "identity_schema",
+        "tileops_revision",
+        "provider_id",
+        "provider_version",
+        "source_surface_id",
+        "tir_global_symbol",
+        "normalized_construction_parameters",
+        "normalized_runtime_selection_parameters",
+        "specialization_kwargs",
+        "canonical_script_digest",
+    }
+    if set(identity) != expected_identity_fields:
+        errors.append("encoded candidate specialization identity fields drifted")
+    expected_stable_id = f"tks1:{_digest(identity)}"
+    if candidate.get("concrete_specialization_id") != expected_stable_id:
+        errors.append("encoded candidate stable specialization identity drifted")
+    if identity.get("identity_schema") != IDENTITY_SCHEMA:
+        errors.append("encoded candidate identity schema drifted")
+    if (
+        identity.get("provider_id") != PROVIDER_ID
+        or identity.get("provider_version") != PROVIDER_VERSION
+    ):
+        errors.append("encoded candidate provider identity drifted")
+    if identity.get("tileops_revision") != SUPPORTED_TILEOPS_REVISION:
+        errors.append("encoded candidate TileOps revision drifted")
+    if identity.get("source_surface_id") != candidate.get("source_surface_id"):
+        errors.append("encoded candidate source surface identity drifted")
+    if candidate.get("launch_group_id") != launch_group_id:
+        errors.append("encoded candidate launch-group identity drifted")
+    ordinal = candidate.get("execution_ordinal")
+    if type(ordinal) is not int or ordinal < 0:
+        errors.append("encoded candidate execution ordinal is invalid")
+    entry_payload = {
+        "stable_specialization_id": expected_stable_id,
+        "launch_group_id": launch_group_id,
+        "execution_ordinal": ordinal,
+        "discovering_op": discovering_op,
+    }
+    expected_entry_id = f"tke1:{_digest(entry_payload)}"
+    if candidate.get("entry_id") != expected_entry_id:
+        errors.append("encoded candidate entry identity drifted")
+    evidence = candidate.get("evidence")
+    if not isinstance(evidence, list):
+        errors.append("encoded candidate evidence is not a list")
+    elif any(
+        not isinstance(item, Mapping)
+        or set(item) != {"evidence_id", "kind", "source_surface_id", "details"}
+        or item.get("source_surface_id") != candidate.get("source_surface_id")
+        for item in evidence
+    ):
+        errors.append("encoded candidate evidence surface relation drifted")
+    return errors
+
+
 def _type_id(value: Any) -> str:
     owner = value if isinstance(value, type) else type(value)
     return f"{owner.__module__}.{owner.__qualname__}"
@@ -184,9 +271,7 @@ def normalize_runtime_value(value: Any) -> Any:
         }
     if type(value) in {tuple, list}:
         return [normalize_runtime_value(item) for item in value]
-    if isinstance(value, Sequence) and not isinstance(
-        value, (str, bytes, bytearray)
-    ):
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         return {
             "kind": "sequence",
             "type": _type_id(value),
@@ -284,7 +369,9 @@ def validate_entry_resolution(resolution: KernelEntryResolution) -> list[str]:
     if resolution.status == "single" and count != 1:
         errors.append("single entry resolution must contain exactly one candidate")
     if resolution.status == "multi_separable" and count < 2:
-        errors.append("multi_separable entry resolution must contain at least two candidates")
+        errors.append(
+            "multi_separable entry resolution must contain at least two candidates"
+        )
     if resolution.status in {"multi_inseparable", "opaque", "failed"} and count:
         errors.append(f"{resolution.status} entry resolution cannot expose candidates")
     stable_ids = [item.concrete_specialization_id for item in resolution.candidates]
@@ -300,9 +387,16 @@ def validate_entry_resolution(resolution: KernelEntryResolution) -> list[str]:
                 f"candidate {candidate.entry_id} stable specialization identity drifted"
             )
         if candidate.prim_func is None:
-            errors.append(f"candidate {candidate.entry_id} has no materialized PrimFunc")
-        if candidate.identity_payload.get("source_surface_id") != candidate.source_surface_id:
-            errors.append(f"candidate {candidate.entry_id} source surface identity drifted")
+            errors.append(
+                f"candidate {candidate.entry_id} has no materialized PrimFunc"
+            )
+        if (
+            candidate.identity_payload.get("source_surface_id")
+            != candidate.source_surface_id
+        ):
+            errors.append(
+                f"candidate {candidate.entry_id} source surface identity drifted"
+            )
     if resolution.status in {"opaque", "failed", "multi_inseparable"} and not (
         resolution.diagnostics
     ):
@@ -331,7 +425,9 @@ def encode_entry_resolution(resolution: KernelEntryResolution) -> dict[str, Any]
                 "source_surface_id": item.source_surface_id,
                 "launch_group_id": item.launch_group_id,
                 "execution_ordinal": item.execution_ordinal,
-                "identity_payload": normalize_runtime_value(dict(item.identity_payload)),
+                "identity_payload": normalize_runtime_value(
+                    dict(item.identity_payload)
+                ),
                 "evidence": [
                     {
                         "evidence_id": evidence.evidence_id,
@@ -685,50 +781,62 @@ class TileOpsEntryProviderV1:
                     if status == "multi_inseparable"
                     else "TILEOPS_ENTRY_DYNAMIC_FACTORY_UNMATERIALIZED"
                 )
-                return (), (
+                return (
+                    (),
+                    (
+                        _diagnostic(
+                            code,
+                            "versioned TileOps source exposes entry factories only inside "
+                            "forward/wrapper execution; no independently bound TIR surface "
+                            "exists at the captured kernel boundary",
+                            details={
+                                "kernel_class": kernel_class,
+                                "catalog_rule_id": (
+                                    f"TLPOPS.ENTRY.UNMATERIALIZED.{_digest(kernel_class)[:16]}"
+                                ),
+                                "execution_pattern": pattern,
+                                "source_surfaces": surfaces.split("|"),
+                            },
+                        ),
+                    ),
+                    False,
+                )
+            return (
+                (),
+                (
                     _diagnostic(
-                        code,
-                        "versioned TileOps source exposes entry factories only inside "
-                        "forward/wrapper execution; no independently bound TIR surface "
-                        "exists at the captured kernel boundary",
+                        "TILEOPS_ENTRY_SURFACE_OPAQUE",
+                        "selected TileOps kernel exposes no registered entry surface at the "
+                        "captured kernel boundary",
                         details={
                             "kernel_class": kernel_class,
-                            "catalog_rule_id": (
-                                f"TLPOPS.ENTRY.UNMATERIALIZED.{_digest(kernel_class)[:16]}"
-                            ),
-                            "execution_pattern": pattern,
-                            "source_surfaces": surfaces.split("|"),
+                            "checked_policy": "all_instance_tir_surfaces_plus_class_kernel",
                         },
                     ),
-                ), False
-            return (), (
-                _diagnostic(
-                    "TILEOPS_ENTRY_SURFACE_OPAQUE",
-                    "selected TileOps kernel exposes no registered entry surface at the "
-                    "captured kernel boundary",
-                    details={
-                        "kernel_class": kernel_class,
-                        "checked_policy": "all_instance_tir_surfaces_plus_class_kernel",
-                    },
                 ),
-            ), False
+                False,
+            )
         if len(discovered) == 1:
             ordered_names = list(discovered)
             order_proved = True
         else:
             order = self._forward_surface_order(kernel, set(discovered))
             if order is None:
-                return (), (
-                    _diagnostic(
-                        "TILEOPS_ENTRY_MULTI_INSEPARABLE",
-                        "multiple materialized TileOps entry surfaces exist, but their "
-                        "execution order is not proved by the versioned forward surface",
-                        details={
-                            "kernel_class": kernel_class,
-                            "surface_attributes": sorted(discovered),
-                        },
+                return (
+                    (),
+                    (
+                        _diagnostic(
+                            "TILEOPS_ENTRY_MULTI_INSEPARABLE",
+                            "multiple materialized TileOps entry surfaces exist, but their "
+                            "execution order is not proved by the versioned forward surface",
+                            details={
+                                "kernel_class": kernel_class,
+                                "surface_attributes": sorted(discovered),
+                            },
+                        ),
                     ),
-                ), False
+                    False,
+                )
             ordered_names = order
             order_proved = True
         surfaces: list[_ProjectedSurface] = []
@@ -883,10 +991,10 @@ class TileOpsEntryProviderV1:
                         _script(prim_func).encode("utf-8")
                     ).hexdigest()
                     identity_payload = {
-                    "identity_schema": IDENTITY_SCHEMA,
-                    "tileops_revision": self.tileops_revision,
-                    "provider_id": self.provider_id,
-                    "provider_version": self.provider_version,
+                        "identity_schema": IDENTITY_SCHEMA,
+                        "tileops_revision": self.tileops_revision,
+                        "provider_id": self.provider_id,
+                        "provider_version": self.provider_version,
                         "source_surface_id": surface.source_surface_id,
                         "tir_global_symbol": global_symbol,
                         "normalized_construction_parameters": construction_parameters,
@@ -901,21 +1009,25 @@ class TileOpsEntryProviderV1:
                         "execution_ordinal": ordinal,
                         "discovering_op": discovering_op,
                     }
-                    candidates.append(KernelEntryCandidate(
-                        entry_id=f"tke1:{_digest(entry_payload)}",
-                        concrete_specialization_id=stable_id,
-                        kind=surface.kind,
-                        prim_func=prim_func,
-                        builder=surface.builder,
-                        builder_kwargs=dict(surface.kwargs),
-                        source_surface_id=surface.source_surface_id,
-                        launch_group_id=launch_group_id,
-                        execution_ordinal=ordinal,
-                        identity_payload=identity_payload,
-                        evidence=surface.evidence,
-                    ))
+                    candidates.append(
+                        KernelEntryCandidate(
+                            entry_id=f"tke1:{_digest(entry_payload)}",
+                            concrete_specialization_id=stable_id,
+                            kind=surface.kind,
+                            prim_func=prim_func,
+                            builder=surface.builder,
+                            builder_kwargs=dict(surface.kwargs),
+                            source_surface_id=surface.source_surface_id,
+                            launch_group_id=launch_group_id,
+                            execution_ordinal=ordinal,
+                            identity_payload=identity_payload,
+                            evidence=surface.evidence,
+                        )
+                    )
                     ordinal += 1
-            status: EntryStatus = "single" if len(candidates) == 1 else "multi_separable"
+            status: EntryStatus = (
+                "single" if len(candidates) == 1 else "multi_separable"
+            )
             return KernelEntryResolution(
                 provider_id=self.provider_id,
                 provider_version=self.provider_version,
@@ -962,5 +1074,6 @@ __all__ = [
     "TileOpsEntryProviderV1",
     "encode_entry_resolution",
     "normalize_runtime_value",
+    "validate_encoded_entry_candidate",
     "validate_entry_resolution",
 ]

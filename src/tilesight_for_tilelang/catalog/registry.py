@@ -215,6 +215,20 @@ class CatalogRegistry:
         self.get_rule(rule_id)
         return tuple(item for item in self.tests() if rule_id in item.rule_ids)
 
+    def impact_for_call_surface(self, surface_id: str) -> Any:
+        """Query the Stage-B surface→Work→component→calibration→test chain.
+
+        Call semantics are versioned by their own reviewed registry because
+        they are TIR expression surfaces rather than TileLang tile-op
+        surfaces.  This central catalog method is the single maintenance query
+        entry point; the returned chain is never consulted by production
+        routing.
+        """
+
+        from ..call_semantics import DEFAULT_CALL_SEMANTIC_REGISTRY
+
+        return DEFAULT_CALL_SEMANTIC_REGISTRY.impact_for_surface(surface_id)
+
     def impact_for_surface(self, surface_id: str) -> CatalogImpact:
         self.get_surface(surface_id)
         surfaces = {surface_id}

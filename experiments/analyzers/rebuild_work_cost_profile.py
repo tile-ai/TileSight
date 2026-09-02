@@ -218,6 +218,24 @@ def _parameter_spec(
         return "tensor-workload-model-20260901", values, projection
 
     if calibration_id.startswith("transfer."):
+        if calibration_id == "transfer.copy.global-fragment.v1":
+            values = {
+                "device_bandwidth_bytes_per_s": transfer[
+                    "global_fragment_profile"
+                ]["effective_device_bandwidth_bytes_per_s"],
+                "startup_s": transfer["global_fragment_profile"]["startup_s"],
+                "clock_period_s": transfer["global_fragment_profile"][
+                    "clock_period_s"
+                ],
+            }
+            projection = {
+                "device_bandwidth_bytes_per_s": (
+                    "/effective_device_bandwidth_bytes_per_s"
+                ),
+                "startup_s": "/startup_s",
+                "clock_period_s": "/clock_period_s",
+            }
+            return "global-fragment-stream-64x128-20260901", values, projection
         path_name = {
             "transfer.copy.global-shared.v1": "global_to_dynamic_shared",
             "transfer.tma.global-shared.v1": "global_to_dynamic_shared",
@@ -354,6 +372,11 @@ def _rewrite_model(
             )
         result["validity"] = validity
         result["validity_projection"] = validity_projection
+    elif result["calibration_id"] == "transfer.copy.global-fragment.v1":
+        result["validity"] = transfer["global_fragment_profile"]["validity"]
+        result["validity_projection"] = {
+            name: f"/validity/{name}" for name in result["validity"]
+        }
     elif ".pointwise." in component:
         supported_sfu = (
             pointwise["validity"]["supported_sfu_by_component"]["cuda_sfu"]
@@ -418,10 +441,27 @@ def main() -> None:
     old = _load(manifest_path)
     pointwise = _pointwise_payload(pack)
     transfer = _transfer_payload(pack)
+    transfer["global_fragment_profile"] = _load(
+        pack / "payloads" / "global_fragment_stream-64x128.profile.json"
+    )
     tensor = _tensor_payload(pack)
     reduction = _reduction_payload(pack, pointwise)
 
     sources = list(old["sources"])
+    global_fragment_source_id = "global-fragment-stream-64x128-20260901"
+    if not any(item["source_id"] == global_fragment_source_id for item in sources):
+        sources.append(
+            {
+                "source_id": global_fragment_source_id,
+                "path": "payloads/global_fragment_stream-64x128.profile.json",
+                "payload_digest": "",
+                "timing_source": "CUPTI activity",
+                "provenance": {
+                    "kind": "local_workload_microbenchmark",
+                    "calibration_parameters_consumed": True,
+                },
+            }
+        )
     if not any(item["source_id"] == "reduction-workload-model-20260901" for item in sources):
         sources.append(
             {
@@ -497,6 +537,25 @@ def main() -> None:
             "invariant_claim": "TileSight owns wave shape, logical slots, residency and topology; workload service consumes physical SM capacity only",
         }
     ]
+    model_specs = list(old["models"])
+    if not any(
+        item["calibration_id"] == "transfer.copy.global-fragment.v1"
+        for item in model_specs
+    ):
+        template = next(
+            item
+            for item in model_specs
+            if item["calibration_id"] == "transfer.copy.fragment-global.v1"
+        )
+        global_fragment = json.loads(json.dumps(template))
+        global_fragment["calibration_id"] = "transfer.copy.global-fragment.v1"
+        global_fragment["selector_fields"].update(
+            {
+                "tl.work.source_scope": "global",
+                "tl.work.target_scope": "fragment",
+            }
+        )
+        model_specs.append(global_fragment)
     rewritten = [
         _rewrite_model(
             model,
@@ -505,7 +564,7 @@ def main() -> None:
             pointwise=pointwise,
             reduction=reduction,
         )
-        for model in old["models"]
+        for model in model_specs
     ]
     rebuilt["models"] = list(
         {model["calibration_id"]: model for model in rewritten}.values()

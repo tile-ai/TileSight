@@ -1,0 +1,3385 @@
+{
+  "counts": {
+    "dispositions": {
+      "builder_unavailable": 19,
+      "profiled": 172
+    },
+    "kernel_classes": 191,
+    "kernel_statuses": {
+      "complete": 81,
+      "not_profiled": 19,
+      "partial": 91
+    },
+    "request_statuses": {
+      "complete": 92,
+      "cost_incomplete": 59
+    }
+  },
+  "diagnostic_incidence": {
+    "COMPILATION_FAILED": 1,
+    "DAG_COMPONENT_UNREGISTERED": 6,
+    "DAG_COST_CALIBRATION_MISSING": 128,
+    "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED": 10,
+    "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED": 10,
+    "DAG_PHASE_WORK_INCOMPLETE": 180,
+    "DAG_STRUCTURAL_PROOF_INCOMPLETE": 42,
+    "DAG_STRUCTURAL_SEMANTIC_INCOMPLETE": 4,
+    "DAG_WORK_ACCESS_SYMBOLIC": 14,
+    "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE": 5,
+    "DAG_WORK_EXPRESSION_UNSUPPORTED": 15,
+    "DAG_WORK_KIND_UNSUPPORTED": 1,
+    "DAG_WORK_OPAQUE": 5,
+    "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC": 6,
+    "DAG_WORK_POINTWISE_SYMBOLIC": 142,
+    "DAG_WORK_REDUCTION_SYMBOLIC": 2,
+    "DAG_WORK_TRANSFER_SYMBOLIC": 10,
+    "VNEXT_EXPRESSION_CALL_POSITION_UNSUPPORTED": 5,
+    "VNEXT_MMA_LOWERING_POLICY_UNRESOLVED": 1
+  },
+  "records": [
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_TRANSFER_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_deepseek_dsa_decode.py::test_sparse_mla_decode[1-128-1024-2048-512-64-2048-1-1-1024-None-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.deepseek_mla_decode.MLADecodeWsKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_deepseek_mla_decode.py::test_mla_decode[32-128-1-8192-512-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_cmp_fwd.NSACmpFwdVarlenKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_deepseek_nsa_cmp.py::test_nsa_cmp_fwd_varlen_op[9-8192-32-128-128-16-0.08838834764831845-32-32-dtype0-accum_dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_fwd.NSAFwdVarlenKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_deepseek_nsa.py::test_nsa_varlen_op[1-16-1024-64-True-0.1-32-16-1-dtype0-accum_dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.deepseek_nsa_topk.NSATopkVarlenKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_deepseek_nsa_topk.py::test_nsa_topk_varlen_op[5-1024-32-128-16-1-16-32-32-dtype0-accum_dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.gqa_decode.GQADecodeKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_decode.py::test_gqa_decode[1-32-8-8192-128-dtype1-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_decode_bs1.GQADecodeBs1Kernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_decode.py::test_gqa_decode[1-32-8-8192-128-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_decode_bs1_paged.GQADecodePagedBs1Kernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_decode_paged.py::test_gqa_decode_paged_op[1-16-8-512-128-128-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.gqa_decode_paged.GQADecodePagedKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_decode_paged.py::test_gqa_decode_paged_non_divisible_128_page_split"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/attention/test_gqa.py::test_gqa_fwd[1-1024-8-4-64-False-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithFP8KVCacheFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_fp8_kv_cache_fwd[causal-fp16-page64]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithKVCacheFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_kv_cache_fwd[gqa_ratio4_mixed_fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_fp8.GQAFwdFP8Fa3ContractPtxAccBN224WsTmaVKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa.py::test_gqa_prefill_dense_native_fp8_fused_rope"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.9737749424746434e-06,
+            1.9737749424746434e-06
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/attention/test_gqa.py::test_gqa_fwd[4-512-64-4-128-True-dtype3-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.gqa_prefill_fwd_ws.GQAPrefillFwdWsPersistentCausalKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa.py::test_gqa_prefill_dense_semantic_matrix[rectangular-causal-dim128-tail]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.attention.gqa_prefill_varlen_fwd.GQAPrefillVarlenFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/attention/test_gqa.py::test_gqa_prefill_fwd[gqa_ratio4_q_eq_kv_fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.mha_decode.MHADecodeKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_mha_decode.py::test_mha_decode[1-32-128-8192-128-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.attention.mha_decode_paged_ws.MHADecodePagedWsKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/attention/test_mha_decode_paged.py::test_mha_decode_paged_op[1-16-1-512-128-128-False-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "COMPILATION_FAILED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_TRANSFER_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.bmm.BmmFp8Kernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_bmm.py::test_bmm_fp8[smoke-fp8-b4-per-tensor]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.bmm.BmmKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.067167778199569e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            3.819541622245912e-07
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_bmm.py::test_bmm[smoke-fp16-b4-128]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv1dKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_convolution.py::test_conv1d[smoke-tcn-k3-s1-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv1dPointwiseKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_convolution.py::test_conv1d_dispatches_kernel[pointwise]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv2d1x1Kernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.329700812517284e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_convolution.py::test_conv2d_dispatches_1x1_kernel"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.255097043317304e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_convolution.py::test_conv2d_does_not_dispatch_1x1_kernel_with_padding"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "VNEXT_MMA_LOWERING_POLICY_UNRESOLVED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv2dSymmetricKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_convolution.py::test_conv2d[smoke-fp16-3x3]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.Conv3dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.2154898599008423e-05,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.6760933334449182e-06
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_convolution.py::test_conv3d[smoke-3d-unet-k3-s1-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.GroupConv2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.019391173834399e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_convolution.py::test_conv2d[smoke-mobilenetv2-depthwise-small-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.convolution.GroupConv3dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.5363751401656005e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_convolution.py::test_conv3d[smoke-video-depthwise3d-small-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.deltanet.deltanet_fwd.DeltaNetFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_deltanet_chunkwise_bwd.py::test_deltanet_bwd[2-64-2-64-64-32-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeFP32Kernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.019092988214708e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.2873142857142858e-07
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_deltanet_recurrence.py::test_deltanet_decode[1-4-64-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.373278435279313e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            6.232492070836042e-08,
+            6.436571428571429e-08
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_deltanet_recurrence.py::test_deltanet_decode[1-4-64-64-dtype1-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_KIND_UNSUPPORTED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.dropout.DropoutKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_dropout.py::test_dropout_statistical_rate[4000000-dtype0-0.5]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.AbsFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.862063807243544e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_kernel_map_install.py::test_autotune_reaches_elementwise_entries"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.AddFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.4581646752428333e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_add_same_shape[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.AlibiFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.55100592189499e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_kernel_map_install.py::test_generative_op_also_defers_to_the_backend[AlibiFwdOp-kwargs0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_and-BitwiseAndFwdOp-bitwise_and-a_shape0-b_shape0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseAndFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.2728042248904288e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bitwise_and_op[4096]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseNotFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.9601286252940657e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bitwise_not[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_or-BitwiseOrFwdOp-bitwise_or-a_shape1-b_shape1]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseOrFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.2728042248904288e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bitwise_or_op[4096]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_xor-BitwiseXorFwdOp-bitwise_xor-a_shape2-b_shape2]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.BitwiseXorFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.2728042248904288e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_bitwise.py::test_bitwise_xor_op[4096]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.CeilFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.5320607583895997e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[CeilFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ClampFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.2306424199640945e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_special_elementwise.py::test_clamp[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ClampTensorFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.496259501097193e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_special_elementwise_conformance.py::test_clamp_tensor_bounds_parity[input_shape0-min_shape0-max_shape0-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.CosFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[CosFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.DivFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.4581646752428333e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-div]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.DivTruncFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 5.06853543861348e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_div_rounding_mode_eager[dtype0-trunc]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.EluFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_elu[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.EqBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[EqFwdOp-eq]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.EqFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_eq_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ErfFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.5320607583895997e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[ErfFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ExpFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[ExpFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.Expm1FwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[Expm1FwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.FloorDivideFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.3185592703476664e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_floor_divide_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.FloorFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.5320607583895997e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[FloorFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[GeFwdOp-ge]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_ge_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeluAndMulFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.58662917407439e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_fused_gated.py::test_gelu_and_mul_op[1024-1024-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeluFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.177294263746204e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_gelu[none-1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeluTanhAndMulFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_fused_gated.py::test_gelu_tanh_and_mul_op[1024-1024-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GeluTanhFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_gelu[tanh-1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GtBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[GtFwdOp-gt]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.GtFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_gt_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.HardsigmoidFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.1320500605199112e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_hardsigmoid[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.HardswishFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.177294263746204e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_hardswish[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.HardtanhFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.1175319118983626e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_hardtanh[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.IsfiniteFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.106153446046553e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[IsfiniteFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_SEMANTIC_INCOMPLETE",
+        "DAG_WORK_EXPRESSION_UNSUPPORTED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.IsinfFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[IsinfFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.IsnanFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.106153446046553e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[IsnanFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LeBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[LeFwdOp-le]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LeFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_le_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LeakyReluFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.072183755680472e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_leaky_relu[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LerpFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.4581646752428333e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_lerp_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LerpTensorFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.235529617643923e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_lerp_tensor_same_shape[dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.Log1pFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[Log1pFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[LogFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalAndBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_logical.py::test_logical_and_bool_broadcast"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalAndFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.8256823834976902e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_elementwise_binary_broadcast.py::test_binary_op_bidirectional_broadcast[LogicalAndFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalNotBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_elementwise_compile.py::test_unary_bool_compile[LogicalNotFwdOp-logical_not-dtype1-logical_not_bool]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalNotFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 5.874839525317137e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_logical.py::test_logical_not[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalOrBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_logical.py::test_logical_int_bool_matrix[LogicalOrFwdOp-logical_or-dtype11]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LogicalOrFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.8256823834976902e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_elementwise_binary_broadcast.py::test_binary_op_bidirectional_broadcast[LogicalOrFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LtBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[LtFwdOp-lt]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.LtFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_lt_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MaskedFillFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_masked_fill_alternates_between_bool_and_float_input"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MaskedFillTensorValueFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_special_elementwise_conformance.py::test_masked_fill_tensor_value[dtype0-input_shape0-mask_shape0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MaximumFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.5957278082385695e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-maximum]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MinimumFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.5957278082385695e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-minimum]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MishFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_mish[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.MulFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.4581646752428333e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-mul]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_SEMANTIC_INCOMPLETE",
+        "DAG_WORK_EXPRESSION_UNSUPPORTED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.NanToNumFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_special_elementwise.py::test_nan_to_num[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.NeBoolStorageFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_comparison_bool_dtype[NeFwdOp-ne]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.NeFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.715039275882491e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_comparison.py::test_ne_op[4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.NegFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.862063807243544e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[NegFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.PowFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.0269462417407017e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-pow]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.PreluFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.83797785445069e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_prelu[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ReciprocalFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.4039986642087178e-09,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_elementwise_compile.py::test_reciprocal_int_promotion_compiles[dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.ReluFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 9.970131110635215e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_relu_op[1000000-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.RemainderFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.9017853275615967e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-remainder]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.RoundFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.5320607583895997e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[RoundFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.RsqrtFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[RsqrtFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SeluFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_selu[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SigmoidFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_sigmoid[1048576-dtype1]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SignFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.28630210744788e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[SignFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SiluAndMulFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.6984289901767354e-06,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_fused_gated.py::test_silu_and_mul_op[1024-1024-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SiluFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_silu[1048576-dtype1]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SinFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[SinFwdOp]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SinusoidalFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_kernel_map_install.py::test_generative_op_also_defers_to_the_backend[SinusoidalFwdOp-kwargs1]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SoftplusFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_softplus[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SqrtFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[SqrtFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.SubFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.031822124656479e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[sub-SubFwdOp-<lambda>-<lambda>-<lambda>-a_shape0-b_shape0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.TanhFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_activation.py::test_tanh[1048576-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.TruncFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.5320607583895997e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype[TruncFwdOp]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.elementwise.WhereFwdKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.3094754668946934e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_elementwise_independent_fp8.py::test_where_accepts_manifest_dtypes[dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.engram.engram_bwd.EngramGateConvBwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_engram.py::test_engram_gate_conv_bwd[1-32-256-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.engram.engram_decode.EngramDecodeKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_engram.py::test_engram_decode[1-512-256-12-4-3-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.engram.engram_fwd.EngramGateConvFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_engram.py::test_engram_gate_conv_fwd[1-32-256-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.fft.FFTC2CKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_fft.py::test_fft_c2c[64-dtype0-False-batch_shape0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_POINTWISE_SYMBOLIC",
+        "DAG_WORK_TRANSFER_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.fp8_lightning_indexer.FP8LightningIndexerKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_fp8_lightning_indexer.py::test_indexer[1-4096-32-64-8192-1-True-None-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COMPONENT_UNREGISTERED",
+        "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.fp8_quant.FP8QuantKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_fp8_quant.py::test_fp8_quant_op[1-8192-1-64-in_dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.gated_deltanet.gated_deltanet_fwd.GatedDeltaNetFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_gated_deltanet_chunkwise_bwd.py::test_gated_deltanet_bwd[2-64-2-64-64-32-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.gated_deltanet.gated_deltanet_prefill.GatedDeltaNetPrefillFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_gated_deltanet_prefill.py::test_gated_deltanet_prefill_fwd[1-64-2-64-64-32-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeFP32Kernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.310318056383663e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.2873142857142858e-07
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_gated_deltanet_recurrence.py::test_gated_deltanet_decode[1-4-64-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.7529845216100956e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            6.436571428571429e-08
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_gated_deltanet_recurrence.py::test_gated_deltanet_decode[1-4-64-64-dtype1-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COMPONENT_UNREGISTERED",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm.GemmFp8BlockScaledKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_gemm.py::test_gemm_fp8[smoke-fp8-e4m3-block128]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COMPONENT_UNREGISTERED",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_POINTWISE_FOOTPRINT_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm.GemmFp8EpilogueKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_gemm.py::test_gemm_fp8[smoke-fp8-e4m3-per-tensor]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm.GemmKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.2470325505122804e-05,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.1400587457968637e-06
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_gemm.py::test_gemm[smoke-fp16-square]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_REDUCTION_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm.GemvKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_gemm.py::test_gemv_boundary_lhs_row[3000-1024-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_gemm.py::test_gemm_w4a16[smoke-w4a16-square]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_gemm.py::test_gemm_w4a16[smoke-w4a16-m1]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_separable",
+      "kernel_class": "tileops.kernels.gla.gla_fwd.GLAFwdKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_gla_chunkwise_bwd.py::test_gla_bwd[2-64-2-64-64-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeFP32Kernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.67024893111018e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.2873142857142858e-07
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_gla_recurrence.py::test_gla_decode[1-4-64-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.1607926055148295e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            5.2765269217505083e-08,
+            6.945761928008016e-08
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_gla_recurrence.py::test_gla_decode[1-4-64-64-dtype1-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.grouped_gemm.grouped_gemm.GroupedGemmKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 0.0030773723763763933,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            1.2813166422352521e-06
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_grouped_gemm.py::test_grouped_gemm[16384-4-4864-4096-dtype0-False-True-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.cb_producer.CBProducerKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.9583042089516703e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_mamba.py::test_cb_producer_fwd[1-2-64-1-64-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_REDUCTION_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.da_cumsum.DaCumsumFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_mamba.py::test_da_cumsum_fwd[1-2-64-4-False-False-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.ssd_chunk_scan.SSDChunkScanFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_mamba.py::test_ssd_chunk_scan_fwd[1-2-64-4-64-32-1-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.ssd_chunk_state.SSDChunkStateFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_mamba.py::test_ssd_chunk_state_fwd[1-2-64-4-64-32-1-dtype0-False-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.ssd_decode.SSDDecodeKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_mamba.py::test_ssd_decode[1-4-64-16-1-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mamba.ssd_state_passing.SSDStatePassingFwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_mamba.py::test_ssd_state_passing_fwd[1-2-4-32-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mhc.mhc_post.MHCPostKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_mhc.py::test_mhc_post_op[1-4-1280-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_MULTIPLE_LAUNCH_DOMAINS_UNSUPPORTED",
+        "DAG_MULTIPLE_LAUNCH_WORKLOAD_UNASSEMBLED",
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_POINTWISE_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.mhc.mhc_pre.MHCPreKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_mhc.py::test_mhc_pre_op[1-4-1280-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.moe.fused_topk.FusedTopKKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_moe_fused_moe.py::test_fused_moe_qwen3[smoke-softmax-bf16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_nopad.MoeGroupedGemmNopadKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_moe_compile.py::test_leaf_op_owns_its_graph_nodes[grouped_gemm_nopad]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_persistent_3wg_fused_act.MoeGroupedGemmPersistent3WGFusedActKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_moe_compile.py::test_leaf_op_owns_its_graph_nodes[gate_up]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.moe.moe_grouped_gemm_separate_act.MoeGroupedGemmSeparateActKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_fused_moe_experts.py::test_fused_act_fwd_op_shape_and_values"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.moe.permute_align.MoePermuteAlignKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.989463247699005e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_moe_compile.py::test_leaf_op_owns_its_graph_nodes[permute_align]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_separable",
+      "kernel_class": "tileops.kernels.moe.permute_nopad.MoePermuteNopadKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_fused_moe_experts.py::TestFusedMoEExpertsNopadPersistent3WGFwdOp::test_the_automatically_fused_pipeline_matches_the_reference"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "multi_inseparable",
+      "kernel_class": "tileops.kernels.moe.shared_expert_mlp.SharedExpertMLPKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_moe_shared_fused_moe.py::test_shared_fused_moe_basic"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.moe.unpermute.MoeUnpermuteKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        },
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "periodic.primary",
+          "request_scope": "periodic_dag",
+          "selected_ii_s": [
+            5.9579783077325795e-09
+          ],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_moe_compile.py::test_unpermute_owns_its_graph_nodes"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.ada_layer_norm.AdaLayerNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_ada_layer_norm.py::test_ada_layer_norm_op[1024-4096-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormBwdKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_batch_norm.py::test_batch_norm_bwd[32-64-spatial0-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormFwdInferKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_batch_norm.py::test_batch_norm_fwd_returns_single_tensor"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.batch_norm.BatchNormFwdTrainKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_batch_norm.py::test_batch_norm_fwd[32-64-spatial0-dtype0-True]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.fused_add_norm.FusedAddLayerNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_fused_add_layer_norm.py::test_fused_add_layer_norm_op[1024-4096-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.fused_add_norm.FusedAddRMSNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_fused_add_rms_norm.py::test_fused_add_rms_norm_op[1024-4096-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.group_norm.GroupNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_group_norm.py::test_group_norm_op[2-32-spatial0-8-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.group_norm.GroupNormNoAffineKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_group_norm.py::test_group_norm_no_affine_matches_torch"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.instance_norm.InstanceNormNoAffineKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_instance_norm.py::test_instance_norm_affine_free_op[2-16-spatial0-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.norm.layer_norm.LayerNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_layer_norm.py::test_layer_norm_op[1024-4096-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "builder_unavailable",
+      "entry_provider_status": "opaque",
+      "kernel_class": "tileops.kernels.norm.rms_norm.RMSNormKernel",
+      "overall_status": null,
+      "requests": [],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_rms_norm_serves_two_dtypes_from_one_instance"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.adaptive_avg_pool2d.AdaptiveAvgPool2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.564673557644145e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_adaptive_avg_pool2d[smoke-spp-6x6-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 5.401996469729922e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_adaptive_max_pool2d[smoke-spp-6x6-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dWithIndicesKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_adaptive_pool_compile_fullgraph[adaptive-max-pool2d-indices]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.avg_pool1d.AvgPool1dSpatialKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.1726376923800167e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_avg_pool1d[smoke-k3-default-stride-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.avg_pool2d.AvgPool2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 7.246404531950736e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_avg_pool_negative_divisor_override_matches_torch[avg-pool2d]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.avg_pool2d.AvgPool2dSpatialKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.7749560921460775e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_avg_pool2d[smoke-3x3-default-stride-fp16]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.avg_pool3d.AvgPool3dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.3996258712872024e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_avg_pool_negative_divisor_override_matches_torch[avg-pool3d]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.avg_pool3d.AvgPool3dSpatialKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 4.151753688410033e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_avg_pool3d[smoke-2x2x2-default-stride-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool1d.MaxPool1dKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_max_pool1d[smoke-k3-s2-p1-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool1d.MaxPool1dWithIndicesKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_max_pool_special_values[1d-window-all-neg-inf-True]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool2d.MaxPool2dKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 8.812846077923996e-08,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_pool.py::test_max_pool2d[smoke-3x3-s2-p1-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool2d.MaxPool2dWithIndicesKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_max_pool_special_values[2d-all-negative-True]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool3d.MaxPool3dKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_max_pool3d[smoke-k2-s2-fp16]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.max_pool3d.MaxPool3dWithIndicesKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_pool.py::test_max_pool_special_values[3d-window-all-neg-inf-True]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_WORK_ACCESS_SYMBOLIC",
+        "DAG_WORK_TRANSFER_SYMBOLIC"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.pool.mean_pooling.MeanPoolingFwdKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_mean_pooling.py::test_mean_pooling_op[1-8192-64-128-64-dtype0-accum_dtype0-False-None]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_STRUCTURAL_SEMANTIC_INCOMPLETE",
+        "DAG_WORK_EXPRESSION_UNSUPPORTED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.argreduce.ArgreduceKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_argreduce.py::test_argmax_op[128-512-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.cumulative.CumulativeKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 2.1852252117602463e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_cumulative.py::test_cumsum_op[128-512-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.logical_reduce.LogicalReduceKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_logical_reduce.py::test_any_op[128-512-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.logsumexp.LogSumExpKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_reduce_multidim.py::test_logsumexp_multidim[shape0-dims0-False-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.reduce.ReduceKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_multi_dtype_instance.py::test_reduction_serves_two_dtypes_from_one_instance"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.softmax.SoftmaxKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_softmax.py::test_softmax_op[shape0--1-dtype0-False]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_COST_CALIBRATION_MISSING"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.reduction.vector_norm.VectorNormKernel",
+      "overall_status": "partial",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": null,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "cost_incomplete"
+        }
+      ],
+      "test_id": "tests/ops/test_reduce_dim_none.py::test_l1_norm_dim_none[shape0-False-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeLlama31Kernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.3462998667697227e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_rope.py::test_rope_llama31_1d[2-128-8-64-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeLongRopeKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.3462998667697227e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_rope.py::test_rope_longrope_1d[2-128-8-64-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeNeoxKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.3462998667697227e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_rope.py::test_rope_neox_1d[2-128-8-64-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeNeoxPositionIdsKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 3.6173673941044775e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_kv_cache_fused_rope[full-causal]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeNonNeoxKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.6318830185385572e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_rope.py::test_rope_non_neox_1d[2-128-8-64-dtype0]"
+    },
+    {
+      "diagnostic_codes": [],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.rope.RopeYarnKernel",
+      "overall_status": "complete",
+      "requests": [
+        {
+          "error_code": null,
+          "kernel_body_s": 1.3462998667697227e-07,
+          "request_id": "native.full_kernel",
+          "request_scope": "full_native",
+          "selected_ii_s": [],
+          "status": "complete"
+        }
+      ],
+      "test_id": "tests/ops/test_rope.py::test_rope_yarn_1d[2-128-8-64-dtype0]"
+    },
+    {
+      "diagnostic_codes": [
+        "DAG_PHASE_WORK_INCOMPLETE",
+        "DAG_STRUCTURAL_PROOF_INCOMPLETE",
+        "DAG_STRUCTURAL_SEMANTIC_INCOMPLETE",
+        "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE",
+        "DAG_WORK_OPAQUE",
+        "DAG_WORK_POINTWISE_SYMBOLIC",
+        "VNEXT_EXPRESSION_CALL_POSITION_UNSUPPORTED"
+      ],
+      "disposition": "profiled",
+      "entry_provider_status": "single",
+      "kernel_class": "tileops.kernels.topk_selector.TopkSelectorKernel",
+      "overall_status": "partial",
+      "requests": [],
+      "test_id": "tests/ops/test_topk_selector.py::test_topk_selector_op[4-256-1024-1-32-float32-int32-False]"
+    }
+  ],
+  "schema_version": "tileops-thin-dag-numeric-summary/v1",
+  "source_evidence": [
+    {
+      "file": "tileops-numeric-final.json",
+      "sha256": "cc3d7b3864205823fee11033eb0f8fe02ddb8f04ee3456e7d51faf27249353b3"
+    },
+    {
+      "file": "tileops-periodic-multi-fix.json",
+      "sha256": "a3b535ff2fa0b2b5032406cba5903c18826aa24c7d92c48ef116131bc625d786"
+    }
+  ]
+}

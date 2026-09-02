@@ -37,6 +37,8 @@ class WorkComponentDescriptor:
     topology_key_fields: tuple[str, ...] = ()
     conflict_policy: str = "exclusive_component"
     composition_policy: str = "calibrated_workload_timing"
+    calibration_model_kind: str | None = None
+    projects_access_services: bool = False
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -97,6 +99,13 @@ class WorkComponentDescriptor:
             raise ValueError("unsupported component conflict policy")
         if self.composition_policy != "calibrated_workload_timing":
             raise ValueError("unsupported component composition policy")
+        if self.calibration_model_kind is not None and self.calibration_model_kind not in {
+            "tensor_workload",
+            "transfer_bandwidth",
+            "pointwise_operation_mix",
+            "reduction_workload",
+        }:
+            raise ValueError("unsupported component calibration model kind")
 
     def accepts(self, projection: PhaseWorkProjection) -> bool:
         work = projection.work
@@ -110,7 +119,10 @@ class WorkComponentDescriptor:
         observed_scopes = {
             scope for value in access_values for scope in value.access_scopes
         }
-        required_access_is_uniform = "access" not in self.required_facets or (
+        required_access_is_uniform = (
+            "access" not in self.required_facets
+            and not self.projects_access_services
+        ) or (
             len(access_facets) == len(projection.alternatives)
             and all(item.status == "complete" for item in access_facets)
             and len(access_values) == len(access_facets)
@@ -162,7 +174,23 @@ class WorkComponentDescriptor:
                 f"{sorted(missing_topology)}"
             )
         facet_fields: dict[str, object] = {}
-        if self.facet_calibration_key_fields:
+        projected_resources: list[str] = list(self.logical_resources)
+        if work.kind == "pointwise":
+            signature = attrs.get("tl.work.expression_signature", ())
+            has_sfu_operations = any(item[0] == "sfu" for item in signature)
+            has_cuda_operations = any(item[0] != "sfu" for item in signature)
+            projected_resources = [
+                resource
+                for resource in projected_resources
+                if (resource != "sfu" or has_sfu_operations)
+                and (resource != "scalar_cuda" or has_cuda_operations)
+            ]
+            if not projected_resources:
+                # A semantically empty pointwise phase still needs one finite
+                # scheduling resource; ordinary stores are classified below.
+                projected_resources = ["scalar_cuda"]
+        dynamic_facet_fields: tuple[str, ...] = ()
+        if self.facet_calibration_key_fields or self.projects_access_services:
             access_facets = projection.facet_alternatives("access")
             access_values = tuple(
                 item.value
@@ -188,7 +216,13 @@ class WorkComponentDescriptor:
                 for record in footprints
                 if record[0] in {"write", "read_write", "atomic"}
             }
-            if len(source_scopes) != 1 or len(target_scopes) != 1:
+            needs_source_target = bool(
+                {"tl.work.source_scope", "tl.work.target_scope"}
+                & set(self.facet_calibration_key_fields)
+            )
+            if needs_source_target and (
+                len(source_scopes) != 1 or len(target_scopes) != 1
+            ):
                 raise ValueError(
                     "transfer access requires one source and one target scope"
                 )
@@ -196,10 +230,33 @@ class WorkComponentDescriptor:
                 "tl.work.request_bytes": max(access.read_bytes, access.write_bytes),
                 "tl.work.read_bytes": access.read_bytes,
                 "tl.work.write_bytes": access.write_bytes,
-                "tl.work.source_scope": next(iter(source_scopes)),
-                "tl.work.target_scope": next(iter(target_scopes)),
                 "tl.work.access_footprints": footprints,
             }
+            if len(source_scopes) == 1:
+                facet_fields["tl.work.source_scope"] = next(iter(source_scopes))
+            if len(target_scopes) == 1:
+                facet_fields["tl.work.target_scope"] = next(iter(target_scopes))
+            if self.projects_access_services:
+                for direction, scope, _dtype, _amount in footprints:
+                    resource_prefix = (
+                        "hbm"
+                        if scope == "global"
+                        else "smem"
+                        if scope in {"shared", "dynamic_shared"}
+                        else None
+                    )
+                    if resource_prefix is None or direction == "atomic":
+                        continue
+                    if direction in {"read", "read_write"}:
+                        projected_resources.append(f"{resource_prefix}_read")
+                    if direction in {"write", "read_write"}:
+                        projected_resources.append(f"{resource_prefix}_write")
+                if len(projected_resources) > len(self.logical_resources):
+                    dynamic_facet_fields = (
+                        "tl.work.read_bytes",
+                        "tl.work.write_bytes",
+                        "tl.work.access_footprints",
+                    )
             if (
                 work.kind == "transfer"
                 and work.bytes != facet_fields["tl.work.request_bytes"]
@@ -209,7 +266,7 @@ class WorkComponentDescriptor:
             phase_id=projection.phase_id,
             component_id=self.component_id,
             accepted_work_schema=self.accepted_work_schema,
-            logical_resources=self.logical_resources,
+            logical_resources=tuple(dict.fromkeys(projected_resources)),
             calibration_key_fields=(
                 ("tl.work.kind", work.kind),
                 ("tl.work.flops", work.flops),
@@ -219,6 +276,7 @@ class WorkComponentDescriptor:
             + tuple(
                 (name, facet_fields[name]) for name in self.facet_calibration_key_fields
             )
+            + tuple((name, facet_fields[name]) for name in dynamic_facet_fields)
             + tuple((name, topology_fields[name]) for name in self.topology_key_fields),
             context_fields=self.context_fields,
             conflict_policy=self.conflict_policy,
@@ -361,6 +419,7 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 ),
                 topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.engine", engine),),
+                calibration_model_kind="transfer_bandwidth",
             )
         )
     contraction_attrs = (
@@ -397,6 +456,7 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "fragment",
             ),
             topology_key_fields=topology_keys,
+            calibration_model_kind="tensor_workload",
         )
     )
     pointwise_attrs = (
@@ -429,7 +489,16 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 topology_key_fields=topology_keys,
                 required_attr_values=(("tl.work.has_sfu", has_sfu),),
                 required_facets=("compute",),
-                consumed_access_scopes=("local", "fragment", "scalar_state"),
+                consumed_access_scopes=(
+                    "global",
+                    "shared",
+                    "dynamic_shared",
+                    "local",
+                    "fragment",
+                    "scalar_state",
+                ),
+                projects_access_services=True,
+                calibration_model_kind="pointwise_operation_mix",
             )
         )
     reduction_attrs = (
@@ -468,6 +537,7 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 "fragment",
             ),
             topology_key_fields=topology_keys,
+            calibration_model_kind="reduction_workload",
         )
     )
     return registry
@@ -498,6 +568,19 @@ def consumed_access_scopes_by_work_kind(
     return {kind: next(iter(values)) for kind, values in observed.items()}
 
 
+def calibration_contract_for_component(component_id: str) -> str | None:
+    """Return the production cost contract owned by a builtin descriptor."""
+
+    matches = tuple(
+        item
+        for item in builtin_work_component_registry().descriptors()
+        if item.component_id == component_id
+    )
+    if len(matches) != 1:
+        raise KeyError(component_id)
+    return matches[0].calibration_model_kind
+
+
 def _diagnostic(code: str, message: str) -> Diagnostic:
     return Diagnostic(
         code=code,
@@ -514,5 +597,6 @@ __all__ = [
     "WorkComponentDescriptor",
     "WorkComponentRegistry",
     "builtin_work_component_registry",
+    "calibration_contract_for_component",
     "consumed_access_scopes_by_work_kind",
 ]

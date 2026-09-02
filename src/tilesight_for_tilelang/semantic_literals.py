@@ -17,11 +17,48 @@ from .vnext_schema import FloatLiteralFact
 class LossyLiteralProjectionError(ValueError):
     """Raised when an exact consumer attempts to project a lossy literal."""
 
+
 _FORMATS = {
     "float16": (">e", 16),
     "float32": (">f", 32),
     "float64": (">d", 64),
 }
+
+
+def _float8_e4m3fn_decode(bits: int) -> float:
+    if not 0 <= bits <= 0xFF:
+        raise ValueError("float8_e4m3fn payload must fit one byte")
+    sign = -1.0 if bits & 0x80 else 1.0
+    exponent = (bits >> 3) & 0xF
+    mantissa = bits & 0x7
+    if exponent == 0xF and mantissa == 0x7:
+        return math.copysign(math.nan, sign)
+    if exponent == 0:
+        value = mantissa * (2.0**-9)
+    else:
+        value = (1.0 + mantissa / 8.0) * (2.0 ** (exponent - 7))
+    return math.copysign(value, sign)
+
+
+def _float8_e4m3fn_bits(value: float) -> int:
+    if math.isnan(value):
+        return 0xFF if math.copysign(1.0, value) < 0 else 0x7F
+    if math.isinf(value):
+        raise ValueError("float8_e4m3fn has no infinity encoding")
+    if value == 0.0:
+        return 0x80 if math.copysign(1.0, value) < 0 else 0
+    negative = value < 0
+    magnitude = abs(value)
+    candidates = tuple(
+        (bits, _float8_e4m3fn_decode(bits))
+        for bits in range(0x7F)
+        if not math.isnan(_float8_e4m3fn_decode(bits))
+    )
+    selected, _decoded = min(
+        candidates,
+        key=lambda item: (abs(item[1] - magnitude), item[0] & 1, item[0]),
+    )
+    return selected | (0x80 if negative else 0)
 
 
 def _normalize_dtype(dtype: str) -> str:
@@ -34,7 +71,11 @@ def _category(value: float) -> str:
     if math.isnan(value):
         return "nan"
     if math.isinf(value):
-        return "negative_infinity" if math.copysign(1.0, value) < 0 else "positive_infinity"
+        return (
+            "negative_infinity"
+            if math.copysign(1.0, value) < 0
+            else "positive_infinity"
+        )
     return "finite"
 
 
@@ -85,11 +126,15 @@ def float_literal_from_value(
     normalized = _normalize_dtype(dtype)
     if normalized == "bfloat16":
         raw = _bfloat16_bits(value).to_bytes(2, "big")
+    elif normalized == "float8_e4m3fn":
+        raw = _float8_e4m3fn_bits(value).to_bytes(1, "big")
     else:
         try:
             format_code, _width = _FORMATS[normalized]
         except KeyError as error:
-            raise ValueError(f"unsupported floating literal dtype: {dtype!r}") from error
+            raise ValueError(
+                f"unsupported floating literal dtype: {dtype!r}"
+            ) from error
         raw = struct.pack(format_code, value)
     fidelity = "exact" if source_bits_exact and not math.isnan(value) else "lossy"
     return FloatLiteralFact(
@@ -104,6 +149,10 @@ def float_literal_from_value(
 def literal_runtime_value_unchecked(dtype: str, raw_bits_hex: str) -> float:
     normalized = _normalize_dtype(dtype)
     raw = bytes.fromhex(raw_bits_hex)
+    if normalized == "float8_e4m3fn":
+        if len(raw) != 1:
+            raise ValueError("float8_e4m3fn literal requires one byte")
+        return _float8_e4m3fn_decode(raw[0])
     if normalized == "bfloat16":
         if len(raw) != 2:
             raise ValueError("bfloat16 literal requires two bytes")
@@ -117,9 +166,7 @@ def literal_runtime_value_unchecked(dtype: str, raw_bits_hex: str) -> float:
     return float(struct.unpack(format_code, raw)[0])
 
 
-def literal_runtime_value(
-    value: object, *, require_exact: bool = True
-) -> object:
+def literal_runtime_value(value: object, *, require_exact: bool = True) -> object:
     """Project a semantic literal, rejecting lossy facts for exact consumers."""
 
     if isinstance(value, FloatLiteralFact):

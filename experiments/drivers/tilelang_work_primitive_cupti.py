@@ -1,4 +1,4 @@
-"""CUPTI slope driver for Work-native pointwise/SFU/reduction calibration.
+"""CUPTI slope driver for Work-native compute and transfer calibration.
 
 The setup load and final store sit outside the fitted serial loop.  Each
 captured launch uses a disjoint input slab, and no CUDA event is created.
@@ -23,6 +23,43 @@ def _build_kernel(
 ):
     import tilelang
     import tilelang.language as T
+
+    if mode == "global_fragment_stream":
+
+        @tilelang.jit(
+            pass_configs={tilelang.PassConfigKey.TL_ENABLE_FAST_MATH: True},
+            compile_flags=["-O3", "--use_fast_math"],
+        )
+        def stream_kernel(
+            input_value,
+            grid_ctas: int,
+            chain_iterations: int,
+            rows: int,
+            columns: int,
+            thread_num: int,
+        ):
+            input_value: T.Tensor(
+                (grid_ctas * chain_iterations * rows, columns), T.float32
+            )
+            output = T.empty((grid_ctas * rows, columns), T.float32)
+
+            with T.Kernel(grid_ctas, threads=thread_num) as bx:
+                values = T.alloc_fragment((rows, columns), T.float32)
+                accumulator = T.alloc_fragment((rows, columns), T.float32)
+                T.clear(accumulator)
+                for stream_index in T.serial(chain_iterations):
+                    T.copy(
+                        input_value[
+                            (bx * chain_iterations + stream_index) * rows, 0
+                        ],
+                        values,
+                    )
+                    for i, j in T.Parallel(rows, columns):
+                        accumulator[i, j] = accumulator[i, j] + values[i, j]
+                T.copy(accumulator, output[bx * rows, 0])
+            return output
+
+        return stream_kernel
 
     @tilelang.jit(
         pass_configs={tilelang.PassConfigKey.TL_ENABLE_FAST_MATH: True},
@@ -96,6 +133,7 @@ def _arguments() -> argparse.Namespace:
             "tanh_chain",
             "reduce_sum",
             "reduce_max",
+            "global_fragment_stream",
         ),
     )
     parser.add_argument("--grid-ctas", type=int, default=132)
@@ -155,12 +193,11 @@ def main() -> None:
         return
 
     slab_count = arguments.warmup + arguments.iterations
+    input_rows = arguments.grid_ctas * arguments.rows
+    if arguments.mode == "global_fragment_stream":
+        input_rows *= arguments.chain_iterations
     input_value = torch.randn(
-        (
-            slab_count,
-            arguments.grid_ctas * arguments.rows,
-            arguments.columns,
-        ),
+        (slab_count, input_rows, arguments.columns),
         device="cuda",
         dtype=torch.float32,
     )
@@ -196,6 +233,23 @@ def main() -> None:
         "target_arch": arguments.target_arch,
         "boundary_policy": "one setup load and one final store outside fitted loop",
     }
+    if arguments.mode == "global_fragment_stream":
+        metadata.update(
+            {
+                "request_bytes_per_iteration_per_cta": (
+                    arguments.rows * arguments.columns * 4
+                ),
+                "checksum_lane_operations_per_iteration": (
+                    arguments.rows * arguments.columns // arguments.threads
+                ),
+                "stream_addresses_reused_within_launch": False,
+                "boundary_policy": (
+                    "one fragment clear and one final global store outside the "
+                    "fitted loop; each iteration reads a disjoint global tile and "
+                    "performs one register add per loaded element to prevent DCE"
+                ),
+            }
+        )
     text = json.dumps(metadata, indent=2, sort_keys=True)
     if arguments.metadata_output is not None:
         arguments.metadata_output.parent.mkdir(parents=True, exist_ok=True)

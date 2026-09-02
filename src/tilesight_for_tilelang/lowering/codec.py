@@ -9,14 +9,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
+from enum import Enum
 from math import isfinite
 from typing import Any
 
+from .. import coverage_contracts
 from ..models import Diagnostic
-from . import components, contracts
+from . import capability, components, contracts
 
 TYPE_TAG = "$type"
 MAP_TAG = "$map"
+ENUM_TAG = "$enum"
+SET_TAG = "$set"
 
 
 def _registry() -> dict[str, type[Any]]:
@@ -24,11 +28,22 @@ def _registry() -> dict[str, type[Any]]:
     for module, names in (
         (contracts, contracts.__all__),
         (components, components.__all__),
+        (capability, capability.__all__),
+        (coverage_contracts, coverage_contracts.__all__),
     ):
         for name in names:
             value = getattr(module, name, None)
             if isinstance(value, type) and is_dataclass(value):
                 result[name] = value
+    return result
+
+
+def _enum_registry() -> dict[str, type[Enum]]:
+    result: dict[str, type[Enum]] = {}
+    for name in coverage_contracts.__all__:
+        value = getattr(coverage_contracts, name, None)
+        if isinstance(value, type) and issubclass(value, Enum):
+            result[name] = value
     return result
 
 
@@ -39,12 +54,23 @@ _ROOT_TYPES = (
     contracts.LoweringRequestTemplate,
     contracts.LoweringRequest,
     contracts.ResultDecision,
+    capability.CapabilityAssessment,
+    capability.PreflightDecisionV2,
+    capability.ReadinessReportEnvelopeV2,
+    capability.ResultDecisionV2,
+    capability.ResultObservationsV2,
 )
 
 
 def _encode(value: Any, registry: Mapping[str, type[Any]]) -> Any:
     if type(value) is float and not isfinite(value):
         raise ValueError("lowering JSON floats must be finite")
+    if isinstance(value, Enum):
+        enum_registry = _enum_registry()
+        name = type(value).__name__
+        if name not in enum_registry or enum_registry[name] is not type(value):
+            raise TypeError(f"{type(value).__module__}.{name} is outside the codec")
+        return {ENUM_TAG: name, "value": value.value}
     if is_dataclass(value):
         name = type(value).__name__
         if name not in registry or registry[name] is not type(value):
@@ -67,6 +93,9 @@ def _encode(value: Any, registry: Mapping[str, type[Any]]) -> Any:
                 for key, child in sorted(value.items(), key=lambda item: item[0])
             ]
         }
+    if type(value) in {set, frozenset}:
+        encoded = [_encode(item, registry) for item in value]
+        return {SET_TAG: sorted(encoded, key=repr)}
     if type(value) in {tuple, list}:
         return [_encode(item, registry) for item in value]
     if value is None or type(value) in {str, int, float, bool}:
@@ -110,6 +139,16 @@ def _decode(value: Any, registry: Mapping[str, type[Any]]) -> Any:
                 raise ValueError(f"duplicate encoded lowering key: {entry[0]!r}")
             result[entry[0]] = _decode(entry[1], registry)
         return result
+    if set(value) == {ENUM_TAG, "value"}:
+        name = value[ENUM_TAG]
+        if type(name) is not str or name not in _enum_registry():
+            raise ValueError(f"unknown lowering codec enum: {name!r}")
+        return _enum_registry()[name](value["value"])
+    if set(value) == {SET_TAG}:
+        entries = value[SET_TAG]
+        if type(entries) is not list:
+            raise TypeError("encoded lowering set must be an array")
+        return frozenset(_decode(item, registry) for item in entries)
     name = value.get(TYPE_TAG)
     if type(name) is not str or name not in registry:
         raise ValueError(f"unknown lowering codec type: {name!r}")

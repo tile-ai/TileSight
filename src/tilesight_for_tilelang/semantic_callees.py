@@ -37,6 +37,10 @@ class CallSurface:
     external_callee: str | None
     effect_set: tuple[CallEffect, ...]
     semantic_opcode: str | None = None
+    semantic_kind: str | None = None
+    work_kind: str | None = None
+    operation_category: str | None = None
+    result_semantics_id: str | None = None
     schema_version: str = "v1"
 
     def __post_init__(self) -> None:
@@ -71,6 +75,10 @@ def _surface(
     *effects: CallEffect,
     external_callee: str | None = None,
     semantic_opcode: str | None = None,
+    semantic_kind: str | None = None,
+    work_kind: str | None = None,
+    operation_category: str | None = None,
+    result_semantics_id: str | None = None,
 ) -> CallSurface:
     return CallSurface(
         surface_id,
@@ -78,6 +86,10 @@ def _surface(
         external_callee,
         canonical_effect_set(*effects),
         semantic_opcode,
+        semantic_kind,
+        work_kind,
+        operation_category,
+        result_semantics_id,
     )
 
 
@@ -177,12 +189,13 @@ _SURFACES = (
     _surface("TL.CALL.BREAK_LOOP.V1", "tl.break_loop", "control"),
     _surface("TL.CALL.BREAK_LOOP_IF.V1", "tl.break_loop_if", "control"),
     _surface("TL.CALL.LOOP_BREAK.V1", "tl.loop_break", "control"),
-    _surface(
-        "TL.CALL.TILEOP_BREAK_LOOP.V1", "tl.tileop.break_loop", "control"
-    ),
+    _surface("TL.CALL.TILEOP_BREAK_LOOP.V1", "tl.tileop.break_loop", "control"),
     _surface("TIRX.CALL.BITWISE_AND.V1", "tirx.bitwise_and", "pure_arithmetic"),
     _surface("TIRX.CALL.BITWISE_OR.V1", "tirx.bitwise_or", "pure_arithmetic"),
     _surface("TIRX.CALL.BITWISE_XOR.V1", "tirx.bitwise_xor", "pure_arithmetic"),
+    _surface("TIRX.CALL.BITWISE_NOT.V1", "tirx.bitwise_not", "pure_arithmetic"),
+    _surface("TIRX.CALL.REINTERPRET.V1", "tirx.reinterpret", "conversion"),
+    _surface("TL.CALL.ACCESS_PTR.V1", "tl.access_ptr", "pure_arithmetic"),
     _surface("TIRX.CALL.SHIFT_LEFT.V1", "tirx.shift_left", "pure_arithmetic"),
     _surface("TIRX.CALL.SHIFT_RIGHT.V1", "tirx.shift_right", "pure_arithmetic"),
     _surface("TIRX.CALL.IF_THEN_ELSE.V1", "tirx.if_then_else", "pure_arithmetic"),
@@ -199,6 +212,77 @@ _SURFACES = (
     _surface("TL.CALL.INFINITY.V1", "tl.infinity", "pure_arithmetic"),
     _surface("TL.CALL.RNG_INIT.V1", "tl.rng_init", "pure_arithmetic"),
     _surface("TL.CALL.RNG_RAND_FLOAT.V1", "tl.rng_rand_float", "pure_arithmetic"),
+    _surface("TIRX.CALL.EXP.V1", "tirx.exp", "sfu"),
+    _surface("TIRX.CALL.RSQRT.V1", "tirx.rsqrt", "sfu"),
+    _surface("TIRX.CALL.SQRT.V1", "tirx.sqrt", "sfu"),
+    _surface("TIRX.CALL.LOG.V1", "tirx.log", "sfu"),
+    _surface("TIRX.CALL.TANH.V1", "tirx.tanh", "sfu"),
+    _surface("TIRX.CALL.ERF.V1", "tirx.erf", "sfu"),
+    _surface("TIRX.CALL.POW.V1", "tirx.pow", "sfu"),
+    _surface("TIRX.CALL.SIGMOID.V1", "tirx.sigmoid", "sfu"),
+    _surface("TIRX.CALL.FLOOR.V1", "tirx.floor", "conversion"),
+    _surface("TIRX.CALL.TRUNC.V1", "tirx.trunc", "conversion"),
+    _surface("TIRX.CALL.NEARBYINT.V1", "tirx.nearbyint", "conversion"),
+    _surface("TIRX.CALL.CEIL.V1", "tirx.ceil", "conversion"),
+    _surface(
+        "TL.CALL.SHFL_XOR_SYNC.V1",
+        "tl.shfl_xor_sync",
+        "pure_arithmetic",
+        semantic_opcode="cuda.shuffle.xor",
+    ),
+    _surface(
+        "TL.CALL.ATOMIC_ADD_ELEM_OP.V1",
+        "tl.atomic_add_elem_op",
+        "memory_read",
+        "memory_write",
+        "atomic",
+        semantic_kind="atomic",
+        work_kind="atomic",
+        operation_category="atomic",
+        result_semantics_id="memory_effect",
+    ),
+    _surface(
+        "TL.CALL.ATOMIC_ADD_RET_ELEM_OP.V1",
+        "tl.atomic_add_ret_elem_op",
+        "memory_read",
+        "memory_write",
+        "atomic",
+        semantic_kind="atomic",
+        work_kind="atomic",
+        operation_category="atomic",
+        result_semantics_id="value_and_memory_effect",
+    ),
+    _surface(
+        "TL.CALL.TILEOP_CUMSUM.V1",
+        "tl.tileop.cumsum",
+        "memory_read",
+        "memory_write",
+        "sync",
+        semantic_kind="reduction",
+        work_kind="reduction",
+        operation_category="reduction",
+        result_semantics_id="memory_effect",
+    ),
+    _surface(
+        "TIRX.CALL.THREAD_ALLREDUCE.V1",
+        "tirx.tvm_thread_allreduce",
+        "pure_arithmetic",
+        "sync",
+        semantic_kind="reduction",
+        work_kind="reduction",
+        operation_category="reduction",
+        result_semantics_id="value_and_token",
+    ),
+    _surface(
+        "TL.CALL.TILEOP_IM2COL.V1",
+        "tl.tileop.im2col",
+        "memory_read",
+        "memory_write",
+        semantic_kind="memory",
+        work_kind="transfer",
+        operation_category="memory_transfer",
+        result_semantics_id="memory_effect",
+    ),
     _surface(
         "TL.EXTERN.TANH_APPROX_F32.V1",
         "tirx.call_extern",

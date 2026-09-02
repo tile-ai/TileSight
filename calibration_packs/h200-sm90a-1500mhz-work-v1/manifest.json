@@ -236,6 +236,60 @@
       ]
     },
     {
+      "calibration_id": "tensor.wgmma-transpose-b-false-clear.fp16-accfp32.v1",
+      "component_id": "tilelang.contraction.tensor.v1",
+      "context_contract_id": "tilesight.wave.physical-sm-capacity.v1",
+      "invariant_claim": "clear-accumulator changes initialization semantics but not the steady WGMMA operand-orientation workload; the digest-bound PV chain supplies the matching transpose-b-false dependent latency",
+      "invariant_fields": [
+        "tl.topology.dependency_pattern",
+        "tl.topology.pipeline_stages",
+        "tl.topology.semantic_threads"
+      ],
+      "logical_resources": [
+        "tensor"
+      ],
+      "model_kind": "tensor_workload",
+      "parameter_projection": {
+        "device_tensor_flops_per_s": "/device_tensor_flops_per_s",
+        "reference_flops": "/reference_workloads/wgmma_pv_m64_n128_k128/reference_flops",
+        "reference_latency_s": "/reference_workloads/wgmma_pv_m64_n128_k128/dependent_latency_s"
+      },
+      "parameters": {
+        "device_tensor_flops_per_s": 744329096654663.8,
+        "reference_flops": 2097152,
+        "reference_latency_s": 3.7473763440860216e-07
+      },
+      "selector_fields": {
+        "tl.work.bytes": 0,
+        "tl.work.clear_accum": true,
+        "tl.work.dtype": "float32",
+        "tl.work.kind": "contraction",
+        "tl.work.mma_variant": "wgmma",
+        "tl.work.operand_dtypes": [
+          "float16",
+          "float16",
+          "float32"
+        ],
+        "tl.work.transpose_a": false,
+        "tl.work.transpose_b": false
+      },
+      "source_id": "tensor-workload-model-20260901",
+      "validity": {
+        "bound": "achievable",
+        "operand_orientation": "migrated_capacity_assumption",
+        "shape_scaling": "linear_flops"
+      },
+      "validity_projection": {
+        "bound": "/validity/bound",
+        "operand_orientation": "/validity/operand_orientation_assumption",
+        "shape_scaling": "/validity/shape_scaling"
+      },
+      "variable_fields": [
+        "tl.work.flops",
+        "tl.work.shape"
+      ]
+    },
+    {
       "calibration_id": "transfer.copy.global-shared.v1",
       "component_id": "tilelang.transfer.copy.v1",
       "context_contract_id": "tilesight.wave.physical-sm-capacity.v1",
@@ -892,9 +946,59 @@
         "tl.work.finalize_count",
         "tl.work.flops"
       ]
+    },
+    {
+      "calibration_id": "transfer.copy.global-fragment.v1",
+      "component_id": "tilelang.transfer.copy.v1",
+      "context_contract_id": "tilesight.wave.physical-sm-capacity.v1",
+      "invariant_claim": "fields classified as invariants are validated for identity but do not change this phase-local workload cost; DAG topology and separate memory resources own their effects",
+      "invariant_fields": [
+        "tl.topology.dependency_pattern",
+        "tl.topology.pipeline_stages",
+        "tl.topology.semantic_threads",
+        "tl.work.dtype"
+      ],
+      "logical_resources": [
+        "memory_copy"
+      ],
+      "model_kind": "transfer_bandwidth",
+      "parameter_projection": {
+        "clock_period_s": "/clock_period_s",
+        "device_bandwidth_bytes_per_s": "/effective_device_bandwidth_bytes_per_s",
+        "startup_s": "/startup_s"
+      },
+      "parameters": {
+        "clock_period_s": 6.666666666666666e-10,
+        "device_bandwidth_bytes_per_s": 4219659545331.431,
+        "startup_s": 0.0
+      },
+      "selector_fields": {
+        "tl.work.engine": "copy",
+        "tl.work.flops": 0,
+        "tl.work.kind": "transfer",
+        "tl.work.source_scope": "global",
+        "tl.work.target_scope": "fragment"
+      },
+      "source_id": "global-fragment-stream-64x128-20260901",
+      "validity": {
+        "address_policy": "disjoint_global_stream",
+        "dtype_scaling": "byte_equivalent",
+        "reference_request_bytes_per_cta": 32768,
+        "request_scaling": "linear_bytes"
+      },
+      "validity_projection": {
+        "address_policy": "/validity/address_policy",
+        "dtype_scaling": "/validity/dtype_scaling",
+        "reference_request_bytes_per_cta": "/validity/reference_request_bytes_per_cta",
+        "request_scaling": "/validity/request_scaling"
+      },
+      "variable_fields": [
+        "tl.work.bytes",
+        "tl.work.request_bytes"
+      ]
     }
   ],
-  "profile_digest": "018e96466bda4d1b73e33e02fcd0a7953bfc16431bcbf3027bdc6990c0eec88a",
+  "profile_digest": "7723031101725c8b0451581f2e4b526deda2ec33ec8e2ce7664ec459edd19145",
   "profile_id": "h200-sm90a-1500mhz-work-v1",
   "schema_version": "tl.work-cost-profile/v1",
   "sources": [
@@ -1071,6 +1175,16 @@
       },
       "source_id": "reduction-max-32x128-heldout-20260901",
       "timing_source": "held-out CUPTI activity; excluded from model fitting"
+    },
+    {
+      "path": "payloads/global_fragment_stream-64x128.profile.json",
+      "payload_digest": "40e81bebeb254f60d7a3d0a1a988f8d9cd1f4e6e10da1e56cd74bab96833d15b",
+      "provenance": {
+        "calibration_parameters_consumed": true,
+        "kind": "local_workload_microbenchmark"
+      },
+      "source_id": "global-fragment-stream-64x128-20260901",
+      "timing_source": "CUPTI activity"
     }
   ],
   "target": {

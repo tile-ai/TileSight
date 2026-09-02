@@ -7,8 +7,10 @@ import unittest
 from dataclasses import dataclass, replace
 from math import prod
 from pathlib import Path
+from unittest.mock import patch
 
 from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.lowering.components import builtin_work_component_registry
 from tilesight_for_tilelang.lowering.contracts import CalibrationRequirement
 from tilesight_for_tilelang.lowering.costs import (
     TileLangWorkloadCostOracle,
@@ -287,6 +289,33 @@ class DagLoweringStage5CostTest(unittest.TestCase):
                 ).try_resolve_evidence(phase)
                 self.assertEqual(resolution.status, "complete")
 
+    def test_production_oracle_consumes_component_calibration_contract(self):
+        _model, requirement, phase = _subject(
+            self.profile, "pointwise.cuda.operation-mix.v1"
+        )
+        pointwise = next(
+            item
+            for item in builtin_work_component_registry().descriptors()
+            if item.component_id == requirement.component_id
+        )
+
+        class _Registry:
+            def descriptors(self):
+                return (replace(pointwise, calibration_model_kind=None),)
+
+        with patch(
+            "tilesight_for_tilelang.lowering.components.builtin_work_component_registry",
+            return_value=_Registry(),
+        ):
+            resolution = TileLangWorkloadCostOracle(
+                (requirement,), self.profile, ENVIRONMENT
+            ).try_resolve_evidence(phase)
+        self.assertEqual(resolution.status, "partial")
+        self.assertEqual(
+            tuple(item.code for item in resolution.diagnostics),
+            ("DAG_COST_CALIBRATION_MISSING",),
+        )
+
     def test_pointwise_held_out_shape_matches_independent_cupti_slopes(self):
         cases = (
             (
@@ -460,6 +489,50 @@ class DagLoweringStage5CostTest(unittest.TestCase):
         self.assertLess(evidence.resources[0].service_time_s, floor)
         self.assertEqual(evidence.latency_s, floor)
 
+    def test_global_fragment_transfer_is_cupti_bound_and_exactly_selected(self):
+        model, requirement, phase = _subject(
+            self.profile,
+            "transfer.copy.global-fragment.v1",
+            **{"tl.work.request_bytes": 32768},
+        )
+        selectors = dict(model.selector_fields)
+        self.assertEqual(selectors["tl.work.engine"], "copy")
+        self.assertEqual(selectors["tl.work.source_scope"], "global")
+        self.assertEqual(selectors["tl.work.target_scope"], "fragment")
+
+        source = self.profile.source("global-fragment-stream-64x128-20260901")
+        self.assertEqual(dict(source.provenance)["kind"], "local_workload_microbenchmark")
+        payload = json.loads(
+            (PROFILE_PATH.parent / source.path).read_text(encoding="utf-8")
+        )
+        self.assertEqual(payload["timing_source"], "CUPTI activity")
+        self.assertFalse(payload["key"]["stream_addresses_reused_within_launch"])
+        self.assertTrue(payload["key"]["disjoint_slab_per_launch"])
+        self.assertAlmostEqual(
+            payload["raw_dependent_latency_s_per_iteration"]
+            - payload["checksum_latency_s_per_iteration"],
+            payload["transfer_latency_s_per_iteration"],
+        )
+        self.assertAlmostEqual(
+            payload["key"]["request_bytes_per_iteration_per_cta"]
+            * payload["key"]["sm_count"]
+            / payload["transfer_latency_s_per_iteration"],
+            payload["effective_device_bandwidth_bytes_per_s"],
+        )
+        self.assertGreater(payload["r_squared"], 0.999)
+
+        evidence = TileLangWorkloadCostOracle(
+            (requirement,), self.profile, ENVIRONMENT
+        ).try_resolve_evidence(phase).evidence
+        self.assertIsNotNone(evidence)
+        self.assertEqual(evidence.calibration_id, model.calibration_id)
+        expected_service = (
+            32768
+            * self.profile.physical_sm_count
+            / payload["effective_device_bandwidth_bytes_per_s"]
+        )
+        self.assertAlmostEqual(evidence.resources[0].service_time_s, expected_service)
+
     def test_missing_model_is_partial_and_ambiguity_is_failed(self):
         _model, requirement, phase = _subject(
             self.profile, "pointwise.cuda.operation-mix.v1"
@@ -557,10 +630,10 @@ class DagLoweringStage5CostTest(unittest.TestCase):
                 resolution = TileLangWorkloadCostOracle(
                     (requirement,), self.profile, ENVIRONMENT
                 ).try_resolve_evidence(phase)
-                self.assertEqual(resolution.status, "failed")
+                self.assertEqual(resolution.status, "partial")
                 self.assertEqual(
                     resolution.diagnostics[0].code,
-                    "DAG_COST_COMPOSITION_FAILED",
+                    "DAG_COST_CALIBRATION_MISSING",
                 )
 
     def test_environment_and_context_contracts_are_enforced(self):

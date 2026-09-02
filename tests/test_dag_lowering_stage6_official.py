@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import math
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, make_dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 try:
@@ -18,6 +19,25 @@ except (ImportError, OSError):
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class PeriodicAssemblyContractTest(unittest.TestCase):
+    def test_all_periodic_regions_contribute_to_cost_consumption(self):
+        from tilesight_for_tilelang.lowering.assembler import (
+            _flatten_periodic_phases,
+        )
+
+        phase_a = object()
+        phase_b = object()
+        phase_c = object()
+        periodic = (
+            ("region.a", SimpleNamespace(phases=(phase_a, phase_b))),
+            ("region.b", SimpleNamespace(phases=(phase_c,))),
+        )
+        self.assertEqual(
+            _flatten_periodic_phases(periodic),
+            (phase_a, phase_b, phase_c),
+        )
 
 
 @unittest.skipUnless(HAVE_STACK, "TileLang and TileSight are importable")
@@ -103,6 +123,187 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         self.assertEqual(
             len({item.evidence.context_digest for item in native.cost_resolutions}),
             1,
+        )
+
+    def test_v2_official_artifact_projection_binds_live_structure_and_producer(self):
+        from tilesight_for_tilelang.contracts import content_digest
+        from tilesight_for_tilelang.coverage_contracts import (
+            stage0_baseline_from_payload,
+        )
+        from tilesight_for_tilelang.lowering.capability import (
+            PreflightDecisionV2,
+            finalize_result_decision,
+            successful_official_outcome,
+        )
+
+        baseline_envelope = json.loads(
+            (
+                REPO_ROOT / "docs/manifests/tileops-latency-stage0-baseline.json"
+            ).read_text(encoding="utf-8")
+        )
+        baseline = stage0_baseline_from_payload(baseline_envelope["payload"])
+        native_requests = tuple(
+            item
+            for item in baseline.requests
+            if item.request_scope.value == "full_native"
+        )
+        periodic_requests = tuple(
+            item
+            for item in baseline.requests
+            if item.request_scope.value == "periodic_dag"
+        )
+
+        def ready_preflight(request, artifact, *, periodic=False):
+            static_digest = (
+                next(iter(artifact.summaries.values())).structure_fingerprint
+                if periodic
+                else artifact.static_structure_digest
+            )
+            execution_digest = (
+                content_digest("periodic-execution-not-requested")
+                if periodic
+                else content_digest(asdict(artifact.execution_binding))
+            )
+            membership_digest = content_digest((request.digest, static_digest))
+            assessment_digest = content_digest((request.digest, "assessment"))
+            readiness_digest = content_digest((request.digest, "readiness"))
+            context_digest = content_digest(
+                {
+                    "schema_version": "official-artifact-context/v1",
+                    "request_content_digest": request.digest,
+                    "official_static_structure_digest": static_digest,
+                    "execution_binding_digest": execution_digest,
+                    "request_membership_digest": membership_digest,
+                    "capability_assessment_digest": assessment_digest,
+                    "readiness_report_digest": readiness_digest,
+                    "projector_id": "tilelang.official-artifact-context",
+                    "projector_version": "1",
+                }
+            )
+            return PreflightDecisionV2(
+                request_key=request,
+                request_scope=request.request_scope.value,
+                requested_capability="achievable_latency",
+                request_content_digest=request.digest,
+                official_static_structure_digest=static_digest,
+                execution_binding_digest=execution_digest,
+                request_membership_digest=membership_digest,
+                artifact_context_projector_id="tilelang.official-artifact-context",
+                artifact_context_projector_version="1",
+                artifact_context_digest=context_digest,
+                decision_status="ready",
+                semantic_status="complete",
+                work_status="complete",
+                service_status="complete",
+                topology_status="complete",
+                launch_status=(
+                    "projected_periodic_container" if periodic else "complete"
+                ),
+                cost_status="complete",
+                execution_status="not_requested" if periodic else "complete",
+                capability_assessment_digest=assessment_digest,
+                blocking_occurrence_ids=(),
+                primary_reason_code="PREFLIGHT_READY",
+                readiness_report_digest=readiness_digest,
+                readiness_state="complete_except_cost",
+                expected_artifact_kind="periodic" if periodic else "full_native",
+                official_call_allowed=True,
+                error_code=None,
+            )
+
+        _analysis, _readiness, legacy_suite = self.outputs["gemm_1024_fp16"]
+        legacy_native = legacy_suite.results["native.full_kernel"].artifact
+        legacy_periodic = legacy_suite.results["periodic.primary"].artifact
+        native_preflight = ready_preflight(native_requests[0], legacy_native)
+        periodic_preflight = ready_preflight(
+            periodic_requests[0], legacy_periodic, periodic=True
+        )
+        other_preflight = ready_preflight(native_requests[1], legacy_native)
+        for attempted in (native_preflight, other_preflight):
+            with (
+                self.subTest(raw_rebind_request=attempted.request_key.digest),
+                self.assertRaisesRegex(ValueError, "producer identity"),
+            ):
+                successful_official_outcome(attempted, legacy_native)
+
+        from tilesight_for_tilelang.lowering import build_stage6_lowering_results
+
+        _analysis, _readiness, bound_suite = build_stage6_lowering_results(
+            self.semantic["gemm_1024_fp16"],
+            case_id="gemm_1024_fp16",
+            profile=self.profile,
+            environment=self.environment,
+            arch=self.arch,
+            tilesight_revision=self.manifest["environment"]["tilesight_revision"],
+            authorized_preflights={
+                "native.full_kernel": native_preflight,
+                "periodic.primary": periodic_preflight,
+            },
+        )
+        bound_native = bound_suite.results["native.full_kernel"].artifact
+        bound_periodic = bound_suite.results["periodic.primary"].artifact
+        native_outcome = successful_official_outcome(native_preflight, bound_native)
+        self.assertEqual(
+            finalize_result_decision(
+                native_preflight, native_outcome, live_artifact=bound_native
+            ).overall_status,
+            "complete",
+        )
+        changed_kernel = replace(bound_native.kernel_ir, name="mutated_kernel")
+        changed_region = (
+            replace(bound_native.region_ir, name="mutated_region")
+            if "name" in bound_native.region_ir.__dataclass_fields__
+            else replace(bound_native.region_ir, label="mutated_region")
+        )
+        changed_result = replace(
+            bound_native.native_result,
+            provenance=(*bound_native.native_result.provenance, ("tamper", True)),
+        )
+        for changed in (
+            replace(bound_native, kernel_ir=changed_kernel),
+            replace(bound_native, region_ir=changed_region),
+            replace(bound_native, native_result=changed_result),
+        ):
+            with self.subTest(live_type=type(changed).__name__):
+                self.assertEqual(
+                    finalize_result_decision(
+                        native_preflight, native_outcome, live_artifact=changed
+                    ).overall_status,
+                    "failed",
+                )
+        with self.assertRaisesRegex(ValueError, "producer identity"):
+            successful_official_outcome(other_preflight, bound_native)
+
+        with self.assertRaisesRegex(ValueError, "producer payload witness"):
+            successful_official_outcome(
+                native_preflight, replace(bound_native, kernel_ir=changed_kernel)
+            )
+        FakeKernelIR = make_dataclass("KernelIR", (("name", str),), frozen=True)
+        FakeKernelIR.__module__ = "tilesight.tilesight_new_api.ir"
+        FakeKernelIR.__qualname__ = "KernelIR"
+        with self.assertRaisesRegex(TypeError, "official live object must be"):
+            successful_official_outcome(
+                native_preflight,
+                replace(bound_native, kernel_ir=FakeKernelIR("forged")),
+            )
+
+        periodic_outcome = successful_official_outcome(
+            periodic_preflight, bound_periodic
+        )
+        region_id, dag = next(iter(bound_periodic.periodic_dags.items()))
+        changed_phase = replace(dag.phases[0], latency=dag.phases[0].latency + 1e-9)
+        changed_dag = replace(dag, phases=(changed_phase, *dag.phases[1:]))
+        changed_periodic = replace(
+            bound_periodic,
+            periodic_dags={**bound_periodic.periodic_dags, region_id: changed_dag},
+        )
+        self.assertEqual(
+            finalize_result_decision(
+                periodic_preflight,
+                periodic_outcome,
+                live_artifact=changed_periodic,
+            ).overall_status,
+            "failed",
         )
 
     def test_attention_has_fourteen_equal_middle_ii_results(self):
