@@ -17,6 +17,7 @@ from tilesight_for_tilelang.cli import (
     _parser,
     _persist_worker_log,
     _profile_request,
+    _validate_report_targets,
     main,
 )
 from tilesight_for_tilelang.cli_contracts import (
@@ -122,6 +123,117 @@ class CliContractTest(unittest.TestCase):
                     "cache_l2_hit_rate_threshold": 2.0,
                 }
             )
+
+    def test_report_outputs_remain_controller_options(self):
+        with tempfile.TemporaryDirectory() as directory:
+            arguments = _parser().parse_args(
+                [
+                    "profile",
+                    "kernel.py:build",
+                    "--gpu",
+                    "h200",
+                    "--report-tables",
+                    str(Path(directory) / "tables"),
+                    "--report-html",
+                    str(Path(directory) / "report.html"),
+                ]
+            )
+            _validate_report_targets(arguments)
+            request = _profile_request(arguments)
+            self.assertNotIn("report_tables", request.profile_kwargs)
+            self.assertNotIn("report_html", request.profile_kwargs)
+
+    def test_cli_renders_tables_and_html_from_worker_report(self):
+        payload = require_valid_report(
+            AdapterProfileReport(
+                None,
+                None,
+                None,
+                None,
+                stages=(StageResult("entry", "complete"),),
+            )
+        )
+
+        def fake_worker(_request, report, _failure):
+            atomic_write_json(report, payload)
+            return 0, b"", False
+
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tilesight_for_tilelang.cli._run_worker", side_effect=fake_worker),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            root = Path(directory)
+            code = main(
+                [
+                    "profile",
+                    f"{root / 'kernel.py'}:build",
+                    "--gpu",
+                    "h200",
+                    "--format",
+                    "json",
+                    "--report-tables",
+                    str(root / "tables"),
+                    "--report-html",
+                    str(root / "report.html"),
+                ]
+            )
+            self.assertTrue((root / "tables" / "report.json").is_file())
+            self.assertTrue((root / "report.html").is_file())
+        self.assertEqual(code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_cli_rejects_overlapping_report_paths_before_worker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            arguments = _parser().parse_args(
+                [
+                    "profile",
+                    "kernel.py:build",
+                    "--gpu",
+                    "h200",
+                    "--report-tables",
+                    str(root / "report"),
+                    "--report-html",
+                    str(root / "report" / "index.html"),
+                ]
+            )
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                _validate_report_targets(arguments)
+
+    def test_cli_rejects_all_output_ancestor_conflicts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = (
+                (
+                    "--output-file",
+                    str(root / "result"),
+                    "--report-html",
+                    str(root / "result" / "report.html"),
+                ),
+                (
+                    "--artifact-dir",
+                    str(root / "artifacts"),
+                    "--report-tables",
+                    str(root / "artifacts"),
+                ),
+                (
+                    "--artifact-dir",
+                    str(root / "artifacts"),
+                    "--report-html",
+                    str(root / "artifacts" / "report.html"),
+                ),
+            )
+            for options in cases:
+                with self.subTest(options=options):
+                    arguments = _parser().parse_args(
+                        ["profile", "kernel.py:build", "--gpu", "h200", *options]
+                    )
+                    with self.assertRaisesRegex(ValueError, "overlap"):
+                        _validate_report_targets(arguments)
 
     def test_atomic_protocol_files_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:

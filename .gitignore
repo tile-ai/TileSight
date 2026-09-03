@@ -39,6 +39,12 @@ artifacts/tileops-cache-stage5/*
 !artifacts/tileops-cache-stage5/implementation-scan-shards.tar.gz
 !artifacts/tileops-cache-stage5/formal-full-scan-v5e.tar.gz
 !artifacts/tileops-cache-stage5/formal-full-scan-v11.tar.gz
+!artifacts/model-performance-report-m5/
+artifacts/model-performance-report-m5/*
+!artifacts/model-performance-report-m5/model-report-m5-evidence.tar.gz
+!artifacts/model-performance-report-m5/model-report-m5-summary.json
+!artifacts/model-performance-report-m5/model-report-m5-environment.json
+!artifacts/model-performance-report-m5/index.json
 artifacts/dag-lowering-stage2-contract-gate-local.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*

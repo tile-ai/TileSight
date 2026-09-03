@@ -19,13 +19,16 @@ from ..contracts import content_digest
 from ..models import Diagnostic
 from .cache_cost import CacheIntegrationOutcome
 from .contracts import (
+    ActorAssignment,
     CostStatus,
     ExecutionStatus,
     LaunchStatus,
+    LogicalWorkSpec,
     LoweringEvidence,
     LoweringScope,
     NativeExecutionBinding,
     NonExecutableIRSummary,
+    ResourceOrderBinding,
     ResultDecision,
     SemanticStatus,
     TopologyStatus,
@@ -66,6 +69,7 @@ class PeriodicScheduleSummary:
     endpoint_scope: Literal["model_exhaustive", "searched"]
     phase_starts: tuple[tuple[str, float], ...]
     resource_orders: tuple[tuple[str, tuple[str, ...]], ...]
+    orderings_explored: int | None = None
 
     def __post_init__(self) -> None:
         if type(self.region_id) is not str or not self.region_id:
@@ -102,6 +106,56 @@ class PeriodicScheduleSummary:
         if len({resource for resource, _ in orders}) != len(orders):
             raise ValueError("periodic resource orders contain duplicates")
         object.__setattr__(self, "resource_orders", orders)
+        if self.orderings_explored is not None and (
+            type(self.orderings_explored) is not int or self.orderings_explored < 0
+        ):
+            raise ValueError("orderings_explored must be non-negative or unknown")
+
+
+@dataclass(frozen=True)
+class OfficialRequestGraphArtifact:
+    """Data-only record of the exact adapter graph sent to TileSight.
+
+    This snapshot is created at the assembly boundary.  It intentionally owns
+    no TileSight object, so it remains reportable when the later numeric call
+    fails.
+    """
+
+    request_id: str
+    selected_phase_ids: tuple[str, ...]
+    phases: tuple[Any, ...]
+    phase_work: tuple[tuple[str, LogicalWorkSpec], ...]
+    operation_kinds: tuple[tuple[str, str], ...]
+    actors: tuple[ActorAssignment, ...]
+    regions: tuple[Any, ...]
+    dependencies: tuple[Any, ...]
+    carries: tuple[Any, ...]
+    pipeline_buffers: tuple[Any, ...]
+    resource_orders: tuple[ResourceOrderBinding, ...]
+    periodic_descriptors: tuple[Any, ...]
+    static_structure_digest: str
+    producer_request_digest: str
+    result_artifact_digest: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.request_id or not self.selected_phase_ids:
+            raise ValueError("official request graph requires identity and phases")
+        if len(self.selected_phase_ids) != len(set(self.selected_phase_ids)):
+            raise ValueError("official request graph repeats a phase")
+        for label in ("static_structure_digest", "producer_request_digest"):
+            value = getattr(self, label)
+            if len(value) != 64:
+                raise ValueError(f"{label} must be SHA-256")
+        if self.result_artifact_digest is not None and len(
+            self.result_artifact_digest
+        ) != 64:
+            raise ValueError("result_artifact_digest must be SHA-256")
+        phase_ids = tuple(item.phase_id for item in self.phases)
+        work_ids = tuple(item[0] for item in self.phase_work)
+        if set(phase_ids) != set(self.selected_phase_ids) or set(work_ids) != set(
+            self.selected_phase_ids
+        ):
+            raise ValueError("official request graph phase payload is incomplete")
 
 
 @dataclass(frozen=True)
@@ -173,6 +227,19 @@ class FullNativeArtifact:
     producer_request_digest: str
     producer_artifact_context_digest: str
     producer_live_payload_digest: str
+    launch_s: float = 0.0
+    host_dispatch_s: float = 0.0
+    resident_group_s: float = 0.0
+    tail_wave_s: float = 0.0
+    sm_count: int = 1
+    work_units: int = 1
+    physical_programs: int = 1
+    active_work_units: int = 1
+    active_physical_ctas: int = 1
+    wave_capacity: int = 1
+    full_waves: int = 1
+    tail_work_units: int = 0
+    tail_factor: float = 0.0
 
     def __post_init__(self) -> None:
         if (
@@ -204,7 +271,16 @@ class FullNativeArtifact:
                 or any(character not in "0123456789abcdef" for character in value)
             ):
                 raise ValueError(f"{label} must be SHA-256")
-        for name in ("kernel_body_s", "total_s", "per_work_unit_s"):
+        for name in (
+            "kernel_body_s",
+            "launch_s",
+            "host_dispatch_s",
+            "total_s",
+            "per_work_unit_s",
+            "resident_group_s",
+            "tail_wave_s",
+            "tail_factor",
+        ):
             object.__setattr__(
                 self, name, _positive(name, getattr(self, name), zero=True)
             )
@@ -213,10 +289,19 @@ class FullNativeArtifact:
         for name in (
             "resident_ctas_per_sm",
             "effective_resident_ctas_per_sm",
+            "sm_count",
+            "work_units",
+            "physical_programs",
+            "active_work_units",
+            "active_physical_ctas",
+            "wave_capacity",
             "waves",
         ):
             if type(getattr(self, name)) is not int or getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+        for name in ("full_waves", "tail_work_units"):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
 
 
 @dataclass(frozen=True)
@@ -225,6 +310,7 @@ class TileSightLoweringResult:
     request_scope: LoweringScope
     executable_scope: Literal["none", "periodic", "full_native"]
     artifact: PeriodicArtifact | FullNativeArtifact | None
+    official_graph: OfficialRequestGraphArtifact | None
     semantic_status: SemanticStatus
     work_status: WorkStatus
     topology_status: TopologyStatus
@@ -272,11 +358,16 @@ class TileSightLoweringResult:
         )
         if observed != decision_values:
             raise ValueError("lowering result axes differ from the central decision")
-        if self.executable_scope == "none":
-            if self.artifact is not None or self.numeric_scope is not None:
-                raise ValueError(
-                    "non-executable result cannot carry an artifact or numeric scope"
-                )
+        if self.executable_scope == "none" and (
+            self.artifact is not None or self.numeric_scope is not None
+        ):
+            raise ValueError(
+                "non-executable result cannot carry an artifact or numeric scope"
+            )
+        if self.official_graph is not None and self.official_graph.request_id != (
+            self.request_id
+        ):
+            raise ValueError("official graph differs from lowering request")
         elif self.executable_scope == "periodic":
             if not isinstance(self.artifact, PeriodicArtifact):
                 raise TypeError("periodic result requires PeriodicArtifact")
@@ -329,6 +420,7 @@ class TileSightLoweringSuite:
 
 __all__ = [
     "FullNativeArtifact",
+    "OfficialRequestGraphArtifact",
     "PeriodicArtifact",
     "PeriodicScheduleSummary",
     "TileSightLoweringResult",

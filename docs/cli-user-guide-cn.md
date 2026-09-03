@@ -1,6 +1,6 @@
 # 命令行与 Python 用户指南
 
-适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.2`。
+适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.3`。
 
 ## 1. 最小示例
 
@@ -54,6 +54,9 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
 | `--artifact-dir DIR` | 保存独立进程的日志 |
 | `--format human\|json` | 人工可读或 JSON 输出 |
 | `--output-file FILE` | 把最终结果写入文件 |
+| `--report-tables DIR` | 写出一组 UTF-8 CSV 表格、原始报告和索引 |
+| `--report-html FILE` | 写出不依赖网络的单文件 HTML 报告 |
+| `--overwrite-report` | 允许替换已有的 CSV 目录或 HTML 文件 |
 | `--verbose` | 显示更详细的步骤状态和日志尾部 |
 
 程序没有 `--fallback-policy` 参数。缺少定标或分析信息时会明确返回未完成及原因，不会用一个隐藏的通用
@@ -101,6 +104,23 @@ tilesight-tilelang profile path/to/kernel.py:make_kernel \
 
 第三方库打印的内容不会混进 JSON。进程之间只通过内部的 `report.json` 传递结果。
 
+### 保存表格和 HTML
+
+```bash
+tilesight-tilelang profile path/to/kernel.py:make_kernel \
+  --gpu h200 \
+  --factory-args @shape.json \
+  --specialization @schedule.json \
+  --device 0 \
+  --output-file report.json \
+  --report-tables report-tables \
+  --report-html report.html
+```
+
+`--report-tables` 生成多张 CSV 表，以及 `report.json` 和记录文件摘要的 `index.json`。CSV 使用 UTF-8
+with BOM，可直接用常见表格软件打开。`--report-html` 生成一个离线文件，不会加载网站、字体或脚本。
+两种形式都由主进程读取并校验分析子进程的 `report.json` 后生成，不会各自重新分析 kernel。
+
 ## 5. 报告字段
 
 最终对象是 `AdapterProfileReport`。主要字段如下：
@@ -117,6 +137,7 @@ tilesight-tilelang profile path/to/kernel.py:make_kernel \
 | `semantic_analysis` | 读取 TIR 时发现的问题及来源位置 |
 | `readiness` | 每项数值还缺不缺信息；字段名保留为代码接口 |
 | `numeric_results` | TileSight 算出的重复循环时间或完整模型时间 |
+| `model_performance` | 每项分析请求的实际图、阶段、阶段耗时、资源、周期、完整网格执行、内存结果和诊断 |
 | `stages` | 取得程序、编译、建图、定标和调用模型等步骤的状态 |
 | `analysis_provenance` | 本项目和各上游软件版本、设备及输入摘要 |
 
@@ -146,10 +167,14 @@ tilesight-tilelang profile path/to/kernel.py:make_kernel \
 一个总报告可以是 `partial`，但其中某个数值已经成功。因此调用方应逐项读取
 `numeric_results[*].overall_status`，不要只看总状态。
 
+`model_performance.diagnoses` 覆盖流水线限制、跨层搬运、缓存利用、计算与访存重叠、负载不均和模型偏差。
+它们只依据模型证据：缺少证据时写为 `inconclusive`，没有运行时数据时模型偏差写为
+`not_evaluated`，不会把未知写成“没有问题”。
+
 ## 6. Python 接口
 
 ```python
-from tilesight_for_tilelang import profile
+from tilesight_for_tilelang import profile, render_report_html, render_report_tables
 
 report = profile(
     file="examples/kernels/gemm.py",
@@ -169,6 +194,9 @@ report = profile(
 
 for result in report.numeric_results:
     print(result.request_id, result.overall_status)
+
+render_report_tables(report, "report-tables")
+render_report_html(report, "report.html")
 ```
 
 已有 TileLang kernel 或 PrimFunc 时，可分别使用：
@@ -188,6 +216,9 @@ KernelEntry
 AdapterProfileReport
 NumericRequestResult
 RequestMemoryAnalysis
+build_report_view_model
+render_report_tables
+render_report_html
 Diagnostic
 ```
 
@@ -199,7 +230,7 @@ Diagnostic
 | 1 | 报告可读，但至少一项数值未完成 |
 | 2 | 命令行或 JSON 参数错误，尚未启动分析进程 |
 | 3 | 得到合法报告，但分析失败 |
-| 4 | 独立进程、结果文件或日志文件发生错误 |
+| 4 | 独立进程、结果文件、日志文件或表格、网页生成发生错误 |
 | 130 | 用户中断 |
 
 第三方异常会被归到它发生的步骤，例如 `entry`、`compilation`、`calibration` 或

@@ -19,6 +19,11 @@ from .cli_contracts import (
     require_valid_worker_failure,
 )
 from .cli_render import render_human, render_json
+from .report_renderers import (
+    ReportRenderError,
+    render_report_html,
+    render_report_tables,
+)
 from .report_validation import require_valid_report_payload
 
 _LOG_TAIL_LIMIT = 1024 * 1024
@@ -120,6 +125,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     profile_parser.add_argument("--format", choices=("human", "json"), default="human")
     profile_parser.add_argument("--output-file")
+    profile_parser.add_argument(
+        "--report-tables", metavar="DIR", help="write CSV report tables to DIR"
+    )
+    profile_parser.add_argument(
+        "--report-html", metavar="FILE", help="write a standalone HTML report"
+    )
+    profile_parser.add_argument(
+        "--overwrite-report",
+        action="store_true",
+        help="replace existing table/HTML report targets",
+    )
     profile_parser.add_argument("--verbose", action="store_true")
     return parser
 
@@ -173,6 +189,54 @@ def _profile_request(arguments: argparse.Namespace) -> CliProfileRequest:
         "cache_l2_hit_rate_threshold": arguments.cache_l2_hit_rate_threshold,
     }
     return CliProfileRequest(kwargs)
+
+
+def _validate_report_targets(arguments: argparse.Namespace) -> None:
+    tables = (
+        None
+        if arguments.report_tables is None
+        else Path(arguments.report_tables).expanduser().resolve()
+    )
+    html = (
+        None
+        if arguments.report_html is None
+        else Path(arguments.report_html).expanduser().resolve()
+    )
+    output = (
+        None
+        if arguments.output_file is None
+        else Path(arguments.output_file).expanduser().resolve()
+    )
+    artifact = (
+        None
+        if getattr(arguments, "artifact_dir", None) is None
+        else Path(arguments.artifact_dir).expanduser().resolve()
+    )
+    targets = tuple(
+        (name, item)
+        for name, item in (
+            ("--report-tables", tables),
+            ("--report-html", html),
+            ("--output-file", output),
+            ("--artifact-dir", artifact),
+        )
+        if item is not None
+    )
+    for index, (left_name, left) in enumerate(targets):
+        for right_name, right in targets[index + 1 :]:
+            if (
+                left == right
+                or left.is_relative_to(right)
+                or right.is_relative_to(left)
+            ):
+                raise ValueError(
+                    f"report output paths overlap: {left_name} and {right_name}"
+                )
+    if not arguments.overwrite_report:
+        if tables is not None and tables.exists():
+            raise ValueError(f"--report-tables target already exists: {tables}")
+        if html is not None and html.exists():
+            raise ValueError(f"--report-html target already exists: {html}")
 
 
 def _run_worker(
@@ -274,6 +338,7 @@ def _emit_report(
 def _run_profile(arguments: argparse.Namespace) -> int:
     try:
         request = _profile_request(arguments)
+        _validate_report_targets(arguments)
     except (OSError, UnicodeError, ValueError) as error:
         sys.stderr.write(f"error: {error}\n")
         return 2
@@ -337,6 +402,28 @@ def _run_profile(arguments: argparse.Namespace) -> int:
                 output_error = error
             if output_error is not None:
                 sys.stderr.write(f"error: could not write CLI output: {output_error}\n")
+            report_render_error = None
+            try:
+                if arguments.report_tables is not None:
+                    render_report_tables(
+                        report,
+                        arguments.report_tables,
+                        overwrite=arguments.overwrite_report,
+                    )
+                if arguments.report_html is not None:
+                    render_report_html(
+                        report,
+                        arguments.report_html,
+                        overwrite=arguments.overwrite_report,
+                    )
+            except (OSError, UnicodeError, ValueError, ReportRenderError) as error:
+                report_render_error = error
+            if report_render_error is not None:
+                boundary = getattr(report_render_error, "boundary", "report.render")
+                sys.stderr.write(
+                    f"error: could not render report @{boundary}: "
+                    f"{report_render_error}\n"
+                )
             if artifact_log_error is not None:
                 sys.stderr.write(
                     f"error: could not persist bounded worker log: {artifact_log_error}\n"
@@ -352,7 +439,11 @@ def _run_profile(arguments: argparse.Namespace) -> int:
                 )
                 _render_worker_log(log_tail, truncated=log_truncated)
                 return 4
-            if output_error is not None or artifact_log_error is not None:
+            if (
+                output_error is not None
+                or artifact_log_error is not None
+                or report_render_error is not None
+            ):
                 return 4
             return _exit_for_report(report)
 

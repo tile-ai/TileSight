@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import signal
+import tempfile
 import time
 from collections.abc import Mapping
 from math import isfinite, isnan
@@ -205,6 +206,41 @@ def _numeric_summary(report: Any) -> list[dict[str, Any]]:
     )
 
     return [require_valid_numeric_request_result(item) for item in report.numeric_results]
+
+
+def _renderer_probe(report: Any) -> dict[str, Any]:
+    """Exercise both product renderers without changing profile disposition."""
+
+    if report.model_performance is None:
+        return {
+            "status": "not_available",
+            "table_file_count": 0,
+            "html_bytes": 0,
+        }
+    try:
+        from tilesight_for_tilelang import render_report_html, render_report_tables
+
+        with tempfile.TemporaryDirectory(prefix="tilesight-report-probe-") as root:
+            root_path = Path(root)
+            table_path = render_report_tables(report, root_path / "tables")
+            html_path = render_report_html(report, root_path / "report.html")
+            table_files = tuple(
+                path for path in table_path.iterdir() if path.is_file()
+            )
+            return {
+                "status": "complete",
+                "table_file_count": len(table_files),
+                "table_bytes": sum(path.stat().st_size for path in table_files),
+                "html_bytes": html_path.stat().st_size,
+            }
+    except Exception as error:  # noqa: BLE001 - failure remains scan evidence
+        return {
+            "status": "failed",
+            "error_type": type(error).__name__,
+            "error_code": getattr(error, "code", None),
+            "error_boundary": getattr(error, "boundary", None),
+            "error_message": str(error),
+        }
 
 
 def _content_digest(value: object) -> str:
@@ -919,7 +955,8 @@ def _profile_kernel(
         extern = _extern_evidence(report.semantic_plan)
         active_boundary = "report_validation"
         boundary_started = time.perf_counter()
-        require_valid_report(report)
+        validated_report = require_valid_report(report)
+        renderer_probe = _renderer_probe(report)
         timings[active_boundary] = time.perf_counter() - boundary_started
         return {
             **base,
@@ -940,6 +977,8 @@ def _profile_kernel(
             ),
             "readiness": _json_value(report.readiness),
             "numeric_requests": _numeric_summary(report),
+            "model_performance": validated_report.get("model_performance"),
+            "renderer_probe": renderer_probe,
             **(
                 {"numeric_request_progress": numeric_progress.summary()}
                 if numeric_progress is not None

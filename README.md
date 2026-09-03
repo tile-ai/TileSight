@@ -25,7 +25,7 @@ TileLang kernel
 - 对访存和循环关系完整的 H200 kernel，调用 TileSight 缓存模型预测 L1.5/L2/显存流量和命中率，并报告 shared-memory phase 服务与容量；
 - 使用锁频 H200 上预先测好的小工作负载数据计算各阶段耗时；普通用户不需要重新定标；
 - 无法解释某个操作时会明确报告缺少什么，不会漏掉它或把它的耗时写成零；
-- 输出可保存为 JSON，其中包括每一步使用的事实、错误、定标数据和 TileSight 结果。
+- 输出可保存为 JSON、CSV 表格目录和单文件 HTML；三种形式来自同一份经过校验的报告。
 
 TileSight 给出的是在这些依赖和硬件资源限制下“经过良好优化可以达到的时间”。它不是目标 kernel 的实际
 CUPTI 测量值，也不能保证一个未优化的实现达到同样结果。
@@ -103,10 +103,26 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
   --output-file report.json
 ```
 
+同时生成适合表格软件打开的 CSV 目录和可离线阅读的 HTML：
+
+```bash
+tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
+  --gpu h200 \
+  --factory-args @examples/configs/gemm-h200-shape.json \
+  --specialization @examples/configs/gemm-h200-schedule.json \
+  --device 0 \
+  --output-file report.json \
+  --report-tables report-tables \
+  --report-html report.html
+```
+
+CSV 目录包含 request、阶段、阶段耗时、资源、依赖、周期、完整 kernel、缓存和诊断等表。HTML 不依赖
+网络资源，可以直接发送或归档。默认不会覆盖已有报告；确实需要替换时增加 `--overwrite-report`。
+
 ## Python 示例
 
 ```python
-from tilesight_for_tilelang import profile
+from tilesight_for_tilelang import profile, render_report_html, render_report_tables
 
 report = profile(
     file="examples/kernels/gemm.py",
@@ -125,6 +141,8 @@ report = profile(
 )
 
 print(report.overall_status)
+render_report_tables(report, "report-tables")
+render_report_html(report, "report.html")
 for result in report.numeric_results:
     if result.native is not None:
         print(result.request_id, result.native.total_s)
@@ -151,6 +169,7 @@ for result in report.numeric_results:
 | `semantic_plan` | 从 TIR 读出的程序树、操作、依赖和执行区域 |
 | `readiness` | 每个数值请求还缺少什么信息 |
 | `numeric_results` | TileSight 算出的循环单轮时间或完整模型时间 |
+| `model_performance` | 实际请求图、逐阶段耗时、资源服务、完整网格执行、缓存依据和六类问题诊断 |
 | `calibration` | 使用了哪套 GPU 小工作负载测量数据 |
 | `analysis_provenance` | 本项目、上游软件、设备和输入的版本信息 |
 

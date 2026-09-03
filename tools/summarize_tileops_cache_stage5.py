@@ -563,6 +563,9 @@ def main() -> int:
     hierarchy_assumption_counts: Counter[str] = Counter()
     request_assumption_counts: Counter[str] = Counter()
     profile_interruption_counts: Counter[str] = Counter()
+    model_report_status_counts: Counter[str] = Counter()
+    renderer_probe_status_counts: Counter[str] = Counter()
+    diagnosis_status_counts: Counter[str] = Counter()
     records: list[dict[str, Any]] = []
     latency_classes = 0
     cache_consuming_classes = 0
@@ -570,6 +573,11 @@ def main() -> int:
     cache_consuming_requests = 0
     classes_with_cache_fallback = 0
     fully_cache_fallback_latency_classes = 0
+    successful_numeric_requests = 0
+    successful_numeric_requests_with_model_report = 0
+    model_report_kernel_classes = 0
+    renderer_complete_kernel_classes = 0
+    model_gate_failures: list[dict[str, Any]] = []
 
     observations = sorted(observations, key=lambda item: item.get("kernel_class", ""))
     for item in observations:
@@ -591,6 +599,94 @@ def main() -> int:
                 latency_requests += 1
                 if request_record["used_for_latency"] is True:
                     cache_consuming_requests += 1
+        successful_request_ids = {
+            str(request.get("request_id"))
+            for request in item.get("numeric_requests", ())
+            if request.get("overall_status") == "complete"
+            and request.get("executable_scope") != "none"
+        }
+        successful_numeric_requests += len(successful_request_ids)
+        model_payload = item.get("model_performance")
+        model_summary: dict[str, Any] | None = None
+        if model_payload is not None:
+            try:
+                from tilesight_for_tilelang.report_validation import (
+                    require_valid_model_performance_report_payload,
+                )
+
+                model_payload = require_valid_model_performance_report_payload(
+                    model_payload
+                )
+                model_request_ids = {
+                    str(request.get("request_id"))
+                    for request in model_payload.get("request_reports", ())
+                }
+                covered = successful_request_ids & model_request_ids
+                successful_numeric_requests_with_model_report += len(covered)
+                missing = sorted(successful_request_ids - model_request_ids)
+                model_report_kernel_classes += 1
+                model_report_status_counts[str(model_payload.get("status"))] += 1
+                for diagnosis in model_payload.get("diagnoses", ()):
+                    diagnosis_status_counts[
+                        f"{diagnosis.get('kind')}:{diagnosis.get('status')}"
+                    ] += 1
+                model_summary = {
+                    "status": model_payload.get("status"),
+                    "report_digest": model_payload.get("report_digest"),
+                    "request_count": len(model_request_ids),
+                    "phase_count": sum(
+                        len(request.get("phases", ()))
+                        for request in model_payload.get("request_reports", ())
+                    ),
+                    "diagnosis_count": len(model_payload.get("diagnoses", ())),
+                    "evidence_count": len(
+                        model_payload.get("evidence_inventory", ())
+                    ),
+                    "missing_successful_request_ids": missing,
+                }
+                if missing:
+                    model_gate_failures.append(
+                        {
+                            "kernel_class": kernel_class,
+                            "code": "MODEL_REPORT_REQUEST_MISSING",
+                            "request_ids": missing,
+                        }
+                    )
+            except Exception as error:  # noqa: BLE001 - become scan evidence
+                model_gate_failures.append(
+                    {
+                        "kernel_class": kernel_class,
+                        "code": "MODEL_REPORT_INVALID",
+                        "error_type": type(error).__name__,
+                        "message": str(error),
+                    }
+                )
+        elif successful_request_ids:
+            model_gate_failures.append(
+                {
+                    "kernel_class": kernel_class,
+                    "code": "MODEL_REPORT_MISSING",
+                    "request_ids": sorted(successful_request_ids),
+                }
+            )
+        renderer_probe = item.get("renderer_probe")
+        renderer_status = (
+            str(renderer_probe.get("status"))
+            if isinstance(renderer_probe, dict)
+            else "missing"
+        )
+        renderer_probe_status_counts[renderer_status] += 1
+        if model_payload is not None:
+            if renderer_status == "complete":
+                renderer_complete_kernel_classes += 1
+            else:
+                model_gate_failures.append(
+                    {
+                        "kernel_class": kernel_class,
+                        "code": "MODEL_REPORT_RENDER_FAILED",
+                        "renderer_probe": renderer_probe,
+                    }
+                )
         has_latency = any(request["latency"] is not None for request in requests)
         consumes_cache = any(
             request["latency"] is not None and request["used_for_latency"] is True
@@ -638,6 +734,8 @@ def main() -> int:
                 "has_latency": has_latency,
                 "consumes_cache_for_latency": consumes_cache,
                 "requests": requests,
+                "model_report": model_summary,
+                "renderer_probe": renderer_probe,
                 "contract_errors": sorted(set(item_errors)),
                 "profile_exception": (
                     {
@@ -732,6 +830,12 @@ def main() -> int:
                 if latency_requests
                 else None
             ),
+            "successful_numeric_requests": successful_numeric_requests,
+            "successful_numeric_requests_with_model_report": (
+                successful_numeric_requests_with_model_report
+            ),
+            "model_report_kernel_classes": model_report_kernel_classes,
+            "renderer_complete_kernel_classes": renderer_complete_kernel_classes,
         },
         "counts": {
             "dispositions": dict(sorted(disposition_counts.items())),
@@ -755,7 +859,15 @@ def main() -> int:
             "profile_interruption_types": dict(
                 sorted(profile_interruption_counts.items())
             ),
+            "model_report_statuses": dict(
+                sorted(model_report_status_counts.items())
+            ),
+            "renderer_probe_statuses": dict(
+                sorted(renderer_probe_status_counts.items())
+            ),
+            "diagnosis_statuses": dict(sorted(diagnosis_status_counts.items())),
         },
+        "model_report_gate_failures": model_gate_failures,
         "records": records,
     }
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
@@ -769,7 +881,7 @@ def main() -> int:
             sort_keys=True,
         )
     )
-    return 0
+    return 1 if model_gate_failures else 0
 
 
 if __name__ == "__main__":

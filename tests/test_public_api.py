@@ -41,9 +41,12 @@ class PublicApiTest(unittest.TestCase):
                 "KernelEntry",
                 "NumericRequestResult",
                 "RequestMemoryAnalysis",
+                "build_report_view_model",
                 "profile",
                 "profile_primfunc",
                 "profile_tilelang_kernel",
+                "render_report_html",
+                "render_report_tables",
             },
         )
         self.assertIs(tilesight_for_tilelang.profile, profile)

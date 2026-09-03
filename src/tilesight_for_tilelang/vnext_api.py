@@ -41,6 +41,7 @@ from .public_contracts import (
     CacheTraversalProvenance,
     CacheUtilizationFinding,
     MemoryTrafficReport,
+    ModelPerformanceReport,
     NativeEstimate,
     NumericRequestResult,
     PeriodicEstimate,
@@ -498,6 +499,7 @@ def _numeric_result(
                 endpoint_scope=item.endpoint_scope,
                 phase_starts=item.phase_starts,
                 resource_orders=item.resource_orders,
+                orderings_explored=item.orderings_explored,
             )
             for _region_id, item in sorted(value.artifact.schedules.items())
         )
@@ -936,6 +938,8 @@ def profile_primfunc(
         semantic_analysis = readiness_payload = None
 
     numeric_results: tuple[NumericRequestResult, ...] = ()
+    lowering_suite = None
+    model_performance: ModelPerformanceReport | None = None
     model_requested = not ir_only and calibration is not None
     model_can_run = (
         not ir_only
@@ -1039,6 +1043,7 @@ def profile_primfunc(
                 tilesight_revision=tilesight_revision,
                 result_observer=capture_numeric_result,
             )
+            lowering_suite = suite
             if set(captured_results) != set(suite.results):
                 raise ValueError("numeric result observer did not cover the suite")
             numeric_results = tuple(
@@ -1096,6 +1101,53 @@ def profile_primfunc(
             )
             stages.append(model_timer.finish("failed", diagnostics=(diagnostic,)))
 
+    report_timer = StageTimer(
+        "model_report", requested=model_requested, observer=stage_progress_observer
+    )
+    if lowering_suite is None or not numeric_results:
+        stages.append(
+            report_timer.finish(
+                "partial" if model_requested else "skipped",
+                coverage={
+                    "model_results_available": lowering_suite is not None,
+                    "numeric_results_available": bool(numeric_results),
+                },
+            )
+        )
+    else:
+        try:
+            from .model_report import build_model_performance_report
+
+            model_performance = build_model_performance_report(
+                lowering_suite,
+                numeric_results,
+            )
+            stages.append(
+                report_timer.finish(
+                    model_performance.status,
+                    coverage={
+                        "requests": len(model_performance.request_reports),
+                        "phases": sum(
+                            len(item.phases)
+                            for item in model_performance.request_reports
+                        ),
+                        "evidence_records": len(
+                            model_performance.evidence_inventory
+                        ),
+                    },
+                    diagnostics=model_performance.diagnostics,
+                )
+            )
+        except Exception as error:
+            diagnostic = _diagnostic(
+                error,
+                code=ARTIFACT_INVALID,
+                boundary="adapter.model_report",
+                message="model performance report projection failed",
+                stage="model_report",
+            )
+            stages.append(report_timer.finish("failed", diagnostics=(diagnostic,)))
+
     import tilelang
 
     try:
@@ -1129,6 +1181,7 @@ def profile_primfunc(
         semantic_analysis=semantic_analysis,
         readiness=readiness_payload,
         numeric_results=numeric_results,
+        model_performance=model_performance,
         stages=tuple(stages),
         compilation=compilation,
         device=device_info,

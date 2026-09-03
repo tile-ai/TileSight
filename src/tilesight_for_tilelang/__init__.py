@@ -1,6 +1,13 @@
 """Stable public facade for TileSight for TileLang v0.3."""
 
-from .api import profile, profile_primfunc, profile_tilelang_kernel
+from .api import (
+    build_report_view_model,
+    profile,
+    profile_primfunc,
+    profile_tilelang_kernel,
+    render_report_html,
+    render_report_tables,
+)
 from .models import Diagnostic, KernelEntry
 from .public_contracts import (
     AdapterProfileReport,
@@ -14,9 +21,12 @@ __all__ = [
     "KernelEntry",
     "NumericRequestResult",
     "RequestMemoryAnalysis",
+    "build_report_view_model",
     "profile",
     "profile_primfunc",
     "profile_tilelang_kernel",
+    "render_report_html",
+    "render_report_tables",
 ]
 
 __version__ = "0.3.0"

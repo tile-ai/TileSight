@@ -36,7 +36,15 @@ from ..contracts import content_digest
 from ..dag_lowering_contract import PROBE_BY_SCOPE
 from ..models import Diagnostic
 from ..vnext_schema import AnalysisPlanBundle, KernelPlan
-from ._projection import StructuralProjection
+from ._projection import (
+    CarryProjection,
+    DependencyProjection,
+    PeriodicRegionDescriptor,
+    PhaseProjection,
+    PipelineBufferProjection,
+    RegionProjection,
+    StructuralProjection,
+)
 from .actors import DefaultModelingActorAssigner, validate_actor_assignments
 from .components import WorkComponentRegistry, builtin_work_component_registry
 from .contracts import (
@@ -288,6 +296,14 @@ class _AssembledTileSightProgram:
     carry_ids: tuple[str, ...]
     pipeline_buffer_ids: tuple[str, ...]
     multiplicity_entry_ids: tuple[str, ...]
+    phase_projection_records: tuple[PhaseProjection, ...]
+    phase_work_records: tuple[tuple[str, LogicalWorkSpec], ...]
+    operation_kinds: tuple[tuple[str, str], ...]
+    region_records: tuple[RegionProjection, ...]
+    dependency_records: tuple[DependencyProjection, ...]
+    carry_records: tuple[CarryProjection, ...]
+    pipeline_buffer_records: tuple[PipelineBufferProjection, ...]
+    periodic_descriptor_records: tuple[PeriodicRegionDescriptor, ...]
     structure_fingerprint: str
 
 
@@ -1590,6 +1606,89 @@ def _structure_fingerprint(*values: Any) -> str:
     return sha256(repr(payload).encode("utf-8")).hexdigest()
 
 
+def _selected_region_records(
+    topology: StructuralProjection, selected_phase_ids: tuple[str, ...]
+) -> tuple[RegionProjection, ...]:
+    """Return the minimal region closure that owns the selected phases."""
+
+    selected: set[str] = set(selected_phase_ids)
+    kept: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for region in topology.regions:
+            if region.region_id in kept:
+                continue
+            if any(child in selected or child in kept for child in region.child_ids):
+                kept.add(region.region_id)
+                changed = True
+    allowed = selected | kept
+    return tuple(
+        replace(
+            region,
+            child_ids=tuple(child for child in region.child_ids if child in allowed),
+        )
+        for region in topology.regions
+        if region.region_id in kept
+    )
+
+
+def _assembled_data_fields(
+    prepared: _PreparedLowering,
+    selected: tuple[str, ...],
+    dependencies: tuple[DependencyProjection, ...],
+    carries: tuple[CarryProjection, ...],
+    pipelines: tuple[PipelineBufferProjection, ...],
+) -> dict[str, Any]:
+    selected_set = set(selected)
+    phase_records = tuple(
+        item for item in prepared.topology.phases if item.phase_id in selected_set
+    )
+    operation_ids = {
+        operation_id
+        for phase in phase_records
+        for operation_id in phase.operation_ids
+    }
+    operation_kinds = tuple(
+        sorted(
+            (item.id, item.kind)
+            for item in prepared.semantic.operations
+            if item.id in operation_ids
+        )
+    )
+    release_by_pipeline = {
+        item.pipeline_id: item.release_phase_id for item in prepared.release_bindings
+    }
+    resolved_pipelines = tuple(
+        item
+        if item.release_phase_id is not None
+        else replace(
+            item,
+            release_phase_id=release_by_pipeline[item.pipeline_id],
+            release_candidate_phase_ids=(release_by_pipeline[item.pipeline_id],),
+            release_policy="proved_last_consumer",
+            release_requirement=None,
+        )
+        for item in pipelines
+    )
+    return {
+        "phase_projection_records": phase_records,
+        "phase_work_records": tuple(
+            (phase_id, prepared.phase_work[phase_id]) for phase_id in selected
+        ),
+        "operation_kinds": operation_kinds,
+        "region_records": _selected_region_records(prepared.topology, selected),
+        "dependency_records": dependencies,
+        "carry_records": carries,
+        "pipeline_buffer_records": resolved_pipelines,
+        "periodic_descriptor_records": tuple(
+            item
+            for item in prepared.topology.periodic_descriptors
+            if set(item.phase_ids).issubset(selected_set)
+        ),
+    }
+
+
 def _assemble(
     prepared: _PreparedLowering, request: LoweringRequestTemplate
 ) -> _AssembledTileSightProgram:
@@ -1636,6 +1735,13 @@ def _assemble(
         for item in prepared.topology.pipeline_buffers
         if item.pipeline_id in pipeline_ids
     )
+    data_fields = _assembled_data_fields(
+        prepared,
+        selected,
+        selected_dependencies,
+        selected_carries,
+        selected_pipelines,
+    )
     if request.scope == "periodic_dag":
         periodic = _assemble_periodic(prepared, request)
         phases = _flatten_periodic_phases(periodic)
@@ -1666,6 +1772,7 @@ def _assemble(
             carry_ids=carry_ids,
             pipeline_buffer_ids=pipeline_ids,
             multiplicity_entry_ids=multiplicity_ids,
+            **data_fields,
             structure_fingerprint=fingerprint,
         )
     kernel_ir, region_ir, phases = _assemble_native(prepared, request)
@@ -1697,6 +1804,7 @@ def _assemble(
         carry_ids=carry_ids,
         pipeline_buffer_ids=pipeline_ids,
         multiplicity_entry_ids=multiplicity_ids,
+        **data_fields,
         structure_fingerprint=fingerprint,
     )
 
@@ -2488,6 +2596,34 @@ def _periodic_schedule_summary(
             (resource, tuple(phases))
             for resource, phases in sorted(witness.resource_orders.items())
         ),
+        orderings_explored=envelope.orderings_explored,
+    )
+
+
+def _official_graph_artifact(
+    assembled: _AssembledTileSightProgram,
+    *,
+    producer_request_digest: str,
+    result_artifact_digest: str | None = None,
+) -> Any:
+    from .results import OfficialRequestGraphArtifact
+
+    return OfficialRequestGraphArtifact(
+        request_id=assembled.request.request_id,
+        selected_phase_ids=assembled.selected_phase_ids,
+        phases=assembled.phase_projection_records,
+        phase_work=assembled.phase_work_records,
+        operation_kinds=assembled.operation_kinds,
+        actors=assembled.actors,
+        regions=assembled.region_records,
+        dependencies=assembled.dependency_records,
+        carries=assembled.carry_records,
+        pipeline_buffers=assembled.pipeline_buffer_records,
+        resource_orders=assembled.resource_orders,
+        periodic_descriptors=assembled.periodic_descriptor_records,
+        static_structure_digest=assembled.structure_fingerprint,
+        producer_request_digest=producer_request_digest,
+        result_artifact_digest=result_artifact_digest,
     )
 
 
@@ -2622,6 +2758,9 @@ def _lowering_result(
             request_scope=request.scope,
             executable_scope="none",
             artifact=None,
+            official_graph=_official_graph_artifact(
+                assembled, producer_request_digest=producer_request_digest
+            ),
             semantic_status=decision.semantic_status,
             work_status=decision.work_status,
             topology_status=decision.topology_status,
@@ -2730,11 +2869,26 @@ def _lowering_result(
                 native_result=native,
                 static_structure_digest=assembled.structure_fingerprint,
                 kernel_body_s=native.kernel_body_s,
+                launch_s=native.launch_s,
+                host_dispatch_s=native.host_dispatch_s,
                 total_s=native.total_s,
                 per_work_unit_s=native.per_work_unit_s,
+                resident_group_s=native.resident_group_s,
+                tail_wave_s=native.tail_wave_s,
+                sm_count=native.sm_count,
+                work_units=native.grid.work_units,
+                physical_programs=native.grid.physical_programs,
+                active_work_units=native.grid.active_work_units,
+                active_physical_ctas=native.grid.active_physical_ctas,
                 resident_ctas_per_sm=native.resident_ctas_per_sm,
                 effective_resident_ctas_per_sm=(native.effective_resident_ctas_per_sm),
+                wave_capacity=int(
+                    dict(native.provenance)["wave_capacity_work_units"]
+                ),
                 waves=native.grid.waves,
+                full_waves=native.grid.full_waves,
+                tail_work_units=native.grid.tail_work_units,
+                tail_factor=native.grid.tail_factor,
                 producer_request_digest=producer_request_digest,
                 producer_artifact_context_digest=(producer_artifact_context_digest),
                 producer_live_payload_digest=producer_live_payload_digest,
@@ -2779,6 +2933,9 @@ def _lowering_result(
             request_scope=request.scope,
             executable_scope="none",
             artifact=None,
+            official_graph=_official_graph_artifact(
+                assembled, producer_request_digest=producer_request_digest
+            ),
             semantic_status=failed_decision.semantic_status,
             work_status=failed_decision.work_status,
             topology_status=failed_decision.topology_status,
@@ -2802,6 +2959,11 @@ def _lowering_result(
         request_scope=request.scope,
         executable_scope=decision.executable_scope,
         artifact=artifact,
+        official_graph=_official_graph_artifact(
+            assembled,
+            producer_request_digest=producer_request_digest,
+            result_artifact_digest=artifact.producer_live_payload_digest,
+        ),
         semantic_status=decision.semantic_status,
         work_status=decision.work_status,
         topology_status=decision.topology_status,

@@ -6,7 +6,8 @@ import math
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from enum import Enum
-from typing import Any, get_args, get_type_hints
+from types import UnionType
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from . import models as adapter_models
 from . import public_contracts
@@ -22,6 +23,7 @@ from .public_contracts import (
     CacheTraversalProvenance,
     CacheUtilizationFinding,
     MemoryTrafficReport,
+    ModelPerformanceReport,
     NumericRequestResult,
     RequestMemoryAnalysis,
     SharedMemoryPhaseReport,
@@ -206,6 +208,81 @@ def _decode_diagnostic(value: Any, path: str) -> Diagnostic:
         suggestion=_string(item["suggestion"], f"{path}.suggestion", nullable=True),
         boundary=_string(item["boundary"], f"{path}.boundary", nullable=True),
     )
+
+
+def _decode_typed(value: Any, annotation: Any, path: str) -> Any:
+    if annotation is Any:
+        return value
+    origin = get_origin(annotation)
+    arguments = get_args(annotation)
+    if origin is Literal:
+        if value not in arguments or type(value) not in {
+            type(item) for item in arguments
+        }:
+            _fail(f"{path} is not an allowed literal")
+        return value
+    if origin in {Union, UnionType}:
+        failures = []
+        for choice in arguments:
+            try:
+                return _decode_typed(value, choice, path)
+            except ArtifactValidationError as error:
+                failures.append(str(error))
+        _fail(f"{path} does not match any allowed type: {failures[-1]}")
+    if origin is tuple:
+        items = _array(value, path)
+        if len(arguments) == 2 and arguments[1] is Ellipsis:
+            return tuple(
+                _decode_typed(item, arguments[0], f"{path}[{index}]")
+                for index, item in enumerate(items)
+            )
+        if len(items) != len(arguments):
+            _fail(f"{path} has the wrong tuple length")
+        return tuple(
+            _decode_typed(item, expected, f"{path}[{index}]")
+            for index, (item, expected) in enumerate(zip(items, arguments, strict=True))
+        )
+    if origin is dict:
+        if type(value) is not dict:
+            _fail(f"{path} must be an object")
+        key_type, child_type = arguments
+        if key_type is not str or any(type(key) is not str for key in value):
+            _fail(f"{path} must use string keys")
+        return {
+            key: _decode_typed(child, child_type, f"{path}.{key}")
+            for key, child in value.items()
+        }
+    if annotation is type(None):
+        if value is not None:
+            _fail(f"{path} must be null")
+        return None
+    if annotation is str:
+        return _string(value, path)
+    if annotation is int:
+        return _integer(value, path)
+    if annotation is float:
+        return _number(value, path)
+    if annotation is bool:
+        if type(value) is not bool:
+            _fail(f"{path} must be boolean")
+        return value
+    if annotation is Diagnostic:
+        return _decode_diagnostic(value, path)
+    if annotation is RequestMemoryAnalysis:
+        return _decode_memory(value, path)
+    if isinstance(annotation, type) and is_dataclass(annotation):
+        item = _exact_object(value, annotation, path)
+        namespaces = {**vars(adapter_models), **vars(public_contracts)}
+        hints = get_type_hints(annotation, globalns=namespaces, localns=namespaces)
+        return annotation(
+            **{
+                member.name: _decode_typed(
+                    item[member.name], hints[member.name], f"{path}.{member.name}"
+                )
+                for member in fields(annotation)
+            }
+        )
+    _fail(f"{path} uses unsupported annotation {annotation!r}")
 
 
 def _decode_traffic(value: Any, path: str) -> MemoryTrafficReport:
@@ -559,6 +636,7 @@ def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
 
 
 def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    _exact_object(payload, AdapterProfileReport, "report")
     if payload.get("schema_version") != REPORT_SCHEMA_VERSION:
         _fail(
             f"unsupported report schema {payload.get('schema_version')!r}; "
@@ -631,6 +709,56 @@ def _validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
         _validate_numeric(result, index)
     if by_name.get("model", {}).get("status") == "complete" and not numeric:
         _fail("complete model stage requires a numeric result")
+    model_payload = payload.get("model_performance")
+    decoded_model = None
+    if model_payload is not None:
+        try:
+            decoded_model = _decode_typed(
+                model_payload, ModelPerformanceReport, "model_performance"
+            )
+        except ArtifactValidationError:
+            raise
+        except (TypeError, ValueError, KeyError) as error:
+            _fail(
+                f"model performance report is invalid: {type(error).__name__}: {error}"
+            )
+    report_stage = by_name.get("model_report")
+    if report_stage is None:
+        if decoded_model is not None:
+            _fail("model performance report requires a model_report stage")
+    else:
+        requested = report_stage.get("requested", True)
+        status = report_stage.get("status")
+        if not requested:
+            if status != "skipped" or decoded_model is not None:
+                _fail("unrequested model_report stage must be skipped and empty")
+        elif status in {"complete", "partial"}:
+            if numeric and decoded_model is None:
+                _fail("model_report stage with numeric results requires a report")
+            if decoded_model is not None and decoded_model.status != status:
+                _fail("model report status differs from its stage")
+        elif status == "failed" and decoded_model is not None:
+            _fail("failed model_report stage cannot carry a report")
+    if decoded_model is not None:
+        numeric_by_id = {item["request_id"]: item for item in numeric}
+        model_ids = tuple(item.request_id for item in decoded_model.request_reports)
+        if set(model_ids) != set(numeric_by_id) or len(model_ids) != len(numeric_by_id):
+            _fail("numeric and model report requests differ")
+        for request in decoded_model.request_reports:
+            item = numeric_by_id[request.request_id]
+            expected_memory = _decode_memory(
+                item["memory_analysis"],
+                f"numeric_results[{request.request_id}].memory_analysis",
+            )
+            if (
+                request.request_scope != item["request_scope"]
+                or request.executable_scope != item["executable_scope"]
+                or request.numeric_scope != item["numeric_scope"]
+                or request.status != item["overall_status"]
+                or request.error_code != item["error_code"]
+                or request.memory != expected_memory
+            ):
+                _fail("model request differs from its numeric result")
     return payload
 
 
@@ -645,6 +773,24 @@ def require_valid_report(value: Any) -> dict[str, Any]:
     if type(value) is not AdapterProfileReport:
         _fail("public Python result must be exactly AdapterProfileReport")
     return require_valid_report_payload(value)
+
+
+def require_valid_model_performance_report_payload(value: Any) -> dict[str, Any]:
+    """Validate a standalone model-report payload captured by a scan tool."""
+
+    payload = _canonicalize(value, path="model_performance")
+    if not isinstance(payload, dict):
+        _fail("model performance report must be an object")
+    try:
+        _decode_typed(payload, ModelPerformanceReport, "model_performance")
+    except ArtifactValidationError:
+        raise
+    except (TypeError, ValueError, KeyError) as error:
+        _fail(
+            "model performance report is invalid: "
+            f"{type(error).__name__}: {error}"
+        )
+    return payload
 
 
 def require_valid_numeric_request_result_payload(value: Any) -> dict[str, Any]:
@@ -664,6 +810,7 @@ def require_valid_numeric_request_result(value: Any) -> dict[str, Any]:
 
 
 __all__ = [
+    "require_valid_model_performance_report_payload",
     "require_valid_numeric_request_result",
     "require_valid_numeric_request_result_payload",
     "require_valid_report",
