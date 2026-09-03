@@ -19,6 +19,8 @@
 
 三项采集均满足：编译与 5 次预热位于 capture range 外；capture range 内只有一种 kernel 名；CUPTI trace 的实例数与元数据一致；每次被测调用使用独立复制的 tensor 输入；GPU SM 频率在采集前后均为 1500 MHz。
 
+采集器把 GPU 占用视为整轮实验环境状态，而不是某个 kernel 的失败。上一个采集进程退出后的 CUDA context 清理允许有限等待；若 GPU 仍被外部进程占用，整轮扫描停止并保留 checkpoint，不能把余下 kernel 批量写成失败，也不能在共享负载下继续计时。
+
 试跑发现的误差不在此阶段修改。它们只说明后续全仓扫描确有必要，不能用于反向调整采集协议。正式结果必须来自当前代码重新运行的全仓模型输出与随后进行的 CUPTI 扫描，不能把本节旧模型快照上的试跑数值当成最终结果。
 
 ## 1. 目标
@@ -35,10 +37,12 @@ kernel 模型时间，与 CUPTI Activity 记录的 GPU kernel 时间相差多少
 
 | 状态 | 数量 | 本轮处理 |
 |---|---:|---|
-| 有 `full_native` 完整 kernel 模型时间 | 136 | 运行 CUPTI，计算同口径误差 |
-| 只有 `periodic_dag` 稳态周期 | 1 | 保留模型结果，不与完整 kernel CUPTI 时间直接相除 |
+| 有 `full_native` 完整 kernel 模型时间 | 134 | 运行 CUPTI，计算同口径误差 |
+| 只有 `periodic_dag` 稳态周期，或没有选为完整 kernel 结果 | 3 | 保留模型结果，不与完整 kernel CUPTI 时间直接相除 |
 | 已取得 TIR、但当前模型信息不完整 | 35 | 记录阻断原因，不虚构 latency |
 | TileOps 分析入口不可用 | 19 | 记录入口问题，不归咎于 TileSight 数值模型 |
+
+以上数量来自 commit `7737cfb` 在 2026-09-03 的重新扫描：191/191 独立 worker 返回 0，无硬超时、无缓存目录清理失败。137 个 kernel class 的模型状态为完整，其中 134 个满足本轮完整 kernel CUPTI 可比合同。
 
 多-kernel Op、一个 PrimFunc 中多个独立 GPU launch domain、`call_extern` kernel 和 TileLang 自身编译失败不进入
 单-kernel 误差门槛。排除必须由已有结构事实或本轮执行证据产生，不能按 kernel 名称临时过滤。

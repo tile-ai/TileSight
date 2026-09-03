@@ -120,6 +120,24 @@ def _assert_idle_locked_gpu(device: int, expected_sm_clock_mhz: int) -> dict[str
     return state
 
 
+def _wait_for_idle_locked_gpu(
+    device: int,
+    expected_sm_clock_mhz: int,
+    *,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    """Wait for context teardown, but never convert a busy GPU into case failures."""
+
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            return _assert_idle_locked_gpu(device, expected_sm_clock_mhz)
+        except RuntimeError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1.0)
+
+
 def _load_model_records(path: Path) -> dict[str, Mapping[str, Any]]:
     root = json.loads(path.read_text(encoding="utf-8"))
     records = root.get("records")
@@ -308,11 +326,14 @@ def main() -> int:
     parser.add_argument("--captures", type=int, default=20)
     parser.add_argument("--input-budget-bytes", type=int, default=16 << 30)
     parser.add_argument("--case-timeout-seconds", type=float, default=1800.0)
+    parser.add_argument("--gpu-idle-timeout-seconds", type=float, default=60.0)
     parser.add_argument("--nsys", default="nsys")
     parser.add_argument("--resume", action="store_true")
     arguments = parser.parse_args()
     if arguments.warmup <= 0 or arguments.captures < 5:
         parser.error("warmup must be positive and captures must be at least five")
+    if arguments.gpu_idle_timeout_seconds <= 0:
+        parser.error("--gpu-idle-timeout-seconds must be positive")
     for path in (
         arguments.adapter_root,
         arguments.tileops_root,
@@ -392,12 +413,31 @@ def main() -> int:
             result = json.loads(result_path.read_text(encoding="utf-8"))
             index_rows.append(result)
             continue
+        try:
+            _wait_for_idle_locked_gpu(
+                arguments.device,
+                arguments.expected_sm_clock_mhz,
+                timeout_seconds=arguments.gpu_idle_timeout_seconds,
+            )
+        except RuntimeError as error:
+            _write_json(
+                arguments.output_dir / "index.json",
+                {
+                    "schema_version": "tileops-model-cupti-run-index/v1",
+                    "complete": False,
+                    "expected_case_count": len(kernel_classes),
+                    "completed_case_count": len(index_rows),
+                    "stop_reason": "gpu_environment_unavailable",
+                    "stop_message": str(error),
+                    "results": index_rows,
+                },
+            )
+            return 2
         case_dir.mkdir(parents=True, exist_ok=False)
         record = records[kernel_class]
         _write_json(case_dir / "model-record.json", record)
         started = time.monotonic()
         try:
-            _assert_idle_locked_gpu(arguments.device, arguments.expected_sm_clock_mhz)
             result = _run_capture(
                 record=record,
                 arguments=arguments,
