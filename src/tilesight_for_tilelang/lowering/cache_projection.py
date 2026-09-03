@@ -702,6 +702,55 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         periodic = None
         inner_iterations = 1
 
+    # A cache access bound to an inner phase describes one occurrence of that
+    # phase.  Axes lifted into the periodic scheduler are multiplied later by
+    # ``CacheProblem.inner_iterations`` and therefore must not also enlarge
+    # the per-occurrence payload.  This is the same structural ownership rule
+    # used by Work projection; keeping it here prevents a K-loop extent from
+    # being counted once as bytes/request and again as iteration count.
+    loops = {item.id: item for item in semantic.loops}
+    selected_periodic_axis_ids = frozenset(
+        loops[loop_id].axis_id
+        for loop_id in (() if periodic is None else periodic.semantic_loop_ids)
+        if loop_id in loops and loops[loop_id].axis_id is not None
+    )
+    if request.multiplicity is None:
+        # Compatibility for direct projector callers.  Product lowering always
+        # passes the shared Work/region ledger and is checked below.
+        periodic_axis_ids = selected_periodic_axis_ids
+        if periodic_axis_ids:
+            projection_assumptions.append(
+                "periodic factor ownership was reconstructed without a shared multiplicity ledger"
+            )
+    else:
+        periodic_entries = tuple(
+            item
+            for item in request.multiplicity.entries
+            if item.applied_multiplier_owner == "periodic_iteration"
+        )
+        periodic_axis_ids = frozenset(item.axis_fact_id for item in periodic_entries)
+        if periodic_entries:
+            projection_assumptions.append(
+                "periodic factor ownership follows shared multiplicity ledger entries: "
+                + ", ".join(item.entry_id for item in periodic_entries)
+            )
+    excluded_periodic_axis = False
+    work_factor_entries: dict[tuple[str, str, int], tuple[Any, ...]] = {}
+    if request.multiplicity is not None:
+        for entry in request.multiplicity.entries:
+            fields_by_name = dict(entry.slice_spec)
+            operation_id = fields_by_name.get("operation_id")
+            domain_id = fields_by_name.get("domain_id")
+            dimension = fields_by_name.get("dimension")
+            if (
+                entry.applied_multiplier_owner == "work"
+                and type(operation_id) is str
+                and type(domain_id) is str
+                and type(dimension) is int
+            ):
+                key = (operation_id, domain_id, dimension)
+                work_factor_entries[key] = (*work_factor_entries.get(key, ()), entry)
+
     swizzles = tuple(
         item
         for item in semantic.annotations
@@ -778,11 +827,44 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
                 domain_axes = tuple(
                     zip(domain.axis_ids, domain.shape, strict=True)
                 )
-            for axis_id, extent in domain_axes:
+            for dimension, (axis_id, extent) in enumerate(domain_axes):
                 if axis_id not in access.enclosing_axis_ids:
                     continue
                 axis = axes[axis_id]
                 if axis.kind == "block_binding":
+                    continue
+                if request.multiplicity is not None and domain is not None:
+                    factor_entries = work_factor_entries.get(
+                        (operation.id, domain.id, dimension), ()
+                    )
+                    if len(factor_entries) > 1:
+                        raise ValueError(
+                            "shared multiplicity ledger gives one Work factor multiple owners"
+                        )
+                    if factor_entries:
+                        factor = factor_entries[0]
+                        if factor.axis_fact_id != axis_id or factor.extent != extent:
+                            raise ValueError(
+                                "shared multiplicity Work factor disagrees with semantic domain"
+                            )
+                    elif axis_id in periodic_axis_ids:
+                        # The Work ledger is authoritative for phase-local
+                        # payload.  A non-block domain dimension omitted from
+                        # Work while the phase is inside this periodic region
+                        # is an outer occurrence factor, even when TileLang
+                        # materialized a distinct axis fact for the same loop.
+                        # This relation-by-(operation, domain, dimension) is
+                        # deliberately stronger than comparing generated axis
+                        # IDs across extractors.
+                        excluded_periodic_axis = True
+                        continue
+                    else:
+                        raise ValueError(
+                            "shared multiplicity ledger does not own domain factor "
+                            f"{operation.id}/{domain.id}/{dimension}/{axis_id}"
+                        )
+                if request.multiplicity is None and axis_id in periodic_axis_ids:
+                    excluded_periodic_axis = True
                     continue
                 if type(extent) is not int or extent <= 0:
                     raise ValueError("direct semantic access has symbolic CTA extent")
@@ -802,6 +884,10 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
             float(element_bytes),
             kept_axes,
             payload,
+        )
+    if excluded_periodic_axis:
+        projection_assumptions.append(
+            "periodic axes are owned by inner_iterations, not per-request payload"
         )
 
     # TileSight requires one logical value to keep one region geometry.  A

@@ -4,8 +4,10 @@
 > 实验日期：2026-09-03  
 > 目标设备：锁频 NVIDIA H200，SM 1500 MHz，显存 3201 MHz
 
-Stage 0 的代表性 H200 证据、负向门槛和未完成项见
-[`validation/tileops-cupti-stage0-evidence-cn.md`](validation/tileops-cupti-stage0-evidence-cn.md)。
+实施证据：
+
+- [Stage 0 — CUPTI 身份与环境证据](validation/tileops-cupti-stage0-evidence-cn.md)；
+- [Stage A — 重复因子归属修正](validation/tileops-cupti-stage-a-evidence-cn.md)。
 
 ## 1. 这轮工作要回答什么
 

@@ -17,6 +17,7 @@ from .cache import (
     MemoryServiceCapacitySnapshot,
 )
 from .cache_projection import evaluate_cache_projection, project_cache_problem
+from .contracts import MultiplicityLedger
 
 
 @dataclass(frozen=True)
@@ -379,6 +380,7 @@ def build_cache_phase_cost_provider(
     modeling_region_ids: tuple[str, ...],
     arch: Any,
     tilesight_revision: str,
+    multiplicity: MultiplicityLedger | None = None,
 ) -> CachePhaseCostProvider | None:
     """Project request regions independently and merge equal phase demands."""
 
@@ -387,6 +389,7 @@ def build_cache_phase_cost_provider(
         modeling_region_ids=modeling_region_ids,
         arch=arch,
         tilesight_revision=tilesight_revision,
+        multiplicity=multiplicity,
     ).provider
 
 
@@ -396,6 +399,7 @@ def build_cache_phase_cost_provider_detailed(
     modeling_region_ids: tuple[str, ...],
     arch: Any,
     tilesight_revision: str,
+    multiplicity: MultiplicityLedger | None = None,
 ) -> CacheProviderBuildOutcome:
     """Build a provider while retaining region-local projection blockers."""
 
@@ -447,6 +451,7 @@ def build_cache_phase_cost_provider_detailed(
                 architecture,
                 config,
                 CacheProjectionPolicy(transaction_policy="ideal_aligned"),
+                multiplicity,
             )
         )
         if projection.problem is None:

@@ -2137,6 +2137,7 @@ def _cache_augmented_prepared_with_outcome(
         modeling_region_ids=modeling_region_ids,
         arch=arch,
         tilesight_revision=tilesight_revision,
+        multiplicity=prepared.multiplicity,
     )
     provider = provider_outcome.provider
     if provider is None:

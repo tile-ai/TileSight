@@ -16,6 +16,7 @@ from ..contracts import content_digest
 from ..models import Diagnostic
 from ..phase_facts import PhaseFactIndex
 from ..vnext_schema import AnalysisPlanBundle
+from .contracts import MultiplicityLedger
 
 
 def _text(label: str, value: str) -> None:
@@ -234,12 +235,15 @@ class CacheProjectionRequest:
     architecture: CacheArchitectureSnapshot
     model_config: CacheModelConfigSnapshot
     policy: CacheProjectionPolicy = CacheProjectionPolicy()
+    multiplicity: MultiplicityLedger | None = None
     request_digest: str = field(init=False)
 
     def __post_init__(self) -> None:
         _text("cache request schema_version", self.schema_version)
         if type(self.bundle) is not AnalysisPlanBundle:
             raise TypeError("cache request requires an exact AnalysisPlanBundle")
+        if self.multiplicity is not None and type(self.multiplicity) is not MultiplicityLedger:
+            raise TypeError("cache request multiplicity must be a MultiplicityLedger")
         PhaseFactIndex.build(self.bundle)
         _text("cache modeling_region_id", self.modeling_region_id)
         graph = self.bundle.resolved_schedule
@@ -269,6 +273,7 @@ class CacheProjectionRequest:
                     "architecture": self.architecture,
                     "model_config": self.model_config,
                     "policy": self.policy,
+                    "multiplicity": self.multiplicity,
                 }
             ),
         )

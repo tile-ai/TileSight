@@ -34,11 +34,19 @@ from tilesight_for_tilelang.lowering.cache_projection import (
     evaluate_cache_projection,
     project_cache_problem,
 )
+from tilesight_for_tilelang.lowering.contracts import (
+    MultiplicityLedger,
+    MultiplicityLedgerEntry,
+    MultiplicityMirror,
+)
 from tilesight_for_tilelang.physical_overlay import compiled_kernel_name_from_cuda
 from tilesight_for_tilelang.schedule_resolver import resolve_schedule
 from tilesight_for_tilelang.vnext_schema import (
     VNEXT_SCHEMA_VERSION,
     AnalysisPlanBundle,
+    PeriodicRegionAnnotation,
+    ResolvedExecutionRegion,
+    SemanticLoopFact,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -172,6 +180,145 @@ def _pointwise_cache_bundle(*, broadcast: bool) -> AnalysisPlanBundle:
     )
     return resolve_schedule(
         replace(bundle, semantic=semantic, physical_overlay=None)
+    )
+
+
+def _periodic_pointwise_cache_bundle() -> AnalysisPlanBundle:
+    """Add one 64-iteration loop around one scalar pointwise access."""
+
+    bundle = _pointwise_cache_bundle(broadcast=False)
+    semantic = bundle.semantic
+    block_axis = semantic.axes[0]
+    periodic_axis = replace(
+        block_axis,
+        id="axis:k",
+        stable_id="axis:k",
+        occurrence_ids=("occ:op",),
+        name="k",
+        extent=64,
+        kind="serial",
+        binding_tag=None,
+    )
+    # TileLang may materialize a second axis fact for an operation domain even
+    # though the surrounding semantic loop owns the same occurrence factor.
+    # The cache projector must use ledger relations, not axis-ID equality.
+    domain_axis = replace(
+        periodic_axis,
+        id="axis:k-domain",
+        stable_id="axis:k-domain",
+    )
+    old_root, old_operation_region = semantic.regions
+    loop_region = replace(
+        old_operation_region,
+        id="region:k",
+        stable_id="region:k",
+        occurrence_ids=("occ:op",),
+        kind="pipelined_loop",
+        parent_id=old_root.id,
+        child_ids=(old_operation_region.id,),
+        loop_axis_id=periodic_axis.id,
+        operation_id=None,
+    )
+    operation_region = replace(old_operation_region, parent_id=loop_region.id)
+    root = replace(old_root, child_ids=(loop_region.id,))
+    loop = SemanticLoopFact(
+        "loop:k",
+        "loop:k",
+        block_axis.source,
+        ("occ:op",),
+        loop_region.id,
+        periodic_axis.id,
+        "pipelined",
+        64,
+        pipeline_stages=2,
+    )
+    access = replace(
+        semantic.accesses[0],
+        enclosing_axis_ids=(block_axis.id, periodic_axis.id, domain_axis.id),
+    )
+    domain = replace(
+        semantic.domains[0],
+        axis_ids=(block_axis.id, domain_axis.id),
+        shape=(1, 64),
+    )
+    semantic = replace(
+        semantic,
+        axes=(block_axis, periodic_axis, domain_axis),
+        accesses=(access,),
+        domains=(domain,),
+        regions=(root, loop_region, operation_region),
+        loops=(loop,),
+        dispositions=tuple(
+            replace(
+                item,
+                fact_ids=(
+                    *item.fact_ids,
+                    periodic_axis.id,
+                    domain_axis.id,
+                    loop_region.id,
+                    loop.id,
+                ),
+            )
+            if item.occurrence_id == "occ:op"
+            else item
+            for item in semantic.dispositions
+        ),
+    )
+
+    graph = bundle.resolved_schedule
+    assert graph is not None
+    resolved_root, resolved_operation = graph.execution_regions
+    periodic_region = ResolvedExecutionRegion(
+        "resolved_region:k",
+        "periodic_loop",
+        resolved_root.id,
+        child_ids=(resolved_operation.id,),
+        semantic_region_ids=(loop_region.id,),
+        phase_ids=(graph.phases[0].id,),
+        periodic_annotation_id="periodic:k",
+    )
+    resolved_root = replace(resolved_root, child_ids=(periodic_region.id,))
+    resolved_operation = replace(
+        resolved_operation,
+        parent_id=periodic_region.id,
+        phase_ids=(),
+    )
+    annotation = PeriodicRegionAnnotation(
+        "periodic:k",
+        periodic_region.id,
+        (loop.id,),
+        64,
+        stages=2,
+        boundary_anchor_phase_id=graph.phases[0].id,
+        selection_evidence_ids=(loop.id,),
+    )
+    graph = replace(
+        graph,
+        execution_regions=(resolved_root, periodic_region, resolved_operation),
+        periodic_annotations=(annotation,),
+    )
+    return replace(bundle, semantic=semantic, resolved_schedule=graph)
+
+
+def _periodic_pointwise_multiplicity() -> MultiplicityLedger:
+    return MultiplicityLedger(
+        (
+            MultiplicityLedgerEntry(
+                entry_id="periodic.factor.periodic.k",
+                axis_fact_id="axis:k-domain",
+                slice_spec={"periodic_descriptor_id": "periodic:k"},
+                extent=64,
+                applied_multiplier_owner="periodic_iteration",
+                representational_mirrors=(
+                    MultiplicityMirror(
+                        "tilesight.periodic.periodic.k.iterations",
+                        64,
+                        ("loop:k",),
+                    ),
+                ),
+                proof_evidence_ids=("loop:k",),
+            ),
+        )
     )
 
 
@@ -363,6 +510,70 @@ class CacheProjectionContractTests(unittest.TestCase):
         self.assertIn(
             "write-only cache programs use the smallest exact store allocation as the reuse unit",
             projected.report.assumptions,
+        )
+
+    def test_generic_periodic_axis_is_not_counted_in_per_request_payload(self):
+        _import_official_cache()
+        bundle = _periodic_pointwise_cache_bundle()
+        projected = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                bundle.resolved_schedule.root_execution_region_id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(
+                    sample_budget=None,
+                    transaction_policy="payload_only",
+                ),
+                _periodic_pointwise_multiplicity(),
+            )
+        )
+
+        self.assertEqual(projected.problem.inner_iterations, 64)
+        self.assertEqual(projected.bindings[0].payload_bytes_per_request, 2.0)
+        self.assertEqual(
+            projected.bindings[0].inner_expansion_factor_for_kernel_report,
+            64,
+        )
+        self.assertIn(
+            "periodic axes are owned by inner_iterations, not per-request payload",
+            projected.report.assumptions,
+        )
+        self.assertTrue(
+            any(
+                item.startswith(
+                    "periodic factor ownership follows shared multiplicity ledger entries:"
+                )
+                for item in projected.report.assumptions
+            )
+        )
+
+    def test_generic_periodic_axis_requires_matching_shared_ownership(self):
+        _import_official_cache()
+        bundle = _periodic_pointwise_cache_bundle()
+        wrong = replace(
+            _periodic_pointwise_multiplicity().entries[0],
+            applied_multiplier_owner="work",
+        )
+        projected = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                bundle.resolved_schedule.root_execution_region_id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(
+                    sample_budget=None,
+                    transaction_policy="payload_only",
+                ),
+                MultiplicityLedger((wrong,)),
+            )
+        )
+        self.assertEqual(projected.report.status, "insufficient_evidence")
+        self.assertIn(
+            "does not own domain factor",
+            projected.report.diagnostics[0].message,
         )
 
     def test_partial_region_set_disables_cache_provider_instead_of_leaking_demand(self):
@@ -758,6 +969,7 @@ class CacheProjectionContractTests(unittest.TestCase):
                     "architecture": first.architecture,
                     "model_config": first.model_config,
                     "policy": first.policy,
+                    "multiplicity": first.multiplicity,
                 }
             ),
         )
