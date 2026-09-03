@@ -1,4 +1,9 @@
-"""Fit and validate the H200 device-wave boundary from frozen CUPTI evidence."""
+"""Fit the raw H200 minimal-observable-store activity surface.
+
+The historical schema/file names say ``device-wave-boundary``.  The measured
+kernel also performs shared/global stores, so the fitted surface is diagnostic
+and must not be consumed as a pure device boundary without body subtraction.
+"""
 
 from __future__ import annotations
 
@@ -249,6 +254,14 @@ def analyze(
     holdout_rows = [row for row in evaluated if row["split"] == "holdout"]
     artifact = {
         "schema_version": "h200-device-wave-boundary-calibration/v1",
+        "interpretation": {
+            "measured_body": "minimal_observable_store",
+            "contains_shared_and_global_store_service": True,
+            "deployable_as_device_boundary": False,
+            "required_before_deployment": (
+                "zero-semantic-work or paired TileSight-scheduled-body subtraction"
+            ),
+        },
         "target": target,
         "fit_contract": {
             "fitted_split": "train",
@@ -257,7 +270,8 @@ def analyze(
             "model": "ordinary_least_squares",
             "feature_names": list(FEATURE_NAMES),
             "equation": (
-                "intercept + active_ctas_per_sm + residency-specific "
+                "raw_minimal_skeleton_activity = intercept + active_ctas_per_sm + "
+                "residency-specific "
                 "ceil(active_ctas / (sm_count * residency))"
             ),
             "acceptance_threshold": 0.25,

@@ -1,5 +1,5 @@
 {
-  "analysis_digest": "293f4d66bdd0b54107b76cfdf177bec713a7fe536f8930be3f1a3dfd5011598f",
+  "analysis_digest": "42abc1437eeb1e679d98fdcfbb2308fcb2618f7ce653c65de7fdc90f329da6e1",
   "cases": [
     {
       "absolute_relative_error": 0.0715700451916187,
@@ -2525,7 +2525,7 @@
   },
   "fit_contract": {
     "acceptance_threshold": 0.25,
-    "equation": "intercept + active_ctas_per_sm + residency-specific ceil(active_ctas / (sm_count * residency))",
+    "equation": "raw_minimal_skeleton_activity = intercept + active_ctas_per_sm + residency-specific ceil(active_ctas / (sm_count * residency))",
     "feature_names": [
       "intercept",
       "active_ctas_per_sm",
@@ -2542,6 +2542,12 @@
   "gate": {
     "holdout_all_within_25_percent": true,
     "holdout_case_count": 24
+  },
+  "interpretation": {
+    "contains_shared_and_global_store_service": true,
+    "deployable_as_device_boundary": false,
+    "measured_body": "minimal_observable_store",
+    "required_before_deployment": "zero-semantic-work or paired TileSight-scheduled-body subtraction"
   },
   "metrics": {
     "holdout": {

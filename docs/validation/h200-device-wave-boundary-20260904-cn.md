@@ -1,17 +1,24 @@
-# H200 CTA 波次边界定标记录
+# H200 最小 CTA skeleton activity 曲面记录
 
 日期：2026-09-04  
-状态：定标和独立验证均通过，尚未接入模型主路径
+状态：raw activity 曲面拟合和独立验证通过；**不能作为纯 wave boundary 接入模型**
+
+> 2026-09-04 复审校正：该 microbenchmark 每 CTA 包含 shared store/load 和 global store，
+> 当前 OLS 目标是完整 CUPTI kernel activity，尚未扣除这些 phase 的 completion/service。因此下列
+> 系数只描述 `minimal_observable_store` skeleton 的 raw activity 曲面。旧名称保留在文件名和
+> schema 中用于证据兼容，不代表 cost owner 已经识别。正式识别方案见
+> [v3 修正方案](../tileops-model-cupti-formal-remediation-v3-cn.md)。
 
 ## 为什么测这一项
 
-完整 kernel 时间不只包含 CTA 内的计算和访存。当 grid 不足一整波、恰好一整波或包含多波时，GPU 调度 CTA 会引入可观察的设备侧固定边界。如果把这部分全部当成一个与 grid 无关的 launch 常数，小型和尾波案例会有系统偏差。
-
-这个实验只定标上述边界，不测量 GEMM、SFU、TMA 或完整 TileOps kernel 的工作时间。
+完整 kernel 时间不只包含 CTA 内的计算和访存。当 grid 不足一整波、恰好一整波或包含多波时，
+最小 kernel 的 CUPTI activity 会随 CTA 数和 occupancy 改变。本实验先记录这种可观察曲面；它
+没有把 device admission、CTA/wave 调度和最小 store service 分离。
 
 ## 测量方法
 
-每个 CTA 只做一次可观察的写入。通过为每个 CTA 保留不同大小的 shared memory，分别构造每个 SM 最多驻留 1、2、4 或 8 个 CTA 的情形。
+每个 CTA 的 thread 0 写/读 shared memory，并向 global memory 做一次可观察写入。通过为每个
+CTA 保留不同大小的 shared memory，分别构造每个 SM 最多驻留 1、2、4 或 8 个 CTA 的情形。
 
 - GPU：183 服务器上两块 NVIDIA H200；
 - 时钟：SM 1500 MHz，显存 3201 MHz；
@@ -29,7 +36,7 @@
 对训练点做最小二乘拟合，时间单位为微秒：
 
 ```text
-device_boundary = 0.594043
+raw_minimal_skeleton_activity = 0.594043
                 + 0.0894401 * (active_ctas / 132)
                 + residency_wave_cost[r]
                   * ceil(active_ctas / (132 * r))
@@ -49,7 +56,8 @@ residency_wave_cost[8] = 0.251093
 | 训练 | 84 | 2.79% | 7.08% | 11.95% | 0 |
 | 留出 | 24 | 3.30% | 9.47% | 19.67% | 0 |
 
-留出集全部通过 25% 验收线。这证明对于当前冻结范围，用“CTA 数 + 驻留上限 + 波数”可以比单一 launch 常数更稳定地表达设备侧边界。
+留出集全部通过 25% 验收线。这只证明对于当前冻结范围，“CTA 数 + 驻留上限 + 波数”能够拟合
+该最小 skeleton 的完整 activity；它不证明拟合值可以直接加到已有 kernel body。
 
 ## 证据与限制
 
@@ -68,4 +76,8 @@ residency_wave_cost[8] = 0.251093
   和
   `6c0f377e1746fd268278ff7281435bdb919e13e4bc3cdb23036303271f00cab6`。
 
-这个结果只对应 H200、上述锁频条件和已测驻留范围。它不代替 phase 完成延迟、资源服务时间、cache 或依赖图调度。在正式接入模型前，还需要明确它与 TileSight 现有 grid/wave 组合逻辑的唯一所有权，避免同一边界重复计数。
+这个结果只对应 H200、上述锁频条件和已测驻留范围。它不代替 phase 完成延迟、资源服务时间、
+cache 或依赖图调度，也不能直接作为正式边界。下一步必须使用 zero-semantic-work/paired 实验，
+或从 CUPTI skeleton activity 中扣除经过验证的 TileSight scheduled skeleton body；负 residual 不得
+裁零。只有 residual 的训练和留出均通过后，才讨论 `kernel_launch_s`、small-tile 或新的 adapter
+residual 接口，并保证三者不会重复拥有同一成本。
