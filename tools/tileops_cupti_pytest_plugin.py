@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping
 from math import isfinite
 from pathlib import Path
@@ -21,11 +22,92 @@ import pytest
 
 _CURRENT_TEST: str | None = None
 _ORIGINAL_KERNEL_CALL = None
+_ORIGINAL_JIT_KERNEL_CALL = None
 _CAPTURED = False
+_RECORD_JIT_IDENTITIES = False
+_CURRENT_JIT_IDENTITIES: list[dict[str, Any]] = []
+_JIT_IDENTITY_CACHE: dict[int, tuple[Any, dict[str, Any]]] = {}
 
 
 class _CaptureComplete(Exception):
     pass
+
+
+_CUDA_KERNEL_SYMBOL = re.compile(
+    r'__global__\s+void\s+(?:__launch_bounds__\([^)]*\)\s+)?'
+    r'([A-Za-z_][A-Za-z0-9_]*)\s*\('
+)
+
+
+def _stable_digest(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(',', ':'),
+            allow_nan=False,
+        ).encode('utf-8')
+    ).hexdigest()
+
+
+def _cuda_kernel_symbols(source: str) -> tuple[str, ...]:
+    return tuple(sorted(set(_CUDA_KERNEL_SYMBOL.findall(source))))
+
+
+def _jit_kernel_identity(kernel: Any) -> dict[str, Any]:
+    cached = _JIT_IDENTITY_CACHE.get(id(kernel))
+    if cached is not None and cached[0] is kernel:
+        return cached[1]
+    source = str(kernel.get_kernel_source(kernel_only=False))
+    symbols = _cuda_kernel_symbols(source)
+    if len(symbols) != 1:
+        raise RuntimeError(
+            f'compiled TileLang artifact must expose exactly one CUDA symbol; got {symbols!r}'
+        )
+    try:
+        host_source = str(kernel.get_host_source())
+    except Exception:  # noqa: BLE001 - optional TileLang evidence
+        host_source = ''
+    prim_func = getattr(kernel, 'prim_func', None)
+    primfunc_symbol = None
+    primfunc_digest = None
+    if prim_func is not None:
+        attrs = getattr(prim_func, 'attrs', None)
+        if attrs is not None:
+            primfunc_symbol = str(attrs.get('global_symbol', '')) or None
+        script = str(prim_func.script())
+        primfunc_digest = hashlib.sha256(script.encode('utf-8')).hexdigest()
+    payload = {
+        'schema_version': 'compiled-tilelang-kernel-identity/v1',
+        'exact_lowered_symbol': symbols[0],
+        'primfunc_symbol': primfunc_symbol,
+        'primfunc_sha256': primfunc_digest,
+        'device_source_sha256': hashlib.sha256(source.encode('utf-8')).hexdigest(),
+        'host_source_sha256': hashlib.sha256(host_source.encode('utf-8')).hexdigest(),
+        'execution_backend': str(getattr(kernel, 'execution_backend', 'unknown')),
+        'target': str(getattr(kernel, 'target', 'unknown')),
+    }
+    payload['compiled_artifact_digest'] = _stable_digest(payload)
+    _JIT_IDENTITY_CACHE[id(kernel)] = (kernel, payload)
+    return payload
+
+
+def _call_with_compiled_identity(callable_, *args, **kwargs):
+    global _RECORD_JIT_IDENTITIES, _CURRENT_JIT_IDENTITIES
+    _CURRENT_JIT_IDENTITIES = []
+    _RECORD_JIT_IDENTITIES = True
+    try:
+        result = callable_(*args, **kwargs)
+    finally:
+        _RECORD_JIT_IDENTITIES = False
+    identities = _CURRENT_JIT_IDENTITIES
+    if len(identities) != 1:
+        raise RuntimeError(
+            'one modeled kernel call must invoke exactly one compiled TileLang kernel; '
+            f'found {len(identities)}'
+        )
+    return result, identities[0]
 
 
 def _type_id(value: Any) -> str:
@@ -140,11 +222,18 @@ def _write_metadata(value: Mapping[str, Any]) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    global _ORIGINAL_KERNEL_CALL
+    global _ORIGINAL_JIT_KERNEL_CALL, _ORIGINAL_KERNEL_CALL
 
+    from tilelang.jit import JITKernel
     from tileops.kernels.kernel_base import Kernel
 
     _ORIGINAL_KERNEL_CALL = Kernel.__call__
+    _ORIGINAL_JIT_KERNEL_CALL = JITKernel.__call__
+
+    def observe_jit_kernel_call(self, *args, **kwargs):
+        if _RECORD_JIT_IDENTITIES:
+            _CURRENT_JIT_IDENTITIES.append(_jit_kernel_identity(self))
+        return _ORIGINAL_JIT_KERNEL_CALL(self, *args, **kwargs)
 
     def capture_kernel_call(self, *args, **kwargs):
         global _CAPTURED
@@ -175,8 +264,15 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
         result = None
+        compiled_identity = None
         for _ in range(warmup):
-            result = _ORIGINAL_KERNEL_CALL(self, *args, **kwargs)
+            result, identity = _call_with_compiled_identity(
+                _ORIGINAL_KERNEL_CALL, self, *args, **kwargs
+            )
+            if compiled_identity is None:
+                compiled_identity = identity
+            elif identity != compiled_identity:
+                raise RuntimeError('compiled TileLang identity changed during warmup')
         torch.cuda.synchronize()
         captured_calls = []
         for _ in range(captures):
@@ -191,7 +287,11 @@ def pytest_configure(config: pytest.Config) -> None:
 
         torch.cuda.cudart().cudaProfilerStart()
         for call_args, call_kwargs in captured_calls:
-            result = _ORIGINAL_KERNEL_CALL(self, *call_args, **call_kwargs)
+            result, identity = _call_with_compiled_identity(
+                _ORIGINAL_KERNEL_CALL, self, *call_args, **call_kwargs
+            )
+            if identity != compiled_identity:
+                raise RuntimeError('compiled TileLang identity changed during capture')
         torch.cuda.synchronize()
         torch.cuda.cudart().cudaProfilerStop()
         assert result is not None
@@ -204,6 +304,7 @@ def pytest_configure(config: pytest.Config) -> None:
                 'test_id': _CURRENT_TEST,
                 'kernel_class': kernel_class,
                 'kernel_config': _json_value(dict(getattr(self, 'config', {}) or {})),
+                'compiled_kernel_identity': compiled_identity,
                 'call_arguments': {
                     'positional': _json_value(args),
                     'keyword': _json_value(kwargs),
@@ -229,13 +330,17 @@ def pytest_configure(config: pytest.Config) -> None:
         raise _CaptureComplete()
 
     Kernel.__call__ = capture_kernel_call
+    JITKernel.__call__ = observe_jit_kernel_call
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
+    from tilelang.jit import JITKernel
     from tileops.kernels.kernel_base import Kernel
 
     if _ORIGINAL_KERNEL_CALL is not None:
         Kernel.__call__ = _ORIGINAL_KERNEL_CALL
+    if _ORIGINAL_JIT_KERNEL_CALL is not None:
+        JITKernel.__call__ = _ORIGINAL_JIT_KERNEL_CALL
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:

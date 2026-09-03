@@ -14,6 +14,7 @@ from typing import Any
 from tileops_cupti_validation import (
     assign_input_size_terciles,
     stable_json_digest,
+    verify_result_payload,
 )
 
 
@@ -69,6 +70,79 @@ def _result_kernel_class(row: dict[str, Any]) -> str:
     return kernel_class
 
 
+def _run_compatibility_payload(environment: dict[str, Any]) -> dict[str, Any]:
+    run_identity = environment.get("run_identity")
+    if not isinstance(run_identity, dict) or not isinstance(
+        run_identity.get("payload"), dict
+    ):
+        raise TypeError("run has no v2 immutable identity")
+    payload = dict(run_identity["payload"])
+    if run_identity.get("run_identity_digest") != stable_json_digest(payload):
+        raise ValueError("run identity digest mismatch")
+    payload.pop("ordered_case_identities", None)
+    return payload
+
+
+def _case_identity(row: dict[str, Any]) -> dict[str, Any]:
+    identity = row.get("case_identity")
+    if not isinstance(identity, dict) or not isinstance(
+        identity.get("identity_digest"), str
+    ):
+        raise TypeError("CUPTI result has no composite case identity")
+    return identity
+
+
+def _validate_run_results(
+    *,
+    run_dir: Path,
+    environment: dict[str, Any],
+    index: dict[str, Any],
+) -> list[dict[str, Any]]:
+    if index.get("complete") is not True:
+        raise ValueError("CUPTI run index is incomplete")
+    results = index.get("results")
+    if not isinstance(results, list) or not results:
+        raise ValueError("CUPTI run has no results")
+    if (
+        index.get("expected_case_count") != len(results)
+        or index.get("completed_case_count") != len(results)
+    ):
+        raise ValueError("CUPTI run counts do not match its result inventory")
+    payload = environment.get("run_identity", {}).get("payload", {})
+    identities = payload.get("ordered_case_identities")
+    if not isinstance(identities, list) or len(identities) != len(results):
+        raise ValueError("run identity does not cover every result")
+    expected = {
+        identity.get("identity_digest"): identity
+        for identity in identities
+        if isinstance(identity, dict)
+    }
+    if len(expected) != len(identities):
+        raise ValueError("run identity contains duplicate/invalid case identities")
+    seen: set[str] = set()
+    validated = []
+    for row in results:
+        if not isinstance(row, dict):
+            raise TypeError("CUPTI result must be an object")
+        identity = _case_identity(row)
+        digest = str(identity["identity_digest"])
+        if digest in seen or digest not in expected:
+            raise ValueError("result has duplicate or foreign case identity")
+        seen.add(digest)
+        case_artifact_dir = row.get("case_artifact_dir")
+        if not isinstance(case_artifact_dir, str):
+            raise TypeError("result has no case artifact directory")
+        verify_result_payload(
+            row,
+            expected_case_identity=expected[digest],
+            case_dir=run_dir / case_artifact_dir,
+        )
+        validated.append(row)
+    if seen != set(expected):
+        raise ValueError("run result inventory is incomplete")
+    return validated
+
+
 def _merge_override_run(
     results: list[dict[str, Any]],
     *,
@@ -78,30 +152,29 @@ def _merge_override_run(
     override_environment = json.loads(
         (override_run / "environment.json").read_text(encoding="utf-8")
     )
-    for field in (
-        "physical_gpu_index",
-        "expected_sm_clock_mhz",
-        "measurement_contract",
-        "model_summary",
-        "sources",
+    if _run_compatibility_payload(override_environment) != _run_compatibility_payload(
+        base_environment
     ):
-        if override_environment.get(field) != base_environment.get(field):
-            raise ValueError(f"override run has a different {field}")
+        raise ValueError("override run has a different immutable experiment contract")
     override_index = json.loads(
         (override_run / "index.json").read_text(encoding="utf-8")
     )
-    override_results = override_index.get("results")
-    if not isinstance(override_results, list) or not override_results:
-        raise ValueError("override run has no results")
-    by_kernel = {_result_kernel_class(row): row for row in results}
+    override_results = _validate_run_results(
+        run_dir=override_run,
+        environment=override_environment,
+        index=override_index,
+    )
+    by_identity = {
+        _case_identity(row)["identity_digest"]: row for row in results
+    }
     for row in override_results:
         row = dict(row)
         row["_evidence_run_dir"] = str(override_run.resolve())
-        kernel_class = _result_kernel_class(row)
-        if kernel_class not in by_kernel:
-            raise ValueError(f"override result is outside the base inventory: {kernel_class}")
-        by_kernel[kernel_class] = row
-    return [by_kernel[_result_kernel_class(row)] for row in results]
+        digest = _case_identity(row)["identity_digest"]
+        if digest not in by_identity:
+            raise ValueError(f"override result is outside the base inventory: {digest}")
+        by_identity[digest] = row
+    return [by_identity[_case_identity(row)["identity_digest"]] for row in results]
 
 
 def _markdown_cn(summary: dict[str, Any]) -> str:
@@ -188,10 +261,14 @@ def main() -> int:
     environment = json.loads(
         (arguments.run_dir / "environment.json").read_text(encoding="utf-8")
     )
-    results = index.get("results")
-    if not isinstance(results, list):
-        raise TypeError("run index has no results list")
-    results = [dict(row) for row in results]
+    results = [
+        dict(row)
+        for row in _validate_run_results(
+            run_dir=arguments.run_dir,
+            environment=environment,
+            index=index,
+        )
+    ]
     for row in results:
         row["_evidence_run_dir"] = str(arguments.run_dir.resolve())
     for override_run in arguments.override_run:
@@ -230,6 +307,12 @@ def main() -> int:
             "cupti_standard_deviation_s": row["cupti"]["standard_deviation_s"],
             "measurement_wall_time_s": row.get("wall_time_s"),
             "artifact_sha256": row.get("artifact_sha256", {}),
+            "artifact_inventory": row.get("artifact_inventory", {}),
+            "case_artifact_dir": row.get("case_artifact_dir"),
+            "case_identity": row.get("case_identity"),
+            "compiled_kernel_identity": row.get("compiled_kernel_identity"),
+            "gpu_state_before": row.get("gpu_state_before"),
+            "gpu_state_after": row.get("gpu_state_after"),
             "evidence_run_dir": row.get("_evidence_run_dir"),
         }
         if not all(
@@ -240,7 +323,9 @@ def main() -> int:
         comparable.append(values)
     failures = [row for row in results if row.get("status") != "comparable"]
     summary = {
-        "schema_version": "tileops-model-cupti-validation-summary/v1",
+        "schema_version": "tileops-model-cupti-validation-summary/v2",
+        "evidence_status": "formal",
+        "formal_acceptance_eligible": True,
         "environment": environment,
         "override_runs": [str(path.resolve()) for path in arguments.override_run],
         "counts": {

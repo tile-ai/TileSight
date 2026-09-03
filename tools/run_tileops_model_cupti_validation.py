@@ -21,8 +21,15 @@ from tileops_cupti_validation import (
     file_sha256,
     full_native_model_time,
     read_cupti_kernel_statistics,
+    seal_result_payload,
     stable_json_digest,
+    validation_case_identity,
+    verify_result_payload,
 )
+
+
+class _GpuEnvironmentInvalid(RuntimeError):
+    pass
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -98,7 +105,7 @@ def _gpu_state(device: int) -> dict[str, Any]:
     return dict(zip(fields.split(","), values))
 
 
-def _assert_idle_locked_gpu(device: int, expected_sm_clock_mhz: int) -> dict[str, Any]:
+def _compute_pids(device: int) -> set[int]:
     processes = _run_text(
         [
             "nvidia-smi",
@@ -108,34 +115,35 @@ def _assert_idle_locked_gpu(device: int, expected_sm_clock_mhz: int) -> dict[str
             "--format=csv,noheader,nounits",
         ]
     )
-    if processes:
-        raise RuntimeError(f"physical GPU {device} is busy: {processes}")
-    state = _gpu_state(device)
-    actual = int(state["clocks.current.sm"])
-    if actual != expected_sm_clock_mhz:
-        raise RuntimeError(
-            f"physical GPU {device} SM clock is {actual} MHz, expected "
-            f"{expected_sm_clock_mhz} MHz"
-        )
-    return state
+    return {
+        int(line.strip())
+        for line in processes.splitlines()
+        if line.strip() and line.strip().isdigit()
+    }
 
 
-def _wait_for_idle_locked_gpu(
+def _assert_idle_locked_gpu(
     device: int,
     expected_sm_clock_mhz: int,
-    *,
-    timeout_seconds: float,
+    expected_memory_clock_mhz: int,
 ) -> dict[str, Any]:
-    """Wait for context teardown, but never convert a busy GPU into case failures."""
-
-    deadline = time.monotonic() + timeout_seconds
-    while True:
-        try:
-            return _assert_idle_locked_gpu(device, expected_sm_clock_mhz)
-        except RuntimeError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(1.0)
+    processes = _compute_pids(device)
+    if processes:
+        raise RuntimeError(f"physical GPU {device} is busy: {sorted(processes)!r}")
+    state = _gpu_state(device)
+    actual_sm = int(state["clocks.current.sm"])
+    actual_memory = int(state["clocks.current.memory"])
+    if actual_sm != expected_sm_clock_mhz:
+        raise RuntimeError(
+            f"physical GPU {device} SM clock is {actual_sm} MHz, expected "
+            f"{expected_sm_clock_mhz} MHz"
+        )
+    if actual_memory != expected_memory_clock_mhz:
+        raise RuntimeError(
+            f"physical GPU {device} memory clock is {actual_memory} MHz, expected "
+            f"{expected_memory_clock_mhz} MHz"
+        )
+    return state
 
 
 def _load_model_records(path: Path) -> dict[str, Mapping[str, Any]]:
@@ -164,6 +172,70 @@ def _load_model_records(path: Path) -> dict[str, Mapping[str, Any]]:
 
 def _slug(kernel_class: str) -> str:
     return stable_json_digest({"kernel_class": kernel_class})[:16]
+
+
+def _is_descendant_process(pid: int, root_pid: int) -> bool:
+    """Whether a Linux PID belongs to the launched Nsight process tree."""
+
+    current = pid
+    visited: set[int] = set()
+    while current > 1 and current not in visited:
+        if current == root_pid:
+            return True
+        visited.add(current)
+        status = Path(f"/proc/{current}/status")
+        try:
+            parent_line = next(
+                line for line in status.read_text(encoding="utf-8").splitlines()
+                if line.startswith("PPid:")
+            )
+        except (FileNotFoundError, StopIteration, PermissionError):
+            return False
+        current = int(parent_line.split(":", 1)[1].strip())
+    return current == root_pid
+
+
+def _gpu_monitor_sample(
+    *,
+    device: int,
+    root_pid: int,
+    expected_sm_clock_mhz: int,
+    expected_memory_clock_mhz: int,
+) -> dict[str, Any]:
+    state = _gpu_state(device)
+    compute_pids = sorted(_compute_pids(device))
+    foreign_pids = [
+        pid for pid in compute_pids if not _is_descendant_process(pid, root_pid)
+    ]
+    return {
+        "monotonic_s": time.monotonic(),
+        "gpu_state": state,
+        "compute_pids": compute_pids,
+        "foreign_compute_pids": foreign_pids,
+        "clock_valid": (
+            int(state["clocks.current.sm"]) == expected_sm_clock_mhz
+            and int(state["clocks.current.memory"]) == expected_memory_clock_mhz
+        ),
+    }
+
+
+def _append_json_line(path: Path, value: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(value, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def _verify_environment_manifest(
+    environment: Mapping[str, Any], expected_run_identity: Mapping[str, Any]
+) -> None:
+    manifest_digest = environment.get("manifest_digest")
+    body = {
+        key: value for key, value in environment.items() if key != "manifest_digest"
+    }
+    if not isinstance(manifest_digest, str) or stable_json_digest(body) != manifest_digest:
+        raise ValueError("environment manifest digest mismatch")
+    if environment.get("run_identity") != dict(expected_run_identity):
+        raise ValueError("resume run identity does not match immutable environment")
 
 
 def _case_artifact_inventory(case_dir: Path) -> dict[str, dict[str, str]]:
@@ -241,21 +313,58 @@ def _run_capture(
         test_id,
     ]
     started = time.monotonic()
+    monitor_samples: list[dict[str, Any]] = []
     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open(
         "w", encoding="utf-8"
     ) as stderr:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=arguments.tileops_root,
             env=environment,
             stdout=stdout,
             stderr=stderr,
-            check=False,
-            timeout=arguments.case_timeout_seconds,
         )
+        deadline = started + arguments.case_timeout_seconds
+        try:
+            while process.poll() is None:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(
+                        command, arguments.case_timeout_seconds
+                    )
+                monitor_samples.append(
+                    _gpu_monitor_sample(
+                        device=arguments.device,
+                        root_pid=process.pid,
+                        expected_sm_clock_mhz=arguments.expected_sm_clock_mhz,
+                        expected_memory_clock_mhz=arguments.expected_memory_clock_mhz,
+                    )
+                )
+                time.sleep(arguments.gpu_monitor_interval_seconds)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+        returncode = process.returncode
     elapsed = time.monotonic() - started
-    if completed.returncode != 0:
-        raise RuntimeError(f"nsys/pytest returned {completed.returncode}")
+    monitor_payload = {
+        "schema_version": "tileops-cupti-gpu-monitor/v1",
+        "interval_seconds": arguments.gpu_monitor_interval_seconds,
+        "started_monotonic_s": started,
+        "ended_monotonic_s": time.monotonic(),
+        "samples": monitor_samples,
+    }
+    monitor_payload["monitor_digest"] = stable_json_digest(monitor_payload)
+    _write_json(case_dir / "gpu-monitor.json", monitor_payload)
+    if returncode != 0:
+        raise RuntimeError(f"nsys/pytest returned {returncode}")
+    if not monitor_samples:
+        raise _GpuEnvironmentInvalid("GPU monitor produced no capture-interval samples")
+    if any(sample["foreign_compute_pids"] for sample in monitor_samples):
+        raise _GpuEnvironmentInvalid(
+            "foreign GPU compute process entered during CUPTI capture"
+        )
+    if not all(sample["clock_valid"] for sample in monitor_samples):
+        raise _GpuEnvironmentInvalid("GPU clock contract drifted during CUPTI capture")
     report_path = Path(f"{prefix}.nsys-rep")
     if not report_path.is_file() or not metadata_path.is_file():
         raise RuntimeError("capture did not produce both nsys and metadata artifacts")
@@ -293,10 +402,17 @@ def _run_capture(
     if not isinstance(measurement, Mapping):
         raise TypeError("capture metadata has no measurement object")
     expected_instances = int(measurement["captured_launches"])
+    compiled_identity = metadata.get("compiled_kernel_identity")
+    if not isinstance(compiled_identity, Mapping):
+        raise TypeError("capture metadata has no compiled kernel identity")
+    exact_symbol = compiled_identity.get("exact_lowered_symbol")
+    if not isinstance(exact_symbol, str) or not exact_symbol:
+        raise TypeError("compiled kernel identity has no exact lowered symbol")
     statistics = read_cupti_kernel_statistics(
         summary_path,
         trace_path,
         expected_instances=expected_instances,
+        expected_kernel_name=exact_symbol,
     )
     comparison = compare_model_to_cupti(
         kernel_class=kernel_class,
@@ -315,6 +431,10 @@ def _run_capture(
         {
             "status": "comparable",
             "wall_time_s": elapsed,
+            "compiled_kernel_identity": {
+                **dict(compiled_identity),
+                "observed_launch_signature": list(statistics.launch_signature),
+            },
             "artifact_sha256": {
                 "capture_metadata": file_sha256(metadata_path),
                 "nsys_report": file_sha256(report_path),
@@ -336,18 +456,20 @@ def main() -> int:
     parser.add_argument("--kernel-class", action="append", default=[])
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--expected-sm-clock-mhz", type=int, default=1500)
+    parser.add_argument("--expected-memory-clock-mhz", type=int, default=3201)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--captures", type=int, default=20)
     parser.add_argument("--input-budget-bytes", type=int, default=16 << 30)
     parser.add_argument("--case-timeout-seconds", type=float, default=1800.0)
-    parser.add_argument("--gpu-idle-timeout-seconds", type=float, default=60.0)
+    parser.add_argument("--gpu-monitor-interval-seconds", type=float, default=0.25)
+    parser.add_argument("--calibration-manifest", type=Path, action="append", default=[])
     parser.add_argument("--nsys", default="nsys")
     parser.add_argument("--resume", action="store_true")
     arguments = parser.parse_args()
     if arguments.warmup <= 0 or arguments.captures < 5:
         parser.error("warmup must be positive and captures must be at least five")
-    if arguments.gpu_idle_timeout_seconds <= 0:
-        parser.error("--gpu-idle-timeout-seconds must be positive")
+    if arguments.gpu_monitor_interval_seconds <= 0:
+        parser.error("--gpu-monitor-interval-seconds must be positive")
     for path in (
         arguments.adapter_root,
         arguments.tileops_root,
@@ -359,6 +481,13 @@ def main() -> int:
         parser.error(f"Nsight Systems executable is unavailable: {arguments.nsys}")
     if arguments.output_dir.exists() and not arguments.resume:
         parser.error("--output-dir must be fresh unless --resume is supplied")
+    if not arguments.output_dir.exists() and arguments.resume:
+        parser.error("--resume requires an existing output directory")
+    if not arguments.calibration_manifest:
+        parser.error("at least one --calibration-manifest is required")
+    for path in arguments.calibration_manifest:
+        if not path.is_file():
+            parser.error(f"calibration manifest does not exist: {path}")
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
 
     records = _load_model_records(arguments.model_summary)
@@ -367,13 +496,29 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown or non-full-native kernel classes: {sorted(unknown)!r}")
     kernel_classes = sorted(selected or records)
-    initial_gpu = _assert_idle_locked_gpu(
-        arguments.device, arguments.expected_sm_clock_mhz
-    )
-    environment_manifest = {
-        "schema_version": "tileops-model-cupti-environment/v1",
-        "created_at_utc": datetime.now(timezone.utc).isoformat(),
-        "sources": {
+    try:
+        initial_gpu = _assert_idle_locked_gpu(
+            arguments.device,
+            arguments.expected_sm_clock_mhz,
+            arguments.expected_memory_clock_mhz,
+        )
+    except RuntimeError as error:
+        _write_json(
+            arguments.output_dir / "index.json",
+            {
+                "schema_version": "tileops-model-cupti-run-index/v1",
+                "complete": False,
+                "expected_case_count": len(kernel_classes),
+                "completed_case_count": 0,
+                "stop_reason": "gpu_environment_invalid_before_run",
+                "stop_message": str(error),
+                "gpu_state": _gpu_state(arguments.device),
+                "compute_pids": sorted(_compute_pids(arguments.device)),
+                "results": [],
+            },
+        )
+        return 2
+    sources = {
             "adapter": {
                 "revision": _git_revision(arguments.adapter_root),
                 "package_sha256": _tree_digest(
@@ -383,6 +528,16 @@ def main() -> int:
                     arguments.adapter_root / "tools" / "tileops_cupti_pytest_plugin.py"
                 ),
                 "runner_sha256": file_sha256(Path(__file__)),
+                "analyzer_sha256": file_sha256(
+                    arguments.adapter_root
+                    / "tools"
+                    / "analyze_tileops_model_cupti_baseline.py"
+                ),
+                "summarizer_sha256": file_sha256(
+                    arguments.adapter_root
+                    / "tools"
+                    / "summarize_tileops_model_cupti_validation.py"
+                ),
             },
             "tileops": {
                 "revision": _git_revision(arguments.tileops_root),
@@ -392,46 +547,112 @@ def main() -> int:
                 "revision": _git_revision(arguments.tilesight_root),
                 "source_sha256": _tree_digest(arguments.tilesight_root),
             },
-        },
-        "python": sys.version,
-        "python_executable": sys.executable,
-        "nsys_version": _run_text([arguments.nsys, "--version"]),
-        "physical_gpu_index": arguments.device,
-        "expected_sm_clock_mhz": arguments.expected_sm_clock_mhz,
-        "gpu_state_before": initial_gpu,
-        "measurement_contract": {
+        }
+    case_identities = [
+        validation_case_identity(records[kernel_class])
+        for kernel_class in kernel_classes
+    ]
+    nsys_version = _run_text([arguments.nsys, "--version"])
+    measurement_contract = {
             "timing_source": "CUPTI Activity via Nsight Systems",
             "cuda_events_used": False,
             "model_field": "native.full_kernel.latency.kernel_body_s",
             "measured_statistic": "median",
-            "single_kernel_name_required": True,
+            "compiled_artifact_exact_symbol_required": True,
             "disjoint_input_addresses": True,
             "warmup_launches": arguments.warmup,
             "requested_captured_launches": arguments.captures,
+            "input_budget_bytes": arguments.input_budget_bytes,
+            "case_timeout_seconds": arguments.case_timeout_seconds,
+            "gpu_monitor_interval_seconds": arguments.gpu_monitor_interval_seconds,
             "absolute_relative_error_threshold": 0.25,
+        }
+    run_identity_payload = {
+        "schema_version": "tileops-model-cupti-run-identity/v1",
+        "sources": sources,
+        "python": sys.version,
+        "python_executable": sys.executable,
+        "nsys_version": nsys_version,
+        "gpu_contract": {
+            "physical_gpu_index": arguments.device,
+            "uuid": initial_gpu["uuid"],
+            "name": initial_gpu["name"],
+            "expected_sm_clock_mhz": arguments.expected_sm_clock_mhz,
+            "expected_memory_clock_mhz": arguments.expected_memory_clock_mhz,
         },
+        "measurement_contract": measurement_contract,
         "model_summary": {
             "path": str(arguments.model_summary.resolve()),
             "sha256": file_sha256(arguments.model_summary),
         },
-        "selected_kernel_classes": kernel_classes,
+        "calibration_manifests": sorted(
+            (
+                {
+                    "name": path.name,
+                    "sha256": file_sha256(path),
+                }
+                for path in arguments.calibration_manifest
+            ),
+            key=lambda row: (row["name"], row["sha256"]),
+        ),
+        "ordered_case_identities": case_identities,
     }
-    environment_manifest["manifest_digest"] = stable_json_digest(environment_manifest)
-    _write_json(arguments.output_dir / "environment.json", environment_manifest)
+    run_identity = {
+        "payload": run_identity_payload,
+        "run_identity_digest": stable_json_digest(run_identity_payload),
+    }
+    environment_path = arguments.output_dir / "environment.json"
+    if arguments.resume:
+        environment_manifest = json.loads(environment_path.read_text(encoding="utf-8"))
+        try:
+            _verify_environment_manifest(environment_manifest, run_identity)
+        except ValueError as error:
+            parser.error(str(error))
+        _append_json_line(
+            arguments.output_dir / "resume-events.jsonl",
+            {
+                "schema_version": "tileops-model-cupti-resume-event/v1",
+                "resumed_at_utc": datetime.now(timezone.utc).isoformat(),
+                "run_identity_digest": run_identity["run_identity_digest"],
+                "gpu_state": initial_gpu,
+            },
+        )
+    else:
+        environment_manifest = {
+            "schema_version": "tileops-model-cupti-environment/v2",
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "run_identity": run_identity,
+            "gpu_state_before": initial_gpu,
+        }
+        environment_manifest["manifest_digest"] = stable_json_digest(
+            environment_manifest
+        )
+        _write_json(environment_path, environment_manifest)
 
     index_rows: list[dict[str, Any]] = []
     for ordinal, kernel_class in enumerate(kernel_classes, start=1):
         case_dir = arguments.output_dir / f"{ordinal:03d}-{_slug(kernel_class)}"
         result_path = case_dir / "result.json"
+        record = records[kernel_class]
+        case_identity = validation_case_identity(record)
         if arguments.resume and result_path.is_file():
             result = json.loads(result_path.read_text(encoding="utf-8"))
+            verify_result_payload(
+                result,
+                expected_case_identity=case_identity,
+                case_dir=case_dir,
+            )
             index_rows.append(result)
             continue
+        if case_dir.exists():
+            raise RuntimeError(
+                f"incomplete case directory cannot be resumed safely: {case_dir}"
+            )
         try:
-            _wait_for_idle_locked_gpu(
+            gpu_before = _assert_idle_locked_gpu(
                 arguments.device,
                 arguments.expected_sm_clock_mhz,
-                timeout_seconds=arguments.gpu_idle_timeout_seconds,
+                arguments.expected_memory_clock_mhz,
             )
         except RuntimeError as error:
             _write_json(
@@ -448,7 +669,6 @@ def main() -> int:
             )
             return 2
         case_dir.mkdir(parents=True, exist_ok=False)
-        record = records[kernel_class]
         _write_json(case_dir / "model-record.json", record)
         started = time.monotonic()
         try:
@@ -466,6 +686,15 @@ def main() -> int:
                 "error_type": type(error).__name__,
                 "error_message": str(error),
             }
+        except _GpuEnvironmentInvalid as error:
+            result = {
+                "status": "environment_invalid",
+                "kernel_class": kernel_class,
+                "test_id": record.get("test_id"),
+                "wall_time_s": time.monotonic() - started,
+                "error_type": type(error).__name__,
+                "error_message": str(error),
+            }
         except Exception as error:  # noqa: BLE001 - persist third-party failures
             result = {
                 "status": "capture_failed",
@@ -475,8 +704,28 @@ def main() -> int:
                 "error_type": type(error).__name__,
                 "error_message": str(error),
             }
+        try:
+            gpu_after = _assert_idle_locked_gpu(
+                arguments.device,
+                arguments.expected_sm_clock_mhz,
+                arguments.expected_memory_clock_mhz,
+            )
+        except RuntimeError as error:
+            result = {
+                "status": "environment_invalid",
+                "kernel_class": kernel_class,
+                "test_id": record.get("test_id"),
+                "wall_time_s": time.monotonic() - started,
+                "error_type": type(error).__name__,
+                "error_message": f"post-capture GPU contract failed: {error}",
+            }
+            gpu_after = _gpu_state(arguments.device)
+        result["case_identity"] = case_identity
+        result["gpu_state_before"] = gpu_before
+        result["gpu_state_after"] = gpu_after
         result["case_artifact_dir"] = case_dir.name
         result["artifact_inventory"] = _case_artifact_inventory(case_dir)
+        result = seal_result_payload(result)
         _write_json(result_path, result)
         index_rows.append(result)
         _write_json(
@@ -490,7 +739,28 @@ def main() -> int:
             },
         )
 
-    final_gpu = _gpu_state(arguments.device)
+    try:
+        final_gpu = _assert_idle_locked_gpu(
+            arguments.device,
+            arguments.expected_sm_clock_mhz,
+            arguments.expected_memory_clock_mhz,
+        )
+    except RuntimeError as error:
+        _write_json(
+            arguments.output_dir / "index.json",
+            {
+                "schema_version": "tileops-model-cupti-run-index/v1",
+                "complete": False,
+                "expected_case_count": len(kernel_classes),
+                "completed_case_count": len(index_rows),
+                "stop_reason": "gpu_environment_invalid_after_run",
+                "stop_message": str(error),
+                "gpu_state": _gpu_state(arguments.device),
+                "compute_pids": sorted(_compute_pids(arguments.device)),
+                "results": index_rows,
+            },
+        )
+        return 2
     index = {
         "schema_version": "tileops-model-cupti-run-index/v1",
         "complete": len(index_rows) == len(kernel_classes),

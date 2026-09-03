@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -15,14 +16,23 @@ from analyze_tileops_model_cupti_baseline import (
     _selected_timings,
     build_analysis,
 )
+from run_tileops_model_cupti_validation import _verify_environment_manifest
 from summarize_tileops_model_cupti_validation import _merge_override_run
-from tileops_cupti_pytest_plugin import _capture_count, _tensor_bytes
+from tileops_cupti_pytest_plugin import (
+    _capture_count,
+    _cuda_kernel_symbols,
+    _tensor_bytes,
+)
 from tileops_cupti_validation import (
     assign_input_size_terciles,
     compare_model_to_cupti,
     duration_band,
     full_native_model_time,
     read_cupti_kernel_statistics,
+    seal_result_payload,
+    stable_json_digest,
+    validation_case_identity,
+    verify_result_payload,
 )
 
 
@@ -85,6 +95,59 @@ def test_read_cupti_kernel_statistics_rejects_non_single_kernel_contract(
 
     with pytest.raises(ValueError, match=message):
         read_cupti_kernel_statistics(summary, trace, expected_instances=trace_rows)
+
+
+def test_cupti_parser_selects_exact_compiled_symbol_among_other_kernels(
+    tmp_path: Path,
+) -> None:
+    summary = _write(
+        tmp_path / "summary.csv",
+        "Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name\n"
+        "90,200,2,100,100,90,110,10,_tilelang_main_kernel\n"
+        "10,20,1,20,20,20,20,0,torch_fill\n",
+    )
+    trace = _write(
+        tmp_path / "trace.csv",
+        "Start (ns),Duration (ns),CorrId,GrdX,GrdY,GrdZ,BlkX,BlkY,BlkZ,Reg/Trd,StcSMem (MB),DymSMem (MB),Name\n"
+        "0,20,1,1,1,1,32,1,1,8,0,0,torch_fill\n"
+        "30,90,2,8,1,1,128,1,1,32,0,0,_tilelang_main_kernel\n"
+        "130,110,3,8,1,1,128,1,1,32,0,0,_tilelang_main_kernel\n",
+    )
+
+    statistics = read_cupti_kernel_statistics(
+        summary,
+        trace,
+        expected_instances=2,
+        expected_kernel_name="_tilelang_main_kernel",
+    )
+
+    assert statistics.kernel_name == "_tilelang_main_kernel"
+    assert statistics.instances == 2
+    assert dict(statistics.launch_signature)["GrdX"] == "8"
+
+
+def test_cupti_parser_rejects_one_symbol_with_multiple_launch_signatures(
+    tmp_path: Path,
+) -> None:
+    summary = _write(
+        tmp_path / "summary.csv",
+        "Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name\n"
+        "100,200,2,100,100,90,110,10,k\n",
+    )
+    trace = _write(
+        tmp_path / "trace.csv",
+        "Start (ns),Duration (ns),CorrId,GrdX,GrdY,GrdZ,BlkX,BlkY,BlkZ,Reg/Trd,StcSMem (MB),DymSMem (MB),Name\n"
+        "0,90,1,8,1,1,128,1,1,32,0,0,k\n"
+        "100,110,2,9,1,1,128,1,1,32,0,0,k\n",
+    )
+
+    with pytest.raises(ValueError, match="more than one CUPTI launch signature"):
+        read_cupti_kernel_statistics(
+            summary,
+            trace,
+            expected_instances=2,
+            expected_kernel_name="k",
+        )
 
 
 def test_comparison_is_signed_and_uses_median(tmp_path: Path) -> None:
@@ -173,34 +236,156 @@ def test_capture_budget_counts_aliased_tensor_only_once_per_call() -> None:
         _capture_count(requested=20, bytes_per_call=8, budget_bytes=39)
 
 
-def test_retry_run_replaces_only_the_same_kernel_identity(tmp_path: Path) -> None:
-    environment = {
-        "physical_gpu_index": 2,
-        "expected_sm_clock_mhz": 1500,
+def test_cuda_symbol_extraction_deduplicates_prototype_and_definition() -> None:
+    source = (
+        'extern "C" __global__ void k(const half* x);\n'
+        'extern "C" __global__ void __launch_bounds__(128, 1) k(const half* x) {}\n'
+    )
+
+    assert _cuda_kernel_symbols(source) == ("k",)
+
+
+def test_case_identity_and_sealed_result_reject_artifact_tampering(
+    tmp_path: Path,
+) -> None:
+    record = {
+        "kernel_class": "module.Kernel",
+        "test_id": "tests/test_x.py::test_x",
+        "specialization": {"dtype": "float16"},
+        "requests": [
+            {
+                "request_id": "native.full_kernel",
+                "used_for_latency": True,
+                "overall_status": "complete",
+                "latency": {"kind": "full_native", "kernel_body_s": 1e-6},
+            }
+        ],
+    }
+    identity = validation_case_identity(record)
+    artifact = _write(tmp_path / "trace.csv", "evidence")
+    result = seal_result_payload(
+        {
+            "status": "comparable",
+            "case_identity": identity,
+            "artifact_inventory": {
+                "trace.csv": {
+                    "relative_path": "trace.csv",
+                    "sha256": hashlib.sha256(b"evidence").hexdigest(),
+                }
+            },
+        }
+    )
+
+    verify_result_payload(
+        result, expected_case_identity=identity, case_dir=tmp_path
+    )
+    artifact.write_text("tampered", encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact digest mismatch"):
+        verify_result_payload(
+            result, expected_case_identity=identity, case_dir=tmp_path
+        )
+
+
+def _identity(name: str, test_id: str | None = None) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "schema_version": "tileops-cupti-validation-case/v1",
+        "kernel_class": f"module.{name}",
+        "test_id": test_id or f"tests/test_x.py::test_{name}",
+        "specialization_digest": f"specialization-{name}",
+        "model_request_digest": f"model-{name}",
+    }
+    payload["identity_digest"] = stable_json_digest(payload)
+    return payload
+
+
+def _environment(identities: list[dict[str, object]], *, uuid: str = "GPU-1") -> dict:
+    payload = {
+        "schema_version": "tileops-model-cupti-run-identity/v1",
+        "sources": {"adapter": "revision"},
+        "python": "python",
+        "python_executable": "/python",
+        "nsys_version": "nsys",
+        "gpu_contract": {
+            "physical_gpu_index": 2,
+            "uuid": uuid,
+            "expected_sm_clock_mhz": 1500,
+            "expected_memory_clock_mhz": 3201,
+        },
         "measurement_contract": {"source": "CUPTI"},
         "model_summary": {"sha256": "model"},
-        "sources": {"adapter": "revision"},
+        "calibration_manifests": [{"sha256": "calibration"}],
+        "ordered_case_identities": identities,
     }
-    override = tmp_path / "retry"
-    override.mkdir()
-    _write(override / "environment.json", json.dumps(environment))
+    return {
+        "run_identity": {
+            "payload": payload,
+            "run_identity_digest": stable_json_digest(payload),
+        }
+    }
+
+
+def _result(run_dir: Path, identity: dict[str, object], *, status: str) -> dict:
+    case_dir = run_dir / str(identity["identity_digest"])
+    case_dir.mkdir(parents=True)
+    artifact = _write(case_dir / "trace.csv", "evidence")
+    return seal_result_payload(
+        {
+            "status": status,
+            "kernel_class": identity["kernel_class"],
+            "test_id": identity["test_id"],
+            "comparison": {"kernel_class": identity["kernel_class"]},
+            "case_identity": identity,
+            "case_artifact_dir": case_dir.name,
+            "artifact_inventory": {
+                "trace.csv": {
+                    "relative_path": artifact.name,
+                    "sha256": hashlib.sha256(b"evidence").hexdigest(),
+                }
+            },
+        }
+    )
+
+
+def _write_run(
+    run_dir: Path,
+    identities: list[dict[str, object]],
+    results: list[dict],
+    *,
+    uuid: str = "GPU-1",
+    complete: bool = True,
+) -> dict:
+    environment = _environment(identities, uuid=uuid)
+    _write(run_dir / "environment.json", json.dumps(environment))
     _write(
-        override / "index.json",
+        run_dir / "index.json",
         json.dumps(
             {
-                "results": [
-                    {
-                        "status": "comparable",
-                        "comparison": {"kernel_class": "module.KernelB"},
-                    }
-                ]
+                "complete": complete,
+                "expected_case_count": len(identities),
+                "completed_case_count": len(results),
+                "results": results,
             }
         ),
     )
+    return environment
+
+
+def test_retry_run_replaces_only_the_same_composite_case_identity(
+    tmp_path: Path,
+) -> None:
+    identity_a = _identity("KernelA")
+    identity_b = _identity("KernelB")
+    base = tmp_path / "base"
+    override = tmp_path / "retry"
+    base.mkdir()
+    override.mkdir()
     original = [
-        {"status": "comparable", "comparison": {"kernel_class": "module.KernelA"}},
-        {"status": "capture_failed", "kernel_class": "module.KernelB"},
+        _result(base, identity_a, status="comparable"),
+        _result(base, identity_b, status="capture_failed"),
     ]
+    environment = _write_run(base, [identity_a, identity_b], original)
+    replacement = _result(override, identity_b, status="comparable")
+    _write_run(override, [identity_b], [replacement])
 
     merged = _merge_override_run(
         original,
@@ -211,6 +396,109 @@ def test_retry_run_replaces_only_the_same_kernel_identity(tmp_path: Path) -> Non
     assert merged[0] == original[0]
     assert merged[1]["status"] == "comparable"
 
+
+def test_retry_run_rejects_wrong_test_identity(tmp_path: Path) -> None:
+    base_identity = _identity("Kernel")
+    wrong_identity = _identity("Kernel", "tests/test_x.py::test_other")
+    base = tmp_path / "base"
+    override = tmp_path / "retry"
+    base.mkdir()
+    override.mkdir()
+    original = [_result(base, base_identity, status="capture_failed")]
+    environment = _write_run(base, [base_identity], original)
+    replacement = _result(override, wrong_identity, status="comparable")
+    _write_run(override, [wrong_identity], [replacement])
+
+    with pytest.raises(ValueError, match="outside the base inventory"):
+        _merge_override_run(
+            original,
+            base_environment=environment,
+            override_run=override,
+        )
+
+
+def test_retry_run_rejects_wrong_model_request_identity(tmp_path: Path) -> None:
+    base_identity = _identity("Kernel")
+    wrong_identity = dict(base_identity)
+    wrong_identity["model_request_digest"] = "different-model-request"
+    wrong_identity.pop("identity_digest")
+    wrong_identity["identity_digest"] = stable_json_digest(wrong_identity)
+    base = tmp_path / "base"
+    override = tmp_path / "retry"
+    base.mkdir()
+    override.mkdir()
+    original = [_result(base, base_identity, status="capture_failed")]
+    environment = _write_run(base, [base_identity], original)
+    replacement = _result(override, wrong_identity, status="comparable")
+    _write_run(override, [wrong_identity], [replacement])
+
+    with pytest.raises(ValueError, match="outside the base inventory"):
+        _merge_override_run(
+            original,
+            base_environment=environment,
+            override_run=override,
+        )
+
+
+def test_retry_run_rejects_duplicate_case_identity(tmp_path: Path) -> None:
+    identity = _identity("Kernel")
+    base = tmp_path / "base"
+    override = tmp_path / "retry"
+    base.mkdir()
+    override.mkdir()
+    original = [_result(base, identity, status="capture_failed")]
+    environment = _write_run(base, [identity], original)
+    replacement = _result(override, identity, status="comparable")
+    _write_run(override, [identity, identity], [replacement, replacement])
+
+    with pytest.raises(ValueError, match="duplicate/invalid case identities"):
+        _merge_override_run(
+            original,
+            base_environment=environment,
+            override_run=override,
+        )
+
+
+def test_retry_run_rejects_gpu_or_completion_drift(tmp_path: Path) -> None:
+    identity = _identity("Kernel")
+    base = tmp_path / "base"
+    override = tmp_path / "retry"
+    base.mkdir()
+    override.mkdir()
+    original = [_result(base, identity, status="capture_failed")]
+    environment = _write_run(base, [identity], original)
+    replacement = _result(override, identity, status="comparable")
+    _write_run(override, [identity], [replacement], uuid="GPU-2")
+
+    with pytest.raises(ValueError, match="immutable experiment contract"):
+        _merge_override_run(
+            original,
+            base_environment=environment,
+            override_run=override,
+        )
+
+    _write_run(override, [identity], [replacement], complete=False)
+    with pytest.raises(ValueError, match="index is incomplete"):
+        _merge_override_run(
+            original,
+            base_environment=environment,
+            override_run=override,
+        )
+
+
+def test_resume_environment_is_digest_sealed_and_identity_bound() -> None:
+    identity = _identity("Kernel")
+    environment = _environment([identity])
+    environment["schema_version"] = "tileops-model-cupti-environment/v2"
+    environment["created_at_utc"] = "2026-09-04T00:00:00+00:00"
+    environment["gpu_state_before"] = {"uuid": "GPU-1"}
+    environment["manifest_digest"] = stable_json_digest(environment)
+
+    _verify_environment_manifest(environment, environment["run_identity"])
+    tampered = json.loads(json.dumps(environment))
+    tampered["created_at_utc"] = "2026-09-05T00:00:00+00:00"
+    with pytest.raises(ValueError, match="environment manifest digest mismatch"):
+        _verify_environment_manifest(tampered, environment["run_identity"])
 
 @pytest.mark.parametrize(
     ("row", "expected"),

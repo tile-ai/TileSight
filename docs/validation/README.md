@@ -14,5 +14,7 @@
 - [TileOps 全仓模型/CUPTI 探索性基线](tileops-model-cupti-baseline-20260903-cn.md)：锁频 H200 上
   130 个旧版单-activity 可比候选的逐项误差与证据索引；正式验收前还需补齐 exact-symbol、resume
   和运行期间 GPU 干扰合同。
+- [TileOps/CUPTI Stage 0 正式证据链](tileops-cupti-stage0-evidence-cn.md)：编译产物绑定、
+  CUPTI exact-symbol 筛选、GPU 干扰监控、断点续跑与产物完整性门槛。
 
 最新汇总数字见[支持状态](../support-status-cn.md)，调用方法见[用户指南](../cli-user-guide-cn.md)。
