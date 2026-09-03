@@ -83,7 +83,12 @@ def _stable_workload_identity() -> dict[str, object]:
             "kernel_config": {"threads": 256},
             "call_arguments": {
                 "positional": [
-                    {"kind": "tensor", "shape": [4096], "dtype": "float16"}
+                    {
+                        "kind": "tensor",
+                        "shape": [4096],
+                        "dtype": "float16",
+                        "device": "cuda:0",
+                    }
                 ],
                 "keyword": {},
             },
@@ -357,12 +362,15 @@ def test_duration_band(seconds: float, expected: str) -> None:
     assert duration_band(seconds) == expected
 
 
-def test_full_native_model_time_selects_only_used_complete_request() -> None:
+@pytest.mark.parametrize("cache_used_for_latency", [True, False])
+def test_full_native_model_time_selects_complete_request_independent_of_cache_use(
+    cache_used_for_latency: bool,
+) -> None:
     record = {
         "requests": [
             {
                 "request_id": "native.full_kernel",
-                "used_for_latency": True,
+                "used_for_latency": cache_used_for_latency,
                 "overall_status": "complete",
                 "latency": {"kind": "full_native", "kernel_body_s": 3e-6},
             },
@@ -816,6 +824,7 @@ def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
                                     "kind": "tensor",
                                     "shape": [4096],
                                     "dtype": "float16",
+                                    "device": "cuda:0",
                                 }
                             ],
                             "keyword": {},
@@ -940,6 +949,7 @@ def test_baseline_analysis_recomputes_error_from_current_model_shards(
                                     "kind": "tensor",
                                     "shape": [4096],
                                     "dtype": "float16",
+                                    "device": "cuda:0",
                                 }
                             ],
                             "keyword": {},

@@ -20,6 +20,17 @@ from typing import Any
 
 import pytest
 
+if __package__:
+    from tools.tileops_cupti_validation import (
+        build_stable_workload_identity,
+        validate_stable_workload_identity,
+    )
+else:
+    from tileops_cupti_validation import (
+        build_stable_workload_identity,
+        validate_stable_workload_identity,
+    )
+
 _CURRENT_TEST: str | None = None
 _ORIGINAL_KERNEL_CALL = None
 _ORIGINAL_JIT_KERNEL_CALL = None
@@ -78,11 +89,23 @@ def _jit_kernel_identity(kernel: Any) -> dict[str, Any]:
             primfunc_symbol = str(attrs.get('global_symbol', '')) or None
         script = str(prim_func.script())
         primfunc_digest = hashlib.sha256(script.encode('utf-8')).hexdigest()
+        try:
+            import tvm
+
+            structural_value = int(tvm.ir.structural_hash(prim_func)) & (
+                (1 << 64) - 1
+            )
+            tir_structural_hash = f'{structural_value:016x}'
+        except Exception:  # noqa: BLE001 - optional cross-surface evidence
+            tir_structural_hash = primfunc_digest
+    else:
+        tir_structural_hash = None
     payload = {
         'schema_version': 'compiled-tilelang-kernel-identity/v1',
         'exact_lowered_symbol': symbols[0],
         'primfunc_symbol': primfunc_symbol,
         'primfunc_sha256': primfunc_digest,
+        'tir_structural_hash': tir_structural_hash,
         'device_source_sha256': hashlib.sha256(source.encode('utf-8')).hexdigest(),
         'host_source_sha256': hashlib.sha256(host_source.encode('utf-8')).hexdigest(),
         'execution_backend': str(getattr(kernel, 'execution_backend', 'unknown')),
@@ -274,6 +297,44 @@ def pytest_configure(config: pytest.Config) -> None:
             elif identity != compiled_identity:
                 raise RuntimeError('compiled TileLang identity changed during warmup')
         torch.cuda.synchronize()
+        device = torch.cuda.current_device()
+        properties = torch.cuda.get_device_properties(device)
+        expected_stable_raw = os.environ.get(
+            'TILESIGHT_TILEOPS_CUPTI_STABLE_WORKLOAD_IDENTITY'
+        )
+        if not expected_stable_raw:
+            raise RuntimeError('stable workload identity is not configured')
+        expected_stable = json.loads(expected_stable_raw)
+        validate_stable_workload_identity(expected_stable)
+        target = expected_stable['gpu_target']
+        if properties.name != target['device_class']:
+            raise RuntimeError('runtime GPU class differs from workload identity')
+        compiled_target = str(compiled_identity.get('target', ''))
+        if target['architecture'] not in compiled_target:
+            raise RuntimeError('compiled GPU target differs from workload identity')
+        runtime_stable = build_stable_workload_identity(
+            kernel_class=kernel_class,
+            test_id=str(_CURRENT_TEST),
+            resolved_specialization=expected_stable['resolved_specialization'],
+            kernel_config=_json_value(dict(getattr(self, 'config', {}) or {})),
+            call_arguments={
+                'positional': _json_value(args),
+                'keyword': _json_value(kwargs),
+            },
+            tir_structural_hash=str(compiled_identity['tir_structural_hash']),
+            gpu_architecture=target['architecture'],
+            gpu_device_class=properties.name,
+        )
+        if runtime_stable != expected_stable:
+            mismatches = sorted(
+                key
+                for key in set(runtime_stable) | set(expected_stable)
+                if runtime_stable.get(key) != expected_stable.get(key)
+            )
+            raise RuntimeError(
+                'runtime workload facts differ from frozen identity: '
+                + ', '.join(mismatches)
+            )
         captured_calls = []
         for _ in range(captures):
             memo: dict[int, Any] = {}
@@ -296,8 +357,6 @@ def pytest_configure(config: pytest.Config) -> None:
         torch.cuda.cudart().cudaProfilerStop()
         assert result is not None
 
-        device = torch.cuda.current_device()
-        properties = torch.cuda.get_device_properties(device)
         _write_metadata(
             {
                 'schema_version': 'tileops-model-cupti-capture/v1',
@@ -305,6 +364,7 @@ def pytest_configure(config: pytest.Config) -> None:
                 'kernel_class': kernel_class,
                 'kernel_config': _json_value(dict(getattr(self, 'config', {}) or {})),
                 'compiled_kernel_identity': compiled_identity,
+                'stable_workload_identity': runtime_stable,
                 'call_arguments': {
                     'positional': _json_value(args),
                     'keyword': _json_value(kwargs),

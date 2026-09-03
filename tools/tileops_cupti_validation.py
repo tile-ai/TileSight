@@ -249,6 +249,128 @@ def stable_json_digest(value: Any) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
+def retain_proven_owned_compute_pids(
+    sample: dict[str, Any], owned_compute_pids: set[int]
+) -> None:
+    """Preserve ownership when an already-proven Nsight child is reparented."""
+
+    current_pids = set(sample["compute_pids"])
+    current_foreign = set(sample["foreign_compute_pids"])
+    owned_compute_pids.update(current_pids - current_foreign)
+    sample["foreign_compute_pids"] = sorted(current_foreign - owned_compute_pids)
+
+
+def seal_identity_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Seal one canonical identity payload with its SHA-256 digest."""
+
+    if "identity_digest" in payload:
+        raise ValueError("identity payload is already sealed")
+    result = dict(payload)
+    result["identity_digest"] = stable_json_digest(result)
+    return result
+
+
+def canonical_call_arguments(value: Any) -> Any:
+    """Normalize scanner/runtime argument evidence to workload identity fields."""
+
+    if isinstance(value, Mapping):
+        if value.get("kind") == "tensor":
+            required = ("kind", "shape", "dtype", "device")
+            if any(name not in value for name in required):
+                raise TypeError("tensor argument identity is incomplete")
+            return {name: canonical_call_arguments(value[name]) for name in required}
+        return {
+            str(key): canonical_call_arguments(item)
+            for key, item in sorted(value.items(), key=lambda row: str(row[0]))
+        }
+    if isinstance(value, (tuple, list)):
+        return [canonical_call_arguments(item) for item in value]
+    return value
+
+
+def build_stable_workload_identity(
+    *,
+    kernel_class: str,
+    test_id: str,
+    resolved_specialization: Mapping[str, Any],
+    kernel_config: Mapping[str, Any],
+    call_arguments: Mapping[str, Any],
+    tir_structural_hash: str,
+    gpu_architecture: str,
+    gpu_device_class: str,
+) -> dict[str, Any]:
+    """Build the stable workload key shared by prediction and CUPTI capture."""
+
+    return seal_identity_payload(
+        {
+            "schema_version": "stable-tileops-workload-identity/v1",
+            "kernel_class": kernel_class,
+            "test_id": test_id,
+            "resolved_specialization": dict(resolved_specialization),
+            "kernel_config": dict(kernel_config),
+            "call_arguments": canonical_call_arguments(call_arguments),
+            "tir_identity": {
+                "kind": "tvm_structural_hash",
+                "digest": tir_structural_hash,
+            },
+            "gpu_target": {
+                "architecture": gpu_architecture,
+                "device_class": gpu_device_class,
+            },
+        }
+    )
+
+
+def build_prediction_identity(
+    *,
+    stable_workload_identity_digest: str,
+    adapter_revision: str,
+    tilesight_revision: str,
+    calibration_digest: str,
+    model_request: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build an identity for one versioned model request/result."""
+
+    return seal_identity_payload(
+        {
+            "schema_version": "tileops-prediction-identity/v1",
+            "stable_workload_identity_digest": stable_workload_identity_digest,
+            "adapter_revision": adapter_revision,
+            "tilesight_revision": tilesight_revision,
+            "calibration_digest": calibration_digest,
+            "model_request_digest": stable_json_digest(model_request),
+        }
+    )
+
+
+def build_measurement_evidence_identity(
+    *,
+    stable_workload_identity_digest: str,
+    compiled_kernel_identity: Mapping[str, Any],
+    launch_signature: Sequence[Sequence[str]],
+    gpu_uuid: str,
+    measurement_contract: Mapping[str, Any],
+    run_digest: str,
+) -> dict[str, Any]:
+    """Build an identity for one exact CUPTI measurement artifact."""
+
+    symbol = compiled_kernel_identity.get("exact_lowered_symbol")
+    if not isinstance(symbol, str) or not symbol:
+        raise TypeError("compiled kernel identity has no exact symbol")
+    return seal_identity_payload(
+        {
+            "schema_version": "tileops-measurement-evidence-identity/v1",
+            "stable_workload_identity_digest": stable_workload_identity_digest,
+            "compiled_kernel_identity": dict(compiled_kernel_identity),
+            "exact_cuda_symbol": symbol,
+            "launch_signature": [list(item) for item in launch_signature],
+            "gpu_uuid": gpu_uuid,
+            "measurement_contract_digest": stable_json_digest(measurement_contract),
+            "run_digest": run_digest,
+        }
+    )
+
+
 def _validated_identity_payload(
     identity: Mapping[str, Any],
     *,
@@ -401,6 +523,26 @@ def validate_measurement_evidence_identity(
 def validation_case_identity(record: Mapping[str, Any]) -> dict[str, Any]:
     """Bind one CUPTI case to the exact frozen model request it validates."""
 
+    stable_identity = record.get("stable_workload_identity")
+    prediction_identity = record.get("prediction_identity")
+    if isinstance(stable_identity, Mapping) and isinstance(
+        prediction_identity, Mapping
+    ):
+        validate_stable_workload_identity(stable_identity)
+        validate_prediction_identity(prediction_identity)
+        if (
+            prediction_identity["stable_workload_identity_digest"]
+            != stable_identity["identity_digest"]
+        ):
+            raise ValueError("prediction identity points to another workload")
+        payload = {
+            "schema_version": "tileops-cupti-validation-case/v2",
+            "stable_workload_identity_digest": stable_identity["identity_digest"],
+            "prediction_identity_digest": prediction_identity["identity_digest"],
+        }
+        payload["identity_digest"] = stable_json_digest(payload)
+        return payload
+
     requests = record.get("requests")
     if not isinstance(requests, list):
         raise TypeError("model record has no request list")
@@ -409,7 +551,6 @@ def validation_case_identity(record: Mapping[str, Any]) -> dict[str, Any]:
         for request in requests
         if isinstance(request, Mapping)
         and request.get("request_id") == "native.full_kernel"
-        and request.get("used_for_latency") is True
         and request.get("overall_status") == "complete"
     ]
     if len(matches) != 1:
@@ -504,7 +645,6 @@ def full_native_model_time(record: Mapping[str, Any]) -> float:
         for request in requests
         if isinstance(request, Mapping)
         and request.get("request_id") == "native.full_kernel"
-        and request.get("used_for_latency") is True
         and request.get("overall_status") == "complete"
     ]
     if len(matches) != 1:

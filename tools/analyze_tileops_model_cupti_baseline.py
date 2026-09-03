@@ -14,13 +14,24 @@ from pathlib import Path
 from statistics import fmean, median
 from typing import Any
 
-from tileops_cupti_validation import (
-    file_sha256,
-    stable_json_digest,
-    validate_measurement_evidence_identity,
-    validate_prediction_identity,
-    validate_stable_workload_identity,
-)
+if __package__:
+    from tools.tileops_cupti_validation import (
+        canonical_call_arguments,
+        file_sha256,
+        stable_json_digest,
+        validate_measurement_evidence_identity,
+        validate_prediction_identity,
+        validate_stable_workload_identity,
+    )
+else:
+    from tileops_cupti_validation import (
+        canonical_call_arguments,
+        file_sha256,
+        stable_json_digest,
+        validate_measurement_evidence_identity,
+        validate_prediction_identity,
+        validate_stable_workload_identity,
+    )
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -380,7 +391,11 @@ def _verify_stable_identity_facts(
         "test_id": observation.get("test_id"),
         "resolved_specialization": observation.get("entry_specialization"),
         "kernel_config": observation.get("kernel_config"),
-        "call_arguments": observation.get("kernel_call_arguments"),
+        "call_arguments": (
+            canonical_call_arguments(observation["kernel_call_arguments"])
+            if observation.get("kernel_call_arguments") is not None
+            else None
+        ),
     }
     for name, observed in observation_facts.items():
         if observed is None:
@@ -401,7 +416,11 @@ def _verify_stable_identity_facts(
         "kernel_class": comparison.get("kernel_class"),
         "test_id": comparison.get("test_id"),
         "kernel_config": comparison.get("kernel_config"),
-        "call_arguments": comparison.get("call_arguments"),
+        "call_arguments": (
+            canonical_call_arguments(comparison["call_arguments"])
+            if comparison.get("call_arguments") is not None
+            else None
+        ),
         "tir_identity": comparison.get("tir_structural_hash"),
     }
     for name, observed in measurement_facts.items():
@@ -500,6 +519,7 @@ def build_analysis(
     model_shards_dir: Path,
     cupti_summary_path: Path,
     model_environment_path: Path | None = None,
+    model_summary_path: Path | None = None,
 ) -> dict[str, Any]:
     summary = _read_json(cupti_summary_path)
     if summary.get("formal_acceptance_eligible") is True:
@@ -509,6 +529,24 @@ def build_analysis(
         if summary.get("summary_digest") != stable_json_digest(summary_payload):
             raise ValueError("formal CUPTI summary digest mismatch")
     observations = _load_observations(model_shards_dir)
+    if model_summary_path is not None:
+        model_summary = _read_json(model_summary_path)
+        identity_records = {
+            row["kernel_class"]: row for row in model_summary.get("records", [])
+        }
+        for kernel_class, observation in tuple(observations.items()):
+            record = identity_records.get(kernel_class)
+            if record is None:
+                continue
+            if record.get("test_id") != observation.get("test_id"):
+                raise ValueError("model summary test identity differs from shard")
+            observations[kernel_class] = {
+                **observation,
+                "stable_workload_identity": record.get(
+                    "stable_workload_identity"
+                ),
+                "prediction_identity": record.get("prediction_identity"),
+            }
     model_environment = (
         _read_json(model_environment_path)
         if model_environment_path is not None
@@ -851,6 +889,11 @@ def build_analysis(
                 if model_environment_path is not None
                 else None
             ),
+            "model_summary_sha256": (
+                file_sha256(model_summary_path)
+                if model_summary_path is not None
+                else None
+            ),
         },
         "environment": summary.get("environment"),
         "source_size_groups": summary.get("by_input_size_tier", []),
@@ -1047,12 +1090,14 @@ def main() -> int:
     parser.add_argument("--model-shards-dir", type=Path, required=True)
     parser.add_argument("--cupti-summary", type=Path, required=True)
     parser.add_argument("--model-environment", type=Path)
+    parser.add_argument("--model-summary", type=Path)
     parser.add_argument("--output-prefix", type=Path, required=True)
     arguments = parser.parse_args()
     analysis = build_analysis(
         model_shards_dir=arguments.model_shards_dir,
         cupti_summary_path=arguments.cupti_summary,
         model_environment_path=arguments.model_environment,
+        model_summary_path=arguments.model_summary,
     )
     arguments.output_prefix.parent.mkdir(parents=True, exist_ok=True)
     markdown = _markdown(analysis)

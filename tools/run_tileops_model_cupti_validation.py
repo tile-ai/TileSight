@@ -15,17 +15,38 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tileops_cupti_validation import (
-    compare_model_to_cupti,
-    comparison_payload,
-    file_sha256,
-    full_native_model_time,
-    read_cupti_kernel_statistics,
-    seal_result_payload,
-    stable_json_digest,
-    validation_case_identity,
-    verify_result_payload,
-)
+if __package__:
+    from tools.tileops_cupti_validation import (
+        build_measurement_evidence_identity,
+        compare_model_to_cupti,
+        comparison_payload,
+        file_sha256,
+        full_native_model_time,
+        read_cupti_kernel_statistics,
+        retain_proven_owned_compute_pids,
+        seal_result_payload,
+        stable_json_digest,
+        validate_prediction_identity,
+        validate_stable_workload_identity,
+        validation_case_identity,
+        verify_result_payload,
+    )
+else:
+    from tileops_cupti_validation import (
+        build_measurement_evidence_identity,
+        compare_model_to_cupti,
+        comparison_payload,
+        file_sha256,
+        full_native_model_time,
+        read_cupti_kernel_statistics,
+        retain_proven_owned_compute_pids,
+        seal_result_payload,
+        stable_json_digest,
+        validate_prediction_identity,
+        validate_stable_workload_identity,
+        validation_case_identity,
+        verify_result_payload,
+    )
 
 
 class _GpuEnvironmentInvalid(RuntimeError):
@@ -146,6 +167,35 @@ def _assert_idle_locked_gpu(
     return state
 
 
+def _wait_for_idle_locked_gpu(
+    device: int,
+    expected_sm_clock_mhz: int,
+    expected_memory_clock_mhz: int,
+    *,
+    timeout_s: float = 60.0,
+) -> dict[str, Any]:
+    """Wait for three consecutive idle samples after short Nsight captures."""
+
+    consecutive = 0
+    latest: dict[str, Any] | None = None
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            latest = _assert_idle_locked_gpu(
+                device,
+                expected_sm_clock_mhz,
+                expected_memory_clock_mhz,
+            )
+        except RuntimeError:
+            consecutive = 0
+        else:
+            consecutive += 1
+            if consecutive == 3:
+                return latest
+        time.sleep(0.25)
+    raise RuntimeError(f"physical GPU {device} did not become stably idle")
+
+
 def _load_model_records(path: Path) -> dict[str, Mapping[str, Any]]:
     root = json.loads(path.read_text(encoding="utf-8"))
     records = root.get("records")
@@ -260,6 +310,19 @@ def _run_capture(
 ) -> dict[str, Any]:
     kernel_class = str(record["kernel_class"])
     test_id = str(record["test_id"])
+    stable_identity = record.get("stable_workload_identity")
+    prediction_identity = record.get("prediction_identity")
+    if not isinstance(stable_identity, Mapping) or not isinstance(
+        prediction_identity, Mapping
+    ):
+        raise TypeError("formal CUPTI capture requires workload and prediction identities")
+    validate_stable_workload_identity(stable_identity)
+    validate_prediction_identity(prediction_identity)
+    if (
+        prediction_identity["stable_workload_identity_digest"]
+        != stable_identity["identity_digest"]
+    ):
+        raise ValueError("prediction identity points to another workload")
     metadata_path = case_dir / "capture-metadata.json"
     prefix = case_dir / "capture"
     stdout_path = case_dir / "pytest.stdout"
@@ -285,6 +348,12 @@ def _run_capture(
             "TILELANG_CACHE_DIR": str(cache_dir),
             "TILESIGHT_TILEOPS_CUPTI_METADATA": str(metadata_path),
             "TILESIGHT_TILEOPS_CUPTI_EXPECTED_KERNEL": kernel_class,
+            "TILESIGHT_TILEOPS_CUPTI_STABLE_WORKLOAD_IDENTITY": json.dumps(
+                stable_identity,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
             "TILESIGHT_TILEOPS_CUPTI_WARMUP": str(arguments.warmup),
             "TILESIGHT_TILEOPS_CUPTI_CAPTURES": str(arguments.captures),
             "TILESIGHT_TILEOPS_CUPTI_INPUT_BUDGET_BYTES": str(
@@ -314,6 +383,7 @@ def _run_capture(
     ]
     started = time.monotonic()
     monitor_samples: list[dict[str, Any]] = []
+    owned_compute_pids: set[int] = set()
     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open(
         "w", encoding="utf-8"
     ) as stderr:
@@ -331,14 +401,14 @@ def _run_capture(
                     raise subprocess.TimeoutExpired(
                         command, arguments.case_timeout_seconds
                     )
-                monitor_samples.append(
-                    _gpu_monitor_sample(
-                        device=arguments.device,
-                        root_pid=process.pid,
-                        expected_sm_clock_mhz=arguments.expected_sm_clock_mhz,
-                        expected_memory_clock_mhz=arguments.expected_memory_clock_mhz,
-                    )
+                sample = _gpu_monitor_sample(
+                    device=arguments.device,
+                    root_pid=process.pid,
+                    expected_sm_clock_mhz=arguments.expected_sm_clock_mhz,
+                    expected_memory_clock_mhz=arguments.expected_memory_clock_mhz,
                 )
+                retain_proven_owned_compute_pids(sample, owned_compute_pids)
+                monitor_samples.append(sample)
                 time.sleep(arguments.gpu_monitor_interval_seconds)
         finally:
             if process.poll() is None:
@@ -398,6 +468,8 @@ def _run_capture(
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     if metadata.get("kernel_class") != kernel_class or metadata.get("test_id") != test_id:
         raise RuntimeError("capture metadata identity does not match model record")
+    if metadata.get("stable_workload_identity") != stable_identity:
+        raise RuntimeError("capture metadata workload identity does not match model record")
     measurement = metadata.get("measurement")
     if not isinstance(measurement, Mapping):
         raise TypeError("capture metadata has no measurement object")
@@ -435,6 +507,11 @@ def _run_capture(
                 **dict(compiled_identity),
                 "observed_launch_signature": list(statistics.launch_signature),
             },
+            "stable_workload_identity": dict(stable_identity),
+            "prediction_identity": dict(prediction_identity),
+            "kernel_config": metadata.get("kernel_config"),
+            "call_arguments": metadata.get("call_arguments"),
+            "tir_structural_hash": compiled_identity.get("tir_structural_hash"),
             "artifact_sha256": {
                 "capture_metadata": file_sha256(metadata_path),
                 "nsys_report": file_sha256(report_path),
@@ -497,7 +574,7 @@ def main() -> int:
         parser.error(f"unknown or non-full-native kernel classes: {sorted(unknown)!r}")
     kernel_classes = sorted(selected or records)
     try:
-        initial_gpu = _assert_idle_locked_gpu(
+        initial_gpu = _wait_for_idle_locked_gpu(
             arguments.device,
             arguments.expected_sm_clock_mhz,
             arguments.expected_memory_clock_mhz,
@@ -649,7 +726,7 @@ def main() -> int:
                 f"incomplete case directory cannot be resumed safely: {case_dir}"
             )
         try:
-            gpu_before = _assert_idle_locked_gpu(
+            gpu_before = _wait_for_idle_locked_gpu(
                 arguments.device,
                 arguments.expected_sm_clock_mhz,
                 arguments.expected_memory_clock_mhz,
@@ -705,7 +782,7 @@ def main() -> int:
                 "error_message": str(error),
             }
         try:
-            gpu_after = _assert_idle_locked_gpu(
+            gpu_after = _wait_for_idle_locked_gpu(
                 arguments.device,
                 arguments.expected_sm_clock_mhz,
                 arguments.expected_memory_clock_mhz,
@@ -721,6 +798,25 @@ def main() -> int:
             }
             gpu_after = _gpu_state(arguments.device)
         result["case_identity"] = case_identity
+        if result.get("status") == "comparable":
+            stable_identity = record.get("stable_workload_identity")
+            compiled_identity = result.get("compiled_kernel_identity")
+            if not isinstance(stable_identity, Mapping) or not isinstance(
+                compiled_identity, Mapping
+            ):
+                raise TypeError("comparable result lacks formal identities")
+            result["measurement_evidence_identity"] = (
+                build_measurement_evidence_identity(
+                    stable_workload_identity_digest=str(
+                        stable_identity["identity_digest"]
+                    ),
+                    compiled_kernel_identity=compiled_identity,
+                    launch_signature=compiled_identity["observed_launch_signature"],
+                    gpu_uuid=str(initial_gpu["uuid"]),
+                    measurement_contract=measurement_contract,
+                    run_digest=run_identity["run_identity_digest"],
+                )
+            )
         result["gpu_state_before"] = gpu_before
         result["gpu_state_after"] = gpu_after
         result["case_artifact_dir"] = case_dir.name
@@ -740,7 +836,7 @@ def main() -> int:
         )
 
     try:
-        final_gpu = _assert_idle_locked_gpu(
+        final_gpu = _wait_for_idle_locked_gpu(
             arguments.device,
             arguments.expected_sm_clock_mhz,
             arguments.expected_memory_clock_mhz,

@@ -13,6 +13,17 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from tools.tileops_cupti_validation import (
+        build_prediction_identity,
+        build_stable_workload_identity,
+    )
+else:
+    from tileops_cupti_validation import (
+        build_prediction_identity,
+        build_stable_workload_identity,
+    )
+
 USABLE_CACHE_STATUSES = {"cache_complete", "cache_approximate"}
 CACHE_STATUSES = USABLE_CACHE_STATUSES | {"cache_fallback", "cache_failed"}
 
@@ -340,6 +351,8 @@ def _request_record(request: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
     hierarchy = (
         memory.get("hierarchy") if isinstance(memory.get("hierarchy"), list) else []
     )
+
+
     bindings = (
         memory.get("phase_bindings")
         if isinstance(memory.get("phase_bindings"), list)
@@ -508,6 +521,75 @@ def _request_record(request: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
     )
 
 
+def _raw_model_request(
+    observation: dict[str, Any], request_id: str
+) -> dict[str, Any] | None:
+    performance = observation.get("model_performance")
+    if not isinstance(performance, dict):
+        return None
+    rows = performance.get("request_reports")
+    if not isinstance(rows, list):
+        return None
+    matches = [row for row in rows if row.get("request_id") == request_id]
+    if len(matches) > 1:
+        raise ValueError(f"duplicate model request report: {request_id}")
+    return matches[0] if matches else None
+
+
+def _identity_pair(
+    observation: dict[str, Any], environment: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    kernel_class = observation.get("kernel_class")
+    test_id = observation.get("test_id")
+    specialization = observation.get("entry_specialization")
+    kernel_config = observation.get("kernel_config")
+    call_arguments = observation.get("kernel_call_arguments")
+    tir_hash = observation.get("tir_structural_hash")
+    gpu = environment.get("gpu")
+    raw_request = _raw_model_request(observation, "native.full_kernel")
+    if not (
+        isinstance(kernel_class, str)
+        and isinstance(test_id, str)
+        and isinstance(specialization, dict)
+        and isinstance(kernel_config, dict)
+        and isinstance(call_arguments, dict)
+        and isinstance(tir_hash, str)
+        and isinstance(gpu, dict)
+        and isinstance(gpu.get("name"), str)
+        and isinstance(raw_request, dict)
+    ):
+        return None, None
+    architecture = gpu.get("target_architecture")
+    if not isinstance(architecture, str):
+        architecture = "sm_90a" if gpu["name"] == "NVIDIA H200" else None
+    if architecture is None:
+        return None, None
+    stable = build_stable_workload_identity(
+        kernel_class=kernel_class,
+        test_id=test_id,
+        resolved_specialization=specialization,
+        kernel_config=kernel_config,
+        call_arguments=call_arguments,
+        tir_structural_hash=tir_hash,
+        gpu_architecture=architecture,
+        gpu_device_class=gpu["name"],
+    )
+    tilesight_identity = environment.get("tilesight_source_revision")
+    if not isinstance(tilesight_identity, str) or not tilesight_identity:
+        digest = environment.get("tilesight_source_digest")
+        if not isinstance(digest, str) or not digest:
+            return stable, None
+        tilesight_identity = f"source-sha256:{digest}"
+    prediction = build_prediction_identity(
+        stable_workload_identity_digest=stable["identity_digest"],
+        adapter_revision=str(environment["adapter_revision"]),
+        tilesight_revision=tilesight_identity,
+        calibration_digest=str(environment["calibration_profile_digest"]),
+        model_request=raw_request,
+    )
+    return stable, prediction
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group(required=True)
@@ -550,6 +632,7 @@ def main() -> int:
     observations, replay_audit = _merge_scans(
         scans, reconciliation=reconciliation
     )
+    identity_environment = scans[0][1]
     op_index = _op_index(reconciliation)
 
     disposition_counts: Counter[str] = Counter()
@@ -722,12 +805,20 @@ def main() -> int:
         diagnostic_counts.update(item_diagnostic_codes)
         if item.get("exception_type"):
             profile_interruption_counts[str(item["exception_type"])] += 1
+        stable_identity, prediction_identity = _identity_pair(
+            item, identity_environment
+        )
         records.append(
             {
                 "kernel_class": kernel_class,
                 "op_classes": op_index.get(str(kernel_class), []),
                 "test_id": item.get("test_id"),
                 "specialization": item.get("entry_specialization"),
+                "kernel_config": item.get("kernel_config"),
+                "kernel_call_arguments": item.get("kernel_call_arguments"),
+                "tir_structural_hash": item.get("tir_structural_hash"),
+                "stable_workload_identity": stable_identity,
+                "prediction_identity": prediction_identity,
                 "disposition": disposition,
                 "entry_provider_status": item.get("entry_provider_status"),
                 "overall_status": overall_status,

@@ -1,0 +1,1910 @@
+{
+  "cases": [
+    {
+      "case_id": "scale.pointwise.small.underfilled",
+      "case_spec_digest": "cbc3cf23852b54aecdaa9e5aec1f303737f08edae3b585b1fa91051927bab7a7",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "pointwise",
+        "element_count": 256,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ec52350f554a456a1d506416684ea255d9bf97bbad5f9d3ee2133cc17744becb",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.small.exact_one_wave",
+      "case_spec_digest": "8e919e44251ccfc84391461ebf7118ea63d440a747b7b4427531185cee8fcd07",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "pointwise",
+        "element_count": 270336,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "small"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ec52350f554a456a1d506416684ea255d9bf97bbad5f9d3ee2133cc17744becb",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.small.multi_wave",
+      "case_spec_digest": "aa4dde1da878fa8a234785e6fcfca48b6981920ecc8883f2d51dcadcfc74db7d",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "pointwise",
+        "element_count": 630784,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "small"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ec52350f554a456a1d506416684ea255d9bf97bbad5f9d3ee2133cc17744becb",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.medium.underfilled",
+      "case_spec_digest": "71766a007550c0db65ebad333239b3e244210532b317dae5fb9ca26e1d93c1a0",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "pointwise",
+        "element_count": 1024,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "d4aed5d8dfbf8abe435a2357b729b3e4158d6870fa0377e48f7a075912767cf6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.medium.exact_one_wave",
+      "case_spec_digest": "8bc73059660c181bc190a4761784fc3c750ab211664abace742cbe5e2c6d1259",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "pointwise",
+        "element_count": 1081344,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "medium"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "d4aed5d8dfbf8abe435a2357b729b3e4158d6870fa0377e48f7a075912767cf6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.medium.multi_wave",
+      "case_spec_digest": "1bad96dee9f816f8f1e2e9432154e7336f9907be97a904766e04279d642c92ed",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "pointwise",
+        "element_count": 2523136,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "medium"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "d4aed5d8dfbf8abe435a2357b729b3e4158d6870fa0377e48f7a075912767cf6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.large.underfilled",
+      "case_spec_digest": "b7195c2acec37613d145283df3973912892da80217227f016203755fce6eb9b2",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "pointwise",
+        "element_count": 4096,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "78d4063d42a21a215d02dff436ba6c77a56bc220ca17b79de95d6e4512e6dfae",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.large.exact_one_wave",
+      "case_spec_digest": "6b6572399b499bd9f9670840cbb7412ed99a7f29f12a4f9f98f273d0fcc92e8b",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "pointwise",
+        "element_count": 4325376,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "large"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "78d4063d42a21a215d02dff436ba6c77a56bc220ca17b79de95d6e4512e6dfae",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.pointwise.large.multi_wave",
+      "case_spec_digest": "de38ecb92a8c291382b8d38cd433cc02af799923b7302de4801c7129c2c31f3a",
+      "fixture_case": {
+        "declared_work_metric": "logical_arithmetic_operations_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "pointwise",
+        "element_count": 10092544,
+        "fixture_kind": "pointwise",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "large"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_arithmetic_operations_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "78d4063d42a21a215d02dff436ba6c77a56bc220ca17b79de95d6e4512e6dfae",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "pointwise"
+    },
+    {
+      "case_id": "scale.reduction.small.underfilled",
+      "case_spec_digest": "fffc969a915b8b22b115a7156ca98687331e0e0b9a2bcbf99cfd8fe42c47e89c",
+      "fixture_case": {
+        "columns": 256,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 1,
+        "rows": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ccd73fa34f2186b2d0dbfacde28366d89538ec4f7ab8f43cf0aea669090019f6",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "small",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.small.exact_one_wave",
+      "case_spec_digest": "327f127626a421d96191de261624614d92f5646ba85418b08a21edc1c4ef34cd",
+      "fixture_case": {
+        "columns": 256,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 2112,
+        "rows": 2112,
+        "work_tier": "small"
+      },
+      "grid_count": 2112,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ccd73fa34f2186b2d0dbfacde28366d89538ec4f7ab8f43cf0aea669090019f6",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "small",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.small.multi_wave",
+      "case_spec_digest": "3d1642da834947b4d36a654f0667a06f5f4bed8655ed979160592f5d6612b606",
+      "fixture_case": {
+        "columns": 256,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 256,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 4928,
+        "rows": 4928,
+        "work_tier": "small"
+      },
+      "grid_count": 4928,
+      "grid_tier": "multi_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 256,
+      "residency_evidence_digest": "ccd73fa34f2186b2d0dbfacde28366d89538ec4f7ab8f43cf0aea669090019f6",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "small",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.medium.underfilled",
+      "case_spec_digest": "889329a3d04f0b8dbc78499660df83113f25eeba99aa9220fbeee36921a190f8",
+      "fixture_case": {
+        "columns": 4096,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 1,
+        "rows": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6315cf02c1459ee7ebabfdfa329db17e5253469d791f9a35e3a55f47cdfad134",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "medium",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.medium.exact_one_wave",
+      "case_spec_digest": "a697f16f0ab6e3f33d547f8482de2aa74cd7d383fb080bc0f1b61a7e793ea73e",
+      "fixture_case": {
+        "columns": 4096,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 2112,
+        "rows": 2112,
+        "work_tier": "medium"
+      },
+      "grid_count": 2112,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6315cf02c1459ee7ebabfdfa329db17e5253469d791f9a35e3a55f47cdfad134",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "medium",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.medium.multi_wave",
+      "case_spec_digest": "0f566540001be3147904fab7737ac7c6e1bb831f1efebbada64b831e403af3ef",
+      "fixture_case": {
+        "columns": 4096,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 4928,
+        "rows": 4928,
+        "work_tier": "medium"
+      },
+      "grid_count": 4928,
+      "grid_tier": "multi_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6315cf02c1459ee7ebabfdfa329db17e5253469d791f9a35e3a55f47cdfad134",
+      "resident_ctas_per_sm": 16,
+      "sm_count": 132,
+      "wave_capacity": 2112,
+      "work_tier": "medium",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.large.underfilled",
+      "case_spec_digest": "fa8ad65d4133a65a85d21d00ce6ca7909efb4abaf6a8c9c45606d91870a43fd3",
+      "fixture_case": {
+        "columns": 8192,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 8192,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 1,
+        "rows": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 8192,
+      "residency_evidence_digest": "3346ce2f1f1406688d3d8aa312005f6e2c44827221706b7fe9476f4f1dc3f8a7",
+      "resident_ctas_per_sm": 12,
+      "sm_count": 132,
+      "wave_capacity": 1584,
+      "work_tier": "large",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.large.exact_one_wave",
+      "case_spec_digest": "33115c93b6c96c52efb48259b3e7b697337e29bcbc1fbe45d5741138f1a48486",
+      "fixture_case": {
+        "columns": 8192,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 8192,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 1584,
+        "rows": 1584,
+        "work_tier": "large"
+      },
+      "grid_count": 1584,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 8192,
+      "residency_evidence_digest": "3346ce2f1f1406688d3d8aa312005f6e2c44827221706b7fe9476f4f1dc3f8a7",
+      "resident_ctas_per_sm": 12,
+      "sm_count": 132,
+      "wave_capacity": 1584,
+      "work_tier": "large",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.reduction.large.multi_wave",
+      "case_spec_digest": "2c5406ce96459e5eeea62f62b459ebbe8236ef9da501cca185e0ea4cba8eddf5",
+      "fixture_case": {
+        "columns": 8192,
+        "declared_work_metric": "reduced_elements_per_active_cta",
+        "declared_work_value": 8192,
+        "declared_workload": "reduction",
+        "fixture_kind": "reduction",
+        "kernel_config": {
+          "block_m": 1,
+          "threads": 128
+        },
+        "requested_grid_count": 3696,
+        "rows": 3696,
+        "work_tier": "large"
+      },
+      "grid_count": 3696,
+      "grid_tier": "multi_wave",
+      "metric_kind": "reduced_elements_per_active_cta",
+      "metric_value": 8192,
+      "residency_evidence_digest": "3346ce2f1f1406688d3d8aa312005f6e2c44827221706b7fe9476f4f1dc3f8a7",
+      "resident_ctas_per_sm": 12,
+      "sm_count": 132,
+      "wave_capacity": 1584,
+      "work_tier": "large",
+      "workload": "reduction"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.small.underfilled",
+      "case_spec_digest": "50499d1d939b29137b8e1671b74f12166e31e982bd12d70eeb95a1c6906213cd",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 256,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "a3dc1ca1a9001f06e026aaf50ec9e7bccc853a9892b2b282f882b8f59a5bbc03",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.small.exact_one_wave",
+      "case_spec_digest": "1db2d84b76073a3b36a5ecd35fa6ccd84548845f70b082c68b72a822f91499d9",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 270336,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "small"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "a3dc1ca1a9001f06e026aaf50ec9e7bccc853a9892b2b282f882b8f59a5bbc03",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.small.multi_wave",
+      "case_spec_digest": "5c207928857f7fad550cf594da45203201952f1f1468170060b9266dbe62fc7f",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 1024,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 630784,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 1,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "small"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 1024,
+      "residency_evidence_digest": "a3dc1ca1a9001f06e026aaf50ec9e7bccc853a9892b2b282f882b8f59a5bbc03",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.medium.underfilled",
+      "case_spec_digest": "a593fb840338e9b94c1fc33efbfd99fcdcdcbcade5c548c61818dafe97be37c6",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 1024,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6e190270d001e25edab874f6c8924c06933996a6acb136c71e9d45979e70d638",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.medium.exact_one_wave",
+      "case_spec_digest": "af9dbc0d5ad702acdae6bad0426bc3ef8b79d1d1aef7bf0a2afa9e1cec44ee54",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 1081344,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "medium"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6e190270d001e25edab874f6c8924c06933996a6acb136c71e9d45979e70d638",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.medium.multi_wave",
+      "case_spec_digest": "1320ba3aa9fc44735d4a3f158eeeadc2e3dc749bf514b6d7cd07e4ec1932c7d7",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 4096,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 2523136,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "medium"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 4096,
+      "residency_evidence_digest": "6e190270d001e25edab874f6c8924c06933996a6acb136c71e9d45979e70d638",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.large.underfilled",
+      "case_spec_digest": "078055ba78738ee6d50628c4af9b8a1a5a420bd1050ecd409c23b66903348923",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 16384,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 4096,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 16384,
+      "residency_evidence_digest": "de49f3f8ab44010b46a7cc186139be404b4e6e829d067b7c61a67cee09ff6be6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.large.exact_one_wave",
+      "case_spec_digest": "57b901af5944df1a44ac7cf3be3289268347ea41dee9e0477f6b8017a76b3825",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 16384,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 4325376,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "work_tier": "large"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 16384,
+      "residency_evidence_digest": "de49f3f8ab44010b46a7cc186139be404b4e6e829d067b7c61a67cee09ff6be6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.coalesced_ldst.large.multi_wave",
+      "case_spec_digest": "a260b0486ed9f1af7d5300408cb8abd44fe18cde8865a10b8f3a8f7a361268de",
+      "fixture_case": {
+        "declared_work_metric": "logical_bytes_per_active_cta",
+        "declared_work_value": 16384,
+        "declared_workload": "coalesced_ldst",
+        "element_count": 10092544,
+        "fixture_kind": "coalesced_ldst",
+        "kernel_config": {
+          "num_per_thread": 16,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "work_tier": "large"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "logical_bytes_per_active_cta",
+      "metric_value": 16384,
+      "residency_evidence_digest": "de49f3f8ab44010b46a7cc186139be404b4e6e829d067b7c61a67cee09ff6be6",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "large",
+      "workload": "coalesced_ldst"
+    },
+    {
+      "case_id": "scale.tma_transport.small.underfilled",
+      "case_spec_digest": "9101dcee1b676f1ca803e5cfbdbd01449b93b93836f14e1881b1cf4645bd1b68",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 32768,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 32768,
+      "residency_evidence_digest": "1b1b1887b2c339192900b849ada90a59505cb297661bc29ede53441571b1a9fe",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.small.exact_one_wave",
+      "case_spec_digest": "bd37a90f20f94abfa3aa1d4e966ccd57a6338443029f1cd0fd8b81e9d8b8ad58",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 32768,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "small"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 32768,
+      "residency_evidence_digest": "1b1b1887b2c339192900b849ada90a59505cb297661bc29ede53441571b1a9fe",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.small.multi_wave",
+      "case_spec_digest": "7e58ef8f095c160e24f3f07847d9103f1a6fd383b33861471c895a15d67604e5",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 32768,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "small"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 32768,
+      "residency_evidence_digest": "1b1b1887b2c339192900b849ada90a59505cb297661bc29ede53441571b1a9fe",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.medium.underfilled",
+      "case_spec_digest": "8a6f459a35f23acf293db47696cc4d8b856f36a418c77c5c52f1764fe654bdcb",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 262144,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 262144,
+      "residency_evidence_digest": "d1c3ef04447be283858f95737ac96aa41e536a855d2fe9c829507bfed4cec14b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.medium.exact_one_wave",
+      "case_spec_digest": "28cf0372bdc3787450178447eec756d8f73370defb01ee4c1210fd23248dd5e1",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 262144,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "medium"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 262144,
+      "residency_evidence_digest": "d1c3ef04447be283858f95737ac96aa41e536a855d2fe9c829507bfed4cec14b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.medium.multi_wave",
+      "case_spec_digest": "e7214c72667008a828b391eebde29f860d3003565f5e924c599456ed022c699b",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 262144,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "medium"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 262144,
+      "residency_evidence_digest": "d1c3ef04447be283858f95737ac96aa41e536a855d2fe9c829507bfed4cec14b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.large.underfilled",
+      "case_spec_digest": "add9d4fbb4eb71b74cd5e1eca8f8564f40adcfbf3373114c54ec21f0dd4dd8bb",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "62d005d2ea7d81f1d703b2b3ef7f3473ea3c53db5ee35cdc9fbb04ce5f8d04f0",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.large.exact_one_wave",
+      "case_spec_digest": "e1a73d292c4fed6a3695bff7e3162f71aa831b33675cf35d655c753b3894cc4c",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "large"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "62d005d2ea7d81f1d703b2b3ef7f3473ea3c53db5ee35cdc9fbb04ce5f8d04f0",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.tma_transport.large.multi_wave",
+      "case_spec_digest": "551757be1ff198400117f6d1a4f18f344cc45595bf78545570284aab87ea871c",
+      "fixture_case": {
+        "declared_work_metric": "tma_logical_bytes_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "tma_transport",
+        "fixture_kind": "tma_transport",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "large"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tma_logical_bytes_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "62d005d2ea7d81f1d703b2b3ef7f3473ea3c53db5ee35cdc9fbb04ce5f8d04f0",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "tma_transport"
+    },
+    {
+      "case_id": "scale.sfu_chain.small.underfilled",
+      "case_spec_digest": "9822aa263ac3c707bd3f1480c2640d9903c97dc45bdf85dd60a53dea96028f36",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 1,
+        "declared_workload": "sfu_chain",
+        "element_count": 2048,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "sfu_variant": "exp",
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 1,
+      "residency_evidence_digest": "aade215784384dd27d3dcd0278eb74a529a8200a4935304cc77b9117397dfa7b",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.small.exact_one_wave",
+      "case_spec_digest": "0ca587815b7d502230d91c9dae04d21e7f3a04e6dae0f80c079375b033d75f2d",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 1,
+        "declared_workload": "sfu_chain",
+        "element_count": 2162688,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "sfu_variant": "exp",
+        "work_tier": "small"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 1,
+      "residency_evidence_digest": "aade215784384dd27d3dcd0278eb74a529a8200a4935304cc77b9117397dfa7b",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.small.multi_wave",
+      "case_spec_digest": "4e25eb0b48f377a3a19b1af8e4c93b59d626c896332b6a6cc2cdfa6810c15703",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 1,
+        "declared_workload": "sfu_chain",
+        "element_count": 5046272,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "sfu_variant": "exp",
+        "work_tier": "small"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 1,
+      "residency_evidence_digest": "aade215784384dd27d3dcd0278eb74a529a8200a4935304cc77b9117397dfa7b",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "small",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.medium.underfilled",
+      "case_spec_digest": "f79c664e5b971343406638747be1542558462465921f2a30443c39ac018780d5",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 2,
+        "declared_workload": "sfu_chain",
+        "element_count": 2048,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "sfu_variant": "softplus",
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 2,
+      "residency_evidence_digest": "07e5c75c561b13ad181dafb1e4730065c0b320fcd98b968dcb541fd442b8ff7a",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.medium.exact_one_wave",
+      "case_spec_digest": "485ba871da56162f18fed643e7cd47347f40be3d7f04cbd7b9f3a10af03a14c8",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 2,
+        "declared_workload": "sfu_chain",
+        "element_count": 2162688,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1056,
+        "sfu_variant": "softplus",
+        "work_tier": "medium"
+      },
+      "grid_count": 1056,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 2,
+      "residency_evidence_digest": "07e5c75c561b13ad181dafb1e4730065c0b320fcd98b968dcb541fd442b8ff7a",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.medium.multi_wave",
+      "case_spec_digest": "08915aef6c57a9275921dd3c6f6e5f82350f230488dad3be26224c62f7a8bbad",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 2,
+        "declared_workload": "sfu_chain",
+        "element_count": 5046272,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 2464,
+        "sfu_variant": "softplus",
+        "work_tier": "medium"
+      },
+      "grid_count": 2464,
+      "grid_tier": "multi_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 2,
+      "residency_evidence_digest": "07e5c75c561b13ad181dafb1e4730065c0b320fcd98b968dcb541fd442b8ff7a",
+      "resident_ctas_per_sm": 8,
+      "sm_count": 132,
+      "wave_capacity": 1056,
+      "work_tier": "medium",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.large.underfilled",
+      "case_spec_digest": "c839306ac3fee133e8ae8f3eab07f8111c1c664bd6a6acc85a3f936246872bb8",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 3,
+        "declared_workload": "sfu_chain",
+        "element_count": 2048,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1,
+        "sfu_variant": "mish",
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 3,
+      "residency_evidence_digest": "8f1a425119122f48319b3705fd7aaa36baa276975ca65f7a82ec778c22e600f6",
+      "resident_ctas_per_sm": 6,
+      "sm_count": 132,
+      "wave_capacity": 792,
+      "work_tier": "large",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.large.exact_one_wave",
+      "case_spec_digest": "2efad7da521e243b42046fff76e199c87df906edb864f9e582da17e36f2a31f7",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 3,
+        "declared_workload": "sfu_chain",
+        "element_count": 1622016,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 792,
+        "sfu_variant": "mish",
+        "work_tier": "large"
+      },
+      "grid_count": 792,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 3,
+      "residency_evidence_digest": "8f1a425119122f48319b3705fd7aaa36baa276975ca65f7a82ec778c22e600f6",
+      "resident_ctas_per_sm": 6,
+      "sm_count": 132,
+      "wave_capacity": 792,
+      "work_tier": "large",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.sfu_chain.large.multi_wave",
+      "case_spec_digest": "745ed445f13a354b38ca4a28d1052a9a46d3d16990a26e5c5c6b8483ef1d1296",
+      "fixture_case": {
+        "declared_work_metric": "dependent_sfu_operations_per_element",
+        "declared_work_value": 3,
+        "declared_workload": "sfu_chain",
+        "element_count": 3784704,
+        "fixture_kind": "sfu_chain",
+        "kernel_config": {
+          "num_per_thread": 8,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "requested_grid_count": 1848,
+        "sfu_variant": "mish",
+        "work_tier": "large"
+      },
+      "grid_count": 1848,
+      "grid_tier": "multi_wave",
+      "metric_kind": "dependent_sfu_operations_per_element",
+      "metric_value": 3,
+      "residency_evidence_digest": "8f1a425119122f48319b3705fd7aaa36baa276975ca65f7a82ec778c22e600f6",
+      "resident_ctas_per_sm": 6,
+      "sm_count": 132,
+      "wave_capacity": 792,
+      "work_tier": "large",
+      "workload": "sfu_chain"
+    },
+    {
+      "case_id": "scale.wgmma.small.underfilled",
+      "case_spec_digest": "e3e20d4306106059c02046ddc0f75f47136d9cbb8ebfa30518699fb8da68072a",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "413924b18ece5b6106d800225ae2e738e70202864d2325821780ef93afcd713b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.small.exact_one_wave",
+      "case_spec_digest": "b311152234602a1cfd72991c2586d12d88fc40764dff835cacc132f915357532",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "small"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "413924b18ece5b6106d800225ae2e738e70202864d2325821780ef93afcd713b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.small.multi_wave",
+      "case_spec_digest": "94264d39d8a66bfce4a3876fce4559851159b2c7bf6a876f5f17441c6b221f0f",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 2097152,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 64,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "small"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 2097152,
+      "residency_evidence_digest": "413924b18ece5b6106d800225ae2e738e70202864d2325821780ef93afcd713b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "small",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.medium.underfilled",
+      "case_spec_digest": "342e8fc0269a7ecd0229a87bd12fad2ad08832adae112fff04ebf5ce281eb510",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "93381af0463fa1ebaa30d1ff71c38ed0e1043277e17fbd1072c9406664c6678b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.medium.exact_one_wave",
+      "case_spec_digest": "c37d39357534e40e470d0e79840bc9cb879deb341377018156eb331cb2c42372",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "medium"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "93381af0463fa1ebaa30d1ff71c38ed0e1043277e17fbd1072c9406664c6678b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.medium.multi_wave",
+      "case_spec_digest": "e3e43a9fdc3781a41a0caeb7fbdc8bc4047d60e19f9a5ae76b478108c29e403d",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 512,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "medium"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "93381af0463fa1ebaa30d1ff71c38ed0e1043277e17fbd1072c9406664c6678b",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "medium",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.large.underfilled",
+      "case_spec_digest": "2ed89a7d21243aed6a1a372e9707af65e71401093ade037b822c86371cd053a5",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 134217728,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 128,
+        "requested_grid_count": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 134217728,
+      "residency_evidence_digest": "1c4f451c4f16995e93fa0a14aed64cba2d7331429bf6675d93342e6892b7feca",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.large.exact_one_wave",
+      "case_spec_digest": "8d68708d0865d1b1339cc38c5bacdd9c47bc4aa39684bb0de328333462db1edb",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 134217728,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 16896,
+        "requested_grid_count": 132,
+        "work_tier": "large"
+      },
+      "grid_count": 132,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 134217728,
+      "residency_evidence_digest": "1c4f451c4f16995e93fa0a14aed64cba2d7331429bf6675d93342e6892b7feca",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.wgmma.large.multi_wave",
+      "case_spec_digest": "cefecfbe159e0ff2c6203697acfb5ca95ac98b5915b3ce93a01e27c683f2ac5f",
+      "fixture_case": {
+        "declared_work_metric": "tensor_flops_per_active_cta",
+        "declared_work_value": 134217728,
+        "declared_workload": "wgmma",
+        "fixture_kind": "wgmma",
+        "k": 4096,
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "m": 128,
+        "n": 39424,
+        "requested_grid_count": 308,
+        "work_tier": "large"
+      },
+      "grid_count": 308,
+      "grid_tier": "multi_wave",
+      "metric_kind": "tensor_flops_per_active_cta",
+      "metric_value": 134217728,
+      "residency_evidence_digest": "1c4f451c4f16995e93fa0a14aed64cba2d7331429bf6675d93342e6892b7feca",
+      "resident_ctas_per_sm": 1,
+      "sm_count": 132,
+      "wave_capacity": 132,
+      "work_tier": "large",
+      "workload": "wgmma"
+    },
+    {
+      "case_id": "scale.composite_dag.small.underfilled",
+      "case_spec_digest": "e5aa534cabb185cf7d5bde220a66c4f143b9110ba2b420a7ffcc7c7944e67b32",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 524288,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 64,
+        "q_len": 64,
+        "requested_grid_count": 1,
+        "work_tier": "small"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 524288,
+      "residency_evidence_digest": "3a805cd94ba14a9378a05fe6988ae1230eeec09ee2a98a1f478c56a48ab16925",
+      "resident_ctas_per_sm": 5,
+      "sm_count": 132,
+      "wave_capacity": 660,
+      "work_tier": "small",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.small.exact_one_wave",
+      "case_spec_digest": "72b2a39eb382560a8a2c84e32b50e61882003d23baeb8bfd8f0c62f9d9ecd9cd",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 524288,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 64,
+        "q_len": 42240,
+        "requested_grid_count": 660,
+        "work_tier": "small"
+      },
+      "grid_count": 660,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 524288,
+      "residency_evidence_digest": "3a805cd94ba14a9378a05fe6988ae1230eeec09ee2a98a1f478c56a48ab16925",
+      "resident_ctas_per_sm": 5,
+      "sm_count": 132,
+      "wave_capacity": 660,
+      "work_tier": "small",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.small.multi_wave",
+      "case_spec_digest": "2d75c5dd99c1277d3e695f15847481298551728bc72a7676764f5a356c72cd25",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 524288,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 64,
+        "q_len": 98560,
+        "requested_grid_count": 1540,
+        "work_tier": "small"
+      },
+      "grid_count": 1540,
+      "grid_tier": "multi_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 524288,
+      "residency_evidence_digest": "3a805cd94ba14a9378a05fe6988ae1230eeec09ee2a98a1f478c56a48ab16925",
+      "resident_ctas_per_sm": 5,
+      "sm_count": 132,
+      "wave_capacity": 660,
+      "work_tier": "small",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.medium.underfilled",
+      "case_spec_digest": "afdea0897283284ee2e9e0a2f7127cbd72848cb33f7a708388cc19ed4d26e634",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 4194304,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 512,
+        "q_len": 64,
+        "requested_grid_count": 1,
+        "work_tier": "medium"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 4194304,
+      "residency_evidence_digest": "5fdc4dcf218716b329c422d32cf4836e365d804325b95cd195f3af98981f57b9",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "medium",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.medium.exact_one_wave",
+      "case_spec_digest": "4f472d73d121aa4bd99e4694ae36c45ab2e95935b1d553745ccf16f8d45702f5",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 4194304,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 512,
+        "q_len": 33792,
+        "requested_grid_count": 528,
+        "work_tier": "medium"
+      },
+      "grid_count": 528,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 4194304,
+      "residency_evidence_digest": "5fdc4dcf218716b329c422d32cf4836e365d804325b95cd195f3af98981f57b9",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "medium",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.medium.multi_wave",
+      "case_spec_digest": "7ca686caf8c83dfb808151da177ec6d6ff85ec0c6914878140acfc0e28bc25fc",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 4194304,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 512,
+        "q_len": 78848,
+        "requested_grid_count": 1232,
+        "work_tier": "medium"
+      },
+      "grid_count": 1232,
+      "grid_tier": "multi_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 4194304,
+      "residency_evidence_digest": "5fdc4dcf218716b329c422d32cf4836e365d804325b95cd195f3af98981f57b9",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "medium",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.large.underfilled",
+      "case_spec_digest": "3b88c562fdd3a78a4b0abaecc6f55fc9f9d8f6bc1ac173452eec34ec570212ec",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 2048,
+        "q_len": 64,
+        "requested_grid_count": 1,
+        "work_tier": "large"
+      },
+      "grid_count": 1,
+      "grid_tier": "underfilled",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "42eef85558fdc4f02f27061421b3481afa1aba31100c71259228ecac0dbe3582",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "large",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.large.exact_one_wave",
+      "case_spec_digest": "cf0c0014c9fd2fddedec54e06734bd4cada16c4c40333d766881623ad71c8de1",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 2048,
+        "q_len": 33792,
+        "requested_grid_count": 528,
+        "work_tier": "large"
+      },
+      "grid_count": 528,
+      "grid_tier": "exact_one_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "42eef85558fdc4f02f27061421b3481afa1aba31100c71259228ecac0dbe3582",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "large",
+      "workload": "composite_dag"
+    },
+    {
+      "case_id": "scale.composite_dag.large.multi_wave",
+      "case_spec_digest": "0a66a420aa229c64216044499524dd511bae0d112872e864b5ce039f30f27a50",
+      "fixture_case": {
+        "batch": 1,
+        "declared_work_metric": "qk_tensor_flops_per_query_cta",
+        "declared_work_value": 16777216,
+        "declared_workload": "composite_dag",
+        "fixture_kind": "composite_dag",
+        "head_dim": 64,
+        "heads": 1,
+        "heads_kv": 1,
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 1,
+          "threads": 128
+        },
+        "kv_len": 2048,
+        "q_len": 78848,
+        "requested_grid_count": 1232,
+        "work_tier": "large"
+      },
+      "grid_count": 1232,
+      "grid_tier": "multi_wave",
+      "metric_kind": "qk_tensor_flops_per_query_cta",
+      "metric_value": 16777216,
+      "residency_evidence_digest": "42eef85558fdc4f02f27061421b3481afa1aba31100c71259228ecac0dbe3582",
+      "resident_ctas_per_sm": 4,
+      "sm_count": 132,
+      "wave_capacity": 528,
+      "work_tier": "large",
+      "workload": "composite_dag"
+    }
+  ],
+  "inventory_digest": "a641d844fe199e3cb514bf9aba374dbbfc06a9836da1b79dc62ad8b0106965d3",
+  "role": "scale_acceptance_inventory",
+  "schema_version": "tileops-scale-acceptance-inventory/v1",
+  "selection_policy": {
+    "grid_tiers": [
+      "underfilled",
+      "exact_one_wave",
+      "multi_wave"
+    ],
+    "multi_wave_grid_formula": "2 * wave_capacity + max(1, wave_capacity // 3)",
+    "timing_evidence_used": false,
+    "work_tiers": [
+      "small",
+      "medium",
+      "large"
+    ]
+  },
+  "source_provenance": {
+    "adapter_revision": "e47c69b5a8ea90ee823253a35520cdfadf825b5c",
+    "fixture_sha256": "7090c45103935456a197b9d65ed38a5541a6e5ba6d751e072f86cde606d021b9",
+    "probe_evidence_digest": "19f9ee4ee391ea4f3ad9c845e2e386adad0190684587b75b088c94192d561cd4",
+    "probe_evidence_sha256": "f750002a2a1488bacebfd674bac1709b4683897b6fc8c23736cf0d2c104c6c18",
+    "tileops_revision": "95ba6cae"
+  },
+  "state": "frozen_before_measurement"
+}

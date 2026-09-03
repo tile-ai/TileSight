@@ -11,11 +11,18 @@ from pathlib import Path
 from statistics import fmean, median
 from typing import Any
 
-from tileops_cupti_validation import (
-    assign_input_size_terciles,
-    stable_json_digest,
-    verify_result_payload,
-)
+if __package__:
+    from tools.tileops_cupti_validation import (
+        assign_input_size_terciles,
+        stable_json_digest,
+        verify_result_payload,
+    )
+else:
+    from tileops_cupti_validation import (
+        assign_input_size_terciles,
+        stable_json_digest,
+        verify_result_payload,
+    )
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -310,6 +317,14 @@ def main() -> int:
             "artifact_inventory": row.get("artifact_inventory", {}),
             "case_artifact_dir": row.get("case_artifact_dir"),
             "case_identity": row.get("case_identity"),
+            "stable_workload_identity": row.get("stable_workload_identity"),
+            "prediction_identity": row.get("prediction_identity"),
+            "measurement_evidence_identity": row.get(
+                "measurement_evidence_identity"
+            ),
+            "kernel_config": row.get("kernel_config"),
+            "call_arguments": row.get("call_arguments"),
+            "tir_structural_hash": row.get("tir_structural_hash"),
             "compiled_kernel_identity": row.get("compiled_kernel_identity"),
             "gpu_state_before": row.get("gpu_state_before"),
             "gpu_state_after": row.get("gpu_state_after"),
