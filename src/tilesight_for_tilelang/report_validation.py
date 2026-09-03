@@ -18,8 +18,11 @@ from .public_contracts import (
     CacheAccessReport,
     CacheHierarchyReport,
     CacheModelAssumptions,
+    CacheProjectionBlockerReport,
+    CacheTraversalProvenance,
     CacheUtilizationFinding,
     MemoryTrafficReport,
+    NumericRequestResult,
     RequestMemoryAnalysis,
     SharedMemoryPhaseReport,
 )
@@ -315,6 +318,30 @@ def _decode_hierarchy(value: Any, path: str) -> CacheHierarchyReport:
         model_assumptions=_decode_model_assumptions(
             item["model_assumptions"], f"{path}.model_assumptions"
         ),
+        traversal_provenance=CacheTraversalProvenance(
+            kind=_string(
+                item["traversal_provenance"]["kind"],
+                f"{path}.traversal_provenance.kind",
+            ),
+            source=_string(
+                item["traversal_provenance"]["source"],
+                f"{path}.traversal_provenance.source",
+            ),
+            sm_count=_integer(
+                item["traversal_provenance"]["sm_count"],
+                f"{path}.traversal_provenance.sm_count",
+            ),
+            row_panel=_integer(
+                item["traversal_provenance"]["row_panel"],
+                f"{path}.traversal_provenance.row_panel",
+                nullable=True,
+            ),
+            wave_size=_integer(
+                item["traversal_provenance"]["wave_size"],
+                f"{path}.traversal_provenance.wave_size",
+                nullable=True,
+            ),
+        ),
         assumptions=_strings(item["assumptions"], f"{path}.assumptions"),
         diagnostics=tuple(
             _decode_diagnostic(diagnostic, f"{path}.diagnostics[{index}]")
@@ -353,6 +380,9 @@ def _decode_shared(value: Any, path: str) -> SharedMemoryPhaseReport:
     return SharedMemoryPhaseReport(
         tilesight_phase_id=_string(
             item["tilesight_phase_id"], f"{path}.tilesight_phase_id"
+        ),
+        semantic_operation_ids=_strings(
+            item["semantic_operation_ids"], f"{path}.semantic_operation_ids"
         ),
         read_bytes_per_occurrence=_number(
             item["read_bytes_per_occurrence"], f"{path}.read_bytes_per_occurrence"
@@ -433,10 +463,34 @@ def _decode_memory(value: Any, path: str) -> RequestMemoryAnalysis:
         reason_code=_string(item["reason_code"], f"{path}.reason_code", nullable=True),
         reason=_string(item["reason"], f"{path}.reason", nullable=True),
         assumptions=_strings(item["assumptions"], f"{path}.assumptions"),
+        blockers=tuple(
+            CacheProjectionBlockerReport(
+                region_id=_string(
+                    blocker["region_id"], f"{path}.blockers[{index}].region_id"
+                ),
+                code=_string(blocker["code"], f"{path}.blockers[{index}].code"),
+                message=_string(
+                    blocker["message"], f"{path}.blockers[{index}].message"
+                ),
+                uncovered_access_ids=_strings(
+                    blocker["uncovered_access_ids"],
+                    f"{path}.blockers[{index}].uncovered_access_ids",
+                ),
+            )
+            for index, blocker in enumerate(
+                _array(item["blockers"], f"{path}.blockers")
+            )
+        ),
     )
 
 
 def _validate_numeric(result: Mapping[str, Any], index: int) -> None:
+    if type(result.get("request_id")) is not str or not result["request_id"]:
+        _fail(f"numeric result {index} request_id must be non-empty")
+    if result.get("request_scope") not in {"periodic_dag", "full_native"}:
+        _fail(f"numeric result {index} has unknown request scope")
+    if result.get("overall_status") not in _OVERALL_STATUSES:
+        _fail(f"numeric result {index} has invalid overall status")
     scope = result.get("executable_scope")
     periodic = result.get("periodic")
     native = result.get("native")
@@ -593,4 +647,25 @@ def require_valid_report(value: Any) -> dict[str, Any]:
     return require_valid_report_payload(value)
 
 
-__all__ = ["require_valid_report", "require_valid_report_payload"]
+def require_valid_numeric_request_result_payload(value: Any) -> dict[str, Any]:
+    """Validate one durable numeric-request payload independently of a report."""
+
+    payload = _canonicalize(value, path="numeric_request_result")
+    if not isinstance(payload, dict):
+        _fail("numeric request result must be an object")
+    _validate_numeric(payload, 0)
+    return payload
+
+
+def require_valid_numeric_request_result(value: Any) -> dict[str, Any]:
+    if type(value) is not NumericRequestResult:
+        _fail("numeric Python result must be exactly NumericRequestResult")
+    return require_valid_numeric_request_result_payload(value)
+
+
+__all__ = [
+    "require_valid_numeric_request_result",
+    "require_valid_numeric_request_result_payload",
+    "require_valid_report",
+    "require_valid_report_payload",
+]

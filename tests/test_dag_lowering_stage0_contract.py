@@ -21,8 +21,8 @@ from tilesight_for_tilelang.dag_lowering_contract import (
     validate_adapter_contract_payload,
 )
 
-ANCHOR_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json"
-CONTRACT_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-contract-v1.json"
+ANCHOR_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
+CONTRACT_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-contract-v2.json"
 REGRESSION_COMPARISON = (
     REPO_ROOT / "artifacts/dag-lowering-stage0-regression-comparison-h200.json"
 )

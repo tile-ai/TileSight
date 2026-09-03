@@ -22,6 +22,7 @@ TileLang kernel
 - 支持矩阵乘、普通访存、逐元素计算和归约的组合，不要求用户声明 kernel 属于 GEMM 或 Attention；
 - 保留完整的程序树，并从中计算执行顺序、数据依赖和循环依赖；
 - 把重复执行的循环与循环前后的工作分开，既能估计单轮时间，也能估计整个 kernel 的模型时间；
+- 对访存和循环关系完整的 H200 kernel，调用 TileSight 缓存模型预测 L1.5/L2/显存流量和命中率，并报告 shared-memory phase 服务与容量；
 - 使用锁频 H200 上预先测好的小工作负载数据计算各阶段耗时；普通用户不需要重新定标；
 - 无法解释某个操作时会明确报告缺少什么，不会漏掉它或把它的耗时写成零；
 - 输出可保存为 JSON，其中包括每一步使用的事实、错误、定标数据和 TileSight 结果。
@@ -31,7 +32,7 @@ CUPTI 测量值，也不能保证一个未优化的实现达到同样结果。
 
 ## 当前覆盖情况
 
-验证环境为 TileLang `0.1.12`、TileSight commit `c8be8db`、锁定 1500 MHz 的 H200。我们从 TileOps
+验证环境为 TileLang `0.1.12`、TileSight commit `c8be8db`、采样为 1500 MHz 的 H200。我们从 TileOps
 仓库中为每个 kernel 类选择一个官方测试参数：
 
 | 项目 | 数量 |
@@ -40,6 +41,7 @@ CUPTI 测量值，也不能保证一个未优化的实现达到同样结果。
 | 有可用官方测试参数 | 191 |
 | 能取得 TIR 并进入本项目分析 | 172 |
 | 能完整得到 TileSight 时间 | 137 |
+| latency 实际消费 cache/shared-memory 成本 | 136 |
 | 能读出程序，但仍缺少分析所需信息 | 35 |
 | TileOps 暂时没有暴露可分析入口 | 19 |
 
@@ -169,7 +171,7 @@ python -m pip install -e .
 python -m pytest -q
 ```
 
-最近一次完整测试结果为 `679 passed, 78 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
+最近一次完整测试结果为 `697 passed, 78 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
 会跳过相应的真实编译测试，不会伪装成通过。
 
 ## 文档
@@ -179,6 +181,7 @@ python -m pytest -q
 - [程序怎样从 TIR 走到 TileSight](docs/architecture-workflow-cn.md)
 - [当前支持范围](docs/support-status-cn.md)
 - [H200 小工作负载测量与定标](docs/calibration-guide-cn.md)
+- [TileOps 全仓缓存分析收口报告](docs/tileops-cache-stage5-final-closure-report-cn.md)
 - [下一步工作](docs/roadmap-cn.md)
 - [H200 实验记录](docs/validation/README.md)
 

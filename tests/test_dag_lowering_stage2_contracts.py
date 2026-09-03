@@ -216,7 +216,7 @@ def _ready_facts(scope: str = "periodic_dag") -> ReadinessFacts:
     probe_status = (
         "lower_periodic_passed_result_discarded"
         if scope == "periodic_dag"
-        else "model_native_passed_result_discarded"
+        else "official_ir_assembled_model_deferred_to_numeric"
     )
     return ReadinessFacts(
         semantic_status="complete",

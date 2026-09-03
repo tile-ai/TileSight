@@ -18,6 +18,7 @@
 验证和维护资料：
 
 - [H200 实验记录](validation/README.md)
+- [Stage 5 TileOps 全仓缓存分析收口报告](tileops-cache-stage5-final-closure-report-cn.md)
 - [维护者资料](internal/README.md)
 - [`manifests/`](manifests/)：全仓扫描和覆盖统计的机器可读结果。
 

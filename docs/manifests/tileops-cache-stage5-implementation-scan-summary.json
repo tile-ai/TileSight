@@ -1,0 +1,99 @@
+{
+  "schema_version": "tileops-cache-stage5-implementation-scan-summary/v1",
+  "publication_gate": {
+    "status": "blocked",
+    "reason": "historical_latency_preservation_failed",
+    "missing_kernel_classes": [
+      "tileops.kernels.convolution.Conv2dKernel",
+      "tileops.kernels.convolution.Conv3dKernel",
+      "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+      "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel"
+    ]
+  },
+  "evidence": {
+    "archive_file": "implementation-scan-shards.tar.gz",
+    "archive_sha256": "819eb6a8c18c5e733b6676151e8bbcbdb6dd2e37186c304754b9763531830f7d",
+    "environment_file": "tileops-cache-stage5-implementation-environment.json",
+    "environment_sha256": "184f50c8799e5bec3268563e5f67981792023379e7508dcb28ae60e8e3f132fe",
+    "index_file": "tileops-cache-stage5-implementation-index.json",
+    "index_sha256": "47911ea4639b1c99e328bce8233d1f2a5be43cf10317443f64feab8199d02891"
+  },
+  "counts": {
+    "representative_kernel_classes": 191,
+    "dispositions": {
+      "profiled": 166,
+      "profile_timeout": 6,
+      "builder_unavailable": 19
+    },
+    "overall_statuses": {
+      "complete": 133,
+      "partial": 33,
+      "not_profiled": 25
+    },
+    "latency_kernel_classes": 133,
+    "cache_consuming_latency_kernel_classes": 132,
+    "latency_requests": 145,
+    "cache_consuming_latency_requests": 140,
+    "cache_statuses": {
+      "cache_approximate": 140,
+      "cache_fallback": 5,
+      "cache_complete": 0,
+      "cache_failed": 0
+    },
+    "shared_memory_phase_rows": 100
+  },
+  "hard_timeout_kernel_classes": [
+    "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel",
+    "tileops.kernels.convolution.Conv1dKernel",
+    "tileops.kernels.convolution.Conv2dKernel",
+    "tileops.kernels.convolution.Conv3dKernel",
+    "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+    "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel"
+  ],
+  "cache_fallback_requests": [
+    {
+      "kernel_class": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
+      "blocker_codes": ["CACHE_PROJECTION_EMPTY_REGION_SET"]
+    },
+    {
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PHASE_FREQUENCY_UNRESOLVED",
+      "blocker_codes": []
+    },
+    {
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeKernel",
+      "request_id": "native.full_kernel",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
+      "blocker_codes": ["CACHE_PROJECTION_UNSUPPORTED"]
+    },
+    {
+      "kernel_class": "tileops.kernels.gemm.GemmKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
+      "blocker_codes": ["CACHE_PROJECTION_EMPTY_REGION_SET"]
+    },
+    {
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeKernel",
+      "request_id": "native.full_kernel",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
+      "blocker_codes": ["CACHE_PROJECTION_UNSUPPORTED"]
+    }
+  ],
+  "unverified_operator_note": {
+    "kernel_class": "tileops.kernels.convolution.Conv2dKernel",
+    "requested_profile_timeout_seconds": 1800,
+    "external_process_deadline_seconds": 1860,
+    "observation_written": false,
+    "status": "not_part_of_audited_evidence",
+    "reason": "no closed log, shard index, or typed timeout observation was preserved"
+  },
+  "compiler_cache_policy": {
+    "TILELANG_DISABLE_CACHE": "unset",
+    "TILELANG_CACHE_DIR": "unset",
+    "TILELANG_TMP_DIR": "unset",
+    "status": "not_frozen"
+  }
+}

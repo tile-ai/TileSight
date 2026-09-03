@@ -20,6 +20,7 @@ from tilesight_for_tilelang.lowering.cache import (
     CacheProjectionReport,
     CacheProjectionRequest,
     CacheProjectionResult,
+    CacheTraversalSnapshot,
     MemoryResourceCostOwnership,
     MemoryServiceCapacitySnapshot,
 )
@@ -27,6 +28,7 @@ from tilesight_for_tilelang.lowering.cache_cost import (
     CachePhaseCostProvider,
     PhaseMemoryServiceDemand,
     build_cache_phase_cost_provider,
+    build_cache_phase_cost_provider_detailed,
 )
 from tilesight_for_tilelang.lowering.cache_projection import (
     evaluate_cache_projection,
@@ -313,6 +315,56 @@ class CacheProjectionContractTests(unittest.TestCase):
             streaming.total_traffic.ddr_read_bytes,
         )
 
+    def test_direct_write_only_access_uses_exact_enclosing_axis_domain(self):
+        _import_official_cache()
+        bundle = _pointwise_cache_bundle(broadcast=False)
+        semantic = bundle.semantic
+        axis = replace(
+            semantic.axes[0],
+            extent=4,
+            kind="parallel",
+            binding_tag=None,
+        )
+        access = replace(semantic.accesses[0], access_kind="write")
+        operation = replace(
+            semantic.operations[0],
+            domain_id=None,
+            side_effect_status="write",
+        )
+        bundle = replace(
+            bundle,
+            semantic=replace(
+                semantic,
+                axes=(axis,),
+                accesses=(access,),
+                operations=(operation,),
+            ),
+        )
+        projected = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                bundle.resolved_schedule.root_execution_region_id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(
+                    sample_budget=None,
+                    transaction_policy="payload_only",
+                ),
+            )
+        )
+        self.assertEqual(projected.report.status, "approximate")
+        self.assertEqual(projected.bindings[0].mode, "write")
+        self.assertEqual(projected.bindings[0].payload_bytes_per_request, 8.0)
+        self.assertIn(
+            "direct access domain is reconstructed from exact enclosing axes",
+            projected.report.assumptions,
+        )
+        self.assertIn(
+            "write-only cache programs use the smallest exact store allocation as the reuse unit",
+            projected.report.assumptions,
+        )
+
     def test_partial_region_set_disables_cache_provider_instead_of_leaking_demand(self):
         _import_official_cache()
         from tilesight.arch import H200_SXM
@@ -376,6 +428,23 @@ class CacheProjectionContractTests(unittest.TestCase):
                 tilesight_revision=_architecture().source_revision,
             )
         self.assertIsNone(provider)
+
+    def test_empty_modeling_region_set_is_a_typed_cache_fallback(self):
+        _import_official_cache()
+        from tilesight.arch import H200_SXM
+
+        outcome = build_cache_phase_cost_provider_detailed(
+            _pointwise_cache_bundle(broadcast=False),
+            modeling_region_ids=(),
+            arch=H200_SXM().set_to_microbench(),
+            tilesight_revision=_architecture().source_revision,
+        )
+        self.assertIsNone(outcome.provider)
+        self.assertEqual(len(outcome.blockers), 1)
+        self.assertEqual(
+            outcome.blockers[0].code,
+            "CACHE_PROJECTION_EMPTY_REGION_SET",
+        )
 
     def test_gemm_projection_rejects_fact_inconsistency_instead_of_using_shape_side_channel(self):
         _import_official_cache()
@@ -751,6 +820,12 @@ class CacheProjectionContractTests(unittest.TestCase):
                 (),
                 (),
                 (),
+                CacheTraversalSnapshot(
+                    "row_major",
+                    "semantic_default_launch_order",
+                    132,
+                    wave_size=132,
+                ),
             ),
         )
         self.assertNotIn("problem", result.public_payload())

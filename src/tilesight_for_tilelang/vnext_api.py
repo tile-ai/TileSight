@@ -4,19 +4,24 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+from hashlib import sha256
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Literal
 
 from .census import census_snapshot
-from .contracts import content_digest, git_source_commit, normalize_target_arch
+from .contracts import (
+    content_digest,
+    git_source_commit,
+    normalize_target_arch,
+)
 from .errors import (
     ARTIFACT_INVALID,
     EXTERNAL_COMPONENT_FAILED,
     diagnostic_from_exception,
 )
-from .instrumentation import StageTimer
+from .instrumentation import StageProgressObserver, StageTimer
 from .ir_utils import structural_hash
 from .models import (
     AnalysisProvenance,
@@ -26,11 +31,14 @@ from .models import (
     Provenance,
     StageResult,
 )
+from .numeric_progress import NumericProgressObserver, NumericRequestPlanItem
 from .public_contracts import (
     AdapterProfileReport,
     CacheAccessReport,
     CacheHierarchyReport,
     CacheModelAssumptions,
+    CacheProjectionBlockerReport,
+    CacheTraversalProvenance,
     CacheUtilizationFinding,
     MemoryTrafficReport,
     NativeEstimate,
@@ -42,6 +50,24 @@ from .public_contracts import (
 )
 
 _ADAPTER_VERSION = "0.3.0"
+
+
+def _python_source_tree_digest(module_file: str | None) -> str | None:
+    if module_file is None:
+        return None
+    root = Path(module_file).resolve().parent
+    files = sorted(root.rglob("*.py"))
+    if not files:
+        return None
+    digest = sha256()
+    for path in files:
+        relative = path.relative_to(root).as_posix().encode("utf-8")
+        payload = path.read_bytes()
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        digest.update(len(payload).to_bytes(8, "big"))
+        digest.update(payload)
+    return digest.hexdigest()
 
 
 def _package_version(module: Any, distribution_name: str) -> str:
@@ -267,6 +293,15 @@ def _memory_analysis(
             smem_only_resident_ctas_per_sm_limit=None,
             reason_code=integration.reason_code,
             reason=integration.reason,
+            blockers=tuple(
+                CacheProjectionBlockerReport(
+                    item.region_id,
+                    item.code,
+                    item.message,
+                    item.uncovered_access_ids,
+                )
+                for item in integration.blockers
+            ),
         )
 
     hierarchy = []
@@ -317,6 +352,13 @@ def _memory_analysis(
                     l2_associativity=evidence.model_assumptions.l2_associativity,
                     l2_cacheline_bytes=(evidence.model_assumptions.l2_cacheline_bytes),
                     field_sources=evidence.model_assumptions.field_sources,
+                ),
+                traversal_provenance=CacheTraversalProvenance(
+                    kind=evidence.traversal_provenance.kind,
+                    source=evidence.traversal_provenance.source,
+                    sm_count=evidence.traversal_provenance.sm_count,
+                    row_panel=evidence.traversal_provenance.row_panel,
+                    wave_size=evidence.traversal_provenance.wave_size,
                 ),
                 assumptions=evidence.assumptions,
                 diagnostics=evidence.diagnostics,
@@ -379,6 +421,7 @@ def _memory_analysis(
         shared.append(
             SharedMemoryPhaseReport(
                 tilesight_phase_id=evidence.phase_id,
+                semantic_operation_ids=evidence.semantic_operation_ids,
                 read_bytes_per_occurrence=evidence.read_bytes_per_occurrence,
                 write_bytes_per_occurrence=evidence.write_bytes_per_occurrence,
                 service_time_s_min=min(services, default=0.0),
@@ -524,6 +567,8 @@ def profile_primfunc(
     extern_mode: Literal["audit", "strict"] = "audit",
     arch: Any | None = None,
     cache_l2_hit_rate_threshold: float = 0.5,
+    numeric_progress_observer: NumericProgressObserver | None = None,
+    stage_progress_observer: StageProgressObserver | None = None,
 ) -> AdapterProfileReport:
     """Profile one explicitly selected PrimFunc through the vNext DAG path."""
 
@@ -538,7 +583,14 @@ def profile_primfunc(
 
     started = perf_counter()
     timestamp = datetime.now(timezone.utc).isoformat()
-    request_timer = StageTimer("request")
+    if stage_progress_observer is not None and not all(
+        callable(getattr(stage_progress_observer, name, None))
+        for name in ("begin", "complete")
+    ):
+        raise TypeError(
+            "stage_progress_observer must implement begin() and complete()"
+        )
+    request_timer = StageTimer("request", observer=stage_progress_observer)
     try:
         if type(gpu) is not str or not gpu:
             raise ValueError("gpu must be a non-empty registered profile name")
@@ -555,6 +607,13 @@ def profile_primfunc(
             or not 0.0 <= float(cache_l2_hit_rate_threshold) <= 1.0
         ):
             raise ValueError("cache_l2_hit_rate_threshold must lie in [0, 1]")
+        if numeric_progress_observer is not None and not all(
+            callable(getattr(numeric_progress_observer, name, None))
+            for name in ("begin", "complete")
+        ):
+            raise TypeError(
+                "numeric_progress_observer must implement begin() and complete()"
+            )
         gpu_profile = DEFAULT_GPU_REGISTRY.resolve(gpu)
         target_arch = normalize_target_arch(target or gpu_profile.compile_target)
     except (KeyError, TypeError, ValueError) as error:
@@ -573,7 +632,7 @@ def profile_primfunc(
         )
     stages: list[StageResult] = [request_timer.finish("complete")]
 
-    semantic_timer = StageTimer("semantic")
+    semantic_timer = StageTimer("semantic", observer=stage_progress_observer)
     try:
         snapshot, census, bundle = analyze_semantic_primfunc_vnext(
             prim_func,
@@ -627,7 +686,11 @@ def profile_primfunc(
     )
 
     compilation = None
-    compile_timer = StageTimer("compilation", requested=not ir_only)
+    compile_timer = StageTimer(
+        "compilation",
+        requested=not ir_only,
+        observer=stage_progress_observer,
+    )
     if ir_only:
         stages.append(compile_timer.finish("skipped", coverage={"ir_only": True}))
     else:
@@ -683,7 +746,9 @@ def profile_primfunc(
     # consumer.  Compilation artifacts must be attached before resolution;
     # readiness, cache projection and cost lowering must not each reconstruct
     # their own view of the program.
-    resolution_timer = StageTimer("fact_resolution")
+    resolution_timer = StageTimer(
+        "fact_resolution", observer=stage_progress_observer
+    )
     try:
         if compilation is not None:
             from .physical_overlay import (
@@ -734,7 +799,9 @@ def profile_primfunc(
 
     device_info = None
     device_errors: tuple[Diagnostic, ...] = ()
-    device_timer = StageTimer("device", requested=not ir_only)
+    device_timer = StageTimer(
+        "device", requested=not ir_only, observer=stage_progress_observer
+    )
     if ir_only:
         stages.append(device_timer.finish("skipped", coverage={"ir_only": True}))
     else:
@@ -769,7 +836,9 @@ def profile_primfunc(
     )
     cost_profile = None
     calibration_timer = StageTimer(
-        "calibration", requested=not ir_only and calibration is not None
+        "calibration",
+        requested=not ir_only and calibration is not None,
+        observer=stage_progress_observer,
     )
     if ir_only or calibration is None:
         stages.append(
@@ -813,9 +882,16 @@ def profile_primfunc(
 
     tilesight_revision = git_source_commit(getattr(tilesight, "__file__", None))
     if tilesight_revision is None:
-        tilesight_revision = f"package:{_package_version(tilesight, 'tilesight')}"
+        source_digest = _python_source_tree_digest(
+            getattr(tilesight, "__file__", None)
+        )
+        tilesight_revision = (
+            f"source-sha256:{source_digest}"
+            if source_digest is not None
+            else f"package:{_package_version(tilesight, 'tilesight')}"
+        )
     tilesight_arch = arch or gpu_profile.make_tilesight_arch()
-    readiness_timer = StageTimer("readiness")
+    readiness_timer = StageTimer("readiness", observer=stage_progress_observer)
     try:
         analysis, readiness = build_stage4_reports(
             bundle,
@@ -874,7 +950,9 @@ def profile_primfunc(
             for item in readiness.reports.values()
         )
     )
-    model_timer = StageTimer("model", requested=model_requested)
+    model_timer = StageTimer(
+        "model", requested=model_requested, observer=stage_progress_observer
+    )
     if not model_can_run:
         stages.append(
             model_timer.finish(
@@ -898,6 +976,30 @@ def profile_primfunc(
         try:
             import tilelang
 
+            request_plans = tuple(
+                NumericRequestPlanItem(
+                    request_id=request_id,
+                    request_scope=report.requested_scope,
+                    request_digest=content_digest(
+                        {
+                            "schema_version": "numeric-request-plan/v1",
+                            "request_template": report.request_template,
+                            "static_closure_digest": (
+                                None
+                                if report.static_closure_receipt is None
+                                else report.static_closure_receipt.closure_digest
+                            ),
+                        }
+                    ),
+                )
+                for request_id, report in sorted(readiness.reports.items())
+                if report.readiness == "complete_except_cost"
+                and report.requested_scope is not None
+            )
+            plans_by_id = {item.request_id: item for item in request_plans}
+            if numeric_progress_observer is not None:
+                numeric_progress_observer.begin(request_plans)
+
             environment = WorkCostEnvironment(
                 target_arch=target_arch,
                 gpu_name=cost_profile.gpu_name,
@@ -906,6 +1008,27 @@ def profile_primfunc(
                 physical_sm_count=device_info.sm_count,
                 tilelang_version=str(getattr(tilelang, "__version__", "unknown")),
             )
+            captured_results: dict[str, NumericRequestResult] = {}
+
+            def capture_numeric_result(item: Any) -> None:
+                result = _numeric_result(
+                    item,
+                    l2_hit_rate_threshold=float(cache_l2_hit_rate_threshold),
+                )
+                plan_item = plans_by_id.get(result.request_id)
+                if plan_item is None:
+                    raise ValueError(
+                        "numeric result has no matching pre-solver request plan"
+                    )
+                from .report_validation import (
+                    require_valid_numeric_request_result,
+                )
+
+                require_valid_numeric_request_result(result)
+                if numeric_progress_observer is not None:
+                    numeric_progress_observer.complete(plan_item, result)
+                captured_results[result.request_id] = result
+
             _analysis, _readiness, suite = build_stage6_lowering_results(
                 bundle,
                 case_id=kernel_id,
@@ -914,13 +1037,12 @@ def profile_primfunc(
                 arch=tilesight_arch,
                 parameter_bindings=tuple(sorted((specialization or {}).items())),
                 tilesight_revision=tilesight_revision,
+                result_observer=capture_numeric_result,
             )
+            if set(captured_results) != set(suite.results):
+                raise ValueError("numeric result observer did not cover the suite")
             numeric_results = tuple(
-                _numeric_result(
-                    item,
-                    l2_hit_rate_threshold=float(cache_l2_hit_rate_threshold),
-                )
-                for _request_id, item in sorted(suite.results.items())
+                captured_results[request_id] for request_id in sorted(captured_results)
             )
             status = (
                 "complete"
@@ -1028,6 +1150,10 @@ def profile_tilelang_kernel(
 
     started = perf_counter()
     timestamp = datetime.now(timezone.utc).isoformat()
+    stage_progress_observer = profile_options.get("stage_progress_observer")
+    entry_timer = StageTimer(
+        "entry_materialization", observer=stage_progress_observer
+    )
     try:
         if type(kernel).__name__ == "PrimFunc":
             materialized = kernel
@@ -1044,9 +1170,11 @@ def profile_tilelang_kernel(
         prim_func, selected_name, _selection = select_primfunc(
             materialized, prim_func_name
         )
+        entry_timer.finish("complete")
     except KeyboardInterrupt:
         raise
     except Exception as error:
+        entry_timer.finish("failed")
         diagnostic = getattr(
             error,
             "diagnostic",

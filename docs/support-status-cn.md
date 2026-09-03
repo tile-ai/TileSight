@@ -1,7 +1,8 @@
 # 当前支持范围
 
-本文记录 2026-09-02 的实际扫描结果。机器可读数据见
-[`tileops-calibration-closure-summary.json`](manifests/tileops-calibration-closure-summary.json)。
+本文记录 2026-09-03 的实际扫描结果。latency 历史清单见
+[`tileops-calibration-closure-summary.json`](manifests/tileops-calibration-closure-summary.json)，cache/shared-memory 全仓结果见
+[`tileops-cache-stage5-final-rescan-summary.json`](manifests/tileops-cache-stage5-final-rescan-summary.json)。
 
 ## 验证环境
 
@@ -9,7 +10,7 @@
 |---|---|
 | TileLang | `0.1.12` |
 | TileSight | 官方仓库 commit `c8be8db` |
-| GPU | NVIDIA H200，锁定 1500 MHz |
+| GPU | NVIDIA H200，扫描环境与中途采样为 SM 1500 MHz、HBM 3201 MHz |
 | 取样方法 | 每个 TileOps kernel 类选择一个官方测试参数 |
 | 本轮目标 | 检查能否得到 TileSight 时间；暂不比较 CUPTI 误差 |
 
@@ -27,6 +28,17 @@
 
 `137 + 35 = 172`。这 172 个 kernel 中，已经识别出的工作类型都有对应的 H200 阶段耗时数据；35 个未完成
 案例不是简单地“再测一张表”就能解决。
+
+## 缓存与 shared memory 扫描结果
+
+| 统计口径 | 输出 latency | 实际消费分层内存成本 | 比例 |
+|---|---:|---:|---:|
+| kernel class | 137 | 136 | 99.27% |
+| numeric request | 151 | 146 | 96.69% |
+
+146 个可用结果全部标记为 `cache_approximate`：它们使用理想合并 global 访存和 128-byte 对齐假设；其中 44 个涉及 shared memory 的 request 还使用无 bank conflict 假设。5 个 request 证据不足，明确返回 `cache_fallback` 并保留原 latency 路径；没有 `cache_failed`。
+
+这一轮证明正式入口能产生并消费分层内存成本，不等于已经用 NCU/CUPTI 验证了数值准确度。详细证据、剩余边界和原始产物 digest 见 [Stage 5 收口报告](tileops-cache-stage5-final-closure-report-cn.md)。
 
 ## 35 个案例主要缺什么
 

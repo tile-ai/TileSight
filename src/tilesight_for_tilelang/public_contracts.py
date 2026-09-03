@@ -18,7 +18,7 @@ from .models import (
     _freeze_json_mapping,
 )
 
-REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-profile/1.1"
+REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-profile/1.2"
 
 
 def _rate(name: str, value: float) -> float:
@@ -205,6 +205,35 @@ class CacheModelAssumptions:
 
 
 @dataclass(frozen=True)
+class CacheTraversalProvenance:
+    kind: Literal["panel_row", "row_major"]
+    source: str
+    sm_count: int
+    row_panel: int | None = None
+    wave_size: int | None = None
+
+    def __post_init__(self) -> None:
+        if not self.source or type(self.sm_count) is not int or self.sm_count <= 0:
+            raise ValueError("cache traversal provenance requires stable identity")
+        if self.kind == "panel_row":
+            if (
+                type(self.row_panel) is not int
+                or self.row_panel <= 0
+                or self.wave_size is not None
+            ):
+                raise ValueError("panel traversal provenance is invalid")
+        elif self.kind == "row_major":
+            if (
+                type(self.wave_size) is not int
+                or self.wave_size <= 0
+                or self.row_panel is not None
+            ):
+                raise ValueError("row-major traversal provenance is invalid")
+        else:
+            raise ValueError("unknown cache traversal provenance")
+
+
+@dataclass(frozen=True)
 class CacheHierarchyReport:
     evidence_digest: str
     schema_version: str
@@ -218,6 +247,7 @@ class CacheHierarchyReport:
     traffic: MemoryTrafficReport
     accesses: tuple[CacheAccessReport, ...]
     model_assumptions: CacheModelAssumptions
+    traversal_provenance: CacheTraversalProvenance
     assumptions: tuple[str, ...] = ()
     diagnostics: tuple[Diagnostic, ...] = ()
 
@@ -249,6 +279,8 @@ class CacheHierarchyReport:
             )
         if type(self.model_assumptions) is not CacheModelAssumptions:
             raise TypeError("cache hierarchy report requires model assumptions")
+        if type(self.traversal_provenance) is not CacheTraversalProvenance:
+            raise TypeError("cache hierarchy report requires traversal provenance")
         for name in (
             "aggregate_l1_5_hit_rate",
             "aggregate_l2_hit_rate_of_l1_5_misses",
@@ -325,6 +357,10 @@ class CacheHierarchyReport:
                 name: getattr(self.model_assumptions, name)
                 for name in self.model_assumptions.__dataclass_fields__
             },
+            "traversal_provenance": {
+                name: getattr(self.traversal_provenance, name)
+                for name in self.traversal_provenance.__dataclass_fields__
+            },
             "assumptions": self.assumptions,
             "diagnostics": self.diagnostics,
         }
@@ -385,8 +421,26 @@ class CacheUtilizationFinding:
 
 
 @dataclass(frozen=True)
+class CacheProjectionBlockerReport:
+    region_id: str
+    code: str
+    message: str
+    uncovered_access_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.region_id or not self.code or not self.message:
+            raise ValueError("cache projection blocker requires stable identity")
+        object.__setattr__(
+            self, "uncovered_access_ids", tuple(self.uncovered_access_ids)
+        )
+        if len(self.uncovered_access_ids) != len(set(self.uncovered_access_ids)):
+            raise ValueError("cache projection blocker repeats an access")
+
+
+@dataclass(frozen=True)
 class SharedMemoryPhaseReport:
     tilesight_phase_id: str
+    semantic_operation_ids: tuple[str, ...]
     read_bytes_per_occurrence: float
     write_bytes_per_occurrence: float
     service_time_s_min: float
@@ -398,6 +452,15 @@ class SharedMemoryPhaseReport:
     def __post_init__(self) -> None:
         if not self.tilesight_phase_id or len(self.evidence_digest) != 64:
             raise ValueError("shared-memory phase report requires stable evidence")
+        object.__setattr__(
+            self, "semantic_operation_ids", tuple(self.semantic_operation_ids)
+        )
+        if not self.semantic_operation_ids or len(self.semantic_operation_ids) != len(
+            set(self.semantic_operation_ids)
+        ):
+            raise ValueError(
+                "shared-memory phase report requires unique semantic operations"
+            )
         for name in (
             "read_bytes_per_occurrence",
             "write_bytes_per_occurrence",
@@ -436,6 +499,7 @@ class RequestMemoryAnalysis:
     reason_code: str | None = None
     reason: str | None = None
     assumptions: tuple[str, ...] = ()
+    blockers: tuple[CacheProjectionBlockerReport, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.request_id:
@@ -476,6 +540,13 @@ class RequestMemoryAnalysis:
             self, "shared_memory_phases", tuple(self.shared_memory_phases)
         )
         object.__setattr__(self, "assumptions", tuple(self.assumptions))
+        object.__setattr__(self, "blockers", tuple(self.blockers))
+        if any(
+            type(item) is not CacheProjectionBlockerReport for item in self.blockers
+        ):
+            raise TypeError("memory analysis contains invalid cache blockers")
+        if usable and self.blockers:
+            raise ValueError("usable memory analysis cannot carry cache blockers")
         if any(type(item) is not CacheHierarchyReport for item in self.hierarchy):
             raise TypeError("memory analysis contains invalid hierarchy evidence")
         if any(
@@ -597,6 +668,11 @@ class RequestMemoryAnalysis:
         ):
             raise ValueError("cache hierarchy and phase bindings are not closed")
         binding_targets = {target for _source, target in self.phase_bindings}
+        shared_phase_ids = tuple(
+            item.tilesight_phase_id for item in self.shared_memory_phases
+        )
+        if len(shared_phase_ids) != len(set(shared_phase_ids)):
+            raise ValueError("memory analysis repeats shared-memory phase evidence")
         if any(
             item.tilesight_phase_id not in binding_targets
             for item in self.shared_memory_phases
@@ -853,6 +929,8 @@ __all__ = [
     "CacheAccessReport",
     "CacheHierarchyReport",
     "CacheModelAssumptions",
+    "CacheProjectionBlockerReport",
+    "CacheTraversalProvenance",
     "CacheUtilizationFinding",
     "MemoryTrafficReport",
     "NativeEstimate",

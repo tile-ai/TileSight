@@ -77,7 +77,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
 
         cls.manifest = json.loads(
             (
-                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json"
+                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
             ).read_text(encoding="utf-8")
         )
         cls.profile = load_work_cost_profile(default_work_cost_profile_path())
@@ -344,22 +344,22 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
             )
         )
 
-    def test_reduce_and_conv_reject_unmodeled_direct_smem_service(self):
+    def test_reduce_and_conv_consume_registered_direct_smem_service(self):
         for case_id in (
             "reduce_sum_4096x1024_fp16",
             "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
         ):
             with self.subTest(case_id=case_id):
                 _analysis, readiness, suite = self.outputs[case_id]
-                self.assertFalse(suite.results)
+                self.assertEqual(set(suite.results), {"native.full_kernel"})
                 self.assertTrue(readiness.reports)
                 self.assertTrue(
                     all(
-                        report.readiness == "not_ready"
+                        report.readiness == "complete_except_cost"
                         for report in readiness.reports.values()
                     )
                 )
-                self.assertIn(
+                self.assertNotIn(
                     "DAG_COMPONENT_UNREGISTERED",
                     {
                         item.code
@@ -367,6 +367,10 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                         for item in report.blockers
                     },
                 )
+                result = suite.results["native.full_kernel"]
+                self.assertEqual(result.overall_status, "complete")
+                self.assertEqual(result.executable_scope, "full_native")
+                self.assertTrue(result.cost_resolutions)
 
     def test_numeric_references_contexts_and_consumed_phases_match_manifest(self):
         def context_payload(item):
@@ -507,9 +511,8 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 arch=self.arch,
             )
         self.assertFalse(schedule.called)
-        # Stage-4 readiness still performs its sentinel structural probe.  A
-        # second call would be the forbidden cost-bearing Stage-6 execution.
-        self.assertEqual(native.call_count, 1)
+        # Readiness is data-only.  Missing cost prevents any numeric execution.
+        self.assertEqual(native.call_count, 0)
         self.assertEqual(
             {item.cost_status for item in suite.results.values()}, {"partial"}
         )
@@ -543,8 +546,6 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         )
 
     def test_external_native_failure_is_typed_without_preflight_evidence(self):
-        from tilesight.tilesight_new_api import model_native as original_model_native
-
         from tilesight_for_tilelang.lowering import build_stage6_lowering_results
 
         calls = 0
@@ -552,9 +553,6 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
         def fail_cost_bearing_call(*args, **kwargs):
             nonlocal calls
             calls += 1
-            if calls == 1:
-                # Stage-4 structural sentinel probe; its result is discarded.
-                return original_model_native(*args, **kwargs)
             raise RuntimeError("synthetic executor failure before cost resolution")
 
         with patch(
@@ -569,6 +567,7 @@ class DagLoweringStage6OfficialTest(unittest.TestCase):
                 arch=self.arch,
             )
         native = suite.results["native.full_kernel"]
+        self.assertEqual(calls, 1)
         self.assertEqual(native.overall_status, "failed")
         self.assertEqual(native.error_code, "EXTERNAL_COMPONENT_FAILED")
         self.assertEqual(native.cost_status, "complete")

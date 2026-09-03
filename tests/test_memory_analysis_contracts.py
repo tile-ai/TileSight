@@ -7,6 +7,7 @@ from tilesight_for_tilelang.contracts import content_digest
 from tilesight_for_tilelang.lowering.cache import (
     AccessCacheEvidence,
     CacheModelAssumptionSnapshot,
+    CacheTraversalSnapshot,
     MemoryHierarchyEvidence,
     MemoryTrafficEvidence,
 )
@@ -16,6 +17,7 @@ from tilesight_for_tilelang.public_contracts import (
     CacheAccessReport,
     CacheHierarchyReport,
     CacheModelAssumptions,
+    CacheTraversalProvenance,
     CacheUtilizationFinding,
     MemoryTrafficReport,
     NumericRequestResult,
@@ -120,6 +122,12 @@ def _usable_analysis() -> RequestMemoryAnalysis:
         ),
         assumptions=(),
         diagnostics=(),
+        traversal_provenance=CacheTraversalSnapshot(
+            "row_major",
+            "semantic_default_launch_order",
+            132,
+            wave_size=132,
+        ),
     )
     evidence_digest = content_digest(internal_evidence)
     hierarchy = CacheHierarchyReport(
@@ -135,6 +143,12 @@ def _usable_analysis() -> RequestMemoryAnalysis:
         traffic=_traffic(),
         accesses=(access,),
         model_assumptions=model,
+        traversal_provenance=CacheTraversalProvenance(
+            "row_major",
+            "semantic_default_launch_order",
+            132,
+            wave_size=132,
+        ),
     )
     return RequestMemoryAnalysis(
         "periodic.primary",
@@ -308,6 +322,7 @@ class MemoryAnalysisContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires measured service"):
             SharedMemoryPhaseReport(
                 "tilesight.load",
+                ("operation.load",),
                 128.0,
                 0.0,
                 0.0,

@@ -32,6 +32,13 @@ artifacts/h200-work-calibration-20260901/*
 !artifacts/h200-work-calibration-20260901/shared_fragment_stream-64x128.gpu-state-after.csv
 !artifacts/h200-work-calibration-20260901/tensor-transpose-a-bfalse.gpu-state-before.csv
 !artifacts/h200-work-calibration-20260901/tensor-transpose-a-bfalse.gpu-state-after.csv
+!artifacts/tileops-cache-stage5/
+artifacts/tileops-cache-stage5/*
+!artifacts/tileops-cache-stage5/baseline-observation.json.gz
+!artifacts/tileops-cache-stage5/interrupted-observation.json.gz
+!artifacts/tileops-cache-stage5/implementation-scan-shards.tar.gz
+!artifacts/tileops-cache-stage5/formal-full-scan-v5e.tar.gz
+!artifacts/tileops-cache-stage5/formal-full-scan-v11.tar.gz
 artifacts/dag-lowering-stage2-contract-gate-local.json
 !artifacts/h200-gemm-goal-20260825/
 artifacts/h200-gemm-goal-20260825/*

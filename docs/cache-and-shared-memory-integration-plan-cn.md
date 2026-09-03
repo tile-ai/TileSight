@@ -1,6 +1,6 @@
 # TileSight 缓存与 shared memory 接入计划
 
-状态：`stage-0-to-4-implemented-reviewed`
+状态：`stage-0-to-5-implemented-reviewed`
 
 适用版本：
 
@@ -9,7 +9,7 @@
 - NVIDIA H200；
 - 本项目当前通用依赖图分析路径。
 
-本文同时保存设计约束和 Stage 0–4 的实施结果。Stage 0–4 已完成实现、本地/H200 gate 和独立代码审查；Stage 5 之后仍是计划。稳定的用户接口、架构边界和支持状态已同步到正式文档；后续全部实施完成后，本文归档。
+本文同时保存设计约束和 Stage 0–5 的实施结果。Stage 0–5 已完成实现、独立代码审查和 H200 gate；Stage 5 的 191 个 TileOps kernel class 全仓复扫也已通过最终独立复审。Stage 6 是后续 NCU/CUPTI 数值验证工作。稳定的用户接口、架构边界和支持状态已同步到正式文档。
 
 ## 0. Stage 0–3 实施状态
 
@@ -44,9 +44,9 @@ cache 接入不是第二条数值后端。正式入口把完整 `AnalysisPlanBun
 
 独立复审结论为 `CODE PASS`。复审覆盖核心 cache 合同、lowering/API、Stage 3 DAG/cost 回归、Ruff、compileall、diff-check 和恶意修改报告的校验。最终候选快照随后通过 Stage A/B 冻结合同和 H200 正式 GEMM/Attention gate。当前顺序不跳过 Stage 4：先让正式报告稳定公开每个 request 的 cache 状态和证据，再在 Stage 5 运行 TileOps 全仓扫描；否则扫描只能从内部对象猜测状态，不能形成可长期比较的结果。
 
-## 1. 要解决的问题
+## 1. 设计时要解决的问题
 
-当前程序能够从 TileLang TIR 中取得 buffer、访问、循环、工作网格、phase 和依赖关系，也能为 global/shared memory 访问计算一个理想带宽时间。但是当前通用路径没有调用 TileSight 已有的缓存模型，因此：
+接入之前，程序已经能够从 TileLang TIR 中取得 buffer、访问、循环、工作网格、phase 和依赖关系，也能为 global/shared memory 访问计算一个理想带宽时间。但是当时的通用路径没有调用 TileSight 已有的缓存模型，因此：
 
 - 普通 global load 和 TMA load 都没有根据复用关系计算 L2 命中率；
 - DDR 与 L2 都可能按完整逻辑字节数计算，无法区分真正到达 DDR 的流量；
@@ -1037,6 +1037,15 @@ Gate：
 - 原有能算 latency 的 kernel 不因缓存输入不完整而消失；
 - 新发现的问题只记录，不按 kernel 名增加临时修复；
 - 形成可复查的 kernel、access、traversal、cache status、latency status 表。
+
+实施结果：
+
+- 191 个代表 kernel class 全部闭包，172 个进入正式 profiling，137 个输出 latency；
+- 历史 137 个 latency class 全部保留；
+- 136/137 个 latency class、146/151 个 latency request 实际消费 cache/shared-memory 分层成本；
+- 146 个 `cache_approximate`、5 个 `cache_fallback`、0 个 `cache_failed`；
+- 191 个独立 worker 无硬超时、无合同错误、无缓存或临时目录清理失败；
+- 原始证据、独立重算和剩余边界见 [Stage 5 最终收口报告](tileops-cache-stage5-final-closure-report-cn.md)。
 
 ### Stage 6：H200 验证
 

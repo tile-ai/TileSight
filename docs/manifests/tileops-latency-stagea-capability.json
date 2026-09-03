@@ -24,7 +24,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/assembler.py",
-        "d686f8d05650a21377e236038a24ac8afffedf4fb7a9a9d8a8e11f04774a75ea"
+        "f82faa3e8158e7cdd08398c14a442f6f9a27d017597616c77269c767e062022a"
       ],
       [
         "src/tilesight_for_tilelang/coverage_stagea.py",
@@ -974,7 +974,7 @@
     "schema_version": "tileops-latency-stagea-capability/v1",
     "source_stage0_payload_digest": "a8dc2289a0d495add340e19645af1b0f85e1cc9c6b73f26e0925593cdeb2c418"
   },
-  "payload_digest": "3d9728a2184326604b9057aeba56aaade560bdf81f1576c700855da66b808ae0",
+  "payload_digest": "0e13faec5108f530f063a3066bb7ea8c1f2b4d7d77790b12499f51740264083f",
   "schema_version": "tileops-latency-stagea-capability/v1",
   "source_artifacts": {
     "calibration_summary": "docs/manifests/tileops-global-fragment-calibration-summary.json",

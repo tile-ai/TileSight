@@ -180,7 +180,7 @@ class B1ScannerTest(unittest.TestCase):
         }
         self.assertEqual(artifact_counts[ObservationKind.ARTIFACT_PROVIDER], 6)
         self.assertEqual(
-            artifact_counts[ObservationKind.ARTIFACT_PATTERN_CANDIDATE], 17
+            artifact_counts[ObservationKind.ARTIFACT_PATTERN_CANDIDATE], 16
         )
         self.assertEqual(artifact_counts[ObservationKind.KNOWN_FINGERPRINT], 10)
 

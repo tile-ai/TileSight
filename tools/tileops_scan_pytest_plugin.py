@@ -17,6 +17,8 @@ import dataclasses
 import hashlib
 import json
 import os
+import signal
+import time
 from collections.abc import Mapping
 from math import isfinite, isnan
 from pathlib import Path
@@ -35,6 +37,42 @@ _PROFILE_RECORDS: list[dict[str, Any]] = []
 
 class _KernelBoundaryCaptured(Exception):
     pass
+
+
+class _ProfileTimeout(TimeoutError):
+    def __init__(self, seconds: float) -> None:
+        self.seconds = float(seconds)
+        super().__init__(f"profile deadline exceeded ({self.seconds:g}s)")
+
+
+def _run_with_profile_deadline(callback):
+    # The formal Stage-5 shard runner gives each kernel its own process and
+    # enforces a hard deadline from the parent.  A second SIGALRM deadline in
+    # that child has a delivery race at the callback/finally boundary and can
+    # turn a completed observation into pytest exit 3.  Keep the soft timer
+    # for legacy direct runs; isolated workers have one timeout authority.
+    if os.environ.get("TILESIGHT_TILEOPS_ISOLATED_WORKER") == "1":
+        return callback()
+    value = os.environ.get("TILESIGHT_TILEOPS_PROFILE_TIMEOUT_SECONDS")
+    if value is None:
+        return callback()
+    seconds = float(value)
+    if seconds <= 0:
+        raise ValueError("profile timeout must be positive")
+    if not hasattr(signal, "SIGALRM") or not hasattr(signal, "setitimer"):
+        raise RuntimeError("typed profile deadlines require POSIX signal timers")
+    previous = signal.getsignal(signal.SIGALRM)
+
+    def expired(_signum, _frame):
+        raise _ProfileTimeout(seconds)
+
+    signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return callback()
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0.0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def _type_id(value: Any) -> str:
@@ -110,6 +148,42 @@ def _kernel_record(kernel: Any) -> dict[str, Any]:
     }
 
 
+def _specialization_evidence(
+    entry_resolution: Any,
+    *,
+    observed_kernel_config: Mapping[str, Any],
+) -> dict[str, Any]:
+    candidates = []
+    if entry_resolution is not None:
+        for candidate in entry_resolution.candidates:
+            candidates.append(
+                {
+                    "entry_id": candidate.entry_id,
+                    "concrete_specialization_id": (
+                        candidate.concrete_specialization_id
+                    ),
+                    "builder_kwargs": _json_value(candidate.builder_kwargs),
+                    "identity_specialization_kwargs": _json_value(
+                        candidate.identity_payload.get("specialization_kwargs")
+                    ),
+                }
+            )
+    return {
+        "provider_status": (
+            "not_resolved" if entry_resolution is None else entry_resolution.status
+        ),
+        "observed_kernel_config": _json_value(observed_kernel_config),
+        "candidates": candidates,
+        "concrete_specialization_status": (
+            "complete"
+            if len(candidates) == 1
+            else "multiple"
+            if len(candidates) > 1
+            else "unavailable"
+        ),
+    }
+
+
 def _extern_evidence(
     value: Any, path: str = "report.semantic_plan"
 ) -> list[dict[str, str]]:
@@ -126,48 +200,232 @@ def _extern_evidence(
 
 
 def _numeric_summary(report: Any) -> list[dict[str, Any]]:
-    return [
-        {
-            "request_id": item.request_id,
-            "request_scope": item.request_scope,
-            "numeric_scope": item.numeric_scope,
-            "overall_status": item.overall_status,
-            "executable_scope": item.executable_scope,
-            "error_code": item.error_code,
-            "phase_cost_count": item.phase_cost_count,
-            "context_count": item.context_count,
-            "profile_ids": list(item.profile_ids),
-            "periodic": [
-                {
-                    "region_id": estimate.region_id,
-                    "selected_ii_s": estimate.selected_ii_s,
-                    "best_ii_s": estimate.best_ii_s,
-                    "worst_ii_s": estimate.worst_ii_s,
-                    "resource_ii_s": estimate.resource_ii_s,
-                    "recurrence_ii_s": estimate.recurrence_ii_s,
-                    "credit_ii_s": estimate.credit_ii_s,
-                    "search_complete": estimate.search_complete,
-                    "endpoint_scope": estimate.endpoint_scope,
-                }
-                for estimate in item.periodic
-            ],
-            "native": (
-                None
-                if item.native is None
-                else {
-                    "kernel_body_s": item.native.kernel_body_s,
-                    "total_s": item.native.total_s,
-                    "per_work_unit_s": item.native.per_work_unit_s,
-                    "resident_ctas_per_sm": item.native.resident_ctas_per_sm,
-                    "effective_resident_ctas_per_sm": (
-                        item.native.effective_resident_ctas_per_sm
-                    ),
-                    "waves": item.native.waves,
-                }
+    from tilesight_for_tilelang.report_validation import (
+        require_valid_numeric_request_result,
+    )
+
+    return [require_valid_numeric_request_result(item) for item in report.numeric_results]
+
+
+def _content_digest(value: object) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(value, indent=2, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    temporary.replace(path)
+    if os.name == "posix":
+        descriptor = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+class _Stage5NumericProgressObserver:
+    """Persist only independently validated, complete numeric requests."""
+
+    def __init__(self, kernel_class: str) -> None:
+        output = os.environ.get("TILESIGHT_TILEOPS_CAPTURE")
+        environment_digest = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE5_ENVIRONMENT_DIGEST"
+        )
+        if not output or not environment_digest:
+            raise RuntimeError("Stage-5 numeric progress lacks output identity")
+        self.kernel_class = kernel_class
+        self.environment_digest = environment_digest
+        token = hashlib.sha256(kernel_class.encode("utf-8")).hexdigest()
+        self.root = Path(f"{output}.requests") / token
+        self._plans: dict[str, dict[str, Any]] = {}
+        self._completed: dict[str, dict[str, Any]] = {}
+        self._plan_digest: str | None = None
+
+    def begin(self, requests: tuple[Any, ...]) -> None:
+        if self._plan_digest is not None or self.root.exists():
+            raise RuntimeError("Stage-5 numeric request plan is not fresh")
+        rows = [dataclasses.asdict(item) for item in requests]
+        if not rows or len({item["request_id"] for item in rows}) != len(rows):
+            raise ValueError("Stage-5 numeric request plan is empty or duplicated")
+        plan_body = {
+            "kernel_class": self.kernel_class,
+            "requests": rows,
+        }
+        self._plan_digest = _content_digest(plan_body)
+        self._plans = {item["request_id"]: item for item in rows}
+        _atomic_json(
+            self.root / "plan.json",
+            {
+                "schema_version": "tileops-stage5-numeric-plan/v1",
+                "environment_identity_digest": self.environment_digest,
+                "plan_digest": self._plan_digest,
+                **plan_body,
+            },
+        )
+
+    def complete(self, request: Any, result: Any) -> None:
+        from tilesight_for_tilelang.report_validation import (
+            require_valid_numeric_request_result,
+        )
+
+        plan = dataclasses.asdict(request)
+        if self._plans.get(request.request_id) != plan or self._plan_digest is None:
+            raise ValueError("numeric result differs from its durable request plan")
+        payload = require_valid_numeric_request_result(result)
+        if (
+            result.overall_status != "complete"
+            or result.executable_scope == "none"
+            or result.numeric_scope is None
+        ):
+            return
+        body = {
+            "environment_identity_digest": self.environment_digest,
+            "kernel_class": self.kernel_class,
+            "plan_digest": self._plan_digest,
+            "request_digest": request.request_digest,
+            "request_id": request.request_id,
+            "result": payload,
+            "result_digest": _content_digest(payload),
+        }
+        envelope = {
+            "schema_version": "tileops-stage5-numeric-result/v1",
+            **body,
+            "checkpoint_digest": _content_digest(body),
+        }
+        destination = self.root / (
+            hashlib.sha256(request.request_id.encode("utf-8")).hexdigest() + ".json"
+        )
+        if destination.exists():
+            if json.loads(destination.read_text(encoding="utf-8")) != envelope:
+                raise ValueError("durable numeric request checkpoint changed")
+            return
+        _atomic_json(destination, envelope)
+        self._completed[request.request_id] = payload
+
+    def summary(self) -> dict[str, Any]:
+        requested = sorted(self._plans)
+        completed = sorted(self._completed)
+        return {
+            "schema_version": "tileops-stage5-numeric-progress/v1",
+            "plan_digest": self._plan_digest,
+            "requested_request_ids": requested,
+            "completed_request_ids": completed,
+            "incomplete_request_ids": sorted(set(requested) - set(completed)),
+            "status": (
+                "not_started"
+                if self._plan_digest is None
+                else "complete"
+                if requested == completed
+                else "partial"
             ),
         }
-        for item in report.numeric_results
-    ]
+
+
+class _Stage5ProfileProgressObserver:
+    """Persist public adapter-stage boundaries across a killed worker."""
+
+    def __init__(self, kernel_class: str, invocation: str) -> None:
+        output = os.environ.get("TILESIGHT_TILEOPS_CAPTURE")
+        environment_digest = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE5_ENVIRONMENT_DIGEST"
+        )
+        if not output or not environment_digest:
+            raise RuntimeError("Stage-5 profile progress lacks output identity")
+        if invocation not in {"structural", "numeric"}:
+            raise ValueError("Stage-5 profile invocation is not recognized")
+        self.kernel_class = kernel_class
+        self.invocation = invocation
+        self.environment_digest = environment_digest
+        token = hashlib.sha256(kernel_class.encode("utf-8")).hexdigest()
+        self.path = Path(f"{output}.profile-stages") / token / f"{invocation}.json"
+        if self.path.exists():
+            raise RuntimeError("Stage-5 profile progress path is not fresh")
+        self._started = time.perf_counter()
+        self._active_stage: str | None = None
+        self._events: list[dict[str, Any]] = []
+        self._persist()
+
+    def _persist(self) -> None:
+        body = {
+            "environment_identity_digest": self.environment_digest,
+            "kernel_class": self.kernel_class,
+            "invocation": self.invocation,
+            "events": self._events,
+        }
+        _atomic_json(
+            self.path,
+            {
+                "schema_version": "tileops-stage5-profile-progress/v1",
+                **body,
+                "progress_digest": _content_digest(body),
+            },
+        )
+
+    def begin(self, stage: str) -> None:
+        if self._active_stage is not None:
+            raise RuntimeError(
+                f"profile stage {self._active_stage!r} has not completed"
+            )
+        self._active_stage = stage
+        self._events.append(
+            {
+                "sequence": len(self._events),
+                "stage": stage,
+                "state": "started",
+                "elapsed_s": time.perf_counter() - self._started,
+            }
+        )
+        self._persist()
+
+    def complete(self, result: Any) -> None:
+        if self._active_stage != result.stage:
+            raise RuntimeError("profile stage completion does not match its start")
+        self._events.append(
+            {
+                "sequence": len(self._events),
+                "stage": result.stage,
+                "state": "completed",
+                "elapsed_s": time.perf_counter() - self._started,
+                "result": {
+                    "status": result.status,
+                    "requested": result.requested,
+                    "duration_s": result.duration_s,
+                    "diagnostic_codes": [
+                        item.code for item in result.diagnostics
+                    ],
+                },
+            }
+        )
+        self._active_stage = None
+        self._persist()
+
+    def summary(self) -> dict[str, Any]:
+        status = (
+            "initialized"
+            if not self._events
+            else "active"
+            if self._active_stage is not None
+            else "complete"
+        )
+        return {
+            "schema_version": "tileops-stage5-profile-progress/v1",
+            "invocation": self.invocation,
+            "status": status,
+            "active_stage": self._active_stage,
+            "events": list(self._events),
+        }
 
 
 def _semantic_access_audit(plan: Any) -> dict[str, Any]:
@@ -538,14 +796,21 @@ def _profile_kernel(
     call_kwargs: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     kernel_class = _type_id(kernel)
+    observed_kernel_config = dict(getattr(kernel, "config", {}) or {})
+    timings: dict[str, float] = {}
     base = {
         "test_id": _CURRENT_TEST,
         "kernel_class": kernel_class,
-        "kernel_config": _json_value(dict(getattr(kernel, "config", {}) or {})),
+        "kernel_config": _json_value(observed_kernel_config),
+        "kernel_call_arguments": {
+            "positional": _json_value(call_args),
+            "keyword": _json_value(dict(call_kwargs or {})),
+        },
+        "scan_timings_s": timings,
     }
     entry_surface = "kernel"
     builder = getattr(kernel, "kernel", None)
-    specialization = dict(getattr(kernel, "config", {}) or {})
+    specialization = dict(observed_kernel_config)
     compiled = getattr(kernel, "_compiled_fn", None)
     if (
         callable(getattr(compiled, "get_tir", None))
@@ -555,6 +820,10 @@ def _profile_kernel(
         builder = compiled
         specialization = {}
     entry_resolution = None
+    active_boundary = "entry_resolution"
+    numeric_progress: _Stage5NumericProgressObserver | None = None
+    profile_progress: list[_Stage5ProfileProgressObserver] = []
+    boundary_started = time.perf_counter()
     try:
         from tilesight_for_tilelang._tileops.entry_provider import (
             SUPPORTED_TILEOPS_REVISION,
@@ -577,9 +846,21 @@ def _profile_kernel(
         raise
     except Exception:  # noqa: BLE001 - scan fallback remains observable below
         entry_resolution = None
+    timings["entry_resolution"] = time.perf_counter() - boundary_started
+    base.update(
+        {
+            "entry_surface": entry_surface,
+            "entry_provider_status": (
+                None if entry_resolution is None else entry_resolution.status
+            ),
+            "specialization_evidence": _specialization_evidence(
+                entry_resolution,
+                observed_kernel_config=observed_kernel_config,
+            ),
+        }
+    )
     if not (
-        entry_resolution is not None
-        and entry_resolution.status == "single"
+        entry_resolution is not None and entry_resolution.status == "single"
     ) and not (
         callable(getattr(builder, "get_tir", None))
         or getattr(builder, "prim_func", None) is not None
@@ -588,9 +869,6 @@ def _profile_kernel(
             **base,
             "disposition": "builder_unavailable",
             "entry_surface": None,
-            "entry_provider_status": (
-                None if entry_resolution is None else entry_resolution.status
-            ),
             "entry_materialization": {
                 "status": "entry_provider_unavailable",
                 "diagnostic_code": "TILEOPS_ENTRY_PROVIDER_UNAVAILABLE",
@@ -605,36 +883,47 @@ def _profile_kernel(
         prim_func = None
         entry_materialization = None
         if stage0:
+            active_boundary = "stage0_materialization"
+            boundary_started = time.perf_counter()
             prim_func, entry_materialization = _materialize_stage0_entry(
                 builder, specialization
             )
-        structural_report = profile_tilelang_kernel(
+            timings[active_boundary] = time.perf_counter() - boundary_started
+        active_boundary = "numeric_profile" if numeric else "structural_profile"
+        boundary_started = time.perf_counter()
+        stage_progress = None
+        if os.environ.get("TILESIGHT_TILEOPS_STAGE5") == "1":
+            invocation = "numeric" if numeric else "structural"
+            stage_progress = _Stage5ProfileProgressObserver(
+                kernel_class, invocation
+            )
+            profile_progress.append(stage_progress)
+            if numeric:
+                numeric_progress = _Stage5NumericProgressObserver(kernel_class)
+        report = profile_tilelang_kernel(
             prim_func if prim_func is not None else builder,
             gpu="h200",
-            ir_only=True,
+            **(
+                {"device": int(os.environ.get("TILESIGHT_TILEOPS_DEVICE", "0"))}
+                if numeric
+                else {}
+            ),
+            ir_only=not numeric,
             specialization=specialization,
             kernel_id=kernel_class,
+            numeric_progress_observer=numeric_progress,
+            stage_progress_observer=stage_progress,
         )
-        require_valid_report(structural_report)
-        extern = _extern_evidence(structural_report.semantic_plan)
-        report = structural_report
-        if numeric and not extern:
-            report = profile_tilelang_kernel(
-                prim_func if prim_func is not None else builder,
-                gpu="h200",
-                device=int(os.environ.get("TILESIGHT_TILEOPS_DEVICE", "0")),
-                ir_only=False,
-                specialization=specialization,
-                kernel_id=kernel_class,
-            )
+        timings[active_boundary] = time.perf_counter() - boundary_started
+        structural_report = report
+        extern = _extern_evidence(report.semantic_plan)
+        active_boundary = "report_validation"
+        boundary_started = time.perf_counter()
         require_valid_report(report)
+        timings[active_boundary] = time.perf_counter() - boundary_started
         return {
             **base,
             "disposition": "excluded_call_extern" if extern else "profiled",
-            "entry_surface": entry_surface,
-            "entry_provider_status": (
-                None if entry_resolution is None else entry_resolution.status
-            ),
             "entry_specialization": _json_value(specialization),
             "overall_status": report.overall_status,
             "tir_structural_hash": (
@@ -651,6 +940,20 @@ def _profile_kernel(
             ),
             "readiness": _json_value(report.readiness),
             "numeric_requests": _numeric_summary(report),
+            **(
+                {"numeric_request_progress": numeric_progress.summary()}
+                if numeric_progress is not None
+                else {}
+            ),
+            **(
+                {
+                    "profile_stage_progress": [
+                        item.summary() for item in profile_progress
+                    ]
+                }
+                if profile_progress
+                else {}
+            ),
             **(
                 {
                     "semantic_access_audit": _semantic_access_audit(
@@ -694,13 +997,136 @@ def _profile_kernel(
             ],
         }
     # One unsupported kernel must remain an observation, not abort the census.
+    except _ProfileTimeout as error:
+        timings[f"{active_boundary}_before_timeout"] = (
+            time.perf_counter() - boundary_started
+        )
+        return {
+            **base,
+            "disposition": "profile_timeout",
+            "timeout_boundary": active_boundary,
+            "timeout_seconds": error.seconds,
+            "exception_type": type(error).__name__,
+            "exception_message": str(error),
+            **(
+                {"numeric_request_progress": numeric_progress.summary()}
+                if numeric_progress is not None
+                else {}
+            ),
+            **(
+                {
+                    "profile_stage_progress": [
+                        item.summary() for item in profile_progress
+                    ]
+                }
+                if profile_progress
+                else {}
+            ),
+        }
+    except pytest.fail.Exception as error:
+        return {
+            **base,
+            "disposition": "profile_pytest_failure",
+            "exception_type": type(error).__name__,
+            "exception_message": str(error),
+            **(
+                {"numeric_request_progress": numeric_progress.summary()}
+                if numeric_progress is not None
+                else {}
+            ),
+            **(
+                {
+                    "profile_stage_progress": [
+                        item.summary() for item in profile_progress
+                    ]
+                }
+                if profile_progress
+                else {}
+            ),
+        }
     except Exception as error:  # noqa: BLE001
         return {
             **base,
             "disposition": "profile_exception",
             "exception_type": type(error).__name__,
             "exception_message": str(error),
+            **(
+                {"numeric_request_progress": numeric_progress.summary()}
+                if numeric_progress is not None
+                else {}
+            ),
+            **(
+                {
+                    "profile_stage_progress": [
+                        item.summary() for item in profile_progress
+                    ]
+                }
+                if profile_progress
+                else {}
+            ),
         }
+
+
+def _profile_kernel_with_deadline(
+    kernel: Any,
+    *,
+    numeric: bool,
+    call_args: tuple[Any, ...],
+    call_kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Apply the typed deadline to the complete profile boundary.
+
+    ``_profile_kernel`` catches deadlines after entry resolution so it can
+    retain the resolved candidate.  This outer boundary covers the earlier
+    entry-provider path and still preserves the concrete call/config facts.
+    """
+
+    try:
+        return _run_with_profile_deadline(
+            lambda: _profile_kernel(
+                kernel,
+                numeric=numeric,
+                call_args=call_args,
+                call_kwargs=call_kwargs,
+            )
+        )
+    except _ProfileTimeout as error:
+        observed_kernel_config = dict(getattr(kernel, "config", {}) or {})
+        return {
+            "test_id": _CURRENT_TEST,
+            "kernel_class": _type_id(kernel),
+            "kernel_config": _json_value(observed_kernel_config),
+            "kernel_call_arguments": {
+                "positional": _json_value(call_args),
+                "keyword": _json_value(dict(call_kwargs)),
+            },
+            "scan_timings_s": {},
+            "entry_surface": None,
+            "entry_provider_status": None,
+            "specialization_evidence": {
+                "provider_status": "deadline_before_resolution",
+                "observed_kernel_config": _json_value(observed_kernel_config),
+                "candidates": [],
+                "concrete_specialization_status": "observed_call_facts_only",
+            },
+            "disposition": "profile_timeout",
+            "timeout_boundary": "entry_resolution_or_profile_setup",
+            "timeout_seconds": error.seconds,
+            "exception_type": type(error).__name__,
+            "exception_message": str(error),
+        }
+def _append_stage5_checkpoint(record: Mapping[str, Any]) -> None:
+    if os.environ.get("TILESIGHT_TILEOPS_STAGE5") != "1":
+        return
+    output = os.environ.get("TILESIGHT_TILEOPS_CAPTURE")
+    if not output:
+        raise RuntimeError("Stage-5 checkpoint has no output path")
+    path = Path(f"{output}.checkpoint.jsonl")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -708,6 +1134,18 @@ def pytest_configure(config: pytest.Config) -> None:
 
     from tileops.kernels.kernel_base import Kernel
     from tileops.ops.op_base import Op
+
+    expected_source = os.environ.get("TILESIGHT_TILEOPS_SOURCE_ROOT")
+    if expected_source is not None:
+        import inspect
+
+        actual_source = Path(inspect.getsourcefile(Op) or "").resolve()
+        expected_root = Path(expected_source).resolve()
+        if expected_root not in actual_source.parents:
+            raise RuntimeError(
+                "TileOps import escaped the explicitly selected source root: "
+                f"{actual_source}"
+            )
 
     _ORIGINAL_KERNEL_CALL = Kernel.__call__
     _ORIGINAL_GET_OR_BUILD = Op.get_or_build_kernel
@@ -751,14 +1189,16 @@ def pytest_configure(config: pytest.Config) -> None:
             and kernel_class not in _PROFILED_CLASSES
         ):
             _PROFILED_CLASSES.add(kernel_class)
-            _PROFILE_RECORDS.append(
-                _profile_kernel(
-                    self,
-                    numeric=profile_mode == "numeric",
-                    call_args=args,
-                    call_kwargs=kwargs,
-                )
+            profile_started = time.perf_counter()
+            record = _profile_kernel_with_deadline(
+                self,
+                numeric=profile_mode == "numeric",
+                call_args=args,
+                call_kwargs=kwargs,
             )
+            record["scan_elapsed_s"] = time.perf_counter() - profile_started
+            _PROFILE_RECORDS.append(record)
+            _append_stage5_checkpoint(record)
         raise _KernelBoundaryCaptured()
 
     Op.get_or_build_kernel = observed_get_or_build
@@ -816,4 +1256,104 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         if not environment_digest:
             raise RuntimeError("Stage-0 capture has no environment identity")
         payload["stage0_environment_identity_digest"] = environment_digest
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    if os.environ.get("TILESIGHT_TILEOPS_STAGE5") == "1":
+        environment_digest = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE5_ENVIRONMENT_DIGEST"
+        )
+        expected_count = os.environ.get("TILESIGHT_TILEOPS_STAGE5_EXPECTED_COUNT")
+        reconciliation_count = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE5_RECONCILIATION_COUNT"
+        )
+        expected_tests_raw = os.environ.get(
+            "TILESIGHT_TILEOPS_STAGE5_EXPECTED_TESTS"
+        )
+        if (
+            not environment_digest
+            or expected_count is None
+            or reconciliation_count is None
+            or not expected_tests_raw
+        ):
+            raise RuntimeError("Stage-5 capture has no frozen environment identity")
+        expected_tests = json.loads(expected_tests_raw)
+        legal_dispositions = {
+            "builder_unavailable",
+            "excluded_call_extern",
+            "profile_exception",
+            "profile_pytest_failure",
+            "profile_timeout",
+            "profiled",
+        }
+        observed_classes = [item.get("kernel_class") for item in _PROFILE_RECORDS]
+        observed_tests = [item.get("test_id") for item in _PROFILE_RECORDS]
+        contract_errors: list[str] = []
+        if len(_PROFILE_RECORDS) != int(expected_count):
+            contract_errors.append("profile_record_count_mismatch")
+        if len(set(observed_classes)) != len(observed_classes):
+            contract_errors.append("duplicate_kernel_class")
+        if len(set(observed_tests)) != len(observed_tests):
+            contract_errors.append("duplicate_representative_test")
+        if set(observed_classes) != set(expected_tests):
+            contract_errors.append("kernel_class_inventory_mismatch")
+        for item in _PROFILE_RECORDS:
+            kernel_class = item.get("kernel_class")
+            if expected_tests.get(kernel_class) != item.get("test_id"):
+                contract_errors.append("kernel_test_mapping_mismatch")
+            if item.get("disposition") not in legal_dispositions:
+                contract_errors.append("illegal_disposition")
+            evidence = item.get("specialization_evidence")
+            if not isinstance(evidence, dict) or not isinstance(
+                evidence.get("observed_kernel_config"), dict
+            ):
+                contract_errors.append("specialization_evidence_missing")
+            if not isinstance(item.get("kernel_call_arguments"), dict):
+                contract_errors.append("specialization_call_facts_missing")
+        checkpoint = Path(f"{path}.checkpoint.jsonl")
+        if not checkpoint.is_file():
+            checkpoint_lines: list[str] = []
+            contract_errors.append("checkpoint_missing")
+        else:
+            checkpoint_lines = checkpoint.read_text(encoding="utf-8").splitlines()
+            if len(checkpoint_lines) != len(_PROFILE_RECORDS):
+                contract_errors.append("checkpoint_record_count_mismatch")
+            else:
+                checkpoint_records = [json.loads(line) for line in checkpoint_lines]
+                # The in-memory report may retain tuples from frozen public
+                # dataclasses while both persisted forms encode them as JSON
+                # arrays.  Compare the canonical wire representation, not
+                # Python container identity.
+                if json.dumps(
+                    checkpoint_records,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ) != json.dumps(
+                    _PROFILE_RECORDS,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ):
+                    contract_errors.append("checkpoint_payload_mismatch")
+        contract_errors = sorted(set(contract_errors))
+        if contract_errors:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        payload["stage5_environment_identity_digest"] = environment_digest
+        payload["stage5_expected_profile_count"] = int(expected_count)
+        payload["stage5_selection_kernel_classes"] = sorted(expected_tests)
+        payload["stage5_selection_scope"] = (
+            "full_repository"
+            if int(expected_count) == int(reconciliation_count)
+            else "explicit_replay_subset"
+        )
+        payload["stage5_capture_complete"] = not contract_errors
+        payload["stage5_contract_errors"] = contract_errors
+        payload["stage5_checkpoint"] = {
+            "file": checkpoint.name,
+            "record_count": len(_PROFILE_RECORDS),
+            "sha256": (
+                hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+                if checkpoint.is_file()
+                else None
+            ),
+        }
+        payload["pytest_exitstatus"] = int(session.exitstatus)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    temporary.replace(path)

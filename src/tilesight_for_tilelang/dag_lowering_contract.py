@@ -10,11 +10,11 @@ from .errors import FALLBACK_ERROR_CODES
 LEGAL_SCOPES = ("periodic_dag", "full_native")
 READINESS_STATES = ("complete_except_cost", "not_ready", "failed")
 PRODUCTION_PHASE_TIMING = "must_be_none"
-PROBE_VISIBILITY = "gate_only_discard_all_numeric_results"
+PROBE_VISIBILITY = "periodic_probe_only_native_model_deferred_to_numeric"
 DIAGNOSTIC_CODE_NAMESPACE = "open"
 PROBE_BY_SCOPE = {
     "periodic_dag": "lower_periodic_passed_result_discarded",
-    "full_native": "model_native_passed_result_discarded",
+    "full_native": "official_ir_assembled_model_deferred_to_numeric",
 }
 NOT_READY_PROBE = "not_run"
 ERROR_CODES = (

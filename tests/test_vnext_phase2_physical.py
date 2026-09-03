@@ -1431,6 +1431,87 @@ class VNextPhysicalOverlayTest(unittest.TestCase):
         )
         self.assertEqual(scalar.source.details["source_occurrences"], 1)
 
+    def test_declaration_prefix_recognizer_is_linear_and_fail_closed(self):
+        from tilesight_for_tilelang.physical_extractors.tilelang_cuda import (
+            _looks_like_declaration_specifiers,
+        )
+
+        self.assertTrue(
+            _looks_like_declaration_specifiers(
+                "const cutlass::Array<half_t, 8> * __restrict__"
+            )
+        )
+        # A generated statement may contain a very long identifier sequence
+        # before an invalid suffix.  This used to trigger catastrophic regex
+        # backtracking in the physical extractor.
+        pathological = ("GeneratedType " * 20_000) + ":"
+        self.assertFalse(_looks_like_declaration_specifiers(pathological))
+
+    def test_allreduce_does_not_claim_a_larger_cta_as_its_participant_group(self):
+        from types import SimpleNamespace
+
+        from tilesight_for_tilelang.models import FactSource
+        from tilesight_for_tilelang.physical_extractors.tilelang_cuda import (
+            _reduction_evidence,
+        )
+        from tilesight_for_tilelang.vnext_schema import (
+            PhysicalInstructionGroup,
+            PhysicalThreadGroup,
+            PrimitiveArgument,
+            PrimitiveCallPayload,
+        )
+
+        source = FactSource(
+            "generated_cuda",
+            "test",
+            checkpoint="generated_cuda",
+            confidence="high",
+            source_ref="generated:test",
+            extractor_version="1",
+            details={"source_occurrences": 1},
+        )
+        operation = SimpleNamespace(
+            id="op:reduce",
+            kind="reduction",
+            region_id="region:root",
+            primitive_payload=PrimitiveCallPayload(
+                "tilelang.call/tl.tileop.reduce/v1",
+                "tl.tileop.reduce",
+                arguments=(
+                    PrimitiveArgument("kind", "reduction_kind", literal="sum"),
+                ),
+            ),
+        )
+        bundle = SimpleNamespace(
+            semantic=SimpleNamespace(
+                operations=(operation,),
+                regions=(SimpleNamespace(id="region:root", parent_id=None),),
+            ),
+            candidate_actions=(
+                SimpleNamespace(id="action:reduce", operation_ids=("op:reduce",)),
+            ),
+        )
+        instruction = PhysicalInstructionGroup(
+            "physical:allreduce",
+            "physical.kernel:test",
+            "cuda_core",
+            ("allreduce.sum.width64.offset128.participants128",),
+            source,
+        )
+        whole_cta = PhysicalThreadGroup(
+            "physical:cta",
+            "physical.kernel:test",
+            "cta",
+            ((0, 255),),
+            source,
+        )
+        evidence, bindings, unresolved = _reduction_evidence(
+            bundle, (instruction,), (whole_cta,), {}
+        )
+        self.assertEqual(evidence, ())
+        self.assertEqual(bindings, ())
+        self.assertEqual(unresolved, ("op:reduce",))
+
     def test_conditional_thread_partition_is_not_unconditional_evidence(self):
         from tilesight_for_tilelang.physical_overlay import build_physical_overlay
 

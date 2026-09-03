@@ -1818,7 +1818,7 @@ class StructuralProbeReceipt:
     phase_count: int
     status: Literal[
         "lower_periodic_passed_result_discarded",
-        "model_native_passed_result_discarded",
+        "official_ir_assembled_model_deferred_to_numeric",
     ]
 
     def __post_init__(self) -> None:
@@ -1995,7 +1995,7 @@ class TileSightReadinessReport:
     static_assembly_status: Literal["passed", "not_run", "failed"]
     official_probe_status: Literal[
         "lower_periodic_passed_result_discarded",
-        "model_native_passed_result_discarded",
+        "official_ir_assembled_model_deferred_to_numeric",
         "not_run",
         "failed",
     ]
@@ -2180,7 +2180,7 @@ class ReadinessFacts:
     static_assembly_status: Literal["passed", "not_run", "failed"]
     official_probe_status: Literal[
         "lower_periodic_passed_result_discarded",
-        "model_native_passed_result_discarded",
+        "official_ir_assembled_model_deferred_to_numeric",
         "not_run",
         "failed",
     ]

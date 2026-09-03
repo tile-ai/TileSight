@@ -1,6 +1,6 @@
 # 命令行与 Python 用户指南
 
-适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.1`。
+适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.2`。
 
 ## 1. 最小示例
 

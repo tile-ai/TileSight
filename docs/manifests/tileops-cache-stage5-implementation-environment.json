@@ -1,0 +1,21 @@
+{
+  "adapter_revision": "252462b147dbcbaf04b16e41fd2724a49dea7a59",
+  "adapter_source_digest": "abbbf078ad334d69a95cf8d4964f004fe6a9e062aeb5bd8436509d440bf6d200",
+  "calibration_profile_digest": "d5302819e11a7d76919c996fe29c3ab6c58a79f455dc658d614e0a7d5a41bb2f",
+  "calibration_profile_id": "h200-sm90a-1500mhz-work-v1",
+  "gpu": {
+    "clock_lock_state": "locked",
+    "device_index": 0,
+    "memory_clock_mhz": 3201,
+    "name": "NVIDIA H200",
+    "sm_clock_mhz": 1500
+  },
+  "historical_latency_manifest_sha256": "093b1e20f289ccb3b1ba49dbddac91adbcaf6fca229b3020a5729bf8a9704da2",
+  "per_test_timeout_seconds": 700.0,
+  "reconciliation_sha256": "5848f6c8fe8e8ff3f39e9c0a82e8b9a83eb19ecb77da3f369b2f66181cf5909e",
+  "scanner_source_digest": "091ba778f1e6e00846d3123274cb29cdcacb8dbcbf5fd89dc4c120a4a4f98bda",
+  "schema_version": "tileops-cache-stage5-environment/v1",
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+  "tilesight_source_digest": "229d0ac1b071d8f2e2138033a19aa2ae0bc858d31e531b4f87450733dbd30796",
+  "tilesight_source_revision": null
+}

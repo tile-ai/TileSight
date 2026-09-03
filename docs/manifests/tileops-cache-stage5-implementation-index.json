@@ -1,0 +1,2112 @@
+{
+  "batch_size": 1,
+  "complete": true,
+  "expected_kernel_class_count": 191,
+  "hard_timeout_cooldown_seconds": 15.0,
+  "schema_version": "tileops-cache-stage5-shards/v1",
+  "shards": [
+    {
+      "checkpoint": "shard-000.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 0,
+      "kernel_classes": [
+        "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel"
+      ],
+      "log": "shard-000.log",
+      "output": "shard-000.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-001.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 1,
+      "kernel_classes": [
+        "tileops.kernels.attention.deepseek_mla_decode.MLADecodeWsKernel"
+      ],
+      "log": "shard-001.log",
+      "output": "shard-001.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-002.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 2,
+      "kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_cmp_fwd.NSACmpFwdVarlenKernel"
+      ],
+      "log": "shard-002.log",
+      "output": "shard-002.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-003.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 3,
+      "kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_fwd.NSAFwdVarlenKernel"
+      ],
+      "log": "shard-003.log",
+      "output": "shard-003.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-004.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 4,
+      "kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_topk.NSATopkVarlenKernel"
+      ],
+      "log": "shard-004.log",
+      "output": "shard-004.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-005.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 5,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_decode.GQADecodeKernel"
+      ],
+      "log": "shard-005.log",
+      "output": "shard-005.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-006.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 6,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_decode_bs1.GQADecodeBs1Kernel"
+      ],
+      "log": "shard-006.log",
+      "output": "shard-006.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-007.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 7,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_decode_bs1_paged.GQADecodePagedBs1Kernel"
+      ],
+      "log": "shard-007.log",
+      "output": "shard-007.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-008.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 8,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_decode_paged.GQADecodePagedKernel"
+      ],
+      "log": "shard-008.log",
+      "output": "shard-008.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-009.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 9,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel"
+      ],
+      "log": "shard-009.log",
+      "output": "shard-009.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-010.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 10,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithFP8KVCacheFwdKernel"
+      ],
+      "log": "shard-010.log",
+      "output": "shard-010.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-011.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 11,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_fwd.GQAPrefillPagedWithKVCacheFwdKernel"
+      ],
+      "log": "shard-011.log",
+      "output": "shard-011.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-012.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 12,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_fwd_fp8.GQAFwdFP8Fa3ContractPtxAccBN224WsTmaVKernel"
+      ],
+      "log": "shard-012.log",
+      "output": "shard-012.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-013.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 13,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel"
+      ],
+      "log": "shard-013.log",
+      "output": "shard-013.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-014.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 14,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_prefill_fwd_ws.GQAPrefillFwdWsPersistentCausalKernel"
+      ],
+      "log": "shard-014.log",
+      "output": "shard-014.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-015.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 15,
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_prefill_varlen_fwd.GQAPrefillVarlenFwdKernel"
+      ],
+      "log": "shard-015.log",
+      "output": "shard-015.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-016.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 16,
+      "kernel_classes": [
+        "tileops.kernels.attention.mha_decode.MHADecodeKernel"
+      ],
+      "log": "shard-016.log",
+      "output": "shard-016.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-017.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 17,
+      "kernel_classes": [
+        "tileops.kernels.attention.mha_decode_paged_ws.MHADecodePagedWsKernel"
+      ],
+      "log": "shard-017.log",
+      "output": "shard-017.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-018.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 18,
+      "kernel_classes": [
+        "tileops.kernels.bmm.BmmFp8Kernel"
+      ],
+      "log": "shard-018.log",
+      "output": "shard-018.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-019.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 19,
+      "kernel_classes": [
+        "tileops.kernels.bmm.BmmKernel"
+      ],
+      "log": "shard-019.log",
+      "output": "shard-019.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-020.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 20,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv1dKernel"
+      ],
+      "log": "shard-020.log",
+      "output": "shard-020.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-021.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 21,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv1dPointwiseKernel"
+      ],
+      "log": "shard-021.log",
+      "output": "shard-021.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-022.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 22,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv2d1x1Kernel"
+      ],
+      "log": "shard-022.log",
+      "output": "shard-022.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-023.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 23,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv2dKernel"
+      ],
+      "log": "shard-023.log",
+      "output": "shard-023.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-024.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 24,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv2dSymmetricKernel"
+      ],
+      "log": "shard-024.log",
+      "output": "shard-024.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-025.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 25,
+      "kernel_classes": [
+        "tileops.kernels.convolution.Conv3dKernel"
+      ],
+      "log": "shard-025.log",
+      "output": "shard-025.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-026.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 26,
+      "kernel_classes": [
+        "tileops.kernels.convolution.GroupConv2dKernel"
+      ],
+      "log": "shard-026.log",
+      "output": "shard-026.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-027.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 27,
+      "kernel_classes": [
+        "tileops.kernels.convolution.GroupConv3dKernel"
+      ],
+      "log": "shard-027.log",
+      "output": "shard-027.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-028.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 28,
+      "kernel_classes": [
+        "tileops.kernels.deltanet.deltanet_fwd.DeltaNetFwdKernel"
+      ],
+      "log": "shard-028.log",
+      "output": "shard-028.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-029.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 29,
+      "kernel_classes": [
+        "tileops.kernels.deltanet_recurrence.DeltaNetDecodeFP32Kernel"
+      ],
+      "log": "shard-029.log",
+      "output": "shard-029.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-030.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 30,
+      "kernel_classes": [
+        "tileops.kernels.deltanet_recurrence.DeltaNetDecodeKernel"
+      ],
+      "log": "shard-030.log",
+      "output": "shard-030.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-031.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 31,
+      "kernel_classes": [
+        "tileops.kernels.dropout.DropoutKernel"
+      ],
+      "log": "shard-031.log",
+      "output": "shard-031.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-032.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 32,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.AbsFwdKernel"
+      ],
+      "log": "shard-032.log",
+      "output": "shard-032.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-033.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 33,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.AddFwdKernel"
+      ],
+      "log": "shard-033.log",
+      "output": "shard-033.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-034.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 34,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.AlibiFwdKernel"
+      ],
+      "log": "shard-034.log",
+      "output": "shard-034.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-035.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 35,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel"
+      ],
+      "log": "shard-035.log",
+      "output": "shard-035.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-036.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 36,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndFwdKernel"
+      ],
+      "log": "shard-036.log",
+      "output": "shard-036.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-037.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 37,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseNotFwdKernel"
+      ],
+      "log": "shard-037.log",
+      "output": "shard-037.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-038.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 38,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel"
+      ],
+      "log": "shard-038.log",
+      "output": "shard-038.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-039.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 39,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseOrFwdKernel"
+      ],
+      "log": "shard-039.log",
+      "output": "shard-039.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-040.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 40,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel"
+      ],
+      "log": "shard-040.log",
+      "output": "shard-040.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-041.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 41,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseXorFwdKernel"
+      ],
+      "log": "shard-041.log",
+      "output": "shard-041.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-042.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 42,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.CeilFwdKernel"
+      ],
+      "log": "shard-042.log",
+      "output": "shard-042.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-043.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 43,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ClampFwdKernel"
+      ],
+      "log": "shard-043.log",
+      "output": "shard-043.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-044.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 44,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ClampTensorFwdKernel"
+      ],
+      "log": "shard-044.log",
+      "output": "shard-044.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-045.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 45,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.CosFwdKernel"
+      ],
+      "log": "shard-045.log",
+      "output": "shard-045.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-046.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 46,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel"
+      ],
+      "log": "shard-046.log",
+      "output": "shard-046.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-047.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 47,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.DivTruncFwdKernel"
+      ],
+      "log": "shard-047.log",
+      "output": "shard-047.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-048.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 48,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.EluFwdKernel"
+      ],
+      "log": "shard-048.log",
+      "output": "shard-048.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-049.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 49,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.EqBoolStorageFwdKernel"
+      ],
+      "log": "shard-049.log",
+      "output": "shard-049.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-050.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 50,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.EqFwdKernel"
+      ],
+      "log": "shard-050.log",
+      "output": "shard-050.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-051.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 51,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ErfFwdKernel"
+      ],
+      "log": "shard-051.log",
+      "output": "shard-051.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-052.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 52,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ExpFwdKernel"
+      ],
+      "log": "shard-052.log",
+      "output": "shard-052.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-053.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 53,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.Expm1FwdKernel"
+      ],
+      "log": "shard-053.log",
+      "output": "shard-053.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-054.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 54,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.FloorDivideFwdKernel"
+      ],
+      "log": "shard-054.log",
+      "output": "shard-054.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-055.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 55,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.FloorFwdKernel"
+      ],
+      "log": "shard-055.log",
+      "output": "shard-055.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-056.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 56,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeBoolStorageFwdKernel"
+      ],
+      "log": "shard-056.log",
+      "output": "shard-056.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-057.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 57,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeFwdKernel"
+      ],
+      "log": "shard-057.log",
+      "output": "shard-057.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-058.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 58,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeluAndMulFwdKernel"
+      ],
+      "log": "shard-058.log",
+      "output": "shard-058.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-059.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 59,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeluFwdKernel"
+      ],
+      "log": "shard-059.log",
+      "output": "shard-059.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-060.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 60,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeluTanhAndMulFwdKernel"
+      ],
+      "log": "shard-060.log",
+      "output": "shard-060.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-061.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 61,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GeluTanhFwdKernel"
+      ],
+      "log": "shard-061.log",
+      "output": "shard-061.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-062.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 62,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GtBoolStorageFwdKernel"
+      ],
+      "log": "shard-062.log",
+      "output": "shard-062.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-063.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 63,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.GtFwdKernel"
+      ],
+      "log": "shard-063.log",
+      "output": "shard-063.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-064.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 64,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.HardsigmoidFwdKernel"
+      ],
+      "log": "shard-064.log",
+      "output": "shard-064.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-065.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 65,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.HardswishFwdKernel"
+      ],
+      "log": "shard-065.log",
+      "output": "shard-065.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-066.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 66,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.HardtanhFwdKernel"
+      ],
+      "log": "shard-066.log",
+      "output": "shard-066.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-067.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 67,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.IsfiniteFwdKernel"
+      ],
+      "log": "shard-067.log",
+      "output": "shard-067.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-068.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 68,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.IsinfFwdKernel"
+      ],
+      "log": "shard-068.log",
+      "output": "shard-068.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-069.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 69,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.IsnanFwdKernel"
+      ],
+      "log": "shard-069.log",
+      "output": "shard-069.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-070.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 70,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LeBoolStorageFwdKernel"
+      ],
+      "log": "shard-070.log",
+      "output": "shard-070.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-071.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 71,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LeFwdKernel"
+      ],
+      "log": "shard-071.log",
+      "output": "shard-071.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-072.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 72,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LeakyReluFwdKernel"
+      ],
+      "log": "shard-072.log",
+      "output": "shard-072.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-073.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 73,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LerpFwdKernel"
+      ],
+      "log": "shard-073.log",
+      "output": "shard-073.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-074.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 74,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LerpTensorFwdKernel"
+      ],
+      "log": "shard-074.log",
+      "output": "shard-074.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-075.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 75,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.Log1pFwdKernel"
+      ],
+      "log": "shard-075.log",
+      "output": "shard-075.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-076.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 76,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogFwdKernel"
+      ],
+      "log": "shard-076.log",
+      "output": "shard-076.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-077.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 77,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalAndBoolStorageFwdKernel"
+      ],
+      "log": "shard-077.log",
+      "output": "shard-077.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-078.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 78,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalAndFwdKernel"
+      ],
+      "log": "shard-078.log",
+      "output": "shard-078.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-079.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 79,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalNotBoolStorageFwdKernel"
+      ],
+      "log": "shard-079.log",
+      "output": "shard-079.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-080.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 80,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalNotFwdKernel"
+      ],
+      "log": "shard-080.log",
+      "output": "shard-080.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-081.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 81,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalOrBoolStorageFwdKernel"
+      ],
+      "log": "shard-081.log",
+      "output": "shard-081.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-082.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 82,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LogicalOrFwdKernel"
+      ],
+      "log": "shard-082.log",
+      "output": "shard-082.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-083.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 83,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LtBoolStorageFwdKernel"
+      ],
+      "log": "shard-083.log",
+      "output": "shard-083.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-084.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 84,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.LtFwdKernel"
+      ],
+      "log": "shard-084.log",
+      "output": "shard-084.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-085.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 85,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MaskedFillFwdKernel"
+      ],
+      "log": "shard-085.log",
+      "output": "shard-085.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-086.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 86,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MaskedFillTensorValueFwdKernel"
+      ],
+      "log": "shard-086.log",
+      "output": "shard-086.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-087.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 87,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MaximumFwdKernel"
+      ],
+      "log": "shard-087.log",
+      "output": "shard-087.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-088.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 88,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MinimumFwdKernel"
+      ],
+      "log": "shard-088.log",
+      "output": "shard-088.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-089.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 89,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MishFwdKernel"
+      ],
+      "log": "shard-089.log",
+      "output": "shard-089.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-090.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 90,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.MulFwdKernel"
+      ],
+      "log": "shard-090.log",
+      "output": "shard-090.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-091.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 91,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.NanToNumFwdKernel"
+      ],
+      "log": "shard-091.log",
+      "output": "shard-091.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-092.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 92,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.NeBoolStorageFwdKernel"
+      ],
+      "log": "shard-092.log",
+      "output": "shard-092.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-093.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 93,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.NeFwdKernel"
+      ],
+      "log": "shard-093.log",
+      "output": "shard-093.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-094.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 94,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.NegFwdKernel"
+      ],
+      "log": "shard-094.log",
+      "output": "shard-094.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-095.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 95,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.PowFwdKernel"
+      ],
+      "log": "shard-095.log",
+      "output": "shard-095.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-096.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 96,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.PreluFwdKernel"
+      ],
+      "log": "shard-096.log",
+      "output": "shard-096.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-097.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 97,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ReciprocalFwdKernel"
+      ],
+      "log": "shard-097.log",
+      "output": "shard-097.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-098.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 98,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.ReluFwdKernel"
+      ],
+      "log": "shard-098.log",
+      "output": "shard-098.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-099.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 99,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ],
+      "log": "shard-099.log",
+      "output": "shard-099.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-100.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 100,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.RoundFwdKernel"
+      ],
+      "log": "shard-100.log",
+      "output": "shard-100.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-101.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 101,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.RsqrtFwdKernel"
+      ],
+      "log": "shard-101.log",
+      "output": "shard-101.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-102.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 102,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SeluFwdKernel"
+      ],
+      "log": "shard-102.log",
+      "output": "shard-102.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-103.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 103,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SigmoidFwdKernel"
+      ],
+      "log": "shard-103.log",
+      "output": "shard-103.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-104.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 104,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SignFwdKernel"
+      ],
+      "log": "shard-104.log",
+      "output": "shard-104.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-105.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 105,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SiluAndMulFwdKernel"
+      ],
+      "log": "shard-105.log",
+      "output": "shard-105.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-106.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 106,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SiluFwdKernel"
+      ],
+      "log": "shard-106.log",
+      "output": "shard-106.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-107.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 107,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SinFwdKernel"
+      ],
+      "log": "shard-107.log",
+      "output": "shard-107.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-108.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 108,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SinusoidalFwdKernel"
+      ],
+      "log": "shard-108.log",
+      "output": "shard-108.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-109.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 109,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SoftplusFwdKernel"
+      ],
+      "log": "shard-109.log",
+      "output": "shard-109.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-110.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 110,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SqrtFwdKernel"
+      ],
+      "log": "shard-110.log",
+      "output": "shard-110.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-111.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 111,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ],
+      "log": "shard-111.log",
+      "output": "shard-111.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-112.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 112,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.TanhFwdKernel"
+      ],
+      "log": "shard-112.log",
+      "output": "shard-112.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-113.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 113,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.TruncFwdKernel"
+      ],
+      "log": "shard-113.log",
+      "output": "shard-113.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-114.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 114,
+      "kernel_classes": [
+        "tileops.kernels.elementwise.WhereFwdKernel"
+      ],
+      "log": "shard-114.log",
+      "output": "shard-114.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-115.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 115,
+      "kernel_classes": [
+        "tileops.kernels.engram.engram_bwd.EngramGateConvBwdKernel"
+      ],
+      "log": "shard-115.log",
+      "output": "shard-115.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-116.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 116,
+      "kernel_classes": [
+        "tileops.kernels.engram.engram_decode.EngramDecodeKernel"
+      ],
+      "log": "shard-116.log",
+      "output": "shard-116.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-117.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 117,
+      "kernel_classes": [
+        "tileops.kernels.engram.engram_fwd.EngramGateConvFwdKernel"
+      ],
+      "log": "shard-117.log",
+      "output": "shard-117.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-118.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 118,
+      "kernel_classes": [
+        "tileops.kernels.fft.FFTC2CKernel"
+      ],
+      "log": "shard-118.log",
+      "output": "shard-118.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-119.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 119,
+      "kernel_classes": [
+        "tileops.kernels.fp8_lightning_indexer.FP8LightningIndexerKernel"
+      ],
+      "log": "shard-119.log",
+      "output": "shard-119.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-120.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 120,
+      "kernel_classes": [
+        "tileops.kernels.fp8_quant.FP8QuantKernel"
+      ],
+      "log": "shard-120.log",
+      "output": "shard-120.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-121.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 121,
+      "kernel_classes": [
+        "tileops.kernels.gated_deltanet.gated_deltanet_fwd.GatedDeltaNetFwdKernel"
+      ],
+      "log": "shard-121.log",
+      "output": "shard-121.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-122.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 122,
+      "kernel_classes": [
+        "tileops.kernels.gated_deltanet.gated_deltanet_prefill.GatedDeltaNetPrefillFwdKernel"
+      ],
+      "log": "shard-122.log",
+      "output": "shard-122.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-123.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 123,
+      "kernel_classes": [
+        "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeFP32Kernel"
+      ],
+      "log": "shard-123.log",
+      "output": "shard-123.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-124.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 124,
+      "kernel_classes": [
+        "tileops.kernels.gated_deltanet_recurrence.GatedDeltaNetDecodeKernel"
+      ],
+      "log": "shard-124.log",
+      "output": "shard-124.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-125.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 125,
+      "kernel_classes": [
+        "tileops.kernels.gemm.GemmFp8BlockScaledKernel"
+      ],
+      "log": "shard-125.log",
+      "output": "shard-125.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-126.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 126,
+      "kernel_classes": [
+        "tileops.kernels.gemm.GemmFp8EpilogueKernel"
+      ],
+      "log": "shard-126.log",
+      "output": "shard-126.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-127.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 127,
+      "kernel_classes": [
+        "tileops.kernels.gemm.GemmKernel"
+      ],
+      "log": "shard-127.log",
+      "output": "shard-127.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-128.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 128,
+      "kernel_classes": [
+        "tileops.kernels.gemm.GemvKernel"
+      ],
+      "log": "shard-128.log",
+      "output": "shard-128.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-129.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 129,
+      "kernel_classes": [
+        "tileops.kernels.gemm_w4a16.GemmW4A16Kernel"
+      ],
+      "log": "shard-129.log",
+      "output": "shard-129.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-130.json.checkpoint.jsonl",
+      "hard_timeout": true,
+      "index": 130,
+      "kernel_classes": [
+        "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel"
+      ],
+      "log": "shard-130.log",
+      "output": "shard-130.json",
+      "returncode": null
+    },
+    {
+      "checkpoint": "shard-131.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 131,
+      "kernel_classes": [
+        "tileops.kernels.gla.gla_fwd.GLAFwdKernel"
+      ],
+      "log": "shard-131.log",
+      "output": "shard-131.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-132.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 132,
+      "kernel_classes": [
+        "tileops.kernels.gla_recurrence.GLADecodeFP32Kernel"
+      ],
+      "log": "shard-132.log",
+      "output": "shard-132.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-133.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 133,
+      "kernel_classes": [
+        "tileops.kernels.gla_recurrence.GLADecodeKernel"
+      ],
+      "log": "shard-133.log",
+      "output": "shard-133.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-134.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 134,
+      "kernel_classes": [
+        "tileops.kernels.grouped_gemm.grouped_gemm.GroupedGemmKernel"
+      ],
+      "log": "shard-134.log",
+      "output": "shard-134.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-135.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 135,
+      "kernel_classes": [
+        "tileops.kernels.mamba.cb_producer.CBProducerKernel"
+      ],
+      "log": "shard-135.log",
+      "output": "shard-135.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-136.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 136,
+      "kernel_classes": [
+        "tileops.kernels.mamba.da_cumsum.DaCumsumFwdKernel"
+      ],
+      "log": "shard-136.log",
+      "output": "shard-136.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-137.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 137,
+      "kernel_classes": [
+        "tileops.kernels.mamba.ssd_chunk_scan.SSDChunkScanFwdKernel"
+      ],
+      "log": "shard-137.log",
+      "output": "shard-137.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-138.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 138,
+      "kernel_classes": [
+        "tileops.kernels.mamba.ssd_chunk_state.SSDChunkStateFwdKernel"
+      ],
+      "log": "shard-138.log",
+      "output": "shard-138.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-139.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 139,
+      "kernel_classes": [
+        "tileops.kernels.mamba.ssd_decode.SSDDecodeKernel"
+      ],
+      "log": "shard-139.log",
+      "output": "shard-139.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-140.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 140,
+      "kernel_classes": [
+        "tileops.kernels.mamba.ssd_state_passing.SSDStatePassingFwdKernel"
+      ],
+      "log": "shard-140.log",
+      "output": "shard-140.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-141.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 141,
+      "kernel_classes": [
+        "tileops.kernels.mhc.mhc_post.MHCPostKernel"
+      ],
+      "log": "shard-141.log",
+      "output": "shard-141.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-142.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 142,
+      "kernel_classes": [
+        "tileops.kernels.mhc.mhc_pre.MHCPreKernel"
+      ],
+      "log": "shard-142.log",
+      "output": "shard-142.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-143.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 143,
+      "kernel_classes": [
+        "tileops.kernels.moe.fused_topk.FusedTopKKernel"
+      ],
+      "log": "shard-143.log",
+      "output": "shard-143.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-144.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 144,
+      "kernel_classes": [
+        "tileops.kernels.moe.moe_grouped_gemm_nopad.MoeGroupedGemmNopadKernel"
+      ],
+      "log": "shard-144.log",
+      "output": "shard-144.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-145.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 145,
+      "kernel_classes": [
+        "tileops.kernels.moe.moe_grouped_gemm_persistent_3wg_fused_act.MoeGroupedGemmPersistent3WGFusedActKernel"
+      ],
+      "log": "shard-145.log",
+      "output": "shard-145.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-146.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 146,
+      "kernel_classes": [
+        "tileops.kernels.moe.moe_grouped_gemm_separate_act.MoeGroupedGemmSeparateActKernel"
+      ],
+      "log": "shard-146.log",
+      "output": "shard-146.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-147.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 147,
+      "kernel_classes": [
+        "tileops.kernels.moe.permute_align.MoePermuteAlignKernel"
+      ],
+      "log": "shard-147.log",
+      "output": "shard-147.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-148.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 148,
+      "kernel_classes": [
+        "tileops.kernels.moe.permute_nopad.MoePermuteNopadKernel"
+      ],
+      "log": "shard-148.log",
+      "output": "shard-148.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-149.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 149,
+      "kernel_classes": [
+        "tileops.kernels.moe.shared_expert_mlp.SharedExpertMLPKernel"
+      ],
+      "log": "shard-149.log",
+      "output": "shard-149.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-150.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 150,
+      "kernel_classes": [
+        "tileops.kernels.moe.unpermute.MoeUnpermuteKernel"
+      ],
+      "log": "shard-150.log",
+      "output": "shard-150.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-151.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 151,
+      "kernel_classes": [
+        "tileops.kernels.norm.ada_layer_norm.AdaLayerNormKernel"
+      ],
+      "log": "shard-151.log",
+      "output": "shard-151.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-152.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 152,
+      "kernel_classes": [
+        "tileops.kernels.norm.batch_norm.BatchNormBwdKernel"
+      ],
+      "log": "shard-152.log",
+      "output": "shard-152.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-153.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 153,
+      "kernel_classes": [
+        "tileops.kernels.norm.batch_norm.BatchNormFwdInferKernel"
+      ],
+      "log": "shard-153.log",
+      "output": "shard-153.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-154.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 154,
+      "kernel_classes": [
+        "tileops.kernels.norm.batch_norm.BatchNormFwdTrainKernel"
+      ],
+      "log": "shard-154.log",
+      "output": "shard-154.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-155.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 155,
+      "kernel_classes": [
+        "tileops.kernels.norm.fused_add_norm.FusedAddLayerNormKernel"
+      ],
+      "log": "shard-155.log",
+      "output": "shard-155.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-156.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 156,
+      "kernel_classes": [
+        "tileops.kernels.norm.fused_add_norm.FusedAddRMSNormKernel"
+      ],
+      "log": "shard-156.log",
+      "output": "shard-156.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-157.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 157,
+      "kernel_classes": [
+        "tileops.kernels.norm.group_norm.GroupNormKernel"
+      ],
+      "log": "shard-157.log",
+      "output": "shard-157.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-158.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 158,
+      "kernel_classes": [
+        "tileops.kernels.norm.group_norm.GroupNormNoAffineKernel"
+      ],
+      "log": "shard-158.log",
+      "output": "shard-158.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-159.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 159,
+      "kernel_classes": [
+        "tileops.kernels.norm.instance_norm.InstanceNormNoAffineKernel"
+      ],
+      "log": "shard-159.log",
+      "output": "shard-159.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-160.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 160,
+      "kernel_classes": [
+        "tileops.kernels.norm.layer_norm.LayerNormKernel"
+      ],
+      "log": "shard-160.log",
+      "output": "shard-160.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-161.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 161,
+      "kernel_classes": [
+        "tileops.kernels.norm.rms_norm.RMSNormKernel"
+      ],
+      "log": "shard-161.log",
+      "output": "shard-161.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-162.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 162,
+      "kernel_classes": [
+        "tileops.kernels.pool.adaptive_avg_pool2d.AdaptiveAvgPool2dKernel"
+      ],
+      "log": "shard-162.log",
+      "output": "shard-162.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-163.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 163,
+      "kernel_classes": [
+        "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dKernel"
+      ],
+      "log": "shard-163.log",
+      "output": "shard-163.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-164.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 164,
+      "kernel_classes": [
+        "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dWithIndicesKernel"
+      ],
+      "log": "shard-164.log",
+      "output": "shard-164.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-165.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 165,
+      "kernel_classes": [
+        "tileops.kernels.pool.avg_pool1d.AvgPool1dSpatialKernel"
+      ],
+      "log": "shard-165.log",
+      "output": "shard-165.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-166.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 166,
+      "kernel_classes": [
+        "tileops.kernels.pool.avg_pool2d.AvgPool2dKernel"
+      ],
+      "log": "shard-166.log",
+      "output": "shard-166.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-167.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 167,
+      "kernel_classes": [
+        "tileops.kernels.pool.avg_pool2d.AvgPool2dSpatialKernel"
+      ],
+      "log": "shard-167.log",
+      "output": "shard-167.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-168.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 168,
+      "kernel_classes": [
+        "tileops.kernels.pool.avg_pool3d.AvgPool3dKernel"
+      ],
+      "log": "shard-168.log",
+      "output": "shard-168.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-169.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 169,
+      "kernel_classes": [
+        "tileops.kernels.pool.avg_pool3d.AvgPool3dSpatialKernel"
+      ],
+      "log": "shard-169.log",
+      "output": "shard-169.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-170.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 170,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool1d.MaxPool1dKernel"
+      ],
+      "log": "shard-170.log",
+      "output": "shard-170.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-171.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 171,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool1d.MaxPool1dWithIndicesKernel"
+      ],
+      "log": "shard-171.log",
+      "output": "shard-171.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-172.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 172,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool2d.MaxPool2dKernel"
+      ],
+      "log": "shard-172.log",
+      "output": "shard-172.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-173.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 173,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool2d.MaxPool2dWithIndicesKernel"
+      ],
+      "log": "shard-173.log",
+      "output": "shard-173.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-174.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 174,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool3d.MaxPool3dKernel"
+      ],
+      "log": "shard-174.log",
+      "output": "shard-174.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-175.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 175,
+      "kernel_classes": [
+        "tileops.kernels.pool.max_pool3d.MaxPool3dWithIndicesKernel"
+      ],
+      "log": "shard-175.log",
+      "output": "shard-175.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-176.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 176,
+      "kernel_classes": [
+        "tileops.kernels.pool.mean_pooling.MeanPoolingFwdKernel"
+      ],
+      "log": "shard-176.log",
+      "output": "shard-176.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-177.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 177,
+      "kernel_classes": [
+        "tileops.kernels.reduction.argreduce.ArgreduceKernel"
+      ],
+      "log": "shard-177.log",
+      "output": "shard-177.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-178.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 178,
+      "kernel_classes": [
+        "tileops.kernels.reduction.cumulative.CumulativeKernel"
+      ],
+      "log": "shard-178.log",
+      "output": "shard-178.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-179.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 179,
+      "kernel_classes": [
+        "tileops.kernels.reduction.logical_reduce.LogicalReduceKernel"
+      ],
+      "log": "shard-179.log",
+      "output": "shard-179.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-180.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 180,
+      "kernel_classes": [
+        "tileops.kernels.reduction.logsumexp.LogSumExpKernel"
+      ],
+      "log": "shard-180.log",
+      "output": "shard-180.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-181.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 181,
+      "kernel_classes": [
+        "tileops.kernels.reduction.reduce.ReduceKernel"
+      ],
+      "log": "shard-181.log",
+      "output": "shard-181.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-182.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 182,
+      "kernel_classes": [
+        "tileops.kernels.reduction.softmax.SoftmaxKernel"
+      ],
+      "log": "shard-182.log",
+      "output": "shard-182.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-183.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 183,
+      "kernel_classes": [
+        "tileops.kernels.reduction.vector_norm.VectorNormKernel"
+      ],
+      "log": "shard-183.log",
+      "output": "shard-183.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-184.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 184,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeLlama31Kernel"
+      ],
+      "log": "shard-184.log",
+      "output": "shard-184.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-185.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 185,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeLongRopeKernel"
+      ],
+      "log": "shard-185.log",
+      "output": "shard-185.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-186.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 186,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeNeoxKernel"
+      ],
+      "log": "shard-186.log",
+      "output": "shard-186.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-187.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 187,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeNeoxPositionIdsKernel"
+      ],
+      "log": "shard-187.log",
+      "output": "shard-187.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-188.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 188,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeNonNeoxKernel"
+      ],
+      "log": "shard-188.log",
+      "output": "shard-188.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-189.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 189,
+      "kernel_classes": [
+        "tileops.kernels.rope.RopeYarnKernel"
+      ],
+      "log": "shard-189.log",
+      "output": "shard-189.json",
+      "returncode": 0
+    },
+    {
+      "checkpoint": "shard-190.json.checkpoint.jsonl",
+      "hard_timeout": false,
+      "index": 190,
+      "kernel_classes": [
+        "tileops.kernels.topk_selector.TopkSelectorKernel"
+      ],
+      "log": "shard-190.log",
+      "output": "shard-190.json",
+      "returncode": 0
+    }
+  ],
+  "singleton_kernel_classes": [],
+  "worker_timeout_grace_seconds": 60.0
+}

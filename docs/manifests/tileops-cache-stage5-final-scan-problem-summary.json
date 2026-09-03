@@ -1,0 +1,190 @@
+{
+  "schema_version": "tileops-cache-stage5-final-scan-problem-summary/v1",
+  "publication_gate": {
+    "status": "blocked",
+    "reason": "historical_latency_preservation_failed",
+    "missing_kernel_classes": [
+      "tileops.kernels.convolution.Conv2dKernel",
+      "tileops.kernels.convolution.Conv3dKernel",
+      "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+      "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel"
+    ]
+  },
+  "evidence": {
+    "archive_file": "artifacts/tileops-cache-stage5/formal-full-scan-v5e.tar.gz",
+    "archive_sha256": "dc50c62924ddeeae720711a706b600b49cab73b6debe72a471c102e010124036",
+    "environment_file": "docs/manifests/tileops-cache-stage5-final-scan-environment.json",
+    "environment_sha256": "4d6523fde02cdab2ac5e279d8c30fc3036fe2eb6c4dcb0a9c1c664dffd9893e0",
+    "index_file": "docs/manifests/tileops-cache-stage5-final-scan-index.json",
+    "index_sha256": "e9aa392e81ab811f08786e9025dfb657e3944d0ec7a4a1e7748550df369ff975",
+    "reconciliation_sha256": "5848f6c8fe8e8ff3f39e9c0a82e8b9a83eb19ecb77da3f369b2f66181cf5909e",
+    "historical_latency_manifest_sha256": "093b1e20f289ccb3b1ba49dbddac91adbcaf6fca229b3020a5729bf8a9704da2"
+  },
+  "environment": {
+    "adapter_last_commit": "252462b147dbcbaf04b16e41fd2724a49dea7a59",
+    "adapter_source_digest": "267babf45cb4a949dc4b773cecbdfc72d3d6f41bfb26d5e4a895ef56231cbe94",
+    "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+    "tilesight_source_digest": "229d0ac1b071d8f2e2138033a19aa2ae0bc858d31e531b4f87450733dbd30796",
+    "calibration_profile_id": "h200-sm90a-1500mhz-work-v1",
+    "calibration_profile_digest": "d5302819e11a7d76919c996fe29c3ab6c58a79f455dc658d614e0a7d5a41bb2f",
+    "gpu": "NVIDIA H200",
+    "sm_clock_mhz": 1500,
+    "memory_clock_mhz": 3201,
+    "clock_lock_state_declared_by_environment_manifest": "locked",
+    "clock_lock_evidence": "not_continuously_verified_by_stage5_scanner",
+    "per_test_profile_budget_seconds": 700.0,
+    "isolated_worker_deadline_seconds": 760.0,
+    "compiler_cache_policy": {
+      "TILELANG_DISABLE_CACHE": "0",
+      "TILELANG_CACHE_DIR": "per-worker initially empty",
+      "TILELANG_TMP_DIR": "per-worker initially empty",
+      "reuse_scope": "within worker only"
+    },
+    "compiler_cache_runtime_checks": {
+      "workers": 191,
+      "cache_dir_initial_empty": 191,
+      "tmp_dir_initial_empty": 191,
+      "cleanup_complete": 191
+    }
+  },
+  "counts": {
+    "representative_kernel_classes": 191,
+    "dispositions": {
+      "profiled": 166,
+      "builder_unavailable": 19,
+      "profile_timeout": 6
+    },
+    "overall_statuses": {
+      "complete": 133,
+      "partial": 33,
+      "not_profiled": 25
+    },
+    "latency_kernel_classes": 133,
+    "cache_consuming_latency_kernel_classes": 132,
+    "latency_requests": 145,
+    "cache_consuming_latency_requests": 140,
+    "cache_statuses": {
+      "cache_complete": 0,
+      "cache_approximate": 140,
+      "cache_fallback": 5,
+      "cache_failed": 0
+    },
+    "shared_memory_kernel_classes": 31,
+    "shared_memory_requests": 38,
+    "shared_memory_phase_rows": 100,
+    "cache_finding_outcomes": {
+      "predicted_issue": 572,
+      "not_detected": 54,
+      "insufficient_evidence": 5
+    },
+    "report_contract_errors": 0
+  },
+  "historical_latency_preservation": {
+    "historical_latency_kernel_classes": 137,
+    "preserved_kernel_classes": 133,
+    "missing_or_changed_kernel_classes": 4
+  },
+  "hard_timeouts": [
+    {
+      "kernel_class": "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    },
+    {
+      "kernel_class": "tileops.kernels.convolution.Conv1dKernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    },
+    {
+      "kernel_class": "tileops.kernels.convolution.Conv2dKernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    },
+    {
+      "kernel_class": "tileops.kernels.convolution.Conv3dKernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    },
+    {
+      "kernel_class": "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    },
+    {
+      "kernel_class": "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel",
+      "numeric_progress": "not_started",
+      "localized_boundary": "before_numeric_plan_checkpoint; exact pre-plan step unknown"
+    }
+  ],
+  "cache_fallback_requests": [
+    {
+      "kernel_class": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PHASE_FREQUENCY_UNRESOLVED"
+    },
+    {
+      "kernel_class": "tileops.kernels.deltanet_recurrence.DeltaNetDecodeKernel",
+      "request_id": "native.full_kernel",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "kernel_class": "tileops.kernels.gemm.GemmKernel",
+      "request_id": "periodic.primary",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "kernel_class": "tileops.kernels.gla_recurrence.GLADecodeKernel",
+      "request_id": "native.full_kernel",
+      "reason_code": "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE"
+    }
+  ],
+  "latency_classes_without_cache_consumption": [
+    "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel"
+  ],
+  "partial_diagnostic_incidence": {
+    "multiple_launch_domains_unassembled": 10,
+    "phase_work_incomplete": 18,
+    "structural_proof_incomplete": 13,
+    "structural_semantic_incomplete": 4,
+    "unregistered_work_component": 3,
+    "symbolic_pointwise_work": 9,
+    "symbolic_access": 5,
+    "symbolic_transfer_work": 3,
+    "symbolic_reduction_work": 2,
+    "unsupported_expression": 3,
+    "atomic_component_unavailable": 2,
+    "access_order_unresolved": 7,
+    "compilation_failed": 1
+  },
+  "entry_provider_statuses": {
+    "single": 166,
+    "opaque": 11,
+    "multi_separable": 2,
+    "multi_inseparable": 6,
+    "not_completed_due_to_timeout": 6
+  },
+  "validation": {
+    "cpu_tests": "692 passed, 78 skipped, 273 subtests passed",
+    "official_tilesight_conditional_tests": "not closed; 11 tests skipped locally and two stale model_native probe assertions remain",
+    "full_native_deferred_scan_evidence": {
+      "native_readiness_receipts": 132,
+      "native_numeric_results": 132
+    },
+    "targeted_ruff": "passed",
+    "compileall": "passed",
+    "kernel_name_branches_in_src_or_tools": 0
+  },
+  "model_ownership": {
+    "global_cache_hierarchy": "adapter projection to TileSight CacheProblem/model_cache",
+    "shared_memory_phase_service_and_evidence": "adapter-owned binder",
+    "approximation_scope": {
+      "ideal_alignment_and_coalescing_requests": 140,
+      "ideal_conflict_free_shared_requests": 38
+    }
+  }
+}

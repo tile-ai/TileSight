@@ -17,7 +17,10 @@ from dataclasses import fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "dag-lowering-contract/v1"
+SCHEMA_VERSIONS = {
+    "dag-lowering-contract/v1",
+    "dag-lowering-contract/v2",
+}
 
 
 def _arguments() -> argparse.Namespace:
@@ -52,9 +55,9 @@ def main() -> int:
         "methods": {},
         "dataclasses": {},
     }
-    if contract.get("schema_version") != SCHEMA_VERSION:
+    if contract.get("schema_version") not in SCHEMA_VERSIONS:
         errors.append(
-            f"schema_version: expected {SCHEMA_VERSION}, "
+            f"schema_version: expected one of {sorted(SCHEMA_VERSIONS)}, "
             f"observed {contract.get('schema_version')!r}"
         )
 

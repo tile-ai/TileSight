@@ -17,6 +17,7 @@ from .cache import (
     CacheProjectionReport,
     CacheProjectionRequest,
     CacheProjectionResult,
+    CacheTraversalSnapshot,
     MemoryHierarchyEvidence,
     MemoryResourceCostOwnership,
     MemoryTrafficEvidence,
@@ -525,6 +526,16 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         (),
         assumption_labels,
         (),
+        CacheTraversalSnapshot(
+            "panel_row",
+            (
+                "policy_row_major_if_proved"
+                if not swizzles
+                else "semantic_threadblock_swizzle"
+            ),
+            request.architecture.sm_count,
+            row_panel=row_panel,
+        ),
     )
     return CacheProjectionResult(
         request.request_digest,
@@ -708,12 +719,24 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
                 row_panel=int(values[1].literal),
                 sm_count=request.architecture.sm_count,
             )
+            traversal_provenance = CacheTraversalSnapshot(
+                "panel_row",
+                "semantic_threadblock_swizzle",
+                request.architecture.sm_count,
+                row_panel=int(values[1].literal),
+            )
         else:
             raise ValueError("unsupported generic traversal annotation")
     else:
         traversal = RowMajorTraversal(
             wave_size=request.architecture.sm_count,
             sm_count=request.architecture.sm_count,
+        )
+        traversal_provenance = CacheTraversalSnapshot(
+            "row_major",
+            "semantic_default_launch_order",
+            request.architecture.sm_count,
+            wave_size=request.architecture.sm_count,
         )
         if swizzles:
             projection_assumptions.append(
@@ -725,6 +748,7 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
     ownership: list[AccessCostOwnership] = []
     resource_ownership: list[MemoryResourceCostOwnership] = []
     allocation_bytes: dict[str, float] = {}
+    access_projection: dict[str, tuple[int, float, tuple[int, ...], float]] = {}
     for access in selected_global:
         operation = operation_by_access[access.id]
         element_bytes = _DTYPE_BYTES.get(buffers[access.buffer_id].dtype)
@@ -738,8 +762,23 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         if operation.kind in {"arithmetic", "elementwise", "fill", "reduction"}:
             domain = domains.get(operation.domain_id)
             if domain is None:
-                raise ValueError("direct semantic access lacks a logical domain")
-            for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True):
+                # Plain BufferLoad/BufferStore operations do not always own a
+                # separately materialized LogicalDomainFact.  Their exact IR
+                # ancestry is still preserved on the access itself.  Rebuild
+                # the same per-CTA multiplicity from those enclosing axes;
+                # this is structural evidence, not a kernel-family guess.
+                domain_axes = tuple(
+                    (axis_id, axes[axis_id].extent)
+                    for axis_id in access.enclosing_axis_ids
+                )
+                projection_assumptions.append(
+                    "direct access domain is reconstructed from exact enclosing axes"
+                )
+            else:
+                domain_axes = tuple(
+                    zip(domain.axis_ids, domain.shape, strict=True)
+                )
+            for axis_id, extent in domain_axes:
                 if axis_id not in access.enclosing_axis_ids:
                     continue
                 axis = axes[axis_id]
@@ -758,11 +797,43 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
             for name in axis_positions
             if name in dependencies
         )
+        access_projection[access.id] = (
+            element_count,
+            float(element_bytes),
+            kept_axes,
+            payload,
+        )
+
+    # TileSight requires one logical value to keep one region geometry.  A
+    # semantic buffer may legitimately be viewed through several index maps
+    # or tile sizes.  Give equal views one value identity and split unequal
+    # views.  This conservatively omits reuse *between* unequal views instead
+    # of either rejecting the kernel or inventing an equivalence proof.
+    view_ids: dict[tuple[str, tuple[int, ...], float], str] = {}
+    views_per_buffer: dict[str, set[tuple[tuple[int, ...], float]]] = {}
+    for access in selected_global:
+        _count, _element_bytes, kept_axes, payload = access_projection[access.id]
+        view_key = (kept_axes, payload)
+        views_per_buffer.setdefault(access.buffer_id, set()).add(view_key)
+        identity_key = (access.buffer_id, kept_axes, payload)
+        if identity_key not in view_ids:
+            view_ids[identity_key] = (
+                f"{access.buffer_id.replace(':', '_')}__view_"
+                f"{len(views_per_buffer[access.buffer_id]) - 1}"
+            )
+    if any(len(items) > 1 for items in views_per_buffer.values()):
+        projection_assumptions.append(
+            "unequal index views of one buffer use distinct conservative cache values"
+        )
+
+    for access in selected_global:
+        element_count, element_bytes, kept_axes, payload = access_projection[access.id]
+        value_identity = view_ids[(access.buffer_id, kept_axes, payload)]
         region = TensorTileRegion(
-            value=access.buffer_id.replace(":", "_"),
+            value=value_identity,
             index_map=Projection(kept_axes),
             tile_shape=(element_count,),
-            element_bytes=float(element_bytes),
+            element_bytes=element_bytes,
             payload_bytes=payload,
             allocation_bytes=payload,
         )
@@ -834,9 +905,17 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         for item in selected_global
         if item.access_kind == "read"
     )
-    if not read_units:
-        raise ValueError("generic cache model requires at least one global read")
-    reuse_unit = min(read_units)
+    if read_units:
+        reuse_unit = min(read_units)
+    else:
+        # Stores still create L2/DDR traffic even when hit-rate reporting is
+        # intentionally disabled for them.  The cache distance unit only
+        # needs a positive allocation quantum, so use the smallest exact
+        # store view and state the approximation explicitly.
+        reuse_unit = min(allocation_bytes.values())
+        projection_assumptions.append(
+            "write-only cache programs use the smallest exact store allocation as the reuse unit"
+        )
     assumptions = CacheModelAssumptionSnapshot(
         request.model_config.model_revision,
         request.model_config.backend,
@@ -906,6 +985,7 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         (),
         tuple(projection_assumptions),
         (),
+        traversal_provenance,
     )
     return CacheProjectionResult(
         request.request_digest,
@@ -1043,6 +1123,7 @@ def evaluate_cache_projection(
             _diagnostic("CACHE_MODEL_DIAGNOSTIC", message)
             for message in result.diagnostics
         ),
+        projection.report.traversal_provenance,
     )
 
 

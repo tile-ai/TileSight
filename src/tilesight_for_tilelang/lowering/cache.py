@@ -201,6 +201,32 @@ class CacheProjectionPolicy:
 
 
 @dataclass(frozen=True)
+class CacheTraversalSnapshot:
+    kind: Literal["panel_row", "row_major"]
+    source: Literal[
+        "semantic_threadblock_swizzle",
+        "semantic_default_launch_order",
+        "policy_row_major_if_proved",
+    ]
+    sm_count: int
+    row_panel: int | None = None
+    wave_size: int | None = None
+
+    def __post_init__(self) -> None:
+        _positive_int("cache traversal sm_count", self.sm_count)
+        if self.kind == "panel_row":
+            if self.row_panel is None or self.wave_size is not None:
+                raise ValueError("panel traversal requires only row_panel")
+            _positive_int("cache traversal row_panel", self.row_panel)
+        elif self.kind == "row_major":
+            if self.wave_size is None or self.row_panel is not None:
+                raise ValueError("row-major traversal requires only wave_size")
+            _positive_int("cache traversal wave_size", self.wave_size)
+        else:
+            raise ValueError("unknown cache traversal kind")
+
+
+@dataclass(frozen=True)
 class CacheProjectionRequest:
     schema_version: str
     bundle: AnalysisPlanBundle = field(repr=False, compare=False)
@@ -349,6 +375,7 @@ class CacheProjectionReport:
     uncovered_access_ids: tuple[str, ...]
     assumptions: tuple[str, ...]
     diagnostics: tuple[Diagnostic, ...]
+    traversal_provenance: CacheTraversalSnapshot | None = None
 
     def __post_init__(self) -> None:
         if self.status not in {"complete", "approximate", "insufficient_evidence"}:
@@ -358,10 +385,18 @@ class CacheProjectionReport:
         if set(self.covered_access_ids) & set(self.uncovered_access_ids):
             raise ValueError("covered and uncovered cache accesses must be disjoint")
         if self.status == "insufficient_evidence":
-            if self.cache_problem_digest is not None or not self.uncovered_access_ids:
+            if (
+                self.cache_problem_digest is not None
+                or not self.uncovered_access_ids
+                or self.traversal_provenance is not None
+            ):
                 raise ValueError("insufficient cache projection requires uncovered accesses and no problem")
         else:
-            if self.cache_problem_digest is None or self.uncovered_access_ids:
+            if (
+                self.cache_problem_digest is None
+                or self.uncovered_access_ids
+                or type(self.traversal_provenance) is not CacheTraversalSnapshot
+            ):
                 raise ValueError("usable cache projection requires a digest and full access coverage")
             _digest("cache_problem_digest", self.cache_problem_digest)
         if self.status == "approximate" and not self.assumptions:
@@ -531,6 +566,7 @@ class MemoryHierarchyEvidence:
     model_assumptions: CacheModelAssumptionSnapshot
     assumptions: tuple[str, ...]
     diagnostics: tuple[Diagnostic, ...]
+    traversal_provenance: CacheTraversalSnapshot
 
     def __post_init__(self) -> None:
         _text("memory hierarchy schema_version", self.schema_version)
@@ -551,6 +587,8 @@ class MemoryHierarchyEvidence:
                 raise ValueError(f"{label} cannot exceed one")
         if self.status == "approximate" and not self.assumptions:
             raise ValueError("approximate memory hierarchy evidence needs assumptions")
+        if type(self.traversal_provenance) is not CacheTraversalSnapshot:
+            raise TypeError("memory hierarchy evidence requires traversal provenance")
 
 
 __all__ = [
@@ -564,6 +602,7 @@ __all__ = [
     "CacheProjectionReport",
     "CacheProjectionRequest",
     "CacheProjectionResult",
+    "CacheTraversalSnapshot",
     "MemoryHierarchyEvidence",
     "MemoryResourceCostOwnership",
     "MemoryServiceCapacitySnapshot",

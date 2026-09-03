@@ -20,6 +20,30 @@ from .cache_projection import evaluate_cache_projection, project_cache_problem
 
 
 @dataclass(frozen=True)
+class CacheProjectionBlocker:
+    region_id: str
+    code: str
+    message: str
+    uncovered_access_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.region_id or not self.code or not self.message:
+            raise ValueError("cache projection blocker requires stable identity")
+        if len(self.uncovered_access_ids) != len(set(self.uncovered_access_ids)):
+            raise ValueError("cache projection blocker repeats an access")
+
+
+@dataclass(frozen=True)
+class CacheProviderBuildOutcome:
+    provider: CachePhaseCostProvider | None
+    blockers: tuple[CacheProjectionBlocker, ...]
+
+    def __post_init__(self) -> None:
+        if (self.provider is None) != bool(self.blockers):
+            raise ValueError("cache provider outcome must be usable or blocked")
+
+
+@dataclass(frozen=True)
 class PhaseMemoryServiceDemand:
     """Average hierarchy bytes consumed by one occurrence of one phase."""
 
@@ -70,6 +94,7 @@ class SharedMemoryPhaseEvidence:
     read_bytes_per_occurrence: float
     write_bytes_per_occurrence: float
     evidence_digest: str
+    semantic_operation_ids: tuple[str, ...]
     bank_conflict_policy: str = "ideal_conflict_free"
 
     def __post_init__(self) -> None:
@@ -87,6 +112,12 @@ class SharedMemoryPhaseEvidence:
             raise ValueError("shared-memory evidence must contain traffic")
         if len(self.evidence_digest) != 64:
             raise ValueError("shared-memory evidence digest must be SHA-256")
+        if not self.semantic_operation_ids or len(self.semantic_operation_ids) != len(
+            set(self.semantic_operation_ids)
+        ):
+            raise ValueError(
+                "shared-memory evidence requires unique semantic operations"
+            )
         if self.bank_conflict_policy != "ideal_conflict_free":
             raise ValueError("unsupported shared-memory bank-conflict policy")
 
@@ -106,6 +137,7 @@ class CacheIntegrationOutcome:
     compiled_static_smem_bytes_per_cta: int | None = None
     compiled_dynamic_smem_bytes_per_cta: int | None = None
     capacity_bytes_per_sm: int | None = None
+    blockers: tuple[CacheProjectionBlocker, ...] = ()
 
     def __post_init__(self) -> None:
         if self.status not in {
@@ -136,6 +168,8 @@ class CacheIntegrationOutcome:
             raise ValueError("usable cache integration cannot carry a decline reason")
         if not usable and (not self.reason_code or not self.reason):
             raise ValueError("cache fallback/failure requires a stable reason")
+        if usable and self.blockers:
+            raise ValueError("usable cache integration cannot carry blockers")
         for name in (
             "semantic_shared_bytes_per_cta",
             "compiled_static_smem_bytes_per_cta",
@@ -147,8 +181,19 @@ class CacheIntegrationOutcome:
                 raise ValueError(f"{name} must be a non-negative integer or unknown")
 
     @classmethod
-    def fallback(cls, code: str, reason: str) -> CacheIntegrationOutcome:
-        return cls("cache_fallback", None, reason_code=code, reason=reason)
+    def fallback(
+        cls,
+        code: str,
+        reason: str,
+        blockers: tuple[CacheProjectionBlocker, ...] = (),
+    ) -> CacheIntegrationOutcome:
+        return cls(
+            "cache_fallback",
+            None,
+            reason_code=code,
+            reason=reason,
+            blockers=blockers,
+        )
 
 
 @dataclass(frozen=True)
@@ -337,8 +382,45 @@ def build_cache_phase_cost_provider(
 ) -> CachePhaseCostProvider | None:
     """Project request regions independently and merge equal phase demands."""
 
+    return build_cache_phase_cost_provider_detailed(
+        bundle,
+        modeling_region_ids=modeling_region_ids,
+        arch=arch,
+        tilesight_revision=tilesight_revision,
+    ).provider
+
+
+def build_cache_phase_cost_provider_detailed(
+    bundle: AnalysisPlanBundle,
+    *,
+    modeling_region_ids: tuple[str, ...],
+    arch: Any,
+    tilesight_revision: str,
+) -> CacheProviderBuildOutcome:
+    """Build a provider while retaining region-local projection blockers."""
+
     if type(bundle) is not AnalysisPlanBundle or bundle.resolved_schedule is None:
-        return None
+        return CacheProviderBuildOutcome(
+            None,
+            (
+                CacheProjectionBlocker(
+                    "schedule:unresolved",
+                    "CACHE_SCHEDULE_UNRESOLVED",
+                    "cache projection requires a resolved schedule",
+                ),
+            ),
+        )
+    if not modeling_region_ids:
+        return CacheProviderBuildOutcome(
+            None,
+            (
+                CacheProjectionBlocker(
+                    "cache-region:unselected",
+                    "CACHE_PROJECTION_EMPTY_REGION_SET",
+                    "numeric request selected no cache-modeling region",
+                ),
+            ),
+        )
     architecture = _architecture_snapshot(arch, tilesight_revision)
     config = CacheModelConfigSnapshot(
         model_revision="cache-ir-v2-tile-units",
@@ -355,6 +437,7 @@ def build_cache_phase_cost_provider(
     by_phase: dict[str, PhaseMemoryServiceDemand] = {}
     incomplete: list[str] = []
     hierarchy_evidence: list[MemoryHierarchyEvidence] = []
+    blockers: list[CacheProjectionBlocker] = []
     for region_id in modeling_region_ids:
         projection = project_cache_problem(
             CacheProjectionRequest(
@@ -368,6 +451,27 @@ def build_cache_phase_cost_provider(
         )
         if projection.problem is None:
             incomplete.append(region_id)
+            diagnostic = (
+                projection.report.diagnostics[0]
+                if projection.report.diagnostics
+                else None
+            )
+            blockers.append(
+                CacheProjectionBlocker(
+                    region_id,
+                    (
+                        diagnostic.code
+                        if diagnostic is not None
+                        else "CACHE_PROJECTION_UNSUPPORTED"
+                    ),
+                    (
+                        diagnostic.message
+                        if diagnostic is not None
+                        else "cache projection lacks representable evidence"
+                    ),
+                    projection.report.uncovered_access_ids,
+                )
+            )
             continue
         evidence = evaluate_cache_projection(
             projection, tilesight_revision=tilesight_revision
@@ -429,19 +533,33 @@ def build_cache_phase_cost_provider(
     # class.  Until the key includes iteration-class context, cache ownership is
     # all-or-nothing for the requested region set.
     if incomplete or not by_phase:
-        return None
-    return CachePhaseCostProvider(
-        _capacity_snapshot(arch, tilesight_revision),
-        tuple(by_phase[item] for item in sorted(by_phase)),
-        tuple(hierarchy_evidence),
-        tuple(incomplete),
+        if not blockers:
+            blockers.append(
+                CacheProjectionBlocker(
+                    modeling_region_ids[0],
+                    "CACHE_PROJECTION_EMPTY",
+                    "cache projection produced no phase demand",
+                )
+            )
+        return CacheProviderBuildOutcome(None, tuple(blockers))
+    return CacheProviderBuildOutcome(
+        CachePhaseCostProvider(
+            _capacity_snapshot(arch, tilesight_revision),
+            tuple(by_phase[item] for item in sorted(by_phase)),
+            tuple(hierarchy_evidence),
+            tuple(incomplete),
+        ),
+        (),
     )
 
 
 __all__ = [
     "CacheIntegrationOutcome",
     "CachePhaseCostProvider",
+    "CacheProjectionBlocker",
+    "CacheProviderBuildOutcome",
     "PhaseMemoryServiceDemand",
     "SharedMemoryPhaseEvidence",
     "build_cache_phase_cost_provider",
+    "build_cache_phase_cost_provider_detailed",
 ]

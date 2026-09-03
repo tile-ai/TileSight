@@ -1154,12 +1154,68 @@ def _thread_groups(
 
 
 _DECLARATION_ATTRIBUTE = re.compile(r"\b(?:alignas|__align__)\s*\([^()]*\)")
-_DECLARATION_SPECIFIERS = re.compile(
-    r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\s*<[^;{}=]+>)?"
-    r"|[*&])+"
-    r"(?:\s+(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\s*<[^;{}=]+>)?"
-    r"|[*&])+)*\s*"
-)
+
+
+def _declaration_specifier_tokens_are_valid(text: str) -> bool:
+    """Recognize generated-CUDA declaration prefixes in linear time.
+
+    This is intentionally a small lexical recognizer, not a C++ parser.  The
+    previous nested regular expression had exponential failure behavior on a
+    long non-declaration statement.  Unknown syntax remains conservatively
+    classified as non-declaration.
+    """
+
+    position = 0
+    saw_token = False
+    while position < len(text):
+        while position < len(text) and text[position].isspace():
+            position += 1
+        if position == len(text):
+            return saw_token
+        if text[position] in "*&":
+            saw_token = True
+            position += 1
+            continue
+        if not (text[position].isalpha() or text[position] == "_"):
+            return False
+        saw_token = True
+        position += 1
+        while position < len(text) and (
+            text[position].isalnum() or text[position] == "_"
+        ):
+            position += 1
+        while text.startswith("::", position):
+            position += 2
+            if position == len(text) or not (
+                text[position].isalpha() or text[position] == "_"
+            ):
+                return False
+            position += 1
+            while position < len(text) and (
+                text[position].isalnum() or text[position] == "_"
+            ):
+                position += 1
+        template_start = position
+        while template_start < len(text) and text[template_start].isspace():
+            template_start += 1
+        if template_start < len(text) and text[template_start] == "<":
+            depth = 0
+            position = template_start
+            while position < len(text):
+                char = text[position]
+                if char in ";{}=":
+                    return False
+                if char == "<":
+                    depth += 1
+                elif char == ">":
+                    depth -= 1
+                    if depth == 0:
+                        position += 1
+                        break
+                position += 1
+            if depth != 0:
+                return False
+    return saw_token
 
 
 def _looks_like_declaration_specifiers(prefix: str) -> bool:
@@ -1179,7 +1235,7 @@ def _looks_like_declaration_specifiers(prefix: str) -> bool:
         "goto",
     }:
         return False
-    return _DECLARATION_SPECIFIERS.fullmatch(cleaned) is not None
+    return _declaration_specifier_tokens_are_valid(cleaned)
 
 
 def _top_level_comma_offsets(statement: str) -> tuple[int, ...]:
@@ -2164,8 +2220,14 @@ def _reduction_evidence(
                 int(match.group("offset")) + int(match.group("count")),
             )
             participant = thread_by_range.get(key)
-        if participant is None and len(thread_groups) == 1:
-            participant = thread_groups[0]
+        if participant is None and len(thread_groups) == 1 and match is not None:
+            only_group = thread_groups[0]
+            expected_range = (
+                int(match.group("offset")),
+                int(match.group("offset")) + int(match.group("count")) - 1,
+            )
+            if only_group.thread_ranges == (expected_range,):
+                participant = only_group
         if participant is None or _source_occurrences(group) != 1:
             unresolved.append(operation.id)
             continue

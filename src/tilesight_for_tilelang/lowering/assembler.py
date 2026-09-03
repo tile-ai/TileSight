@@ -9,7 +9,7 @@ with ``timing=None``.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields, is_dataclass, replace
 from enum import Enum
 from hashlib import sha256
@@ -1767,20 +1767,22 @@ def _probe(
             item.kernel_ir.lower_periodic(item.loop_name, oracle=oracle)
         api = "KernelIR.lower_periodic"
     else:
-        from tilesight.tilesight_new_api import model_native
+        from tilesight.tilesight_new_api import KernelIR
+        from tilesight.tilesight_new_api.regions import is_region
 
         if arch is None:
             raise ValueError("full-native structural probe requires an architecture")
         assert assembled.kernel_ir is not None and assembled.region_ir is not None
         assert assembled.request.native_execution is not None
-        model_native(
-            assembled.kernel_ir,
-            assembled.region_ir,
-            arch,
-            _native_options(assembled.request.native_execution),
-            oracle=oracle,
-        )
-        api = "model_native"
+        if not isinstance(assembled.kernel_ir, KernelIR) or not is_region(
+            assembled.region_ir
+        ):
+            raise TypeError("full-native assembly did not produce official TileSight IR")
+        # Readiness certifies static assembly, not achievable latency.  Calling
+        # model_native here performs the same schedule search again before the
+        # cost-bearing producer and can take minutes for large finite regions.
+        # The sole model_native call is therefore deferred to Stage 6.
+        api = "model_native.deferred_to_numeric"
     return StructuralProbeReceipt(
         scope=assembled.request.scope,
         official_api=api,
@@ -1988,7 +1990,7 @@ def _cache_augmented_prepared_with_outcome(
     from .cache_cost import (
         CacheIntegrationOutcome,
         SharedMemoryPhaseEvidence,
-        build_cache_phase_cost_provider,
+        build_cache_phase_cost_provider_detailed,
     )
 
     plan = prepared.bundle
@@ -2022,12 +2024,13 @@ def _cache_augmented_prepared_with_outcome(
         if request.scope == "periodic_dag"
         else (graph.root_execution_region_id,)
     )
-    provider = build_cache_phase_cost_provider(
+    provider_outcome = build_cache_phase_cost_provider_detailed(
         plan,
         modeling_region_ids=modeling_region_ids,
         arch=arch,
         tilesight_revision=tilesight_revision,
     )
+    provider = provider_outcome.provider
     if provider is None:
         return (
             prepared,
@@ -2035,6 +2038,7 @@ def _cache_augmented_prepared_with_outcome(
             CacheIntegrationOutcome.fallback(
                 "CACHE_PROJECTION_INSUFFICIENT_EVIDENCE",
                 "one or more selected regions cannot be represented by the cache model",
+                provider_outcome.blockers,
             ),
         )
 
@@ -2148,6 +2152,7 @@ def _cache_augmented_prepared_with_outcome(
                     float(shared_read_bytes),
                     float(shared_write_bytes),
                     shared_evidence_digests[0],
+                    projection.work.source_operation_ids,
                 )
             )
         enriched_demands.append(
@@ -2160,26 +2165,39 @@ def _cache_augmented_prepared_with_outcome(
     provider = replace(provider, demands=tuple(enriched_demands))
     demand_by_phase = {item.phase_id: item for item in provider.demands}
     legacy_global_resources = {"memory_copy", "tma", "hbm_read", "hbm_write"}
+    legacy_shared_resources = {"smem_read", "smem_write"}
+
+    def enriched_resources(binding: CostBindingDescriptor) -> tuple[str, ...]:
+        demand_resources = tuple(
+            resource
+            for resource, _amount in demand_by_phase[
+                binding.phase_id
+            ].resource_bytes_per_occurrence
+        )
+        replaced = set(legacy_global_resources)
+        if "memory.smem" in demand_resources:
+            # The shared-memory binder and its evidence now own this service.
+            # Keeping the old directional calibration resources would both
+            # double count the bytes and leave resource-order occurrences that
+            # the cache-aware oracle intentionally no longer emits.
+            replaced.update(legacy_shared_resources)
+        return tuple(
+            dict.fromkeys(
+                (
+                    *(
+                        resource
+                        for resource in binding.logical_resources
+                        if resource not in replaced
+                    ),
+                    *demand_resources,
+                )
+            )
+        )
+
     bindings = tuple(
         replace(
             binding,
-            logical_resources=tuple(
-                dict.fromkeys(
-                    (
-                        *(
-                            resource
-                            for resource in binding.logical_resources
-                            if resource not in legacy_global_resources
-                        ),
-                        *(
-                            resource
-                            for resource, _amount in demand_by_phase[
-                                binding.phase_id
-                            ].resource_bytes_per_occurrence
-                        ),
-                    )
-                )
-            ),
+            logical_resources=enriched_resources(binding),
         )
         if binding.phase_id in demand_by_phase
         else binding
@@ -2302,7 +2320,10 @@ def build_stage4_reports(
                 prepared=request_prepared,
                 request=request,
                 code="DAG_STATIC_ASSEMBLY_FAILED",
-                message=f"official static assembly failed ({type(error).__name__})",
+                message=(
+                    "official static assembly failed "
+                    f"({type(error).__name__}): {error}"
+                ),
                 assembly_passed=False,
             )
             continue
@@ -2811,6 +2832,7 @@ def build_stage6_lowering_results(
     registry: WorkComponentRegistry | None = None,
     tilesight_revision: str = _TILESIGHT_REVISION,
     authorized_preflights: Mapping[str, Any] | None = None,
+    result_observer: Callable[[TileSightLoweringResult], None] | None = None,
 ) -> tuple[
     SemanticAnalysisReport,
     TileSightReadinessSuite,
@@ -2843,16 +2865,19 @@ def build_stage6_lowering_results(
             "authorized preflight has no matching official request: "
             f"{sorted(unknown_preflights)}"
         )
-    results = {
-        item.assembled.request.request_id: _lowering_result(
+    results: dict[str, TileSightLoweringResult] = {}
+    for item in programs:
+        request_id = item.assembled.request.request_id
+        result = _lowering_result(
             analysis=analysis,
-            ready=ready_by_id[item.assembled.request.request_id],
+            ready=ready_by_id[request_id],
             program=item,
             arch=arch,
-            authorized_preflight=preflights.get(item.assembled.request.request_id),
+            authorized_preflight=preflights.get(request_id),
         )
-        for item in programs
-    }
+        results[request_id] = result
+        if result_observer is not None:
+            result_observer(result)
     return analysis, readiness, TileSightLoweringSuite(case_id, results)
 
 

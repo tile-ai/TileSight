@@ -9109,8 +9109,20 @@ def require_valid_vnext_bundle(bundle: AnalysisPlanBundle) -> None:
     report = validate_vnext_bundle(bundle)
     if report.valid:
         return
+    ordered = tuple(
+        sorted(
+            report.diagnostics,
+            key=lambda diagnostic: diagnostic.severity != "error",
+        )
+    )
     message = "; ".join(
-        f"{diagnostic.code}: {diagnostic.message}" for diagnostic in report.diagnostics
+        (
+            f"{diagnostic.code}: {diagnostic.message} "
+            f"(details={dict(diagnostic.details)!r})"
+            if diagnostic.severity == "error" and diagnostic.details
+            else f"{diagnostic.code}: {diagnostic.message}"
+        )
+        for diagnostic in ordered
     )
     raise ValueError(f"invalid vNext plan bundle: {message}")
 
