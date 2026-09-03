@@ -1,6 +1,6 @@
 # 命令行与 Python 用户指南
 
-适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.3`。
+适用版本：Python 包 `0.3.0`，JSON 报告格式 `tilesight-for-tilelang-profile/1.4`。
 
 ## 1. 最小示例
 
@@ -137,7 +137,7 @@ with BOM，可直接用常见表格软件打开。`--report-html` 生成一个�
 | `semantic_analysis` | 读取 TIR 时发现的问题及来源位置 |
 | `readiness` | 每项数值还缺不缺信息；字段名保留为代码接口 |
 | `numeric_results` | TileSight 算出的重复循环时间或完整模型时间 |
-| `model_performance` | 每项分析请求的实际图、阶段、阶段耗时、资源、周期、完整网格执行、内存结果和诊断 |
+| `model_performance` | Tile 操作与元数据、操作和阶段的对应、实际发送给 TileSight 的图、阶段耗时、资源、周期、完整网格执行、内存结果和诊断 |
 | `stages` | 取得程序、编译、建图、定标和调用模型等步骤的状态 |
 | `analysis_provenance` | 本项目和各上游软件版本、设备及输入摘要 |
 
@@ -170,6 +170,35 @@ with BOM，可直接用常见表格软件打开。`--report-html` 生成一个�
 `model_performance.diagnoses` 覆盖流水线限制、跨层搬运、缓存利用、计算与访存重叠、负载不均和模型偏差。
 它们只依据模型证据：缺少证据时写为 `inconclusive`，没有运行时数据时模型偏差写为
 `not_evaluated`，不会把未知写成“没有问题”。
+
+诊断按所需信息选择结果范围，而不是给每个数值请求重复生成同一组结论：流水限制和计算/访存重叠读取
+`periodic_dag`；SM 尾波、CTA 负载和模型偏差优先读取 `full_native`；跨层搬运和缓存利用仍分别读取每个请求，
+因为不同请求的访存上下文可能不同。若报告包含完整网格结果，周期请求不会再额外报告“缺少网格”；只有整份报告
+都没有完整网格结果时，才会生成一次 `not_evaluated` 的 SM 尾波记录。HTML 卡片会同时显示来源
+`request_id` 和分析范围，避免把局部周期结论误读为完整 kernel 结论。
+
+每个 `model_performance.request_reports[*]` 都有 `tile_operations`。它记录操作类别、逻辑形状、读写缓冲区、
+访存方式、布局、事实来源，以及操作与 phase 的对应关系。只有一个操作严格对应一个 phase 时，表格中的
+`attributed_operation_latency_s` 才有值；合并或拆分的情况只显示 `bound_phase_latency_s`，不会把复合阶段的
+耗时重复算给每个操作。
+
+CSV/HTML 额外提供：
+
+- `overview`：报告状态、kernel、各分析范围的核心时延、稳态周期、限制项、尾波和内存分析状态；
+- `hotspots`：同一请求和执行上下文中的阶段耗时排序；
+- `hardware_hierarchy`：按 tensor、CUDA、SFU、TMA、shared memory 等资源汇总的服务需求；
+- `scale_unit_timings`：每个工作单元、驻留组、尾波、kernel 主体和总时间；
+- `periodic_regions.limiting_bound`：资源、依赖或流水容量中决定稳态周期的限制项；
+- `table_catalog`：每张 CSV 属于概览、结果、程序结构还是审计明细，以及默认展示方式和行数。
+
+`hardware_hierarchy.service_demand_s` 是服务时间之和，不是经过时间；阶段之间可能重叠，不能把该列当成
+kernel 总时间。
+
+HTML 按“报告概览 → 发现的性能问题 → 性能分析结果 → 程序结构 → 审计附录”组织。首屏明确标注所有时间均为
+模型估计，不是运行时实测。诊断按结果分组：`detected` 作为“确凿问题”用红色卡片直接展示；`inconclusive` 和
+`not_evaluated` 作为“证据不足”用灰色折叠区展示；`not_detected` 作为“未发现问题”用绿色折叠区展示。
+相同问题在多个分析范围中只显示一张汇总卡片，并列出各范围结论。阶段、依赖、诊断指标、证据和假设等完整字段
+统一保留在默认折叠的审计附录。CSV 和 JSON 仍保留所有原始记录，不受 HTML 展示顺序影响。
 
 ## 6. Python 接口
 

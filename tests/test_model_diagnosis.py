@@ -28,16 +28,14 @@ class ModelDiagnosisTest(unittest.TestCase):
         assert model is not None
         return model
 
-    def test_six_categories_are_reported_without_runtime_values(self):
+    def test_full_native_request_only_reports_applicable_categories(self):
         diagnosed = diagnose_model_report(self._model())
-        self.assertEqual(len(diagnosed.diagnoses), 7)
+        self.assertEqual(len(diagnosed.diagnoses), 5)
         self.assertEqual(
             {item.kind for item in diagnosed.diagnoses},
             {
-                "pipeline_bottleneck",
                 "transfer_anomaly",
                 "cache_utilization",
-                "compute_io_overlap",
                 "load_imbalance",
                 "model_deviation",
             },
@@ -52,6 +50,10 @@ class ModelDiagnosisTest(unittest.TestCase):
         self.assertEqual(
             by_id["diagnosis:request.native:model_deviation"].status,
             "not_evaluated",
+        )
+        self.assertEqual(
+            by_id["diagnosis:request.native:load_balance_sm"].status,
+            "not_detected",
         )
 
     def test_same_evidence_and_policy_produce_same_report(self):
@@ -156,6 +158,7 @@ class ModelDiagnosisTest(unittest.TestCase):
                     schedule_ref.locality,
                 ),
             ),
+            semantic_facts_digest=model.semantic_facts_digest,
         )
         diagnosed = diagnose_model_report(model)
         pipeline = next(
@@ -166,6 +169,47 @@ class ModelDiagnosisTest(unittest.TestCase):
         self.assertEqual(values["resource_ii"], 2.0e-6)
         self.assertEqual(values["recurrence_ii"], 1.0e-6)
         self.assertIn(schedule_ref, pipeline.evidence_refs)
+        by_id = {item.diagnosis_id: item for item in diagnosed.diagnoses}
+        self.assertEqual(
+            by_id["diagnosis:request.native:load_balance_sm"].status,
+            "not_evaluated",
+        )
+        self.assertIn(
+            "whole-kernel wave evidence is unavailable",
+            by_id["diagnosis:request.native:load_balance_sm"].limitations,
+        )
+
+    def test_full_native_and_periodic_requests_route_diagnoses_by_scope(self):
+        model = self._model()
+        native = model.request_reports[0]
+        assert native.official_graph is not None
+        periodic = replace(
+            native,
+            request_id="request.periodic",
+            request_scope="periodic_dag",
+            executable_scope="none",
+            numeric_scope=None,
+            official_graph=replace(
+                native.official_graph, request_id="request.periodic"
+            ),
+            whole_kernel=None,
+            memory=replace(native.memory, request_id="request.periodic"),
+        )
+        model = type(model).create(
+            schema_version=model.schema_version,
+            status=model.status,
+            request_reports=(native, periodic),
+            diagnoses=(),
+            diagnosis_policy=model.diagnosis_policy,
+            evidence_inventory=model.evidence_inventory,
+            semantic_facts_digest=model.semantic_facts_digest,
+        )
+        diagnosed = diagnose_model_report(model)
+        by_id = {item.diagnosis_id: item for item in diagnosed.diagnoses}
+        self.assertIn("diagnosis:request.native:load_balance_sm", by_id)
+        self.assertNotIn("diagnosis:request.periodic:load_balance_sm", by_id)
+        self.assertIn("diagnosis:request.native:model_deviation", by_id)
+        self.assertNotIn("diagnosis:request.periodic:model_deviation", by_id)
 
     def test_wrapped_intervals_are_folded_and_deduplicated(self):
         intervals = _union(

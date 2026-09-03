@@ -19,8 +19,8 @@ from .models import (
     _freeze_json_mapping,
 )
 
-REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-profile/1.3"
-MODEL_REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-model-performance/1"
+REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-profile/1.4"
+MODEL_REPORT_SCHEMA_VERSION = "tilesight-for-tilelang-model-performance/2"
 
 
 def _identifier(name: str, value: str) -> str:
@@ -1563,6 +1563,180 @@ class PerformanceDiagnosis:
 
 
 @dataclass(frozen=True)
+class TileOperationAccessReport:
+    """One semantic memory access owned by a reported tile operation."""
+
+    access_id: str
+    buffer_id: str
+    access_kind: str
+    requested_transport: str | None
+    region_shape: tuple[int | str, ...]
+    predicate_expr_id: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("access_id", "buffer_id", "access_kind"):
+            _identifier(name, getattr(self, name))
+        if self.requested_transport is not None:
+            _identifier("requested transport", self.requested_transport)
+        if self.predicate_expr_id is not None:
+            _identifier("access predicate expression ID", self.predicate_expr_id)
+        shape = tuple(self.region_shape)
+        if any(
+            type(item) not in {int, str}
+            or (type(item) is int and item < 0)
+            or (type(item) is str and not item)
+            for item in shape
+        ):
+            raise ValueError("operation access shape contains an invalid extent")
+        object.__setattr__(self, "region_shape", shape)
+
+
+@dataclass(frozen=True)
+class TileOperationBufferReport:
+    """Buffer metadata relevant to one reported tile operation."""
+
+    buffer_id: str
+    stable_id: str
+    name: str
+    shape: tuple[int | str, ...]
+    dtype: str
+    scope: str
+    role: str
+    access_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for name in ("buffer_id", "stable_id", "name", "dtype", "scope", "role"):
+            _identifier(name, getattr(self, name))
+        shape = tuple(self.shape)
+        if any(
+            type(item) not in {int, str}
+            or (type(item) is int and item < 0)
+            or (type(item) is str and not item)
+            for item in shape
+        ):
+            raise ValueError("operation buffer shape contains an invalid extent")
+        object.__setattr__(self, "shape", shape)
+        accesses = tuple(self.access_ids)
+        _unique("operation buffer access IDs", accesses, nonempty=True)
+        object.__setattr__(self, "access_ids", accesses)
+
+
+@dataclass(frozen=True)
+class TileOperationReport:
+    """Auditable tile metadata and its exact phase bindings.
+
+    Timing remains attached to phases.  ``cost_attribution`` states whether a
+    bound phase timing belongs to this operation alone or to a composite/set.
+    """
+
+    operation_id: str
+    stable_id: str
+    kind: str
+    region_id: str
+    domain_id: str | None
+    source_kind: str
+    source_extractor_id: str
+    source_checkpoint: str | None
+    source_confidence: str
+    source_ref: str | None
+    source_extractor_version: str | None
+    primitive_identity: str | None
+    call_identity: str | None
+    side_effect_status: str
+    occurrence_ids: tuple[str, ...]
+    control_ids: tuple[str, ...]
+    accesses: tuple[TileOperationAccessReport, ...]
+    buffers: tuple[TileOperationBufferReport, ...]
+    logical_shape: tuple[int | str, ...]
+    layout_kinds: tuple[str, ...]
+    tile_shapes: tuple[tuple[int | str, ...], ...]
+    phase_ids: tuple[str, ...]
+    phase_relation: Literal[
+        "one_to_one", "composite_phase", "split_operation", "composite_split"
+    ]
+    work_kinds: tuple[str, ...]
+    resource_kinds: tuple[str, ...]
+    cost_attribution: Literal[
+        "exact_phase_binding",
+        "composite_phase_only",
+        "split_phase_set",
+        "composite_split",
+    ]
+
+    def __post_init__(self) -> None:
+        for name in (
+            "operation_id",
+            "stable_id",
+            "kind",
+            "region_id",
+            "source_kind",
+            "source_extractor_id",
+            "source_confidence",
+            "side_effect_status",
+        ):
+            _identifier(name, getattr(self, name))
+        for name in (
+            "domain_id",
+            "source_checkpoint",
+            "source_ref",
+            "source_extractor_version",
+            "primitive_identity",
+            "call_identity",
+        ):
+            value = getattr(self, name)
+            if value is not None:
+                _identifier(name, value)
+        for name in (
+            "occurrence_ids",
+            "control_ids",
+            "layout_kinds",
+            "work_kinds",
+            "resource_kinds",
+        ):
+            values = tuple(getattr(self, name))
+            _unique(name, values)
+            object.__setattr__(self, name, values)
+        phases = tuple(self.phase_ids)
+        _unique("operation phase IDs", phases, nonempty=True)
+        object.__setattr__(self, "phase_ids", phases)
+        accesses = tuple(self.accesses)
+        buffers = tuple(self.buffers)
+        if any(type(item) is not TileOperationAccessReport for item in accesses):
+            raise TypeError("operation accesses contain an invalid record")
+        if any(type(item) is not TileOperationBufferReport for item in buffers):
+            raise TypeError("operation buffers contain an invalid record")
+        _unique("operation access IDs", tuple(item.access_id for item in accesses))
+        _unique("operation buffer IDs", tuple(item.buffer_id for item in buffers))
+        known_accesses = {item.access_id for item in accesses}
+        if any(set(item.access_ids) - known_accesses for item in buffers):
+            raise ValueError("operation buffer references a foreign access")
+        object.__setattr__(self, "accesses", accesses)
+        object.__setattr__(self, "buffers", buffers)
+        logical_shape = tuple(self.logical_shape)
+        tile_shapes = tuple(tuple(item) for item in self.tile_shapes)
+        if any(
+            type(extent) not in {int, str}
+            or (type(extent) is int and extent < 0)
+            or (type(extent) is str and not extent)
+            for shape in (logical_shape, *tile_shapes)
+            for extent in shape
+        ):
+            raise ValueError("operation domain/layout contains an invalid extent")
+        if len(tile_shapes) != len(self.layout_kinds):
+            raise ValueError("operation layout kinds and tile shapes differ")
+        object.__setattr__(self, "logical_shape", logical_shape)
+        object.__setattr__(self, "tile_shapes", tile_shapes)
+        relation_to_attribution = {
+            "one_to_one": "exact_phase_binding",
+            "composite_phase": "composite_phase_only",
+            "split_operation": "split_phase_set",
+            "composite_split": "composite_split",
+        }
+        if relation_to_attribution.get(self.phase_relation) != self.cost_attribution:
+            raise ValueError("operation phase relation and cost attribution disagree")
+
+
+@dataclass(frozen=True)
 class ModelRequestReport:
     request_id: str
     request_scope: Literal["periodic_dag", "full_native"]
@@ -1572,6 +1746,7 @@ class ModelRequestReport:
     error_code: str | None
     official_graph: OfficialRequestGraphSummary | None
     cost_contexts: tuple[ModelCostContextReport, ...]
+    tile_operations: tuple[TileOperationReport, ...]
     phases: tuple[PhasePerformanceReport, ...]
     periodic_regions: tuple[PeriodicRegionReport, ...]
     whole_kernel: WholeKernelModelReport | None
@@ -1598,6 +1773,7 @@ class ModelRequestReport:
             raise ValueError("official graph request identity differs")
         for name, expected in (
             ("cost_contexts", ModelCostContextReport),
+            ("tile_operations", TileOperationReport),
             ("phases", PhasePerformanceReport),
             ("periodic_regions", PeriodicRegionReport),
         ):
@@ -1616,6 +1792,8 @@ class ModelRequestReport:
             self.official_graph.selected_phase_ids
         ):
             raise ValueError("request phases differ from official graph selection")
+        if self.official_graph is None and self.tile_operations:
+            raise ValueError("request without an official graph cannot carry tile operations")
         if self.official_graph is not None:
             graph = self.official_graph
             operation_ids = dict(graph.phase_operation_bindings)
@@ -1631,6 +1809,65 @@ class ModelRequestReport:
             memberships = {
                 item.region_id: set(item.phase_ids) for item in graph.region_memberships
             }
+            reported_operations = {
+                item.operation_id: item for item in self.tile_operations
+            }
+            expected_operation_set = set(operation_kinds)
+            if len(reported_operations) != len(self.tile_operations):
+                raise ValueError("tile operation IDs must be unique")
+            if set(reported_operations) != expected_operation_set:
+                raise ValueError("tile operations must cover official graph operations")
+            phases_by_operation: dict[str, list[str]] = {
+                operation_id: [] for operation_id in expected_operation_set
+            }
+            phase_width = {}
+            for phase_id, bound_ids in graph.phase_operation_bindings:
+                phase_width[phase_id] = len(bound_ids)
+                for operation_id in bound_ids:
+                    phases_by_operation[operation_id].append(phase_id)
+            work_by_phase = {
+                item.phase_id: item.work_kind for item in graph.phase_work_bindings
+            }
+            resource_by_phase = {
+                item.phase_id: tuple(
+                    dict.fromkeys(
+                        service.resource
+                        for timing in item.timings
+                        for service in timing.resources
+                    )
+                )
+                for item in self.phases
+            }
+            for operation_id, operation in reported_operations.items():
+                expected_phases = tuple(phases_by_operation[operation_id])
+                composite = any(phase_width[phase_id] > 1 for phase_id in expected_phases)
+                relation = (
+                    "composite_split"
+                    if len(expected_phases) > 1 and composite
+                    else "split_operation"
+                    if len(expected_phases) > 1
+                    else "composite_phase"
+                    if composite
+                    else "one_to_one"
+                )
+                if operation.kind != operation_kinds[operation_id]:
+                    raise ValueError("tile operation kind differs from official graph")
+                if operation.phase_ids != expected_phases or operation.phase_relation != relation:
+                    raise ValueError("tile operation phase binding differs from official graph")
+                expected_work = tuple(
+                    dict.fromkeys(work_by_phase[phase_id] for phase_id in expected_phases)
+                )
+                expected_resources = tuple(
+                    dict.fromkeys(
+                        resource
+                        for phase_id in expected_phases
+                        for resource in resource_by_phase[phase_id]
+                    )
+                )
+                if operation.work_kinds != expected_work:
+                    raise ValueError("tile operation work kinds differ from official graph")
+                if operation.resource_kinds != expected_resources:
+                    raise ValueError("tile operation resources differ from phase timings")
             for phase in self.phases:
                 if phase.semantic_operation_ids != operation_ids[phase.phase_id]:
                     raise ValueError("phase operations differ from official graph")
@@ -1739,6 +1976,7 @@ class ModelPerformanceReport:
     diagnoses: tuple[PerformanceDiagnosis, ...]
     diagnosis_policy: DiagnosisPolicySnapshot
     evidence_inventory: tuple[EvidenceRecord, ...]
+    semantic_facts_digest: str
     model_evidence_digest: str
     report_digest: str
     diagnostics: tuple[Diagnostic, ...] = ()
@@ -1753,6 +1991,7 @@ class ModelPerformanceReport:
         diagnoses: tuple[PerformanceDiagnosis, ...],
         diagnosis_policy: DiagnosisPolicySnapshot,
         evidence_inventory: tuple[EvidenceRecord, ...],
+        semantic_facts_digest: str,
         diagnostics: tuple[Diagnostic, ...] = (),
     ) -> ModelPerformanceReport:
         value = object.__new__(cls)
@@ -1764,6 +2003,7 @@ class ModelPerformanceReport:
             ("diagnoses", tuple(diagnoses)),
             ("diagnosis_policy", diagnosis_policy),
             ("evidence_inventory", tuple(evidence_inventory)),
+            ("semantic_facts_digest", semantic_facts_digest),
             ("model_evidence_digest", "0" * 64),
             ("report_digest", "0" * 64),
             ("diagnostics", tuple(diagnostics)),
@@ -1797,6 +2037,7 @@ class ModelPerformanceReport:
             raise TypeError("model report diagnosis policy is invalid")
         if any(type(item) is not EvidenceRecord for item in self.evidence_inventory):
             raise TypeError("model report evidence inventory is invalid")
+        _digest("semantic facts digest", self.semantic_facts_digest)
         if any(type(item) is not Diagnostic for item in self.diagnostics):
             raise TypeError("model report diagnostics are invalid")
         request_ids = tuple(item.request_id for item in self.request_reports)
@@ -1902,6 +2143,7 @@ def _compute_model_evidence_digest(report: ModelPerformanceReport) -> str:
                 _model_evidence_request_payload(item) for item in report.request_reports
             ),
             "evidence_inventory": _contract_payload(report.evidence_inventory),
+            "semantic_facts_digest": report.semantic_facts_digest,
         }
     )
 
@@ -2076,6 +2318,12 @@ class AdapterProfileReport:
             if set(numeric_ids) != set(model_ids) or len(numeric_ids) != len(model_ids):
                 raise ValueError("numeric and model report requests differ")
             numeric_by_id = {item.request_id: item for item in self.numeric_results}
+            if self.semantic_plan is not None:
+                embedded_digest = self.semantic_plan.get("facts_digest")
+                if embedded_digest != self.model_performance.semantic_facts_digest:
+                    raise ValueError(
+                        "model report semantic facts digest differs from semantic plan"
+                    )
             for request in self.model_performance.request_reports:
                 numeric = numeric_by_id[request.request_id]
                 if (
@@ -2178,6 +2426,9 @@ __all__ = [
     "RequestMemoryAnalysis",
     "ResourceOrderReport",
     "SharedMemoryPhaseReport",
+    "TileOperationAccessReport",
+    "TileOperationBufferReport",
+    "TileOperationReport",
     "WholeKernelModelReport",
     "WorkCalibrationSelection",
 ]

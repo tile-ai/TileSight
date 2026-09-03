@@ -27,6 +27,9 @@ from tilesight_for_tilelang.public_contracts import (
     PhaseWorkBindingReport,
     RegionMembershipReport,
     RequestMemoryAnalysis,
+    TileOperationAccessReport,
+    TileOperationBufferReport,
+    TileOperationReport,
     WholeKernelModelReport,
 )
 from tilesight_for_tilelang.report_validation import (
@@ -167,6 +170,55 @@ def _report() -> AdapterProfileReport:
         error_code=None,
         official_graph=graph,
         cost_contexts=(context,),
+        tile_operations=(
+            TileOperationReport(
+                operation_id="operation.compute",
+                stable_id="operation.compute.stable",
+                kind="evaluate",
+                region_id="region.root",
+                domain_id="domain.compute",
+                source_kind="semantic_tir",
+                source_extractor_id="test.extractor",
+                source_checkpoint="get_tir",
+                source_confidence="exact",
+                source_ref="test.py:1",
+                source_extractor_version="1",
+                primitive_identity="tl.tileop.gemm",
+                call_identity="tl.tileop.gemm",
+                side_effect_status="read_write",
+                occurrence_ids=("occurrence.compute",),
+                control_ids=(),
+                accesses=(
+                    TileOperationAccessReport(
+                        "access.a",
+                        "buffer.a",
+                        "read",
+                        "tma",
+                        (16, 16),
+                    ),
+                ),
+                buffers=(
+                    TileOperationBufferReport(
+                        "buffer.a",
+                        "buffer.a.stable",
+                        "A",
+                        (16, 16),
+                        "float16",
+                        "global",
+                        "input",
+                        ("access.a",),
+                    ),
+                ),
+                logical_shape=(16, 16, 16),
+                layout_kinds=("row_major",),
+                tile_shapes=((16, 16),),
+                phase_ids=("phase.compute",),
+                phase_relation="one_to_one",
+                work_kinds=("contraction",),
+                resource_kinds=("tensor",),
+                cost_attribution="exact_phase_binding",
+            ),
+        ),
         phases=(phase,),
         periodic_regions=(),
         whole_kernel=whole,
@@ -193,6 +245,7 @@ def _report() -> AdapterProfileReport:
                 reference.locality,
             ),
         ),
+        semantic_facts_digest="e" * 64,
     )
     numeric = NumericRequestResult(
         request_id=request_id,
@@ -336,6 +389,7 @@ class ModelPerformanceReportContractsTest(unittest.TestCase):
                 diagnoses=model.diagnoses,
                 diagnosis_policy=model.diagnosis_policy,
                 evidence_inventory=(),
+                semantic_facts_digest=model.semantic_facts_digest,
             )
 
     def test_old_schema_is_rejected_without_silent_migration(self):

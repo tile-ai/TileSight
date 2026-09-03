@@ -11,6 +11,10 @@
 - [架构说明](architecture-workflow-cn.md)：程序怎样从 TileLang TIR 取得事实、建立依赖图、计算阶段耗时，
   再调用 TileSight。
 - [H200 定标指南](calibration-guide-cn.md)：应该测哪些小工作负载，怎样生成和校验定标数据。
+- [报告与技术开发协议的对应说明](technical-agreement-report-compliance-cn.md)：协议中的 Tile 操作、流水、
+  硬件层级、缓存和六类问题分别落在报告的哪些字段与表格。
+- [Runtime 实测数据交换契约](runtime-observation-contract-cn.md)：Runtime 同事需要采集什么、怎样绑定到模型报告、
+  以及完整 kernel 实测如何进入六类性能问题报告。
 - [下一步工作](roadmap-cn.md)：只列尚未完成的工作。
 - [自动生成的 TileLang 兼容性表](generated/tilelang-surface-matrix-cn.md)：TileLang 操作、解析规则和测试之间
   的对应关系。

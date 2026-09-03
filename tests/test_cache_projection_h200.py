@@ -109,6 +109,15 @@ class CacheProjectionH200Test(unittest.TestCase):
             report.model_performance,
             tuple(dict(item.details) for item in report_stage.diagnostics),
         )
+        diagnosis_ids = {
+            item.diagnosis_id for item in report.model_performance.diagnoses
+        }
+        self.assertIn("diagnosis:native.full_kernel:load_balance_sm", diagnosis_ids)
+        self.assertNotIn(
+            "diagnosis:periodic.primary:load_balance_sm", diagnosis_ids
+        )
+        self.assertIn("diagnosis:periodic.primary:pipeline", diagnosis_ids)
+        self.assertNotIn("diagnosis:native.full_kernel:pipeline", diagnosis_ids)
         detailed = {
             item.request_id: item
             for item in report.model_performance.request_reports
@@ -118,11 +127,24 @@ class CacheProjectionH200Test(unittest.TestCase):
         self.assertTrue(detailed["periodic.primary"].periodic_regions)
         for request in detailed.values():
             self.assertIsNotNone(request.official_graph)
+            self.assertTrue(request.tile_operations)
             self.assertEqual(
                 {item.phase_id for item in request.phases},
                 set(request.official_graph.selected_phase_ids),
             )
+            self.assertEqual(
+                {item.operation_id for item in request.tile_operations},
+                {
+                    operation_id
+                    for _phase_id, operation_ids in request.official_graph.phase_operation_bindings
+                    for operation_id in operation_ids
+                },
+            )
             self.assertTrue(all(item.timings for item in request.phases))
+        self.assertEqual(
+            report.model_performance.semantic_facts_digest,
+            report.semantic_plan["facts_digest"],
+        )
         from tilesight_for_tilelang.report_validation import require_valid_report
 
         payload = require_valid_report(report)
@@ -137,9 +159,17 @@ class CacheProjectionH200Test(unittest.TestCase):
             render_report_tables(report, root / "tables")
             render_report_html(report, root / "report.html")
             self.assertTrue((root / "tables" / "phases.csv").is_file())
+            self.assertTrue((root / "tables" / "overview.csv").is_file())
+            self.assertTrue((root / "tables" / "table_catalog.csv").is_file())
+            self.assertTrue((root / "tables" / "tile_operations.csv").is_file())
+            self.assertTrue((root / "tables" / "hotspots.csv").is_file())
+            self.assertTrue((root / "tables" / "hardware_hierarchy.csv").is_file())
             self.assertTrue((root / "tables" / "diagnosis_metrics.csv").is_file())
             self.assertTrue((root / "tables" / "evidence.csv").is_file())
-            self.assertTrue((root / "report.html").is_file())
+            html = (root / "report.html").read_text(encoding="utf-8")
+            self.assertIn("报告概览", html)
+            self.assertIn("发现的性能问题", html)
+            self.assertIn("审计附录", html)
 
     def test_formal_profile_entry_preserves_real_attention_periodic_route(self):
         from tilesight_for_tilelang import profile_primfunc
@@ -173,11 +203,29 @@ class CacheProjectionH200Test(unittest.TestCase):
             for item in report.model_performance.request_reports
         }["periodic.primary"]
         self.assertIsNotNone(detailed.official_graph)
+        self.assertTrue(detailed.tile_operations)
+        self.assertEqual(
+            {item.operation_id for item in detailed.tile_operations},
+            {
+                operation_id
+                for _phase_id, operation_ids in detailed.official_graph.phase_operation_bindings
+                for operation_id in operation_ids
+            },
+        )
         self.assertEqual(len(detailed.periodic_regions), 14)
         self.assertTrue(
             all(item.orderings_explored is not None for item in detailed.periodic_regions)
         )
         self.assertTrue(all(item.timings for item in detailed.phases))
+        from tilesight_for_tilelang import render_report_html
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "attention-report.html"
+            render_report_html(report, target)
+            html = target.read_text(encoding="utf-8")
+            self.assertIn("报告概览", html)
+            self.assertIn("稳态流水限制", html)
+            self.assertIn("审计附录", html)
 
     @staticmethod
     def _project(bundle, region_id):

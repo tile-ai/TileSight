@@ -1121,6 +1121,7 @@ def profile_primfunc(
             model_performance = build_model_performance_report(
                 lowering_suite,
                 numeric_results,
+                bundle,
             )
             stages.append(
                 report_timer.finish(

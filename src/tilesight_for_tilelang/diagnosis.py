@@ -395,10 +395,8 @@ def _overlap(
     )
 
 
-def _load_balance(
-    request: ModelRequestReport, policy: ModelDiagnosisPolicy
-) -> tuple[PerformanceDiagnosis, PerformanceDiagnosis]:
-    cta = PerformanceDiagnosis(
+def _cta_load_balance(request: ModelRequestReport) -> PerformanceDiagnosis:
+    return PerformanceDiagnosis(
         _diagnosis_id(request, "load_balance_cta"),
         request.request_id,
         "load_imbalance",
@@ -409,31 +407,35 @@ def _load_balance(
         "当前模型没有活动线程数量和分支路径成本，无法判断 CTA 内负载不均。",
         limitations=("CTA divergence evidence is unavailable",),
     )
+
+
+def _sm_load_balance(
+    request: ModelRequestReport, policy: ModelDiagnosisPolicy
+) -> PerformanceDiagnosis:
     whole = request.whole_kernel
     if whole is None:
-        sm = PerformanceDiagnosis(
+        return PerformanceDiagnosis(
             _diagnosis_id(request, "load_balance_sm"), request.request_id,
-            "load_imbalance", "inconclusive", "info", "sm_wave",
-            request.request_id, "没有完整 grid 与尾波信息，无法判断 SM 间负载不均。",
+            "load_imbalance", "not_evaluated", "info", "sm_wave",
+            request.request_id,
+            "本次报告没有完整网格结果，因此未执行 SM 尾波分析。",
             limitations=("whole-kernel wave evidence is unavailable",),
         )
-    else:
-        utilization = 1.0 if whole.tail_work_units == 0 else whole.tail_factor
-        detected = utilization < policy.tail_utilization_threshold
-        sm = PerformanceDiagnosis(
-            _diagnosis_id(request, "load_balance_sm"), request.request_id,
-            "load_imbalance", "detected" if detected else "not_detected",
-            "warning" if detected else "info", "sm_wave", request.request_id,
-            "预测尾波利用率低于阈值。" if detected else "预测尾波利用率未低于阈值。",
-            modeled_values=(
-                _metric("wave_capacity", whole.wave_capacity, "count"),
-                _metric("tail_work_units", whole.tail_work_units, "count"),
-                _metric("tail_utilization", utilization, "ratio"),
-                _metric("tail_wave_time", whole.tail_wave_s, "s"),
-            ),
-            evidence_refs=whole.evidence_refs,
-        )
-    return cta, sm
+    utilization = 1.0 if whole.tail_work_units == 0 else whole.tail_factor
+    detected = utilization < policy.tail_utilization_threshold
+    return PerformanceDiagnosis(
+        _diagnosis_id(request, "load_balance_sm"), request.request_id,
+        "load_imbalance", "detected" if detected else "not_detected",
+        "warning" if detected else "info", "sm_wave", request.request_id,
+        "预测尾波利用率低于阈值。" if detected else "预测尾波利用率未低于阈值。",
+        modeled_values=(
+            _metric("wave_capacity", whole.wave_capacity, "count"),
+            _metric("tail_work_units", whole.tail_work_units, "count"),
+            _metric("tail_utilization", utilization, "ratio"),
+            _metric("tail_wave_time", whole.tail_wave_s, "s"),
+        ),
+        evidence_refs=whole.evidence_refs,
+    )
 
 
 def _model_deviation(request: ModelRequestReport) -> PerformanceDiagnosis:
@@ -455,21 +457,37 @@ def diagnose_model_report(
     *,
     policy: ModelDiagnosisPolicy | None = None,
 ) -> ModelPerformanceReport:
-    """Attach the six model-side problem categories without rerunning analysis."""
+    """Attach each diagnosis only to a request that owns the required facts."""
 
     selected_policy = policy or ModelDiagnosisPolicy()
     diagnoses: list[PerformanceDiagnosis] = []
+    by_request: dict[str, list[PerformanceDiagnosis]] = {
+        item.request_id: [] for item in report.request_reports
+    }
+
+    def add(item: PerformanceDiagnosis) -> None:
+        diagnoses.append(item)
+        by_request[item.request_id].append(item)
+
+    for request in report.request_reports:
+        add(_transfer(request, selected_policy))
+        add(_cache(request))
+        if request.periodic_regions:
+            add(_pipeline(request, selected_policy))
+            add(_overlap(request, selected_policy))
+
+    full_native = next(
+        (item for item in report.request_reports if item.whole_kernel is not None),
+        None,
+    )
+    primary = full_native or report.request_reports[0]
+    add(_cta_load_balance(primary))
+    add(_sm_load_balance(primary, selected_policy))
+    add(_model_deviation(primary))
+
     requests = []
     for request in report.request_reports:
-        current = (
-            _pipeline(request, selected_policy),
-            _transfer(request, selected_policy),
-            _cache(request),
-            _overlap(request, selected_policy),
-            *_load_balance(request, selected_policy),
-            _model_deviation(request),
-        )
-        diagnoses.extend(current)
+        current = by_request[request.request_id]
         requests.append(
             replace(
                 request,
@@ -488,6 +506,7 @@ def diagnose_model_report(
         diagnoses=tuple(diagnoses),
         diagnosis_policy=selected_policy.snapshot(),
         evidence_inventory=report.evidence_inventory,
+        semantic_facts_digest=report.semantic_facts_digest,
         diagnostics=report.diagnostics,
     )
 

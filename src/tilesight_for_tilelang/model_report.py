@@ -33,8 +33,12 @@ from .public_contracts import (
     PipelineBufferReport,
     RegionMembershipReport,
     ResourceOrderReport,
+    TileOperationAccessReport,
+    TileOperationBufferReport,
+    TileOperationReport,
     WholeKernelModelReport,
 )
+from .vnext_schema import AnalysisPlanBundle
 
 
 def _reference(
@@ -353,8 +357,162 @@ def _whole_kernel(
     )
 
 
+def _tile_operations(
+    graph: OfficialRequestGraphArtifact,
+    phases: tuple[PhasePerformanceReport, ...],
+    bundle: AnalysisPlanBundle,
+) -> tuple[TileOperationReport, ...]:
+    """Project semantic facts without inventing per-operation timing."""
+
+    semantic = bundle.semantic
+    operations = {item.id: item for item in semantic.operations}
+    accesses = {item.id: item for item in semantic.accesses}
+    buffers = {item.id: item for item in semantic.buffers}
+    domains = {item.id: item for item in semantic.domains}
+    layouts_by_domain: dict[str, list[Any]] = {}
+    for layout in semantic.layouts:
+        layouts_by_domain.setdefault(layout.logical_domain_id, []).append(layout)
+    phase_operations = {
+        item.phase_id: item.operation_ids for item in graph.phases
+    }
+    phases_by_operation: dict[str, list[str]] = {}
+    for phase_id in graph.selected_phase_ids:
+        for operation_id in phase_operations[phase_id]:
+            phases_by_operation.setdefault(operation_id, []).append(phase_id)
+    phase_work = {phase_id: work.kind for phase_id, work in graph.phase_work}
+    resources_by_phase = {
+        item.phase_id: tuple(
+            dict.fromkeys(
+                service.resource
+                for timing in item.timings
+                for service in timing.resources
+            )
+        )
+        for item in phases
+    }
+    kind_by_operation = dict(graph.operation_kinds)
+    result = []
+    for operation_id in sorted(phases_by_operation):
+        try:
+            operation = operations[operation_id]
+        except KeyError as error:
+            raise ValueError(
+                f"official graph operation {operation_id!r} has no semantic fact"
+            ) from error
+        operation_accesses = []
+        for access_id in operation.access_ids:
+            try:
+                access = accesses[access_id]
+            except KeyError as error:
+                raise ValueError(
+                    f"operation {operation_id!r} references unknown access {access_id!r}"
+                ) from error
+            operation_accesses.append(
+                TileOperationAccessReport(
+                    access_id=access.id,
+                    buffer_id=access.buffer_id,
+                    access_kind=access.access_kind,
+                    requested_transport=access.requested_transport,
+                    region_shape=access.region_shape,
+                    predicate_expr_id=access.predicate_expr_id,
+                )
+            )
+        operation_buffers = []
+        for buffer_id in dict.fromkeys(item.buffer_id for item in operation_accesses):
+            try:
+                buffer = buffers[buffer_id]
+            except KeyError as error:
+                raise ValueError(
+                    f"operation {operation_id!r} references unknown buffer {buffer_id!r}"
+                ) from error
+            operation_buffers.append(
+                TileOperationBufferReport(
+                    buffer_id=buffer.id,
+                    stable_id=buffer.stable_id,
+                    name=buffer.name,
+                    shape=buffer.shape,
+                    dtype=buffer.dtype,
+                    scope=buffer.scope,
+                    role=buffer.role,
+                    access_ids=tuple(
+                        item.access_id
+                        for item in operation_accesses
+                        if item.buffer_id == buffer_id
+                    ),
+                )
+            )
+        phase_ids = tuple(phases_by_operation[operation_id])
+        composite = any(len(phase_operations[phase_id]) > 1 for phase_id in phase_ids)
+        phase_relation = (
+            "composite_split"
+            if len(phase_ids) > 1 and composite
+            else "split_operation"
+            if len(phase_ids) > 1
+            else "composite_phase"
+            if composite
+            else "one_to_one"
+        )
+        attribution = {
+            "one_to_one": "exact_phase_binding",
+            "composite_phase": "composite_phase_only",
+            "split_operation": "split_phase_set",
+            "composite_split": "composite_split",
+        }[phase_relation]
+        domain = None if operation.domain_id is None else domains.get(operation.domain_id)
+        if operation.domain_id is not None and domain is None:
+            raise ValueError(
+                f"operation {operation_id!r} references unknown domain "
+                f"{operation.domain_id!r}"
+            )
+        layouts = (
+            ()
+            if operation.domain_id is None
+            else tuple(layouts_by_domain.get(operation.domain_id, ()))
+        )
+        source = operation.source
+        result.append(
+            TileOperationReport(
+                operation_id=operation.id,
+                stable_id=operation.stable_id,
+                kind=kind_by_operation[operation.id],
+                region_id=operation.region_id,
+                domain_id=operation.domain_id,
+                source_kind=source.kind,
+                source_extractor_id=source.extractor_id,
+                source_checkpoint=source.checkpoint,
+                source_confidence=source.confidence,
+                source_ref=source.source_ref,
+                source_extractor_version=source.extractor_version,
+                primitive_identity=operation.primitive_identity,
+                call_identity=operation.call_identity,
+                side_effect_status=operation.side_effect_status,
+                occurrence_ids=operation.occurrence_ids,
+                control_ids=operation.control_ids,
+                accesses=tuple(operation_accesses),
+                buffers=tuple(operation_buffers),
+                logical_shape=() if domain is None else domain.shape,
+                layout_kinds=tuple(item.layout_kind for item in layouts),
+                tile_shapes=tuple(item.tile_shape for item in layouts),
+                phase_ids=phase_ids,
+                phase_relation=phase_relation,  # type: ignore[arg-type]
+                work_kinds=tuple(dict.fromkeys(phase_work[item] for item in phase_ids)),
+                resource_kinds=tuple(
+                    dict.fromkeys(
+                        resource
+                        for phase_id in phase_ids
+                        for resource in resources_by_phase[phase_id]
+                    )
+                ),
+                cost_attribution=attribution,  # type: ignore[arg-type]
+            )
+        )
+    return tuple(result)
+
+
 def _request_report(
-    value: TileSightLoweringResult, numeric: NumericRequestResult
+    value: TileSightLoweringResult,
+    numeric: NumericRequestResult,
+    bundle: AnalysisPlanBundle,
 ) -> ModelRequestReport:
     graph = value.official_graph
     evidence_by_id = {item.evidence_id: item for item in value.evidence.records}
@@ -445,6 +603,9 @@ def _request_report(
         error_code=value.error_code,
         official_graph=graph_summary,
         cost_contexts=tuple(_context(item) for item in value.cost_contexts),
+        tile_operations=(
+            () if graph is None else _tile_operations(graph, phases, bundle)
+        ),
         phases=phases,
         periodic_regions=periodic,
         whole_kernel=whole,
@@ -489,14 +650,15 @@ def _all_references(requests: Iterable[ModelRequestReport]) -> tuple[EvidenceRef
 def build_model_performance_report(
     suite: TileSightLoweringSuite,
     numeric_results: tuple[NumericRequestResult, ...],
+    bundle: AnalysisPlanBundle,
 ) -> ModelPerformanceReport:
-    """Build the M2 evidence report from typed lowering results only."""
+    """Build the public evidence report from typed model and semantic facts."""
 
     numeric_by_id = {item.request_id: item for item in numeric_results}
     if set(numeric_by_id) != set(suite.results):
         raise ValueError("numeric results and lowering suite requests differ")
     requests = tuple(
-        _request_report(suite.results[request_id], numeric_by_id[request_id])
+        _request_report(suite.results[request_id], numeric_by_id[request_id], bundle)
         for request_id in sorted(suite.results)
     )
     refs = _all_references(requests)
@@ -521,6 +683,7 @@ def build_model_performance_report(
         diagnoses=(),
         diagnosis_policy=policy,
         evidence_inventory=inventory,
+        semantic_facts_digest=bundle.facts_digest,
     )
     from .diagnosis import diagnose_model_report
 
