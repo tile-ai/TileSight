@@ -62,6 +62,20 @@ def _inputs(source: str, **attributes):
     )
 
 
+def _h200_resource_occupancy_input():
+    from tilesight_for_tilelang.physical_overlay import (
+        CompiledResourceOccupancyInput,
+    )
+
+    return CompiledResourceOccupancyInput(
+        gpu_profile="h200",
+        max_threads_per_sm=2048,
+        max_ctas_per_sm=32,
+        registers_per_sm=65536,
+        shared_memory_bytes_per_sm=227328,
+    )
+
+
 class VNextPhysicalOverlayTest(unittest.TestCase):
     def test_runtime_occupancy_input_requires_a_positive_exact_integer(self):
         from tilesight_for_tilelang.physical_overlay import RuntimeOccupancyInput
@@ -152,7 +166,7 @@ class VNextPhysicalOverlayTest(unittest.TestCase):
             {item.code for item in overlay.diagnostics},
         )
 
-    def test_runtime_query_is_the_only_compiled_occupancy_path(self):
+    def test_runtime_query_takes_precedence_over_resource_estimate(self):
         from tilesight_for_tilelang.physical_overlay import (
             PhysicalArtifactInputs,
             RuntimeOccupancyInput,
@@ -169,6 +183,7 @@ class VNextPhysicalOverlayTest(unittest.TestCase):
             kernel_name="main_kernel",
             physical_grid=(1, 1, 1),
             physical_grid_source=_physical_source(),
+            compiled_resource_occupancy=_h200_resource_occupancy_input(),
             runtime_occupancy=RuntimeOccupancyInput(
                 1,
                 ("registers",),
@@ -183,6 +198,106 @@ class VNextPhysicalOverlayTest(unittest.TestCase):
         self.assertEqual(len(occupancy), 1)
         self.assertEqual(occupancy[0].resident_ctas_per_sm, 1)
         self.assertEqual(occupancy[0].source.kind, "runtime_query")
+
+    def test_compiled_resources_estimate_three_resident_grouped_gemm_ctas(self):
+        from tilesight_for_tilelang.physical_overlay import (
+            PhysicalArtifactInputs,
+            build_physical_overlay,
+        )
+
+        source = r'''
+        extern "C" __global__ void __launch_bounds__(128, 1) main_kernel() {}
+        int main_wrapper() {
+          TVMFFIAny stack_ffi_any[5];
+          (((TVMFFIAny*)stack_ffi_any)[0].v_int64) = ((int64_t)4864);
+          (((TVMFFIAny*)stack_ffi_any)[1].v_int64) = ((int64_t)128);
+          (((TVMFFIAny*)stack_ffi_any)[2].v_int64) = ((int64_t)1);
+          (((TVMFFIAny*)stack_ffi_any)[3].v_int64) = ((int64_t)1);
+          (((TVMFFIAny*)stack_ffi_any)[4].v_int64) = ((int64_t)73728);
+          TVMFFIFunctionCall(main_kernel_packed,
+            (TVMFFIAny*)stack_ffi_any, 5, nullptr);
+          return 0;
+        }
+        '''
+        result = build_physical_overlay(
+            _semantic_bundle(),
+            PhysicalArtifactInputs(
+                _artifact(
+                    source,
+                    n_regs=168,
+                    static_smem_bytes=1024,
+                    dynamic_smem_bytes=73728,
+                    resource_function_name="main_kernel",
+                    resource_metadata_source="cuobjdump_dump_resource_usage",
+                ),
+                kernel_name="main_kernel",
+                compiled_resource_occupancy=_h200_resource_occupancy_input(),
+            ),
+        )
+        occupancy = result.physical_overlay.occupancy
+        self.assertEqual(len(occupancy), 1)
+        self.assertEqual(occupancy[0].resident_ctas_per_sm, 3)
+        self.assertEqual(
+            set(occupancy[0].limiting_resources),
+            {"registers", "shared_memory"},
+        )
+        self.assertEqual(occupancy[0].source.kind, "composed_physical")
+        estimate = occupancy[0].source.details["estimate"]
+        self.assertEqual(estimate["static_smem_bytes"], 1024)
+        self.assertEqual(estimate["dynamic_smem_bytes"], 73728)
+
+    def test_compiled_resources_prove_zero_dynamic_smem_for_pointwise_cuda(self):
+        from tilesight_for_tilelang.physical_overlay import (
+            PhysicalArtifactInputs,
+            build_physical_overlay,
+        )
+
+        source = r'''
+        extern "C" __global__ void __launch_bounds__(256, 1) main_kernel() {}
+        '''
+        result = build_physical_overlay(
+            _semantic_bundle(),
+            PhysicalArtifactInputs(
+                _artifact(
+                    source,
+                    n_regs=22,
+                    static_smem_bytes=0,
+                    resource_function_name="main_kernel",
+                    resource_metadata_source="cuobjdump_dump_resource_usage",
+                ),
+                kernel_name="main_kernel",
+                physical_grid=(2, 1, 1),
+                physical_grid_source=_physical_source(),
+                physical_block=(256, 1, 1),
+                physical_block_source=_physical_source(),
+                compiled_resource_occupancy=_h200_resource_occupancy_input(),
+            ),
+        )
+        occupancy = result.physical_overlay.occupancy
+        self.assertEqual(len(occupancy), 1)
+        self.assertEqual(occupancy[0].resident_ctas_per_sm, 8)
+        self.assertEqual(
+            occupancy[0].source.details["estimate"]["dynamic_smem_bytes"], 0
+        )
+
+    def test_resource_estimate_requires_complete_compiled_resource_facts(self):
+        from tilesight_for_tilelang.physical_overlay import (
+            PhysicalArtifactInputs,
+            build_physical_overlay,
+        )
+
+        source = r'''
+        extern "C" __global__ void __launch_bounds__(128, 1) main_kernel() {}
+        '''
+        result = build_physical_overlay(
+            _semantic_bundle(),
+            PhysicalArtifactInputs(
+                _artifact(source, n_regs=32),
+                kernel_name="main_kernel",
+                compiled_resource_occupancy=_h200_resource_occupancy_input(),
+            ),
+        )
+        self.assertEqual(result.physical_overlay.occupancy, ())
 
     def test_runtime_query_requires_matching_kernel_and_artifact_identity(self):
         from tilesight_for_tilelang.physical_overlay import (
@@ -1361,6 +1476,35 @@ class VNextPhysicalOverlayTest(unittest.TestCase):
         self.assertEqual(
             _host_launch(source, kernel),
             ((7, 1, 1), (128, 1, 1), 4096),
+        )
+
+    def test_host_launch_uses_semantic_grid_to_decode_omitted_dynamic_smem(self):
+        from tilesight_for_tilelang.physical_extractors.tilelang_cuda import (
+            _host_launch,
+            _kernels,
+        )
+
+        source = r'''
+        extern "C" __global__ void __launch_bounds__(256) main_kernel(
+            void* a, void* b, void* out) {}
+        int main_wrapper(void* a, void* b, void* out) {
+          TVMFFIAny stack_ffi_any[8];
+          ((TVMFFIAny*)stack_ffi_any)[0].v_ptr = a;
+          ((TVMFFIAny*)stack_ffi_any)[1].v_ptr = b;
+          ((TVMFFIAny*)stack_ffi_any)[2].v_ptr = out;
+          (((TVMFFIAny*)stack_ffi_any)[3].v_int64) = ((int64_t)2);
+          (((TVMFFIAny*)stack_ffi_any)[4].v_int64) = ((int64_t)256);
+          (((TVMFFIAny*)stack_ffi_any)[5].v_int64) = ((int64_t)1);
+          (((TVMFFIAny*)stack_ffi_any)[6].v_int64) = ((int64_t)1);
+          TVMFFIFunctionCall(main_kernel_packed,
+            (TVMFFIAny*)stack_ffi_any, 7, nullptr);
+          return 0;
+        }
+        '''
+        kernel = _kernels(source)[0]
+        self.assertEqual(
+            _host_launch(source, kernel, expected_grid=(2, 1, 1)),
+            ((2, 1, 1), (256, 1, 1), 0),
         )
 
     def test_host_launch_ignores_expired_shadow_stack_scope(self):

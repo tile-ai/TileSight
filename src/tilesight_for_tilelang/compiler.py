@@ -134,6 +134,36 @@ def _ptxas_resource_attributes(log: str) -> dict[str, Any]:
     return attributes
 
 
+def _cuobjdump_resource_attributes(log: str) -> dict[str, Any]:
+    """Read exact per-function resources from one single-kernel cubin.
+
+    ``ptxas -v`` may report TileLang's statically sized dynamic-shared backing
+    store as ``smem``. CUDA launch metadata still treats that storage as
+    dynamic shared memory. ``cuobjdump --dump-resource-usage`` exposes the
+    cubin's actual static ``SHARED`` allocation, so it is the authoritative
+    source for the static/dynamic split used by occupancy modeling.
+    """
+
+    functions = tuple(
+        re.finditer(
+            r"Function\s+(?P<name>[^:\r\n]+):\s*\r?\n"
+            r"\s*REG:(?P<registers>\d+).*?"
+            r"\bSHARED:(?P<shared>\d+)\b",
+            log,
+            re.IGNORECASE,
+        )
+    )
+    if len(functions) != 1:
+        return {}
+    function = functions[0]
+    return {
+        "n_regs": int(function.group("registers")),
+        "static_smem_bytes": int(function.group("shared")),
+        "resource_function_name": function.group("name").strip(),
+        "resource_metadata_source": "cuobjdump_dump_resource_usage",
+    }
+
+
 class CompilationCache:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root).expanduser().resolve()
@@ -221,7 +251,7 @@ class CompilationCache:
             replace(artifact, generated_device_source=None, cache_hit=False)
         )
         payload = {
-            "schema_version": "0.1",
+            "schema_version": key.artifact_schema_version,
             "key_digest": self.key_digest(key),
             "artifact": metadata_artifact,
         }
@@ -346,6 +376,29 @@ class TileLangCompiler:
                             binary_format = "cubin"
                             binary_provenance = "ptxas_from_exported_ptx"
                             attributes.update(_ptxas_resource_attributes(attempt_log))
+                            for cuobjdump_path in _cuda_tool_candidates("cuobjdump"):
+                                try:
+                                    cuobjdump = subprocess.run(
+                                        [
+                                            cuobjdump_path,
+                                            "--dump-resource-usage",
+                                            str(cubin_path),
+                                        ],
+                                        check=False,
+                                        capture_output=True,
+                                        text=True,
+                                        timeout=30,
+                                    )
+                                except (OSError, subprocess.SubprocessError):
+                                    continue
+                                if cuobjdump.returncode != 0:
+                                    continue
+                                exact_resources = _cuobjdump_resource_attributes(
+                                    cuobjdump.stdout + cuobjdump.stderr
+                                )
+                                if exact_resources:
+                                    attributes.update(exact_resources)
+                                    break
                             break
                     compile_log = "\n".join(logs) if logs else "ptxas was not found"
                 if binary is None:

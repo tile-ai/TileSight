@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from .models import CompilationArtifact, Diagnostic, FactSource
 from .vnext_schema import (
@@ -62,6 +62,40 @@ class RuntimeOccupancyInput:
 
 
 @dataclass(frozen=True)
+class CompiledResourceOccupancyInput:
+    """Architecture limits for a compiled-resource occupancy estimate.
+
+    This is used only when an exact compiled-function occupancy query is not
+    available. Resource usage still comes from the compiled artifact and
+    generated launch evidence; none of it is inferred from kernel family.
+    """
+
+    gpu_profile: str
+    max_threads_per_sm: int
+    max_ctas_per_sm: int
+    registers_per_sm: int
+    shared_memory_bytes_per_sm: int
+    register_allocation_unit_per_warp: int = 256
+    shared_memory_allocation_unit: int = 256
+    extractor_version: str = "1"
+
+    def __post_init__(self) -> None:
+        if not self.gpu_profile or not self.extractor_version:
+            raise ValueError("resource occupancy input requires profile provenance")
+        for name in (
+            "max_threads_per_sm",
+            "max_ctas_per_sm",
+            "registers_per_sm",
+            "shared_memory_bytes_per_sm",
+            "register_allocation_unit_per_warp",
+            "shared_memory_allocation_unit",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+
+
+@dataclass(frozen=True)
 class PhysicalArtifactInputs:
     """Adapter-owned physical checkpoints for one compiled kernel."""
 
@@ -75,6 +109,7 @@ class PhysicalArtifactInputs:
     lowered_tir: str | None = None
     lowered_tir_source_ref: str | None = None
     runtime_occupancy: RuntimeOccupancyInput | None = None
+    compiled_resource_occupancy: CompiledResourceOccupancyInput | None = None
     physical_grid_source: FactSource | None = None
     physical_block_source: FactSource | None = None
     cluster_source: FactSource | None = None
@@ -133,6 +168,12 @@ class PhysicalArtifactInputs:
                 raise ValueError(
                     "runtime occupancy artifact identity does not match physical inputs"
                 )
+        if self.compiled_resource_occupancy is not None and type(
+            self.compiled_resource_occupancy
+        ) is not CompiledResourceOccupancyInput:
+            raise TypeError(
+                "compiled resource occupancy must use CompiledResourceOccupancyInput"
+            )
         for label, shape in (
             ("grid", self.physical_grid),
             ("block", self.physical_block),
@@ -482,6 +523,202 @@ def _flatten(
     )
 
 
+def _round_up(value: int, unit: int) -> int:
+    return ((value + unit - 1) // unit) * unit
+
+
+def _compiled_resource_occupancy(
+    inputs: PhysicalArtifactInputs,
+    *,
+    checkpoints: tuple[PhysicalCheckpoint, ...],
+    compiled_kernel: tuple[PhysicalCompiledKernelEvidence, ...],
+    launches: tuple[PhysicalLaunchEvidence, ...],
+    thread_groups: tuple[PhysicalThreadGroup, ...],
+    register_policies: tuple[PhysicalRegisterPolicyEvidence, ...],
+    memory_allocations: tuple[PhysicalMemoryAllocationEvidence, ...],
+) -> PhysicalOccupancyEvidence | None:
+    from .contracts import content_digest
+
+    limits = inputs.compiled_resource_occupancy
+    if limits is None or len(compiled_kernel) != 1 or len(launches) != 1:
+        return None
+    launch = launches[0]
+    if launch.compiled_kernel_id != compiled_kernel[0].id or any(
+        type(item) is not int or item <= 0 for item in launch.block
+    ):
+        return None
+    if launch.cluster is not None and any(item != 1 for item in launch.cluster):
+        # Cluster residency needs cluster-wide scheduling limits, which are not
+        # part of this CTA resource estimate.
+        return None
+    threads = launch.block[0] * launch.block[1] * launch.block[2]
+    if threads % 32:
+        return None
+
+    attributes = dict(inputs.compilation_artifact.function_attributes or {})
+    if (
+        attributes.get("resource_metadata_source")
+        != "cuobjdump_dump_resource_usage"
+        or attributes.get("resource_function_name") != compiled_kernel[0].kernel_name
+    ):
+        return None
+    registers_per_cta: int | None = None
+    policy_by_group = {item.thread_group_id: item for item in register_policies}
+    groups_by_id = {item.id: item for item in thread_groups}
+    policy_threads = 0
+    policy_registers = 0
+    if policy_by_group and all(
+        group_id in groups_by_id and type(policy.registers_per_thread) is int
+        for group_id, policy in policy_by_group.items()
+    ):
+        for group_id, policy in policy_by_group.items():
+            group = groups_by_id[group_id]
+            group_threads = sum(end - start + 1 for start, end in group.thread_ranges)
+            if group_threads % 32:
+                return None
+            policy_threads += group_threads
+            registers_per_warp = _round_up(
+                int(policy.registers_per_thread) * 32,
+                limits.register_allocation_unit_per_warp,
+            )
+            policy_registers += registers_per_warp * (group_threads // 32)
+        if policy_threads == threads:
+            registers_per_cta = policy_registers
+    if registers_per_cta is None:
+        registers_per_thread = attributes.get("n_regs")
+        if type(registers_per_thread) is not int or registers_per_thread <= 0:
+            return None
+        registers_per_cta = _round_up(
+            registers_per_thread * 32,
+            limits.register_allocation_unit_per_warp,
+        ) * (threads // 32)
+
+    static_allocations = tuple(
+        item
+        for item in memory_allocations
+        if item.scope == "shared"
+        and item.source.details.get("allocation_kind") == "static"
+    )
+    if not static_allocations or any(
+        type(item.size_bytes) is not int or item.reused_with_allocation_ids
+        for item in static_allocations
+    ):
+        return None
+    static_smem = sum(int(item.size_bytes) for item in static_allocations)
+    dynamic_smem = launch.dynamic_smem_bytes
+    if dynamic_smem is None:
+        generated_source = inputs.compilation_artifact.generated_device_source
+        if not isinstance(generated_source, str) or re.search(
+            r"\bextern\s+__shared__\b", generated_source
+        ):
+            return None
+        # CUDA cannot consume launch-time dynamic shared memory when the
+        # compiled function has no extern-shared declaration.  This negative
+        # artifact fact closes the common zero-SMEM pointwise case without
+        # treating a failed host-wrapper parse as zero.
+        dynamic_smem = 0
+    if type(dynamic_smem) is not int or dynamic_smem < 0:
+        return None
+    smem_per_cta = _round_up(
+        static_smem + dynamic_smem,
+        limits.shared_memory_allocation_unit,
+    )
+    resource_limits = {
+        "blocks": limits.max_ctas_per_sm,
+        "threads": limits.max_threads_per_sm // threads,
+        "warps": (limits.max_threads_per_sm // 32) // (threads // 32),
+        "registers": limits.registers_per_sm // registers_per_cta,
+    }
+    if smem_per_cta:
+        resource_limits["shared_memory"] = (
+            limits.shared_memory_bytes_per_sm // smem_per_cta
+        )
+    resident = min(resource_limits.values())
+    if resident <= 0:
+        return None
+    limiting = tuple(
+        resource for resource, count in resource_limits.items() if count == resident
+    )
+    source_payload = {
+        "gpu_profile": limits.gpu_profile,
+        "compiled_kernel_id": compiled_kernel[0].id,
+        "block_threads": threads,
+        "registers_per_cta": registers_per_cta,
+        "static_smem_bytes": static_smem,
+        "dynamic_smem_bytes": dynamic_smem,
+        "rounded_smem_bytes_per_cta": smem_per_cta,
+        "resource_limits": resource_limits,
+        "register_allocation_unit_per_warp": (
+            limits.register_allocation_unit_per_warp
+        ),
+        "shared_memory_allocation_unit": limits.shared_memory_allocation_unit,
+    }
+    source_candidates = [
+        launch.source,
+        *(item.source for item in static_allocations),
+    ]
+    if policy_by_group and policy_threads == threads:
+        source_candidates.extend(item.source for item in register_policies)
+    else:
+        source_candidates.extend(
+            item.source
+            for item in checkpoints
+            if item.source.kind == "binary_metadata"
+        )
+    field_sources: dict[str, Any] = {}
+    descriptors: set[tuple[Any, ...]] = set()
+    for source_candidate in source_candidates:
+        children = (
+            tuple(source_candidate.details["field_sources"].values())
+            if source_candidate.kind == "composed_physical"
+            else (
+                {
+                    "kind": source_candidate.kind,
+                    "source_ref": source_candidate.source_ref,
+                    "extractor_id": source_candidate.extractor_id,
+                    "extractor_version": source_candidate.extractor_version,
+                },
+            )
+        )
+        for child in children:
+            descriptor = (
+                child.get("kind"),
+                child.get("source_ref"),
+                child.get("extractor_id"),
+                child.get("extractor_version"),
+            )
+            if descriptor in descriptors or not all(
+                type(item) is str and item for item in descriptor
+            ):
+                continue
+            descriptors.add(descriptor)
+            field_sources[f"resource_source_{len(field_sources)}"] = dict(child)
+    if not field_sources:
+        return None
+    source_details = {
+        "field_sources": field_sources,
+        "estimate": source_payload,
+        "compiled_artifact_digest": compiled_kernel[0].compiled_artifact_identity,
+        "compiled_kernel_name": compiled_kernel[0].kernel_name,
+    }
+    source = FactSource(
+        kind="composed_physical",
+        extractor_id="adapter.compiled_resource_occupancy",
+        checkpoint="composed_physical",
+        confidence="medium",
+        details=source_details,
+        source_ref=f"composed_physical:{content_digest(field_sources)}",
+        extractor_version=limits.extractor_version,
+    )
+    return PhysicalOccupancyEvidence(
+        id=f"physical.occupancy:{content_digest(source_payload)[:16]}",
+        compiled_kernel_id=compiled_kernel[0].id,
+        resident_ctas_per_sm=resident,
+        limiting_resources=limiting,
+        source=source,
+    )
+
+
 def _merge_constraints(
     fragments: tuple[PhysicalExtractionFragment, ...],
 ) -> CompiledScheduleConstraints | None:
@@ -825,6 +1062,20 @@ def build_physical_overlay(
                 boundary="adapter.physical_overlay.explicit",
             )
         )
+    register_policies = _flatten(frozen_fragments, "register_policies")
+    occupancy = _flatten(frozen_fragments, "occupancy")
+    if not occupancy:
+        estimated = _compiled_resource_occupancy(
+            inputs,
+            checkpoints=checkpoints,
+            compiled_kernel=compiled_kernel,
+            launches=launches,
+            thread_groups=thread_groups,
+            register_policies=register_policies,
+            memory_allocations=memory_allocations,
+        )
+        if estimated is not None:
+            occupancy = (estimated,)
     overlay = PhysicalExecutionOverlay(
         schema_version=VNEXT_SCHEMA_VERSION,
         checkpoints=checkpoints,
@@ -838,8 +1089,8 @@ def build_physical_overlay(
         transports=_flatten(frozen_fragments, "transports"),
         reductions=_flatten(frozen_fragments, "reductions"),
         memory_allocations=memory_allocations,
-        register_policies=_flatten(frozen_fragments, "register_policies"),
-        occupancy=_flatten(frozen_fragments, "occupancy"),
+        register_policies=register_policies,
+        occupancy=occupancy,
         binding_candidates=_flatten(frozen_fragments, "binding_candidates"),
         unknown_groups=unknown_groups,
         coverage_state="partial",
@@ -881,6 +1132,7 @@ def default_physical_extractor_registry() -> PhysicalExtractorRegistry:
 
 
 __all__ = [
+    "CompiledResourceOccupancyInput",
     "PhysicalArtifactIdentityError",
     "PhysicalArtifactInputs",
     "PhysicalCheckpointExtractor",

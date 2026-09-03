@@ -149,6 +149,7 @@ class FieldProvenance:
     field: str
     source_kind: Literal[
         "semantic_fact",
+        "physical_fact",
         "registered_semantic_rule",
         "explicit_user_binding",
         "model_policy",
@@ -167,6 +168,7 @@ class FieldProvenance:
             self.source_kind,
             (
                 "semantic_fact",
+                "physical_fact",
                 "registered_semantic_rule",
                 "explicit_user_binding",
                 "model_policy",

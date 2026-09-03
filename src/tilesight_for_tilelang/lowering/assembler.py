@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 from ..contracts import content_digest
 from ..dag_lowering_contract import PROBE_BY_SCOPE
 from ..models import Diagnostic
-from ..vnext_schema import AnalysisPlanBundle, KernelPlan
+from ..vnext_schema import AnalysisPlanBundle, KernelPlan, PhysicalOccupancyEvidence
 from ._projection import (
     CarryProjection,
     DependencyProjection,
@@ -688,7 +688,10 @@ def _swizzle_policy(
     )
 
 
-def _native_launch(semantic: KernelPlan) -> LaunchModelBinding:
+def _native_launch(
+    semantic: KernelPlan,
+    occupancy: PhysicalOccupancyEvidence | None = None,
+) -> LaunchModelBinding:
     launch = semantic.launch
     if any(
         type(item) is not int or item <= 0 for item in (*launch.grid, *launch.block)
@@ -746,8 +749,12 @@ def _native_launch(semantic: KernelPlan) -> LaunchModelBinding:
         ),
         _field_provenance(
             "launch.residency",
-            source_kind="model_policy",
-            source_ids=("policy.launch.auto_residency.v1",),
+            source_kind="physical_fact" if occupancy is not None else "model_policy",
+            source_ids=(
+                (occupancy.id,)
+                if occupancy is not None
+                else ("policy.launch.auto_residency.v1",)
+            ),
         ),
         _field_provenance(
             "launch.scheduler",
@@ -768,14 +775,23 @@ def _native_launch(semantic: KernelPlan) -> LaunchModelBinding:
         physical_grid=launch.grid,
         threads=prod(launch.block),
         cluster=cluster,
-        residency="auto",
+        residency=(
+            occupancy.resident_ctas_per_sm
+            if occupancy is not None
+            else "auto"
+        ),
         scheduler=scheduler,
         swizzle=swizzle,
         provenance=provenance,
     )
 
 
-def _native_execution() -> NativeExecutionBinding:
+def _native_execution(
+    occupancy: PhysicalOccupancyEvidence | None = None,
+) -> NativeExecutionBinding:
+    resident_ctas = (
+        None if occupancy is None else occupancy.resident_ctas_per_sm
+    )
     values: dict[str, Any] = {
         "ii_mode": "periodic_best",
         "unroll_threshold": 4,
@@ -783,10 +799,16 @@ def _native_execution() -> NativeExecutionBinding:
         "max_finite_iterations": 4096,
         "cost_source": "phase_timing",
         "launch_name": "main",
-        "launch_topology": LaunchTopologyBinding(kind="single"),
-        "multi_cta_policy": "reject",
+        "launch_topology": LaunchTopologyBinding(
+            kind="resident" if resident_ctas is not None and resident_ctas > 1 else "single"
+        ),
+        "multi_cta_policy": (
+            "resource_bound"
+            if resident_ctas is not None and resident_ctas > 1
+            else "reject"
+        ),
         "resident_schedule": None,
-        "resident_ctas_per_sm": None,
+        "resident_ctas_per_sm": resident_ctas,
         "boundary_policy": "periodic_witness",
         "wave_policy": "native",
         "liveness_policy": "require_witness",
@@ -801,9 +823,27 @@ def _native_execution() -> NativeExecutionBinding:
             source_kind=(
                 "explicit_kernel_duration_scope"
                 if name in {"kernel_launch_s", "host_dispatch_s"}
+                else "physical_fact"
+                if occupancy is not None
+                and name
+                in {
+                    "launch_topology",
+                    "multi_cta_policy",
+                    "resident_ctas_per_sm",
+                }
                 else "model_policy"
             ),
-            source_ids=(f"policy.native.{name}.v1",),
+            source_ids=(
+                (occupancy.id,)
+                if occupancy is not None
+                and name
+                in {
+                    "launch_topology",
+                    "multi_cta_policy",
+                    "resident_ctas_per_sm",
+                }
+                else (f"policy.native.{name}.v1",)
+            ),
         )
         for name, value in values.items()
         if value is not None
@@ -816,6 +856,17 @@ def _request_templates(
 ) -> tuple[LoweringRequestTemplate, ...]:
     topology = prepared.topology
     bindings = prepared.parameter_bindings
+    occupancy = None
+    overlay = None if prepared.bundle is None else prepared.bundle.physical_overlay
+    if overlay is not None:
+        resolved = tuple(
+            item
+            for item in overlay.occupancy
+            if item.resident_ctas_per_sm is not None
+        )
+        if len(resolved) > 1:
+            raise ValueError("multiple resolved occupancy facts are ambiguous")
+        occupancy = resolved[0] if resolved else None
     result: list[LoweringRequestTemplate] = []
     if topology.periodic_descriptors:
         result.append(
@@ -842,8 +893,8 @@ def _request_templates(
                 numeric_scope="kernel_duration_no_host_dispatch",
                 parameter_bindings=bindings,
                 root_region_id=root_id,
-                launch_binding=_native_launch(prepared.semantic),
-                native_execution=_native_execution(),
+                launch_binding=_native_launch(prepared.semantic, occupancy),
+                native_execution=_native_execution(occupancy),
             )
         )
     return tuple(result)
@@ -2068,15 +2119,27 @@ def _compiled_shared_bytes(
     allocations = tuple(
         item for item in overlay.memory_allocations if item.scope == "shared"
     )
+    static_allocations = tuple(
+        item
+        for item in allocations
+        if item.source.details.get("allocation_kind") == "static"
+    )
+    unknown_allocations = tuple(
+        item
+        for item in allocations
+        if item.source.details.get("allocation_kind") not in {"static", "dynamic"}
+    )
     static = (
-        sum(item.size_bytes for item in allocations)
-        if allocations
+        sum(item.size_bytes for item in static_allocations)
+        if static_allocations
         and all(
             type(item.size_bytes) is int and not item.reused_with_allocation_ids
-            for item in allocations
+            for item in static_allocations
         )
         else None
     )
+    if unknown_allocations:
+        static = None
     dynamic_values = {
         item.dynamic_smem_bytes
         for item in overlay.launches

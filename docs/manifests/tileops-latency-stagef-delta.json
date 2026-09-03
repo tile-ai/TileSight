@@ -29215,7 +29215,7 @@
       ],
       [
         "src/tilesight_for_tilelang/vnext_schema.py",
-        "a7a5e2e188075aa4b20778e6987abc3e4a9e7a62467faa6aebe465375b911603"
+        "c8d061e85a600e0754b1e0d1692d579f220c6ce1f37b9cfa2a2750fb4bbbbb4b"
       ],
       [
         "tools/build_tileops_latency_stagef_delta.py",
@@ -29236,7 +29236,7 @@
     ],
     "source_stage0_payload_digest": "a8dc2289a0d495add340e19645af1b0f85e1cc9c6b73f26e0925593cdeb2c418"
   },
-  "payload_digest": "3b641db4b97eab9710c2593fa499587ffa3cc341a14297d02bc765db25269b51",
+  "payload_digest": "459eb420dd762582aae0ebe12cdb307efbeedb7dc48368d675ba67e16f4a8749",
   "schema_version": "tileops-latency-stagef-delta-envelope/v1",
   "source_artifacts": {
     "entry_provider_observation": {

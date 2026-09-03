@@ -1191,6 +1191,7 @@ class CompilationCacheKey:
     tvm_version: str
     cuda_toolkit_version: str | None
     normalized_compile_options: tuple[tuple[str, Any], ...] = ()
+    artifact_schema_version: str = "0.2"
 
 
 @dataclass(frozen=True)

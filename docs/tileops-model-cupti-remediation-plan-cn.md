@@ -8,6 +8,7 @@
 
 - [Stage 0 — CUPTI 身份与环境证据](validation/tileops-cupti-stage0-evidence-cn.md)；
 - [Stage A — 重复因子归属修正](validation/tileops-cupti-stage-a-evidence-cn.md)。
+- [Stage C — 编译资源与 CTA 驻留数接入](validation/tileops-cupti-stage-c-evidence-cn.md)。
 
 ## 1. 这轮工作要回答什么
 

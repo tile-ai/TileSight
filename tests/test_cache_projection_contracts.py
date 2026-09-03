@@ -761,7 +761,7 @@ class CacheProjectionContractTests(unittest.TestCase):
             tuple(getattr(official_result.traffic, item.name) for item in fields(stable.total_traffic)),
         )
 
-    def test_full_bundle_entry_preserves_existing_stage4_path(self):
+    def test_full_bundle_entry_adds_only_available_physical_occupancy(self):
         from tilesight_for_tilelang.lowering import build_stage4_reports
 
         bundle = _bundle()
@@ -772,7 +772,20 @@ class CacheProjectionContractTests(unittest.TestCase):
             bundle, case_id="equivalence", arch=object()
         )
         self.assertEqual(new_analysis, old_analysis)
-        self.assertEqual(new_suite, old_suite)
+        self.assertEqual(set(new_suite.reports), set(old_suite.reports))
+        old_native = old_suite.reports["native.full_kernel"].request_template
+        new_native = new_suite.reports["native.full_kernel"].request_template
+        self.assertEqual(old_native.launch_binding.residency, "auto")
+        self.assertEqual(new_native.launch_binding.residency, 1)
+        self.assertEqual(new_native.native_execution.resident_ctas_per_sm, 1)
+        self.assertEqual(
+            next(
+                item
+                for item in new_native.launch_binding.provenance
+                if item.field == "launch.residency"
+            ).source_kind,
+            "physical_fact",
+        )
 
     def test_formal_profile_entry_passes_resolved_bundle_to_stage4(self):
         from tilesight_for_tilelang.lowering import build_stage4_reports

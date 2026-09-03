@@ -754,6 +754,7 @@ def profile_primfunc(
     try:
         if compilation is not None:
             from .physical_overlay import (
+                CompiledResourceOccupancyInput,
                 PhysicalArtifactInputs,
                 build_physical_overlay,
                 compiled_kernel_name_from_cuda,
@@ -765,6 +766,17 @@ def profile_primfunc(
                     compilation,
                     kernel_name=compiled_kernel_name_from_cuda(
                         compilation.generated_device_source
+                    ),
+                    compiled_resource_occupancy=CompiledResourceOccupancyInput(
+                        gpu_profile=gpu_profile.name,
+                        max_threads_per_sm=(
+                            gpu_profile.physical_limits.max_threads_per_sm
+                        ),
+                        max_ctas_per_sm=gpu_profile.physical_limits.max_ctas_per_sm,
+                        registers_per_sm=gpu_profile.physical_limits.registers_per_sm,
+                        shared_memory_bytes_per_sm=(
+                            gpu_profile.physical_limits.shared_memory_bytes_per_sm
+                        ),
                     ),
                 ),
             )

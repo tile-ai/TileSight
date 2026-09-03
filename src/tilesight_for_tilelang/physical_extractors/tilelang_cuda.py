@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Any
 
@@ -943,7 +943,11 @@ def _is_unconditional_ffi_invocation(
 
 
 def _host_launch(
-    source: str, kernel: _Kernel
+    source: str,
+    kernel: _Kernel,
+    *,
+    expected_grid: tuple[object, object, object] | None = None,
+    expected_dynamic_smem: int | None = None,
 ) -> tuple[
     tuple[int, int, int] | None,
     tuple[int, int, int] | None,
@@ -969,15 +973,9 @@ def _host_launch(
     if window is None:
         return None, None, None
     extra_count = count - parameter_count
-    required: tuple[int, ...]
-    if extra_count == 5:
-        required = tuple(range(parameter_count, parameter_count + 5))
-    elif extra_count == 6:
-        required = tuple(range(parameter_count, parameter_count + 6))
-    elif extra_count == 7:
-        required = tuple(range(parameter_count, parameter_count + 7))
-    else:
+    if extra_count not in {4, 5, 6, 7}:
         return None, None, None
+    required = tuple(range(parameter_count, parameter_count + extra_count))
     assignments: dict[int, list[re.Match[str]]] = defaultdict(list)
     for assignment in _STACK_ANY_ASSIGNMENT.finditer(window):
         if not _is_statement_root(window, assignment.start()):
@@ -992,39 +990,49 @@ def _host_launch(
         if constant is None:
             return None, None, None
         values[index] = int(constant.group("value"))
-    if extra_count == 5:
-        return (
-            (values[parameter_count], 1, 1),
-            (
-                values[parameter_count + 1],
-                values[parameter_count + 2],
-                values[parameter_count + 3],
-            ),
-            values[parameter_count + 4],
-        )
-    if extra_count == 6:
-        return (
-            (values[parameter_count], values[parameter_count + 1], 1),
-            (
-                values[parameter_count + 2],
-                values[parameter_count + 3],
-                values[parameter_count + 4],
-            ),
-            values[parameter_count + 5],
-        )
-    return (
-        (
-            values[parameter_count],
-            values[parameter_count + 1],
-            values[parameter_count + 2],
-        ),
-        (
-            values[parameter_count + 3],
-            values[parameter_count + 4],
-            values[parameter_count + 5],
-        ),
-        values[parameter_count + 6],
+    candidates = []
+    for grid_rank in (1, 2, 3):
+        for has_dynamic_smem in (False, True):
+            if grid_rank + 3 + int(has_dynamic_smem) != extra_count:
+                continue
+            grid_values = tuple(
+                values[parameter_count + index] for index in range(grid_rank)
+            )
+            grid = (*grid_values, *((1,) * (3 - grid_rank)))
+            block_start = parameter_count + grid_rank
+            block = tuple(values[block_start + index] for index in range(3))
+            dynamic_smem = (
+                values[block_start + 3] if has_dynamic_smem else 0
+            )
+            candidates.append((grid, block, dynamic_smem, has_dynamic_smem))
+
+    concrete_expected_grid = (
+        expected_grid
+        if expected_grid is not None
+        and all(type(item) is int and item > 0 for item in expected_grid)
+        else None
     )
+    matching_dynamic = (
+        [item for item in candidates if item[2] == expected_dynamic_smem]
+        if type(expected_dynamic_smem) is int and expected_dynamic_smem >= 0
+        else []
+    )
+    if len(matching_dynamic) == 1:
+        candidates = matching_dynamic
+    elif concrete_expected_grid is not None:
+        candidates = [
+            item for item in candidates if item[0] == concrete_expected_grid
+        ]
+    elif len(candidates) > 1:
+        # Preserve the historical ABI interpretation when the semantic launch
+        # cannot disambiguate a higher-rank zero-SMEM launch from a lower-rank
+        # launch carrying an explicit dynamic-SMEM argument.
+        dynamic_candidates = [item for item in candidates if item[3]]
+        candidates = dynamic_candidates if len(dynamic_candidates) == 1 else []
+    if len(candidates) != 1:
+        return None, None, None
+    grid, block, dynamic_smem, _has_dynamic_smem = candidates[0]
+    return grid, block, dynamic_smem
 
 
 def _top_level_matches(
@@ -2487,7 +2495,13 @@ class ExplicitPhysicalExtractor:
                         "shared",
                         size,
                         (),
-                        source,
+                        replace(
+                            source,
+                            details={
+                                **dict(source.details),
+                                "allocation_kind": label,
+                            },
+                        ),
                     )
                 )
         return PhysicalExtractionFragment(
@@ -2534,7 +2548,16 @@ class GeneratedCudaExtractor:
             kernel_name=kernel.name,
         )
         diagnostics: list[Diagnostic] = []
-        host_grid, host_block, host_dynamic_smem = _host_launch(source_text, kernel)
+        host_grid, host_block, host_dynamic_smem = _host_launch(
+            source_text,
+            kernel,
+            expected_grid=bundle.semantic.launch.grid,
+            expected_dynamic_smem=(
+                inputs.dynamic_smem_bytes
+                if inputs.dynamic_smem_bytes is not None
+                else (artifact.function_attributes or {}).get("dynamic_smem_bytes")
+            ),
+        )
         grid = inputs.physical_grid or host_grid
         block = inputs.physical_block or host_block
         if block is None and kernel.threads is not None:
@@ -2847,10 +2870,16 @@ class BinaryMetadataExtractor:
                 "shared",
                 size,
                 (),
-                allocation_source,
+                replace(
+                    allocation_source,
+                    details={
+                        **dict(allocation_source.details),
+                        "allocation_kind": label,
+                    },
+                ),
             )
             for label, _field, size, allocation_source in allocation_values
-            if size is not None and size != 0
+            if size is not None
         )
         n_regs = attributes.get("n_regs")
         if n_regs is not None:

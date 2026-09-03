@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
 from tilesight_for_tilelang.compiler import (
-    CompilationCache,
     TileLangCompiler,
+    _cuobjdump_resource_attributes,
     _host_dynamic_smem,
     _ptxas_resource_attributes,
 )
@@ -46,6 +46,29 @@ class CompilerTest(unittest.TestCase):
         )
         self.assertEqual(attributes["n_regs"], 240)
         self.assertEqual(attributes["static_smem_bytes"], 1024)
+        exact = _cuobjdump_resource_attributes(
+            "Resource usage:\n"
+            " Common:\n"
+            "  GLOBAL:0\n"
+            " Function _main_kernel:\n"
+            "  REG:168 STACK:0 SHARED:1024 LOCAL:0 CONSTANT[0]:576\n"
+        )
+        self.assertEqual(
+            exact,
+            {
+                "n_regs": 168,
+                "static_smem_bytes": 1024,
+                "resource_function_name": "_main_kernel",
+                "resource_metadata_source": "cuobjdump_dump_resource_usage",
+            },
+        )
+
+    def test_cuobjdump_parser_rejects_multi_function_resource_output(self):
+        output = (
+            "Function first:\n REG:32 STACK:0 SHARED:0 LOCAL:0\n"
+            "Function second:\n REG:64 STACK:0 SHARED:1024 LOCAL:0\n"
+        )
+        self.assertEqual(_cuobjdump_resource_attributes(output), {})
 
     def test_compile_persist_and_verified_cache_hit(self):
         calls = []
@@ -74,7 +97,7 @@ class CompilerTest(unittest.TestCase):
         fake_tilelang = SimpleNamespace(__version__="0.test", compile=lambda *args, **kwargs: Compiled())
         with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules, {"tilelang": fake_tilelang}):
             compiler = TileLangCompiler(cache_dir=directory)
-            first = compiler.compile(PrimFunc(), target_arch="sm_90a")
+            compiler.compile(PrimFunc(), target_arch="sm_90a")
             cache_directory = next(Path(directory).iterdir())
             (cache_directory / "device_source.cu").write_text("tampered", encoding="utf-8")
             second = compiler.compile(PrimFunc(), target_arch="sm_90a")

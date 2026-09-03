@@ -6084,19 +6084,34 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 ),
                 None,
             )
-            if (
-                occupancy.source.kind != "runtime_query"
-                or not (occupancy_owner_ids & runtime_owner_ids)
-                or kernel is None
-                or occupancy.source.details.get("compiled_artifact_digest")
-                != kernel.compiled_artifact_identity
-                or occupancy.source.details.get("compiled_kernel_name")
-                != kernel.kernel_name
-            ):
+            runtime_valid = (
+                occupancy.source.kind == "runtime_query"
+                and bool(occupancy_owner_ids & runtime_owner_ids)
+                and kernel is not None
+                and occupancy.source.details.get("compiled_artifact_digest")
+                == kernel.compiled_artifact_identity
+                and occupancy.source.details.get("compiled_kernel_name")
+                == kernel.kernel_name
+            )
+            estimate = occupancy.source.details.get("estimate")
+            estimate_valid = (
+                occupancy.source.kind == "composed_physical"
+                and occupancy.source.extractor_id
+                == "adapter.compiled_resource_occupancy"
+                and bool(occupancy_owner_ids)
+                and isinstance(estimate, Mapping)
+                and estimate.get("compiled_kernel_id") == occupancy.compiled_kernel_id
+                and kernel is not None
+                and occupancy.source.details.get("compiled_artifact_digest")
+                == kernel.compiled_artifact_identity
+                and occupancy.source.details.get("compiled_kernel_name")
+                == kernel.kernel_name
+            )
+            if not runtime_valid and not estimate_valid:
                 diagnostics.append(
                     _error(
                         "VNEXT_OCCUPANCY_RUNTIME_OWNER_INVALID",
-                        "compiled occupancy requires a matching runtime-query checkpoint and compiled-function identity",
+                        "compiled occupancy requires a matching runtime query or an auditable compiled-resource estimate",
                         occupancy_id=occupancy.id,
                     )
                 )
