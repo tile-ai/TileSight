@@ -1,0 +1,2572 @@
+{
+  "analysis_digest": "293f4d66bdd0b54107b76cfdf177bec713a7fe536f8930be3f1a3dfd5011598f",
+  "cases": [
+    {
+      "absolute_relative_error": 0.0715700451916187,
+      "case_id": "calibration.device_wave_boundary.holdout.0000",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.015151515151515152,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 2,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.915462775994268e-07,
+      "result_digest": "5353c16597744851fd5440e7ad11b65f8711e7b455a5eef1698b9084faf25e0e",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.014994888503249957,
+      "case_id": "calibration.device_wave_boundary.holdout.0001",
+      "cupti_median_s": 8.48e-07,
+      "features": [
+        1.0,
+        0.015151515151515152,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 2,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.35284334549244e-07,
+      "result_digest": "f1b74ac2709177fc1e14869681eb9ee5e6cbf3c29808a3634ea4ecb91b982d2a",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02923868279546755,
+      "case_id": "calibration.device_wave_boundary.holdout.0002",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.015151515151515152,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 2,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.07673415914171e-07,
+      "result_digest": "3700f755434f85866fe204915388b207d1f239dad76c2fb2cbb716201ce88d13",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.020265048064362107,
+      "case_id": "calibration.device_wave_boundary.holdout.0003",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.015151515151515152,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 2,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.464909984723911e-07,
+      "result_digest": "d43fd92edee8aa5599f9bbc20976d63407d124f958eaebaf01a9caaca29ab65a",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0625381494712034,
+      "case_id": "calibration.device_wave_boundary.holdout.0004",
+      "cupti_median_s": 8.48e-07,
+      "features": [
+        1.0,
+        0.12121212121212122,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 16,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 9.010323507515805e-07,
+      "result_digest": "d2e16098d1fbfb505dd16f2665223c38bc6c0a7da52f3a06cb53f06908c0c9a0",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0038084814842009665,
+      "case_id": "calibration.device_wave_boundary.holdout.0005",
+      "cupti_median_s": 8.48e-07,
+      "features": [
+        1.0,
+        0.12121212121212122,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 16,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.447704077013976e-07,
+      "result_digest": "573c064c2acd29b16606863b24624fc65931bcb48db2683b468ca2a5f4cb8233",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0363685270444284,
+      "case_id": "calibration.device_wave_boundary.holdout.0006",
+      "cupti_median_s": 8.48e-07,
+      "features": [
+        1.0,
+        0.12121212121212122,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 16,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.171594890663247e-07,
+      "result_digest": "16e5154bbe1b6e6392f158c79bad6a3b278028d8dce28236f0dff1104c1b47fa",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.009285796730850938,
+      "case_id": "calibration.device_wave_boundary.holdout.0007",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.12121212121212122,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 16,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.559770716245448e-07,
+      "result_digest": "8bdd4b1d0ca957e1370ad35e9e713b289385d62fed63d542021bb1fe03472abf",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04191521219909911,
+      "case_id": "calibration.device_wave_boundary.holdout.0008",
+      "cupti_median_s": 8.960000000000001e-07,
+      "features": [
+        1.0,
+        0.48484848484848486,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 64,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 9.335560301303929e-07,
+      "result_digest": "5c7f0ae2e6dc4886247874f6f69f3b32ba1678f75bca395582641c94d2b55c25",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.020877134955122754,
+      "case_id": "calibration.device_wave_boundary.holdout.0009",
+      "cupti_median_s": 8.960000000000001e-07,
+      "features": [
+        1.0,
+        0.48484848484848486,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 64,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.772940870802101e-07,
+      "result_digest": "5e92820a0348f724848b8442a775925cbba6377cca9bf8993d9d0dc0663d7291",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.05169289236033812,
+      "case_id": "calibration.device_wave_boundary.holdout.0010",
+      "cupti_median_s": 8.960000000000001e-07,
+      "features": [
+        1.0,
+        0.48484848484848486,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 64,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.496831684451371e-07,
+      "result_digest": "4ae99204c189931e2db95fab1fe673ae2a3b4d901d8034481eb32f2200636120",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.008369697540896035,
+      "case_id": "calibration.device_wave_boundary.holdout.0011",
+      "cupti_median_s": 8.960000000000001e-07,
+      "features": [
+        1.0,
+        0.48484848484848486,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 64,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 8.885007510033572e-07,
+      "result_digest": "9eab9f159c537a7442b23bf1ac176182963c1dbace594563d1439a51fbdda7a0",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.005222876039033259,
+      "case_id": "calibration.device_wave_boundary.holdout.0012",
+      "cupti_median_s": 1.76e-06,
+      "features": [
+        1.0,
+        3.0,
+        3.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 396,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.7508077381713016e-06,
+      "result_digest": "37d4223ea48175acdd762bd126395a3ab686cd43de1c0317810b78d1d7750b6c",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.022969300738471372,
+      "case_id": "calibration.device_wave_boundary.holdout.0013",
+      "cupti_median_s": 1.312e-06,
+      "features": [
+        1.0,
+        3.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 396,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.3421357225688745e-06,
+      "result_digest": "4e974a4e0c51b25383fe3a238e1d6ada22b70d8deb5a72fd8a69c2697dd5b1c4",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06715397788027506,
+      "case_id": "calibration.device_wave_boundary.holdout.0014",
+      "cupti_median_s": 1.1520000000000002e-06,
+      "features": [
+        1.0,
+        3.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 396,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.0746386174819233e-06,
+      "result_digest": "d7bb1a9dbb097e09228b4a7bfe02dc29682ea5552693c70a8bb714a09f39fe2f",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.033458159687375665,
+      "case_id": "calibration.device_wave_boundary.holdout.0015",
+      "cupti_median_s": 1.1520000000000002e-06,
+      "features": [
+        1.0,
+        3.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 396,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.1134562000401434e-06,
+      "result_digest": "9d1dfdb98ce2815f6c32692262424e995cf1ee789620fefcfee7128307e1f756",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.009573778316905599,
+      "case_id": "calibration.device_wave_boundary.holdout.0016",
+      "cupti_median_s": 2.8800000000000004e-06,
+      "features": [
+        1.0,
+        6.0,
+        6.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 792,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 2.9075724815526885e-06,
+      "result_digest": "3b6959a5e466053793c89625dc03095c4f4db4f1e8370d9b33da3dd3a2c03153",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03255706690622528,
+      "case_id": "calibration.device_wave_boundary.holdout.0017",
+      "cupti_median_s": 1.7920000000000002e-06,
+      "features": [
+        1.0,
+        6.0,
+        0.0,
+        3.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 792,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.8503422638959559e-06,
+      "result_digest": "3741135706414eb8281c9979eefb5ff79607327f9b76163ab500ecd3648e5857",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.10456977285080368,
+      "case_id": "calibration.device_wave_boundary.holdout.0018",
+      "cupti_median_s": 1.4080000000000001e-06,
+      "features": [
+        1.0,
+        6.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 792,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.5552342401739317e-06,
+      "result_digest": "8e2a2a8d539eebc62f046f855e05245d0052f6922e777f3308e7231e086b192c",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.004198077700106282,
+      "case_id": "calibration.device_wave_boundary.holdout.0019",
+      "cupti_median_s": 1.376e-06,
+      "features": [
+        1.0,
+        6.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 792,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.3817765549153463e-06,
+      "result_digest": "afb50592d9b5160ae3e4edf557c1c2543032d604082761a99a7b9a27816869aa",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.045565195659743846,
+      "case_id": "calibration.device_wave_boundary.holdout.0020",
+      "cupti_median_s": 4.256e-06,
+      "features": [
+        1.0,
+        10.0,
+        10.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1320,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 4.44992547272787e-06,
+      "result_digest": "c62b9bc7e4003cd110be963b1dae18f8a1abdbc827adfd6d44f5aede46a72f10",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.049951214830722485,
+      "case_id": "calibration.device_wave_boundary.holdout.0021",
+      "cupti_median_s": 2.56e-06,
+      "features": [
+        1.0,
+        10.0,
+        0.0,
+        5.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1320,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 2.6878751099666496e-06,
+      "result_digest": "448f4090698f575255dc81efc4f338dbbac086546f55cd324a485fcf4b097247",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.1966610254266182,
+      "case_id": "calibration.device_wave_boundary.holdout.0022",
+      "cupti_median_s": 1.776e-06,
+      "features": [
+        1.0,
+        10.0,
+        0.0,
+        0.0,
+        3.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1320,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 2.125269981157674e-06,
+      "result_digest": "6787a09022b419e6b7a00e537ce31a3f9dcd14812034f21dd7c51c44bf162f72",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.1737204472036017,
+      "case_id": "calibration.device_wave_boundary.holdout.0023",
+      "cupti_median_s": 1.6960000000000002e-06,
+      "features": [
+        1.0,
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        2.0
+      ],
+      "parameters": {
+        "active_ctas": 1320,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 64
+      },
+      "predicted_s": 1.9906298784573087e-06,
+      "result_digest": "1d900a453b19596fadca3b8b584728676d0eddda5d769edadbeef1caaf580116",
+      "split": "holdout",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.07075565017512203,
+      "case_id": "calibration.device_wave_boundary.train.0000",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.908687009457016e-07,
+      "result_digest": "0951db0e3bbfa9f6e74a7d4c134faf48e797dccb1a66400d8d4466656b109189",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0031331224705752787,
+      "case_id": "calibration.device_wave_boundary.train.0001",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.346067578955187e-07,
+      "result_digest": "08c949df21bbbbbc1d1c3500287e78efa6dfd4ffa9acb10275c519424acf9a6e",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.030053077811964223,
+      "case_id": "calibration.device_wave_boundary.train.0002",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.069958392604458e-07,
+      "result_digest": "5153d95754579ca89b052a1a3592cdc03a27d1303ce7362d76c8a6048e912da1",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.016602670455127255,
+      "case_id": "calibration.device_wave_boundary.train.0003",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.458134218186659e-07,
+      "result_digest": "f626bcebe75c1193673cb087d5fad527d5076fdaced10bf3f41badc759472e84",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.07075565017512203,
+      "case_id": "calibration.device_wave_boundary.train.0004",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.908687009457016e-07,
+      "result_digest": "8d3add161c795df16d368751adb8e99a495207bc51b147e7086fe3619b8e1851",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0031331224705752787,
+      "case_id": "calibration.device_wave_boundary.train.0005",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.346067578955187e-07,
+      "result_digest": "bf30d2740f23785e62f5ab67ec646805831a2a7177a03ebd8ecec3152325c02d",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.030053077811964223,
+      "case_id": "calibration.device_wave_boundary.train.0006",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.069958392604458e-07,
+      "result_digest": "1186b0b3fc86aa3d49497a309ee876d8749f736b87254897fac83651e20448ef",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.016602670455127255,
+      "case_id": "calibration.device_wave_boundary.train.0007",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.458134218186659e-07,
+      "result_digest": "dfcd92a7a47b1a563c6ed2455cf690529c281e89f8a68c5a8851e1c6e988ea3d",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.11358587618212687,
+      "case_id": "calibration.device_wave_boundary.train.0008",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.908687009457016e-07,
+      "result_digest": "e444bb17020dcf400af60e0ffa8a69a7d9b918b3149e57011379320dbcd95877",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04325844736939825,
+      "case_id": "calibration.device_wave_boundary.train.0009",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.346067578955187e-07,
+      "result_digest": "2e51a7adc331a7005e6e87a4cb3a6c383dca418f316482014bad3c46c28d7c5b",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.008744799075557166,
+      "case_id": "calibration.device_wave_boundary.train.0010",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.069958392604458e-07,
+      "result_digest": "e5db51fd1e405c75477a8a9ced8fb70a09533dd1e0ba7198fdaef0794b6d27e4",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.057266777273332306,
+      "case_id": "calibration.device_wave_boundary.train.0011",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.007575757575757576,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.458134218186659e-07,
+      "result_digest": "7ed1fd6bcff70d70392c91e9901eefa1c45ec0aff876a7be9582face07d34462",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.07645641529059899,
+      "case_id": "calibration.device_wave_boundary.train.0012",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.956117375217784e-07,
+      "result_digest": "60fb2c44aa95efeabe797176073c684b02aef33ff55277a13eb000daa082d218",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.008833887586052231,
+      "case_id": "calibration.device_wave_boundary.train.0013",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.393497944715955e-07,
+      "result_digest": "f929c6f6ddf3d49a84d76e24fb00cf3f5250e1839e581a4356a5fa6be5ee9873",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02435231269648727,
+      "case_id": "calibration.device_wave_boundary.train.0014",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.117388758365226e-07,
+      "result_digest": "27ee307b06f47a1b6035c04692a9445723308f8c43029a05a46a557ac34510c2",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02230343557060421,
+      "case_id": "calibration.device_wave_boundary.train.0015",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.505564583947427e-07,
+      "result_digest": "b897f8985452278eddc36d1bebfa3c6dc5b98d322049813b7cc4171573a1c3b3",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.07645641529059899,
+      "case_id": "calibration.device_wave_boundary.train.0016",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.956117375217784e-07,
+      "result_digest": "556e129c4e63838e71312d03f554d0e292982abd175553204d7ed7b6c0db4027",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.008833887586052231,
+      "case_id": "calibration.device_wave_boundary.train.0017",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.393497944715955e-07,
+      "result_digest": "77e47608642f4999c9e8f2fc556f6c707406a7d2a6586b85c8bd5a25bca7847e",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02435231269648727,
+      "case_id": "calibration.device_wave_boundary.train.0018",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.117388758365226e-07,
+      "result_digest": "b545052fc20565e1f19505d782de4aab5618e4c6d2b1f54f4f64c61555b27231",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02230343557060421,
+      "case_id": "calibration.device_wave_boundary.train.0019",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.505564583947427e-07,
+      "result_digest": "fd350e61545911b6a208e88eb400cf2f9df21d39d3404bd3799e167b60a36043",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.1195146719022229,
+      "case_id": "calibration.device_wave_boundary.train.0020",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.956117375217784e-07,
+      "result_digest": "85e5cd27a75fa5f53ccb05024a7b50aaca8610530227996dbe9acede3ef912bc",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04918724308949428,
+      "case_id": "calibration.device_wave_boundary.train.0021",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.393497944715955e-07,
+      "result_digest": "f567781df53d22cffc5a858155595286ab17e257fbe817f1047f5b20a90297a6",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.014673594795653198,
+      "case_id": "calibration.device_wave_boundary.train.0022",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.117388758365226e-07,
+      "result_digest": "4ec854d443461b69815db4e85ce7dfdcd7af1b94c205b5f4461ea9fc8c2f5776",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06319557299342833,
+      "case_id": "calibration.device_wave_boundary.train.0023",
+      "cupti_median_s": 8.000000000000001e-07,
+      "features": [
+        1.0,
+        0.06060606060606061,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 8,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.505564583947427e-07,
+      "result_digest": "8d53f9099e14771aadc91696507c0bc2ab2bc56be98b43f030af01a66e587102",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.05540923288331546,
+      "case_id": "calibration.device_wave_boundary.train.0024",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 9.118735772111846e-07,
+      "result_digest": "a3416efd1089feb6a917d962549eb3f7543489aef4870137c6fe065ba849f07a",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.009708756758099815,
+      "case_id": "calibration.device_wave_boundary.train.0025",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.556116341610018e-07,
+      "result_digest": "f93fa6ae9eabf2e9c01206534f1853dddbc3ce63ab0aa92a525507915a3a04db",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.041665838511656374,
+      "case_id": "calibration.device_wave_boundary.train.0026",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.280007155259289e-07,
+      "result_digest": "b0464a3e6e7092a7908223c58aecdc297efcef7da71e8823f5ea5a5d12bb448a",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0032619190788760414,
+      "case_id": "calibration.device_wave_boundary.train.0027",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.668182980841489e-07,
+      "result_digest": "c8c43e97d5ca1a7ad455d9b11790017792c38aff68511cd23b3e62077f3536eb",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.05540923288331546,
+      "case_id": "calibration.device_wave_boundary.train.0028",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 9.118735772111846e-07,
+      "result_digest": "cac0689c15bb12ea897e66cf37a73d8035526b9ab10a8fa29276ff726d77596d",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.009708756758099815,
+      "case_id": "calibration.device_wave_boundary.train.0029",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.556116341610018e-07,
+      "result_digest": "b1bd2d49ed19d768c19f054ae0503b7f6d1c27a6f68f6025b5fdda8b0db97fec",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.041665838511656374,
+      "case_id": "calibration.device_wave_boundary.train.0030",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.280007155259289e-07,
+      "result_digest": "6b84292fbcce7f5a69ba7bd7413cdba04b910eb645e710f337ef07248543ac3d",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0032619190788760414,
+      "case_id": "calibration.device_wave_boundary.train.0031",
+      "cupti_median_s": 8.64e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.668182980841489e-07,
+      "result_digest": "99d5d67d77736ae1f35cad149c36fd7db7d7bc7a1ec036d364bee82a9282fa48",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.09600189568651986,
+      "case_id": "calibration.device_wave_boundary.train.0032",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 9.118735772111846e-07,
+      "result_digest": "a1f9bf0c7f258f580017e6d7e2f8a36a21972291422a36029a2b9074aacc9101",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02837936798197323,
+      "case_id": "calibration.device_wave_boundary.train.0033",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.556116341610018e-07,
+      "result_digest": "789b17bcf5bcf6c9fea6b2074179e267cba7fc7d96e9aa8b6eaad4e329e14d9c",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.004806832300566272,
+      "case_id": "calibration.device_wave_boundary.train.0034",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.280007155259289e-07,
+      "result_digest": "0040a026d472eac62d86aecb0be403c7b7721885375d070c57c4a6b19d1381dd",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04184891596652508,
+      "case_id": "calibration.device_wave_boundary.train.0035",
+      "cupti_median_s": 8.32e-07,
+      "features": [
+        1.0,
+        0.24242424242424243,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 32,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.668182980841489e-07,
+      "result_digest": "9b88d3bc370f196b930353bc67be648d4fc51dba8c10d614335fc308901797e3",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.055637114853136216,
+      "case_id": "calibration.device_wave_boundary.train.0036",
+      "cupti_median_s": 9.28e-07,
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 9.796312425837105e-07,
+      "result_digest": "6b0bb00c72b0e90c37595a6974b1168f6382e0567d91196c17a6c25863b23b04",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0049899789509400645,
+      "case_id": "calibration.device_wave_boundary.train.0037",
+      "cupti_median_s": 9.28e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 9.233692995335277e-07,
+      "result_digest": "d0cfd5d74fb51b9766f5f1642a3cbbe3d04af04f078fea10d3679b37e4253155",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03474312403183755,
+      "case_id": "calibration.device_wave_boundary.train.0038",
+      "cupti_median_s": 9.28e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 8.957583808984548e-07,
+      "result_digest": "3fa4401de5eefabce125366ea863a2ac5b64ed24b124af0aa2feadce464bf819",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.007086167517968605,
+      "case_id": "calibration.device_wave_boundary.train.0039",
+      "cupti_median_s": 9.28e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 9.345759634566749e-07,
+      "result_digest": "f5e0c2c0af30294a0753e0d306bf107da6c759aa0e4dc335fec41cbac5c1f749",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.020449211024698266,
+      "case_id": "calibration.device_wave_boundary.train.0040",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 9.796312425837105e-07,
+      "result_digest": "9dd7f91c531f58ebb10b5f3676f30203dce5440f4cf6b7201b039782711a16b9",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.038156979652575466,
+      "case_id": "calibration.device_wave_boundary.train.0041",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 9.233692995335277e-07,
+      "result_digest": "e1496767e150310e56320e02a48d1b64393f1dfb577150d5954ac297b466e0dd",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06691835323077637,
+      "case_id": "calibration.device_wave_boundary.train.0042",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 8.957583808984548e-07,
+      "result_digest": "60b7ad4bac7b7598397272541dbf104041af5054e22cf095c56a74c204229b7f",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02648337139929709,
+      "case_id": "calibration.device_wave_boundary.train.0043",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 9.345759634566749e-07,
+      "result_digest": "b74fca215bd62a8b18fac3aca00c6ebdaaf745342c0fc5bfb6dce5ddd04977a6",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.020449211024698266,
+      "case_id": "calibration.device_wave_boundary.train.0044",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 9.796312425837105e-07,
+      "result_digest": "2941261aee8fcafd27401aeb878742c8b33b909a2a61e1fae00139f0b278634a",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.038156979652575466,
+      "case_id": "calibration.device_wave_boundary.train.0045",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 9.233692995335277e-07,
+      "result_digest": "b1e385981ed018132cf4d3445279b1c8c5af6f4b6552d68f43cb10df5bc464d5",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06691835323077637,
+      "case_id": "calibration.device_wave_boundary.train.0046",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 8.957583808984548e-07,
+      "result_digest": "67d256208abb3c4e58d66af4a334444675c89d8693a0b9217cfda65aa43a023e",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02648337139929709,
+      "case_id": "calibration.device_wave_boundary.train.0047",
+      "cupti_median_s": 9.600000000000001e-07,
+      "features": [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 132,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 9.345759634566749e-07,
+      "result_digest": "7f8a97ba93a08e6682bc433078caf8160d6778ca6e66c9be34f9b594d2576901",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.007834672690765933,
+      "case_id": "calibration.device_wave_boundary.train.0048",
+      "cupti_median_s": 1.376e-06,
+      "features": [
+        1.0,
+        2.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.3652194903775061e-06,
+      "result_digest": "2c949890cbe8742049c4dafc12efbbdc4316adc12c0d1092a72f3e97381f3c68",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.010928302905017735,
+      "case_id": "calibration.device_wave_boundary.train.0049",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.012809417825262e-06,
+      "result_digest": "6f82dbd66c7255ad9ae3b275a67e6697cbfc4eb075e595add334650fc41ae418",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03789209063458108,
+      "case_id": "calibration.device_wave_boundary.train.0050",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 9.85198499190189e-07,
+      "result_digest": "a63da9dba3acd5273be37fc70fcfd5a11bf6fff16e6485fe22c4a7235766cc9b",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 1.5704832430745985e-05,
+      "case_id": "calibration.device_wave_boundary.train.0051",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.0240160817484091e-06,
+      "result_digest": "34f08933aa86fd8c6b492da6b576715f30ecd801da7252c5d714483b98adba24",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.007834672690765933,
+      "case_id": "calibration.device_wave_boundary.train.0052",
+      "cupti_median_s": 1.376e-06,
+      "features": [
+        1.0,
+        2.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.3652194903775061e-06,
+      "result_digest": "5ab0566adf37d772c6bf17cac0db9c616e33e3502725def67f40060f9b2ba45c",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.010928302905017735,
+      "case_id": "calibration.device_wave_boundary.train.0053",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.012809417825262e-06,
+      "result_digest": "1b1303a1574912b6cb8f379a057e3dca99f67cb0cd5e8719a7f489b36ff0eec3",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03789209063458108,
+      "case_id": "calibration.device_wave_boundary.train.0054",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 9.85198499190189e-07,
+      "result_digest": "c8b2c57e3be0be09047778653f0812b2bd7bfb961c097956de44b83741c059c3",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 1.5704832430745985e-05,
+      "case_id": "calibration.device_wave_boundary.train.0055",
+      "cupti_median_s": 1.024e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.0240160817484091e-06,
+      "result_digest": "e6650feab403ba4c6e46d6aea510a7e203cdc394fdd4683a8ea653c5223b72ba",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.007834672690765933,
+      "case_id": "calibration.device_wave_boundary.train.0056",
+      "cupti_median_s": 1.376e-06,
+      "features": [
+        1.0,
+        2.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.3652194903775061e-06,
+      "result_digest": "ca01faa37b801af7153ee5d4a96c9a5ff6d41eb64b17cd2dd9e05db9ca5e86d1",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04090017251395666,
+      "case_id": "calibration.device_wave_boundary.train.0057",
+      "cupti_median_s": 1.0560000000000001e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.012809417825262e-06,
+      "result_digest": "4f5b6ee7a3ed3d3496ec041009089a33c2db6107949983217879570a51cf1dad",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06704687576686656,
+      "case_id": "calibration.device_wave_boundary.train.0058",
+      "cupti_median_s": 1.0560000000000001e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 9.85198499190189e-07,
+      "result_digest": "8948b3ceb009a16ee4676e0423f88f78e4a4fb9d3992e6ccf190987a544554e0",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.030287801374612677,
+      "case_id": "calibration.device_wave_boundary.train.0059",
+      "cupti_median_s": 1.0560000000000001e-06,
+      "features": [
+        1.0,
+        2.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 264,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.0240160817484091e-06,
+      "result_digest": "cc577584551c07fddb39e5ce56d2908ba78482b3cc86c109a6b4784be4b3be71",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.07274479775820446,
+      "case_id": "calibration.device_wave_boundary.train.0060",
+      "cupti_median_s": 2.3040000000000003e-06,
+      "features": [
+        1.0,
+        4.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 2.136395985965097e-06,
+      "result_digest": "2cbc1b14f7257fc824059f995c7d742feef6df7500cc1e35d31de47f43cd112b",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.048154361129914454,
+      "case_id": "calibration.device_wave_boundary.train.0061",
+      "cupti_median_s": 1.5040000000000001e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.4315758408606088e-06,
+      "result_digest": "bc273615af038144ef906b2bb801f80bb386ea2917306267a5fa27191f88fafe",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04269840808087384,
+      "case_id": "calibration.device_wave_boundary.train.0062",
+      "cupti_median_s": 1.216e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.1640787357736575e-06,
+      "result_digest": "bdc7a98185279baa20083ecd14bf9755f876340c70afbdf6f84868c9acce152b",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03614077056740589,
+      "case_id": "calibration.device_wave_boundary.train.0063",
+      "cupti_median_s": 1.2480000000000002e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.2028963183318776e-06,
+      "result_digest": "8b8bea22873972211cf2549a62e09c7f5c949f769fb0bcce0acc52806efd8ed5",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.018200374096922243,
+      "case_id": "calibration.device_wave_boundary.train.0064",
+      "cupti_median_s": 2.176e-06,
+      "features": [
+        1.0,
+        4.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 2.136395985965097e-06,
+      "result_digest": "4cc234b0fdc494aab6af6237dae421c3a031ad9d022126bf61095b7c59c8768b",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.027462064632738637,
+      "case_id": "calibration.device_wave_boundary.train.0065",
+      "cupti_median_s": 1.472e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.4315758408606088e-06,
+      "result_digest": "23d9892a0a32d8e5a7882d4b271abc80db5b29d9ed4a8b9313f19c603345c4a1",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.06724460274546687,
+      "case_id": "calibration.device_wave_boundary.train.0066",
+      "cupti_median_s": 1.2480000000000002e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.1640787357736575e-06,
+      "result_digest": "fd5ca476f92297584dcfcfbacdc2d10f76a7adc84eded24652efa16ac05cdbaf",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.010776054003390196,
+      "case_id": "calibration.device_wave_boundary.train.0067",
+      "cupti_median_s": 1.216e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.2028963183318776e-06,
+      "result_digest": "9e361acd9a006e0c3ef99fc3cb7a4b2e2b44787beb74419b6afc5cd44640f517",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03242935418247422,
+      "case_id": "calibration.device_wave_boundary.train.0068",
+      "cupti_median_s": 2.2080000000000003e-06,
+      "features": [
+        1.0,
+        4.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 2.136395985965097e-06,
+      "result_digest": "8e90dacb30a873557cb69d65c6c36220dcfd554213f6b9dad5fda71df41b0177",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.048154361129914454,
+      "case_id": "calibration.device_wave_boundary.train.0069",
+      "cupti_median_s": 1.5040000000000001e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        2.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.4315758408606088e-06,
+      "result_digest": "075aa8910ddfc78022fe4eb86df25d5f1e6a9010530e6ed845f6782d8bfc2156",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.04269840808087384,
+      "case_id": "calibration.device_wave_boundary.train.0070",
+      "cupti_median_s": 1.216e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.1640787357736575e-06,
+      "result_digest": "e45676530216ad797081a1ae7122f87dc86005eaeb6066cdd13011450dcce621",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.03614077056740589,
+      "case_id": "calibration.device_wave_boundary.train.0071",
+      "cupti_median_s": 1.2480000000000002e-06,
+      "features": [
+        1.0,
+        4.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 528,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.2028963183318776e-06,
+      "result_digest": "9be7fcb9646ec0bfbe100c8f69aef37ac503bb2fbc0254e93587ba10ed8825f0",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.008957710899709388,
+      "case_id": "calibration.device_wave_boundary.train.0072",
+      "cupti_median_s": 3.712e-06,
+      "features": [
+        1.0,
+        8.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 3.678748977140279e-06,
+      "result_digest": "e4d97c8832c29ee7f6876c3e289f2ea7aaca82370169dc2297e23142d6d1476e",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.012994949522903034,
+      "case_id": "calibration.device_wave_boundary.train.0073",
+      "cupti_median_s": 2.24e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        4.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 2.269108686931303e-06,
+      "result_digest": "a0d0b64b09b3986cc4503cb445a7e22220184541c1a4f30b55fff85f32143ba9",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.0730906415577971,
+      "case_id": "calibration.device_wave_boundary.train.0074",
+      "cupti_median_s": 1.616e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.7341144767574002e-06,
+      "result_digest": "678bf46f17f1f8b08265174c872d218e13ee0c1267ea09436f5a2f025464d428",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.004683168686980434,
+      "case_id": "calibration.device_wave_boundary.train.0075",
+      "cupti_median_s": 1.568e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 32
+      },
+      "predicted_s": 1.5606567914988147e-06,
+      "result_digest": "b9f901c5aaa5a61f23550a09166e1ff6b9afa806f41b357938b5ba700a3727e3",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.01735314633304169,
+      "case_id": "calibration.device_wave_boundary.train.0076",
+      "cupti_median_s": 3.616e-06,
+      "features": [
+        1.0,
+        8.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 3.678748977140279e-06,
+      "result_digest": "c0d83b59f3149fc1b84edc6d9dad75e39574332a146c7fb4145eb8d07a9f4b20",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.02028268297270806,
+      "case_id": "calibration.device_wave_boundary.train.0077",
+      "cupti_median_s": 2.2240000000000002e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        4.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 2.269108686931303e-06,
+      "result_digest": "2e7bdf422bbebf783e925242e1db0f6abbccc1dd5e3bc4c196d9d8dde45585fe",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.08382154797337502,
+      "case_id": "calibration.device_wave_boundary.train.0078",
+      "cupti_median_s": 1.6000000000000001e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.7341144767574002e-06,
+      "result_digest": "395afa93cfd90c0f4c8dff4af00ef09060d14ff63c9d88973dfe3d2062c19c0f",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.004683168686980434,
+      "case_id": "calibration.device_wave_boundary.train.0079",
+      "cupti_median_s": 1.568e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 128
+      },
+      "predicted_s": 1.5606567914988147e-06,
+      "result_digest": "27deb0eef57606fda3503b2b13197e8eeafdc1bf16c7ae376bbef51ceafa93c7",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.00842899592661154,
+      "case_id": "calibration.device_wave_boundary.train.0080",
+      "cupti_median_s": 3.648e-06,
+      "features": [
+        1.0,
+        8.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 1,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 3.678748977140279e-06,
+      "result_digest": "4cd16d74b4877f3fbc21753e7db0f8c785f9a6277feedcf9d620b964506d194a",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.012994949522903034,
+      "case_id": "calibration.device_wave_boundary.train.0081",
+      "cupti_median_s": 2.24e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        4.0,
+        0.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 2,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 2.269108686931303e-06,
+      "result_digest": "88e22f3223b309c92aebacf2c74a570762db92df298db184d9ee4c96e4770ff1",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.042136103820552946,
+      "case_id": "calibration.device_wave_boundary.train.0082",
+      "cupti_median_s": 1.664e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        2.0,
+        0.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 4,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.7341144767574002e-06,
+      "result_digest": "040a6459f1e64a0addc3eaf62b8e63c047fa2f8fe879bb91ac569078ed10ab2a",
+      "split": "train",
+      "within_25_percent": true
+    },
+    {
+      "absolute_relative_error": 0.004683168686980434,
+      "case_id": "calibration.device_wave_boundary.train.0083",
+      "cupti_median_s": 1.568e-06,
+      "features": [
+        1.0,
+        8.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "parameters": {
+        "active_ctas": 1056,
+        "body": "minimal_observable_store",
+        "requested_resident_ctas_per_sm": 8,
+        "threads_per_cta": 256
+      },
+      "predicted_s": 1.5606567914988147e-06,
+      "result_digest": "0cbc01a0ed20965d14605c9f48bca4bba0fc08612338e9686468f456f09d328f",
+      "split": "train",
+      "within_25_percent": true
+    }
+  ],
+  "coefficients_s": {
+    "active_ctas_per_sm": 8.944011829173426e-08,
+    "intercept": 5.94042994789915e-07,
+    "waves_at_residency_1": 2.9614812950206126e-07,
+    "waves_at_residency_2": 2.398861864518784e-07,
+    "waves_at_residency_4": 2.1227526781680552e-07,
+    "waves_at_residency_8": 2.510928503750256e-07
+  },
+  "evidence": {
+    "gpu_uuids": [
+      "GPU-3a3112ff-837c-3b87-38d1-cb203d656589",
+      "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274"
+    ],
+    "result_indexes": [
+      {
+        "index_digest": "b3f6d82ea652035519c2bc96c3adc144759c06460509d9f84901e135b5918d2b",
+        "path": "docs/manifests/h200-device-wave-boundary-part1-v3-index.json",
+        "run_identity_digests": [
+          "6c0f377e1746fd268278ff7281435bdb919e13e4bc3cdb23036303271f00cab6"
+        ],
+        "sha256": "5363092e52566883b232f002ea28009c8c827c69708a95516f3bf843d4753231"
+      },
+      {
+        "index_digest": "9cd9355262dbe76aff28f0ddf2da1d2b384ae6b391161f4c8c344ea7f179f60d",
+        "path": "docs/manifests/h200-device-wave-boundary-part0-v3-index.json",
+        "run_identity_digests": [
+          "901fc91b3fbe5b7b2679db15e1334a40855a785c7be2129ca787020c795b8f32"
+        ],
+        "sha256": "91e8254b3906be2d8baa666ae90f52c78a4d1dec9304b8710ea84a38108495f9"
+      }
+    ],
+    "split_manifest": {
+      "inventory_digest": "f411eceb8252e91f2c11043857bdd2c7f54346cac836f22e4d9cc59bd0d7ff08",
+      "path": "docs/manifests/h200-primitive-calibration-split-v1.json",
+      "sha256": "93df7a395fbba97ce7760845a3499e8bfbfd0d7b2060ec8e693d97cb650a6073"
+    }
+  },
+  "fit_contract": {
+    "acceptance_threshold": 0.25,
+    "equation": "intercept + active_ctas_per_sm + residency-specific ceil(active_ctas / (sm_count * residency))",
+    "feature_names": [
+      "intercept",
+      "active_ctas_per_sm",
+      "waves_at_residency_1",
+      "waves_at_residency_2",
+      "waves_at_residency_4",
+      "waves_at_residency_8"
+    ],
+    "fitted_split": "train",
+    "holdout_used_for_fit": false,
+    "model": "ordinary_least_squares",
+    "timing_source": "CUPTI activity median"
+  },
+  "gate": {
+    "holdout_all_within_25_percent": true,
+    "holdout_case_count": 24
+  },
+  "metrics": {
+    "holdout": {
+      "all_within_25_percent": true,
+      "case_count": 24,
+      "maximum_absolute_relative_error": 0.1966610254266182,
+      "median_absolute_relative_error": 0.03300761329680047,
+      "over_25_percent_count": 0,
+      "p90_absolute_relative_error": 0.09466985455304817
+    },
+    "train": {
+      "all_within_25_percent": true,
+      "case_count": 84,
+      "maximum_absolute_relative_error": 0.1195146719022229,
+      "median_absolute_relative_error": 0.027920716307355934,
+      "over_25_percent_count": 0,
+      "p90_absolute_relative_error": 0.07075565017512203
+    }
+  },
+  "schema_version": "h200-device-wave-boundary-calibration/v1",
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  }
+}
