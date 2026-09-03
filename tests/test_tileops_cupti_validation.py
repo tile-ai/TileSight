@@ -8,6 +8,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
+from analyze_tileops_model_cupti_baseline import (
+    _cross_request_phase_contexts,
+    _flat_rows,
+    _issue_code,
+    _selected_timings,
+    build_analysis,
+)
+from summarize_tileops_model_cupti_validation import _merge_override_run
 from tileops_cupti_pytest_plugin import _capture_count, _tensor_bytes
 from tileops_cupti_validation import (
     assign_input_size_terciles,
@@ -163,3 +171,259 @@ def test_capture_budget_counts_aliased_tensor_only_once_per_call() -> None:
     assert _capture_count(requested=20, bytes_per_call=8, budget_bytes=80) == 10
     with pytest.raises(MemoryError, match="five disjoint calls"):
         _capture_count(requested=20, bytes_per_call=8, budget_bytes=39)
+
+
+def test_retry_run_replaces_only_the_same_kernel_identity(tmp_path: Path) -> None:
+    environment = {
+        "physical_gpu_index": 2,
+        "expected_sm_clock_mhz": 1500,
+        "measurement_contract": {"source": "CUPTI"},
+        "model_summary": {"sha256": "model"},
+        "sources": {"adapter": "revision"},
+    }
+    override = tmp_path / "retry"
+    override.mkdir()
+    _write(override / "environment.json", json.dumps(environment))
+    _write(
+        override / "index.json",
+        json.dumps(
+            {
+                "results": [
+                    {
+                        "status": "comparable",
+                        "comparison": {"kernel_class": "module.KernelB"},
+                    }
+                ]
+            }
+        ),
+    )
+    original = [
+        {"status": "comparable", "comparison": {"kernel_class": "module.KernelA"}},
+        {"status": "capture_failed", "kernel_class": "module.KernelB"},
+    ]
+
+    merged = _merge_override_run(
+        original,
+        base_environment=environment,
+        override_run=override,
+    )
+
+    assert merged[0] == original[0]
+    assert merged[1]["status"] == "comparable"
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (
+            {
+                "signed_relative_error": -0.8,
+                "model_s": 0.2e-6,
+                "measured_s": 1.0e-6,
+                "native": {"waves": 1},
+                "family": "elementwise",
+            },
+            "SINGLE_WAVE_WORK_UNIT_UNDERPREDICTION",
+        ),
+        (
+            {
+                "signed_relative_error": 11.0,
+                "model_s": 120e-6,
+                "measured_s": 10e-6,
+                "native": {"waves": 2},
+                "family": "grouped_gemm",
+            },
+            "ACCESS_OR_MULTIPLICITY_OVERPROJECTION_CANDIDATE",
+        ),
+        (
+            {
+                "signed_relative_error": 0.1,
+                "model_s": 11e-6,
+                "measured_s": 10e-6,
+                "native": {"waves": 1},
+                "family": "gemm",
+            },
+            "WITHIN_TARGET",
+        ),
+    ],
+)
+def test_baseline_issue_classification_is_explicit(
+    row: dict[str, object], expected: str
+) -> None:
+    assert _issue_code(row) == expected
+
+
+def test_phase_timing_is_selected_by_request_context_not_list_order() -> None:
+    phase = {
+        "phase_id": "phase.0",
+        "timings": [
+            {"context_digest": "other", "modeled_latency_s": 9.0},
+            {"context_digest": "selected", "modeled_latency_s": 2.0},
+        ],
+    }
+    request = {"cost_contexts": {"context_digest": "selected"}}
+
+    assert _selected_timings(phase, request) == [phase["timings"][1]]
+
+
+def test_phase_timings_select_all_contexts_used_by_multi_wave_request() -> None:
+    phase = {
+        "phase_id": "phase.0",
+        "timings": [
+            {"context_digest": "full", "modeled_latency_s": 2.0},
+            {"context_digest": "tail", "modeled_latency_s": 3.0},
+            {"context_digest": "unused", "modeled_latency_s": 9.0},
+        ],
+    }
+    request = {
+        "cost_contexts": [
+            {"context_digest": "full"},
+            {"context_digest": "tail"},
+        ]
+    }
+
+    assert _selected_timings(phase, request) == phase["timings"][:2]
+
+
+def test_phase_timing_rejects_nonmatching_explicit_request_context() -> None:
+    phase = {
+        "phase_id": "phase.0",
+        "timings": [{"context_digest": "actual", "modeled_latency_s": 2.0}],
+    }
+    request = {"cost_contexts": {"context_digest": "different"}}
+
+    with pytest.raises(ValueError, match="has no timing for request contexts"):
+        _selected_timings(phase, request)
+
+
+def test_cross_request_comparison_preserves_work_and_cost_context_change() -> None:
+    binding = {
+        "phase_id": "phase.0",
+        "work_digest": "same-work",
+        "workload": {"kind": "transfer", "bytes": 8192},
+    }
+    native = {
+        "cost_contexts": {"context_digest": "native"},
+        "phases": [
+            {
+                "phase_id": "phase.0",
+                "timings": [
+                    {"context_digest": "native", "modeled_latency_s": 1.5e-6}
+                ],
+            }
+        ],
+        "official_graph": {"phase_work_bindings": [binding]},
+    }
+    periodic = {
+        "cost_contexts": {"context_digest": "periodic"},
+        "phases": [
+            {
+                "phase_id": "phase.0",
+                "timings": [
+                    {"context_digest": "periodic", "modeled_latency_s": 0.25e-6}
+                ],
+            }
+        ],
+        "official_graph": {"phase_work_bindings": [binding]},
+    }
+
+    comparison = _cross_request_phase_contexts(native, periodic)
+
+    assert comparison == [
+        {
+            "phase_id": "phase.0",
+            "same_work_digest": True,
+            "native_workload": {"kind": "transfer", "bytes": 8192},
+            "periodic_workload": {"kind": "transfer", "bytes": 8192},
+            "native_selected_latencies_s": [1.5e-6],
+            "periodic_selected_latencies_s": [0.25e-6],
+            "native_to_periodic_latency_ratios": [6.0],
+        }
+    ]
+
+
+def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
+    tmp_path: Path,
+) -> None:
+    shards = tmp_path / "shards"
+    shards.mkdir()
+    _write(
+        shards / "index.json",
+        json.dumps({"shards": [{"output": "shard.json"}]}),
+    )
+    _write(
+        shards / "shard.json",
+        json.dumps(
+            {
+                "profile_observations": [
+                    {
+                        "kernel_class": "module.Kernel",
+                        "kernel_config": {},
+                        "kernel_call_arguments": {},
+                        "model_performance": {
+                            "diagnoses": [],
+                            "request_reports": [
+                                {
+                                    "request_id": "native.full_kernel",
+                                    "whole_kernel": {
+                                        "waves": 1,
+                                        "work_units": 1,
+                                        "active_work_units": 1,
+                                        "wave_capacity": 132,
+                                        "resident_ctas_per_sm": 1,
+                                        "kernel_body_s": 1e-6,
+                                    },
+                                    "phases": [],
+                                    "official_graph": {},
+                                }
+                            ],
+                        },
+                    }
+                ]
+            }
+        ),
+    )
+    summary = tmp_path / "summary.json"
+    _write(
+        summary,
+        json.dumps(
+            {
+                "summary_digest": "summary",
+                "counts": {
+                    "expected": 1,
+                    "comparable": 1,
+                    "within_25_percent": 1,
+                    "over_25_percent": 0,
+                    "not_comparable": 0,
+                },
+                "environment": {},
+                "comparable_rows": [
+                    {
+                        "kernel_class": "module.Kernel",
+                        "test_id": "test_x",
+                        "family": "unknown",
+                        "model_s": 1e-6,
+                        "measured_s": 1e-6,
+                        "cupti_p10_s": 0.9e-6,
+                        "cupti_p90_s": 1.1e-6,
+                        "signed_relative_error": 0.0,
+                        "absolute_relative_error": 0.0,
+                        "within_25_percent": True,
+                    }
+                ],
+                "not_comparable_rows": [],
+            }
+        ),
+    )
+
+    analysis = build_analysis(model_shards_dir=shards, cupti_summary_path=summary)
+
+    assert analysis["evidence_status"] == "exploratory"
+    assert analysis["formal_acceptance_eligible"] is False
+    assert analysis["unmet_gates"]
+    assert analysis["comparable_cases"][0]["analysis_confidence"].endswith(
+        "_exploratory"
+    )
+    flat = _flat_rows(analysis)
+    assert flat[0]["evidence_status"] == "exploratory"
+    assert flat[0]["formal_acceptance_eligible"] is False

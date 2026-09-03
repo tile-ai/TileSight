@@ -59,7 +59,52 @@ def _aggregate(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
     return result
 
 
-def _markdown(summary: dict[str, Any]) -> str:
+def _result_kernel_class(row: dict[str, Any]) -> str:
+    comparison = row.get("comparison")
+    if isinstance(comparison, dict) and isinstance(comparison.get("kernel_class"), str):
+        return comparison["kernel_class"]
+    kernel_class = row.get("kernel_class")
+    if not isinstance(kernel_class, str):
+        raise TypeError("CUPTI result has no kernel class identity")
+    return kernel_class
+
+
+def _merge_override_run(
+    results: list[dict[str, Any]],
+    *,
+    base_environment: dict[str, Any],
+    override_run: Path,
+) -> list[dict[str, Any]]:
+    override_environment = json.loads(
+        (override_run / "environment.json").read_text(encoding="utf-8")
+    )
+    for field in (
+        "physical_gpu_index",
+        "expected_sm_clock_mhz",
+        "measurement_contract",
+        "model_summary",
+        "sources",
+    ):
+        if override_environment.get(field) != base_environment.get(field):
+            raise ValueError(f"override run has a different {field}")
+    override_index = json.loads(
+        (override_run / "index.json").read_text(encoding="utf-8")
+    )
+    override_results = override_index.get("results")
+    if not isinstance(override_results, list) or not override_results:
+        raise ValueError("override run has no results")
+    by_kernel = {_result_kernel_class(row): row for row in results}
+    for row in override_results:
+        row = dict(row)
+        row["_evidence_run_dir"] = str(override_run.resolve())
+        kernel_class = _result_kernel_class(row)
+        if kernel_class not in by_kernel:
+            raise ValueError(f"override result is outside the base inventory: {kernel_class}")
+        by_kernel[kernel_class] = row
+    return [by_kernel[_result_kernel_class(row)] for row in results]
+
+
+def _markdown_cn(summary: dict[str, Any]) -> str:
     counts = summary["counts"]
     lines = [
         "# TileOps 模型时间与 CUPTI 实测对比",
@@ -76,7 +121,7 @@ def _markdown(summary: dict[str, Any]) -> str:
         "",
         (
             "比较口径为 `native.full_kernel.latency.kernel_body_s` 对 CUPTI Activity "
-            "同名 kernel 多次执行的中位数。未使用 CUDA event，也未将 II 与完整 kernel "
+            "同一 kernel 多次执行的中位数。未使用 CUDA event，也未将 II 与完整 kernel "
             "时间比较。"
         ),
         "",
@@ -123,7 +168,10 @@ def _markdown(summary: dict[str, Any]) -> str:
             "",
             "## 后续处理",
             "",
-            "误差超过 25% 的测例须逐个分析，并按共同根因汇总修改方案。该报告本身不包含任何针对单个测例的模型修补。",
+            (
+                "误差超过 25% 的测例须逐个分析，并按共同根因汇总修改方案。"
+                "该报告本身不包含任何针对单个测例的模型修补。"
+            ),
             "",
         ]
     )
@@ -133,6 +181,7 @@ def _markdown(summary: dict[str, Any]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--override-run", type=Path, action="append", default=[])
     parser.add_argument("--output-prefix", type=Path, required=True)
     arguments = parser.parse_args()
     index = json.loads((arguments.run_dir / "index.json").read_text(encoding="utf-8"))
@@ -142,6 +191,15 @@ def main() -> int:
     results = index.get("results")
     if not isinstance(results, list):
         raise TypeError("run index has no results list")
+    results = [dict(row) for row in results]
+    for row in results:
+        row["_evidence_run_dir"] = str(arguments.run_dir.resolve())
+    for override_run in arguments.override_run:
+        results = _merge_override_run(
+            results,
+            base_environment=environment,
+            override_run=override_run,
+        )
     comparable_raw = [row for row in results if row.get("status") == "comparable"]
     tiers = assign_input_size_terciles(
         (
@@ -166,6 +224,13 @@ def main() -> int:
             "cupti_instances": row["cupti"]["instances"],
             "cupti_p10_s": row["cupti"]["p10_s"],
             "cupti_p90_s": row["cupti"]["p90_s"],
+            "cupti_mean_s": row["cupti"]["mean_s"],
+            "cupti_minimum_s": row["cupti"]["minimum_s"],
+            "cupti_maximum_s": row["cupti"]["maximum_s"],
+            "cupti_standard_deviation_s": row["cupti"]["standard_deviation_s"],
+            "measurement_wall_time_s": row.get("wall_time_s"),
+            "artifact_sha256": row.get("artifact_sha256", {}),
+            "evidence_run_dir": row.get("_evidence_run_dir"),
         }
         if not all(
             math.isfinite(float(values[field]))
@@ -177,6 +242,7 @@ def main() -> int:
     summary = {
         "schema_version": "tileops-model-cupti-validation-summary/v1",
         "environment": environment,
+        "override_runs": [str(path.resolve()) for path in arguments.override_run],
         "counts": {
             "expected": int(index["expected_case_count"]),
             "comparable": len(comparable),
@@ -202,7 +268,7 @@ def main() -> int:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         writer.writerows(comparable)
-    markdown_path.write_text(_markdown(summary), encoding="utf-8")
+    markdown_path.write_text(_markdown_cn(summary), encoding="utf-8")
     return 0
 
 

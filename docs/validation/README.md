@@ -11,5 +11,8 @@
 - [H200 全仓定标覆盖检查](h200-work-calibration-closure-cn.md)：TileOps 中已经识别的工作类型是否都有
   对应的 H200 耗时数据。
 - [TileOps 通用依赖图覆盖检查](tileops-thin-dag-coverage-cn.md)：代表性 kernel 和全仓扫描的阶段性结果。
+- [TileOps 全仓模型/CUPTI 探索性基线](tileops-model-cupti-baseline-20260903-cn.md)：锁频 H200 上
+  130 个旧版单-activity 可比候选的逐项误差与证据索引；正式验收前还需补齐 exact-symbol、resume
+  和运行期间 GPU 干扰合同。
 
 最新汇总数字见[支持状态](../support-status-cn.md)，调用方法见[用户指南](../cli-user-guide-cn.md)。

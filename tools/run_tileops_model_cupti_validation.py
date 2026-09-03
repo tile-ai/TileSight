@@ -166,6 +166,20 @@ def _slug(kernel_class: str) -> str:
     return stable_json_digest({"kernel_class": kernel_class})[:16]
 
 
+def _case_artifact_inventory(case_dir: Path) -> dict[str, dict[str, str]]:
+    """Describe every persisted capture artifact without relying on server paths."""
+
+    result: dict[str, dict[str, str]] = {}
+    for path in sorted(case_dir.iterdir()):
+        if not path.is_file() or path.name == "result.json":
+            continue
+        result[path.name] = {
+            "relative_path": path.name,
+            "sha256": file_sha256(path),
+        }
+    return result
+
+
 def _run_capture(
     *,
     record: Mapping[str, Any],
@@ -461,6 +475,8 @@ def main() -> int:
                 "error_type": type(error).__name__,
                 "error_message": str(error),
             }
+        result["case_artifact_dir"] = case_dir.name
+        result["artifact_inventory"] = _case_artifact_inventory(case_dir)
         _write_json(result_path, result)
         index_rows.append(result)
         _write_json(

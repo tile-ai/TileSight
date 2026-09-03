@@ -22,6 +22,10 @@
 验证和维护资料：
 
 - [H200 实验记录](validation/README.md)
+- [TileOps 全仓模型/CUPTI 修正计划](tileops-model-cupti-remediation-plan-cn.md)：冻结实验口径、
+  探索性误差归因、证据链加固和最终 25% 验收 gate。
+- [TileOps 全仓模型/CUPTI 探索性基线](validation/tileops-model-cupti-baseline-20260903-cn.md)：
+  逐 kernel 的模型值、CUPTI 分布和问题分组；尚不是最终验收结果。
 - [Stage 5 TileOps 全仓缓存分析收口报告](tileops-cache-stage5-final-closure-report-cn.md)
 - [维护者资料](internal/README.md)
 - [`manifests/`](manifests/)：全仓扫描和覆盖统计的机器可读结果。
