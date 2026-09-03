@@ -14,6 +14,14 @@ from pathlib import Path
 from statistics import fmean, median
 from typing import Any
 
+from tileops_cupti_validation import (
+    file_sha256,
+    stable_json_digest,
+    validate_measurement_evidence_identity,
+    validate_prediction_identity,
+    validate_stable_workload_identity,
+)
+
 
 def _read_json(path: Path) -> dict[str, Any]:
     value = json.loads(path.read_text(encoding="utf-8"))
@@ -301,31 +309,349 @@ def _load_observations(shards_dir: Path) -> dict[str, dict[str, Any]]:
     for shard in index.get("shards", []):
         payload = _read_json(shards_dir / shard["output"])
         rows = payload.get("profile_observations", [])
-        if len(rows) != 1:
-            raise ValueError(f"expected one observation in {shard['output']}")
-        kernel_class = rows[0].get("kernel_class")
-        if not isinstance(kernel_class, str) or kernel_class in observations:
-            raise ValueError(f"invalid or duplicate kernel identity: {kernel_class}")
-        observations[kernel_class] = rows[0]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f"expected profile observations in {shard['output']}")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise TypeError(f"invalid profile observation in {shard['output']}")
+            kernel_class = row.get("kernel_class")
+            if not isinstance(kernel_class, str) or kernel_class in observations:
+                raise ValueError(
+                    f"invalid or duplicate kernel identity: {kernel_class}"
+                )
+            observations[kernel_class] = row
     return observations
 
 
+def _stable_workload_identity(value: dict[str, Any]) -> dict[str, Any] | None:
+    """Read an explicit prediction-independent workload identity.
+
+    Historical evidence predates this contract.  Missing identities are
+    therefore allowed for exploratory diagnosis, but callers must not promote
+    that join to a formal comparison.
+    """
+
+    identity = value.get("stable_workload_identity")
+    if identity is None:
+        return None
+    if not isinstance(identity, dict):
+        raise TypeError("stable_workload_identity is malformed")
+    validate_stable_workload_identity(identity)
+    return identity
+
+
+def _prediction_identity(value: dict[str, Any]) -> dict[str, Any] | None:
+    identity = value.get("prediction_identity")
+    if identity is None:
+        return None
+    if not isinstance(identity, dict):
+        raise TypeError("prediction_identity is malformed")
+    validate_prediction_identity(identity)
+    return identity
+
+
+def _measurement_identity(value: dict[str, Any]) -> dict[str, Any] | None:
+    identity = value.get("measurement_evidence_identity")
+    if identity is None:
+        return None
+    if not isinstance(identity, dict):
+        raise TypeError("measurement_evidence_identity is malformed")
+    validate_measurement_evidence_identity(identity)
+    return identity
+
+
+def _require_equal_fact(*, name: str, declared: Any, observed: Any) -> None:
+    if declared != observed:
+        raise ValueError(f"identity fact mismatch for {name}")
+
+
+def _verify_stable_identity_facts(
+    identity: dict[str, Any],
+    *,
+    observation: dict[str, Any],
+    comparison: dict[str, Any],
+    model_environment: dict[str, Any] | None,
+    measurement_payload: dict[str, Any] | None,
+) -> bool:
+    """Bind a valid identity to facts independently observed at both sides."""
+
+    observation_facts = {
+        "kernel_class": observation.get("kernel_class"),
+        "test_id": observation.get("test_id"),
+        "resolved_specialization": observation.get("entry_specialization"),
+        "kernel_config": observation.get("kernel_config"),
+        "call_arguments": observation.get("kernel_call_arguments"),
+    }
+    for name, observed in observation_facts.items():
+        if observed is None:
+            return False
+        _require_equal_fact(name=name, declared=identity[name], observed=observed)
+    tir = identity["tir_identity"]
+    if tir["kind"] != "tvm_structural_hash":
+        return False
+    if observation.get("tir_structural_hash") is None:
+        return False
+    _require_equal_fact(
+        name="tir_identity",
+        declared=tir["digest"],
+        observed=observation["tir_structural_hash"],
+    )
+
+    measurement_facts = {
+        "kernel_class": comparison.get("kernel_class"),
+        "test_id": comparison.get("test_id"),
+        "kernel_config": comparison.get("kernel_config"),
+        "call_arguments": comparison.get("call_arguments"),
+        "tir_identity": comparison.get("tir_structural_hash"),
+    }
+    for name, observed in measurement_facts.items():
+        if observed is None:
+            return False
+        declared = tir["digest"] if name == "tir_identity" else identity[name]
+        _require_equal_fact(name=f"measurement.{name}", declared=declared, observed=observed)
+
+    if model_environment is None or measurement_payload is None:
+        return False
+    model_gpu = model_environment.get("gpu")
+    measurement_gpu = measurement_payload.get("gpu_contract")
+    compiled = comparison.get("compiled_kernel_identity")
+    if not all(isinstance(value, dict) for value in (model_gpu, measurement_gpu, compiled)):
+        return False
+    device_class = identity["gpu_target"]["device_class"]
+    _require_equal_fact(
+        name="model.gpu.device_class",
+        declared=device_class,
+        observed=model_gpu.get("name"),
+    )
+    _require_equal_fact(
+        name="measurement.gpu.device_class",
+        declared=device_class,
+        observed=measurement_gpu.get("name"),
+    )
+    architecture = identity["gpu_target"]["architecture"]
+    compiled_target = compiled.get("target")
+    if not isinstance(compiled_target, str):
+        return False
+    if architecture not in compiled_target:
+        raise ValueError("identity GPU architecture differs from compiled target")
+    return True
+
+
+def _verify_prediction_provenance(
+    identity: dict[str, Any], model_environment: dict[str, Any] | None
+) -> bool:
+    if model_environment is None:
+        return False
+    tilesight_identity = model_environment.get("tilesight_source_revision")
+    if not isinstance(tilesight_identity, str) or not tilesight_identity:
+        digest = model_environment.get("tilesight_source_digest")
+        tilesight_identity = (
+            f"source-sha256:{digest}" if isinstance(digest, str) and digest else None
+        )
+    authoritative = {
+        "adapter_revision": model_environment.get("adapter_revision"),
+        "tilesight_revision": tilesight_identity,
+        "calibration_digest": model_environment.get("calibration_profile_digest"),
+    }
+    if any(value is None for value in authoritative.values()):
+        return False
+    for name, observed in authoritative.items():
+        _require_equal_fact(name=name, declared=identity[name], observed=observed)
+    return True
+
+
+def _measurement_run_payload(summary: dict[str, Any]) -> dict[str, Any] | None:
+    run_identity = summary.get("environment", {}).get("run_identity")
+    if not isinstance(run_identity, dict) or not isinstance(
+        run_identity.get("payload"), dict
+    ):
+        return None
+    if run_identity.get("run_identity_digest") != stable_json_digest(
+        run_identity["payload"]
+    ):
+        raise ValueError("measurement run identity digest mismatch")
+    return run_identity
+
+
+def _verify_measurement_provenance(
+    identity: dict[str, Any], run_identity: dict[str, Any] | None
+) -> bool:
+    if run_identity is None:
+        return False
+    payload = run_identity["payload"]
+    gpu = payload.get("gpu_contract")
+    contract = payload.get("measurement_contract")
+    if not isinstance(gpu, dict) or not isinstance(contract, dict):
+        return False
+    authoritative = {
+        "gpu_uuid": gpu.get("uuid"),
+        "measurement_contract_digest": stable_json_digest(contract),
+        "run_digest": run_identity.get("run_identity_digest"),
+    }
+    if any(value is None for value in authoritative.values()):
+        return False
+    for name, observed in authoritative.items():
+        _require_equal_fact(name=name, declared=identity[name], observed=observed)
+    return True
+
+
 def build_analysis(
-    *, model_shards_dir: Path, cupti_summary_path: Path
+    *,
+    model_shards_dir: Path,
+    cupti_summary_path: Path,
+    model_environment_path: Path | None = None,
 ) -> dict[str, Any]:
     summary = _read_json(cupti_summary_path)
+    if summary.get("formal_acceptance_eligible") is True:
+        summary_payload = {
+            key: value for key, value in summary.items() if key != "summary_digest"
+        }
+        if summary.get("summary_digest") != stable_json_digest(summary_payload):
+            raise ValueError("formal CUPTI summary digest mismatch")
     observations = _load_observations(model_shards_dir)
+    model_environment = (
+        _read_json(model_environment_path)
+        if model_environment_path is not None
+        else None
+    )
+    measurement_run_identity = _measurement_run_payload(summary)
+    measurement_payload = (
+        measurement_run_identity["payload"]
+        if measurement_run_identity is not None
+        else None
+    )
+    comparison_rows = summary.get("comparable_rows", [])
+    if not isinstance(comparison_rows, list):
+        raise TypeError("CUPTI summary has no comparable row list")
+    summary_identities = [
+        _stable_workload_identity(row) for row in comparison_rows
+    ]
+    observation_identities = {
+        kernel_class: _stable_workload_identity(observation)
+        for kernel_class, observation in observations.items()
+    }
+    cross_version_identity_verified = bool(comparison_rows) and all(
+        identity is not None for identity in summary_identities
+    )
+    if cross_version_identity_verified:
+        stable_observations: dict[str, dict[str, Any]] = {}
+        for kernel_class, identity in observation_identities.items():
+            if identity is None:
+                continue
+            digest = str(identity["identity_digest"])
+            if digest in stable_observations:
+                raise ValueError(f"duplicate stable workload identity: {digest}")
+            stable_observations[digest] = observations[kernel_class]
+    else:
+        stable_observations = {}
+    prediction_identity_results: list[bool] = []
+    measurement_identity_results: list[bool] = []
+    stable_fact_results: list[bool] = []
     rows: list[dict[str, Any]] = []
-    for comparison in summary.get("comparable_rows", []):
+    for comparison, summary_identity in zip(
+        comparison_rows, summary_identities, strict=True
+    ):
         kernel_class = comparison["kernel_class"]
-        observation = observations[kernel_class]
+        if cross_version_identity_verified:
+            assert summary_identity is not None
+            digest = str(summary_identity["identity_digest"])
+            if digest not in stable_observations:
+                raise ValueError(
+                    "CUPTI workload identity has no exact model observation: "
+                    f"{digest}"
+                )
+            observation = stable_observations[digest]
+            if _stable_workload_identity(observation) != summary_identity:
+                raise ValueError(f"stable workload identity mismatch: {digest}")
+        else:
+            # Historical summaries did not retain a prediction-independent
+            # identity.  Class-name joining is permitted only to construct a
+            # visibly provisional diagnostic report.
+            observation = observations[kernel_class]
         request = _native_request(observation)
+        prediction_identity = _prediction_identity(observation)
+        measurement_identity = _measurement_identity(comparison)
+        if summary_identity is None:
+            stable_fact_results.append(False)
+            prediction_identity_results.append(False)
+            measurement_identity_results.append(False)
+        else:
+            stable_digest = str(summary_identity["identity_digest"])
+            stable_fact_results.append(
+                _verify_stable_identity_facts(
+                    summary_identity,
+                    observation=observation,
+                    comparison=comparison,
+                    model_environment=model_environment,
+                    measurement_payload=measurement_payload,
+                )
+            )
+            if prediction_identity is None:
+                prediction_identity_results.append(False)
+            else:
+                if (
+                    prediction_identity["stable_workload_identity_digest"]
+                    != stable_digest
+                ):
+                    raise ValueError("prediction identity points to another workload")
+                if prediction_identity["model_request_digest"] != stable_json_digest(
+                    request
+                ):
+                    raise ValueError("prediction identity model request digest mismatch")
+                prediction_identity_results.append(
+                    _verify_prediction_provenance(
+                        prediction_identity, model_environment
+                    )
+                )
+            if measurement_identity is None:
+                measurement_identity_results.append(False)
+            else:
+                if (
+                    measurement_identity["stable_workload_identity_digest"]
+                    != stable_digest
+                ):
+                    raise ValueError("measurement identity points to another workload")
+                compiled = comparison.get("compiled_kernel_identity")
+                if not isinstance(compiled, dict) or (
+                    measurement_identity["compiled_kernel_identity"] != compiled
+                ):
+                    raise ValueError("measurement compiled kernel identity mismatch")
+                if (
+                    measurement_identity["exact_cuda_symbol"]
+                    != comparison.get("cupti_kernel_name")
+                ):
+                    raise ValueError("measurement exact CUDA symbol mismatch")
+                if measurement_identity["launch_signature"] != compiled.get(
+                    "observed_launch_signature"
+                ):
+                    raise ValueError("measurement launch signature mismatch")
+                measurement_identity_results.append(
+                    _verify_measurement_provenance(
+                        measurement_identity, measurement_run_identity
+                    )
+                )
         periodic_request = _request(observation, "periodic.primary")
         whole = request.get("whole_kernel")
         if not isinstance(whole, dict):
             raise TypeError(f"native request has no whole_kernel: {kernel_class}")
+        source_summary_model_s = float(comparison["model_s"])
+        current_model_s = float(whole["kernel_body_s"])
+        measured_s = float(comparison["measured_s"])
+        if measured_s <= 0.0:
+            raise ValueError(f"CUPTI duration must be positive: {kernel_class}")
+        signed_relative_error = (current_model_s - measured_s) / measured_s
         row = {
             **comparison,
+            # CUPTI summaries freeze the model value that was present when the
+            # measurement inventory was created. A remediation analysis joins
+            # the same immutable CUPTI evidence to a newer model scan, so the
+            # active comparison must come from the selected native request in
+            # ``model_shards_dir``. Keep the frozen value for provenance.
+            "source_summary_model_s": source_summary_model_s,
+            "model_s": current_model_s,
+            "signed_relative_error": signed_relative_error,
+            "absolute_relative_error": abs(signed_relative_error),
+            "within_25_percent": abs(signed_relative_error) <= 0.25,
             "kernel_config": observation.get("kernel_config", {}),
             "kernel_call_arguments": observation.get("kernel_call_arguments", {}),
             "modeled_payload_bytes": _payload_bytes(
@@ -433,25 +759,104 @@ def build_analysis(
                 ),
             }
         )
-    return {
+    evidence_status = str(summary.get("evidence_status", "exploratory"))
+    formal_measurement_eligible = bool(
+        summary.get("formal_acceptance_eligible", False)
+    )
+    stable_identity_payload_joined = cross_version_identity_verified
+    cross_version_identity_verified = (
+        stable_identity_payload_joined
+        and bool(rows)
+        and all(stable_fact_results)
+    )
+    prediction_identity_verified = bool(rows) and all(prediction_identity_results)
+    measurement_identity_verified = bool(rows) and all(measurement_identity_results)
+    formal_comparison_eligible = (
+        formal_measurement_eligible
+        and cross_version_identity_verified
+        and prediction_identity_verified
+        and measurement_identity_verified
+    )
+    counts = {
+        **summary.get("counts", {}),
+        "within_25_percent": len(rows) - len(failing),
+        "over_25_percent": len(failing),
+        "analyzed_over_25_percent": len(failing),
+        "classified_not_comparable": len(not_comparable),
+    }
+    shard_index = _read_json(model_shards_dir / "index.json")
+    shard_files = [
+        model_shards_dir / str(row["output"])
+        for row in shard_index.get("shards", [])
+    ]
+    analysis = {
         "schema_version": "tileops-model-cupti-baseline-analysis/v1",
-        "evidence_status": "exploratory",
+        "evidence_status": evidence_status,
+        "measurement_evidence_formal": formal_measurement_eligible,
+        "cross_version_identity_verified": cross_version_identity_verified,
+        "stable_identity_payload_joined": stable_identity_payload_joined,
+        "prediction_identity_verified": prediction_identity_verified,
+        "measurement_identity_verified": measurement_identity_verified,
+        "formal_comparison_eligible": formal_comparison_eligible,
+        "comparison_status": (
+            "formal" if formal_comparison_eligible else "provisional"
+        ),
+        # A formal measurement and an exact cross-version join are still only
+        # regression evidence until the unseen scale inventory is frozen and
+        # revealed under its own contract.
         "formal_acceptance_eligible": False,
-        "unmet_gates": [
-            "compiled_artifact_exact_symbol_binding",
-            "immutable_resume_identity_and_artifact_validation",
-            "capture_interval_gpu_interference_monitoring",
-            "prefrozen_small_medium_large_acceptance_inventory",
-        ],
+        "unmet_gates": sorted(
+            (
+                []
+                if formal_measurement_eligible
+                else [
+                "compiled_artifact_exact_symbol_binding",
+                "immutable_resume_identity_and_artifact_validation",
+                "capture_interval_gpu_interference_monitoring",
+                ]
+            )
+            + (
+                []
+                if cross_version_identity_verified
+                else ["stable_workload_identity_exact_join"]
+            )
+            + (
+                []
+                if prediction_identity_verified
+                else ["prediction_identity_exact_binding"]
+            )
+            + (
+                []
+                if measurement_identity_verified
+                else ["measurement_evidence_identity_exact_binding"]
+            )
+            + ["unseen_scale_acceptance_inventory"]
+        ),
+        # Formal CUPTI evidence may precede the final frozen short/medium/long
+        # remediation inventory. Keep that concern separate from measurement
+        # evidence eligibility.
+        "remediation_acceptance_inventory_frozen": False,
         "source_summary": str(cupti_summary_path.resolve()),
         "source_summary_digest": summary.get("summary_digest"),
         "model_shards_dir": str(model_shards_dir.resolve()),
-        "environment": summary.get("environment"),
-        "counts": {
-            **summary.get("counts", {}),
-            "analyzed_over_25_percent": len(failing),
-            "classified_not_comparable": len(not_comparable),
+        "input_artifacts": {
+            "cupti_summary_sha256": file_sha256(cupti_summary_path),
+            "model_shard_index_sha256": file_sha256(model_shards_dir / "index.json"),
+            "model_shards": [
+                {"path": path.name, "sha256": file_sha256(path)}
+                for path in shard_files
+            ],
+            "model_environment_sha256": (
+                file_sha256(model_environment_path)
+                if model_environment_path is not None
+                else None
+            ),
         },
+        "environment": summary.get("environment"),
+        "source_size_groups": summary.get("by_input_size_tier", []),
+        "source_duration_groups": summary.get("by_duration_band", []),
+        "source_family_groups": summary.get("by_family", []),
+        "counts": counts,
         "issue_groups": issue_groups,
         "evidence_flag_counts": dict(
             sorted(
@@ -465,17 +870,30 @@ def build_analysis(
         "comparable_cases": rows,
         "not_comparable_cases": not_comparable,
     }
+    analysis["analysis_digest"] = stable_json_digest(analysis)
+    return analysis
 
 
 def _markdown(analysis: dict[str, Any]) -> str:
     counts = analysis["counts"]
     lines = [
-        "# TileOps 全仓模型时间与 CUPTI 实测探索性基线",
+        "# TileOps 全仓模型时间与 CUPTI 实测诊断基线",
         "",
         (
-            "> 本文只记录冻结代码上的探索性实验事实、误差形态和待验证假设，不包含模型修改。"
-            "当前 runner 尚未通过 exact-symbol、resume 和运行期间 GPU 干扰 gate，不能作为最终验收证据。"
+            "> 本文只记录冻结代码上的实验事实、误差形态和待验证假设，不包含模型修改。"
+            f"测量证据正式资格={analysis['measurement_evidence_formal']}，"
+            f"稳定 workload 身份连接={analysis['cross_version_identity_verified']}，"
+            f"跨版本比较状态={analysis['comparison_status']}。"
         ),
+        "",
+        f"- `analysis_digest={analysis['analysis_digest']}`",
+        f"- `comparison_status={analysis['comparison_status']}`",
+        f"- `measurement_evidence_formal={analysis['measurement_evidence_formal']}`",
+        f"- `cross_version_identity_verified={analysis['cross_version_identity_verified']}`",
+        f"- `prediction_identity_verified={analysis['prediction_identity_verified']}`",
+        f"- `measurement_identity_verified={analysis['measurement_identity_verified']}`",
+        f"- `formal_comparison_eligible={analysis['formal_comparison_eligible']}`",
+        f"- `formal_acceptance_eligible={analysis['formal_acceptance_eligible']}`",
         "",
         "## 结果摘要",
         "",
@@ -561,6 +979,19 @@ def _flat_rows(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {
             "evidence_status": analysis["evidence_status"],
+            "analysis_digest": analysis["analysis_digest"],
+            "comparison_status": analysis["comparison_status"],
+            "measurement_evidence_formal": analysis["measurement_evidence_formal"],
+            "cross_version_identity_verified": analysis[
+                "cross_version_identity_verified"
+            ],
+            "prediction_identity_verified": analysis[
+                "prediction_identity_verified"
+            ],
+            "measurement_identity_verified": analysis[
+                "measurement_identity_verified"
+            ],
+            "formal_comparison_eligible": analysis["formal_comparison_eligible"],
             "formal_acceptance_eligible": analysis["formal_acceptance_eligible"],
             "kernel_class": row["kernel_class"],
             "test_id": row["test_id"],
@@ -580,25 +1011,60 @@ def _flat_rows(analysis: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def verify_analysis_artifact_contract(
+    analysis: dict[str, Any],
+    flat_rows: list[dict[str, Any]],
+    markdown: str,
+) -> None:
+    """Ensure JSON, CSV rows, and Markdown expose identical eligibility."""
+
+    claimed_digest = analysis.get("analysis_digest")
+    payload = {key: value for key, value in analysis.items() if key != "analysis_digest"}
+    if claimed_digest != stable_json_digest(payload):
+        raise ValueError("analysis digest mismatch")
+    shared_fields = (
+        "analysis_digest",
+        "comparison_status",
+        "measurement_evidence_formal",
+        "cross_version_identity_verified",
+        "prediction_identity_verified",
+        "measurement_identity_verified",
+        "formal_comparison_eligible",
+        "formal_acceptance_eligible",
+    )
+    for row in flat_rows:
+        for field in shared_fields:
+            if row.get(field) != analysis.get(field):
+                raise ValueError(f"CSV eligibility field drifted: {field}")
+    for field in shared_fields:
+        marker = f"{field}={analysis[field]}"
+        if marker not in markdown:
+            raise ValueError(f"Markdown eligibility marker is missing: {field}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-shards-dir", type=Path, required=True)
     parser.add_argument("--cupti-summary", type=Path, required=True)
+    parser.add_argument("--model-environment", type=Path)
     parser.add_argument("--output-prefix", type=Path, required=True)
     arguments = parser.parse_args()
     analysis = build_analysis(
         model_shards_dir=arguments.model_shards_dir,
         cupti_summary_path=arguments.cupti_summary,
+        model_environment_path=arguments.model_environment,
     )
     arguments.output_prefix.parent.mkdir(parents=True, exist_ok=True)
+    markdown = _markdown(analysis)
+    flat_rows = _flat_rows(analysis)
+    verify_analysis_artifact_contract(analysis, flat_rows, markdown)
     arguments.output_prefix.with_suffix(".json").write_text(
         json.dumps(analysis, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     arguments.output_prefix.with_suffix(".md").write_text(
-        _markdown(analysis), encoding="utf-8"
+        markdown, encoding="utf-8"
     )
-    flat_rows = _flat_rows(analysis)
     fields = list(flat_rows[0]) if flat_rows else ["kernel_class"]
     with arguments.output_prefix.with_suffix(".csv").open(
         "w", encoding="utf-8", newline=""

@@ -249,6 +249,155 @@ def stable_json_digest(value: Any) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
+def _validated_identity_payload(
+    identity: Mapping[str, Any],
+    *,
+    schema_version: str,
+    required_fields: frozenset[str],
+) -> dict[str, Any]:
+    if identity.get("schema_version") != schema_version:
+        raise ValueError(f"unsupported identity schema: {identity.get('schema_version')!r}")
+    allowed = required_fields | {"schema_version", "identity_digest"}
+    missing = sorted(required_fields - set(identity))
+    unknown = sorted(set(identity) - allowed)
+    if missing or unknown:
+        raise ValueError(
+            f"identity schema mismatch: missing={missing!r}, unknown={unknown!r}"
+        )
+    digest = identity.get("identity_digest")
+    if not isinstance(digest, str) or len(digest) != 64:
+        raise ValueError("identity digest must be a SHA-256 hexadecimal string")
+    try:
+        int(digest, 16)
+    except ValueError as error:
+        raise ValueError("identity digest is not hexadecimal") from error
+    payload = {key: value for key, value in identity.items() if key != "identity_digest"}
+    if stable_json_digest(payload) != digest:
+        raise ValueError("identity digest does not match its canonical payload")
+    return payload
+
+
+def validate_stable_workload_identity(
+    identity: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate the prediction-independent identity used for formal joins."""
+
+    payload = _validated_identity_payload(
+        identity,
+        schema_version="stable-tileops-workload-identity/v1",
+        required_fields=frozenset(
+            {
+                "kernel_class",
+                "test_id",
+                "resolved_specialization",
+                "kernel_config",
+                "call_arguments",
+                "tir_identity",
+                "gpu_target",
+            }
+        ),
+    )
+    for name in ("kernel_class", "test_id"):
+        if not isinstance(payload[name], str) or not payload[name]:
+            raise TypeError(f"stable workload identity requires non-empty {name}")
+    for name in ("resolved_specialization", "kernel_config"):
+        if not isinstance(payload[name], Mapping):
+            raise TypeError(f"stable workload identity requires mapping {name}")
+    arguments = payload["call_arguments"]
+    if not isinstance(arguments, Mapping) or set(arguments) != {
+        "positional",
+        "keyword",
+    }:
+        raise TypeError("call_arguments must contain positional and keyword")
+    if not isinstance(arguments["positional"], list) or not isinstance(
+        arguments["keyword"], Mapping
+    ):
+        raise TypeError("call_arguments has invalid positional/keyword values")
+    tir = payload["tir_identity"]
+    if (
+        not isinstance(tir, Mapping)
+        or tir.get("kind") not in {"tvm_structural_hash", "primfunc_sha256"}
+        or not isinstance(tir.get("digest"), str)
+        or not tir["digest"]
+    ):
+        raise TypeError("tir_identity must name a supported kind and digest")
+    target = payload["gpu_target"]
+    if (
+        not isinstance(target, Mapping)
+        or not isinstance(target.get("architecture"), str)
+        or not target["architecture"]
+        or not isinstance(target.get("device_class"), str)
+        or not target["device_class"]
+    ):
+        raise TypeError("gpu_target requires architecture and device_class")
+    return payload
+
+
+def validate_prediction_identity(identity: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate one model result identity without conflating it with workload."""
+
+    payload = _validated_identity_payload(
+        identity,
+        schema_version="tileops-prediction-identity/v1",
+        required_fields=frozenset(
+            {
+                "stable_workload_identity_digest",
+                "adapter_revision",
+                "tilesight_revision",
+                "calibration_digest",
+                "model_request_digest",
+            }
+        ),
+    )
+    for name, value in payload.items():
+        if name == "schema_version":
+            continue
+        if not isinstance(value, str) or not value:
+            raise TypeError(f"prediction identity requires non-empty {name}")
+    return payload
+
+
+def validate_measurement_evidence_identity(
+    identity: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate the CUPTI run identity kept separately from prediction."""
+
+    payload = _validated_identity_payload(
+        identity,
+        schema_version="tileops-measurement-evidence-identity/v1",
+        required_fields=frozenset(
+            {
+                "stable_workload_identity_digest",
+                "compiled_kernel_identity",
+                "exact_cuda_symbol",
+                "launch_signature",
+                "gpu_uuid",
+                "measurement_contract_digest",
+                "run_digest",
+            }
+        ),
+    )
+    for name in (
+        "stable_workload_identity_digest",
+        "exact_cuda_symbol",
+        "gpu_uuid",
+        "measurement_contract_digest",
+        "run_digest",
+    ):
+        if not isinstance(payload[name], str) or not payload[name]:
+            raise TypeError(f"measurement identity requires non-empty {name}")
+    compiled = payload["compiled_kernel_identity"]
+    if (
+        not isinstance(compiled, Mapping)
+        or compiled.get("exact_lowered_symbol") != payload["exact_cuda_symbol"]
+        or not isinstance(compiled.get("compiled_artifact_digest"), str)
+    ):
+        raise ValueError("compiled kernel identity and exact symbol are inconsistent")
+    if not isinstance(payload["launch_signature"], list):
+        raise TypeError("measurement launch_signature must be a list")
+    return payload
+
+
 def validation_case_identity(record: Mapping[str, Any]) -> dict[str, Any]:
     """Bind one CUPTI case to the exact frozen model request it validates."""
 

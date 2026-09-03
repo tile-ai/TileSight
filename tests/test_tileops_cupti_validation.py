@@ -13,8 +13,11 @@ from analyze_tileops_model_cupti_baseline import (
     _cross_request_phase_contexts,
     _flat_rows,
     _issue_code,
+    _load_observations,
+    _markdown,
     _selected_timings,
     build_analysis,
+    verify_analysis_artifact_contract,
 )
 from run_tileops_model_cupti_validation import _verify_environment_manifest
 from summarize_tileops_model_cupti_validation import _merge_override_run
@@ -23,6 +26,28 @@ from tileops_cupti_pytest_plugin import (
     _cuda_kernel_symbols,
     _tensor_bytes,
 )
+
+
+def test_baseline_analysis_loads_batched_model_shards(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "index.json",
+        json.dumps({"shards": [{"output": "shard.json"}]}),
+    )
+    _write(
+        tmp_path / "shard.json",
+        json.dumps(
+            {
+                "profile_observations": [
+                    {"kernel_class": "module.First"},
+                    {"kernel_class": "module.Second"},
+                ]
+            }
+        ),
+    )
+
+    observations = _load_observations(tmp_path)
+
+    assert set(observations) == {"module.First", "module.Second"}
 from tileops_cupti_validation import (
     assign_input_size_terciles,
     compare_model_to_cupti,
@@ -31,6 +56,9 @@ from tileops_cupti_validation import (
     read_cupti_kernel_statistics,
     seal_result_payload,
     stable_json_digest,
+    validate_measurement_evidence_identity,
+    validate_prediction_identity,
+    validate_stable_workload_identity,
     validation_case_identity,
     verify_result_payload,
 )
@@ -39,6 +67,139 @@ from tileops_cupti_validation import (
 def _write(path: Path, text: str) -> Path:
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def _sealed_identity(payload: dict[str, object]) -> dict[str, object]:
+    return {**payload, "identity_digest": stable_json_digest(payload)}
+
+
+def _stable_workload_identity() -> dict[str, object]:
+    return _sealed_identity(
+        {
+            "schema_version": "stable-tileops-workload-identity/v1",
+            "kernel_class": "module.Kernel",
+            "test_id": "test_x",
+            "resolved_specialization": {},
+            "kernel_config": {"threads": 256},
+            "call_arguments": {
+                "positional": [
+                    {"kind": "tensor", "shape": [4096], "dtype": "float16"}
+                ],
+                "keyword": {},
+            },
+            "tir_identity": {
+                "kind": "tvm_structural_hash",
+                "digest": "0123456789abcdef",
+            },
+            "gpu_target": {
+                "architecture": "sm_90a",
+                "device_class": "NVIDIA H200",
+            },
+        }
+    )
+
+
+def _prediction_identity(
+    workload: dict[str, object], request: dict[str, object]
+) -> dict[str, object]:
+    return _sealed_identity(
+        {
+            "schema_version": "tileops-prediction-identity/v1",
+            "stable_workload_identity_digest": workload["identity_digest"],
+            "adapter_revision": "a" * 40,
+            "tilesight_revision": "b" * 40,
+            "calibration_digest": "c" * 64,
+            "model_request_digest": stable_json_digest(request),
+        }
+    )
+
+
+def _measurement_identity(
+    workload: dict[str, object],
+    compiled: dict[str, object],
+    *,
+    measurement_contract: dict[str, object] | None = None,
+    run_digest: str = "1" * 64,
+) -> dict[str, object]:
+    measurement_contract = measurement_contract or {"timing_source": "test"}
+    return _sealed_identity(
+        {
+            "schema_version": "tileops-measurement-evidence-identity/v1",
+            "stable_workload_identity_digest": workload["identity_digest"],
+            "compiled_kernel_identity": compiled,
+            "exact_cuda_symbol": compiled["exact_lowered_symbol"],
+            "launch_signature": compiled["observed_launch_signature"],
+            "gpu_uuid": "GPU-test",
+            "measurement_contract_digest": stable_json_digest(measurement_contract),
+            "run_digest": run_digest,
+        }
+    )
+
+
+def test_identity_validators_recompute_canonical_digests() -> None:
+    workload = _stable_workload_identity()
+    validate_stable_workload_identity(workload)
+
+    prediction = _sealed_identity(
+        {
+            "schema_version": "tileops-prediction-identity/v1",
+            "stable_workload_identity_digest": workload["identity_digest"],
+            "adapter_revision": "a" * 40,
+            "tilesight_revision": "b" * 40,
+            "calibration_digest": "c" * 64,
+            "model_request_digest": "d" * 64,
+        }
+    )
+    validate_prediction_identity(prediction)
+
+    measurement = _sealed_identity(
+        {
+            "schema_version": "tileops-measurement-evidence-identity/v1",
+            "stable_workload_identity_digest": workload["identity_digest"],
+            "compiled_kernel_identity": {
+                "exact_lowered_symbol": "main_kernel",
+                "compiled_artifact_digest": "e" * 64,
+            },
+            "exact_cuda_symbol": "main_kernel",
+            "launch_signature": [["GrdX", "2"], ["BlkX", "256"]],
+            "gpu_uuid": "GPU-test",
+            "measurement_contract_digest": "f" * 64,
+            "run_digest": "1" * 64,
+        }
+    )
+    validate_measurement_evidence_identity(measurement)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing_field",
+        "digest_tamper",
+        "payload_tamper",
+        "different_call",
+        "different_config",
+        "different_tir",
+    ],
+)
+def test_stable_workload_identity_rejects_incomplete_or_tampered_payload(
+    mutation: str,
+) -> None:
+    identity = _stable_workload_identity()
+    if mutation == "missing_field":
+        del identity["gpu_target"]
+    elif mutation == "digest_tamper":
+        identity["identity_digest"] = "0" * 64
+    elif mutation == "payload_tamper":
+        identity["test_id"] = "different_test"
+    elif mutation == "different_call":
+        identity["call_arguments"]["positional"][0]["shape"] = [8192]
+    elif mutation == "different_config":
+        identity["kernel_config"]["threads"] = 128
+    elif mutation == "different_tir":
+        identity["tir_identity"]["digest"] = "fedcba9876543210"
+
+    with pytest.raises((TypeError, ValueError)):
+        validate_stable_workload_identity(identity)
 
 
 def test_read_cupti_kernel_statistics_uses_trace_samples(tmp_path: Path) -> None:
@@ -646,8 +807,20 @@ def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
                 "profile_observations": [
                     {
                         "kernel_class": "module.Kernel",
-                        "kernel_config": {},
-                        "kernel_call_arguments": {},
+                        "test_id": "test_x",
+                        "entry_specialization": {},
+                        "kernel_config": {"threads": 256},
+                        "kernel_call_arguments": {
+                            "positional": [
+                                {
+                                    "kind": "tensor",
+                                    "shape": [4096],
+                                    "dtype": "float16",
+                                }
+                            ],
+                            "keyword": {},
+                        },
+                        "tir_structural_hash": "0123456789abcdef",
                         "model_performance": {
                             "diagnoses": [],
                             "request_reports": [
@@ -703,6 +876,10 @@ def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
             }
         ),
     )
+    summary_payload = json.loads(summary.read_text(encoding="utf-8"))
+    summary_payload.pop("summary_digest")
+    summary_payload["summary_digest"] = stable_json_digest(summary_payload)
+    _write(summary, json.dumps(summary_payload))
 
     analysis = build_analysis(model_shards_dir=shards, cupti_summary_path=summary)
 
@@ -714,4 +891,338 @@ def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
     )
     flat = _flat_rows(analysis)
     assert flat[0]["evidence_status"] == "exploratory"
+    assert flat[0]["comparison_status"] == "provisional"
+    assert flat[0]["measurement_evidence_formal"] is False
+    assert flat[0]["cross_version_identity_verified"] is False
+    assert flat[0]["prediction_identity_verified"] is False
+    assert flat[0]["measurement_identity_verified"] is False
+    assert flat[0]["formal_comparison_eligible"] is False
     assert flat[0]["formal_acceptance_eligible"] is False
+    markdown = _markdown(analysis)
+    assert "测量证据正式资格=False" in markdown
+    assert "稳定 workload 身份连接=False" in markdown
+    assert "prediction_identity_verified=False" in markdown
+    assert "measurement_identity_verified=False" in markdown
+    assert "跨版本比较状态=provisional" in markdown
+    verify_analysis_artifact_contract(analysis, flat, markdown)
+    tampered_flat = [dict(flat[0], formal_comparison_eligible=True)]
+    with pytest.raises(ValueError, match="CSV eligibility field drifted"):
+        verify_analysis_artifact_contract(analysis, tampered_flat, markdown)
+    with pytest.raises(ValueError, match="Markdown eligibility marker"):
+        verify_analysis_artifact_contract(analysis, flat, "incomplete report")
+    tampered_analysis = dict(analysis, comparison_status="formal")
+    with pytest.raises(ValueError, match="analysis digest mismatch"):
+        verify_analysis_artifact_contract(tampered_analysis, flat, markdown)
+
+
+def test_baseline_analysis_recomputes_error_from_current_model_shards(
+    tmp_path: Path,
+) -> None:
+    shards = tmp_path / "shards"
+    shards.mkdir()
+    _write(
+        shards / "index.json",
+        json.dumps({"shards": [{"output": "shard.json"}]}),
+    )
+    _write(
+        shards / "shard.json",
+        json.dumps(
+            {
+                "profile_observations": [
+                    {
+                        "kernel_class": "module.Kernel",
+                        "test_id": "test_x",
+                        "entry_specialization": {},
+                        "kernel_config": {"threads": 256},
+                        "kernel_call_arguments": {
+                            "positional": [
+                                {
+                                    "kind": "tensor",
+                                    "shape": [4096],
+                                    "dtype": "float16",
+                                }
+                            ],
+                            "keyword": {},
+                        },
+                        "tir_structural_hash": "0123456789abcdef",
+                        "model_performance": {
+                            "diagnoses": [],
+                            "request_reports": [
+                                {
+                                    "request_id": "native.full_kernel",
+                                    "whole_kernel": {
+                                        "waves": 1,
+                                        "work_units": 1,
+                                        "active_work_units": 1,
+                                        "wave_capacity": 132,
+                                        "resident_ctas_per_sm": 1,
+                                        "kernel_body_s": 1.2e-6,
+                                    },
+                                    "phases": [],
+                                    "official_graph": {},
+                                }
+                            ],
+                        },
+                    }
+                ]
+            }
+        ),
+    )
+    model_environment = tmp_path / "model-environment.json"
+    _write(
+        model_environment,
+        json.dumps(
+            {
+                "adapter_revision": "a" * 40,
+                "tilesight_source_revision": "b" * 40,
+                "calibration_profile_digest": "c" * 64,
+                "gpu": {"name": "NVIDIA H200"},
+            }
+        ),
+    )
+    summary = tmp_path / "summary.json"
+    _write(
+        summary,
+        json.dumps(
+            {
+                "summary_digest": "summary",
+                "evidence_status": "formal",
+                "formal_acceptance_eligible": True,
+                "counts": {
+                    "expected": 1,
+                    "comparable": 1,
+                    "within_25_percent": 0,
+                    "over_25_percent": 1,
+                    "not_comparable": 0,
+                },
+                "environment": {},
+                "comparable_rows": [
+                    {
+                        "kernel_class": "module.Kernel",
+                        "test_id": "test_x",
+                        "family": "unknown",
+                        "model_s": 4e-6,
+                        "measured_s": 1e-6,
+                        "cupti_p10_s": 0.9e-6,
+                        "cupti_p90_s": 1.1e-6,
+                        "signed_relative_error": 3.0,
+                        "absolute_relative_error": 3.0,
+                        "within_25_percent": False,
+                    }
+                ],
+                "not_comparable_rows": [],
+            }
+        ),
+    )
+    formal_summary_payload = json.loads(summary.read_text(encoding="utf-8"))
+    formal_summary_payload.pop("summary_digest")
+    formal_summary_payload["summary_digest"] = stable_json_digest(
+        formal_summary_payload
+    )
+    _write(summary, json.dumps(formal_summary_payload))
+
+    analysis = build_analysis(
+        model_shards_dir=shards,
+        cupti_summary_path=summary,
+        model_environment_path=model_environment,
+    )
+
+    row = analysis["comparable_cases"][0]
+    assert row["source_summary_model_s"] == 4e-6
+    assert row["model_s"] == 1.2e-6
+    assert row["signed_relative_error"] == pytest.approx(0.2)
+    assert row["within_25_percent"] is True
+    assert analysis["counts"]["within_25_percent"] == 1
+    assert analysis["counts"]["over_25_percent"] == 0
+    assert analysis["evidence_status"] == "formal"
+    assert analysis["measurement_evidence_formal"] is True
+    assert analysis["cross_version_identity_verified"] is False
+    assert analysis["formal_comparison_eligible"] is False
+    assert analysis["comparison_status"] == "provisional"
+    assert analysis["formal_acceptance_eligible"] is False
+    assert "stable_workload_identity_exact_join" in analysis["unmet_gates"]
+    assert "unseen_scale_acceptance_inventory" in analysis["unmet_gates"]
+    assert analysis["remediation_acceptance_inventory_frozen"] is False
+
+    identity = _stable_workload_identity()
+    shard_payload = json.loads((shards / "shard.json").read_text(encoding="utf-8"))
+    shard_payload["profile_observations"][0]["stable_workload_identity"] = identity
+    _write(shards / "shard.json", json.dumps(shard_payload))
+    summary_payload = json.loads(summary.read_text(encoding="utf-8"))
+    summary_payload.pop("summary_digest")
+    summary_payload["comparable_rows"][0]["stable_workload_identity"] = identity
+    summary_payload["summary_digest"] = stable_json_digest(summary_payload)
+    _write(summary, json.dumps(summary_payload))
+
+    verified = build_analysis(
+        model_shards_dir=shards,
+        cupti_summary_path=summary,
+        model_environment_path=model_environment,
+    )
+    assert verified["stable_identity_payload_joined"] is True
+    assert verified["cross_version_identity_verified"] is False
+    assert verified["prediction_identity_verified"] is False
+    assert verified["measurement_identity_verified"] is False
+    assert verified["formal_comparison_eligible"] is False
+    assert verified["comparison_status"] == "provisional"
+    assert verified["formal_acceptance_eligible"] is False
+    assert "stable_workload_identity_exact_join" in verified["unmet_gates"]
+    assert "prediction_identity_exact_binding" in verified["unmet_gates"]
+    assert "measurement_evidence_identity_exact_binding" in verified["unmet_gates"]
+
+    request = shard_payload["profile_observations"][0]["model_performance"][
+        "request_reports"
+    ][0]
+    shard_payload["profile_observations"][0]["prediction_identity"] = (
+        _prediction_identity(identity, request)
+    )
+    _write(shards / "shard.json", json.dumps(shard_payload))
+    compiled = {
+        "exact_lowered_symbol": "main_kernel",
+        "compiled_artifact_digest": "e" * 64,
+        "observed_launch_signature": [["GrdX", "1"], ["BlkX", "256"]],
+        "target": '{"arch":"sm_90a"}',
+    }
+    summary_payload.pop("summary_digest")
+    comparison = summary_payload["comparable_rows"][0]
+    comparison["kernel_config"] = identity["kernel_config"]
+    comparison["call_arguments"] = identity["call_arguments"]
+    comparison["tir_structural_hash"] = identity["tir_identity"]["digest"]
+    comparison["compiled_kernel_identity"] = compiled
+    comparison["cupti_kernel_name"] = "main_kernel"
+    measurement_contract = {"timing_source": "test"}
+    run_payload = {
+        "gpu_contract": {"uuid": "GPU-test", "name": "NVIDIA H200"},
+        "measurement_contract": measurement_contract,
+    }
+    run_digest = stable_json_digest(run_payload)
+    summary_payload["environment"] = {
+        "run_identity": {
+            "payload": run_payload,
+            "run_identity_digest": run_digest,
+        }
+    }
+    comparison["measurement_evidence_identity"] = _measurement_identity(
+        identity,
+        compiled,
+        measurement_contract=measurement_contract,
+        run_digest=run_digest,
+    )
+    summary_payload["summary_digest"] = stable_json_digest(summary_payload)
+    _write(summary, json.dumps(summary_payload))
+
+    fully_verified = build_analysis(
+        model_shards_dir=shards,
+        cupti_summary_path=summary,
+        model_environment_path=model_environment,
+    )
+    assert fully_verified["cross_version_identity_verified"] is True
+    assert fully_verified["prediction_identity_verified"] is True
+    assert fully_verified["measurement_identity_verified"] is True
+    assert fully_verified["formal_comparison_eligible"] is True
+    assert fully_verified["comparison_status"] == "formal"
+    assert fully_verified["formal_acceptance_eligible"] is False
+    assert fully_verified["unmet_gates"] == ["unseen_scale_acceptance_inventory"]
+
+    bad_shard = json.loads(json.dumps(shard_payload))
+    bad_shard["profile_observations"][0]["kernel_config"]["threads"] = 128
+    _write(shards / "shard.json", json.dumps(bad_shard))
+    with pytest.raises(ValueError, match="identity fact mismatch for kernel_config"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
+    _write(shards / "shard.json", json.dumps(shard_payload))
+
+    bad_shard = json.loads(json.dumps(shard_payload))
+    bad_shard["profile_observations"][0]["kernel_call_arguments"]["positional"][0][
+        "shape"
+    ] = [8192]
+    _write(shards / "shard.json", json.dumps(bad_shard))
+    with pytest.raises(ValueError, match="identity fact mismatch for call_arguments"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
+    _write(shards / "shard.json", json.dumps(shard_payload))
+
+    bad_shard = json.loads(json.dumps(shard_payload))
+    bad_prediction = bad_shard["profile_observations"][0]["prediction_identity"]
+    bad_prediction.pop("identity_digest")
+    bad_prediction["stable_workload_identity_digest"] = "0" * 64
+    bad_prediction["identity_digest"] = stable_json_digest(bad_prediction)
+    _write(shards / "shard.json", json.dumps(bad_shard))
+    with pytest.raises(ValueError, match="prediction identity points"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
+    _write(shards / "shard.json", json.dumps(shard_payload))
+
+    bad_shard = json.loads(json.dumps(shard_payload))
+    bad_prediction = bad_shard["profile_observations"][0]["prediction_identity"]
+    bad_prediction.pop("identity_digest")
+    bad_prediction["calibration_digest"] = "9" * 64
+    bad_prediction["identity_digest"] = stable_json_digest(bad_prediction)
+    _write(shards / "shard.json", json.dumps(bad_shard))
+    with pytest.raises(ValueError, match="calibration_digest"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
+    _write(shards / "shard.json", json.dumps(shard_payload))
+
+    bad_summary = json.loads(json.dumps(summary_payload))
+    bad_summary.pop("summary_digest")
+    bad_measurement = bad_summary["comparable_rows"][0][
+        "measurement_evidence_identity"
+    ]
+    bad_measurement.pop("identity_digest")
+    bad_measurement["stable_workload_identity_digest"] = "0" * 64
+    bad_measurement["identity_digest"] = stable_json_digest(bad_measurement)
+    bad_summary["summary_digest"] = stable_json_digest(bad_summary)
+    _write(summary, json.dumps(bad_summary))
+    with pytest.raises(ValueError, match="measurement identity points"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
+
+    for field, value, message in (
+        ("gpu_uuid", "GPU-other", "gpu_uuid"),
+        ("measurement_contract_digest", "8" * 64, "measurement_contract_digest"),
+        ("run_digest", "7" * 64, "run_digest"),
+    ):
+        bad_summary = json.loads(json.dumps(summary_payload))
+        bad_summary.pop("summary_digest")
+        bad_measurement = bad_summary["comparable_rows"][0][
+            "measurement_evidence_identity"
+        ]
+        bad_measurement.pop("identity_digest")
+        bad_measurement[field] = value
+        bad_measurement["identity_digest"] = stable_json_digest(bad_measurement)
+        bad_summary["summary_digest"] = stable_json_digest(bad_summary)
+        _write(summary, json.dumps(bad_summary))
+        with pytest.raises(ValueError, match=message):
+            build_analysis(
+                model_shards_dir=shards,
+                cupti_summary_path=summary,
+                model_environment_path=model_environment,
+            )
+
+    bad_summary = json.loads(json.dumps(summary_payload))
+    bad_summary.pop("summary_digest")
+    bad_summary["comparable_rows"][0]["cupti_kernel_name"] = "other_kernel"
+    bad_summary["summary_digest"] = stable_json_digest(bad_summary)
+    _write(summary, json.dumps(bad_summary))
+    with pytest.raises(ValueError, match="exact CUDA symbol mismatch"):
+        build_analysis(
+            model_shards_dir=shards,
+            cupti_summary_path=summary,
+            model_environment_path=model_environment,
+        )
