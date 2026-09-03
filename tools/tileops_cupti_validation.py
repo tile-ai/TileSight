@@ -288,6 +288,40 @@ def canonical_call_arguments(value: Any) -> Any:
     return value
 
 
+def canonical_semantic_entry_identity(value: Mapping[str, Any]) -> dict[str, str]:
+    """Project the process-stable identity already owned by the entry provider."""
+
+    if value.get("provider_status") != "single":
+        raise ValueError("semantic entry provider must resolve exactly one candidate")
+    if value.get("concrete_specialization_status") != "complete":
+        raise ValueError("semantic entry specialization identity is incomplete")
+    candidates = value.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) != 1:
+        raise ValueError("semantic entry evidence must contain exactly one candidate")
+    candidate = candidates[0]
+    if not isinstance(candidate, Mapping):
+        raise TypeError("semantic entry candidate must be a mapping")
+    entry_id = candidate.get("entry_id")
+    specialization_id = candidate.get("concrete_specialization_id")
+    if not _is_prefixed_sha256(entry_id, prefix="tke1:"):
+        raise ValueError("semantic entry candidate has no stable entry ID")
+    if not _is_prefixed_sha256(specialization_id, prefix="tks1:"):
+        raise ValueError("semantic entry candidate has no stable specialization ID")
+    return {
+        "provider_status": "single",
+        "concrete_specialization_status": "complete",
+        "entry_id": entry_id,
+        "concrete_specialization_id": specialization_id,
+    }
+
+
+def _is_prefixed_sha256(value: Any, *, prefix: str) -> bool:
+    if not isinstance(value, str) or not value.startswith(prefix):
+        return False
+    digest = value[len(prefix) :]
+    return len(digest) == 64 and all(character in "0123456789abcdef" for character in digest)
+
+
 def build_stable_workload_identity(
     *,
     kernel_class: str,
@@ -295,7 +329,7 @@ def build_stable_workload_identity(
     resolved_specialization: Mapping[str, Any],
     kernel_config: Mapping[str, Any],
     call_arguments: Mapping[str, Any],
-    tir_structural_hash: str,
+    semantic_entry_identity: Mapping[str, Any],
     gpu_architecture: str,
     gpu_device_class: str,
 ) -> dict[str, Any]:
@@ -303,16 +337,13 @@ def build_stable_workload_identity(
 
     return seal_identity_payload(
         {
-            "schema_version": "stable-tileops-workload-identity/v1",
+            "schema_version": "stable-tileops-workload-identity/v2",
             "kernel_class": kernel_class,
             "test_id": test_id,
             "resolved_specialization": dict(resolved_specialization),
             "kernel_config": dict(kernel_config),
             "call_arguments": canonical_call_arguments(call_arguments),
-            "tir_identity": {
-                "kind": "tvm_structural_hash",
-                "digest": tir_structural_hash,
-            },
+            "semantic_entry_identity": dict(semantic_entry_identity),
             "gpu_target": {
                 "architecture": gpu_architecture,
                 "device_class": gpu_device_class,
@@ -406,7 +437,7 @@ def validate_stable_workload_identity(
 
     payload = _validated_identity_payload(
         identity,
-        schema_version="stable-tileops-workload-identity/v1",
+        schema_version="stable-tileops-workload-identity/v2",
         required_fields=frozenset(
             {
                 "kernel_class",
@@ -414,7 +445,7 @@ def validate_stable_workload_identity(
                 "resolved_specialization",
                 "kernel_config",
                 "call_arguments",
-                "tir_identity",
+                "semantic_entry_identity",
                 "gpu_target",
             }
         ),
@@ -435,14 +466,24 @@ def validate_stable_workload_identity(
         arguments["keyword"], Mapping
     ):
         raise TypeError("call_arguments has invalid positional/keyword values")
-    tir = payload["tir_identity"]
-    if (
-        not isinstance(tir, Mapping)
-        or tir.get("kind") not in {"tvm_structural_hash", "primfunc_sha256"}
-        or not isinstance(tir.get("digest"), str)
-        or not tir["digest"]
+    semantic_entry = payload["semantic_entry_identity"]
+    if not isinstance(semantic_entry, Mapping) or set(semantic_entry) != {
+        "provider_status",
+        "concrete_specialization_status",
+        "entry_id",
+        "concrete_specialization_id",
+    }:
+        raise TypeError("semantic_entry_identity has invalid fields")
+    if semantic_entry.get("provider_status") != "single" or semantic_entry.get(
+        "concrete_specialization_status"
+    ) != "complete":
+        raise ValueError("semantic_entry_identity is not complete")
+    if not _is_prefixed_sha256(
+        semantic_entry.get("entry_id"), prefix="tke1:"
+    ) or not _is_prefixed_sha256(
+        semantic_entry.get("concrete_specialization_id"), prefix="tks1:"
     ):
-        raise TypeError("tir_identity must name a supported kind and digest")
+        raise ValueError("semantic_entry_identity has invalid stable IDs")
     target = payload["gpu_target"]
     if (
         not isinstance(target, Mapping)

@@ -511,7 +511,9 @@ def _run_capture(
             "prediction_identity": dict(prediction_identity),
             "kernel_config": metadata.get("kernel_config"),
             "call_arguments": metadata.get("call_arguments"),
-            "tir_structural_hash": compiled_identity.get("tir_structural_hash"),
+            "semantic_entry_identity": metadata.get(
+                "stable_workload_identity", {}
+            ).get("semantic_entry_identity"),
             "artifact_sha256": {
                 "capture_metadata": file_sha256(metadata_path),
                 "nsys_report": file_sha256(report_path),

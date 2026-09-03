@@ -324,7 +324,7 @@ def main() -> int:
             ),
             "kernel_config": row.get("kernel_config"),
             "call_arguments": row.get("call_arguments"),
-            "tir_structural_hash": row.get("tir_structural_hash"),
+            "semantic_entry_identity": row.get("semantic_entry_identity"),
             "compiled_kernel_identity": row.get("compiled_kernel_identity"),
             "gpu_state_before": row.get("gpu_state_before"),
             "gpu_state_after": row.get("gpu_state_after"),

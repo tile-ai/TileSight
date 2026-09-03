@@ -133,6 +133,38 @@ def _call_with_compiled_identity(callable_, *args, **kwargs):
     return result, identities[0]
 
 
+def _semantic_entry_identity(
+    kernel: Any,
+    call_args: tuple[Any, ...],
+    call_kwargs: Mapping[str, Any],
+) -> dict[str, str]:
+    """Rebuild the same pre-compilation semantic TIR identity as model scan."""
+
+    from tilesight_for_tilelang._tileops.entry_provider import (
+        SUPPORTED_TILEOPS_REVISION,
+        TileOpsEntryProviderV1,
+    )
+    resolution = TileOpsEntryProviderV1(
+        tileops_revision=SUPPORTED_TILEOPS_REVISION
+    ).resolve(kernel, call_args=call_args, call_kwargs=call_kwargs)
+    if resolution.status != 'single' or len(resolution.candidates) != 1:
+        raise RuntimeError(
+            'runtime semantic entry did not resolve to exactly one PrimFunc'
+        )
+    prim_func = resolution.candidates[0].prim_func
+    if prim_func is None:
+        raise RuntimeError('runtime semantic entry has no materialized PrimFunc')
+    candidate = resolution.candidates[0]
+    if not candidate.entry_id or not candidate.concrete_specialization_id:
+        raise RuntimeError('runtime semantic entry has no stable provider identity')
+    return {
+        'provider_status': 'single',
+        'concrete_specialization_status': 'complete',
+        'entry_id': candidate.entry_id,
+        'concrete_specialization_id': candidate.concrete_specialization_id,
+    }
+
+
 def _type_id(value: Any) -> str:
     return f'{type(value).__module__}.{type(value).__qualname__}'
 
@@ -285,6 +317,7 @@ def pytest_configure(config: pytest.Config) -> None:
             bytes_per_call=bytes_per_call,
             budget_bytes=budget,
         )
+        semantic_entry_identity = _semantic_entry_identity(self, args, kwargs)
 
         result = None
         compiled_identity = None
@@ -321,7 +354,7 @@ def pytest_configure(config: pytest.Config) -> None:
                 'positional': _json_value(args),
                 'keyword': _json_value(kwargs),
             },
-            tir_structural_hash=str(compiled_identity['tir_structural_hash']),
+            semantic_entry_identity=semantic_entry_identity,
             gpu_architecture=target['architecture'],
             gpu_device_class=properties.name,
         )
@@ -330,6 +363,16 @@ def pytest_configure(config: pytest.Config) -> None:
                 key
                 for key in set(runtime_stable) | set(expected_stable)
                 if runtime_stable.get(key) != expected_stable.get(key)
+            )
+            _write_metadata(
+                {
+                    'status': 'stable_workload_identity_mismatch',
+                    'mismatched_fields': mismatches,
+                    'expected_stable_workload_identity': expected_stable,
+                    'observed_stable_workload_identity': runtime_stable,
+                    'observed_semantic_entry_identity': semantic_entry_identity,
+                    'compiled_kernel_identity': compiled_identity,
+                }
             )
             raise RuntimeError(
                 'runtime workload facts differ from frozen identity: '

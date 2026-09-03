@@ -17,6 +17,7 @@ from typing import Any
 if __package__:
     from tools.tileops_cupti_validation import (
         canonical_call_arguments,
+        canonical_semantic_entry_identity,
         file_sha256,
         stable_json_digest,
         validate_measurement_evidence_identity,
@@ -26,6 +27,7 @@ if __package__:
 else:
     from tileops_cupti_validation import (
         canonical_call_arguments,
+        canonical_semantic_entry_identity,
         file_sha256,
         stable_json_digest,
         validate_measurement_evidence_identity,
@@ -401,15 +403,19 @@ def _verify_stable_identity_facts(
         if observed is None:
             return False
         _require_equal_fact(name=name, declared=identity[name], observed=observed)
-    tir = identity["tir_identity"]
-    if tir["kind"] != "tvm_structural_hash":
+    specialization_evidence = observation.get("specialization_evidence")
+    if not isinstance(specialization_evidence, dict):
         return False
-    if observation.get("tir_structural_hash") is None:
+    try:
+        observed_entry_identity = canonical_semantic_entry_identity(
+            specialization_evidence
+        )
+    except (TypeError, ValueError):
         return False
     _require_equal_fact(
-        name="tir_identity",
-        declared=tir["digest"],
-        observed=observation["tir_structural_hash"],
+        name="semantic_entry_identity",
+        declared=identity["semantic_entry_identity"],
+        observed=observed_entry_identity,
     )
 
     measurement_facts = {
@@ -421,13 +427,14 @@ def _verify_stable_identity_facts(
             if comparison.get("call_arguments") is not None
             else None
         ),
-        "tir_identity": comparison.get("tir_structural_hash"),
+        "semantic_entry_identity": comparison.get("semantic_entry_identity"),
     }
     for name, observed in measurement_facts.items():
         if observed is None:
             return False
-        declared = tir["digest"] if name == "tir_identity" else identity[name]
-        _require_equal_fact(name=f"measurement.{name}", declared=declared, observed=observed)
+        _require_equal_fact(
+            name=f"measurement.{name}", declared=identity[name], observed=observed
+        )
 
     if model_environment is None or measurement_payload is None:
         return False

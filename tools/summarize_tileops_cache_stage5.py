@@ -17,11 +17,13 @@ if __package__:
     from tools.tileops_cupti_validation import (
         build_prediction_identity,
         build_stable_workload_identity,
+        canonical_semantic_entry_identity,
     )
 else:
     from tileops_cupti_validation import (
         build_prediction_identity,
         build_stable_workload_identity,
+        canonical_semantic_entry_identity,
     )
 
 USABLE_CACHE_STATUSES = {"cache_complete", "cache_approximate"}
@@ -544,7 +546,7 @@ def _identity_pair(
     specialization = observation.get("entry_specialization")
     kernel_config = observation.get("kernel_config")
     call_arguments = observation.get("kernel_call_arguments")
-    tir_hash = observation.get("tir_structural_hash")
+    specialization_evidence = observation.get("specialization_evidence")
     gpu = environment.get("gpu")
     raw_request = _raw_model_request(observation, "native.full_kernel")
     if not (
@@ -553,7 +555,7 @@ def _identity_pair(
         and isinstance(specialization, dict)
         and isinstance(kernel_config, dict)
         and isinstance(call_arguments, dict)
-        and isinstance(tir_hash, str)
+        and isinstance(specialization_evidence, dict)
         and isinstance(gpu, dict)
         and isinstance(gpu.get("name"), str)
         and isinstance(raw_request, dict)
@@ -564,13 +566,19 @@ def _identity_pair(
         architecture = "sm_90a" if gpu["name"] == "NVIDIA H200" else None
     if architecture is None:
         return None, None
+    try:
+        semantic_entry_identity = canonical_semantic_entry_identity(
+            specialization_evidence
+        )
+    except (TypeError, ValueError):
+        return None, None
     stable = build_stable_workload_identity(
         kernel_class=kernel_class,
         test_id=test_id,
         resolved_specialization=specialization,
         kernel_config=kernel_config,
         call_arguments=call_arguments,
-        tir_structural_hash=tir_hash,
+        semantic_entry_identity=semantic_entry_identity,
         gpu_architecture=architecture,
         gpu_device_class=gpu["name"],
     )
@@ -817,6 +825,7 @@ def main() -> int:
                 "kernel_config": item.get("kernel_config"),
                 "kernel_call_arguments": item.get("kernel_call_arguments"),
                 "tir_structural_hash": item.get("tir_structural_hash"),
+                "specialization_evidence": item.get("specialization_evidence"),
                 "stable_workload_identity": stable_identity,
                 "prediction_identity": prediction_identity,
                 "disposition": disposition,

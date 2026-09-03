@@ -9,17 +9,23 @@ D0 只固定“测什么、如何确认测的是同一个 kernel、哪些数据�
 
 现在一次正式比较会分别保存三种身份：
 
-1. 稳定工作负载身份：测试入口、参数、kernel 配置、调用参数、TIR 结构摘要和目标 GPU；
+1. 稳定工作负载身份：测试入口、参数、kernel 配置、调用参数、TileOps 入口提供器生成的语义入口与具体特化身份，以及目标 GPU；
 2. 模型预测身份：稳定工作负载身份，加上 adapter、TileSight、定标表和模型请求的版本；
 3. 测量证据身份：稳定工作负载身份，加上实际编译产物、CUDA 函数、launch 形状、GPU UUID 和 CUPTI 采集合同。
 
-运行时会在 CUPTI 启动前重新生成稳定工作负载身份。参数、配置或 TIR 任一项不同都会拒绝比较，不再按 kernel 类名把不同版本的数据拼在一起。
+运行时会在 CUPTI 启动前调用同一个 `TileOpsEntryProviderV1`，重新生成稳定工作负载身份。参数、配置或语义入口任一项不同都会拒绝比较，不再按 kernel 类名把不同版本的数据拼在一起。
+
+### 身份契约修正
+
+D0 首版曾把 TVM `structural_hash(PrimFunc)` 放入稳定身份。实测证明，同一个 TileOps kernel 在不同 Python 进程中可得到不同的原始 TVM hash，因而该字段不能作为跨进程连接键。`stable-tileops-workload-identity/v2` 改用入口提供器已有的 `tke1` 语义入口身份和 `tks1` 具体特化身份。原始 TIR hash 仍可作为调试证据保存，但不参与工作负载连接。
+
+修正后，134 个正式回归案例均具有不重复的 `tke1/tks1` 身份对。这项修正发生在最终 CUPTI 重测之前，不改变 kernel 集合、模型输出或实测时间。
 
 ## 已冻结的四份清单
 
 | 文件 | 内容 | 数量 | 文件 SHA-256 |
 |---|---|---:|---|
-| `tileops-official-regression-inventory-v1.json` | 已知 TileOps 回归案例 | 134 | `427cdd3407c676f8f1f5f80b1ca5e6a444cea8bbda109f64a9146c4b73326bc7` |
+| `tileops-official-regression-inventory-v1.json` | 已知 TileOps 回归案例（内含 v2 稳定身份） | 134 | `8e43ecfa8ad50abf21729e4d359f857749ab3460e1ce7b605ad151ade2c015ae` |
 | `tileops-scale-residency-probes-v1.json` | 构造规模验收表前的编译与驻留探测 | 21 | `f750002a2a1488bacebfd674bac1709b4683897b6fc8c23736cf0d2c104c6c18` |
 | `tileops-scale-acceptance-inventory-v1.json` | 七种主要工作、三档单 CTA 工作量、三档 grid 的交叉验收案例 | 63 | `bda0a9184bf67327ce77b64a85355dde3a79b6368d1b8f20c80442a3a88b8d37` |
 | `h200-primitive-calibration-split-v1.json` | 独立微基准的训练点与留出验证点 | 264 | `93df7a395fbba97ce7760845a3499e8bfbfd0d7b2060ec8e693d97cb650a6073` |
@@ -46,15 +52,24 @@ D0 只固定“测什么、如何确认测的是同一个 kernel、哪些数据�
 
 ## D0 检查条件
 
-- 134 个回归案例均有可重建的稳定身份和预测身份；
+- 134 个回归案例均有可跨进程重建的 v2 稳定身份和预测身份；
 - 七类主要工作均有完整的 3×3 规模验收表；
 - 微基准训练集、微基准留出集和规模验收集职责分离；
 - 直接运行工具脚本与从测试中导入工具模块都能工作；
 - 本地新增及相关合同测试通过，完整测试套件通过后提交本阶段；
 - 正式 CUPTI 重测的原始证据另行保存，不能反向修改本文件中的冻结清单。
 
+## 提交前验证
+
+- v2 身份定向合同：44 项通过；
+- 安装后 CLI worker 定向合同：3 项通过；
+- 完整本地回归：789 项通过、78 项按环境跳过、283 个子测试通过，耗时 430.21 秒；
+- Ruff：本次变更的实验工具和测试文件全部通过。
+
+首次完整回归在未安装当前包的本机 Python 中有 3 个 CLI worker 测试失败：worker 子进程无法导入 `tilesight_for_tilelang`，因此未生成 `report.json`。按真实用户路径执行 `python -m pip install -e .` 后，3 项定向测试和完整回归均通过。这是测试环境前置条件，没有为此修改产品代码。
+
 ## 已知但不在 D0 修改的问题
 
-第一次正式身份重测发现少数案例的运行时事实与模型阶段冻结的事实不同。测量器会拒绝这些案例，而不是退回按类名连接。具体差异会在完成正式重测后单独记录和处理。
+第一次正式身份重测暴露了上述 TVM 原始 hash 的跨进程不稳定性。这不是 kernel 语义变化，已通过 v2 身份契约系统修正；没有放宽参数、特化、GPU 目标或编译产物的同一性检查。
 
 性能模型修正从 D1/D2 开始；D0 没有加入任何按 kernel 名称区分的性能规则。

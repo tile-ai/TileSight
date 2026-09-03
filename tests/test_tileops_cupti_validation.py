@@ -76,7 +76,7 @@ def _sealed_identity(payload: dict[str, object]) -> dict[str, object]:
 def _stable_workload_identity() -> dict[str, object]:
     return _sealed_identity(
         {
-            "schema_version": "stable-tileops-workload-identity/v1",
+            "schema_version": "stable-tileops-workload-identity/v2",
             "kernel_class": "module.Kernel",
             "test_id": "test_x",
             "resolved_specialization": {},
@@ -92,9 +92,11 @@ def _stable_workload_identity() -> dict[str, object]:
                 ],
                 "keyword": {},
             },
-            "tir_identity": {
-                "kind": "tvm_structural_hash",
-                "digest": "0123456789abcdef",
+            "semantic_entry_identity": {
+                "provider_status": "single",
+                "concrete_specialization_status": "complete",
+                "entry_id": "tke1:" + "1" * 64,
+                "concrete_specialization_id": "tks1:" + "2" * 64,
             },
             "gpu_target": {
                 "architecture": "sm_90a",
@@ -102,6 +104,24 @@ def _stable_workload_identity() -> dict[str, object]:
             },
         }
     )
+
+
+def _specialization_evidence() -> dict[str, object]:
+    identity = _stable_workload_identity()["semantic_entry_identity"]
+    return {
+        "provider_status": identity["provider_status"],
+        "concrete_specialization_status": identity[
+            "concrete_specialization_status"
+        ],
+        "candidates": [
+            {
+                "entry_id": identity["entry_id"],
+                "concrete_specialization_id": identity[
+                    "concrete_specialization_id"
+                ],
+            }
+        ],
+    }
 
 
 def _prediction_identity(
@@ -183,7 +203,7 @@ def test_identity_validators_recompute_canonical_digests() -> None:
         "payload_tamper",
         "different_call",
         "different_config",
-        "different_tir",
+        "different_semantic_entry",
     ],
 )
 def test_stable_workload_identity_rejects_incomplete_or_tampered_payload(
@@ -200,8 +220,8 @@ def test_stable_workload_identity_rejects_incomplete_or_tampered_payload(
         identity["call_arguments"]["positional"][0]["shape"] = [8192]
     elif mutation == "different_config":
         identity["kernel_config"]["threads"] = 128
-    elif mutation == "different_tir":
-        identity["tir_identity"]["digest"] = "fedcba9876543210"
+    elif mutation == "different_semantic_entry":
+        identity["semantic_entry_identity"]["entry_id"] = "tke1:" + "3" * 64
 
     with pytest.raises((TypeError, ValueError)):
         validate_stable_workload_identity(identity)
@@ -830,6 +850,7 @@ def test_baseline_analysis_machine_contract_is_explicitly_exploratory(
                             "keyword": {},
                         },
                         "tir_structural_hash": "0123456789abcdef",
+                        "specialization_evidence": _specialization_evidence(),
                         "model_performance": {
                             "diagnoses": [],
                             "request_reports": [
@@ -955,6 +976,7 @@ def test_baseline_analysis_recomputes_error_from_current_model_shards(
                             "keyword": {},
                         },
                         "tir_structural_hash": "0123456789abcdef",
+                        "specialization_evidence": _specialization_evidence(),
                         "model_performance": {
                             "diagnoses": [],
                             "request_reports": [
@@ -1097,7 +1119,7 @@ def test_baseline_analysis_recomputes_error_from_current_model_shards(
     comparison = summary_payload["comparable_rows"][0]
     comparison["kernel_config"] = identity["kernel_config"]
     comparison["call_arguments"] = identity["call_arguments"]
-    comparison["tir_structural_hash"] = identity["tir_identity"]["digest"]
+    comparison["semantic_entry_identity"] = identity["semantic_entry_identity"]
     comparison["compiled_kernel_identity"] = compiled
     comparison["cupti_kernel_name"] = "main_kernel"
     measurement_contract = {"timing_source": "test"}
