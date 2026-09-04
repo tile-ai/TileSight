@@ -1,0 +1,2194 @@
+{
+  "capture_contract": {
+    "counterbalanced_order": "even:zero-store;odd:store-zero",
+    "cuda_events_used": false,
+    "measurement_repetitions": 20,
+    "raw_tuple": [
+      "zero_activity_s",
+      "store_activity_s"
+    ],
+    "same_gpu_run_pair": true,
+    "same_process_pair": true,
+    "timing_source": "external_cupti_activity_timestamp",
+    "warmup_repetitions_per_body": 5
+  },
+  "case_count": 54,
+  "cases": [
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0000",
+      "case_spec_digest": "5991b95c39cda40a499d33bfebc21c3dd922a5dcf8993d70eba905e3e78140c7",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 25152000,
+        "launch_logical_bytes": 1006080,
+        "launch_pitch_bytes": 1006080,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17205021184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "4963abd6f7b8d7e924df03285f9c1c1080913ac78d8a71465a6f525f2ad2f1a8",
+        "stimulus_id": "stimulus.4963abd6f7b8d7e924df0328",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 7680
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0001",
+      "case_spec_digest": "439b2fcf1902c6d19b9c441580516253bb35b93768844611ad3874a2b74aaa4a",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 50496000,
+        "launch_logical_bytes": 2019840,
+        "launch_pitch_bytes": 2019840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17230365184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "4cb3749fe0236dec6ba2609aded9db8086afac7ea1b85338afe845555f3f7c8d",
+        "stimulus_id": "stimulus.4cb3749fe0236dec6ba2609a",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 7680
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0002",
+      "case_spec_digest": "cabd2e38317cbb21102bd286445a09204e03ff1d48c20bd56c029b1b64c0b29f",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 76224000,
+        "launch_logical_bytes": 3048960,
+        "launch_pitch_bytes": 3048960,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17256093184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "5b2dc95b0aedb171f305fd856a77ecf05d6ab7715cb26255bcf4f3fa577640e2",
+        "stimulus_id": "stimulus.5b2dc95b0aedb171f305fd85",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 7680
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0003",
+      "case_spec_digest": "c90ce3ccdaa403ee0a48981b51a1ca6df31b1424616c90ed166db57d2043df3f",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 50304000,
+        "launch_logical_bytes": 2012160,
+        "launch_pitch_bytes": 2012160,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17230173184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "2fa4ee23951724b80948b8295d948b9f042a3e53ed927a697841056da5db9043",
+        "stimulus_id": "stimulus.2fa4ee23951724b80948b829",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0004",
+      "case_spec_digest": "15ce49d2d69c89362b244b7b251f75d44db81c71d060b04fe97f2c0b5e314185",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100992000,
+        "launch_logical_bytes": 4039680,
+        "launch_pitch_bytes": 4039680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280861184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "f51d1784069bcd3caf86bcf3e9f8b9d48a5e9ee1c91f563e1ab2b771dca9c806",
+        "stimulus_id": "stimulus.f51d1784069bcd3caf86bcf3",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0005",
+      "case_spec_digest": "6bd7a4999dd06ab98652d1ea0798ccc957a83223973fe32cb07b8e61d48cc9b5",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 152448000,
+        "launch_logical_bytes": 6097920,
+        "launch_pitch_bytes": 6097920,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17332317184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "d6829f071d773711888ee7669dfab061366f803f699d91e1840c30460978f7b4",
+        "stimulus_id": "stimulus.d6829f071d773711888ee766",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0006",
+      "case_spec_digest": "23f6f121086d6ee90188885407a1ca71cadac9a2942584b3d96ec7c68a7397b1",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 50304000,
+        "launch_logical_bytes": 2012160,
+        "launch_pitch_bytes": 2012160,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17230173184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "cfd5f4478337c4a9bd080d15355ebe3dd6ca8dbc14d22e43127cca5772a62fa8",
+        "stimulus_id": "stimulus.cfd5f4478337c4a9bd080d15",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0007",
+      "case_spec_digest": "e8c3a2d74bf79da8a058a48903ff0b7bee91ed72368c699f5c9518ac3011b53f",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100992000,
+        "launch_logical_bytes": 4039680,
+        "launch_pitch_bytes": 4039680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280861184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "95c2cfe96474c7791f65be29153304776a62d6937ce6509ecf1b4b25e83396ce",
+        "stimulus_id": "stimulus.95c2cfe96474c7791f65be29",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0008",
+      "case_spec_digest": "38ff51c65452ff670caf7c5957bf090093e5988b4a509f86575df4926bffdf69",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 152448000,
+        "launch_logical_bytes": 6097920,
+        "launch_pitch_bytes": 6097920,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17332317184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "2f6476c61f0e8db825cf41fe7faf4e99d2858951ff94dce527e74dc3cf9f9174",
+        "stimulus_id": "stimulus.2f6476c61f0e8db825cf41fe",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0009",
+      "case_spec_digest": "fb80745521422a1e68b623f3f95e84967b9131a0cc7c010fd7711649abcb901a",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100608000,
+        "launch_logical_bytes": 4024320,
+        "launch_pitch_bytes": 4024320,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280477184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "46e3942f31b2c5e458b2de6cd2d9482ed92d24bcd75e6b98112c20606b22e289",
+        "stimulus_id": "stimulus.46e3942f31b2c5e458b2de6c",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0010",
+      "case_spec_digest": "3ebf55c65d4cec6ae62683057434249e080230521088eed516a6c2823cf6aa22",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201984000,
+        "launch_logical_bytes": 8079360,
+        "launch_pitch_bytes": 8079360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381853184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "195318eadef7e0e13a0da5d0a027969b762ca515a7b095b7373d502f3e8f606c",
+        "stimulus_id": "stimulus.195318eadef7e0e13a0da5d0",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0011",
+      "case_spec_digest": "91e72cb0a78f997e364bbe3a71bfe7a26910c7eb744adb60948a4402df402fd0",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 304896000,
+        "launch_logical_bytes": 12195840,
+        "launch_pitch_bytes": 12195840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17484765184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "a39dd93c450688204500a3c0319d4104568c764812f9ab21d05c957bef86975b",
+        "stimulus_id": "stimulus.a39dd93c450688204500a3c0",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0012",
+      "case_spec_digest": "6aa979652e5ac57e207c9d0d028f7e4cef4dffd185d7119d1a08ab43cde22c5b",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100608000,
+        "launch_logical_bytes": 4024320,
+        "launch_pitch_bytes": 4024320,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280477184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "46e6d09283fb163c444b62c508806d3b04571aa1480e2da38b0e26bd132cb689",
+        "stimulus_id": "stimulus.46e6d09283fb163c444b62c5",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0013",
+      "case_spec_digest": "d79e62842c5d0ae77b9392397db4a3273b248999c1d8f2dfe13015dd8af5a55d",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201984000,
+        "launch_logical_bytes": 8079360,
+        "launch_pitch_bytes": 8079360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381853184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "c0a0f849e713ec143dd8038a7fb3a5c45b4f23be0284061249658bee387a0f59",
+        "stimulus_id": "stimulus.c0a0f849e713ec143dd8038a",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0014",
+      "case_spec_digest": "cdf4d9a1263a55779143d5d7057542d2c114f006dbbaa4be2417079fbfd57ac7",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 304896000,
+        "launch_logical_bytes": 12195840,
+        "launch_pitch_bytes": 12195840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17484765184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "210c56b63c8761ed03e7079616a339e06d7c4f2a473e4c0200dd7f52507d1622",
+        "stimulus_id": "stimulus.210c56b63c8761ed03e70796",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1920,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0015",
+      "case_spec_digest": "c3a4e83e0b45515a0d05fc44b95cd091162828c2cd30ae1b19b3a376ee7473d2",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201216000,
+        "launch_logical_bytes": 8048640,
+        "launch_pitch_bytes": 8048640,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381085184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "f420c1734e3b27e488a97693a9d87d3a8c04d02c387f9709478ebc34a78a6b2a",
+        "stimulus_id": "stimulus.f420c1734e3b27e488a97693",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0016",
+      "case_spec_digest": "9c6ec3235fc8b76e703726fa93494a4d455493bda28900baf22fa7b741ef75e8",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 403968000,
+        "launch_logical_bytes": 16158720,
+        "launch_pitch_bytes": 16158720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17583837184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "52d8d20d7641893c35ebf9b0adfbdf7b844750b293614e0c92b578c422d2649f",
+        "stimulus_id": "stimulus.52d8d20d7641893c35ebf9b0",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0017",
+      "case_spec_digest": "17caee5522d49fc652a7ce45812086bbb1dd567a10988d6e4c48940de16ccc83",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 609792000,
+        "launch_logical_bytes": 24391680,
+        "launch_pitch_bytes": 24391680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17789661184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 96,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "2cc8efba84e07e811b28b8b05ab5650cf76f358eb82de4d2574cc8901d436f5b",
+        "stimulus_id": "stimulus.2cc8efba84e07e811b28b8b0",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0018",
+      "case_spec_digest": "928a8ce96399275d70b77dbca3040da9806acf3191fdba6c1a17ce2d06941ee9",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 50304000,
+        "launch_logical_bytes": 2012160,
+        "launch_pitch_bytes": 2012160,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17230173184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "140e39618a0aae5411264b97860f219573e43e1a84b4ca5de53ceee97dfb891d",
+        "stimulus_id": "stimulus.140e39618a0aae5411264b97",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0019",
+      "case_spec_digest": "aa40b5bb80d22353e76d8befcc8406f2a2a44429ed20008b3f621ba77797394c",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100992000,
+        "launch_logical_bytes": 4039680,
+        "launch_pitch_bytes": 4039680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280861184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "5466f50e8da3e21edd6d4fa4722eea553d77aabe6247fa7537877ea7ad03efdd",
+        "stimulus_id": "stimulus.5466f50e8da3e21edd6d4fa4",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0020",
+      "case_spec_digest": "000094a94a6cd082ec6bb2587cb156cfd7d3e8e2ed4d8468275a9065d8df030c",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 152448000,
+        "launch_logical_bytes": 6097920,
+        "launch_pitch_bytes": 6097920,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17332317184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "d82b4aa23057168dd0ef952c6d4119bdf0fb120a86cca10db9c7d9a2f577b2b8",
+        "stimulus_id": "stimulus.d82b4aa23057168dd0ef952c",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 15360
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0021",
+      "case_spec_digest": "4c14e483664ace822a029458b8af5974a3302eda599599b6f83f9a4a793e4383",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100608000,
+        "launch_logical_bytes": 4024320,
+        "launch_pitch_bytes": 4024320,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280477184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "77f1f89b8d923eaa6a9289fe4ee9d8ecb0ee62ee271f31c93147d6064fcf6b0b",
+        "stimulus_id": "stimulus.77f1f89b8d923eaa6a9289fe",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0022",
+      "case_spec_digest": "3173510136a40b7a323102158c8e034e8136b4d8af86368bcc05e1568e1d1b32",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201984000,
+        "launch_logical_bytes": 8079360,
+        "launch_pitch_bytes": 8079360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381853184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "329a37be4b58cb63b9782713c13ae8ea348bc02cea3267f2a12c5283e6c5d0fb",
+        "stimulus_id": "stimulus.329a37be4b58cb63b9782713",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0023",
+      "case_spec_digest": "bd6f17972f7cee289bf2afe573c99007745711b221153700bcb67dbdf0f9596b",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 304896000,
+        "launch_logical_bytes": 12195840,
+        "launch_pitch_bytes": 12195840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17484765184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "9e67ae48e8af5065a511c7a9efb8655ee7836ba3d421f751d051ef849ff0d015",
+        "stimulus_id": "stimulus.9e67ae48e8af5065a511c7a9",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0024",
+      "case_spec_digest": "c5508a5edfbcad74c3c056cb6a9210f3cf97b71b5344c1fab8daf41bdcbbf856",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100608000,
+        "launch_logical_bytes": 4024320,
+        "launch_pitch_bytes": 4024320,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280477184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "836fde154250edb905500e125ee2983b70f1900c8a082a1d1d733e89ae51aab1",
+        "stimulus_id": "stimulus.836fde154250edb905500e12",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0025",
+      "case_spec_digest": "887d8509a0fbff83f143d0078456e6fce1f97d7a2a42ca4b40143cbdf0e8d0df",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201984000,
+        "launch_logical_bytes": 8079360,
+        "launch_pitch_bytes": 8079360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381853184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "11f94f1490c4b389bdd72215ec6e982fbee4644a28162b03ccc9e340ba89ed32",
+        "stimulus_id": "stimulus.11f94f1490c4b389bdd72215",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0026",
+      "case_spec_digest": "bd866b180bc59daad79d3983d0c412f14c42d0e405a609f76e7dbf2aa9c104ff",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 304896000,
+        "launch_logical_bytes": 12195840,
+        "launch_pitch_bytes": 12195840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17484765184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "c3c0c14ea81da99774370e8ee308fe1d42507bb1ca214fcc2d726a7d013a80f1",
+        "stimulus_id": "stimulus.c3c0c14ea81da99774370e8e",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0027",
+      "case_spec_digest": "4afba8a444a77a20bb8d3b3bdc8126431aea4d5442fe310eb36fedd4b9b4571a",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201216000,
+        "launch_logical_bytes": 8048640,
+        "launch_pitch_bytes": 8048640,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381085184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "df97908544b144d560270bf03c3cc92059529c881f86bd865afa5324b5bf97bc",
+        "stimulus_id": "stimulus.df97908544b144d560270bf0",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0028",
+      "case_spec_digest": "81976f6e3a120fb728541384d198870ca45d65608051cf41af84c3223591f8d4",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 403968000,
+        "launch_logical_bytes": 16158720,
+        "launch_pitch_bytes": 16158720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17583837184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "1cc86c17cb66a2c60f7369017fe2858e8b31285eb8dc52d3282f5cfb8444e87f",
+        "stimulus_id": "stimulus.1cc86c17cb66a2c60f736901",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0029",
+      "case_spec_digest": "c7ca2fd733fc834cd24d4c8c1c6122a56fcd13c6550ed9018336a5f3895e12f6",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 609792000,
+        "launch_logical_bytes": 24391680,
+        "launch_pitch_bytes": 24391680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17789661184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "88cf379541ad68987a18d004dea57b72bdf66c6903be1189ff7f3d50f6576ff5",
+        "stimulus_id": "stimulus.88cf379541ad68987a18d004",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0030",
+      "case_spec_digest": "b22874852cb6bd94f8995d0b9dc306c9c47ae89e62f80886c2752a505af70ca9",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201216000,
+        "launch_logical_bytes": 8048640,
+        "launch_pitch_bytes": 8048640,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381085184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "141b744d7ec9dfe1358ef2332427c06ba48feb3879e817cb4a1a7fb4a23d6090",
+        "stimulus_id": "stimulus.141b744d7ec9dfe1358ef233",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0031",
+      "case_spec_digest": "5b02e61910c61a1463426e85d4ada7de27f5212892b4d4350ad799c9dacc57f6",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 403968000,
+        "launch_logical_bytes": 16158720,
+        "launch_pitch_bytes": 16158720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17583837184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "683bef3519f3dfa23effd8db0c032431dce5f63bdc51b0ccb761e9b724ffea04",
+        "stimulus_id": "stimulus.683bef3519f3dfa23effd8db",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0032",
+      "case_spec_digest": "14dd1776a604899533976813134cde41ba397013931633c3f5734ef8fd5bf332",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 609792000,
+        "launch_logical_bytes": 24391680,
+        "launch_pitch_bytes": 24391680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17789661184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "dd61025be4efcb640187ed6c330c1d24b412f204abb25a8dfd5af86dc5ef41d1",
+        "stimulus_id": "stimulus.dd61025be4efcb640187ed6c",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 3840,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0033",
+      "case_spec_digest": "e0d36af0ca91ae7672b32b85786beaadf7e4336b322b319cbf64a402ae05760a",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 402432000,
+        "launch_logical_bytes": 16097280,
+        "launch_pitch_bytes": 16097280,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17582301184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "b5f2fe7afe1675bc67779fdc85cdee30bac2215f493d6358f0af4da2dce919a5",
+        "stimulus_id": "stimulus.b5f2fe7afe1675bc67779fdc",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0034",
+      "case_spec_digest": "d7a86e110ae66366a7ab31b5e5e0dabc3ce6a72ebf490f5d2bdf091ba88c0f96",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 807936000,
+        "launch_logical_bytes": 32317440,
+        "launch_pitch_bytes": 32317440,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17987805184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "571418cba345e283346771d413f0f91ad6b7cd00f4957517f1ccb1f757459afd",
+        "stimulus_id": "stimulus.571418cba345e283346771d4",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0035",
+      "case_spec_digest": "e4367d82980204e729562dc2046cb0ad4014f0c4ed9d6d21c6b5815ab1ffa5d3",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 1219584000,
+        "launch_logical_bytes": 48783360,
+        "launch_pitch_bytes": 48783360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 18399453184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 256,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 192,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "0959c7711ce7a36f0dc2dee6fb77a20ce31b9f680824dae0eaa95d968e211810",
+        "stimulus_id": "stimulus.0959c7711ce7a36f0dc2dee6",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0036",
+      "case_spec_digest": "a45592dc646a186115b51ca3368e72382080f804870026c3b0e0c2e40df3eb3e",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 100608000,
+        "launch_logical_bytes": 4024320,
+        "launch_pitch_bytes": 4024320,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17280477184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "1d872656dcd27bd81828d2cd96d9cd89869366ea28013cc2d78b2bee83b042b7",
+        "stimulus_id": "stimulus.1d872656dcd27bd81828d2cd",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0037",
+      "case_spec_digest": "882e001224ec9a4d5d10308a5cc17b156501cceafb55e364a51deeb3b08cf767",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201984000,
+        "launch_logical_bytes": 8079360,
+        "launch_pitch_bytes": 8079360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381853184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "501758db44506baa07e6db29414390971180eddab0682266b7068f6f6cab5ba7",
+        "stimulus_id": "stimulus.501758db44506baa07e6db29",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0038",
+      "case_spec_digest": "0407510a2a96af0d6fc48a49d42706e443219f506b7717c28eba3315c968eae7",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 304896000,
+        "launch_logical_bytes": 12195840,
+        "launch_pitch_bytes": 12195840,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17484765184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "f89439fc3d913645a03900fa4c66f22004ae1836602fbf0282d03876bdf677d6",
+        "stimulus_id": "stimulus.f89439fc3d913645a03900fa",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 30720
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0039",
+      "case_spec_digest": "e5ffd932a579d39e4ebff87933d1655c260ed6c01fd82330cd275877835958cc",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201216000,
+        "launch_logical_bytes": 8048640,
+        "launch_pitch_bytes": 8048640,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381085184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "29eb941b56126c705fed4d8f92526b87e7b2ebecf9d0d02beb16dd8af75ba846",
+        "stimulus_id": "stimulus.29eb941b56126c705fed4d8f",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0040",
+      "case_spec_digest": "0e1785cbc1fb97c79eba6d7f3975141ea172eda32451202fabf4ef0a1ed35bfb",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 403968000,
+        "launch_logical_bytes": 16158720,
+        "launch_pitch_bytes": 16158720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17583837184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "4a22864e4ec070839829044a04c260602cbf94198fbd778debbf0797dd8d08f2",
+        "stimulus_id": "stimulus.4a22864e4ec070839829044a",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0041",
+      "case_spec_digest": "33cdcab1424e1ea0ca8ffc985433098c78f1d929a23f1fda0a1b00001d41692b",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 609792000,
+        "launch_logical_bytes": 24391680,
+        "launch_pitch_bytes": 24391680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17789661184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "373a2ba23071819273e817fe50a0a1a26e88f6af19c2143edf14642200e7e74b",
+        "stimulus_id": "stimulus.373a2ba23071819273e817fe",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0042",
+      "case_spec_digest": "8f65bccd717ca647f203098c07789fbfaee2db2bf7ff655ed940ba628a491a97",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 201216000,
+        "launch_logical_bytes": 8048640,
+        "launch_pitch_bytes": 8048640,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17381085184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "ce400e1851fb49f63eb7aef2394a11dea33ed5d970edf23fc90b8ea026444761",
+        "stimulus_id": "stimulus.ce400e1851fb49f63eb7aef2",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0043",
+      "case_spec_digest": "c76df11ab4d60d58458005b88000736feb5659d1fca9f27aad398576cda3182c",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 403968000,
+        "launch_logical_bytes": 16158720,
+        "launch_pitch_bytes": 16158720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17583837184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "5bce55ebe8c43c5e3ad7cfa6735adbecfb5fb43880f944a1515d06ae28e4e070",
+        "stimulus_id": "stimulus.5bce55ebe8c43c5e3ad7cfa6",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0044",
+      "case_spec_digest": "aadd56632d9737da71c354d2445383790550dfe60e42ca276b73c122a155b274",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 609792000,
+        "launch_logical_bytes": 24391680,
+        "launch_pitch_bytes": 24391680,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17789661184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "61d7505810d64d11d3bba287bb1b439eeb7a974246591a0ebd99529b9152dcd8",
+        "stimulus_id": "stimulus.61d7505810d64d11d3bba287",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 61440
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0045",
+      "case_spec_digest": "8d02c9c91170c49c33b32035bd46c43af3f84131a00b78e109aa0b74f32d98da",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 402432000,
+        "launch_logical_bytes": 16097280,
+        "launch_pitch_bytes": 16097280,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17582301184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "67160853b026c7e03321076245b0ccf2e4ee0d388d1f5e5cde9f62cf2d33ffeb",
+        "stimulus_id": "stimulus.67160853b026c7e033210762",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0046",
+      "case_spec_digest": "cd63852acf42085c268e4b6236d8878a453ae345bfc6733cd439cfe220b80ec5",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 807936000,
+        "launch_logical_bytes": 32317440,
+        "launch_pitch_bytes": 32317440,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17987805184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "8a25bd31797f0b494a9c90b11fd2bde4dfd3495f65fa3c721fcc04136b07e604",
+        "stimulus_id": "stimulus.8a25bd31797f0b494a9c90b1",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0047",
+      "case_spec_digest": "0113e5b118d4c62b08b6411468ccd07ffd3889515e5a4019d286aac5c50a5756",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 1219584000,
+        "launch_logical_bytes": 48783360,
+        "launch_pitch_bytes": 48783360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 18399453184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 8,
+        "stimulus_digest": "8c428a4390104cf378c92b524690287ee988e3f0030c80070eef090ffd81bb63",
+        "stimulus_id": "stimulus.8c428a4390104cf378c92b52",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0048",
+      "case_spec_digest": "f24acace78c1c012e7f5f5c4d16216b4934218e42702f13fe70a9c302f39ebdd",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 402432000,
+        "launch_logical_bytes": 16097280,
+        "launch_pitch_bytes": 16097280,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17582301184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "f5180fd410c184780636b82f0edac9aa03c77b1a7a2d49fc51cd8ebf4a8cd770",
+        "stimulus_id": "stimulus.f5180fd410c184780636b82f",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0049",
+      "case_spec_digest": "c42357eb8ecb0365273dddce6f8154a3a88cf0cdad6ec039e0a1311fef0f000a",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 807936000,
+        "launch_logical_bytes": 32317440,
+        "launch_pitch_bytes": 32317440,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17987805184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "bb3cbdec8260f9bf9e3fa5c905e269c9e5659f6a4d44404638b22cf5cc7f93b7",
+        "stimulus_id": "stimulus.bb3cbdec8260f9bf9e3fa5c9",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0050",
+      "case_spec_digest": "57217f34644c3e32a3940a50604415d6779b34f4f0b3a458b6978f0bdea35146",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 1219584000,
+        "launch_logical_bytes": 48783360,
+        "launch_pitch_bytes": 48783360,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 18399453184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 20,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "aae58138b825cff09ab3bf9ea25f76a9ac4a2d9b447b720d0b6b4c1bd1de2518",
+        "stimulus_id": "stimulus.aae58138b825cff09ab3bf9e",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 7680,
+        "total_logical_bytes_per_cta": 122880
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0051",
+      "case_spec_digest": "3c6e2d229539c9462977a4e155f5ed9e7f2b3e3e3f8935d95d0743f1f2f74d62",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 804864000,
+        "launch_logical_bytes": 32194560,
+        "launch_pitch_bytes": 32194560,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 17984733184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 131,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "e32df5b365f861512369661d3247063863040c1a6f63b9c1dc6a3ef2cb2605ba",
+        "stimulus_id": "stimulus.e32df5b365f861512369661d",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 245760
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0052",
+      "case_spec_digest": "209892512796588671da47405ffcc36eea6a1091cdaa5ca31322dc7e3cdaf032",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 1615872000,
+        "launch_logical_bytes": 64634880,
+        "launch_pitch_bytes": 64634880,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 18795741184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 263,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "cacc4c9fbe62dfbcdfd79293c6e82ed91073d63e84cbdf72ff8d51174e3f8303",
+        "stimulus_id": "stimulus.cacc4c9fbe62dfbcdfd79293",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 245760
+      }
+    },
+    {
+      "case_id": "h200.transfer.spatial_v4.holdout.0053",
+      "case_spec_digest": "bd11f92acbf4f2f169cd35f42e8176dc0b16b5eb0838ac7198b24b06a86ed3e2",
+      "fit_allowed": false,
+      "memory_contract": {
+        "allocation_bytes": 2439168000,
+        "launch_logical_bytes": 97566720,
+        "launch_pitch_bytes": 97566720,
+        "output_budget_bytes": 34359738368,
+        "required_free_bytes": 19619037184
+      },
+      "purpose": "composition_surface",
+      "role": "holdout",
+      "schema_version": "h200-transfer-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 512,
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "grid_ctas": 397,
+        "max_accesses_per_thread": 40,
+        "participating_threads": 384,
+        "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a",
+        "requested_resident_ctas_per_sm": 2,
+        "schema_version": "h200-transfer-stimulus/v1",
+        "semantic_access_bytes": 16,
+        "stimulus_digest": "300ac40621c2e3e5574a21edd04565703e6c7d59d0648a0f359ce0a8a5357b64",
+        "stimulus_id": "stimulus.300ac40621c2e3e5574a21ed",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 15360,
+        "total_logical_bytes_per_cta": 245760
+      }
+    }
+  ],
+  "design_evidence": {
+    "feature_order": [
+      "intercept",
+      "participating_threads",
+      "semantic_access_bytes",
+      "max_accesses_per_thread",
+      "total_logical_bytes_per_cta",
+      "grid_ctas",
+      "requested_resident_ctas_per_sm"
+    ],
+    "matrix_rank": 6,
+    "required_rank": 0,
+    "same_byte_orthogonal_control_values": [
+      15360,
+      30720,
+      61440,
+      122880
+    ]
+  },
+  "fit_allowed": false,
+  "frozen_before_measurement": true,
+  "inventory_digest": "86eaddbf14fa277724e758db2135c75a723ac94c6c43aef184f91aa6177cd8cd",
+  "maximum_allocation_bytes": 2439168000,
+  "memory_contract": {
+    "free_memory_reserve_bytes": 17179869184,
+    "one_case_allocation_live_at_a_time": true,
+    "output_budget_bytes": 34359738368,
+    "release_after_each_case": true
+  },
+  "program_contract": {
+    "files": {
+      "cuda_source": {
+        "path": "experiments/drivers/h200_transfer_calibration_control.cu",
+        "sha256": "b27a8844738ad3ee02ea7fd0d91a544f43b351140a04f25d85af270f52c8998d"
+      },
+      "inventory_builder": {
+        "path": "tools/h200_transfer_spatial_inventory_v4.py",
+        "sha256": "fff1980ee605745cf6ace482afb44726e974b72fd63af8f5fd41b30f3baed5eb"
+      },
+      "runner": {
+        "path": "tools/run_h200_transfer_spatial_v4.py",
+        "sha256": "64548baecda3ab80001016a82daaa8ec94a97383d567c19df0b88139b179bd1f"
+      },
+      "runner_helper": {
+        "path": "tools/run_h200_transfer_calibration.py",
+        "sha256": "5a9da2ce9c27814eb9f4af9ebf024fbcd8a3b777d4501b1c584ade91fc0077f9"
+      },
+      "sass_and_metadata_verifier": {
+        "path": "tools/h200_transfer_calibration_contract.py",
+        "sha256": "24472adcb4fa55a4110b83cd93d83531a5f1c5e738ab132316289c007bbd076e"
+      }
+    },
+    "program_contract_digest": "6f67909c1e9806883107cd82ebb6bfa70f5e22cd2817ef8128cb1b1806d6481a"
+  },
+  "role": "holdout",
+  "schema_version": "h200-transfer-spatial-inventory/v4",
+  "selection_contract": {
+    "original_p3_durations_read": false,
+    "retired_holdout_durations_read_for_fit": false,
+    "role_may_fit_model": false,
+    "v1_and_v3_holdouts_retired_before_model_change": true,
+    "v4_holdout_durations_read_before_freeze": false
+  },
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  }
+}

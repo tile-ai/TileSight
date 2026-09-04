@@ -14,7 +14,7 @@ manifest、分析器和报告不覆盖、不删除，便于复查公式变化和
 | v1 | 分离 CTA-local completion 与 global-memory service；建立 workload 级 H200 定标 | 完成 | 失败：6/54 超过 25%，最大 29.32% | 已退役，不可安装 | [`h200-transfer-t2-calibration-fit.json`](h200-transfer-t2-calibration-fit.json)、[`h200-transfer-t3-holdout-retired.json`](h200-transfer-t3-holdout-retired.json) |
 | v2 | 尝试用固定/对数 partial-overlap 系数组合 local 与 service | 失败：3/438 超过 25%，最大 28.31% | 未运行 | 已退役，不可安装 | [`h200-transfer-composition-v2-fit-failed.json`](h200-transfer-composition-v2-fit-failed.json) |
 | v3 | 将 local execution wave 与 CTA-assignment memory-service round 分开投影；无新增拟合参数 | 通过：0/438 超过 25%，最大 24.48% | 失败：5/54 超过 25%，最大 31.64% | 已退役，不可安装 | [`h200-transfer-spatial-v3-fit.json`](h200-transfer-spatial-v3-fit.json)、[`h200-transfer-spatial-v3-holdout-failed.json`](h200-transfer-spatial-v3-holdout-failed.json) |
-| v4 | 保留离散 execution wave；初始 resident window 内按 assignment cohort 服务，超过 resident capacity 的 CTA 作为连续 device-resource demand，不再形成孤立单-SM串行尾轮 | 待冻结 | 必须使用全新未见数据 | 不可安装 | 待生成 |
+| v4 | 保留离散 execution wave；初始 resident window 内按 assignment cohort 服务，超过 resident capacity 的 CTA 作为连续 device-resource demand，不再形成孤立单-SM串行尾轮 | 通过：0/438 超过 25%，最大 24.48% | 已冻结、尚未测量 | 不可安装 | [`h200-transfer-spatial-v4-fit.json`](h200-transfer-spatial-v4-fit.json)、[`h200-transfer-spatial-v4-freeze-20260904-cn.md`](h200-transfer-spatial-v4-freeze-20260904-cn.md) |
 
 ## v1
 
@@ -54,6 +54,12 @@ v4 可以使用 v1/v2 calibration 和已经退役的 v1/v3 holdout 做开发期�
 4. 新集合覆盖小于一个 SM wave、接近 resident capacity、超过 resident capacity
    的非整齐 grid；
 5. 分析器一次性给出 pass 或 `fail_retire_holdout`，失败后不得改写同一版本。
+
+冻结身份：
+
+- candidate pack digest：`2533dca3cfde62cee528c7a50a83881ab1038265fb3be4e20fbed7fc238bb0b5`；
+- fit report digest：`bb5c3651fa8bd6d9bf14d4889f6a9a098ce548c6bf33c90abf01eec3a8085ec8`；
+- holdout inventory digest：`86eaddbf14fa277724e758db2135c75a723ac94c6c43aef184f91aa6177cd8cd`。
 
 ## 产品回退信息
 

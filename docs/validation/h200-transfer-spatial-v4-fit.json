@@ -1,0 +1,194 @@
+{
+  "acceptance_metrics": {
+    "case_count": 438,
+    "maximum_absolute_relative_error": 0.24479166666666682,
+    "mean_absolute_relative_error": 0.07073855606716228,
+    "mean_signed_relative_error": -0.051530822105790346,
+    "median_absolute_relative_error": 0.059428418803418814,
+    "over_25_percent_count": 0
+  },
+  "group_metrics": {
+    "grid=176": {
+      "case_count": 48,
+      "maximum_absolute_relative_error": 0.1621376811594202,
+      "mean_absolute_relative_error": 0.05432422099281983,
+      "mean_signed_relative_error": -0.027655871310923254,
+      "median_absolute_relative_error": 0.04774995925684472,
+      "over_25_percent_count": 0
+    },
+    "grid=264": {
+      "case_count": 207,
+      "maximum_absolute_relative_error": 0.2410714285714286,
+      "mean_absolute_relative_error": 0.06886785802493266,
+      "mean_signed_relative_error": -0.0530911065894,
+      "median_absolute_relative_error": 0.05694444444444435,
+      "over_25_percent_count": 0
+    },
+    "grid=88": {
+      "case_count": 183,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.07715999092131512,
+      "mean_signed_relative_error": -0.05602819232462325,
+      "median_absolute_relative_error": 0.06250000000000025,
+      "over_25_percent_count": 0
+    },
+    "residency=2": {
+      "case_count": 438,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.07073855606716228,
+      "mean_signed_relative_error": -0.051530822105790346,
+      "median_absolute_relative_error": 0.059428418803418814,
+      "over_25_percent_count": 0
+    },
+    "rounds=1": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.08257018282820479,
+      "mean_signed_relative_error": -0.03362728159363699,
+      "median_absolute_relative_error": 0.04999999999999993,
+      "over_25_percent_count": 0
+    },
+    "rounds=12": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.18375162972620598,
+      "mean_absolute_relative_error": 0.07191024399800756,
+      "mean_signed_relative_error": -0.051981938017384446,
+      "median_absolute_relative_error": 0.05694444444444435,
+      "over_25_percent_count": 0
+    },
+    "rounds=128": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.16666666666666685,
+      "mean_absolute_relative_error": 0.056720302662196374,
+      "mean_signed_relative_error": -0.050347715177060284,
+      "median_absolute_relative_error": 0.031346536657085394,
+      "over_25_percent_count": 0
+    },
+    "rounds=16": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.18836320243961727,
+      "mean_absolute_relative_error": 0.08286615002815695,
+      "mean_signed_relative_error": -0.07426226357224965,
+      "median_absolute_relative_error": 0.08004385964912303,
+      "over_25_percent_count": 0
+    },
+    "rounds=2": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.185416666666667,
+      "mean_absolute_relative_error": 0.10117256393298063,
+      "mean_signed_relative_error": -0.05724895282186974,
+      "median_absolute_relative_error": 0.11541005291005312,
+      "over_25_percent_count": 0
+    },
+    "rounds=24": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.18402777777777782,
+      "mean_absolute_relative_error": 0.06918159231986597,
+      "mean_signed_relative_error": -0.060583454268700966,
+      "median_absolute_relative_error": 0.05687972214159509,
+      "over_25_percent_count": 0
+    },
+    "rounds=32": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.14444444444444457,
+      "mean_absolute_relative_error": 0.07954865704600236,
+      "mean_signed_relative_error": -0.07237273112007651,
+      "median_absolute_relative_error": 0.08760029560810827,
+      "over_25_percent_count": 0
+    },
+    "rounds=4": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.0808823529411767,
+      "mean_absolute_relative_error": 0.05994196239646934,
+      "mean_signed_relative_error": -0.030180057634564786,
+      "median_absolute_relative_error": 0.05637254901960786,
+      "over_25_percent_count": 0
+    },
+    "rounds=512": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.0898345153664303,
+      "mean_absolute_relative_error": 0.04680641427578772,
+      "mean_signed_relative_error": -0.04078132890673073,
+      "median_absolute_relative_error": 0.04118187259839315,
+      "over_25_percent_count": 0
+    },
+    "rounds=64": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.1621376811594202,
+      "mean_absolute_relative_error": 0.07523347162365296,
+      "mean_signed_relative_error": -0.07379536541026585,
+      "median_absolute_relative_error": 0.0787611189384699,
+      "over_25_percent_count": 0
+    },
+    "rounds=8": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.20189048239895702,
+      "mean_absolute_relative_error": 0.06612926433849922,
+      "mean_signed_relative_error": -0.04918692427115925,
+      "median_absolute_relative_error": 0.06458333333333298,
+      "over_25_percent_count": 0
+    },
+    "source=composition": {
+      "case_count": 144,
+      "maximum_absolute_relative_error": 0.18836320243961727,
+      "mean_absolute_relative_error": 0.07479786449242086,
+      "mean_signed_relative_error": -0.06515575531715023,
+      "median_absolute_relative_error": 0.07371794871794865,
+      "over_25_percent_count": 0
+    },
+    "source=original_completion": {
+      "case_count": 294,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.06875032336907644,
+      "mean_signed_relative_error": -0.04485738543083856,
+      "median_absolute_relative_error": 0.05287763253449531,
+      "over_25_percent_count": 0
+    },
+    "width=16": {
+      "case_count": 150,
+      "maximum_absolute_relative_error": 0.2410714285714286,
+      "mean_absolute_relative_error": 0.07470613417934857,
+      "mean_signed_relative_error": -0.06815416717147642,
+      "median_absolute_relative_error": 0.06676458757278785,
+      "over_25_percent_count": 0
+    },
+    "width=4": {
+      "case_count": 150,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.07194322245411199,
+      "mean_signed_relative_error": -0.04871023327862466,
+      "median_absolute_relative_error": 0.05694444444444456,
+      "over_25_percent_count": 0
+    },
+    "width=8": {
+      "case_count": 138,
+      "maximum_absolute_relative_error": 0.21874999999999986,
+      "mean_absolute_relative_error": 0.06511655117679707,
+      "mean_signed_relative_error": -0.036527826194355136,
+      "median_absolute_relative_error": 0.051376601005621206,
+      "over_25_percent_count": 0
+    }
+  },
+  "model_pack_digest": "2533dca3cfde62cee528c7a50a83881ab1038265fb3be4e20fbed7fc238bb0b5",
+  "new_holdout_read_for_fit": false,
+  "report_digest": "bb5c3651fa8bd6d9bf14d4889f6a9a098ce548c6bf33c90abf01eec3a8085ec8",
+  "retired_v1_holdout_read_for_fit": false,
+  "retired_v3_holdout_read_for_parameter_fit": false,
+  "retired_v3_holdout_read_for_structural_diagnosis": true,
+  "schema_version": "h200-transfer-spatial-fit-report/v4",
+  "selection": {
+    "derived_after_failed_v3_holdout": true,
+    "family": "resident_cohorts_plus_continuous_overflow",
+    "free_parameter_count": 0,
+    "holdout_unrevealed": true
+  },
+  "service_surface_above_acceptance_audit": {
+    "case_count": 24,
+    "maximum_absolute_relative_error": 0.17204301075268832,
+    "mean_absolute_relative_error": 0.03791540598298344,
+    "mean_signed_relative_error": -0.022063497965816765,
+    "median_absolute_relative_error": 0.030571144146384455,
+    "over_25_percent_count": 0
+  },
+  "status": "pass"
+}
