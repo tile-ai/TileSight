@@ -128,10 +128,22 @@ def _metrics(
     signed: list[float] = []
     for row in rows:
         local_s, service_s = _parts(row, baseline)
-        fraction = overlap(
-            int(row["stimulus"]["max_accesses_per_thread"]), parameters
+        stimulus = row["stimulus"]
+        acceptance = int(
+            baseline["finite_acceptance"][
+                "largest_demonstrated_cta_acceptance_bytes"
+            ]
         )
-        predicted = local_s + service_s - fraction * min(local_s, service_s)
+        if int(stimulus["total_logical_bytes_per_cta"]) <= acceptance:
+            # This is the independently demonstrated deferred region: local
+            # completion may precede HBM drain, while the full service remains
+            # present for recurrence/backpressure accounting.
+            predicted = local_s
+        else:
+            fraction = overlap(
+                int(stimulus["max_accesses_per_thread"]), parameters
+            )
+            predicted = local_s + service_s - fraction * min(local_s, service_s)
         observed = float(row["summary"]["paired_delta_median_s"])
         signed_error = (predicted - observed) / observed
         signed.append(signed_error)
@@ -327,7 +339,18 @@ def fit_composition_v2(
         "target": baseline_pack["target"],
         "supported_workload": baseline_pack["supported_workload"],
         "local_completion": baseline_pack["local_completion"],
-        "resource_service": baseline_pack["resource_service"],
+        "resource_service": {
+            **{
+                key: value
+                for key, value in baseline_pack["resource_service"].items()
+                if key != "completion_relation"
+            },
+            "completion_relation_policy": (
+                "deferred when physical bytes per CTA <= "
+                "largest_demonstrated_cta_acceptance_bytes; otherwise "
+                "completion-visible with calibrated phase overlap"
+            ),
+        },
         "finite_acceptance": baseline_pack["finite_acceptance"],
         "phase_composition": {
             key: value
