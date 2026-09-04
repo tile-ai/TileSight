@@ -15,7 +15,7 @@ from tools.h200_admission_split import (
     validate_admission_confirmation,
     validate_admission_split,
 )
-from tools.run_h200_admission_split import _partition_paired_cases
+from tools.run_h200_admission_split import _partition_paired_cases, _validate_manifest
 
 
 def test_admission_split_covers_observed_pairs_and_paired_bodies() -> None:
@@ -168,6 +168,14 @@ def test_runner_rejects_invalid_partition_contract() -> None:
         _partition_paired_cases(cases, partition_count=0, partition_index=0)
     with pytest.raises(ValueError, match="outside"):
         _partition_paired_cases(cases, partition_count=3, partition_index=3)
+
+
+def test_runner_accepts_both_frozen_admission_manifests() -> None:
+    _validate_manifest(build_admission_split())
+    _validate_manifest(build_admission_confirmation())
+
+    with pytest.raises(ValueError, match="unsupported"):
+        _validate_manifest({"schema_version": "unknown"})
 
 
 def test_runner_requires_one_continuous_idle_window(monkeypatch: pytest.MonkeyPatch) -> None:

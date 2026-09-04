@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from tools.h200_admission_split import validate_admission_split
+    from tools.h200_admission_split import (
+        validate_admission_confirmation,
+        validate_admission_split,
+    )
     from tools.run_tileops_model_cupti_validation import (
         _assert_idle_locked_gpu,
         _gpu_monitor_sample,
@@ -25,7 +28,10 @@ if __package__:
         stable_json_digest,
     )
 else:
-    from h200_admission_split import validate_admission_split
+    from h200_admission_split import (  # type: ignore[no-redef]
+        validate_admission_confirmation,
+        validate_admission_split,
+    )
     from run_tileops_model_cupti_validation import (
         _assert_idle_locked_gpu,
         _gpu_monitor_sample,
@@ -65,6 +71,16 @@ def _partition_paired_cases(
         if index % partition_count == partition_index
     }
     return [item for item in cases if item["pair_id"] in selected_pair_ids]
+
+
+def _validate_manifest(value: dict[str, Any]) -> None:
+    schema = value.get("schema_version")
+    if schema == "h200-admission-calibration-split/v1":
+        validate_admission_split(value)
+    elif schema == "h200-admission-confirmation-split/v1":
+        validate_admission_confirmation(value)
+    else:
+        raise ValueError("unsupported H200 admission manifest schema")
 
 
 def _compile_driver(arguments: argparse.Namespace) -> dict[str, Any]:
@@ -352,7 +368,7 @@ def main() -> int:
     if arguments.idle_wait_timeout_seconds <= 0:
         parser.error("idle wait timeout must be positive")
     split = json.loads(arguments.split_manifest.read_text(encoding="utf-8"))
-    validate_admission_split(split)
+    _validate_manifest(split)
     cases = _partition_paired_cases(
         split["cases"],
         partition_count=arguments.partition_count,
