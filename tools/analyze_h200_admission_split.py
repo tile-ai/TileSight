@@ -72,6 +72,17 @@ def _features(parameters: Mapping[str, Any], *, sm_count: int) -> list[float]:
     ]
 
 
+def _underfilled_features(
+    parameters: Mapping[str, Any], *, sm_count: int
+) -> list[float]:
+    active_ctas = int(parameters["active_ctas"])
+    residency = int(parameters["requested_resident_ctas_per_sm"])
+    capacity = sm_count * residency
+    tail = active_ctas % capacity
+    underfilled = tail > 0 and math.ceil(tail / residency) < sm_count
+    return [1.0, float(underfilled)]
+
+
 def _solve(matrix: list[list[float]], vector: list[float]) -> list[float]:
     size = len(vector)
     augmented = [matrix[row][:] + [vector[row]] for row in range(size)]
@@ -145,6 +156,14 @@ def _delta_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "maximum_s": max(values),
         "negative_count": sum(item < 0 for item in values),
     }
+
+
+def _candidate_metrics(actual: Sequence[float], predicted: Sequence[float]) -> dict[str, Any]:
+    rows = [
+        {"absolute_relative_error": abs(left - right) / left}
+        for left, right in zip(actual, predicted, strict=True)
+    ]
+    return _error_metrics(rows)
 
 
 def _validate_index(
@@ -288,16 +307,104 @@ def analyze(
         )
 
     training = [item for item in observations if item["split"] == "train"]
-    coefficients = _least_squares(
+    full_coefficients = _least_squares(
         [item["features"] for item in training],
         [item["cupti_median_s"] for item in training],
     )
+    training_actual = [item["cupti_median_s"] for item in training]
+    constant_coefficients = [statistics.median(training_actual)]
+    underfilled_coefficients = _least_squares(
+        [
+            _underfilled_features(item["parameters"], sm_count=sm_count)
+            for item in training
+        ],
+        training_actual,
+    )
+    candidates = {
+        "one_time_constant": {
+            "feature_names": ["intercept"],
+            "coefficients_s": constant_coefficients,
+            "training_metrics": _candidate_metrics(
+                training_actual,
+                [constant_coefficients[0]] * len(training),
+            ),
+        },
+        "constant_plus_underfilled_tail": {
+            "feature_names": ["intercept", "underfilled_tail"],
+            "coefficients_s": underfilled_coefficients,
+            "training_metrics": _candidate_metrics(
+                training_actual,
+                [
+                    sum(
+                        coefficient * feature
+                        for coefficient, feature in zip(
+                            underfilled_coefficients,
+                            _underfilled_features(
+                                item["parameters"], sm_count=sm_count
+                            ),
+                            strict=True,
+                        )
+                    )
+                    for item in training
+                ],
+            ),
+        },
+        "grid_warp_wave_surface": {
+            "feature_names": list(FEATURE_NAMES),
+            "coefficients_s": full_coefficients,
+            "training_metrics": _candidate_metrics(
+                training_actual,
+                [
+                    sum(
+                        coefficient * feature
+                        for coefficient, feature in zip(
+                            full_coefficients, item["features"], strict=True
+                        )
+                    )
+                    for item in training
+                ],
+            ),
+        },
+    }
+    selection_margin = 0.20
+    if (
+        candidates["one_time_constant"]["training_metrics"][
+            "maximum_absolute_relative_error"
+        ]
+        <= selection_margin
+    ):
+        selected_model = "one_time_constant"
+    elif (
+        candidates["constant_plus_underfilled_tail"]["training_metrics"][
+            "maximum_absolute_relative_error"
+        ]
+        <= selection_margin
+    ):
+        selected_model = "constant_plus_underfilled_tail"
+    else:
+        selected_model = "grid_warp_wave_surface"
+
+    def predict(item: Mapping[str, Any]) -> float:
+        if selected_model == "one_time_constant":
+            return constant_coefficients[0]
+        if selected_model == "constant_plus_underfilled_tail":
+            features = _underfilled_features(item["parameters"], sm_count=sm_count)
+            return sum(
+                coefficient * feature
+                for coefficient, feature in zip(
+                    underfilled_coefficients, features, strict=True
+                )
+            )
+        return sum(
+            coefficient * feature
+            for coefficient, feature in zip(
+                full_coefficients, item["features"], strict=True
+            )
+        )
+
     evaluated = []
     for item in observations:
-        predicted = sum(
-            coefficient * feature
-            for coefficient, feature in zip(coefficients, item["features"], strict=True)
-        )
+        predicted = predict(item)
         if predicted <= 0:
             raise ValueError(f"H200 admission model predicted non-positive time: {item['case_id']}")
         actual = item["cupti_median_s"]
@@ -327,9 +434,24 @@ def analyze(
                 "active_warps_per_sm + residency-specific physical waves"
             ),
             "acceptance_threshold": 0.25,
-            "owner_selection_deferred": True,
+            "training_selection_margin": selection_margin,
+            "selection_order": [
+                "one_time_constant",
+                "constant_plus_underfilled_tail",
+                "grid_warp_wave_surface",
+            ],
+            "selected_model": selected_model,
+            "holdout_may_change_selection": False,
+            "owner_selection_deferred_until_pair_additivity": True,
         },
-        "coefficients_s": dict(zip(FEATURE_NAMES, coefficients, strict=True)),
+        "candidate_models": candidates,
+        "selected_coefficients_s": dict(
+            zip(
+                candidates[selected_model]["feature_names"],
+                candidates[selected_model]["coefficients_s"],
+                strict=True,
+            )
+        ),
         "metrics": {
             "train": _error_metrics(train_rows),
             "holdout": _error_metrics(holdout_rows),
@@ -341,6 +463,12 @@ def analyze(
             "zero_work_holdout_case_count": len(holdout_rows),
             "holdout_all_within_25_percent": all(
                 item["within_25_percent"] for item in holdout_rows
+            ),
+            "selected_train_all_within_20_percent": (
+                candidates[selected_model]["training_metrics"][
+                    "maximum_absolute_relative_error"
+                ]
+                <= selection_margin
             ),
             "all_pairs_same_gpu_and_run": True,
         },

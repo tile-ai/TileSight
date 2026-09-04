@@ -81,6 +81,7 @@ def test_admission_analysis_fits_only_zero_work_train_and_accepts_holdout(
     )
 
     assert artifact["fit_contract"]["holdout_used_for_fit"] is False
+    assert artifact["fit_contract"]["selected_model"] == "grid_warp_wave_surface"
     assert artifact["gate"]["comparable_case_count"] == 470
     assert artifact["gate"]["all_pairs_same_gpu_and_run"] is True
     assert artifact["metrics"]["holdout"]["maximum_absolute_relative_error"] < 1e-8
@@ -112,8 +113,32 @@ def test_admission_analysis_holdout_does_not_change_coefficients(tmp_path: Path)
         source_manifest_path=manifest,
     )
 
-    assert observed["coefficients_s"] == baseline["coefficients_s"]
+    assert observed["fit_contract"]["selected_model"] == baseline["fit_contract"][
+        "selected_model"
+    ]
+    assert observed["selected_coefficients_s"] == baseline["selected_coefficients_s"]
     assert observed["gate"]["holdout_all_within_25_percent"] is False
+
+
+def test_admission_analysis_selects_simplest_training_model(tmp_path: Path) -> None:
+    split, manifest, indexes = _evidence(tmp_path)
+    for path, index in indexes:
+        for result in index["results"]:
+            result["measurement"]["median_s"] = (
+                0.82e-6 if result["body"] == "observable_store" else 0.80e-6
+            )
+            _seal(result, "result_digest")
+        _seal(index, "index_digest")
+        path.write_text(json.dumps(index), encoding="utf-8")
+
+    artifact = analyze(
+        split_manifest=split,
+        result_indexes=indexes,
+        source_manifest_path=manifest,
+    )
+
+    assert artifact["fit_contract"]["selected_model"] == "one_time_constant"
+    assert artifact["gate"]["holdout_all_within_25_percent"] is True
 
 
 def test_admission_analysis_rejects_cross_gpu_pair(tmp_path: Path) -> None:

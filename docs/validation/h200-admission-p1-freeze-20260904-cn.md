@@ -82,6 +82,10 @@ zero-work CUPTI 中位数约 0.672 µs，paired store 约 0.736 µs；`residency
 `pair_id` 输出，不参与 admission 拟合，也不在 P1 提前选择最终 cost owner。若该固定形式未通过留出
 Gate，必须原样报告并重新审阅模型形式，不能看过留出结果后静默换公式。
 
+训练集按“一次性常数 → 常数加 underfilled-tail → 完整 grid/warp/wave 曲面”的顺序选择最简单形式；
+前两种只有训练集逐点最大误差不超过 20% 才可选中。完整曲面仍使用上一段冻结的特征。25% 留出集只
+验证已经选中的形式，不能促使分析器改选；pair additivity 验证前仍不冻结最终 cost owner。
+
 ## 实施测试
 
 - 配对分区、连续空闲窗口和分析器定向测试：通过；
