@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tools.analyze_h200_transfer_calibration import summarize_raw_pairs
+from tools.analyze_h200_transfer_holdout import predict_holdout_body_s
 from tools.fit_h200_transfer_calibration import fit_transfer_model
 from tools.h200_transfer_calibration_contract import (
     expected_trace_order,
@@ -364,3 +365,34 @@ def test_transfer_fitter_rejects_noncalibration_artifact() -> None:
     )
     with pytest.raises(ValueError, match="holdout or P3"):
         fit_transfer_model(observations)
+
+
+def test_transfer_holdout_projection_interpolates_residency_and_keeps_service() -> None:
+    pack, _report = fit_transfer_model(_synthetic_calibration_observations())
+    stimulus = next(
+        case["stimulus"]
+        for case in build_transfer_inventories()["holdout"]["cases"]
+        if case["stimulus"]["requested_resident_ctas_per_sm"] == 3
+    )
+    projection = predict_holdout_body_s(stimulus, pack)
+    left = pack["resource_service"][
+        "per_sm_bandwidth_bytes_per_s_by_residency"
+    ]["2"]
+    right = pack["resource_service"][
+        "per_sm_bandwidth_bytes_per_s_by_residency"
+    ]["4"]
+    assert projection["interpolated_per_sm_bandwidth_bytes_per_s"] == pytest.approx(
+        (left + right) / 2
+    )
+    assert projection["predicted_body_s"] > 0
+    assert projection["wave_records"]
+
+
+def test_transfer_holdout_projection_rejects_out_of_domain_width() -> None:
+    pack, _report = fit_transfer_model(_synthetic_calibration_observations())
+    stimulus = copy.deepcopy(
+        build_transfer_inventories()["holdout"]["cases"][0]["stimulus"]
+    )
+    stimulus["semantic_access_bytes"] = 32
+    with pytest.raises(ValueError, match="semantic_access_bytes"):
+        predict_holdout_body_s(stimulus, pack)
