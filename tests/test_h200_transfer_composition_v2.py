@@ -11,6 +11,7 @@ from tools.analyze_h200_transfer_composition_holdout_v2 import (
     predict_composition_holdout_body_s,
 )
 from tools.fit_h200_transfer_composition_v2 import _candidate_families, _parts
+from tools.fit_h200_transfer_spatial_v3 import predict_spatial_v3_body_s
 from tools.h200_transfer_composition_inventory_v2 import (
     FILENAMES,
     build_composition_v2_inventories,
@@ -195,3 +196,37 @@ def test_composition_holdout_pack_validation_rejects_digest_tampering(
     path.write_text(json.dumps(pack), encoding="utf-8")
     with pytest.raises(ValueError, match="fitter source drifted"):
         _load_and_validate_pack(path)
+
+
+def test_spatial_v3_separates_execution_waves_from_service_rounds(
+    inventories: dict[str, dict[str, object]],
+) -> None:
+    pack = _synthetic_composition_pack()
+    stimulus = copy.deepcopy(inventories["holdout"]["cases"][-1]["stimulus"])
+    projection = predict_spatial_v3_body_s(stimulus, pack)
+    assert projection["execution_wave_capacity"] == 264
+    assert projection["execution_wave_count"] == 2
+    assert projection["service_assignment_round_count"] == 3
+    assert [
+        item["active_ctas"] for item in projection["service_assignment_rounds"]
+    ] == [132, 132, 1]
+    assert projection["predicted_body_s"] == pytest.approx(
+        max(
+            projection["local_completion_wave_sum_s"],
+            projection["resource_service_round_sum_s"],
+        )
+    )
+
+
+def test_spatial_v3_grid_176_is_not_packed_onto_88_sms(
+    inventories: dict[str, dict[str, object]],
+) -> None:
+    pack = _synthetic_composition_pack()
+    stimulus = copy.deepcopy(inventories["calibration"]["cases"][0]["stimulus"])
+    stimulus["grid_ctas"] = 176
+    projection = predict_spatial_v3_body_s(stimulus, pack)
+    assert projection["execution_wave_count"] == 1
+    assert [
+        item["active_physical_sms"]
+        for item in projection["service_assignment_rounds"]
+    ] == [132, 44]

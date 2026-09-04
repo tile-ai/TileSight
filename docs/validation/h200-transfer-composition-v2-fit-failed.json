@@ -1,0 +1,294 @@
+{
+  "candidate_families": [
+    {
+      "complexity_rank": 0,
+      "family": "complete_overlap",
+      "formula": "max(local_completion_s, resource_service_s)",
+      "metrics": {
+        "case_count": 438,
+        "maximum_absolute_relative_error": 0.3518518518518519,
+        "mean_absolute_relative_error": 0.07856975559367625,
+        "mean_signed_relative_error": -0.06176571802789296,
+        "median_absolute_relative_error": 0.0566584967320262,
+        "over_25_percent_count": 12
+      },
+      "parameters": {}
+    },
+    {
+      "complexity_rank": 1,
+      "family": "fixed_partial_overlap",
+      "formula": "local_completion_s + resource_service_s - overlap_fraction * min(local_completion_s, resource_service_s)",
+      "metrics": {
+        "case_count": 438,
+        "maximum_absolute_relative_error": 0.35660788075560795,
+        "mean_absolute_relative_error": 0.07557331799074112,
+        "mean_signed_relative_error": 0.014821890409804915,
+        "median_absolute_relative_error": 0.05680094491853378,
+        "over_25_percent_count": 3
+      },
+      "parameters": {
+        "fraction": 0.75
+      },
+      "search_domain": {
+        "fraction": [
+          0.0,
+          1.0,
+          0.025
+        ]
+      }
+    },
+    {
+      "complexity_rank": 2,
+      "family": "log_round_partial_overlap",
+      "formula": "local + service - clamp(intercept + slope * log2(rounds), 0, 1) * min(local, service)",
+      "metrics": {
+        "case_count": 438,
+        "maximum_absolute_relative_error": 0.2831213743864345,
+        "mean_absolute_relative_error": 0.07135775889691445,
+        "mean_signed_relative_error": 0.004555604112286032,
+        "median_absolute_relative_error": 0.0539079474754545,
+        "over_25_percent_count": 3
+      },
+      "parameters": {
+        "intercept": 0.9,
+        "slope_per_log2_round": -0.025
+      },
+      "search_domain": {
+        "intercept": [
+          0.0,
+          1.0,
+          0.05
+        ],
+        "slope_per_log2_round": [
+          -0.2,
+          0.2,
+          0.025
+        ]
+      }
+    }
+  ],
+  "group_metrics": {
+    "grid=176": {
+      "case_count": 48,
+      "maximum_absolute_relative_error": 0.2831213743864345,
+      "mean_absolute_relative_error": 0.13189776945772513,
+      "mean_signed_relative_error": -0.12199491883880846,
+      "median_absolute_relative_error": 0.15623499049764267,
+      "over_25_percent_count": 2
+    },
+    "grid=264": {
+      "case_count": 207,
+      "maximum_absolute_relative_error": 0.2410714285714286,
+      "mean_absolute_relative_error": 0.052115396568211625,
+      "mean_signed_relative_error": 0.007793120099145799,
+      "median_absolute_relative_error": 0.037500000000000325,
+      "over_25_percent_count": 0
+    },
+    "grid=88": {
+      "case_count": 183,
+      "maximum_absolute_relative_error": 0.27389315230224304,
+      "mean_absolute_relative_error": 0.07724436269539846,
+      "mean_signed_relative_error": 0.0340870756553055,
+      "median_absolute_relative_error": 0.06250000000000025,
+      "over_25_percent_count": 1
+    },
+    "participants=128": {
+      "case_count": 98,
+      "maximum_absolute_relative_error": 0.2410714285714286,
+      "mean_absolute_relative_error": 0.08230622353912799,
+      "mean_signed_relative_error": 0.01929920953327598,
+      "median_absolute_relative_error": 0.06966835143573327,
+      "over_25_percent_count": 0
+    },
+    "participants=256": {
+      "case_count": 72,
+      "maximum_absolute_relative_error": 0.2831213743864345,
+      "mean_absolute_relative_error": 0.08306746070114812,
+      "mean_signed_relative_error": 0.002318294920457497,
+      "median_absolute_relative_error": 0.06522671568627458,
+      "over_25_percent_count": 1
+    },
+    "participants=32": {
+      "case_count": 54,
+      "maximum_absolute_relative_error": 0.2031249999999992,
+      "mean_absolute_relative_error": 0.07048619628672363,
+      "mean_signed_relative_error": 0.008092743662841755,
+      "median_absolute_relative_error": 0.055548209919489756,
+      "over_25_percent_count": 0
+    },
+    "participants=512": {
+      "case_count": 62,
+      "maximum_absolute_relative_error": 0.27389315230224304,
+      "mean_absolute_relative_error": 0.08476597135881657,
+      "mean_signed_relative_error": -0.0348525097626107,
+      "median_absolute_relative_error": 0.056809439143144236,
+      "over_25_percent_count": 2
+    },
+    "participants=64": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.05519591863232235,
+      "mean_signed_relative_error": 0.015825493453342082,
+      "median_absolute_relative_error": 0.035591190833959126,
+      "over_25_percent_count": 0
+    },
+    "participants=8": {
+      "case_count": 62,
+      "maximum_absolute_relative_error": 0.2031249999999992,
+      "mean_absolute_relative_error": 0.051265384175687184,
+      "mean_signed_relative_error": 0.0038172236989502764,
+      "median_absolute_relative_error": 0.037499999999999686,
+      "over_25_percent_count": 0
+    },
+    "rounds=1": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.27389315230224304,
+      "mean_absolute_relative_error": 0.08267013338770621,
+      "mean_signed_relative_error": -0.028031826618717733,
+      "median_absolute_relative_error": 0.057085465040010164,
+      "over_25_percent_count": 1
+    },
+    "rounds=12": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.2289842823250536,
+      "mean_absolute_relative_error": 0.06728768835666636,
+      "mean_signed_relative_error": -0.013275268139901448,
+      "median_absolute_relative_error": 0.044416363259013714,
+      "over_25_percent_count": 0
+    },
+    "rounds=128": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.23036331358699802,
+      "mean_absolute_relative_error": 0.06742559796170305,
+      "mean_signed_relative_error": 0.06620199573136386,
+      "median_absolute_relative_error": 0.05207961630009848,
+      "over_25_percent_count": 0
+    },
+    "rounds=16": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.2831213743864345,
+      "mean_absolute_relative_error": 0.07631528549540602,
+      "mean_signed_relative_error": -0.03250261668266623,
+      "median_absolute_relative_error": 0.04161324786324778,
+      "over_25_percent_count": 2
+    },
+    "rounds=2": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.1291666666666663,
+      "mean_absolute_relative_error": 0.09575324487433866,
+      "mean_signed_relative_error": -0.01982008515211665,
+      "median_absolute_relative_error": 0.09189453125000008,
+      "over_25_percent_count": 0
+    },
+    "rounds=24": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.2133441289692396,
+      "mean_absolute_relative_error": 0.07602583911203914,
+      "mean_signed_relative_error": -0.014677384977664762,
+      "median_absolute_relative_error": 0.06236063144275185,
+      "over_25_percent_count": 0
+    },
+    "rounds=32": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.09472569444444462,
+      "mean_absolute_relative_error": 0.04727124083466049,
+      "mean_signed_relative_error": -0.01281492345462895,
+      "median_absolute_relative_error": 0.03902261636636606,
+      "over_25_percent_count": 0
+    },
+    "rounds=4": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.0808823529411767,
+      "mean_absolute_relative_error": 0.044749704438130145,
+      "mean_signed_relative_error": -0.0007312637285131294,
+      "median_absolute_relative_error": 0.04464285714285682,
+      "over_25_percent_count": 0
+    },
+    "rounds=512": {
+      "case_count": 6,
+      "maximum_absolute_relative_error": 0.1586094488770685,
+      "mean_absolute_relative_error": 0.052824966190850954,
+      "mean_signed_relative_error": 0.04439992978727716,
+      "median_absolute_relative_error": 0.0340003402633591,
+      "over_25_percent_count": 0
+    },
+    "rounds=64": {
+      "case_count": 36,
+      "maximum_absolute_relative_error": 0.24298979377104388,
+      "mean_absolute_relative_error": 0.09428468711282531,
+      "mean_signed_relative_error": -0.016081939745673242,
+      "median_absolute_relative_error": 0.0786266640824155,
+      "over_25_percent_count": 0
+    },
+    "rounds=8": {
+      "case_count": 90,
+      "maximum_absolute_relative_error": 0.1245117187499996,
+      "mean_absolute_relative_error": 0.05557335149560097,
+      "mean_signed_relative_error": 0.01387974422204026,
+      "median_absolute_relative_error": 0.052820336554043154,
+      "over_25_percent_count": 0
+    },
+    "width=16": {
+      "case_count": 150,
+      "maximum_absolute_relative_error": 0.2831213743864345,
+      "mean_absolute_relative_error": 0.07186322349627314,
+      "mean_signed_relative_error": -0.01590555883819341,
+      "median_absolute_relative_error": 0.051849427805967845,
+      "over_25_percent_count": 1
+    },
+    "width=4": {
+      "case_count": 150,
+      "maximum_absolute_relative_error": 0.24479166666666682,
+      "mean_absolute_relative_error": 0.06185924997747683,
+      "mean_signed_relative_error": 0.006429889219239135,
+      "median_absolute_relative_error": 0.0477197685946487,
+      "over_25_percent_count": 0
+    },
+    "width=8": {
+      "case_count": 138,
+      "maximum_absolute_relative_error": 0.27389315230224304,
+      "mean_absolute_relative_error": 0.0811328070709133,
+      "mean_signed_relative_error": 0.02475873220307553,
+      "median_absolute_relative_error": 0.0637182219616589,
+      "over_25_percent_count": 2
+    }
+  },
+  "model_pack_digest": "70bd6c8527a216ccb1b5291fb6b7a83b0757b3b329d8c63a37e93414c6a9ee98",
+  "new_holdout_read_for_fit": false,
+  "overall_metrics": {
+    "case_count": 438,
+    "maximum_absolute_relative_error": 0.2831213743864345,
+    "mean_absolute_relative_error": 0.07135775889691445,
+    "mean_signed_relative_error": 0.004555604112286032,
+    "median_absolute_relative_error": 0.0539079474754545,
+    "over_25_percent_count": 3
+  },
+  "report_digest": "1ed07affc5a1048be187c5787da8c99fef8f10779084b45b3bf8a3b4962eb683",
+  "retired_holdout_read_for_fit": false,
+  "schema_version": "h200-transfer-composition-fit-report/v2",
+  "selected_family": "log_round_partial_overlap",
+  "selected_parameters": {
+    "intercept": 0.9,
+    "slope_per_log2_round": -0.025
+  },
+  "selection_rule": "lowest complexity family satisfying every 25% calibration gate",
+  "source_metrics": {
+    "composition_calibration": {
+      "case_count": 144,
+      "maximum_absolute_relative_error": 0.2831213743864345,
+      "mean_absolute_relative_error": 0.07847837501923421,
+      "mean_signed_relative_error": -0.01913430238647642,
+      "median_absolute_relative_error": 0.056278683682057476,
+      "over_25_percent_count": 2
+    },
+    "original_calibration": {
+      "case_count": 294,
+      "maximum_absolute_relative_error": 0.27389315230224304,
+      "mean_absolute_relative_error": 0.06787011018394151,
+      "mean_signed_relative_error": 0.016158823621883967,
+      "median_absolute_relative_error": 0.05213130706828212,
+      "over_25_percent_count": 1
+    }
+  },
+  "status": "fail"
+}
