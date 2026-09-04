@@ -3,9 +3,11 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import tools.run_h200_admission_split as admission_runner
 from tools.h200_admission_split import (
     OBSERVED_RESIDENCY_THREAD_PAIRS,
     build_admission_split,
@@ -94,3 +96,44 @@ def test_runner_rejects_invalid_partition_contract() -> None:
         _partition_paired_cases(cases, partition_count=0, partition_index=0)
     with pytest.raises(ValueError, match="outside"):
         _partition_paired_cases(cases, partition_count=3, partition_index=3)
+
+
+def test_runner_requires_one_continuous_idle_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeClock:
+        value = 0.0
+
+        def monotonic(self) -> float:
+            self.value += 0.25
+            return self.value
+
+        @staticmethod
+        def sleep(_seconds: float) -> None:
+            return None
+
+    calls = 0
+
+    def assert_idle(*_arguments: object) -> dict[str, str]:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("foreign workload appeared")
+        return {"uuid": "test-gpu"}
+
+    clock = FakeClock()
+    monkeypatch.setattr(admission_runner.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(admission_runner.time, "sleep", clock.sleep)
+    monkeypatch.setattr(admission_runner, "_assert_idle_locked_gpu", assert_idle)
+    arguments = SimpleNamespace(
+        device=0,
+        expected_sm_clock_mhz=1500,
+        expected_memory_clock_mhz=3201,
+        idle_wait_timeout_seconds=10.0,
+    )
+
+    result = admission_runner._wait_for_idle_locked_gpu(
+        arguments,
+        stable_seconds=0.5,
+    )
+
+    assert result == {"uuid": "test-gpu"}
+    assert calls == 4

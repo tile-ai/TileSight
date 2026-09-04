@@ -137,22 +137,30 @@ def _compile_driver(arguments: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def _wait_for_idle_locked_gpu(arguments: argparse.Namespace) -> None:
-    consecutive = 0
-    deadline = time.monotonic() + 60.0
+def _wait_for_idle_locked_gpu(
+    arguments: argparse.Namespace,
+    *,
+    stable_seconds: float,
+) -> dict[str, Any]:
+    stable_since: float | None = None
+    latest: dict[str, Any] | None = None
+    deadline = time.monotonic() + arguments.idle_wait_timeout_seconds
     while time.monotonic() < deadline:
         try:
-            _assert_idle_locked_gpu(
+            latest = _assert_idle_locked_gpu(
                 arguments.device,
                 arguments.expected_sm_clock_mhz,
                 arguments.expected_memory_clock_mhz,
             )
         except RuntimeError:
-            consecutive = 0
+            stable_since = None
         else:
-            consecutive += 1
-            if consecutive == 3:
-                return
+            now = time.monotonic()
+            if stable_since is None:
+                stable_since = now
+            if now - stable_since >= stable_seconds:
+                assert latest is not None
+                return latest
         time.sleep(0.25)
     raise RuntimeError(f"physical GPU {arguments.device} did not become stably idle")
 
@@ -326,6 +334,9 @@ def main() -> int:
     parser.add_argument("--partition-index", type=int, default=0)
     parser.add_argument("--case-timeout-seconds", type=float, default=300.0)
     parser.add_argument("--gpu-monitor-interval-seconds", type=float, default=0.2)
+    parser.add_argument("--initial-stable-idle-seconds", type=float, default=60.0)
+    parser.add_argument("--inter-case-stable-idle-seconds", type=float, default=0.75)
+    parser.add_argument("--idle-wait-timeout-seconds", type=float, default=3600.0)
     parser.add_argument("--nsys", default="nsys")
     parser.add_argument("--nvcc", type=Path, default=Path("/usr/local/cuda/bin/nvcc"))
     parser.add_argument("--resume", action="store_true")
@@ -334,6 +345,12 @@ def main() -> int:
         parser.error("partition count must be positive")
     if not 0 <= arguments.partition_index < arguments.partition_count:
         parser.error("partition index is outside partition count")
+    if arguments.initial_stable_idle_seconds < 0:
+        parser.error("initial stable idle duration must be non-negative")
+    if arguments.inter_case_stable_idle_seconds < 0:
+        parser.error("inter-case stable idle duration must be non-negative")
+    if arguments.idle_wait_timeout_seconds <= 0:
+        parser.error("idle wait timeout must be positive")
     split = json.loads(arguments.split_manifest.read_text(encoding="utf-8"))
     validate_admission_split(split)
     cases = _partition_paired_cases(
@@ -357,10 +374,9 @@ def main() -> int:
         compilation["schema_version"] = "h200-admission-compilation/v1"
         compilation["compilation_digest"] = stable_json_digest(compilation)
         _write(compilation_path, compilation)
-    gpu = _assert_idle_locked_gpu(
-        arguments.device,
-        arguments.expected_sm_clock_mhz,
-        arguments.expected_memory_clock_mhz,
+    gpu = _wait_for_idle_locked_gpu(
+        arguments,
+        stable_seconds=arguments.initial_stable_idle_seconds,
     )
     run_identity = {
         "schema_version": "h200-admission-calibration-run/v1",
@@ -375,6 +391,9 @@ def main() -> int:
         "memory_clock_mhz": arguments.expected_memory_clock_mhz,
         "warmup": arguments.warmup,
         "captures": arguments.captures,
+        "initial_stable_idle_seconds": arguments.initial_stable_idle_seconds,
+        "inter_case_stable_idle_seconds": arguments.inter_case_stable_idle_seconds,
+        "idle_wait_timeout_seconds": arguments.idle_wait_timeout_seconds,
         "partition_count": arguments.partition_count,
         "partition_index": arguments.partition_index,
         "case_ids": [item["case_id"] for item in cases],
@@ -394,7 +413,10 @@ def main() -> int:
             results.append(json.loads(result_path.read_text(encoding="utf-8")))
             continue
         try:
-            _wait_for_idle_locked_gpu(arguments)
+            _wait_for_idle_locked_gpu(
+                arguments,
+                stable_seconds=arguments.inter_case_stable_idle_seconds,
+            )
             result = _run_case(
                 case=case,
                 case_dir=case_dir,
@@ -425,6 +447,8 @@ def main() -> int:
             "results": results,
         }
         _write(arguments.output_dir / "index.json", index)
+        if result["status"] != "comparable":
+            return 1
     index = {
         "schema_version": "h200-admission-calibration-index/v1",
         "complete": True,

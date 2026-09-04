@@ -49,6 +49,8 @@ wave−1、wave+1、1.5/4/12 waves。去重后共 470 个案例。训练/留出�
 - Nsight Systems/CUPTI Activity；不使用 CUDA event；
 - 每案例预热 5 次、捕获 20 次，取中位数并保留全部实例；
 - 捕获期间检查 GPU 时钟和外部进程；
+- partition 启动前要求目标 GPU 连续空闲 60 秒；每个 case 继续检查时钟和外部进程，首次污染即停止该
+  partition，并改用全新目录重跑；
 - 保存 CUDA source、binary、完整 SASS、精确 symbol、launch signature、dynamic shared memory、
   occupancy、GPU UUID、Nsight 原始报告及摘要；
 - zero-work SASS 出现数据访存、实际 residency 不匹配、时钟或进程隔离失败时 fail closed。
