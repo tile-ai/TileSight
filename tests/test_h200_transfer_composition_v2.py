@@ -6,6 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from tools.analyze_h200_transfer_composition_holdout_v2 import (
+    _load_and_validate_pack,
+    predict_composition_holdout_body_s,
+)
 from tools.fit_h200_transfer_composition_v2 import _candidate_families, _parts
 from tools.h200_transfer_composition_inventory_v2 import (
     FILENAMES,
@@ -110,3 +114,84 @@ def test_composition_v2_preregisters_distinct_overlap_families() -> None:
     fixed = candidates[1]
     assert fixed["parameters"]["fraction"] == pytest.approx(0.65)
     assert fixed["metrics"]["maximum_absolute_relative_error"] < 1e-12
+
+
+def _synthetic_composition_pack() -> dict[str, object]:
+    root = Path(__file__).resolve().parents[1]
+    baseline = json.loads(
+        (
+            root
+            / "docs/manifests/h200-direct-global-store-holdout-candidate.json"
+        ).read_text()
+    )
+    return {
+        **baseline,
+        "schema_version": "h200-direct-global-store-model/v2",
+        "status": "frozen_for_composition_v2_holdout",
+        "phase_composition": {
+            "family": "fixed_partial_overlap",
+            "formula": "synthetic-test-only",
+            "parameters": {"fraction": 0.5},
+        },
+    }
+
+
+def test_composition_holdout_projection_sums_full_and_tail_waves(
+    inventories: dict[str, dict[str, object]],
+) -> None:
+    pack = _synthetic_composition_pack()
+    stimulus = copy.deepcopy(inventories["holdout"]["cases"][-1]["stimulus"])
+    projection = predict_composition_holdout_body_s(stimulus, pack)
+    assert projection["wave_count"] == 2
+    assert [item["active_logical_slots"] for item in projection["wave_records"]] == [
+        264,
+        1,
+    ]
+    assert projection["predicted_body_s"] == pytest.approx(
+        sum(item["wave_completion_s"] for item in projection["wave_records"])
+    )
+    for wave in projection["wave_records"]:
+        expected = (
+            wave["local_completion_s"]
+            + wave["resource_service_s"]
+            - 0.5 * min(wave["local_completion_s"], wave["resource_service_s"])
+        )
+        assert wave["wave_completion_s"] == pytest.approx(expected)
+
+
+def test_composition_holdout_projection_keeps_small_service_deferred(
+    inventories: dict[str, dict[str, object]],
+) -> None:
+    pack = _synthetic_composition_pack()
+    stimulus = copy.deepcopy(inventories["holdout"]["cases"][0]["stimulus"])
+    stimulus["total_logical_bytes_per_cta"] = 2048
+    projection = predict_composition_holdout_body_s(stimulus, pack)
+    for wave in projection["wave_records"]:
+        assert wave["completion_policy"] == (
+            "local_completion_with_deferred_resource_service"
+        )
+        assert wave["wave_completion_s"] == pytest.approx(
+            wave["local_completion_s"]
+        )
+
+
+def test_composition_holdout_pack_validation_rejects_digest_tampering(
+    tmp_path: Path,
+) -> None:
+    pack = _synthetic_composition_pack()
+    pack["validity"] = {
+        "calibration_gate_passed": True,
+        "product_installation_allowed": False,
+    }
+    pack["source"] = {
+        "retired_holdout_read_for_fit": False,
+        "new_holdout_read_for_fit": False,
+        "fitter_source_sha256": "not-the-live-fitter",
+    }
+    pack["pack_digest"] = stable_json_digest(
+        {key: value for key, value in pack.items() if key != "pack_digest"}
+    )
+    path = tmp_path / "pack.json"
+    path.write_text(json.dumps(pack), encoding="utf-8")
+    with pytest.raises(ValueError, match="fitter source drifted"):
+        _load_and_validate_pack(path)
