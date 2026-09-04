@@ -122,7 +122,7 @@ def test_additivity_v2_freezes_address_capture_and_statistics() -> None:
         "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef"
     )
     assert source["work_cost_profile_sha256"] == (
-        "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633ae562554ff8fc4cff"
+        "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633aef562554ff8fc4cff"
     )
 
 

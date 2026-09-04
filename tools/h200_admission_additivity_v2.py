@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 if __package__:
@@ -25,6 +28,27 @@ OUTPUT_BUDGET_BYTES = 32 * 1024**3
 FREE_MEMORY_RESERVE_BYTES = 16 * 1024**3
 BOOTSTRAP_REPETITIONS = 10_000
 PRACTICAL_EQUIVALENCE_MARGIN = 0.125
+WORK_COST_PROFILE_PATH = Path(
+    "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json"
+)
+
+
+def _work_cost_profile_contract() -> dict[str, str]:
+    root = Path(__file__).resolve().parents[1]
+    body = (root / WORK_COST_PROFILE_PATH).read_bytes()
+    profile = json.loads(body.decode("utf-8"))
+    declared = profile.get("profile_digest")
+    payload = {name: item for name, item in profile.items() if name != "profile_digest"}
+    if declared != stable_json_digest(payload):
+        raise ValueError("frozen work cost profile digest drifted")
+    if profile.get("profile_id") != "h200-sm90a-1500mhz-work-v1":
+        raise ValueError("frozen work cost profile ID drifted")
+    return {
+        "work_cost_profile_path": WORK_COST_PROFILE_PATH.as_posix(),
+        "work_cost_profile_id": str(profile["profile_id"]),
+        "work_cost_profile_digest": str(declared),
+        "work_cost_profile_sha256": hashlib.sha256(body).hexdigest(),
+    }
 
 
 def _position_grids(residency: int) -> tuple[tuple[str, int], ...]:
@@ -82,6 +106,7 @@ def _case(
 
 def build_additivity_v2_manifest() -> dict[str, Any]:
     """Build the immutable inventory without reading P3 v2 CUPTI durations."""
+    profile_contract = _work_cost_profile_contract()
     cases: list[dict[str, Any]] = []
     ordinal = 0
     for residency, threads in OBSERVED_RESIDENCY_THREAD_PAIRS:
@@ -129,16 +154,7 @@ def build_additivity_v2_manifest() -> dict[str, Any]:
             "tilesight_revision": "c8be8db3e0230cb739effeae01fc65a5fd981561",
             "workload_component_id": "transfer.copy.fragment-global.v1",
             "work_cost_oracle": "TileLangWorkloadCostOracle",
-            "work_cost_profile_path": (
-                "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json"
-            ),
-            "work_cost_profile_id": "h200-sm90a-1500mhz-work-v1",
-            "work_cost_profile_digest": (
-                "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef"
-            ),
-            "work_cost_profile_sha256": (
-                "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633ae562554ff8fc4cff"
-            ),
+            **profile_contract,
             "tilesight_entry": "model_native",
             "kernel_launch_s": 0,
             "host_dispatch_s": 0,
