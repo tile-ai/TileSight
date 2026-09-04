@@ -108,3 +108,28 @@ H200，GPU UUID 和每个 run identity 都保存在索引及分析产物中。
 失败原因、候选 v2 公式和新的独立确认实验见
 [H200 device admission v2 设计补充](../h200-admission-v2-amendment-cn.md)。正式 v1 失败产物见
 [h200-admission-surface-analysis-v1-20260904.json](../manifests/h200-admission-surface-analysis-v1-20260904.json)。
+
+## v2 独立确认与 P1 最终结论
+
+v1 失败后提出的 v2 不是在原留出集上继续调参后直接接受，而是先完成独立设计审阅，再在任何新时间
+产生前冻结 204 个 confirmation case。它覆盖 17 个物理配置，每个配置包含六个新 grid 位置及严格
+配对的 zero/store body；v2 系数仍然只读取原 v1 训练集。
+
+三个最终采集分区各完成 68/68 个 case。采集期间发现的两个外部进程污染尝试均整批排除，并从全新
+目录重跑，没有选择性保留其中的“好点”。正式分析结果如下：
+
+| 数据集 | 点数 | 中位绝对相对误差 | P90 | 最大误差 | 超阈值点 |
+|---|---:|---:|---:|---:|---:|
+| 原训练集 | 116 | 0.606% | 3.217% | 6.226% | 0（20%） |
+| 原留出诊断集 | 119 | 0.632% | 3.055% | 13.258% | 0（25%） |
+| 新独立确认集 | 102 | 0.581% | 2.320% | 11.978% | 0（25%） |
+
+17 个分域全部拟合成功，所有约束和逐点 Gate 通过；正式分析器退出码为 0。因此 **P1 v2 PASS**。
+这只验收了 zero-semantic-work admission，不代表它已经接入正式预测，也不提前批准最终 cost owner。
+102 个 paired store 结果继续留给 P3 可加性验证。
+
+证据：
+
+- [确认清单](../manifests/h200-admission-confirmation-split-v1.json)
+- [确认采集索引](../manifests/h200-admission-confirmation-indexes/)
+- [v2 正式验收产物](../manifests/h200-admission-surface-analysis-v2-confirmed-20260904.json)

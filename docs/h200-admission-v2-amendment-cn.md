@@ -2,7 +2,7 @@
 
 日期：2026-09-04
 
-状态：独立设计审阅 `DESIGN PASS`；本文冻结下一轮实验与实现方案，但不代表 P1 已通过。
+状态：独立设计审阅 `DESIGN PASS`；锁频 H200 独立确认集已经通过 P1 v2 Gate。本文保留冻结时的设计与实验合同，正式结果见第 9 节。
 
 ## 1. 为什么需要补充设计
 
@@ -252,3 +252,33 @@ adapter residual 和 host dispatch 只能有一个地方拥有同一份时间。
 4. 原留出集降为诊断集、另建 confirmation 集是否足以恢复独立验收？
 5. confirmation 的六个 grid 位置能否有效覆盖部分波、完整波、开波边界和多波尾部？
 6. P1 与 P3 owner 决策的边界是否仍然清楚？
+
+## 9. 2026-09-04 正式确认结果
+
+确认清单在测量前已经提交并冻结；v2 系数仍然只由原 v1 训练集拟合。锁频 H200 上完成了全部
+204 个 confirmation case，其中 102 个是用于验收的 `zero_semantic_work` 点，另外 102 个严格配对的
+`observable_store` 点只留给 P3 可加性检查。
+
+| 数据集 | 点数 | 中位绝对相对误差 | P90 | 最大误差 | 超过阈值 |
+|---|---:|---:|---:|---:|---:|
+| 原训练集 | 116 | 0.606% | 3.217% | 6.226% | 0/116（阈值 20%） |
+| 原留出诊断集 | 119 | 0.632% | 3.055% | 13.258% | 0/119（阈值 25%） |
+| 新独立确认集 | 102 | 0.581% | 2.320% | 11.978% | 0/102（阈值 25%） |
+
+17 个精确物理分域均成功拟合并得到新确认点覆盖；系数约束、设计矩阵 rank/condition-number、正值预测、
+训练阈值和确认阈值全部通过。分析器退出码为 0，`all_acceptance_checks_passed=true`。因此 P1 v2 的
+结论为 **PASS**。
+
+三张 H200 并行采集期间，两个首次尝试分别受到外部 Python/GPU 进程干扰。按照冻结合同，这两个目录
+整批排除，并分别使用全新目录重新采集；没有从失败目录拼接任何结果。三个最终索引各含 68/68 个
+case，均 `complete=true`。
+
+正式产物：
+
+- [确认清单](manifests/h200-admission-confirmation-split-v1.json)
+- [三个确认采集索引](manifests/h200-admission-confirmation-indexes/)
+- [v2 正式验收结果](manifests/h200-admission-surface-analysis-v2-confirmed-20260904.json)
+
+P1 只证明了 admission 曲面本身能够迁移，尚未决定产品 cost owner。下一步仍按原计划执行 P3：使用
+同一批 paired store 检查 `TileSight scheduled body + admission` 是否能重建 CUPTI activity；只有可加性
+通过后，才能冻结 `DeviceExecutionResidualBinding` 及其报告字段。
