@@ -73,3 +73,11 @@ zero-work CUPTI 中位数约 0.672 µs，paired store 约 0.736 µs；`residency
 - store 配对只用于随后检查 phase body 和 admission 的可加性，不参与 admission 拟合；
 - 任何 interaction residual 原样报告，不裁零；
 - 不读取 134 个 TileOps CUPTI duration。
+
+## 预先冻结的分析形式
+
+在任何正式时间进入本地仓库前，分析器固定为：只用 `zero_semantic_work` 训练点，以截距、每 CTA warp
+数、每 SM 活跃 CTA 数、每 SM 活跃 warp 数和 residency-specific physical-wave 数做线性拟合。留出点
+不参与求系数，只逐点检查 ±25%。`observable_store - zero_semantic_work` 只按同 GPU、同 run 的
+`pair_id` 输出，不参与 admission 拟合，也不在 P1 提前选择最终 cost owner。若该固定形式未通过留出
+Gate，必须原样报告并重新审阅模型形式，不能看过留出结果后静默换公式。
