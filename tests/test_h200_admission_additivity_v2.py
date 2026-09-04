@@ -115,6 +115,15 @@ def test_additivity_v2_freezes_address_capture_and_statistics() -> None:
     assert statistics["confidence_interval"]["quantile_algorithm"] == (
         "type_7_linear_interpolation"
     )
+    source = manifest["source_contract"]
+    assert source["workload_component_id"] == "transfer.copy.fragment-global.v1"
+    assert source["work_cost_profile_id"] == "h200-sm90a-1500mhz-work-v1"
+    assert source["work_cost_profile_digest"] == (
+        "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef"
+    )
+    assert source["work_cost_profile_sha256"] == (
+        "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633ae562554ff8fc4cff"
+    )
 
 
 def test_additivity_v2_manifest_rejects_drift() -> None:

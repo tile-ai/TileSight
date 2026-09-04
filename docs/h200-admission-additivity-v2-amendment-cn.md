@@ -168,6 +168,11 @@ resident_ctas_per_sm = CUDA occupancy 实测值
 
 禁止写一条旁路公式冒充 TileSight body。
 
+在产生验证 CUPTI 时间前，manifest 还必须冻结实际消费的
+`calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json` 的 profile ID、profile digest 和文件 SHA-256，
+并冻结 `TileLangWorkloadCostOracle`。只冻结 component ID 不够，因为同一个 component 可以由不同版本的
+cost pack 解析；任何 profile 身份变化都使整批 P3 v2 测量退役。
+
 ## 4. 测量清单与防泄漏
 
 在任何新 CUPTI 时间产生前，冻结 manifest 和 digest。每个现有的 17 个
@@ -292,7 +297,7 @@ P3 v2 不做现场 hotfix。扫描完成后按 residual 与自变量的关系归
 
 1. 独立审阅本文；
 2. 生成、验证并提交 P3 v2 manifest/digest，其中冻结三个 payload、四个 grid 位置、地址不重叠合同、
-   `Δ=12.5%`、10,000 bootstrap 次数和 seed derivation；
+   cost profile 身份、`Δ=12.5%`、10,000 bootstrap 次数和 seed derivation；
 3. 扩展 CUDA control driver、SASS gate 和 runner；
 4. 本地编译 smoke 与定向测试；
 5. 在锁频 H200 上按 pair 分区采集；

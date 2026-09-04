@@ -128,6 +128,17 @@ def build_additivity_v2_manifest() -> dict[str, Any]:
             ),
             "tilesight_revision": "c8be8db3e0230cb739effeae01fc65a5fd981561",
             "workload_component_id": "transfer.copy.fragment-global.v1",
+            "work_cost_oracle": "TileLangWorkloadCostOracle",
+            "work_cost_profile_path": (
+                "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json"
+            ),
+            "work_cost_profile_id": "h200-sm90a-1500mhz-work-v1",
+            "work_cost_profile_digest": (
+                "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef"
+            ),
+            "work_cost_profile_sha256": (
+                "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633ae562554ff8fc4cff"
+            ),
             "tilesight_entry": "model_native",
             "kernel_launch_s": 0,
             "host_dispatch_s": 0,
