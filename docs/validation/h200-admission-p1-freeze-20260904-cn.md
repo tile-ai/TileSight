@@ -2,7 +2,7 @@
 
 日期：2026-09-04
 
-状态：实验清单、driver 和采集器已冻结；正式锁频 CUPTI 采集尚未开始。
+状态：正式锁频 CUPTI 采集已完成；预先冻结的 v1 模型未通过 Gate，P1 尚未验收。
 
 ## 目的
 
@@ -91,3 +91,20 @@ Gate，必须原样报告并重新审阅模型形式，不能看过留出结果�
 - 配对分区、连续空闲窗口和分析器定向测试：通过；
 - 本地完整 Python suite：`806 passed, 78 skipped, 283 subtests passed`，耗时 436.26 秒；
 - 唯一 warning 为既有 `TestEvidenceKind` pytest collection warning，与本轮实现无关。
+
+## 正式采集与 v1 结论
+
+15 个纳入证据的采集分片已经覆盖全部 470 个 case、235 个 zero/store pair 和 17 个物理配置。
+所有结果均为 comparable；每个 pair 位于同一 GPU、同一 run。发生外部 GPU 进程污染或没有完成
+连续空闲检查的尝试整批排除，没有把其中的部分结果混入正式索引。
+
+正式环境为 NVIDIA H200、sm_90a、132 SM、SM 1500 MHz、显存 3201 MHz；证据来自两张同配置
+H200，GPU UUID 和每个 run identity 都保存在索引及分析产物中。
+
+预先冻结的 v1 公式选择了 `grid_warp_wave_surface`，但训练集和留出集各有一个点超过 25%：训练集
+最大误差 27.49%，留出集最大误差 26.02%。因此 P1 v1 的结论是 **FAIL**，没有进入产品路径，也
+没有冻结最终 cost owner。
+
+失败原因、候选 v2 公式和新的独立确认实验见
+[H200 device admission v2 设计补充](../h200-admission-v2-amendment-cn.md)。正式 v1 失败产物见
+[h200-admission-surface-analysis-v1-20260904.json](../manifests/h200-admission-surface-analysis-v1-20260904.json)。

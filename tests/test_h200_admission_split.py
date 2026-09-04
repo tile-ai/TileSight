@@ -10,7 +10,9 @@ import pytest
 import tools.run_h200_admission_split as admission_runner
 from tools.h200_admission_split import (
     OBSERVED_RESIDENCY_THREAD_PAIRS,
+    build_admission_confirmation,
     build_admission_split,
+    validate_admission_confirmation,
     validate_admission_split,
 )
 from tools.run_h200_admission_split import _partition_paired_cases
@@ -63,6 +65,76 @@ def test_recorded_admission_split_matches_builder() -> None:
         * case["parameters"]["requested_resident_ctas_per_sm"]
         for case in recorded["cases"]
     )
+
+
+def test_admission_confirmation_is_unseen_paired_and_deterministic() -> None:
+    original = build_admission_split()
+    confirmation = build_admission_confirmation()
+    validate_admission_confirmation(confirmation)
+
+    assert confirmation["case_count"] == len(confirmation["cases"]) == 204
+    assert confirmation["independence_contract"] == {
+        "confirmation_measurements_read_before_freeze": False,
+        "confirmation_used_for_fit": False,
+        "retire_all_confirmation_on_model_contract_change": True,
+    }
+    original_grids = {
+        (
+            item["parameters"]["requested_resident_ctas_per_sm"],
+            item["parameters"]["threads_per_cta"],
+            item["parameters"]["active_ctas"],
+        )
+        for item in original["cases"]
+    }
+    confirmation_grids = {
+        (
+            item["parameters"]["requested_resident_ctas_per_sm"],
+            item["parameters"]["threads_per_cta"],
+            item["parameters"]["active_ctas"],
+        )
+        for item in confirmation["cases"]
+    }
+    assert original_grids.isdisjoint(confirmation_grids)
+    assert len(confirmation_grids) == 17 * 6
+    assert {
+        item["position_role"] for item in confirmation["cases"]
+    } == set(confirmation["position_roles"])
+    assert any(
+        item["parameters"]["requested_resident_ctas_per_sm"] == 3
+        and item["position_role"] == "one_third_wave"
+        and item["parameters"]["active_ctas"] == 131
+        for item in confirmation["cases"]
+    )
+    bodies_by_pair: dict[str, set[str]] = {}
+    for item in confirmation["cases"]:
+        bodies_by_pair.setdefault(item["pair_id"], set()).add(
+            item["parameters"]["body"]
+        )
+    assert len(bodies_by_pair) == 102
+    assert all(
+        bodies == {"zero_semantic_work", "observable_store"}
+        for bodies in bodies_by_pair.values()
+    )
+
+
+def test_admission_confirmation_rejects_drift() -> None:
+    changed = copy.deepcopy(build_admission_confirmation())
+    changed["model_contract"]["confirmation_max_absolute_relative_error"] = 0.30
+
+    with pytest.raises(ValueError, match="confirmation manifest drifted"):
+        validate_admission_confirmation(changed)
+
+
+def test_recorded_admission_confirmation_matches_builder() -> None:
+    root = Path(__file__).resolve().parents[1]
+    recorded = json.loads(
+        (
+            root
+            / "docs/manifests/h200-admission-confirmation-split-v1.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert recorded == build_admission_confirmation()
 
 
 def test_runner_partitions_whole_pairs_without_loss_or_overlap() -> None:

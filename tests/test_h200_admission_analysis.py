@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.analyze_h200_admission_split import FEATURE_NAMES, _features, analyze
+from tools.analyze_h200_admission_split import FEATURE_NAMES, _features, analyze, main
 from tools.h200_admission_split import build_admission_split
 from tools.run_h200_admission_split import _partition_paired_cases
 from tools.tileops_cupti_validation import stable_json_digest
@@ -84,6 +84,8 @@ def test_admission_analysis_fits_only_zero_work_train_and_accepts_holdout(
     assert artifact["fit_contract"]["selected_model"] == "grid_warp_wave_surface"
     assert artifact["gate"]["comparable_case_count"] == 470
     assert artifact["gate"]["all_pairs_same_gpu_and_run"] is True
+    assert artifact["gate"]["selected_train_all_within_20_percent"] is True
+    assert artifact["gate"]["all_acceptance_checks_passed"] is True
     assert artifact["metrics"]["holdout"]["maximum_absolute_relative_error"] < 1e-8
     assert artifact["metrics"]["paired_store_minus_zero"]["median_s"] == pytest.approx(
         0.02e-6
@@ -118,6 +120,7 @@ def test_admission_analysis_holdout_does_not_change_coefficients(tmp_path: Path)
     ]
     assert observed["selected_coefficients_s"] == baseline["selected_coefficients_s"]
     assert observed["gate"]["holdout_all_within_25_percent"] is False
+    assert observed["gate"]["all_acceptance_checks_passed"] is False
 
 
 def test_admission_analysis_selects_simplest_training_model(tmp_path: Path) -> None:
@@ -139,6 +142,48 @@ def test_admission_analysis_selects_simplest_training_model(tmp_path: Path) -> N
 
     assert artifact["fit_contract"]["selected_model"] == "one_time_constant"
     assert artifact["gate"]["holdout_all_within_25_percent"] is True
+    assert artifact["gate"]["all_acceptance_checks_passed"] is True
+
+
+def test_admission_analysis_rejects_selected_model_with_bad_training_fit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    split, manifest, indexes = _evidence(tmp_path)
+    changed = indexes[0][1]
+    changed_pair = None
+    for result in changed["results"]:
+        case = next(item for item in split["cases"] if item["case_id"] == result["case_id"])
+        if case["split"] == "train" and changed_pair is None:
+            changed_pair = result["pair_id"]
+        if result["pair_id"] == changed_pair:
+            result["measurement"]["median_s"] *= 2
+            _seal(result, "result_digest")
+    _seal(changed, "index_digest")
+    indexes[0][0].write_text(json.dumps(changed), encoding="utf-8")
+
+    artifact = analyze(
+        split_manifest=split,
+        result_indexes=indexes,
+        source_manifest_path=manifest,
+    )
+
+    assert artifact["gate"]["selected_train_all_within_20_percent"] is False
+    assert artifact["gate"]["holdout_all_within_25_percent"] is True
+    assert artifact["gate"]["all_acceptance_checks_passed"] is False
+
+    output = tmp_path / "failed-analysis.json"
+    arguments = [
+        "analyze_h200_admission_split.py",
+        "--split-manifest",
+        str(manifest),
+    ]
+    for path, _index in indexes:
+        arguments.extend(("--result-index", str(path)))
+    arguments.extend(("--output", str(output)))
+    monkeypatch.setattr("sys.argv", arguments)
+
+    assert main() == 1
+    assert output.exists()
 
 
 def test_admission_analysis_rejects_cross_gpu_pair(tmp_path: Path) -> None:

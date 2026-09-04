@@ -1,0 +1,2769 @@
+{
+  "complete": true,
+  "completed_case_count": 30,
+  "expected_case_count": 30,
+  "index_digest": "6ecff5eac1f232c2d6e1a6925d1bdc91ed047ba83f33d4fc31919505778e79a9",
+  "results": [
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "4a4eac13dbcaad2b7d0549cca7ae40c3af421dd9106a8a8999e80819471fa71b",
+        "metadata": "f79e7e96e20effbd5d756d4fa0cfb67621d930eee39eeba0fa3867a4734d1c8a",
+        "nsys_report": "12f157be02b69e5b246248a6d1649be272f977b79a62668a65cedfa3a94c26a9",
+        "summary": "5df26b255e24cdd1555427459b4a984660ca763c628f0e4ac73a2dfcaf125a40",
+        "trace": "363682468f622283ee2b71b25bc76b6c03b84d35ffeef9ba736e5e3769b48910"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0022",
+      "case_spec_digest": "c16095de9f004b0c6d9c27d4b440cb5cce7bb9b3241283c5781195435904c7d7",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 115968,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.984e-06,
+          1.664e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.664e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.728e-06,
+          1.728e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.728e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06,
+          1.664e-06,
+          1.6960000000000002e-06,
+          1.6960000000000002e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "528"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "8"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.116"
+          ]
+        ],
+        "maximum_s": 1.984e-06,
+        "mean_s": 1.7104000000000002e-06,
+        "median_s": 1.6960000000000002e-06,
+        "minimum_s": 1.664e-06,
+        "p10_s": 1.664e-06,
+        "p90_s": 1.728e-06,
+        "standard_deviation_s": 6.516931793413213e-08
+      },
+      "pair_id": "admission.pair.r1.t8.g528.holdout",
+      "result_digest": "31885fdc8b63f307f323dcd33add1ad4366ae4364cc4e6721c7c80c19ff1206d",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 18.09831427410245
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "14700e570b8c41fda580f83d805ca2be13bb99d720e82050ce57386022231ebe",
+        "metadata": "44467875a2cccb9385babb2541f335b6ec37132c70e18e5212c6b46a8a0b95ee",
+        "nsys_report": "f288b192473936e269de968f43062a7541ef5a290e0d9c549acbc91f18964220",
+        "summary": "c50c32cf55c4dab11314b741f06a3fede0814e9dd68c9d1b431d8d5c25d3b824",
+        "trace": "dbe6e9f237b7bde3fa5e8239941dbe8141c5198761e859835ab718064aa9b91e"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0023",
+      "case_spec_digest": "1247bcc49c4cbba0d14e86258d5d3aab4c0def93afb19d88fd1929820e1d9f7f",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 115968,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          2.272e-06,
+          2.176e-06,
+          2.176e-06,
+          2.24e-06,
+          2.176e-06,
+          2.144e-06,
+          2.144e-06,
+          2.144e-06,
+          2.176e-06,
+          2.176e-06,
+          2.24e-06,
+          2.176e-06,
+          2.144e-06,
+          2.176e-06,
+          2.24e-06,
+          2.24e-06,
+          2.144e-06,
+          2.144e-06,
+          2.176e-06,
+          2.144e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "528"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "8"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.116"
+          ]
+        ],
+        "maximum_s": 2.272e-06,
+        "mean_s": 2.1824e-06,
+        "median_s": 2.176e-06,
+        "minimum_s": 2.144e-06,
+        "p10_s": 2.144e-06,
+        "p90_s": 2.24e-06,
+        "standard_deviation_s": 3.996798718974975e-08
+      },
+      "pair_id": "admission.pair.r1.t8.g528.holdout",
+      "result_digest": "69b9f7c30daf6cbd3f8038db9fcbd7893f34b78d828379a61d93c94c392408e4",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 11.216380873229355
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "f2b7a6d5a8144c9d2a67d1c3e354a5e509e5332cc2b8e40f6a34d88039485490",
+        "metadata": "9eeb539c90d3ae671ead4bc17fb44a0326265bb235ce3754ebabf9219d4d9d21",
+        "nsys_report": "8059a3925a2201a5abab486f7e2b2b4f3d2252ddb49672823f7f742539d8ea82",
+        "summary": "9de10cb0cbd51dfdbcc9c89911e014cd0593d086fdd67020557cb83fa8c878b6",
+        "trace": "aba0953a2b1ffa5a7f37ee122304c0414b9a2c556dd222314dbaef58498138b3"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0052",
+      "case_spec_digest": "55affaf6c5507952d48ba567ed6d7879260ab5192e4e2625035e68ff222542b5",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 115968,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.000000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.4e-07,
+          6.720000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.116"
+          ]
+        ],
+        "maximum_s": 8.000000000000001e-07,
+        "mean_s": 6.864000000000001e-07,
+        "median_s": 6.720000000000001e-07,
+        "minimum_s": 6.4e-07,
+        "p10_s": 6.720000000000001e-07,
+        "p90_s": 7.04e-07,
+        "standard_deviation_s": 3.114867573429085e-08
+      },
+      "pair_id": "admission.pair.r1.t256.g1.train",
+      "result_digest": "5ec5ea1994ccb063f2f0213ff703d9103ac867a4d277d6e75ab132659743b472",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.265355203766376
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "3a471070f8d1efbe5fdb3bc86e1454a9afeca4cb358f913ad3320919bec7d5c0",
+        "metadata": "2ff86f411416823cf2c0417cb89d52c7b8970b979f31957909a0127ad81f6343",
+        "nsys_report": "788ba6022d12bac4b65e3e3081077a45066f77e6e855aefa0b1d89d8cb707b2f",
+        "summary": "4a56cb1a2406912da4edaeb0beaa48419cbd1f42254f0b2c5cf85708724b0f5b",
+        "trace": "1659c7f13b99c3b1bfca4143a59b59d21e3abd522db460602dc70faea31d2374"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0053",
+      "case_spec_digest": "c9647edbf286cea919cc5003976f67287cff445d8edc868de8a41f9e0f456044",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 115968,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          7.680000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.040000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.116"
+          ]
+        ],
+        "maximum_s": 7.680000000000001e-07,
+        "mean_s": 7.440000000000001e-07,
+        "median_s": 7.36e-07,
+        "minimum_s": 7.040000000000001e-07,
+        "p10_s": 7.36e-07,
+        "p90_s": 7.680000000000001e-07,
+        "standard_deviation_s": 1.71580884716218e-08
+      },
+      "pair_id": "admission.pair.r1.t256.g1.train",
+      "result_digest": "00c344a2820a5c20ccffd51e949e8dccaa97f065cab5603fd2ac4c8f6ea07b77",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 13.036330168135464
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "582516baa1930ab26e9a5f9af80b618c446f15bb9c493e63598b2e2ec462d73b",
+        "metadata": "6be8aeb9f9d604445d73a8bdc3fd9822a505e4eacdfae5160a63c563855e23dc",
+        "nsys_report": "ad56d7eb4aa4d235cb9df02f0cbb31f0e5d769bb4b11ed5ac5092467b61e8b79",
+        "summary": "943924313aebfca1e086b3430420c62add9fb98083b5e09f276b01099425c2a7",
+        "trace": "7a5c01fcbb97229bd17c6dd5714ba4b943fbc65226dbdc5d83d86b46488af2d7"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0082",
+      "case_spec_digest": "cd8b1c422080309f9565e27796a2c8af9dc76b26c6e210951d41ec3c5b02e942",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 57600,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.000000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.36e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.36e-07,
+          7.37e-07,
+          7.36e-07,
+          7.36e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.36e-07,
+          7.040000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "132"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.058"
+          ]
+        ],
+        "maximum_s": 8.000000000000001e-07,
+        "mean_s": 7.184500000000001e-07,
+        "median_s": 7.040000000000001e-07,
+        "minimum_s": 7.040000000000001e-07,
+        "p10_s": 7.040000000000001e-07,
+        "p90_s": 7.361e-07,
+        "standard_deviation_s": 2.3715975628255306e-08
+      },
+      "pair_id": "admission.pair.r3.t128.g132.train",
+      "result_digest": "1b4f31c8b0ec9b9adc7aa06c6f0d0042c15cac1efdc9cf28621e7195ff11b991",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 15.542737359181046
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "e9fcd874c79b55ae6359f14e575c7b7be33fe595aeb34763955592e210eafb71",
+        "metadata": "c355f92a1e0bd1263a90542323f290e46932dd5a785ac758ac5a625a3f4a6511",
+        "nsys_report": "00c4d4ae58c94f18fc48eff4c9aa01070b5be8bfff86a68c2fe065fc2ef70e2a",
+        "summary": "39b15760ad7fa87eddd147fd838a2685810d3cb23c6a57e2c0af70eb0ce653b7",
+        "trace": "e9f6f8775e77dae241b0313ce9553e8ce2a5bc25a75229020962824dec693c19"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0083",
+      "case_spec_digest": "ffc9272edc48bc2fb204bb6b34550446d2e52af792c677fa0da8fea2dd146000",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 57600,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          9.600000000000001e-07,
+          9.28e-07,
+          8.960000000000001e-07,
+          8.64e-07,
+          8.64e-07,
+          8.64e-07,
+          8.960000000000001e-07,
+          8.64e-07,
+          8.960000000000001e-07,
+          8.960000000000001e-07,
+          9.28e-07,
+          9.28e-07,
+          9.28e-07,
+          9.28e-07,
+          9.28e-07,
+          8.960000000000001e-07,
+          8.960000000000001e-07,
+          8.64e-07,
+          8.960000000000001e-07,
+          8.960000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "132"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.058"
+          ]
+        ],
+        "maximum_s": 9.600000000000001e-07,
+        "mean_s": 9.008000000000001e-07,
+        "median_s": 8.960000000000001e-07,
+        "minimum_s": 8.64e-07,
+        "p10_s": 8.64e-07,
+        "p90_s": 9.28e-07,
+        "standard_deviation_s": 2.7293955374771188e-08
+      },
+      "pair_id": "admission.pair.r3.t128.g132.train",
+      "result_digest": "0c337ca1f759a9a15af37c6863ae5d441ec1baf52725adccab7ffbc8a8d3fe4b",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 13.439215548802167
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "e5448ea8acae896afd8bb195e1e27980de0bcff62706f7481597f164a6b79802",
+        "metadata": "2e9e77aa7c73adbd963104771ccac45fff083cad868642e04f7439784d51c360",
+        "nsys_report": "c5b47386ceb14bf64cf599c4ff4631e80af2352f6fbaeef9cbd65b2bf2f5a789",
+        "summary": "0ac89a92f67a37f640f83221a1bc137c9a49ee7a4a0653e61addd55d9e4d8a42",
+        "trace": "2c269d5e8ff0b6cb20291e9dbd9efaee1a4e76429cf60cd171a377b951c2d6ba"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0112",
+      "case_spec_digest": "7131d908eb0f1278665ca5217e33de5f3c8b0b0f7283fd34815b9b7797441447",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 45824,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          9.92e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.92e-07,
+          9.600000000000001e-07,
+          9.92e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07,
+          9.600000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "528"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.046"
+          ]
+        ],
+        "maximum_s": 9.92e-07,
+        "mean_s": 9.648e-07,
+        "median_s": 9.600000000000001e-07,
+        "minimum_s": 9.600000000000001e-07,
+        "p10_s": 9.600000000000001e-07,
+        "p90_s": 9.92e-07,
+        "standard_deviation_s": 1.1426285485668511e-08
+      },
+      "pair_id": "admission.pair.r4.t128.g528.train",
+      "result_digest": "e1d44b25cc123c35f9f40b15ea15d4b8d02849066e31948f36182b3b4dc0daef",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 9.879127940163016
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "d81e95ac0037b8b59d474deed0f4dbb7006ff17f5e759e95e815cc24b8a73a0f",
+        "metadata": "9210ffcdc55c87a4ba9e781e90b7920b212025f7e88ac9ad4175d290cac95d6d",
+        "nsys_report": "2dda0d948e9f3f7ea0a4f940fca61b460bf2868e624de9957969e5e3308ba8b1",
+        "summary": "a115bfb991c9ec7e456a341903d669eee302602e232f090a2de62fccd75c0e89",
+        "trace": "2311ca445d2ee81ff92079a67bf64949560803c72b9241a2b142c0b317b562da"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0113",
+      "case_spec_digest": "b762b7223db6a9760e3ed930f363eee4024b6867304381b8cf1113b19ed34623",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 45824,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.2480000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.216e-06,
+          1.12e-06,
+          1.12e-06,
+          1.1520000000000002e-06,
+          1.184e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "528"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.046"
+          ]
+        ],
+        "maximum_s": 1.2480000000000002e-06,
+        "mean_s": 1.168e-06,
+        "median_s": 1.1520000000000002e-06,
+        "minimum_s": 1.12e-06,
+        "p10_s": 1.1488000000000003e-06,
+        "p90_s": 1.1872e-06,
+        "standard_deviation_s": 2.9502542263337222e-08
+      },
+      "pair_id": "admission.pair.r4.t128.g528.train",
+      "result_digest": "208cc06daa5eceb24bbcd6d5faad48e7827cf12557d4c091ea9155fa8e19ff14",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.155584417749196
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "8675fbe3ec6aa27e68c75d0e0f60603e03e32e0a849c0aebd54726d2c7782d8c",
+        "metadata": "24a5e71561eb467afa8fb7b63489a8cd3fd27ce7fd676513acd38a6394921778",
+        "nsys_report": "a57204d7726978f6e36cd032ac22f2afd96f4870ea4241fb2a9b29752bae92e1",
+        "summary": "99d4d3173bcc6486cf6493cbe1d953b625fd6c55b59eeff7ab3261fd371e70b9",
+        "trace": "d7f894143ed7a5a205320d51d80bec91d799e0cd16861552b2db9435e62fe671"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0142",
+      "case_spec_digest": "70eb482e306369ba047cfe4c1e769a0ab130d0e929e0a8c4a9c8adf19333e632",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 45824,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.28e-06,
+          1.312e-06,
+          1.312e-06,
+          1.28e-06,
+          1.312e-06,
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06,
+          1.312e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1056"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.046"
+          ]
+        ],
+        "maximum_s": 1.3440000000000002e-06,
+        "mean_s": 1.312e-06,
+        "median_s": 1.312e-06,
+        "minimum_s": 1.28e-06,
+        "p10_s": 1.3088e-06,
+        "p90_s": 1.3152000000000001e-06,
+        "standard_deviation_s": 1.4310835055998687e-08
+      },
+      "pair_id": "admission.pair.r4.t256.g1056.train",
+      "result_digest": "5c47266c4c84adcfc69e87923c2258c28ce654b0a93572856e3fd7bcf52e8c98",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 11.731069903820753
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "d5b3ecf75970421156dbb3e40eac2a4792f207af3e2f5e59de7d0c26bc2951df",
+        "metadata": "b81d0e7e1947cd52ef3938fe6912d6fbebf7b705e7e8b52fbac2fbc91463051a",
+        "nsys_report": "d33da6b51cddbc2cfb5d23adabdd99a8110be14ad58d5111fd5adb96b4f083b9",
+        "summary": "e4e0ed74eaaf4ad12320edb6b77e3c3e90c45f1f4d5e4e60a28926b748a65300",
+        "trace": "ef38b81256ee0abe3ee6b01b07eaaa6abe6725fd57cb3b70bb4fc787afdf09b1"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0143",
+      "case_spec_digest": "2c9c1ada91eeb461ccc820f4cb2d57612d6d09f0e83f81605cef5d710f9e276e",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 45824,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.76e-06,
+          1.6000000000000001e-06,
+          1.568e-06,
+          1.6000000000000001e-06,
+          1.568e-06,
+          1.568e-06,
+          1.568e-06,
+          1.568e-06,
+          1.6000000000000001e-06,
+          1.6000000000000001e-06,
+          1.568e-06,
+          1.568e-06,
+          1.5360000000000002e-06,
+          1.568e-06,
+          1.568e-06,
+          1.568e-06,
+          1.568e-06,
+          1.6000000000000001e-06,
+          1.6000000000000001e-06,
+          1.6000000000000001e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1056"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.046"
+          ]
+        ],
+        "maximum_s": 1.76e-06,
+        "mean_s": 1.5872e-06,
+        "median_s": 1.568e-06,
+        "minimum_s": 1.5360000000000002e-06,
+        "p10_s": 1.568e-06,
+        "p90_s": 1.6000000000000001e-06,
+        "standard_deviation_s": 4.340691189200172e-08
+      },
+      "pair_id": "admission.pair.r4.t256.g1056.train",
+      "result_digest": "c6332b6e29ae1efd8f7d9cf3890e0fa8fba8c5c1b01d0ddc8404515fb4eda885",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.911527026444674
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "38f62bc5fad777d5ed5a11608bdfe4b5b27c24990d251117dfc0ce33f8175282",
+        "metadata": "7b28ce2d42912f91cfbb86f4c6ec49048bb34f9c868f0522303b71fbcfa1b4e7",
+        "nsys_report": "b9e83c338f067f7cf6a7c595b93ccab7354eb57cc136e4f087c4fcefd1242b10",
+        "summary": "aec32ab54ed004b24936b30c7d3632793c7927c56f390efa5a6257bc41d407c3",
+        "trace": "3daa3b74fb784c36e7f17f82ce069917435de9baefaaf8bdee9282c755c0e577"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0172",
+      "case_spec_digest": "25323e338985e67dd6d9b472fd393f94494b1e9fff0ced56c86efcd6f1549dd9",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          3.8080000000000002e-06,
+          3.552e-06,
+          3.552e-06,
+          3.52e-06,
+          3.552e-06,
+          3.552e-06,
+          3.552e-06,
+          3.52e-06,
+          3.552e-06,
+          3.552e-06,
+          3.552e-06,
+          3.5840000000000003e-06,
+          3.552e-06,
+          3.5840000000000003e-06,
+          3.5840000000000003e-06,
+          3.5840000000000003e-06,
+          3.52e-06,
+          3.552e-06,
+          3.552e-06,
+          3.552e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "4224"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "512"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 3.8080000000000002e-06,
+        "mean_s": 3.5664000000000003e-06,
+        "median_s": 3.552e-06,
+        "minimum_s": 3.52e-06,
+        "p10_s": 3.52e-06,
+        "p90_s": 3.584e-06,
+        "standard_deviation_s": 5.8547758283302396e-08
+      },
+      "pair_id": "admission.pair.r4.t512.g4224.train",
+      "result_digest": "72fa96508579d51cdc9c16bd3a8deabd6e01fb015f93a1efd118add0b27f93ec",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.948012573178858
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "35bfb88d9ac72462b19011e7913c489127f40ed45d19a358c044ae7744372bee",
+        "metadata": "95878f856027f8dd32ea506aee106fbd502d53d065d469f5513ef5386ed5cb53",
+        "nsys_report": "b82c5d95471390b1c4eca6b5dec2cce1ceba9f29359a1bbeb8be7276daabad37",
+        "summary": "425a82038890547d9beb9e9d9c3ab2e3ce4c6ac88a0b5fea75dde38213a54621",
+        "trace": "33b75978406e2d8815d8d793b633ad5cae9b54a01f1fb82329309c83db2d7693"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0173",
+      "case_spec_digest": "e5a7ed2dce107b56410fa93519e9dcd2c34ceb72695709e4a9e936414940bad9",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          4.192e-06,
+          4.000000000000001e-06,
+          4.000000000000001e-06,
+          3.968e-06,
+          4.000000000000001e-06,
+          3.968e-06,
+          4.000000000000001e-06,
+          3.968e-06,
+          4.0320000000000005e-06,
+          3.936e-06,
+          3.936e-06,
+          4.000000000000001e-06,
+          4.000000000000001e-06,
+          3.968e-06,
+          4.000000000000001e-06,
+          4.000000000000001e-06,
+          4.000000000000001e-06,
+          3.968e-06,
+          3.968e-06,
+          3.968e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "4224"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "512"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 4.192e-06,
+        "mean_s": 3.9936e-06,
+        "median_s": 4.000000000000001e-06,
+        "minimum_s": 3.936e-06,
+        "p10_s": 3.9648e-06,
+        "p90_s": 4.003200000000001e-06,
+        "standard_deviation_s": 5.120000000000002e-08
+      },
+      "pair_id": "admission.pair.r4.t512.g4224.train",
+      "result_digest": "519db29fae58bc2e97a360fd1e7bc55cf37600c4ed86b2251b66a1dec7f53e3c",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.677239605225623
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "cbbf0ca8c3972d2638bc3cb14c4e96a697e5a6cf55cad0d175cccc10204723d2",
+        "metadata": "c1b26c5ab8423d6f77c506e05d07a2982f37434d8001a41537ae47d46dede94d",
+        "nsys_report": "19322694e4ef1108755bc6d4197b9b3cf37212c47b8acc71c764d69187aecdb1",
+        "summary": "7832d7a8a596bc529560ba66027664a72f0fba887b54422e733fe33138e19f08",
+        "trace": "9dc82d7294f44db19c5580cc787ad556ddf79ea46e7f7ce4a0fc7b7222af657d"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0202",
+      "case_spec_digest": "1419db03b221ea8a40429da7bad28416a3a998739d2bf6e4793cd5887ccc4cb9",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          7.296e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.073000000000001e-06,
+          7.104e-06,
+          7.104e-06,
+          7.104e-06,
+          7.136000000000001e-06,
+          7.104e-06,
+          7.104e-06,
+          7.136000000000001e-06,
+          7.072e-06,
+          7.072e-06,
+          7.072e-06,
+          7.104e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "10560"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 7.296e-06,
+        "mean_s": 7.11045e-06,
+        "median_s": 7.104e-06,
+        "minimum_s": 7.072e-06,
+        "p10_s": 7.072e-06,
+        "p90_s": 7.136000000000001e-06,
+        "standard_deviation_s": 4.588733485396597e-08
+      },
+      "pair_id": "admission.pair.r5.t128.g10560.train",
+      "result_digest": "1e971fbf27ad776fde74298edcee1d39c031015343af236b20d5883a5d1433c1",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.390962126199156
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "095198ce1effeb6167b1677a564812ce8cca6310fe0e3d6525891c2ede87774c",
+        "metadata": "6719547948a9db313ffa0725472948b7392af71da2f889739d32c0bc3462d20e",
+        "nsys_report": "53e43e59b37a6171ea96e64fc80637199d48533f198c9024f81df0911687ad31",
+        "summary": "01a05c829e6fee85b961378db87b082a50d9dff76f6038f5339151d78a74a6d7",
+        "trace": "2f8aa78057999e471deea9c84158b9b74532a1a63119057f82e2e5a9a791ed18"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0203",
+      "case_spec_digest": "23dfbf4bd59821459bd97ba004298606904b562d25de375c6bf448ae20fe39c2",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          7.520000000000001e-06,
+          7.360000000000001e-06,
+          7.3920000000000005e-06,
+          7.361e-06,
+          7.360000000000001e-06,
+          7.360000000000001e-06,
+          7.360000000000001e-06,
+          7.3920000000000005e-06,
+          7.328000000000001e-06,
+          7.360000000000001e-06,
+          7.360000000000001e-06,
+          7.3920000000000005e-06,
+          7.360000000000001e-06,
+          7.3920000000000005e-06,
+          7.360000000000001e-06,
+          7.360000000000001e-06,
+          7.3920000000000005e-06,
+          7.3920000000000005e-06,
+          7.360000000000001e-06,
+          7.360000000000001e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "10560"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 7.520000000000001e-06,
+        "mean_s": 7.37605e-06,
+        "median_s": 7.360000000000001e-06,
+        "minimum_s": 7.328000000000001e-06,
+        "p10_s": 7.360000000000001e-06,
+        "p90_s": 7.3920000000000005e-06,
+        "standard_deviation_s": 3.7159756457759526e-08
+      },
+      "pair_id": "admission.pair.r5.t128.g10560.train",
+      "result_digest": "1918cc05b72efb0df849bd10dc08f28ead71f949fd7c1f739546892608816d38",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.989838634617627
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "f8bd9d8aebcfdd200fc35cc9adc049cc23be7471ceca795c6089a2fffadf452a",
+        "metadata": "652e85c267829317e3483b9c54683eedaf105a069ea8d90967fa51a4253abc0f",
+        "nsys_report": "ae5b25f537d47416df753d123c6ab6ed7fdbb1bf1c7a424e78493ee26edf2b26",
+        "summary": "eea1d5ccc34d20ce525523428b9d34490e896a20190020e7901a82f85aa7dbdd",
+        "trace": "a3a394e97f33c330183db4128bbcbe19fcb00cf8bb754ac8380ba4426cc6060d"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0232",
+      "case_spec_digest": "003a5e0374c206f4cfe4fdb343689afbe5be0e9910ebe84ea1b8a66caa9061c5",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          7.680000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "2"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 7.680000000000001e-07,
+        "mean_s": 6.896e-07,
+        "median_s": 6.720000000000001e-07,
+        "minimum_s": 6.720000000000001e-07,
+        "p10_s": 6.720000000000001e-07,
+        "p90_s": 7.04e-07,
+        "standard_deviation_s": 2.367783773911798e-08
+      },
+      "pair_id": "admission.pair.r5.t256.g2.holdout",
+      "result_digest": "bb4e331136ea8b56fe52c2bbd41842776348f866127af42ec05e6ea11f077489",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 18.039930031634867
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "4214733b409b052f3db1b48b8b1c4bcf247cd53beb90d51a792e9abb0843a7c1",
+        "metadata": "d9e06d708d197320350322e635ccbd31e4377e9a8df79e7c189884ba65a45d39",
+        "nsys_report": "1122d8b789e1f5de8e5c56230fa24866e1658339f752e17163a4002812c20e6e",
+        "summary": "051b0aa87ec9a6c130bead6eb731b9c588394b9b2db232adff37352220069cbd",
+        "trace": "682bdd183bafb378a3bc03601602cb64496feb10f3ecef7e24e8630904b44016"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0233",
+      "case_spec_digest": "5a6578a5870c12e151d20ff5cd949cc0c1faf7d4548120b6590ee4315f72d2a6",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.32e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "2"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 8.32e-07,
+        "mean_s": 7.472e-07,
+        "median_s": 7.36e-07,
+        "minimum_s": 7.36e-07,
+        "p10_s": 7.36e-07,
+        "p90_s": 7.680000000000001e-07,
+        "standard_deviation_s": 2.3241342474134335e-08
+      },
+      "pair_id": "admission.pair.r5.t256.g2.holdout",
+      "result_digest": "ebd932e847f6a8ae774b3c14492b51544602d7f856eb2c6ccff95942a9bdf536",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.90221342490986
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "880db95117adc317ac9a0fa7ae39bed872f6f4afc810646e72e21ef91e16669b",
+        "metadata": "3d4cb942b17cb08fe546244e4850f1f253904e360e39ad21e2dd965f4d7d2d5d",
+        "nsys_report": "7c58a50a8cfe46bdd349cbe470f40a8bd34f5da195c809777881abd197aa6d0f",
+        "summary": "1120b905a8b6e6716a8ce322cefff2b3585b6624e88ef370b7e244118d414b53",
+        "trace": "f6aef8e79b72c58c6608a5f6157ed32d0146b9b194dce3fa21efb01c5b8d3ded"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0262",
+      "case_spec_digest": "809deaa8d0021af52d6091ecd8be23a04bebcb98f73691abc6aefab31a558d6d",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.64e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.4e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          7.040000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.4e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07,
+          6.720000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "16"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "288"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 8.64e-07,
+        "mean_s": 6.832000000000001e-07,
+        "median_s": 6.720000000000001e-07,
+        "minimum_s": 6.4e-07,
+        "p10_s": 6.688000000000001e-07,
+        "p90_s": 7.04e-07,
+        "standard_deviation_s": 4.4427018806127414e-08
+      },
+      "pair_id": "admission.pair.r5.t288.g16.holdout",
+      "result_digest": "75ef746eb4797d38b0e07514a88f16bdd99cefe1d71b51fbd8de7d056968fd2a",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.927788361907005
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "d0d655b758da36ffe415a204956ced56f3e0b5064eb549be3952a95d82e4350d",
+        "metadata": "d45ed359d2681f7e877889ac5e7ca6e56c9dd58e6017b46da7e593a273a20952",
+        "nsys_report": "42f6b4c8686089efd65c2f62f5f33e2441f18d054c4166b4500d8406d924fbf8",
+        "summary": "65f5c002c8c575dc8aadfc6d1953ef07d3227a91a0de5c33907817b6d71edd8f",
+        "trace": "60a0965aa3157fb887781245032c738522469dda9a9859cfd664fe6ec4cbe704"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0263",
+      "case_spec_digest": "ff636fa1b32b81a0c97799a464b011c1ea582526e7eab5da16844d7fc03d2ebd",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 38144,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          9.28e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.32e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.32e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "16"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "288"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.038"
+          ]
+        ],
+        "maximum_s": 9.28e-07,
+        "mean_s": 8.096e-07,
+        "median_s": 8.000000000000001e-07,
+        "minimum_s": 8.000000000000001e-07,
+        "p10_s": 8.000000000000001e-07,
+        "p90_s": 8.32e-07,
+        "standard_deviation_s": 2.8799999999999993e-08
+      },
+      "pair_id": "admission.pair.r5.t288.g16.holdout",
+      "result_digest": "962c6c1084f25cb30506ac4e7f029fd26ae0a70f1a545b4c2c16320c64c23acc",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.732329204212874
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "548a4c432ccaf7967ad1a10327c1a4a9a05010bacc79cefc45d006db55d305ef",
+        "metadata": "fd4ef94242c64c7859fd0eef7ca0ab1e05d86826ed4a538a3e4624927e045bdf",
+        "nsys_report": "2ad57f62659cf881cb94b27786e7c5154d34846c9b1a04eeedfc27a0e7c7a5e5",
+        "summary": "d4e98de9a1855bee68e83bac10306241cfb16cc82c425b972a7b323504ccb076",
+        "trace": "3f989d24e4a1c83e3eb5133dbde85d371a44de445b03f888c7fca2b08c18a6f3"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0292",
+      "case_spec_digest": "421c778c00dfa93bdbd566b680727e55895fca2c797d02badb7bbb89d684b765",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 32512,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.3440000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.12e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.184e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.1520000000000002e-06,
+          1.12e-06,
+          1.12e-06,
+          1.1520000000000002e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "791"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.033"
+          ]
+        ],
+        "maximum_s": 1.3440000000000002e-06,
+        "mean_s": 1.1584000000000002e-06,
+        "median_s": 1.1520000000000002e-06,
+        "minimum_s": 1.12e-06,
+        "p10_s": 1.12e-06,
+        "p90_s": 1.1552000000000002e-06,
+        "standard_deviation_s": 4.480000000000001e-08
+      },
+      "pair_id": "admission.pair.r6.t256.g791.holdout",
+      "result_digest": "9c20b4b7eee20abf127c539c2ee52d01187c1d62c7c2d4c16bbe0d543d84ff87",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.287937302608043
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "1f7c3e5ae1f4514456d948625232e75222cce10a5e5d03530a304f11e1d0cbb5",
+        "metadata": "4df3114b9d1ffbbce6e0c46a8ebafc6fd6c2cb0042fc8ee8bd0dc946544afca1",
+        "nsys_report": "17b2f037e37c42385ffeec1591e121b8fa0487890a0e3799fea886ba8be3cc9d",
+        "summary": "773d354252d9ddbb325d337a0c4c9a011b9a468a58ae9c347c28fc211551c6c8",
+        "trace": "1f564b21cf7eb531ae42e78149ea200a1a47a5fc237fda03542c5e5ab5f6ee09"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0293",
+      "case_spec_digest": "141ebb404d504d39bb0c1e5dc14b0941789ed78a6a01a7143694dc5c2bc7aa7c",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 32512,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.5360000000000002e-06,
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.3440000000000002e-06,
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.3440000000000002e-06,
+          1.3440000000000002e-06,
+          1.376e-06,
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.376e-06,
+          1.376e-06,
+          1.3440000000000002e-06,
+          1.376e-06,
+          1.3440000000000002e-06,
+          1.376e-06,
+          1.3440000000000002e-06,
+          1.312e-06,
+          1.3440000000000002e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "791"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.033"
+          ]
+        ],
+        "maximum_s": 1.5360000000000002e-06,
+        "mean_s": 1.3552000000000002e-06,
+        "median_s": 1.3440000000000002e-06,
+        "minimum_s": 1.312e-06,
+        "p10_s": 1.312e-06,
+        "p90_s": 1.376e-06,
+        "standard_deviation_s": 4.667504686660743e-08
+      },
+      "pair_id": "admission.pair.r6.t256.g791.holdout",
+      "result_digest": "cdb92ec004281d0f9e71a64f4dea093bc789bbc4bb9bfc236ab9fd6fa5ed68d3",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 18.721167183015496
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "f716b73964d2f4cacf32742335d365b5edd2ec8aa5f9f8003770c8b3a2e32976",
+        "metadata": "3d540fad388bba0599163995c95a50e41312e69559607bdf5b30f91090961753",
+        "nsys_report": "b2743826684769dfcb94017a7f486d90d20d284927e27240ca51e8d2570c2c1e",
+        "summary": "104d34a0cb4d344904c918612123281a3085d473dcd78f5a0312d4b015b9a5a6",
+        "trace": "60bc45e427d3a823c2dc6a1548bb46cfcd45e4377011a10ae0ffedabc8fdb378"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0322",
+      "case_spec_digest": "67657c403fdb09b3e4a1ca0ca7ef63bc2d9e0c11b4f22796b903e0928fad3913",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 28416,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.4400000000000002e-06,
+          1.216e-06,
+          1.184e-06,
+          1.216e-06,
+          1.184e-06,
+          1.184e-06,
+          1.216e-06,
+          1.216e-06,
+          1.216e-06,
+          1.216e-06,
+          1.2480000000000002e-06,
+          1.216e-06,
+          1.216e-06,
+          1.216e-06,
+          1.216e-06,
+          1.2480000000000002e-06,
+          1.216e-06,
+          1.216e-06,
+          1.216e-06,
+          1.184e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "925"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.028"
+          ]
+        ],
+        "maximum_s": 1.4400000000000002e-06,
+        "mean_s": 1.224e-06,
+        "median_s": 1.216e-06,
+        "minimum_s": 1.184e-06,
+        "p10_s": 1.184e-06,
+        "p90_s": 1.2480000000000002e-06,
+        "standard_deviation_s": 5.245950819441604e-08
+      },
+      "pair_id": "admission.pair.r7.t128.g925.holdout",
+      "result_digest": "50481dafa5d1fa2109c60ebf1138fe5d5cfccc7fc15510e2518ae3bf667a2694",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 14.787700783926994
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "c2999c86159fecf639f0d2758e25bb73eeb7eb6bf6471bcadc733caf1ad1536a",
+        "metadata": "28561b7d42e7f7c28610e9c0a378cce89c7fb8cd6bde3b924dbd3da53f3abedf",
+        "nsys_report": "6fcfaccbbc2f93ba127b80b3b644829e58c2f8e8602629f78381474f908fa58d",
+        "summary": "8b4ee76b447480da4ebfe82fc4ea2fc2db68395d12726b7dc00dd538e54b33ad",
+        "trace": "d593dfece0dbc5772d676f98530633c70a7e803c170539a9f79ceae9cf1abdd9"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0323",
+      "case_spec_digest": "8111794e82991fa2bb74d6469c79396b97ad619461bc77aeaefb1e4b04c94b70",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 28416,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.568e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.376e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.4400000000000002e-06,
+          1.376e-06,
+          1.4400000000000002e-06,
+          1.376e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.376e-06,
+          1.376e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.4080000000000001e-06,
+          1.3440000000000002e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "925"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.028"
+          ]
+        ],
+        "maximum_s": 1.568e-06,
+        "mean_s": 1.4080000000000001e-06,
+        "median_s": 1.4080000000000001e-06,
+        "minimum_s": 1.3440000000000002e-06,
+        "p10_s": 1.376e-06,
+        "p90_s": 1.4400000000000002e-06,
+        "standard_deviation_s": 4.293250516799597e-08
+      },
+      "pair_id": "admission.pair.r7.t128.g925.holdout",
+      "result_digest": "10da77df8016fbf5b76b72798eb52bfa79ce2880974f1830c095f4f99e7b503e",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 15.274094259832054
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "4a5502693e452409446aee1bf6065d40fe3831029eeae7426f6fd71be4021f0a",
+        "metadata": "b8eab9925f4303d71fe911d201ef427caa2929440ed4eb9991b02a146b951fca",
+        "nsys_report": "58e99e711f9792f0b9c9edbfbbc259d2c9e61dd76421732fa6fa258d0949fe67",
+        "summary": "bf85b7344816a78c08dc23e89053b67c447e14bdfa1430417aa2d4ccaa73f15c",
+        "trace": "8244bfbcf3d051dc0c7df7e1365b51f03f22c3d8ff91a8789ba1a67d6e747201"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0352",
+      "case_spec_digest": "8887c4b7c3911b0a683ad90d6d36251769f43d2aec5e270e94a39b2ec3b2c8c1",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.856e-06,
+          1.632e-06,
+          1.633e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.664e-06,
+          1.664e-06,
+          1.632e-06,
+          1.664e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06,
+          1.632e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1584"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 1.856e-06,
+        "mean_s": 1.6480499999999998e-06,
+        "median_s": 1.632e-06,
+        "minimum_s": 1.632e-06,
+        "p10_s": 1.632e-06,
+        "p90_s": 1.664e-06,
+        "standard_deviation_s": 4.9039244488470684e-08
+      },
+      "pair_id": "admission.pair.r8.t256.g1584.holdout",
+      "result_digest": "b1792de9d5d569af8179b6bac624b68022e327f71d46018220b3715a9097be4c",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 13.90399484615773
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "37262a022ee3fadd97b2106e0cf0ecac83f0347ae34f2ec8da3612585d4f5654",
+        "metadata": "94f3112c1d5fe8e7caf09eb630cba6b5e0ee783aa583c1933ce8cebc69874384",
+        "nsys_report": "a1dfaed45273fc3387787f97bd36a7b55a9f308a5fb27d72d1bc5a7b21677b08",
+        "summary": "bc28de3921f09fd4e716eb173bf8267097ebfa1bc6b49693a529cfda427d3ead",
+        "trace": "d018608120abfca1cce0ca24e2afc2d4e3d226d0a1c3a50a7c6a9e9db03aa7ff"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0353",
+      "case_spec_digest": "a73f479f82f38e3b977103f25103aabe7ef6e3bb13d69846eab0ef112f967fdd",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          2.0160000000000003e-06,
+          1.856e-06,
+          1.856e-06,
+          1.8880000000000002e-06,
+          1.856e-06,
+          1.856e-06,
+          1.856e-06,
+          1.856e-06,
+          1.856e-06,
+          1.856e-06,
+          1.856e-06,
+          1.824e-06,
+          1.8880000000000002e-06,
+          1.824e-06,
+          1.8880000000000002e-06,
+          1.856e-06,
+          1.8880000000000002e-06,
+          1.8880000000000002e-06,
+          1.824e-06,
+          1.856e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1584"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "256"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 2.0160000000000003e-06,
+        "mean_s": 1.8672e-06,
+        "median_s": 1.856e-06,
+        "minimum_s": 1.824e-06,
+        "p10_s": 1.824e-06,
+        "p90_s": 1.8880000000000002e-06,
+        "standard_deviation_s": 3.954946270178653e-08
+      },
+      "pair_id": "admission.pair.r8.t256.g1584.holdout",
+      "result_digest": "5d68fb41f637b07f32b8b1dbf0d585141eff2a36e39aa4e4126a4e13d29ef0c4",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 15.071035427041352
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "e94ec3a11edf5df5734248b4f20c2a9218746cc794ab31df7a5e3725f9a7a3fe",
+        "metadata": "110b037af006ed9e8bb951b66ef2460245fe9bf21d925ab98137925207787003",
+        "nsys_report": "0ca826893a2a9bc9c48c06e530e993378cbe91d17c2b6e4906f12deef28e8701",
+        "summary": "6593f1a75efc2f06e1e66c4668d7b82336fffffc1271de1e282a1da5501e5685",
+        "trace": "30ba44844876c631dda1b9c422ad4f5560e9fd389e794e1ae784120342f59f3b"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0382",
+      "case_spec_digest": "f9e80ca8d003ef8294c1f2f5107342aab53c1b28d6c6a66cfc5d8a2f075d36cb",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 20224,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          4.064e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.904e-06,
+          3.872e-06,
+          3.872e-06,
+          3.904e-06,
+          3.872e-06,
+          3.904e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06,
+          3.872e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "5280"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.020"
+          ]
+        ],
+        "maximum_s": 4.064e-06,
+        "mean_s": 3.886400000000001e-06,
+        "median_s": 3.872e-06,
+        "minimum_s": 3.872e-06,
+        "p10_s": 3.872e-06,
+        "p90_s": 3.904e-06,
+        "standard_deviation_s": 4.230177301248731e-08
+      },
+      "pair_id": "admission.pair.r10.t128.g5280.holdout",
+      "result_digest": "fde59f296727c83de7b8209eaeead013ce2d3d028a686df5f95f8781d7dc8a92",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.23329256195575
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "ae3ec6f063f873fd172cc6b8bf21ee1fc9be43399773743886a29560d48c3460",
+        "metadata": "85c872c72ac917ff95548bf171e3f3c7124924861571fc9e86f4602b48369750",
+        "nsys_report": "2d330e3bd10f42389c583706f7080e27a2452954d0c504926c331b1f3e3d1ce8",
+        "summary": "0d308d21337785fba4f784ec6b06a459991e84108ccc819ae6af6075f6719a00",
+        "trace": "bd6e8829161dada29da536d6b20b53e64d179dec654cc80b05731a104b1f43df"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0383",
+      "case_spec_digest": "0d498d60fd11e448b8fcad1c93ca3ff3fe55a58a1bd69050d20ac0afc410964b",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 20224,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          4.288e-06,
+          4.16e-06,
+          4.097e-06,
+          4.096e-06,
+          4.096e-06,
+          4.128e-06,
+          4.096e-06,
+          4.128e-06,
+          4.128e-06,
+          4.16e-06,
+          4.128e-06,
+          4.128e-06,
+          4.16e-06,
+          4.128e-06,
+          4.128e-06,
+          4.128e-06,
+          4.128e-06,
+          4.128e-06,
+          4.128e-06,
+          4.16e-06
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "5280"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.020"
+          ]
+        ],
+        "maximum_s": 4.288e-06,
+        "mean_s": 4.13605e-06,
+        "median_s": 4.128e-06,
+        "minimum_s": 4.096e-06,
+        "p10_s": 4.096e-06,
+        "p90_s": 4.16e-06,
+        "standard_deviation_s": 4.026968462752099e-08
+      },
+      "pair_id": "admission.pair.r10.t128.g5280.holdout",
+      "result_digest": "86d864c16d561d13863ed1c9772dc097386a4493c5ea36cc97f12f273266d553",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 15.16324919462204
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "eb3d66ae741d8c606576ab63d448c3fa9ea90824a5734cd338cafc9daaec4fda",
+        "metadata": "9de3aafda20f9f0abee490cbcfe8f1a79d699aeaa5fc836cb5dafcbba40d610d",
+        "nsys_report": "50ffba5cae1d4bee2976da656b305e167c1051777b955ee15e90dffed6157548",
+        "summary": "655784b862e971d5d302c037cfc668e3ab9c482235b0f2cbfc3f417d20690bf4",
+        "trace": "8d55c62537fb88ea2733b1386b86b3229580d7d5394fbd25de09ec0c8798f36d"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.holdout.0412",
+      "case_spec_digest": "0faf5fe978b289817262365ed570bc6a2049e81e1d931347da610921a86a474c",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 17152,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.2481000000000001e-05,
+          1.2256000000000001e-05,
+          1.2288000000000002e-05,
+          1.2256000000000001e-05,
+          1.2288000000000002e-05,
+          1.2256000000000001e-05,
+          1.2256000000000001e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2256000000000001e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2288000000000002e-05,
+          1.2256000000000001e-05,
+          1.2256000000000001e-05,
+          1.2288000000000002e-05,
+          1.2289e-05
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "19008"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.017"
+          ]
+        ],
+        "maximum_s": 1.2481000000000001e-05,
+        "mean_s": 1.2286500000000002e-05,
+        "median_s": 1.2288000000000002e-05,
+        "minimum_s": 1.2256000000000001e-05,
+        "p10_s": 1.2256000000000001e-05,
+        "p90_s": 1.2288100000000002e-05,
+        "standard_deviation_s": 4.7102547701796436e-08
+      },
+      "pair_id": "admission.pair.r12.t128.g19008.holdout",
+      "result_digest": "52e3659d02bcb0fda3ac4b1c3bd88372df66f19b6b157715f1fb6d665be6ab3a",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 15.871599424630404
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "56502ca0309c1886e16299f12c4e160abb0babe7c1ace0534a049199650a8b93",
+        "metadata": "9fa87c0460df2be252fceb67590481f12b4fc71bf32735be6d8df9f5a8dcf709",
+        "nsys_report": "56632e0c982e9cc4a0737dbb692151149fa809273ef05331d80133da18004012",
+        "summary": "098c87cd61ed1a702697ec1fe86834ca89291d52dc9f29443dadf43481d8ddce",
+        "trace": "ff5c14d08269ce2ec5bc6e4c9e3fb55c9bbbc871e77720aa57e6507ee1aafb60"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.holdout.0413",
+      "case_spec_digest": "fd8de707b43d546eb356f2066dce1d131d8a7dcdc0ec2583f3e0c8abe1109f90",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 17152,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          1.2800000000000001e-05,
+          1.2609e-05,
+          1.2576000000000001e-05,
+          1.2608e-05,
+          1.2608e-05,
+          1.2608e-05,
+          1.2608e-05,
+          1.2576000000000001e-05,
+          1.2576000000000001e-05,
+          1.2576000000000001e-05,
+          1.2576000000000001e-05,
+          1.2576000000000001e-05,
+          1.2608e-05,
+          1.2544e-05,
+          1.2608e-05,
+          1.2608e-05,
+          1.2576000000000001e-05,
+          1.2608e-05,
+          1.2608e-05,
+          1.2608e-05
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "19008"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "128"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.017"
+          ]
+        ],
+        "maximum_s": 1.2800000000000001e-05,
+        "mean_s": 1.260325e-05,
+        "median_s": 1.2608e-05,
+        "minimum_s": 1.2544e-05,
+        "p10_s": 1.2576000000000001e-05,
+        "p90_s": 1.26081e-05,
+        "standard_deviation_s": 4.88250704044551e-08
+      },
+      "pair_id": "admission.pair.r12.t128.g19008.holdout",
+      "result_digest": "d2e077df85dfa2fe496b4fbce0f394d3d4a665a0bf5be7637c4534a9446f9571",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 17.27801575511694
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "014050082f704c1160fe09bcf30f1ece5e87c4ce8657d7a317a7eaab449256f8",
+        "metadata": "3d2d78263036f3e7b0721a0ea05beaecb360400106712f69a127ddf130adc5c9",
+        "nsys_report": "1422f19eabbcb842120a32395645eb5872c5f8cf15fff6e8e5da5029b323c69b",
+        "summary": "d75b817b8b789f1bc2213e242086542cd76f739cb6c7aa29eda00ebfc8f0e875",
+        "trace": "32dcfe7787458c3c6c8675a1c03b7e0a8cfb22c14b8991bb281fd2f75f2a8286"
+      },
+      "body": "zero_semantic_work",
+      "case_id": "calibration.h200_admission.train.0442",
+      "case_spec_digest": "d2ea95463109314c3ee2f4342a782c5034cba63704b59df2a1e78054d972a2d6",
+      "compiled_symbol": "h200_zero_semantic_work",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.64e-07,
+          7.36e-07,
+          7.040000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07,
+          7.36e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_zero_semantic_work",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "32"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 8.64e-07,
+        "mean_s": 7.472e-07,
+        "median_s": 7.36e-07,
+        "minimum_s": 7.040000000000001e-07,
+        "p10_s": 7.36e-07,
+        "p90_s": 7.680000000000001e-07,
+        "standard_deviation_s": 3.081817645481316e-08
+      },
+      "pair_id": "admission.pair.r32.t32.g1.train",
+      "result_digest": "7474dd194974fd6faafb5d053f23dc0c54fd6245afa2af6336248503cf5bd121",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 16.737476367969066
+    },
+    {
+      "artifact_sha256": {
+        "gpu_monitor": "7f5d7203106160b6fb5b4c0bf565558d5fe6615a828e74c912784c441320fb30",
+        "metadata": "4e1648cb668c37a0d02b16c49879a0adde74ca1f15b7d924db50e8153b245abc",
+        "nsys_report": "edc2b07ca8d298d02a939084a15680077a485553da7b74a280f3dfd798774b66",
+        "summary": "cb64232741d567c470c0236bc96b1019ea64dc0ec8c6404f69512d0c2c192ee2",
+        "trace": "f2f287835eb4d3783507bb52ba24eb02061bf79543565664a37f508bfaa25178"
+      },
+      "body": "observable_store",
+      "case_id": "calibration.h200_admission.train.0443",
+      "case_spec_digest": "fab69141dfe1becbab6a418da2326487b402e3c2b7d06c52ec7994dc774e1df3",
+      "compiled_symbol": "h200_observable_store",
+      "dynamic_shared_bytes_per_cta": 0,
+      "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+      "measurement": {
+        "durations_s": [
+          8.960000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          7.680000000000001e-07,
+          7.680000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.32e-07,
+          8.32e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          8.000000000000001e-07,
+          7.680000000000001e-07,
+          8.000000000000001e-07
+        ],
+        "instances": 20,
+        "kernel_name": "h200_observable_store",
+        "launch_signature": [
+          [
+            "GrdX",
+            "1"
+          ],
+          [
+            "GrdY",
+            "1"
+          ],
+          [
+            "GrdZ",
+            "1"
+          ],
+          [
+            "BlkX",
+            "32"
+          ],
+          [
+            "BlkY",
+            "1"
+          ],
+          [
+            "BlkZ",
+            "1"
+          ],
+          [
+            "Reg/Trd",
+            "16"
+          ],
+          [
+            "StcSMem (MB)",
+            "0.000"
+          ],
+          [
+            "DymSMem (MB)",
+            "0.000"
+          ]
+        ],
+        "maximum_s": 8.960000000000001e-07,
+        "mean_s": 8.032e-07,
+        "median_s": 8.000000000000001e-07,
+        "minimum_s": 7.680000000000001e-07,
+        "p10_s": 7.680000000000001e-07,
+        "p90_s": 8.32e-07,
+        "standard_deviation_s": 2.658119636133783e-08
+      },
+      "pair_id": "admission.pair.r32.t32.g1.train",
+      "result_digest": "28e2916565f754e52bc09e2a750aa30f8aa21f84ae0580d8307fd77d97175228",
+      "run_identity_digest": "642c6e56e2f0f1e56d51b71505dc86dac0deaaca0ae91c0913a435d62b9d9b30",
+      "schema_version": "h200-admission-calibration-result/v1",
+      "status": "comparable",
+      "wall_time_s": 14.70984294405207
+    }
+  ],
+  "schema_version": "h200-admission-calibration-index/v1"
+}

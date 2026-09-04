@@ -419,6 +419,15 @@ def analyze(
         )
     train_rows = [item for item in evaluated if item["split"] == "train"]
     holdout_rows = [item for item in evaluated if item["split"] == "holdout"]
+    selected_train_all_within_20_percent = (
+        candidates[selected_model]["training_metrics"][
+            "maximum_absolute_relative_error"
+        ]
+        <= selection_margin
+    )
+    holdout_all_within_25_percent = all(
+        item["within_25_percent"] for item in holdout_rows
+    )
     artifact = {
         "schema_version": "h200-admission-surface-analysis/v1",
         "target": target,
@@ -461,16 +470,15 @@ def analyze(
             "expected_case_count": len(cases),
             "comparable_case_count": len(results),
             "zero_work_holdout_case_count": len(holdout_rows),
-            "holdout_all_within_25_percent": all(
-                item["within_25_percent"] for item in holdout_rows
-            ),
+            "holdout_all_within_25_percent": holdout_all_within_25_percent,
             "selected_train_all_within_20_percent": (
-                candidates[selected_model]["training_metrics"][
-                    "maximum_absolute_relative_error"
-                ]
-                <= selection_margin
+                selected_train_all_within_20_percent
             ),
             "all_pairs_same_gpu_and_run": True,
+            "all_acceptance_checks_passed": (
+                selected_train_all_within_20_percent
+                and holdout_all_within_25_percent
+            ),
         },
         "evidence": {
             "split_manifest": {
@@ -501,7 +509,7 @@ def main() -> int:
     )
     _write(arguments.output, artifact)
     print(json.dumps(artifact["metrics"], indent=2, sort_keys=True))
-    return 0 if artifact["gate"]["holdout_all_within_25_percent"] else 1
+    return 0 if artifact["gate"]["all_acceptance_checks_passed"] else 1
 
 
 if __name__ == "__main__":
