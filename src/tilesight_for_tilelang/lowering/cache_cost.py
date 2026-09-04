@@ -18,6 +18,12 @@ from .cache import (
 )
 from .cache_projection import evaluate_cache_projection, project_cache_problem
 from .contracts import MultiplicityLedger
+from .transfer_contracts import (
+    EvidenceOwner,
+    ResourceCompletionBinding,
+    ResourceServiceContribution,
+    TransferCostContribution,
+)
 
 
 @dataclass(frozen=True)
@@ -249,6 +255,73 @@ class CachePhaseCostProvider:
             demand.evidence_digests,
             demand.shared_memory_evidence_digests,
         )
+
+    def refine_transfer_contribution(
+        self,
+        phase_id: str,
+        *,
+        active_physical_sms: int,
+        contribution: TransferCostContribution,
+        completion_bindings: tuple[ResourceCompletionBinding, ...],
+    ) -> TransferCostContribution:
+        """Replace only hierarchy service times, using explicit order bindings.
+
+        The cache provider owns bytes and capacities, not whether an interval
+        blocks completion.  Callers must bind relation and offset independently
+        for every resolved hierarchy resource.
+        """
+
+        resolution = self.services(phase_id, active_physical_sms=active_physical_sms)
+        if resolution is None:
+            return contribution
+        if len(contribution.resource_services) != 1:
+            raise ValueError(
+                "cache refinement requires one pre-hierarchy transfer service"
+            )
+        hierarchy_services, demand_digest, evidence_digests, shared_digests = resolution
+        original = contribution.resource_services[0]
+        bindings = {item.resource: item for item in completion_bindings}
+        if len(bindings) != len(completion_bindings):
+            raise ValueError("cache completion bindings repeat a resource")
+        if set(bindings) != set(hierarchy_services):
+            raise ValueError(
+                "cache completion bindings must exactly cover hierarchy services"
+            )
+        source_by_resource = dict(self.capacity.resource_sources)
+        upstream = (
+            EvidenceOwner(
+                model_id=original.calibration_id,
+                source_id=original.source_id,
+                payload_digest=original.payload_digest,
+                assumptions=original.assumptions,
+            ),
+            *original.upstream_service_owners,
+        )
+        replacements = tuple(
+            ResourceServiceContribution(
+                resource=resource,
+                service_time_s=service_time,
+                offset_s=bindings[resource].offset_s,
+                completion_relation=bindings[resource].completion_relation,
+                calibration_id=("tilesight.cache-service.h200.v1"),
+                source_id=source_by_resource[resource],
+                payload_digest=self.capacity.architecture_payload_digest,
+                assumptions=(
+                    "cache_hierarchy_projection",
+                    f"memory_demand:{demand_digest}",
+                    *(f"hierarchy_evidence:{item}" for item in evidence_digests),
+                    *(f"shared_evidence:{item}" for item in shared_digests),
+                ),
+                completion_owner=bindings[resource].owner,
+                upstream_service_owners=upstream,
+                upstream_completion_owners=(
+                    original.completion_owner,
+                    *original.upstream_completion_owners,
+                ),
+            )
+            for resource, service_time in sorted(hierarchy_services.items())
+        )
+        return TransferCostContribution(contribution.local_completion, replacements)
 
     def remap_phase_ids(
         self,

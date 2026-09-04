@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
-from math import prod
+from math import ceil, prod
 from typing import Any
 
 from ..models import Diagnostic
@@ -25,6 +25,12 @@ from .contracts import (
     WorkDomainOwnership,
     WorkEvidence,
     WorkFacet,
+)
+from .transfer_contracts import (
+    AccessStreamProjectionSet,
+    ExactAccessStreamFact,
+    ResolvedExecutionDomainFact,
+    UnresolvedAccessStreamFact,
 )
 
 WORK_SCHEMA = "tl.work/v1"
@@ -496,6 +502,362 @@ def _projected_pointwise_footprint(
             write_bytes += footprint
         records.append((access.access_kind, buffer.scope, buffer.dtype, footprint))
     return read_bytes, write_bytes, tuple(records)
+
+
+_STREAM_VALUE_FIELDS = frozenset(
+    {
+        "total_logical_bytes",
+        "participating_threads",
+        "semantic_access_bytes",
+        "total_access_count",
+        "max_accesses_per_thread",
+        "coalescing_policy",
+    }
+)
+
+
+def _unresolved_stream(
+    *,
+    direction: str | None,
+    access_id: str,
+    known: dict[str, int | str],
+    reason_code: str,
+) -> UnresolvedAccessStreamFact:
+    unresolved = set(_STREAM_VALUE_FIELDS) - set(known)
+    if direction is None:
+        unresolved.add("direction")
+    return UnresolvedAccessStreamFact(
+        direction=direction,
+        known_fields=tuple(sorted(known.items())),
+        unresolved_fields=tuple(sorted(unresolved)),
+        source_access_ids=(access_id,),
+        reason_code=reason_code,
+    )
+
+
+def _access_expression_signature(facts: Any, expression_id: str | None) -> str | None:
+    if expression_id is None:
+        return None
+    signature = getattr(facts, "expression_signature", None)
+    return signature(expression_id) if callable(signature) else expression_id
+
+
+def _direct_stream_groups(
+    operation: SemanticOperationFact,
+    facts: Any,
+) -> tuple[tuple[Any, str | None, tuple[str, ...]], ...]:
+    """Group provably identical semantic reads before projecting traffic.
+
+    Repeated uses such as ``max(x[i], 0) ? x[i] : 0`` may produce two access
+    facts even though an optimized implementation needs one load.  The
+    achievable-bound contract counts one stream only when buffer, address,
+    predicate, loop context and requested transport are structurally equal.
+    """
+
+    mutated_buffers = {
+        facts.accesses[access_id].buffer_id
+        for access_id in operation.access_ids
+        if facts.accesses[access_id].access_kind in {"write", "read_write", "atomic"}
+    }
+    groups: dict[tuple[Any, ...], list[Any]] = {}
+    directions: dict[tuple[Any, ...], str | None] = {}
+    for access_id in operation.access_ids:
+        access = facts.accesses[access_id]
+        access_directions: tuple[str | None, ...] = (
+            ("read", "write")
+            if access.access_kind == "read_write"
+            else (access.access_kind,)
+            if access.access_kind in {"read", "write"}
+            else (None,)
+        )
+        for direction in access_directions:
+            # Reusing one proved-identical read is an achievable-bound CSE.
+            # Writes are observable effects and reads from a buffer mutated by
+            # this operation cannot be merged without a stronger order proof.
+            occurrence_identity = (
+                None
+                if direction == "read" and access.buffer_id not in mutated_buffers
+                else access.id
+            )
+            key = (
+                direction,
+                occurrence_identity,
+                access.buffer_id,
+                tuple(
+                    _access_expression_signature(facts, item)
+                    for item in access.index_root_ids
+                ),
+                _access_expression_signature(facts, access.predicate_expr_id),
+                access.region_shape,
+                access.enclosing_axis_ids,
+                getattr(access, "requested_transport", None),
+            )
+            groups.setdefault(key, []).append(access)
+            directions[key] = direction
+    return tuple(
+        (items[0], directions[key], tuple(item.id for item in items))
+        for key, items in groups.items()
+    )
+
+
+def _is_direct_ldst_semantics(
+    operation: SemanticOperationFact, access: Any, buffer: Any
+) -> bool:
+    if buffer.scope != "global":
+        return False
+    requested = getattr(access, "requested_transport", None)
+    if requested in {"vector_ldst", "scalar_ldst"}:
+        return True
+    if requested is not None:
+        return False
+    return (
+        operation.kind in {"arithmetic", "elementwise"}
+        and operation.call_identity is None
+        and operation.primitive_identity is None
+    )
+
+
+def resolve_execution_domain_fact(
+    *,
+    operation: SemanticOperationFact,
+    facts: Any,
+    parameter_bindings: JsonFields = (),
+) -> ResolvedExecutionDomainFact | None:
+    """Resolve thread axes that structurally dominate this operation region."""
+
+    bindings = dict(parameter_bindings)
+    axes_by_id = {axis.id: axis for axis in facts.semantic.axes}
+    regions = {region.id: region for region in getattr(facts.semantic, "regions", ())}
+    region_id = getattr(operation, "region_id", None)
+    dominating_axis_ids: list[str] = []
+    ancestry_evidence_ids: list[str] = []
+    visited: set[str] = set()
+    while region_id is not None:
+        if region_id in visited:
+            return None
+        visited.add(region_id)
+        region = regions.get(region_id)
+        if region is None:
+            return None
+        ancestry_evidence_ids.append(region.id)
+        if (
+            getattr(region, "kind", None) == "actor"
+            or getattr(region, "actor_hint", None) is not None
+        ):
+            # A semantic block domain is not enough to prove participation for
+            # a warp-specialized actor.  That path remains unresolved until a
+            # physical-overlay resolver supplies a closed proof.
+            return None
+        axis_id = getattr(region, "loop_axis_id", None)
+        axis = axes_by_id.get(axis_id)
+        if (
+            axis is not None
+            and getattr(axis, "kind", None) == "thread_binding"
+            and getattr(axis, "binding_tag", "").startswith("threadIdx.")
+        ):
+            dominating_axis_ids.append(axis.id)
+        region_id = getattr(region, "parent_id", None)
+    axes = tuple(axes_by_id[item] for item in reversed(dominating_axis_ids))
+    if not axes:
+        return None
+    binding_tags = tuple(axis.binding_tag for axis in axes)
+    if len(binding_tags) != len(set(binding_tags)):
+        return None
+    extents = tuple(_resolve_dimension(axis.extent, bindings) for axis in axes)
+    if any(item is None or item <= 0 for item in extents):
+        return None
+    return ResolvedExecutionDomainFact(
+        owner_operation_id=operation.id,
+        threads=prod(int(item) for item in extents),
+        thread_axis_ids=tuple(axis.id for axis in axes),
+        evidence_ids=tuple(
+            dict.fromkeys((*ancestry_evidence_ids, *(axis.id for axis in axes)))
+        ),
+    )
+
+
+def _prove_access_thread_distribution(
+    *,
+    access: Any,
+    work_axis_ids: tuple[str, ...],
+    axes: dict[str, Any],
+    region_access_count: int,
+    execution_domain: ResolvedExecutionDomainFact,
+    bindings: dict[str, Any],
+) -> tuple[int, int, int] | None:
+    """Prove total count, participants and per-thread maximum from TIR axes.
+
+    TileLang ``T.Parallel`` axes are distributed over the CUDA thread domain.
+    Serial/reduction/vectorized axes repeat work within that distribution.  No
+    numeric ownership claim is emitted when an axis kind or extent is unknown.
+    """
+
+    parallel_iterations = 1
+    per_logical_worker = region_access_count
+    has_parallel_distribution = False
+    for axis_id in work_axis_ids:
+        if axis_id not in access.enclosing_axis_ids:
+            continue
+        axis = axes.get(axis_id)
+        extent = None if axis is None else _resolve_dimension(axis.extent, bindings)
+        if extent is None or extent <= 0:
+            return None
+        kind = getattr(axis, "kind", "unknown")
+        if kind == "parallel":
+            has_parallel_distribution = True
+            parallel_iterations *= extent
+        elif kind in {"serial", "unrolled", "vectorized", "reduction"}:
+            per_logical_worker *= extent
+        else:
+            return None
+    if not has_parallel_distribution:
+        return None
+    participants = min(execution_domain.threads, parallel_iterations)
+    maximum = ceil(parallel_iterations / execution_domain.threads) * per_logical_worker
+    total = parallel_iterations * per_logical_worker
+    return total, participants, maximum
+
+
+def project_direct_access_streams(
+    *,
+    operation: SemanticOperationFact,
+    facts: Any,
+    domain_ownership: WorkDomainOwnership,
+    parameter_bindings: JsonFields = (),
+) -> AccessStreamProjectionSet | None:
+    """Project direct global LD/ST streams from semantic facts and topology.
+
+    The function is deliberately separate from the legacy access-footprint
+    path.  It projects only the ideal-contiguous achievable-bound contract and
+    returns explicit unresolved streams for predicates, symbolic extents,
+    unknown dtypes, atomics, and non-LD/ST transports.
+    """
+
+    bindings = dict(parameter_bindings)
+    if len(bindings) != len(parameter_bindings):
+        raise ValueError("access-stream parameter bindings cannot repeat")
+    execution_domain = resolve_execution_domain_fact(
+        operation=operation, facts=facts, parameter_bindings=parameter_bindings
+    )
+    domain = facts.domains.get(operation.domain_id)
+    work_axis_ids = (
+        ()
+        if domain is None
+        else tuple(
+            axis_id
+            for axis_id in domain.axis_ids
+            if axis_id not in domain_ownership.lifted_axis_ids
+        )
+    )
+    axes = {item.id: item for item in facts.semantic.axes}
+    streams: list[ExactAccessStreamFact | UnresolvedAccessStreamFact] = []
+    evidence_ids: list[str] = [operation.id]
+    if operation.domain_id is not None:
+        evidence_ids.append(operation.domain_id)
+    evidence_ids.extend(work_axis_ids)
+    if execution_domain is not None:
+        evidence_ids.extend(execution_domain.evidence_ids)
+    for access_id in operation.access_ids:
+        access = facts.accesses[access_id]
+        buffer = facts.buffers[access.buffer_id]
+        if buffer.scope != "global":
+            continue
+        evidence_ids.extend((access_id, buffer.id))
+        if access.predicate_expr_id is not None:
+            evidence_ids.append(access.predicate_expr_id)
+    for access, direction, source_access_ids in _direct_stream_groups(operation, facts):
+        buffer = facts.buffers[access.buffer_id]
+        if buffer.scope != "global":
+            continue
+        width = _dtype_bytes(buffer.dtype)
+        region_count = _shape_product(access.region_shape, bindings)
+        distribution = (
+            None
+            if region_count is None or execution_domain is None
+            else _prove_access_thread_distribution(
+                access=access,
+                work_axis_ids=work_axis_ids,
+                axes=axes,
+                region_access_count=region_count,
+                execution_domain=execution_domain,
+                bindings=bindings,
+            )
+        )
+        count = None if distribution is None else distribution[0]
+        if count == 0:
+            continue
+        direct_transport = _is_direct_ldst_semantics(operation, access, buffer)
+        known: dict[str, int | str] = {}
+        if width is not None:
+            known["semantic_access_bytes"] = width
+        if direct_transport:
+            known["coalescing_policy"] = "ideal_contiguous"
+        if direct_transport and access.predicate_expr_id is None and count is not None:
+            assert distribution is not None
+            _total, participants, maximum = distribution
+            known.update(
+                {
+                    "participating_threads": participants,
+                    "total_access_count": count,
+                    "max_accesses_per_thread": maximum,
+                }
+            )
+            if width is not None:
+                known["total_logical_bytes"] = count * width
+        reason = (
+            "ACCESS_STREAM_DIRECTION_UNRESOLVED"
+            if direction is None
+            else "ACCESS_STREAM_TRANSPORT_NOT_DIRECT_LDST"
+            if not direct_transport
+            else "ACCESS_STREAM_PREDICATE_UNRESOLVED"
+            if access.predicate_expr_id is not None
+            else "ACCESS_STREAM_DTYPE_UNRESOLVED"
+            if width is None
+            else "ACCESS_STREAM_DISTRIBUTION_UNRESOLVED"
+            if distribution is None
+            else ""
+        )
+        if reason:
+            unresolved = _unresolved_stream(
+                direction=direction,
+                access_id=source_access_ids[0],
+                known=known,
+                reason_code=reason,
+            )
+            if len(source_access_ids) > 1:
+                unresolved = replace(
+                    unresolved,
+                    source_access_ids=source_access_ids,
+                )
+            streams.append(unresolved)
+            continue
+        assert direction is not None and width is not None and count is not None
+        streams.append(
+            ExactAccessStreamFact(
+                direction=direction,
+                total_logical_bytes=count * width,
+                participating_threads=int(known["participating_threads"]),
+                semantic_access_bytes=width,
+                total_access_count=count,
+                max_accesses_per_thread=int(known["max_accesses_per_thread"]),
+                coalescing_policy="ideal_contiguous",
+                source_access_ids=source_access_ids,
+            )
+        )
+    if not streams:
+        return None
+    return AccessStreamProjectionSet(
+        schema_version="tl.access-stream/v1",
+        owner_operation_id=operation.id,
+        execution_domain_threads=(
+            None if execution_domain is None else execution_domain.threads
+        ),
+        execution_domain_evidence_ids=(
+            () if execution_domain is None else execution_domain.evidence_ids
+        ),
+        streams=tuple(streams),
+        evidence_ids=tuple(dict.fromkeys(evidence_ids)),
+    )
 
 
 def _expression_histogram(

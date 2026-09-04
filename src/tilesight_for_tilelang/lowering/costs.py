@@ -20,6 +20,11 @@ from typing import Any, Literal
 from ..contracts import content_digest, normalize_target_arch
 from ..models import Diagnostic
 from .contracts import CalibrationRequirement, JsonFields
+from .transfer_contracts import (
+    BlockingPhaseCostProjection,
+    LocalCompletionContribution,
+    ResourceCostProvenance,
+)
 
 CostResolutionStatus = Literal["complete", "partial", "failed"]
 ModelKind = Literal[
@@ -601,11 +606,19 @@ class PhaseCostEvidence:
     memory_hierarchy_evidence_digests: tuple[str, ...] = ()
     shared_memory_evidence_digests: tuple[str, ...] = ()
     memory_capacity_digest: str | None = None
+    evidence_schema_version: Literal[
+        "phase-cost-evidence/v1", "phase-cost-evidence/v2"
+    ] = "phase-cost-evidence/v1"
+    resource_provenance: tuple[ResourceCostProvenance, ...] = ()
+    local_completion: LocalCompletionContribution | None = None
 
     def __post_init__(self) -> None:
         _require_positive("phase latency", self.latency_s)
         if not self.resources:
             raise ValueError("phase cost evidence requires resource service")
+        resource_names = tuple(item.resource for item in self.resources)
+        if len(resource_names) != len(set(resource_names)):
+            raise ValueError("phase cost evidence resources must be unique")
         if max(item.offset_s + item.service_time_s for item in self.resources) > (
             self.latency_s + 1e-18
         ):
@@ -644,6 +657,210 @@ class PhaseCostEvidence:
             raise ValueError("shared-memory evidence digests must be unique")
         if any(len(item) != 64 for item in memory_digests):
             raise ValueError("memory cost digest is invalid")
+        if self.evidence_schema_version not in {
+            "phase-cost-evidence/v1",
+            "phase-cost-evidence/v2",
+        }:
+            raise ValueError("unknown phase cost evidence schema")
+        if self.evidence_schema_version == "phase-cost-evidence/v1":
+            if self.resource_provenance or self.local_completion is not None:
+                raise ValueError("legacy phase cost evidence cannot claim provenance")
+        else:
+            if self.local_completion is None:
+                raise ValueError("v2 phase cost evidence requires local completion")
+            if not self.resource_provenance:
+                raise ValueError("v2 phase cost evidence requires resource provenance")
+            provenance_names = tuple(item.resource for item in self.resource_provenance)
+            if len(provenance_names) != len(set(provenance_names)):
+                raise ValueError("resource cost provenance must be unique")
+            if resource_names != provenance_names:
+                raise ValueError(
+                    "resource cost evidence and provenance must correspond in order"
+                )
+            if any(
+                item.completion_relation != "blocking"
+                for item in self.resource_provenance
+            ):
+                raise ValueError("phase evidence can contain only blocking resources")
+            if any(
+                resource.offset_s != provenance.offset_s
+                for resource, provenance in zip(
+                    self.resources, self.resource_provenance, strict=True
+                )
+            ):
+                raise ValueError("resource offset and provenance binding disagree")
+            expected_latency = max(
+                self.local_completion.latency_s,
+                *(item.offset_s + item.service_time_s for item in self.resources),
+            )
+            if abs(self.latency_s - expected_latency) > 1e-18:
+                raise ValueError("phase latency cannot be reproduced from v2 evidence")
+            if self.calibration_id == self.local_completion.calibration_id:
+                raise ValueError(
+                    "composed phase result cannot be owned by local completion"
+                )
+
+    def __adapter_json__(self) -> dict[str, Any]:
+        """Return the version-aware payload used by the public serializer."""
+
+        return phase_cost_evidence_payload(self)
+
+
+def phase_cost_evidence_from_blocking_projection(
+    projection: BlockingPhaseCostProjection,
+    *,
+    phase_id: str,
+    component_id: str,
+    profile_id: str,
+    profile_digest: str,
+    estimate_scope: str,
+    key_digest: str,
+    context_digest: str,
+    composition_policy_id: str,
+    composition_source_id: str,
+    composition_payload_digest: str,
+    supporting_calibration_ids: tuple[str, ...] = (),
+    supporting_source_evidence: tuple[tuple[str, str], ...] = (),
+    memory_demand_digest: str | None = None,
+    memory_hierarchy_evidence_digests: tuple[str, ...] = (),
+    shared_memory_evidence_digests: tuple[str, ...] = (),
+    memory_capacity_digest: str | None = None,
+) -> PhaseCostEvidence:
+    """Build attributed v2 evidence from a blocking transfer projection."""
+
+    if type(projection) is not BlockingPhaseCostProjection:
+        raise TypeError(
+            "only a blocking projection can become TileSight PhaseCostEvidence"
+        )
+    return PhaseCostEvidence(
+        phase_id=phase_id,
+        latency_s=projection.latency_s,
+        resources=tuple(
+            ResourceCostEvidence(
+                item.resource,
+                item.service_time_s,
+                item.offset_s,
+            )
+            for item in projection.resource_services
+        ),
+        calibration_id=composition_policy_id,
+        component_id=component_id,
+        profile_id=profile_id,
+        profile_digest=profile_digest,
+        source_id=composition_source_id,
+        payload_digest=composition_payload_digest,
+        estimate_scope=estimate_scope,
+        key_digest=key_digest,
+        context_digest=context_digest,
+        supporting_calibration_ids=supporting_calibration_ids,
+        supporting_source_evidence=supporting_source_evidence,
+        memory_demand_digest=memory_demand_digest,
+        memory_hierarchy_evidence_digests=memory_hierarchy_evidence_digests,
+        shared_memory_evidence_digests=shared_memory_evidence_digests,
+        memory_capacity_digest=memory_capacity_digest,
+        evidence_schema_version="phase-cost-evidence/v2",
+        resource_provenance=projection.resource_provenance,
+        local_completion=projection.local_completion,
+    )
+
+
+def phase_cost_evidence_to_tilesight_timing(evidence: PhaseCostEvidence) -> Any:
+    """Project one validated evidence record to the official TileSight API."""
+
+    from tilesight.tilesight_new_api import ResourceTiming, Timing
+
+    return Timing(
+        latency=evidence.latency_s,
+        resources=tuple(
+            ResourceTiming(
+                resource=item.resource,
+                service_time=item.service_time_s,
+                offset=item.offset_s,
+            )
+            for item in evidence.resources
+        ),
+    )
+
+
+def phase_cost_evidence_payload(evidence: PhaseCostEvidence) -> dict[str, Any]:
+    """Return a stable wire payload while preserving the historical v1 shape."""
+
+    payload: dict[str, Any] = {
+        "phase_id": evidence.phase_id,
+        "latency_s": evidence.latency_s,
+        "resources": tuple(
+            {
+                "resource": item.resource,
+                "service_time_s": item.service_time_s,
+                "offset_s": item.offset_s,
+            }
+            for item in evidence.resources
+        ),
+        "calibration_id": evidence.calibration_id,
+        "component_id": evidence.component_id,
+        "profile_id": evidence.profile_id,
+        "profile_digest": evidence.profile_digest,
+        "source_id": evidence.source_id,
+        "payload_digest": evidence.payload_digest,
+        "estimate_scope": evidence.estimate_scope,
+        "key_digest": evidence.key_digest,
+        "context_digest": evidence.context_digest,
+        "supporting_calibration_ids": evidence.supporting_calibration_ids,
+        "supporting_source_evidence": evidence.supporting_source_evidence,
+        "memory_demand_digest": evidence.memory_demand_digest,
+        "memory_hierarchy_evidence_digests": (
+            evidence.memory_hierarchy_evidence_digests
+        ),
+        "shared_memory_evidence_digests": evidence.shared_memory_evidence_digests,
+        "memory_capacity_digest": evidence.memory_capacity_digest,
+    }
+    if evidence.evidence_schema_version == "phase-cost-evidence/v2":
+        payload["evidence_schema_version"] = evidence.evidence_schema_version
+        assert evidence.local_completion is not None
+        payload["local_completion"] = {
+            "latency_s": evidence.local_completion.latency_s,
+            "calibration_id": evidence.local_completion.calibration_id,
+            "source_id": evidence.local_completion.source_id,
+            "payload_digest": evidence.local_completion.payload_digest,
+            "assumptions": evidence.local_completion.assumptions,
+        }
+        payload["resource_provenance"] = tuple(
+            {
+                "resource": item.resource,
+                "calibration_id": item.calibration_id,
+                "source_id": item.source_id,
+                "payload_digest": item.payload_digest,
+                "assumptions": item.assumptions,
+                "completion_relation": item.completion_relation,
+                "offset_s": item.offset_s,
+                "completion_owner": {
+                    "model_id": item.completion_owner.model_id,
+                    "source_id": item.completion_owner.source_id,
+                    "payload_digest": item.completion_owner.payload_digest,
+                    "assumptions": item.completion_owner.assumptions,
+                },
+                "upstream_service_owners": tuple(
+                    {
+                        "model_id": owner.model_id,
+                        "source_id": owner.source_id,
+                        "payload_digest": owner.payload_digest,
+                        "assumptions": owner.assumptions,
+                    }
+                    for owner in item.upstream_service_owners
+                ),
+                "upstream_completion_owners": tuple(
+                    {
+                        "model_id": owner.model_id,
+                        "source_id": owner.source_id,
+                        "payload_digest": owner.payload_digest,
+                        "assumptions": owner.assumptions,
+                    }
+                    for owner in item.upstream_completion_owners
+                ),
+            }
+            for item in evidence.resource_provenance
+        )
+    return payload
 
 
 @dataclass(frozen=True)
@@ -1408,20 +1625,8 @@ class TileLangWorkloadCostOracle:
         if resolution.evidence is None:
             diagnostic = resolution.diagnostics[0]
             raise KeyError(f"{diagnostic.code}: {diagnostic.message}")
-        from tilesight.tilesight_new_api import ResourceTiming, Timing
-
         evidence = resolution.evidence
-        return Timing(
-            latency=evidence.latency_s,
-            resources=tuple(
-                ResourceTiming(
-                    resource=item.resource,
-                    service_time=item.service_time_s,
-                    offset=item.offset_s,
-                )
-                for item in evidence.resources
-            ),
-        )
+        return phase_cost_evidence_to_tilesight_timing(evidence)
 
     def coverage(
         self, phases: Sequence[Any], *, request_id: str
@@ -1497,6 +1702,7 @@ __all__ = [
     "PhaseCostEvidence",
     "PhaseCostResolution",
     "ResourceCostEvidence",
+    "ResourceCostProvenance",
     "TileLangWorkloadCostOracle",
     "WorkCalibrationModel",
     "WorkCostContext",
@@ -1506,4 +1712,7 @@ __all__ = [
     "WorkCostProfile",
     "default_work_cost_profile_path",
     "load_work_cost_profile",
+    "phase_cost_evidence_from_blocking_projection",
+    "phase_cost_evidence_payload",
+    "phase_cost_evidence_to_tilesight_timing",
 ]

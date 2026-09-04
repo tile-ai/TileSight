@@ -157247,7 +157247,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/__init__.py",
-        "ef494eebfc2a983d61b1f6ce99f815b5d4311e2c263876b103a24edf6c02e9be"
+        "5623fa12b8ae7065a0a118cdc5ed8723f4bc07ac702d9ceb8de93ad75f04518d"
       ],
       [
         "src/tilesight_for_tilelang/lowering/_projection.py",
@@ -157267,7 +157267,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/cache_cost.py",
-        "49613ccca761c9250630b4b476ee581fb18e2546ae3b5c88f56eb1a8761e197c"
+        "7ddb5137afad3eb42e8a9f289ef3620eb24c6a7f7d375995aca804fd345bc93a"
       ],
       [
         "src/tilesight_for_tilelang/lowering/cache_projection.py",
@@ -157291,7 +157291,7 @@
       ],
       [
         "src/tilesight_for_tilelang/lowering/costs.py",
-        "3a27edd77c862f5ffc4f4ddec08a639a24324fc3de62af62ab7d6aaec3ed036c"
+        "4bee823c25559e280d8ddcc4647adc5d49ba28234c5ac2df037eacd3660df234"
       ],
       [
         "src/tilesight_for_tilelang/lowering/postconditions.py",
@@ -157314,8 +157314,12 @@
         "9e11329255dd1799db580f4e54bed56432738663bd456502a0bc6911bb68a8ac"
       ],
       [
+        "src/tilesight_for_tilelang/lowering/transfer_contracts.py",
+        "d918b4c64434679e3ab5c9c0caf171ad644b6725001202893c911fe40a48b452"
+      ],
+      [
         "src/tilesight_for_tilelang/lowering/work.py",
-        "60d63a1337d7eed5e4dc209b5f90008d28aee885b32150169477c8bcf695bd94"
+        "6a9b49796069c53cc7ee5f0024201ee18c955c40c1fd912fd7c3ee18318bb36d"
       ],
       [
         "src/tilesight_for_tilelang/model_backends.py",
@@ -157427,7 +157431,7 @@
       ],
       [
         "src/tilesight_for_tilelang/serialization.py",
-        "b336ec172156971aa372d47163432e907171e79b58c856a23eab911a8f7d60e1"
+        "c6d4d9a17a6f5b1ebf7e9725f7676501746f27fb9fa87c89d6032cef8e63e90e"
       ],
       [
         "src/tilesight_for_tilelang/state_projector.py",
@@ -181433,7 +181437,7 @@
     ],
     "superseded_call_occurrences": []
   },
-  "payload_digest": "f70f9e115ce0bd945c0d7bd5f5e7fdf065aeb5e68ad4802e65533b0dbbf1512d",
+  "payload_digest": "3cecf9271ce157f19ade4ae0a742d02c627b97c5347ffb09dc67cab5eea2a58e",
   "schema_version": "tileops-latency-stageb-closure-envelope/v1",
   "source_artifacts": {
     "contract_projection_digest": "a2b45830877a799e580a7e69a0a8c25897d2dc4215407a4a93400349bb33ab89",

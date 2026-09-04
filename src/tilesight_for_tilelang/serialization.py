@@ -13,6 +13,9 @@ from typing import Any
 def to_jsonable(value: Any) -> Any:
     """Convert adapter data to deterministic JSON-compatible objects."""
 
+    adapter_projection = getattr(value, "__adapter_json__", None)
+    if callable(adapter_projection):
+        return to_jsonable(adapter_projection())
     if isinstance(value, Mapping):
         return {str(key): to_jsonable(value[key]) for key in value}
     if is_dataclass(value):

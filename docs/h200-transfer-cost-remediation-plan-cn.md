@@ -1,7 +1,15 @@
 # H200 访存 Phase 代价修订计划
 
 日期：2026-09-04
-状态：v0.3，三轮独立审阅后 `DESIGN PASS`，批准进入实施。
+状态：v0.4；设计已通过，T0 实现于 2026-09-04 通过独立 `CODE_PASS`。
+
+T0 已冻结以下边界：
+
+- 只有当前 operation 的 region 祖先链能够证明 `threadIdx.*` 与 `T.Parallel` 分布时，direct global LD/ST stream 才标为 exact；无关、缺失、歧义 thread binding 均保留为 unresolved；
+- actor/warp-specialized execution domain 必须等待正式 physical-overlay resolver，T0 不接受调用者手写的 physical thread count；
+- cache provider 只提供逐层 bytes 与 service time；每个层级的 blocking/deferred、offset 及其 owner 由独立绑定给出；
+- blocking projection 的 provenance 只能由 resource service 派生；正式 v2 evidence 同时保存 local completion、逐资源 service、完成关系、owner 链与 `max(local, blocking intervals)` 组合结果；
+- 锁频 H200 真实 TileOps ReLU TIR gate 为 `35 passed`；本地相关回归为 `112 passed, 1 skipped, 137 subtests passed`，独立审阅结论为 `CODE_PASS`。
 
 ## 1. 为什么需要修订
 
