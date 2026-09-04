@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.analyze_h200_transfer_calibration import summarize_raw_pairs
+from tools.fit_h200_transfer_calibration import fit_transfer_model
 from tools.h200_transfer_calibration_contract import (
     expected_trace_order,
     validate_driver_metadata,
@@ -17,6 +19,7 @@ from tools.h200_transfer_calibration_inventory import (
     build_transfer_inventories,
     validate_transfer_inventory_suite,
 )
+from tools.tileops_cupti_validation import file_sha256, stable_json_digest
 
 
 @pytest.fixture(scope="module")
@@ -258,3 +261,106 @@ def test_counterbalanced_trace_order() -> None:
         "store",
         "h200_transfer_zero_work",
     ]
+
+
+def test_transfer_pair_summary_uses_paired_differences() -> None:
+    summary = summarize_raw_pairs(
+        [
+            {"repetition": 0, "zero_activity_s": 1.0, "store_activity_s": 3.0},
+            {"repetition": 1, "zero_activity_s": 10.0, "store_activity_s": 11.0},
+            {"repetition": 2, "zero_activity_s": 2.0, "store_activity_s": 6.0},
+        ]
+    )
+    assert summary["paired_delta_median_s"] == 2.0
+    assert summary["difference_of_medians_s"] == 4.0
+    assert summary["raw_paired_delta_s"] == [2.0, 1.0, 4.0]
+
+
+def test_transfer_pair_summary_rejects_noncontiguous_repetitions() -> None:
+    with pytest.raises(ValueError, match="not contiguous"):
+        summarize_raw_pairs(
+            [
+                {
+                    "repetition": 1,
+                    "zero_activity_s": 1.0,
+                    "store_activity_s": 2.0,
+                }
+            ]
+        )
+
+
+def _synthetic_calibration_observations() -> dict[str, object]:
+    manifest = build_transfer_inventories()["calibration"]
+    rows: list[dict[str, object]] = []
+    per_sm = {1: 42e9, 2: 77e9, 4: 70e9, 8: 85e9}
+    for case in manifest["cases"]:
+        stimulus = case["stimulus"]
+        residency = stimulus["requested_resident_ctas_per_sm"]
+        active_slots = min(stimulus["grid_ctas"], 132 * residency)
+        active_sms = min(132, (active_slots + residency - 1) // residency)
+        warps = (stimulus["participating_threads"] + 31) // 32
+        local_s = (
+            183 + 39 * stimulus["max_accesses_per_thread"] + 8 * warps
+        ) / 1_500_000_000
+        launch_bytes = (
+            stimulus["grid_ctas"] * stimulus["total_logical_bytes_per_cta"]
+        )
+        service_s = launch_bytes / min(4.15e12, active_sms * per_sm[residency])
+        observed_s = max(local_s, service_s)
+        if (
+            case["purpose"] == "service_surface"
+            and stimulus["total_logical_bytes_per_cta"] == 2048
+        ):
+            observed_s = max(local_s, service_s * 0.2)
+        rows.append(
+            {
+                "case_id": case["case_id"],
+                "purpose": case["purpose"],
+                "stimulus": stimulus,
+                "launch_logical_bytes": launch_bytes,
+                "derived_context": {"active_warps_per_cta": warps},
+                "summary": {"paired_delta_median_s": observed_s},
+            }
+        )
+    artifact: dict[str, object] = {
+        "schema_version": "h200-transfer-calibration-observations/v1",
+        "selection_or_fit_performed": False,
+        "holdout_or_p3_read": False,
+        "inventory_digest": manifest["inventory_digest"],
+        "program_contract_digest": manifest["program_contract"][
+            "program_contract_digest"
+        ],
+        "compilation_digest": "synthetic-compilation",
+        "run_identity_digest": "synthetic-run",
+        "gpu_uuid": "GPU-synthetic",
+        "analyzer_source_sha256": file_sha256(
+            Path("tools/analyze_h200_transfer_calibration.py")
+        ),
+        "case_count": len(rows),
+        "observation_count": len(rows) * 20,
+        "rows": rows,
+    }
+    artifact["artifact_digest"] = stable_json_digest(artifact)
+    return artifact
+
+
+def test_transfer_fitter_uses_calibration_only_and_separates_deferred_service() -> None:
+    pack, report = fit_transfer_model(_synthetic_calibration_observations())
+    assert pack["validity"]["product_installation_allowed"] is False
+    assert pack["validity"]["next_gate"] == "one_shot_holdout"
+    assert pack["resource_service"]["completion_relation"] == "deferred"
+    assert report["holdout_or_p3_read"] is False
+    assert report["local_completion_fit"]["over_25_percent_count"] == 0
+    assert report["service_hypothesis"][
+        "universal_blocking_hypothesis_rejected"
+    ] is True
+
+
+def test_transfer_fitter_rejects_noncalibration_artifact() -> None:
+    observations = _synthetic_calibration_observations()
+    observations["holdout_or_p3_read"] = True
+    observations["artifact_digest"] = stable_json_digest(
+        {key: value for key, value in observations.items() if key != "artifact_digest"}
+    )
+    with pytest.raises(ValueError, match="holdout or P3"):
+        fit_transfer_model(observations)

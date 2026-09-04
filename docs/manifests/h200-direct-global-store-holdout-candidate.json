@@ -1,0 +1,83 @@
+{
+  "finite_acceptance": {
+    "exact_global_buffer_capacity_identified": false,
+    "global_acceptance_backlog_lower_bound_bytes": 6042368,
+    "largest_demonstrated_cta_acceptance_bytes": 2048
+  },
+  "local_completion": {
+    "cycles_per_access_round": 40,
+    "cycles_per_active_warp": 8,
+    "formula": "(startup_cycles + cycles_per_access_round * max_accesses_per_thread + cycles_per_active_warp * ceil(participating_threads / 32)) / sm_clock_hz",
+    "sm_clock_hz": 1500000000,
+    "startup_cycles": 183
+  },
+  "pack_digest": "40a1a91a407ee332a0b8215679b8d8e0c7c33f529c8570965754209487f42b1d",
+  "resource_service": {
+    "completion_relation": "deferred",
+    "device_bandwidth_bytes_per_s": 4213028571428.5713,
+    "formula": "physical_bytes * active_logical_slots / min(device_bandwidth_bytes_per_s, active_physical_sms * interpolated_per_sm_bandwidth_bytes_per_s(residency))",
+    "per_sm_bandwidth_bytes_per_s_by_residency": {
+      "1": 42767731220.56141,
+      "2": 77374369954.05682,
+      "4": 69548600618.74954,
+      "8": 85438566094.91196
+    },
+    "physical_bytes_owner": "cache_hierarchy_projector",
+    "residency_interpolation": "piecewise_linear_between_measured_anchors",
+    "resource": "memory.ddr"
+  },
+  "schema_version": "h200-direct-global-store-model/v1",
+  "source": {
+    "analyzer_source_sha256": "168a89a5ef69583d41fbd7ccfc82027ff25fb17143da157ed342f04e1ac3b42c",
+    "compilation_digest": "497d54894214b42bf234151fbff42738fbc31c42205f2b4ef0523463cd838838",
+    "fitter_source_sha256": "13113ba683b108f356ffc2c14ee17614db67abd46d433f21c62ba271a41f8ac4",
+    "gpu_uuid": "GPU-777ba55d-d138-d53a-4036-ffeba650c10f",
+    "holdout_or_p3_read": false,
+    "inventory_digest": "ab07df086d8c2e6c17da7feafb0f9004577a41695313fa11f348d9b5a07ec58c",
+    "observation_artifact_digest": "9b8309a960b9cbd305afb0c52af70476f6af661013d87ad0c5c639a23b8a6df0",
+    "program_contract_digest": "4662a41067ac6ac65e8cebdb5e7898b70fd561986a1d04374424a0aa079acd25",
+    "run_identity_digest": "447307f3fe3dbf251ea3df7cb5d240ffc65df9c6da31e734b27f4fe8733910ac",
+    "timing_source": "paired_external_cupti_activity_timestamp"
+  },
+  "status": "frozen_for_one_shot_holdout",
+  "supported_workload": {
+    "address_layout": "lane_major_contiguous_disjoint",
+    "block_threads": [
+      128,
+      512
+    ],
+    "coalescing_policy": "ideal_contiguous",
+    "dependency_chain": "independent_accesses",
+    "direction": "write",
+    "max_accesses_per_thread": [
+      1,
+      512
+    ],
+    "participating_threads": [
+      8,
+      512
+    ],
+    "requested_resident_ctas_per_sm": [
+      1,
+      8
+    ],
+    "semantic_access_bytes": [
+      4,
+      8,
+      16
+    ]
+  },
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  },
+  "validity": {
+    "bound": "achievable",
+    "buffer_capacity_is_lower_bound_only": true,
+    "next_gate": "one_shot_holdout",
+    "product_installation_allowed": false
+  }
+}
