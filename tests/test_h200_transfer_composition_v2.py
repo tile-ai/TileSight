@@ -10,6 +10,9 @@ from tools.analyze_h200_transfer_composition_holdout_v2 import (
     _load_and_validate_pack,
     predict_composition_holdout_body_s,
 )
+from tools.analyze_h200_transfer_spatial_holdout_v3 import (
+    _load_and_validate_pack as load_spatial_v3_pack,
+)
 from tools.fit_h200_transfer_composition_v2 import _candidate_families, _parts
 from tools.fit_h200_transfer_spatial_v3 import predict_spatial_v3_body_s
 from tools.h200_transfer_composition_inventory_v2 import (
@@ -230,3 +233,39 @@ def test_spatial_v3_grid_176_is_not_packed_onto_88_sms(
         item["active_physical_sms"]
         for item in projection["service_assignment_rounds"]
     ] == [132, 44]
+
+
+def test_recorded_spatial_v3_pack_is_frozen_for_one_shot_holdout() -> None:
+    root = Path(__file__).resolve().parents[1]
+    pack = load_spatial_v3_pack(
+        root
+        / "docs"
+        / "manifests"
+        / "h200-direct-global-store-spatial-v3-holdout-candidate.json"
+    )
+    assert pack["status"] == "frozen_for_spatial_v3_holdout"
+    assert pack["validity"]["calibration_gate_passed"] is True
+    assert pack["validity"]["product_installation_allowed"] is False
+    assert pack["phase_composition"]["parameters"] == {}
+
+
+def test_spatial_v3_pack_validation_rejects_recomputed_tampering(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    pack = json.loads(
+        (
+            root
+            / "docs"
+            / "manifests"
+            / "h200-direct-global-store-spatial-v3-holdout-candidate.json"
+        ).read_text()
+    )
+    pack["phase_composition"]["parameters"] = {"forbidden": 1}
+    pack["pack_digest"] = stable_json_digest(
+        {key: value for key, value in pack.items() if key != "pack_digest"}
+    )
+    path = tmp_path / "tampered-pack.json"
+    path.write_text(json.dumps(pack), encoding="utf-8")
+    with pytest.raises(ValueError, match="phase composition drifted"):
+        load_spatial_v3_pack(path)

@@ -1,0 +1,87 @@
+{
+  "finite_acceptance": {
+    "exact_global_buffer_capacity_identified": false,
+    "global_acceptance_backlog_lower_bound_bytes": 6042368,
+    "largest_demonstrated_cta_acceptance_bytes": 2048
+  },
+  "local_completion": {
+    "cycles_per_access_round": 40,
+    "cycles_per_active_warp": 8,
+    "formula": "(startup_cycles + cycles_per_access_round * max_accesses_per_thread + cycles_per_active_warp * ceil(participating_threads / 32)) / sm_clock_hz",
+    "sm_clock_hz": 1500000000,
+    "startup_cycles": 183
+  },
+  "pack_digest": "a8fa945b4dd91d6f5719737053888e1eea394121b229da57872101214b0b9eac",
+  "phase_composition": {
+    "family": "complete_overlap_of_distinct_spatial_clocks",
+    "formula": "max(local_completion_wave_sum_s, resource_service_round_sum_s)",
+    "local_clock": "occupancy_execution_wave",
+    "parameters": {},
+    "service_clock": "cta_assignment_round"
+  },
+  "resource_service": {
+    "completion_relation_policy": "service is deferred at or below the demonstrated per-CTA acceptance; otherwise compose after finite spatial projection",
+    "device_bandwidth_bytes_per_s": 4213028571428.5713,
+    "finite_launch_projection": "sum CTA-assignment rounds; each round assigns at most one CTA per physical SM and uses the measured residency-1 per-SM anchor",
+    "formula": "physical_bytes * active_logical_slots / min(device_bandwidth_bytes_per_s, active_physical_sms * interpolated_per_sm_bandwidth_bytes_per_s(residency))",
+    "per_sm_bandwidth_bytes_per_s_by_residency": {
+      "1": 42767731220.56141,
+      "2": 77374369954.05682,
+      "4": 69548600618.74954,
+      "8": 85438566094.91196
+    },
+    "physical_bytes_owner": "cache_hierarchy_projector",
+    "residency_interpolation": "piecewise_linear_between_measured_anchors",
+    "resource": "memory.ddr"
+  },
+  "schema_version": "h200-direct-global-store-model/v3",
+  "source": {
+    "baseline_pack_digest": "40a1a91a407ee332a0b8215679b8d8e0c7c33f529c8570965754209487f42b1d",
+    "composition_calibration_artifact_digest": "20a4af9756126d66621ec9e4fd547911d22da08c00f45c210bf872637e14fa0f",
+    "fitter_source_sha256": "72c53bce53592968a2e509e730d47962c2de4d5aa59c3147105a51184ccf042a",
+    "new_holdout_read_for_fit": false,
+    "original_calibration_artifact_digest": "9b8309a960b9cbd305afb0c52af70476f6af661013d87ad0c5c639a23b8a6df0",
+    "retired_holdout_read_for_fit": false
+  },
+  "status": "frozen_for_spatial_v3_holdout",
+  "supported_workload": {
+    "address_layout": "lane_major_contiguous_disjoint",
+    "block_threads": [
+      128,
+      512
+    ],
+    "coalescing_policy": "ideal_contiguous",
+    "dependency_chain": "independent_accesses",
+    "direction": "write",
+    "max_accesses_per_thread": [
+      1,
+      512
+    ],
+    "participating_threads": [
+      8,
+      512
+    ],
+    "requested_resident_ctas_per_sm": [
+      1,
+      8
+    ],
+    "semantic_access_bytes": [
+      4,
+      8,
+      16
+    ]
+  },
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  },
+  "validity": {
+    "bound": "achievable",
+    "calibration_gate_passed": true,
+    "next_gate": "spatial_v3_one_shot_holdout",
+    "product_installation_allowed": false
+  }
+}
