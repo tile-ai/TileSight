@@ -173,6 +173,17 @@ resident_ctas_per_sm = CUDA occupancy 实测值
 并冻结 `TileLangWorkloadCostOracle`。只冻结 component ID 不够，因为同一个 component 可以由不同版本的
 cost pack 解析；任何 profile 身份变化都使整批 P3 v2 测量退役。
 
+同理，manifest 必须冻结 `src/tilesight_for_tilelang` 中所有 Python 文件的确定性 source-tree SHA-256，
+以及 `tilesight_for_tilelang.lowering.costs.TileLangWorkloadCostOracle` 的模块/类身份。analyzer 不仅检查
+外部 TileSight checkout 的 revision 和 clean 状态，还要检查实际导入的 TileSight 与 adapter 关键模块
+确实位于各自冻结的 source root，并重新计算 adapter source-tree digest。这样测量后修改同名 oracle 或
+预先导入另一份 `tilesight`，都不能生成正式 PASS。
+
+测量清单还必须在任何 P3 v2 CUPTI 时间产生前冻结三份直接影响结论的程序字节：CUDA control source、
+capture runner 与 analysis program。runner 启动时重新核验前两者；analyzer 启动时重新核验三者。
+GPU monitor 中的 `clock_valid` 只作为采集端判断结果，analyzer 必须从每个原始 `gpu_state` 样本重新核验
+GPU UUID、设备名、1500 MHz SM 时钟和 3201 MHz 显存时钟，不能相信自报布尔值。
+
 ## 4. 测量清单与防泄漏
 
 在任何新 CUPTI 时间产生前，冻结 manifest 和 digest。每个现有的 17 个

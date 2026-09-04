@@ -577,6 +577,11 @@ def main() -> int:
     manifest = json.loads(arguments.split_manifest.read_text(encoding="utf-8"))
     validate_additivity_v2_manifest(manifest)
     _validate_target_arguments(arguments, manifest)
+    source_contract = manifest["source_contract"]
+    if file_sha256(arguments.cuda_source) != source_contract["capture_cuda_source_sha256"]:
+        raise ValueError("CUDA capture source differs from frozen manifest")
+    if file_sha256(Path(__file__)) != source_contract["capture_runner_sha256"]:
+        raise ValueError("capture runner differs from frozen manifest")
     selected = _partition_pairs(
         _pairs(manifest["cases"]),
         partition_count=arguments.partition_count,

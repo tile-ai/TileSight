@@ -8708,7 +8708,7 @@
     "practical_equivalence_margin": 0.125,
     "unknown_domain_policy": "fail_closed"
   },
-  "inventory_digest": "31286b7c5cfc14d62f5c494c05c4a52c69d7aa5ca9bddce66d2e0aaa40a05a43",
+  "inventory_digest": "2897806d2c3e438120ad3d6c7db9e096c7f1b6388304dbc06289f89b140f6074",
   "memory_contract": {
     "free_memory_reserve_bytes": 17179869184,
     "maximum_pair_output_allocation_bytes": 25375539200,
@@ -8722,8 +8722,16 @@
   "role": "independent_admission_body_additivity_validation",
   "schema_version": "h200-admission-additivity-split/v2",
   "source_contract": {
+    "adapter_model_source_path": "src/tilesight_for_tilelang",
+    "adapter_model_source_tree_sha256": "8d58ffd70cf05f7da62e74b1d6bf0f901af9138371233a611604bfdbda244ef6",
     "admission_confirmation_analysis_digest": "10940ed51b68f86a51aa235f31960d8afa222a7df4b20e1146bf0ede5412bae8",
     "admission_model_revision": "h200-admission-capacity-wave/v2",
+    "analysis_program_path": "tools/analyze_h200_admission_additivity_v2.py",
+    "analysis_program_sha256": "f863413c8138e7706f7c12bd3a615199fed443159d0a025f09fdfd7b8b442c13",
+    "capture_cuda_source_path": "experiments/drivers/h200_admission_additivity_v2_control.cu",
+    "capture_cuda_source_sha256": "a94766f1dc6f4876d31b3d90fb5cced5b09b71abb1610ad16bcf4678cdaf564a",
+    "capture_runner_path": "tools/run_h200_admission_additivity_v2.py",
+    "capture_runner_sha256": "f527ad50fa4d6cbeaed1bd98d760090571aeaa1ba342b0777effbba5f60bcb70",
     "host_dispatch_s": 0,
     "kernel_launch_s": 0,
     "p3_v2_cases_used_for_fit": false,
@@ -8733,6 +8741,7 @@
     "tilesight_entry": "model_native",
     "tilesight_revision": "c8be8db3e0230cb739effeae01fc65a5fd981561",
     "work_cost_oracle": "TileLangWorkloadCostOracle",
+    "work_cost_oracle_module": "tilesight_for_tilelang.lowering.costs",
     "work_cost_profile_digest": "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef",
     "work_cost_profile_id": "h200-sm90a-1500mhz-work-v1",
     "work_cost_profile_path": "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json",

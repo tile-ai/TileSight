@@ -124,6 +124,23 @@ def test_additivity_v2_freezes_address_capture_and_statistics() -> None:
     assert source["work_cost_profile_sha256"] == (
         "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633aef562554ff8fc4cff"
     )
+    assert source["work_cost_oracle_module"] == (
+        "tilesight_for_tilelang.lowering.costs"
+    )
+    assert source["adapter_model_source_path"] == "src/tilesight_for_tilelang"
+    assert len(source["adapter_model_source_tree_sha256"]) == 64
+    assert source["capture_cuda_source_path"] == (
+        "experiments/drivers/h200_admission_additivity_v2_control.cu"
+    )
+    assert source["capture_runner_path"] == (
+        "tools/run_h200_admission_additivity_v2.py"
+    )
+    assert source["analysis_program_path"] == (
+        "tools/analyze_h200_admission_additivity_v2.py"
+    )
+    assert len(source["capture_cuda_source_sha256"]) == 64
+    assert len(source["capture_runner_sha256"]) == 64
+    assert len(source["analysis_program_sha256"]) == 64
 
 
 def test_additivity_v2_manifest_rejects_drift() -> None:

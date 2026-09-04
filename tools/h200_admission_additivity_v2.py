@@ -31,6 +31,27 @@ PRACTICAL_EQUIVALENCE_MARGIN = 0.125
 WORK_COST_PROFILE_PATH = Path(
     "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json"
 )
+ADAPTER_MODEL_SOURCE_PATH = Path("src/tilesight_for_tilelang")
+CAPTURE_CUDA_SOURCE_PATH = Path(
+    "experiments/drivers/h200_admission_additivity_v2_control.cu"
+)
+CAPTURE_RUNNER_PATH = Path("tools/run_h200_admission_additivity_v2.py")
+ANALYZER_PATH = Path("tools/analyze_h200_admission_additivity_v2.py")
+
+
+def _source_tree_sha256(root: Path) -> str:
+    digest = hashlib.sha256()
+    files = sorted(path for path in root.rglob("*.py") if path.is_file())
+    if not files:
+        raise ValueError("adapter model source tree is empty")
+    for path in files:
+        relative = path.relative_to(root).as_posix().encode("utf-8")
+        body = path.read_bytes()
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        digest.update(len(body).to_bytes(8, "big"))
+        digest.update(body)
+    return digest.hexdigest()
 
 
 def _work_cost_profile_contract() -> dict[str, str]:
@@ -49,6 +70,20 @@ def _work_cost_profile_contract() -> dict[str, str]:
         "work_cost_profile_digest": str(declared),
         "work_cost_profile_sha256": hashlib.sha256(body).hexdigest(),
     }
+
+
+def _frozen_program_contract(root: Path) -> dict[str, str]:
+    paths = {
+        "capture_cuda_source": CAPTURE_CUDA_SOURCE_PATH,
+        "capture_runner": CAPTURE_RUNNER_PATH,
+        "analysis_program": ANALYZER_PATH,
+    }
+    result: dict[str, str] = {}
+    for name, relative in paths.items():
+        body = (root / relative).read_bytes()
+        result[f"{name}_path"] = relative.as_posix()
+        result[f"{name}_sha256"] = hashlib.sha256(body).hexdigest()
+    return result
 
 
 def _position_grids(residency: int) -> tuple[tuple[str, int], ...]:
@@ -106,7 +141,10 @@ def _case(
 
 def build_additivity_v2_manifest() -> dict[str, Any]:
     """Build the immutable inventory without reading P3 v2 CUPTI durations."""
+    root = Path(__file__).resolve().parents[1]
     profile_contract = _work_cost_profile_contract()
+    adapter_source_digest = _source_tree_sha256(root / ADAPTER_MODEL_SOURCE_PATH)
+    program_contract = _frozen_program_contract(root)
     cases: list[dict[str, Any]] = []
     ordinal = 0
     for residency, threads in OBSERVED_RESIDENCY_THREAD_PAIRS:
@@ -154,6 +192,10 @@ def build_additivity_v2_manifest() -> dict[str, Any]:
             "tilesight_revision": "c8be8db3e0230cb739effeae01fc65a5fd981561",
             "workload_component_id": "transfer.copy.fragment-global.v1",
             "work_cost_oracle": "TileLangWorkloadCostOracle",
+            "work_cost_oracle_module": "tilesight_for_tilelang.lowering.costs",
+            "adapter_model_source_path": ADAPTER_MODEL_SOURCE_PATH.as_posix(),
+            "adapter_model_source_tree_sha256": adapter_source_digest,
+            **program_contract,
             **profile_contract,
             "tilesight_entry": "model_native",
             "kernel_launch_s": 0,
