@@ -81,3 +81,9 @@ zero-work CUPTI 中位数约 0.672 µs，paired store 约 0.736 µs；`residency
 不参与求系数，只逐点检查 ±25%。`observable_store - zero_semantic_work` 只按同 GPU、同 run 的
 `pair_id` 输出，不参与 admission 拟合，也不在 P1 提前选择最终 cost owner。若该固定形式未通过留出
 Gate，必须原样报告并重新审阅模型形式，不能看过留出结果后静默换公式。
+
+## 实施测试
+
+- 配对分区、连续空闲窗口和分析器定向测试：通过；
+- 本地完整 Python suite：`806 passed, 78 skipped, 283 subtests passed`，耗时 436.26 秒；
+- 唯一 warning 为既有 `TestEvidenceKind` pytest collection warning，与本轮实现无关。
