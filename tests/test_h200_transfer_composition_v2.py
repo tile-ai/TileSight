@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.fit_h200_transfer_composition_v2 import _candidate_families, _parts
 from tools.h200_transfer_composition_inventory_v2 import (
     FILENAMES,
     build_composition_v2_inventories,
@@ -76,3 +77,36 @@ def test_composition_v2_rejects_manifest_tampering(
     )
     with pytest.raises(ValueError, match="case digest drifted"):
         validate_composition_v2_inventories(changed)
+
+
+def test_composition_v2_preregisters_distinct_overlap_families() -> None:
+    root = Path(__file__).resolve().parents[1]
+    baseline = json.loads(
+        (
+            root
+            / "docs/manifests/h200-direct-global-store-holdout-candidate.json"
+        ).read_text()
+    )
+    manifest = build_composition_v2_inventories()["calibration"]
+    rows = []
+    for case in manifest["cases"][:12]:
+        row = {
+            "case_id": case["case_id"],
+            "purpose": case["purpose"],
+            "stimulus": case["stimulus"],
+            "summary": {},
+        }
+        local_s, service_s = _parts(row, baseline)
+        row["summary"]["paired_delta_median_s"] = (
+            local_s + service_s - 0.65 * min(local_s, service_s)
+        )
+        rows.append(row)
+    candidates = _candidate_families(rows, baseline)
+    assert [item["family"] for item in candidates] == [
+        "complete_overlap",
+        "fixed_partial_overlap",
+        "log_round_partial_overlap",
+    ]
+    fixed = candidates[1]
+    assert fixed["parameters"]["fraction"] == pytest.approx(0.65)
+    assert fixed["metrics"]["maximum_absolute_relative_error"] < 1e-12
