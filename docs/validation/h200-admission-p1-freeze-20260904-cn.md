@@ -38,6 +38,10 @@ wave−1、wave+1、1.5/4/12 waves。去重后共 470 个案例。训练/留出�
 新的正式 CUPTI 时间产生前写入
 [冻结清单](../manifests/h200-admission-calibration-split-v1.json)。
 
+多 GPU 采集按 `pair_id` 分区，而不是按单个 case 分区；同一 zero/store 配对必须在同一张 GPU
+上顺序测量。首次正式编排在产生可发布结果前发现采用了逐 case 分区，任务随即中止；该轮没有生成
+`result.json`，其目录不作为证据。runner 已增加“配对不可跨分区”的回归测试，后续正式输出使用全新目录。
+
 ## 正式采集合同
 
 - NVIDIA H200，sm_90a，132 SM；

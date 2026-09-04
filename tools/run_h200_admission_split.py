@@ -46,6 +46,27 @@ def _write(path: Path, value: dict[str, Any]) -> None:
     )
 
 
+def _partition_paired_cases(
+    cases: list[dict[str, Any]],
+    *,
+    partition_count: int,
+    partition_index: int,
+) -> list[dict[str, Any]]:
+    """Partition whole admission pairs so a paired delta never crosses GPUs."""
+    if partition_count <= 0:
+        raise ValueError("partition count must be positive")
+    if not 0 <= partition_index < partition_count:
+        raise ValueError("partition index is outside partition count")
+
+    ordered_pair_ids = list(dict.fromkeys(item["pair_id"] for item in cases))
+    selected_pair_ids = {
+        pair_id
+        for index, pair_id in enumerate(ordered_pair_ids)
+        if index % partition_count == partition_index
+    }
+    return [item for item in cases if item["pair_id"] in selected_pair_ids]
+
+
 def _compile_driver(arguments: argparse.Namespace) -> dict[str, Any]:
     binary = arguments.output_dir / "h200-admission-control"
     sass = arguments.output_dir / "h200-admission-control.sass"
@@ -309,15 +330,17 @@ def main() -> int:
     parser.add_argument("--nvcc", type=Path, default=Path("/usr/local/cuda/bin/nvcc"))
     parser.add_argument("--resume", action="store_true")
     arguments = parser.parse_args()
+    if arguments.partition_count <= 0:
+        parser.error("partition count must be positive")
     if not 0 <= arguments.partition_index < arguments.partition_count:
         parser.error("partition index is outside partition count")
     split = json.loads(arguments.split_manifest.read_text(encoding="utf-8"))
     validate_admission_split(split)
-    cases = [
-        item
-        for index, item in enumerate(split["cases"])
-        if index % arguments.partition_count == arguments.partition_index
-    ]
+    cases = _partition_paired_cases(
+        split["cases"],
+        partition_count=arguments.partition_count,
+        partition_index=arguments.partition_index,
+    )
     if arguments.output_dir.exists() and not arguments.resume:
         parser.error("--output-dir must be fresh unless --resume is supplied")
     arguments.output_dir.mkdir(parents=True, exist_ok=True)

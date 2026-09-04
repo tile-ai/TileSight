@@ -11,6 +11,7 @@ from tools.h200_admission_split import (
     build_admission_split,
     validate_admission_split,
 )
+from tools.run_h200_admission_split import _partition_paired_cases
 
 
 def test_admission_split_covers_observed_pairs_and_paired_bodies() -> None:
@@ -60,3 +61,36 @@ def test_recorded_admission_split_matches_builder() -> None:
         * case["parameters"]["requested_resident_ctas_per_sm"]
         for case in recorded["cases"]
     )
+
+
+def test_runner_partitions_whole_pairs_without_loss_or_overlap() -> None:
+    cases = build_admission_split()["cases"]
+    partitions = [
+        _partition_paired_cases(cases, partition_count=3, partition_index=index)
+        for index in range(3)
+    ]
+
+    case_ids = [{item["case_id"] for item in partition} for partition in partitions]
+    assert set().union(*case_ids) == {item["case_id"] for item in cases}
+    assert not (case_ids[0] & case_ids[1])
+    assert not (case_ids[0] & case_ids[2])
+    assert not (case_ids[1] & case_ids[2])
+    for partition in partitions:
+        bodies_by_pair: dict[str, set[str]] = {}
+        for item in partition:
+            bodies_by_pair.setdefault(item["pair_id"], set()).add(
+                item["parameters"]["body"]
+            )
+        assert all(
+            bodies == {"zero_semantic_work", "observable_store"}
+            for bodies in bodies_by_pair.values()
+        )
+
+
+def test_runner_rejects_invalid_partition_contract() -> None:
+    cases = build_admission_split()["cases"]
+
+    with pytest.raises(ValueError, match="positive"):
+        _partition_paired_cases(cases, partition_count=0, partition_index=0)
+    with pytest.raises(ValueError, match="outside"):
+        _partition_paired_cases(cases, partition_count=3, partition_index=3)
