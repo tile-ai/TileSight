@@ -303,6 +303,40 @@ def validate_additivity_v2_manifest(value: Mapping[str, Any]) -> None:
         raise ValueError("H200 admission additivity v2 manifest drifted")
 
 
+def validate_frozen_additivity_v2_manifest(value: Mapping[str, Any]) -> None:
+    """Validate historical evidence without rebinding it to the current HEAD."""
+
+    if value.get("schema_version") != "h200-admission-additivity-split/v2":
+        raise ValueError("unexpected historical additivity schema")
+    if value.get("frozen_before_measurement") is not True:
+        raise ValueError("historical additivity manifest was not frozen")
+    source = value.get("source_contract")
+    if (
+        not isinstance(source, Mapping)
+        or source.get("retire_inventory_on_model_contract_change") is not True
+    ):
+        raise ValueError("historical additivity retirement policy is missing")
+    cases = value.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("historical additivity cases are missing")
+    ids: list[str] = []
+    for case in cases:
+        if not isinstance(case, Mapping):
+            raise TypeError("historical additivity case is not an object")
+        case_id = case.get("case_id")
+        if not isinstance(case_id, str) or not case_id:
+            raise ValueError("historical additivity case ID is invalid")
+        ids.append(case_id)
+        payload = {key: item for key, item in case.items() if key != "case_spec_digest"}
+        if case.get("case_spec_digest") != stable_json_digest(payload):
+            raise ValueError(f"historical additivity case drifted: {case_id}")
+    if len(ids) != len(set(ids)) or value.get("case_count") != len(cases):
+        raise ValueError("historical additivity case inventory is inconsistent")
+    payload = {key: item for key, item in value.items() if key != "inventory_digest"}
+    if value.get("inventory_digest") != stable_json_digest(payload):
+        raise ValueError("historical additivity inventory digest drifted")
+
+
 if __name__ == "__main__":
     import argparse
     import json

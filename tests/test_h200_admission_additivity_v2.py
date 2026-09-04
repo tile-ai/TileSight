@@ -14,6 +14,7 @@ from tools.h200_admission_additivity_v2 import (
     PAYLOAD_BYTES,
     build_additivity_v2_manifest,
     validate_additivity_v2_manifest,
+    validate_frozen_additivity_v2_manifest,
 )
 from tools.h200_admission_split import OBSERVED_RESIDENCY_THREAD_PAIRS
 
@@ -150,11 +151,16 @@ def test_additivity_v2_manifest_rejects_drift() -> None:
         validate_additivity_v2_manifest(changed)
 
 
-def test_recorded_additivity_v2_manifest_matches_builder() -> None:
+def test_recorded_additivity_v2_manifest_is_immutable_historical_evidence() -> None:
     root = Path(__file__).resolve().parents[1]
     recorded = json.loads(
-        (
-            root / "docs/manifests/h200-admission-additivity-split-v2.json"
-        ).read_text(encoding="utf-8")
+        (root / "docs/manifests/h200-admission-additivity-split-v2.json").read_text(
+            encoding="utf-8"
+        )
     )
-    assert recorded == build_additivity_v2_manifest()
+    validate_frozen_additivity_v2_manifest(recorded)
+    current = build_additivity_v2_manifest()
+    if recorded != current:
+        assert recorded["source_contract"]["retire_inventory_on_model_contract_change"]
+        with pytest.raises(ValueError, match="manifest drifted"):
+            validate_additivity_v2_manifest(recorded)
