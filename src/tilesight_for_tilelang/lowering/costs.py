@@ -22,6 +22,7 @@ from ..models import Diagnostic
 from .contracts import CalibrationRequirement, JsonFields
 from .transfer_contracts import (
     BlockingPhaseCostProjection,
+    EvidenceOwner,
     LocalCompletionContribution,
     ResourceCostProvenance,
 )
@@ -782,6 +783,159 @@ def phase_cost_evidence_to_tilesight_timing(evidence: PhaseCostEvidence) -> Any:
     )
 
 
+def _direct_access_phase_evidence(
+    *,
+    phase_id: str,
+    model: WorkCalibrationModel,
+    profile: WorkCostProfile,
+    context: WorkCostContext,
+    key_digest: str,
+    base_latency_s: float,
+    base_services: Mapping[str, float],
+    direct: Any,
+) -> PhaseCostEvidence:
+    """Compose pointwise compute with one formal direct-store contribution."""
+
+    contribution = direct.contribution
+    direct_service_names = {
+        item.resource
+        for item in contribution.resource_services
+        if item.completion_relation == "blocking"
+    }
+    if direct_service_names & set(base_services):
+        raise ValueError("direct-store service duplicates a base phase resource")
+    source = profile.source(model.source_id)
+    composition_payload = {
+        "schema_version": "tilelang.phase-cost-composition/v2",
+        "policy": "max_local_completion_and_blocking_resources",
+        "base_calibration_id": model.calibration_id,
+        "direct_pack_digest": direct.pack_digest,
+        "completion_policy": direct.completion_policy,
+    }
+    composition_digest = content_digest(composition_payload)
+    local = LocalCompletionContribution(
+        latency_s=max(base_latency_s, contribution.local_completion.latency_s),
+        calibration_id="tilelang.local-completion.max.v1",
+        source_id="tilelang.phase-cost-composer.v2",
+        payload_digest=composition_digest,
+        assumptions=(
+            "base_compute_and_direct_store_overlap",
+            f"direct_store_policy:{direct.completion_policy}",
+        ),
+    )
+    base_owner = EvidenceOwner(
+        model_id="tilelang.resource-completion.blocking.v1",
+        source_id="tilelang.phase-resource-order.v1",
+        payload_digest=content_digest(
+            {
+                "schema_version": "tilelang.resource-completion/v1",
+                "relation": "blocking",
+                "offset_s": 0.0,
+            }
+        ),
+        assumptions=("phase_resource_blocks_local_completion",),
+    )
+    service_records = [
+        (
+            resource,
+            float(service_time),
+            ResourceCostProvenance(
+                resource=resource,
+                calibration_id=model.calibration_id,
+                source_id=source.source_id,
+                payload_digest=source.payload_digest,
+                assumptions=("base_workload_resource_service",),
+                completion_relation="blocking",
+                offset_s=0.0,
+                completion_owner=base_owner,
+            ),
+        )
+        for resource, service_time in base_services.items()
+    ]
+    service_records.extend(
+        (
+            item.resource,
+            item.service_time_s,
+            ResourceCostProvenance(
+                resource=item.resource,
+                calibration_id=item.calibration_id,
+                source_id=item.source_id,
+                payload_digest=item.payload_digest,
+                assumptions=item.assumptions,
+                completion_relation=item.completion_relation,
+                offset_s=item.offset_s,
+                completion_owner=item.completion_owner,
+                upstream_service_owners=item.upstream_service_owners,
+                upstream_completion_owners=item.upstream_completion_owners,
+            ),
+        )
+        for item in contribution.resource_services
+        if item.completion_relation == "blocking"
+    )
+    service_records.sort(key=lambda item: item[0])
+    resources = tuple(
+        ResourceCostEvidence(resource, service_time, provenance.offset_s)
+        for resource, service_time, provenance in service_records
+    )
+    provenance = tuple(item[2] for item in service_records)
+    if not resources:
+        raise ValueError("direct-store phase lacks a blocking issue resource")
+    latency_s = max(
+        local.latency_s,
+        *(item.offset_s + item.service_time_s for item in resources),
+    )
+    context_digest = content_digest(context)
+    supporting_calibrations = tuple(
+        dict.fromkeys(
+            (
+                model.calibration_id,
+                contribution.local_completion.calibration_id,
+                *(item.calibration_id for item in contribution.resource_services),
+            )
+        )
+    )
+    supporting_sources = tuple(
+        dict.fromkeys(
+            (
+                (source.source_id, source.payload_digest),
+                (
+                    contribution.local_completion.source_id,
+                    contribution.local_completion.payload_digest,
+                ),
+                *(
+                    (item.source_id, item.payload_digest)
+                    for item in contribution.resource_services
+                ),
+            )
+        )
+    )
+    return PhaseCostEvidence(
+        phase_id=phase_id,
+        latency_s=latency_s,
+        resources=resources,
+        calibration_id="tilelang.phase-cost.compose.max.v2",
+        component_id=model.component_id,
+        profile_id=profile.profile_id,
+        profile_digest=profile.profile_digest,
+        source_id="tilelang.phase-cost-composer.v2",
+        payload_digest=composition_digest,
+        estimate_scope=context.estimate_scope,
+        key_digest=key_digest,
+        context_digest=context_digest,
+        supporting_calibration_ids=supporting_calibrations,
+        supporting_source_evidence=supporting_sources,
+        memory_demand_digest=direct.memory_demand_digest,
+        memory_hierarchy_evidence_digests=(
+            direct.memory_hierarchy_evidence_digests
+        ),
+        shared_memory_evidence_digests=direct.shared_memory_evidence_digests,
+        memory_capacity_digest=direct.memory_capacity_digest,
+        evidence_schema_version="phase-cost-evidence/v2",
+        resource_provenance=provenance,
+        local_completion=local,
+    )
+
+
 def phase_cost_evidence_payload(evidence: PhaseCostEvidence) -> dict[str, Any]:
     """Return a stable wire payload while preserving the historical v1 shape."""
 
@@ -1374,6 +1528,7 @@ class TileLangWorkloadCostOracle:
         context: WorkCostContext | None = None,
         audit_sink: _AuditSink | None = None,
         memory_cost_provider: Any | None = None,
+        direct_access_cost_provider: Any | None = None,
     ) -> None:
         phase_ids = tuple(item.phase_id for item in requirements)
         if len(phase_ids) != len(set(phase_ids)):
@@ -1386,6 +1541,7 @@ class TileLangWorkloadCostOracle:
         self._by_phase = {item.phase_id: item for item in requirements}
         self._audit = audit_sink or _AuditSink()
         self.memory_cost_provider = memory_cost_provider
+        self.direct_access_cost_provider = direct_access_cost_provider
 
     @property
     def effective_context(self) -> WorkCostContext:
@@ -1404,6 +1560,7 @@ class TileLangWorkloadCostOracle:
             context=bound,
             audit_sink=self._audit,
             memory_cost_provider=self.memory_cost_provider,
+            direct_access_cost_provider=self.direct_access_cost_provider,
         )
 
     def begin_audit_session(self) -> None:
@@ -1485,6 +1642,30 @@ class TileLangWorkloadCostOracle:
             context = self.effective_context
             latency, services = _resolve_model(key, model, context)
             supporting_models: tuple[WorkCalibrationModel, ...] = ()
+            direct_resolution = (
+                None
+                if self.direct_access_cost_provider is None
+                else self.direct_access_cost_provider.resolve(phase_id, context)
+            )
+            if direct_resolution is not None:
+                if model.model_kind != "pointwise_operation_mix":
+                    raise ValueError(
+                        "direct global store composition requires pointwise Work"
+                    )
+                return PhaseCostResolution(
+                    phase_id,
+                    "complete",
+                    _direct_access_phase_evidence(
+                        phase_id=phase_id,
+                        model=model,
+                        profile=self.profile,
+                        context=context,
+                        key_digest=key_digest,
+                        base_latency_s=latency,
+                        base_services=services,
+                        direct=direct_resolution,
+                    ),
+                )
             memory_resolution = (
                 None
                 if self.memory_cost_provider is None

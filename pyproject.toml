@@ -32,6 +32,9 @@ where = ["src"]
 "share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-work-v1/payloads" = [
   "calibration_packs/h200-sm90a-1500mhz-work-v1/payloads/*.json",
 ]
+"share/tilesight-for-tilelang/calibration_packs/h200-sm90a-1500mhz-direct-store-v4" = [
+  "calibration_packs/h200-sm90a-1500mhz-direct-store-v4/manifest.json",
+]
 
 [tool.ruff.lint.per-file-ignores]
 # Public/worker boundaries must translate arbitrary third-party exceptions into

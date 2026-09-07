@@ -161,6 +161,83 @@ class DagLoweringStage5CostTest(unittest.TestCase):
     def test_default_profile_is_checkout_resolvable(self):
         self.assertEqual(default_work_cost_profile_path(), PROFILE_PATH.resolve())
 
+    def test_formal_direct_store_cost_is_composed_inside_the_existing_oracle(self):
+        from math import ceil
+
+        from tilesight_for_tilelang.lowering.direct_access_cost import (
+            DirectAccessPhaseBinding,
+            H200DirectAccessCostProvider,
+            default_direct_store_v4_pack_path,
+            load_direct_store_v4_pack,
+        )
+        from tilesight_for_tilelang.lowering.transfer_contracts import (
+            ExactAccessStreamFact,
+        )
+
+        stimulus = json.loads(
+            (
+                Path(__file__).resolve().parents[1]
+                / "docs/manifests/h200-transfer-spatial-v4-holdout.json"
+            ).read_text(encoding="utf-8")
+        )["cases"][0]["stimulus"]
+        stream = ExactAccessStreamFact(
+            direction="write",
+            total_logical_bytes=stimulus["total_logical_bytes_per_cta"],
+            participating_threads=stimulus["participating_threads"],
+            semantic_access_bytes=stimulus["semantic_access_bytes"],
+            total_access_count=stimulus["total_access_count"],
+            max_accesses_per_thread=stimulus["max_accesses_per_thread"],
+            coalescing_policy="ideal_contiguous",
+            source_access_ids=("access:store",),
+        )
+        provider = H200DirectAccessCostProvider(
+            pack=load_direct_store_v4_pack(default_direct_store_v4_pack_path()),
+            bindings=(
+                DirectAccessPhaseBinding(
+                    phase_id="phase.test",
+                    stream=stream,
+                    physical_bytes_per_cta=ceil(stream.total_logical_bytes / 128)
+                    * 128,
+                    memory_demand_digest="a" * 64,
+                    memory_hierarchy_evidence_digests=("b" * 64,),
+                    shared_memory_evidence_digests=(),
+                    memory_capacity_digest="c" * 64,
+                ),
+            ),
+            total_work_units=stimulus["grid_ctas"],
+            block_threads=stimulus["block_threads"],
+            configured_residency=stimulus["requested_resident_ctas_per_sm"],
+        )
+        _model, requirement, phase = _subject(
+            self.profile,
+            "pointwise.cuda.operation-mix.v1",
+        )
+        context = _OfficialContext(
+            wave_kind="underfilled",
+            physical_sm_count=132,
+            logical_slot_count=132,
+            active_physical_sms=131,
+            active_logical_slots=131,
+            resident_work_units_per_slot=1,
+            work_units=131,
+        )
+        resolution = TileLangWorkloadCostOracle(
+            (requirement,),
+            self.profile,
+            ENVIRONMENT,
+            direct_access_cost_provider=provider,
+        ).bind_context(context).try_resolve_evidence(phase)
+        self.assertEqual(resolution.status, "complete")
+        evidence = resolution.evidence
+        assert evidence is not None
+        self.assertEqual(evidence.evidence_schema_version, "phase-cost-evidence/v2")
+        self.assertIn("memory.ddr", {item.resource for item in evidence.resources})
+        self.assertEqual(evidence.memory_demand_digest, "a" * 64)
+        self.assertEqual(
+            evidence.calibration_id,
+            "tilelang.phase-cost.compose.max.v2",
+        )
+
     def test_profile_locator_declares_wheel_target_and_prefix_roots(self):
         source = (
             Path(__file__).resolve().parents[1]

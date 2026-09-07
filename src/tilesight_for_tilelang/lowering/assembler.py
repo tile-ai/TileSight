@@ -86,10 +86,12 @@ from .resource_order import (
     validate_resource_orders,
 )
 from .topology import SemanticStructuralDeriver, _Facts
+from .transfer_contracts import AccessStreamProjectionSet
 from .work import (
     TileLangSemanticInterpreter,
     build_work_domain_ownership,
     build_work_multiplicity,
+    project_direct_access_streams,
     project_phase_work,
     project_phase_work_projections,
     validate_work_multiplicity,
@@ -262,6 +264,7 @@ class _PreparedLowering:
     interpreted: tuple[InterpretedWork, ...]
     phase_work: dict[str, LogicalWorkSpec]
     phase_projections: dict[str, PhaseWorkProjection]
+    operation_access_streams: dict[str, AccessStreamProjectionSet]
     multiplicity: MultiplicityLedger
     actors: tuple[ActorAssignment, ...]
     cost_bindings: tuple[CostBindingDescriptor, ...]
@@ -376,6 +379,19 @@ def _prepare(
         domain_ownership=domain_ownership,
         parameter_bindings=parameter_bindings,
     )
+    operation_access_streams = {
+        operation.id: projection
+        for operation in semantic.operations
+        if (
+            projection := project_direct_access_streams(
+                operation=operation,
+                facts=facts,
+                domain_ownership=domain_ownership,
+                parameter_bindings=parameter_bindings,
+            )
+        )
+        is not None
+    }
     phase_work, phase_diagnostics = project_phase_work(
         topology=topology, interpreted=interpreted
     )
@@ -561,6 +577,7 @@ def _prepare(
         interpreted=interpreted,
         phase_work=phase_work,
         phase_projections=phase_projections,
+        operation_access_streams=operation_access_streams,
         multiplicity=multiplicity,
         actors=actors,
         cost_bindings=bindings,
@@ -2442,6 +2459,98 @@ def _cache_augmented_prepared(
     return augmented, provider
 
 
+def _build_direct_access_cost_provider(
+    prepared: _PreparedLowering,
+    request: LoweringRequestTemplate,
+    cache_provider: Any | None,
+) -> Any | None:
+    """Bind proved write-only streams to the promoted finite-launch model.
+
+    Structural lowering remains calibration-free.  This helper is called only
+    by the Stage-5 cost handoff, after the cache projector has established the
+    physical DDR bytes and their evidence ownership.
+    """
+
+    if (
+        request.scope != "full_native"
+        or cache_provider is None
+        or request.launch_binding is None
+        or type(request.launch_binding.residency) is not int
+        or request.launch_binding.work_grid is None
+        or request.launch_binding.threads is None
+        or any(type(item) is not int for item in request.launch_binding.work_grid)
+    ):
+        return None
+
+    from .direct_access_cost import (
+        H200DirectAccessCostProvider,
+        default_direct_store_v4_pack_path,
+        direct_store_v4_domain_issues,
+        load_direct_store_v4_pack,
+        phase_binding_from_projections,
+    )
+
+    demands = {item.phase_id: item for item in cache_provider.demands}
+    pack = load_direct_store_v4_pack(default_direct_store_v4_pack_path())
+    bindings = []
+    for phase in prepared.topology.phases:
+        alternatives = tuple(
+            prepared.operation_access_streams[operation_id]
+            for operation_id in phase.operation_ids
+            if operation_id in prepared.operation_access_streams
+        )
+        # Absence, mixed global read/write, or an unresolved stream is not a
+        # direct-store-v4 claim.  Existing Work/cache costing remains owner.
+        if len(alternatives) != len(phase.operation_ids) or any(
+            item.status != "exact"
+            or len(item.streams) != 1
+            or item.streams[0].direction != "write"
+            for item in alternatives
+        ):
+            continue
+        demand = demands.get(phase.phase_id)
+        if demand is None:
+            continue
+        ddr_bytes = dict(demand.resource_bytes_per_occurrence).get("memory.ddr")
+        if (
+            ddr_bytes is None
+            or not float(ddr_bytes).is_integer()
+            or ddr_bytes <= 0
+        ):
+            raise ValueError(
+                "exact direct-store phase lacks cache-owned integral DDR bytes"
+            )
+        binding = phase_binding_from_projections(
+            phase_id=phase.phase_id,
+            alternatives=alternatives,
+            physical_bytes_per_cta=((int(ddr_bytes) + 127) // 128) * 128,
+            memory_demand_digest=demand.digest,
+            memory_hierarchy_evidence_digests=demand.evidence_digests,
+            shared_memory_evidence_digests=(demand.shared_memory_evidence_digests),
+            memory_capacity_digest=content_digest(cache_provider.capacity),
+        )
+        # Automatic discovery is an optional precision upgrade.  A proved
+        # stream outside the promoted calibration domain keeps the existing
+        # Work/cache route; only an explicitly constructed provider rejects it.
+        if direct_store_v4_domain_issues(
+            pack=pack,
+            stream=binding.stream,
+            block_threads=request.launch_binding.threads,
+            configured_residency=request.launch_binding.residency,
+        ):
+            continue
+        bindings.append(binding)
+    if not bindings:
+        return None
+    return H200DirectAccessCostProvider(
+        pack=pack,
+        bindings=tuple(bindings),
+        total_work_units=prod(request.launch_binding.work_grid),
+        block_threads=request.launch_binding.threads,
+        configured_residency=request.launch_binding.residency,
+    )
+
+
 def build_stage4_reports(
     plan: AnalysisPlanBundle | KernelPlan,
     *,
@@ -2588,11 +2697,17 @@ def _build_costed_programs(
         )
         if requirements != ready.calibration_requirements:
             raise ValueError("Stage-5 requirements drifted from Stage-4 readiness")
+        direct_access_cost_provider = _build_direct_access_cost_provider(
+            request_prepared,
+            request,
+            cache_provider,
+        )
         oracle = TileLangWorkloadCostOracle(
             requirements,
             profile,
             environment,
             memory_cost_provider=cache_provider,
+            direct_access_cost_provider=direct_access_cost_provider,
         )
         coverage = oracle.coverage(
             _unique_cost_coverage_phases(assembled),
