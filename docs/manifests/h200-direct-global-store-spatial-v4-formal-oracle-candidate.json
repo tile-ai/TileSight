@@ -1,0 +1,98 @@
+{
+  "finite_acceptance": {
+    "exact_global_buffer_capacity_identified": false,
+    "global_acceptance_backlog_lower_bound_bytes": 6042368,
+    "largest_demonstrated_cta_acceptance_bytes": 2048
+  },
+  "local_completion": {
+    "cycles_per_access_round": 40,
+    "cycles_per_active_warp": 8,
+    "formula": "(startup_cycles + cycles_per_access_round * max_accesses_per_thread + cycles_per_active_warp * ceil(participating_threads / 32)) / sm_clock_hz",
+    "sm_clock_hz": 1500000000,
+    "startup_cycles": 183
+  },
+  "pack_digest": "f927bf257927a530a899ebdff8f45a166743c4a061ba9d850d67af14de01b029",
+  "phase_composition": {
+    "family": "resident_cohorts_plus_continuous_overflow",
+    "formula": "max(local_completion_wave_sum_s, initial_resident_service_sum_s + overflow_resource_service_s)",
+    "local_clock": "occupancy_execution_wave",
+    "parameters": {},
+    "service_clock": "initial_resident_assignment_cohort_then_continuous_device_resource"
+  },
+  "resource_service": {
+    "completion_relation_policy": "service is deferred at or below the demonstrated per-CTA acceptance; otherwise compose after finite spatial projection",
+    "device_bandwidth_bytes_per_s": 4213028571428.5713,
+    "finite_launch_projection": "sum assignment cohorts inside the initial resident window; overflow CTAs join continuous device-resource service as slots release",
+    "formula": "physical_bytes * active_logical_slots / min(device_bandwidth_bytes_per_s, active_physical_sms * interpolated_per_sm_bandwidth_bytes_per_s(residency))",
+    "per_sm_bandwidth_bytes_per_s_by_residency": {
+      "1": 42767731220.56141,
+      "2": 77374369954.05682,
+      "4": 69548600618.74954,
+      "8": 85438566094.91196
+    },
+    "physical_bytes_owner": "cache_hierarchy_projector",
+    "residency_interpolation": "piecewise_linear_between_measured_anchors",
+    "resource": "memory.ddr"
+  },
+  "schema_version": "h200-direct-global-store-model/v4",
+  "source": {
+    "baseline_pack_digest": "40a1a91a407ee332a0b8215679b8d8e0c7c33f529c8570965754209487f42b1d",
+    "composition_calibration_artifact_digest": "20a4af9756126d66621ec9e4fd547911d22da08c00f45c210bf872637e14fa0f",
+    "fitter_source_sha256": "f071618c508187ef736943184efa1eb8562322f71a4e38f3a1e84c46d664be0d",
+    "holdout_candidate_file_sha256": "66ea4265ebac9fbee0505695d6c7e559c553f382bf3da2853613c2360c472668",
+    "holdout_candidate_pack_digest": "2533dca3cfde62cee528c7a50a83881ab1038265fb3be4e20fbed7fc238bb0b5",
+    "new_holdout_read_for_fit": false,
+    "original_calibration_artifact_digest": "9b8309a960b9cbd305afb0c52af70476f6af661013d87ad0c5c639a23b8a6df0",
+    "primitive_holdout_compilation_digest": "9235aeee3c99e17cf867a8f41b1b27183386fe584a2d27757cb14a2d467cbef5",
+    "primitive_holdout_inventory_digest": "86eaddbf14fa277724e758db2135c75a723ac94c6c43aef184f91aa6177cd8cd",
+    "primitive_holdout_report_digest": "20bc7207c9e79e06058455bc2df903eaaafa8b80898298b5ebbc7ff137475a10",
+    "primitive_holdout_report_file_sha256": "bedac5dee8a8bc283ffb385a128871a6239d7fc08c89217813d478bfc7db1c4f",
+    "primitive_holdout_run_identity_digest": "d38f69e4f5d20817a81af1e366db33143a44b33dc590a3989a7213b6fd78c6b2",
+    "retired_v1_holdout_read_for_fit": false,
+    "retired_v3_holdout_read_for_parameter_fit": false,
+    "retired_v3_holdout_read_for_structural_diagnosis": true
+  },
+  "status": "validated_for_formal_oracle_p3",
+  "supported_workload": {
+    "address_layout": "lane_major_contiguous_disjoint",
+    "block_threads": [
+      128,
+      512
+    ],
+    "coalescing_policy": "ideal_contiguous",
+    "dependency_chain": "independent_accesses",
+    "direction": "write",
+    "max_accesses_per_thread": [
+      1,
+      512
+    ],
+    "participating_threads": [
+      8,
+      512
+    ],
+    "requested_resident_ctas_per_sm": [
+      1,
+      8
+    ],
+    "semantic_access_bytes": [
+      4,
+      8,
+      16
+    ]
+  },
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  },
+  "validity": {
+    "bound": "achievable",
+    "calibration_gate_passed": true,
+    "formal_oracle_installation_allowed": true,
+    "next_gate": "formal_oracle_p3",
+    "primitive_holdout_gate_passed": true,
+    "product_release_allowed": false
+  }
+}

@@ -61,6 +61,7 @@ v4 可以使用 v1/v2 calibration 和已经退役的 v1/v3 holdout 做开发期�
 - fit report digest：`bb5c3651fa8bd6d9bf14d4889f6a9a098ce548c6bf33c90abf01eec3a8085ec8`；
 - holdout inventory digest：`86eaddbf14fa277724e758db2135c75a723ac94c6c43aef184f91aa6177cd8cd`。
 - holdout report digest：`20bc7207c9e79e06058455bc2df903eaaafa8b80898298b5ebbc7ff137475a10`。
+- formal-oracle candidate pack digest：`f927bf257927a530a899ebdff8f45a166743c4a061ba9d850d67af14de01b029`。
 
 v4 已通过独立 primitive holdout，因此可以进入正式 oracle 接入和 P3 gate；在 P3
 通过以前，它仍不是可回退的产品版本。
