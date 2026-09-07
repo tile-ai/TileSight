@@ -166,10 +166,29 @@ Gate：正式 JSON 的 report digest、60 个 case、1200 个 observation 和失
 二进制绑定沿用 v4.1；stimulus digest 必须与历史 calibration、holdout、P3、v4.1 confirmation 和
 sentinel 全部不相交。
 
+每次 observation 前都运行同一个大于 L2 的只读 precondition。其输入先经过 host round-trip，随后只读
+填充 L2，前一 observation 的 dirty lines 会在 precondition 中被排出；precondition 有独立 kernel symbol，
+不计入目标 duration 或 traffic。每次 precondition 后必须执行 `cudaDeviceSynchronize`，再由主机静置
+冻结的 100 ms，避免把 precondition 驱逐出的待完成写回带入下一次 observation。duration 与 counter
+均禁止 target-specific warmup，并使用完全相同的 precondition、同步与静置条件。这样 20 次 duration
+observation 与单次 counter run 的初态一致。
+
 #### 1.2 对照组
 
 - `default-store`：只执行待研究的普通 store kernel；
+- `zero-store`：执行与 store 完全相同的 grid、block 和占用条件，但没有数据访问；
+- `drain-only`：先执行 `zero-store`，再执行与下一组完全相同的、大于 L2 的不相交 eviction stream；
 - `terminal-drain-proxy`：由后续 consumer 校验前序写入，并通过大于 L2 的不相交流迫使缓存容量周转。
+
+`terminal-drain-proxy - drain-only` 的增量流量用于区分“前序 dirty bytes 被后续容量压力写回”和
+“drain stream 自身产生的流量”，不得把两者混为一个 counter。延迟则使用 matched 双重差分：
+
+```text
+(store→drain elapsed - zero→drain elapsed)
+- (store elapsed - zero elapsed)
+```
+
+这样 store、zero 和两 kernel 间的普通调度间隙都有对应基线。
 
 这里的 `terminal-drain-proxy` 是可审计的淘汰压力对照，不宣称 CUDA 存在一个能够直接 flush L2 的
 kernel 指令。若在冻结前确认目标工具链支持且能保留所需 PTX cache operator，可额外加入显式
@@ -178,14 +197,25 @@ write-through 对照；否则它不进入本轮正式判定。
 #### 1.3 观测与判定
 
 - CUPTI activity 时间仍是 kernel 与 kernel-sequence 总时间的唯一真值；
+- 对 `terminal-drain-proxy`，sequence 时间定义为 store activity 开始到 drain activity 结束，包含两者之间
+  的 device gap；同时保留两段 kernel activity 之和，二者不得混用；
 - NCU 或 CUPTI/PerfWorks counter 在独立的同输入观测中只记录 L2 write/request bytes、DRAM write bytes
   等流量；counter run 的时间不与 CUPTI duration 混用，也不提供“实测 phase 时间”；
+- NCU 固定使用 application replay、`cache-control=none`，每次 replay 都由程序重新建立上述只读初态；
+  profiler 不得在 store 与 drain 之间清 cache；metric 单位必须是 `sector`，再按冻结的 32 bytes/sector
+  换算；
 - 若工作集跨过 L2、或加入 eviction pressure 后，DRAM 写流量与延迟出现一致的容量拐点，才允许把
   L2 resident/dirty eviction 假设升级为 v4.2 设计事实；
 - 若 counter、延迟和守恒关系无法区分竞争解释，则结论保持 `unresolved`，不进入 v4.2 confirmation。
 
+延迟容量 gate 对两张 GPU 每档共 40 个同序号 observation 做上述双重差分，再取中位数和 MAD。
+每档中位数必须大于 `max(100 ns, 3 × MAD)`；16→48 MiB 至少增长 1.5 倍；80 MiB 和 160 MiB
+必须分别位于 48 MiB 的 0.5–1.5 倍，而不是只检查两者的最大值。该 gate 刻意只接受“信号高于噪声、
+L2 容量前增长、容量后分别近似饱和且没有坍塌”的结果；不满足时保持 `unresolved`。
+
 Gate：预注册工件先于结果；两张 GPU 的 observation identity 完整；流量 counter 与 CUPTI duration
-分别保存；结果足以接受或拒绝完成策略，而不是通过改阈值解释。
+分别保存；analyzer 必须从原始 CUPTI trace、NCU CSV、metadata 和 monitor 重新推导全部派生值，不能只
+信任 `result.json`；结果足以接受或拒绝完成策略，而不是通过改阈值解释。
 
 ### Stage 2：冻结 cost owner 与完成关系
 

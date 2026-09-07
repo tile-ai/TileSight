@@ -1,0 +1,807 @@
+{
+  "capture_contract": {
+    "counter_cache_control": "none",
+    "counter_clock_control": "none",
+    "counter_metrics": [
+      "lts__t_sectors_op_write.sum",
+      "dram__sectors_write.sum"
+    ],
+    "counter_repetitions": 1,
+    "counter_replay_mode": "application",
+    "counter_sector_bytes": 32,
+    "counter_source": "Nsight Compute raw metrics",
+    "counter_timing_is_ground_truth": false,
+    "cuda_events_used": false,
+    "duration_measurement_repetitions": 20,
+    "duration_source": "Nsight Systems CUPTI kernel activity",
+    "duration_warmup_repetitions": 0,
+    "host_quiescence_ms_per_observation": 100,
+    "per_observation_precondition": "clean_read_stream_larger_than_l2",
+    "precondition_completion_fence": "cudaDeviceSynchronize",
+    "sequence_duration_definition": "store_start_to_drain_end_elapsed",
+    "target_warmup_forbidden": true
+  },
+  "case_count": 16,
+  "cases": [
+    {
+      "case_id": "h200.store-completion.diagnostic.000",
+      "case_spec_digest": "198f408526f3de805f576d6b2fdf4b46cae2d61f1bd6e7a2f9b3994dff9dabf5",
+      "duration_allocation_bytes": 440401920,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "default-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 4096,
+        "logical_store_workset_bytes": 16777216,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "e88ace8537daeb395574cc05ba3f5b8142e993238392bd087419903c6e373491",
+        "stimulus_id": "stimulus.e88ace8537daeb395574cc05",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.001",
+      "case_spec_digest": "fe77b38b767e9feec376a7074be18531364ed9c3e4913d92cbbcce1463562e4a",
+      "duration_allocation_bytes": 440401920,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "zero-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 4096,
+        "logical_store_workset_bytes": 16777216,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "b510256923ea7e4bcf5b0fc593e1c0485f96049e70a8bdb1030a5cb7ca01369a",
+        "stimulus_id": "stimulus.b510256923ea7e4bcf5b0fc5",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.002",
+      "case_spec_digest": "81a6200628515533957deb05aae02a0de821e99b50aeb1b47ce025e5d3456212",
+      "duration_allocation_bytes": 2537553920,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "drain-only",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 4096,
+        "logical_store_workset_bytes": 16777216,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "e0d9202a814731c8744cb686dcd25e7fa5617e8ce1edf82bbdb0f75a5a236d53",
+        "stimulus_id": "stimulus.e0d9202a814731c8744cb686",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.003",
+      "case_spec_digest": "9965970178d0d00193ee4e671f2ade0eba05640195e73bacb2179797da468352",
+      "duration_allocation_bytes": 2537553920,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "terminal-drain-proxy",
+        "dependency_chain": "store_then_dependency_preserving_eviction",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 4096,
+        "logical_store_workset_bytes": 16777216,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "50a97efa8fdf687fc9f5cb391b4dc997692c1598ffc4ea2561457b58f608ef1c",
+        "stimulus_id": "stimulus.50a97efa8fdf687fc9f5cb39",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.004",
+      "case_spec_digest": "77e66a0ab038ad82a7660223cd392c15d02a3eb4f3a5faba5047db77a69780da",
+      "duration_allocation_bytes": 1111490560,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "default-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 12288,
+        "logical_store_workset_bytes": 50331648,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "78c6f0f4b8fc9d6e2b11b7a70a93c7466459952bc96ae90d00ad4c87d478e755",
+        "stimulus_id": "stimulus.78c6f0f4b8fc9d6e2b11b7a7",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.005",
+      "case_spec_digest": "391f26ea7b3860f84dc81af1c3b208864e55e564bf979bd12f94546ed7b14133",
+      "duration_allocation_bytes": 1111490560,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "zero-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 12288,
+        "logical_store_workset_bytes": 50331648,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "d6ea6a56ca06d08e99f9c3bfee27f89a03c6f733866262083531c787d5d52638",
+        "stimulus_id": "stimulus.d6ea6a56ca06d08e99f9c3bf",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.006",
+      "case_spec_digest": "46d3513fd89a9ff30c8cb04917749e4c9316700d6b9037b301ac611f17fddfe9",
+      "duration_allocation_bytes": 3208642560,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "drain-only",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 12288,
+        "logical_store_workset_bytes": 50331648,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "6087ecefa6b571c96be0e1b76a135dd82c45eb574d5cf758d7e9cc5f6928d597",
+        "stimulus_id": "stimulus.6087ecefa6b571c96be0e1b7",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.007",
+      "case_spec_digest": "a415d5f8f626641f78cbb632083f2b8f3d35479392a1a2124922f2b0b0d9cbc9",
+      "duration_allocation_bytes": 3208642560,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "terminal-drain-proxy",
+        "dependency_chain": "store_then_dependency_preserving_eviction",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 12288,
+        "logical_store_workset_bytes": 50331648,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "a3698472c66d0b0ffa76b65a878f3f219e51a96a7bc2401979403ed4123377d2",
+        "stimulus_id": "stimulus.a3698472c66d0b0ffa76b65a",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.008",
+      "case_spec_digest": "f0cb7a8d418999d40ce7e189fb34847bea53cadb260db76d05566542643ce418",
+      "duration_allocation_bytes": 1782579200,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "default-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 20480,
+        "logical_store_workset_bytes": 83886080,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "e2b9ff65b0eb3e9a543a74ffecf1c19adec9e74142c7b1e301999e05befd8118",
+        "stimulus_id": "stimulus.e2b9ff65b0eb3e9a543a74ff",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.009",
+      "case_spec_digest": "903a87685f5cfa9475351231fa260c231d48ca318009406a6cc3e5603f573110",
+      "duration_allocation_bytes": 1782579200,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "zero-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 20480,
+        "logical_store_workset_bytes": 83886080,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "fbfd548bc08ff871b69d8bdbc279e85c58730dc70de2d05c830ae9feb569cb34",
+        "stimulus_id": "stimulus.fbfd548bc08ff871b69d8bdb",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.010",
+      "case_spec_digest": "79824bf295a01e72c102182768ddc55d4fc0bfeceb431974b89730d7cac7218f",
+      "duration_allocation_bytes": 3879731200,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "drain-only",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 20480,
+        "logical_store_workset_bytes": 83886080,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "935b12249939df6b088a72fec1468cca12f1659748516ac0a00d399f892ebc54",
+        "stimulus_id": "stimulus.935b12249939df6b088a72fe",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.011",
+      "case_spec_digest": "38952ead101cb774efaf56b2b678f5d207258fc4ece8bdba4b1a73e83ab4ade6",
+      "duration_allocation_bytes": 3879731200,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "terminal-drain-proxy",
+        "dependency_chain": "store_then_dependency_preserving_eviction",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 20480,
+        "logical_store_workset_bytes": 83886080,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "93acc07b512a2c717fe17c4c7fd60adbaa7f630ffa89d4c45b30e2449ae954ae",
+        "stimulus_id": "stimulus.93acc07b512a2c717fe17c4c",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.012",
+      "case_spec_digest": "ce53151973b94c76be3e92b61dccdb7b374e912a1775a5cd090bf465bb2a577e",
+      "duration_allocation_bytes": 3460300800,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "default-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 40960,
+        "logical_store_workset_bytes": 167772160,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "e28dff8d7599f2a8aa14b0deff41559d2ecff87b012a428488fce27e249b6861",
+        "stimulus_id": "stimulus.e28dff8d7599f2a8aa14b0de",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.013",
+      "case_spec_digest": "a88fc171cbb24aed6b4cede74247214ef7e76c2b9ca22f9ed67d68f6764f53f0",
+      "duration_allocation_bytes": 3460300800,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "zero-store",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 0,
+        "grid_ctas": 40960,
+        "logical_store_workset_bytes": 167772160,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "a8c15ee6e792664bfb1ebde4b003f681b5ca61e9697eec9e0833c8d65c5fe8f1",
+        "stimulus_id": "stimulus.a8c15ee6e792664bfb1ebde4",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.014",
+      "case_spec_digest": "77a763e6cab61f0e8dd48099abfc69bb3b427e4752737b188b220bf22dd35831",
+      "duration_allocation_bytes": 5557452800,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "drain-only",
+        "dependency_chain": "independent_accesses",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 40960,
+        "logical_store_workset_bytes": 167772160,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "bb093f44b96712e1d44c6e74509df5efa15cb6d80be788891cc4b2438c3cfc8e",
+        "stimulus_id": "stimulus.bb093f44b96712e1d44c6e74",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    },
+    {
+      "case_id": "h200.store-completion.diagnostic.015",
+      "case_spec_digest": "4857b8d15becd444b12aed7a70fcb553a5da288b6ea63533e4344e1d42d2c680",
+      "duration_allocation_bytes": 5557452800,
+      "fit_allowed": false,
+      "role": "mechanism_discrimination_only",
+      "schema_version": "h200-store-completion-case/v1",
+      "stimulus": {
+        "address_layout": "lane_major_contiguous_disjoint",
+        "block_threads": 128,
+        "control": "terminal-drain-proxy",
+        "dependency_chain": "store_then_dependency_preserving_eviction",
+        "direction": "write",
+        "drain_stream_bytes": 104857600,
+        "grid_ctas": 40960,
+        "logical_store_workset_bytes": 167772160,
+        "max_accesses_per_thread": 8,
+        "modeled_l2_capacity_bytes": 52428800,
+        "participating_threads": 128,
+        "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68",
+        "requested_resident_ctas_per_sm": 16,
+        "schema_version": "h200-store-completion-stimulus/v1",
+        "semantic_access_bytes": 4,
+        "stimulus_digest": "d731f234844bb8c54cee480b409d2b7f2cb4232ad1f5e8d86da1e66a4e1d1b2b",
+        "stimulus_id": "stimulus.d731f234844bb8c54cee480b",
+        "target": {
+          "architecture": "sm_90a",
+          "gpu": "NVIDIA H200",
+          "memory_clock_mhz": 3201,
+          "sm_clock_mhz": 1500,
+          "sm_count": 132
+        },
+        "total_access_count": 1024,
+        "total_logical_bytes_per_cta": 4096
+      }
+    }
+  ],
+  "counter_observation_count": 32,
+  "decision_contract": {
+    "all_checks_required_to_accept_l2_completion": true,
+    "byte_residual_absolute_floor": 4194304,
+    "byte_residual_relative_limit": 0.25,
+    "cross_gpu_counter_max_relative_difference": 0.1,
+    "cross_gpu_duration_max_relative_difference": 0.1,
+    "default_eviction_formula": "max(0, workset_bytes - l2_capacity_bytes)",
+    "duration_capacity_breakpoint": {
+      "effect_size_mad_multiplier": 3.0,
+      "extra_drain_formula": "(terminal_elapsed - matched_zero_drain_elapsed) - (default_store_elapsed - zero_store_elapsed)",
+      "maximum_post_capacity_plateau_ratio": 1.5,
+      "minimum_effect_size_s": 1e-07,
+      "minimum_post_capacity_plateau_ratio": 0.5,
+      "minimum_pre_capacity_growth_ratio": 1.5,
+      "over_l2_worksets_bytes": [
+        83886080,
+        167772160
+      ],
+      "required_positive_extra_drain_time": true,
+      "under_l2_worksets_bytes": [
+        16777216,
+        50331648
+      ]
+    },
+    "failed_or_inconclusive_result": "unresolved",
+    "l2_request_ratio_interval": [
+      0.8,
+      1.2
+    ],
+    "relative_difference_formula": "abs(a-b) / ((a+b)/2)",
+    "terminal_drain_expected_increment": "workset_bytes",
+    "terminal_drain_increment_formula": "sequence_dram_write_bytes - drain_only_dram_write_bytes",
+    "thresholds_may_change_after_measurement": false
+  },
+  "decision_use": "accept_reject_or_unresolved_completion_policy_only",
+  "device_contract": {
+    "both_gpus_run_every_case": true,
+    "foreign_compute_processes_allowed": false,
+    "gpu_assignments": {
+      "gpu_a": "GPU-777ba55d-d138-d53a-4036-ffeba650c10f",
+      "gpu_b": "GPU-3a3112ff-837c-3b87-38d1-cb203d656589"
+    },
+    "identity_authority": "gpu_uuid",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500
+  },
+  "duration_observation_count": 640,
+  "fit_allowed": false,
+  "frozen_before_measurement": true,
+  "gpu_case_count": 32,
+  "historical_disjoint_evidence": {
+    "source_count": 14,
+    "sources": [
+      {
+        "canonical_sha256": "aa2dc28d10c8ab37013373eef0eaff225c74536c6bc4c50bfd7a1fec36dc1057",
+        "path": "docs/manifests/h200-direct-store-v4_1-confirmation.json",
+        "stimulus_digest_count": 60
+      },
+      {
+        "canonical_sha256": "4a8ead3f72d8e245e4111a6e8890a87746606c8b529b779dee86cea1073481bb",
+        "path": "docs/manifests/h200-direct-store-v4_1-sentinel.json",
+        "stimulus_digest_count": 5
+      },
+      {
+        "canonical_sha256": "0226ac0eb383036944d94cef64dafbd1e7f5fc314c8f46e4393ad6bfc2a46377",
+        "path": "docs/manifests/h200-transfer-calibration.json",
+        "stimulus_digest_count": 330
+      },
+      {
+        "canonical_sha256": "439f78b27b9d7178dcefe2b5ad0817dd7732a1200ad08bbe4c8f9ee8b89df2ba",
+        "path": "docs/manifests/h200-transfer-composition-v2-calibration.json",
+        "stimulus_digest_count": 144
+      },
+      {
+        "canonical_sha256": "10c89faefc4d82bd4374e8c11c3094ce22a75d0adc105267e47222c3ebd3eedc",
+        "path": "docs/manifests/h200-transfer-composition-v2-holdout.json",
+        "stimulus_digest_count": 54
+      },
+      {
+        "canonical_sha256": "8e3b81e1fe5286f3dacf76d982d7cf0a53aee1655384e4fd009375225a09713a",
+        "path": "docs/manifests/h200-transfer-holdout.json",
+        "stimulus_digest_count": 54
+      },
+      {
+        "canonical_sha256": "0a31a0dfdf225bbf9ae8afa47548f6873dbc7b9b07cdb8acae6a33870555e398",
+        "path": "docs/manifests/h200-transfer-p3_replacement.json",
+        "stimulus_digest_count": 204
+      },
+      {
+        "canonical_sha256": "941a21417a01c58ba472a07e94e1de17e5c73c11bf877e6a9851802af8e07d28",
+        "path": "docs/manifests/h200-transfer-spatial-v4-holdout.json",
+        "stimulus_digest_count": 54
+      },
+      {
+        "canonical_sha256": "419aeaec309ca3e912e3dceaac492658f8a856360130c2a6bc272e74219ae979",
+        "path": "docs/validation/h200-direct-store-v4_1-confirmation-20260907.json",
+        "stimulus_digest_count": 65
+      },
+      {
+        "canonical_sha256": "9ac0b23129391c7277c47c69e5fa7d1e11fd7d070e6f3449f717ff4757b96b26",
+        "path": "docs/validation/h200-transfer-formal-p3-v4-20260907.json",
+        "stimulus_digest_count": 204
+      },
+      {
+        "canonical_sha256": "7b5aa409fc37d84b0d8d1de8dbd70574be7003351d21e7946e63d6b77bae17b8",
+        "path": "docs/validation/h200-transfer-p3-v4-domain-diagnostic-20260907.json",
+        "stimulus_digest_count": 60
+      },
+      {
+        "canonical_sha256": "a790129da0df0881c6842d9c2ed96e48d1fc0f989b556cab4081514244e754ce",
+        "path": "docs/validation/h200-transfer-spatial-v3-holdout-failed.json",
+        "stimulus_digest_count": 54
+      },
+      {
+        "canonical_sha256": "bedac5dee8a8bc283ffb385a128871a6239d7fc08c89217813d478bfc7db1c4f",
+        "path": "docs/validation/h200-transfer-spatial-v4-holdout-pass.json",
+        "stimulus_digest_count": 54
+      },
+      {
+        "canonical_sha256": "edb66fc8528fe604707ebb748ef361309996bdc6cc3dd623a8f0109936e28cb7",
+        "path": "docs/validation/h200-transfer-t3-holdout-retired.json",
+        "stimulus_digest_count": 54
+      }
+    ],
+    "stimulus_digest_count": 905,
+    "stimulus_digest_set_digest": "a36a4796b353f61624196388716e72114c44c358627203a13c35d925d3082873"
+  },
+  "inventory_digest": "836ac7b6c8710ac7c4327af3389269b04bfd435d3f28cc0a5b91d614329e93dc",
+  "memory_contract": {
+    "drain_stream_bytes": 104857600,
+    "free_memory_reserve_bytes": 17179869184,
+    "launch_intervals_disjoint": true,
+    "modeled_l2_capacity_bytes": 52428800,
+    "output_budget_bytes": 17179869184,
+    "precondition_initialization": "host_roundtrip_before_capture",
+    "precondition_is_part_of_target_duration": false,
+    "precondition_stream_bytes": 104857600
+  },
+  "plan": {
+    "canonical_sha256": "eb14c8f6c70987deda63afcfbfa37f5706b91ee7f0d7f47a2417e1645801df7f",
+    "path": "docs/h200-direct-store-v4_1-outcome-and-v4_2-plan-cn.md"
+  },
+  "program_contract": {
+    "external_tools": {
+      "ncu_chip": "gh100",
+      "ncu_version": "2026.1.1.0",
+      "nsys_version": "2025.6.3",
+      "nvcc_version_contains": "release 13.2, V13.2.78"
+    },
+    "files": {
+      "admission_contract": {
+        "canonical_sha256": "ba268dfcc130d79cc68a2930f052ad47db036362c6b78eeffff4048ebc1bd5f7",
+        "path": "tools/h200_admission_split.py"
+      },
+      "analyzer": {
+        "canonical_sha256": "7c14f6f6a88d28502c59b3f4b68d2ac34a008dfc03516ebb0f62db825183050a",
+        "path": "tools/analyze_h200_store_completion_diagnostic.py"
+      },
+      "builder": {
+        "canonical_sha256": "3f9bada8f419e9f63514872178c6ac8dd1d7dc9d6a4104ef8a22b9421183fefc",
+        "path": "tools/h200_store_completion_diagnostic_inventory.py"
+      },
+      "cuda_source": {
+        "canonical_sha256": "442ee591bd92fa3ddcc1bda5610905592ed7d7f69b311747d87259183a86fd68",
+        "path": "experiments/drivers/h200_store_completion_diagnostic.cu"
+      },
+      "cupti_parser": {
+        "canonical_sha256": "2ae4c19d62f08f1ca058ef522035022cbce483e609dc1cb831adc42ad44b72a4",
+        "path": "tools/tileops_cupti_validation.py"
+      },
+      "gpu_isolation_runner": {
+        "canonical_sha256": "7dec04f4e76582c483544165ff668e2374f844b627a00e421f421025384e237f",
+        "path": "tools/run_h200_admission_split.py"
+      },
+      "gpu_monitor": {
+        "canonical_sha256": "e5dcd3df60f8bab668b3d7afbb74f560d9d4572459718b6fcb2afce39fc1fe86",
+        "path": "tools/run_tileops_model_cupti_validation.py"
+      },
+      "portable_hash_contract": {
+        "canonical_sha256": "6eff12305d3a0c184abad230f25370e5166576be1c22edb1fb9f56e8eea128fc",
+        "path": "tools/h200_direct_store_v4_1_inventory.py"
+      },
+      "runner": {
+        "canonical_sha256": "944acac0b2a5444c11e57d6d14e5aee1e51adacb90cd445083cd7bfb6e244c36",
+        "path": "tools/run_h200_store_completion_diagnostic.py"
+      },
+      "transfer_sass_contract": {
+        "canonical_sha256": "24472adcb4fa55a4110b83cd93d83531a5f1c5e738ab132316289c007bbd076e",
+        "path": "tools/h200_transfer_calibration_contract.py"
+      }
+    },
+    "program_contract_digest": "a1e7a537d295a1fcc3ccbb8f6a6135536f8a9bb357e8844e4cff3cd82e27bb68"
+  },
+  "role": "mechanism_discrimination_only",
+  "schema_version": "h200-store-completion-diagnostic/v1",
+  "status": "preregistered_before_measurement",
+  "target": {
+    "architecture": "sm_90a",
+    "gpu": "NVIDIA H200",
+    "memory_clock_mhz": 3201,
+    "sm_clock_mhz": 1500,
+    "sm_count": 132
+  }
+}
