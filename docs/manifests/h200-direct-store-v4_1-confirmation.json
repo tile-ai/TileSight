@@ -16,7 +16,7 @@
   "cases": [
     {
       "case_id": "h200.transfer.v4_1_confirmation.0000",
-      "case_spec_digest": "628edc24fdc4fb5989cf9490afb99f82a33dea9458711ae6d96bdd2a784b7649",
+      "case_spec_digest": "7364fc6054755d9c83c0452409cc827c9668ce6f64b20ea4a4844582bfb2636f",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -41,12 +41,12 @@
         "grid_ctas": 45,
         "max_accesses_per_thread": 128,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "8561d10e3e62908e88357417598356686aadbd783ddb7d3a6fb28b4fc06afad5",
-        "stimulus_id": "stimulus.8561d10e3e62908e88357417",
+        "stimulus_digest": "b703b75fe212f086f88126f507c37e7cfa289b616da5b5993ee630f56b441050",
+        "stimulus_id": "stimulus.b703b75fe212f086f88126f5",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -60,7 +60,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0001",
-      "case_spec_digest": "2baf70b50855994ba3ab640ab445bf8c57f99667a9fe6b9988e6fdf3e59d1d10",
+      "case_spec_digest": "c0c683390a1726068f6d6a766c9e0de3b9283f7e41d16e28da938acc79548040",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -85,12 +85,12 @@
         "grid_ctas": 132,
         "max_accesses_per_thread": 128,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "cc714132b5ce1975e99eb7b415cb739bae4552cc9642f3fadc594c85f4042c2a",
-        "stimulus_id": "stimulus.cc714132b5ce1975e99eb7b4",
+        "stimulus_digest": "93b59f6d6aa573bbfc1a975686d5a774c1660daf8a8052dd1a1778fc0015f680",
+        "stimulus_id": "stimulus.93b59f6d6aa573bbfc1a9756",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -104,7 +104,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0002",
-      "case_spec_digest": "49244c651e56f7e29d296b7b34700c0b967bac86ba1191d470d552b4fa3d09c0",
+      "case_spec_digest": "fc4c22254abbc00bfceabbbd290c374da4f2e4ffc4131c2ce76e031c50587ee9",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -129,12 +129,12 @@
         "grid_ctas": 149,
         "max_accesses_per_thread": 128,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "5f72b0ea91465b62eb96b705e69d2c0c0d1e22e32697735ca46fa8b3fd1df644",
-        "stimulus_id": "stimulus.5f72b0ea91465b62eb96b705",
+        "stimulus_digest": "585e27b8e521cabd6d87866eb02df0f29610181405ebd1d0166eb8508d31ad1b",
+        "stimulus_id": "stimulus.585e27b8e521cabd6d87866e",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -148,7 +148,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0003",
-      "case_spec_digest": "796d50e680141799fd5667f53f8ae655c43d3d277332c945d5b889101e5a3eef",
+      "case_spec_digest": "760278d14443ea1974e3af2ab33c5f29b91fdd8a060872200b2e9af66efe5144",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -173,12 +173,12 @@
         "grid_ctas": 309,
         "max_accesses_per_thread": 128,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "85cfa154528fc1871a85243529063ebc0a16e1da8370e033c1b2e61a90f4bedc",
-        "stimulus_id": "stimulus.85cfa154528fc1871a852435",
+        "stimulus_digest": "baafde24acea63469701f47f418257451188979274ac76bd6d1bdefdb9db6a1f",
+        "stimulus_id": "stimulus.baafde24acea63469701f47f",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -192,7 +192,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0004",
-      "case_spec_digest": "7323d86a40bae77cb0b6b5582b748f79159f4862e3f3d6f0d86eeaf00c2d3094",
+      "case_spec_digest": "5892869a5b570b562b464fdaa2d889a6bec55b53759875a4704631522a74a842",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -217,12 +217,12 @@
         "grid_ctas": 45,
         "max_accesses_per_thread": 1024,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "e068c485fedb3a7cd84db17e1e29c48390de59ba5fdb233509d02d247c0b6f6f",
-        "stimulus_id": "stimulus.e068c485fedb3a7cd84db17e",
+        "stimulus_digest": "9a022d76f2af9b894c4ac633d3e478b4a8e32cac2b0abe28f4b6349b5b093467",
+        "stimulus_id": "stimulus.9a022d76f2af9b894c4ac633",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -236,7 +236,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0005",
-      "case_spec_digest": "124fe503e32e47c349043078c9623953a722b59192f672100779ffe979cda5e4",
+      "case_spec_digest": "daef6ef96911cbd8eee03d114ea24e326fc94dc6c9df0cdf50153d43b6cd61cc",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -261,12 +261,12 @@
         "grid_ctas": 132,
         "max_accesses_per_thread": 1024,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "c00b00d7be11cc27035ed1cb5ca404c1629b25733dde42fc03a3516ccbd767ca",
-        "stimulus_id": "stimulus.c00b00d7be11cc27035ed1cb",
+        "stimulus_digest": "8f72cc1b3bfc15dd7c5b2c0151a42cc9eaa5684b99e9b876adac63867e2b8fdf",
+        "stimulus_id": "stimulus.8f72cc1b3bfc15dd7c5b2c01",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -280,7 +280,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0006",
-      "case_spec_digest": "ed0b7926b4f371ed061cde9a4eb4e64318caff637b1b79403d5fd6421972a1c9",
+      "case_spec_digest": "14de27698b437389037866733d1f0ab65315292dc6afae2987fcd6bd933c44ce",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -305,12 +305,12 @@
         "grid_ctas": 149,
         "max_accesses_per_thread": 1024,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "6d38ca1e1880b6a42ed7346e747b96dc9143c23f55c0b8d935030d00917f2160",
-        "stimulus_id": "stimulus.6d38ca1e1880b6a42ed7346e",
+        "stimulus_digest": "ecea2bd168acbfbbfa32bf39dde77f6caf3e53988e034dc007a6822d8737816d",
+        "stimulus_id": "stimulus.ecea2bd168acbfbbfa32bf39",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -324,7 +324,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0007",
-      "case_spec_digest": "4fe590ee3bedb441b26614b5f707c238e0a502fc78f6af6678520521c1174eb9",
+      "case_spec_digest": "82b9908f4006843d39d1007c2d75827f6f324918dc3bfb2a2a8301ecacc9cbeb",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -349,12 +349,12 @@
         "grid_ctas": 309,
         "max_accesses_per_thread": 1024,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "72d0031388e9e430a59f9f01a089497ee6a244249310043feeb89ca417cde9e6",
-        "stimulus_id": "stimulus.72d0031388e9e430a59f9f01",
+        "stimulus_digest": "e6089dd30f0b227f80757c2b25aaa85a508c60c2ab3d3c271ebd54a93289b41c",
+        "stimulus_id": "stimulus.e6089dd30f0b227f80757c2b",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -368,7 +368,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0008",
-      "case_spec_digest": "589726b89c10f0b9e0eabb89336fcc74dcc8d5e253aac4212d836f94ee83b1d2",
+      "case_spec_digest": "a9575afdb38921843c549474ff608f71967d75f63dcda1b2fc6b505598865156",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -393,12 +393,12 @@
         "grid_ctas": 45,
         "max_accesses_per_thread": 3072,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "4d3a0353122a934e037037c21adb44514ab4b4f2e0e8abd210712b5501a9b271",
-        "stimulus_id": "stimulus.4d3a0353122a934e037037c2",
+        "stimulus_digest": "c5ae9579fb2d368aa81a868a06ceb996261f3cccca27d5c5e50d4b8569cb05eb",
+        "stimulus_id": "stimulus.c5ae9579fb2d368aa81a868a",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -412,7 +412,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0009",
-      "case_spec_digest": "8f367d8d007304c16d8c60b5e7609c57366a489f34fb4f65b5f971a9ba313e24",
+      "case_spec_digest": "27af4b4953b009c7905ae7191791f143167639cdac1cd8fc10ff4cb47ab6b8e9",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -437,12 +437,12 @@
         "grid_ctas": 132,
         "max_accesses_per_thread": 3072,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "ed9fdbbd39641c1c3641d9e52922664e325c083de563e5393d546a269b36c740",
-        "stimulus_id": "stimulus.ed9fdbbd39641c1c3641d9e5",
+        "stimulus_digest": "2a206fcc5d2d045636bff2e4e3484947e877fb99c653c794625cf20049ff52d2",
+        "stimulus_id": "stimulus.2a206fcc5d2d045636bff2e4",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -456,7 +456,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0010",
-      "case_spec_digest": "d02d31a8a3fbc0a3c74f05cf770249218a2110080b5e07f536daa7fabca7a340",
+      "case_spec_digest": "e6770389b371f26bc0512773064b793610650c3ed0b625c09efe3ceefc1728b6",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -481,12 +481,12 @@
         "grid_ctas": 149,
         "max_accesses_per_thread": 3072,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "c3990aad22c974ae396957d0c3c687ea58656d1e3c77795287519d18002c9b6e",
-        "stimulus_id": "stimulus.c3990aad22c974ae396957d0",
+        "stimulus_digest": "17d839251536e77a985c9080f2157fa89e921a4e57ec395e8de33067d9c8edac",
+        "stimulus_id": "stimulus.17d839251536e77a985c9080",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -500,7 +500,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0011",
-      "case_spec_digest": "765576d15f106bbeefa3f97322bd0208f2948bc7b82c080876f495897cf87bfd",
+      "case_spec_digest": "b08756a2ad39976a5cfb8a0baab61aefccfd638c43627d2d42d006499f907d78",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -525,12 +525,12 @@
         "grid_ctas": 309,
         "max_accesses_per_thread": 3072,
         "participating_threads": 8,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 1,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "d2527121dbaa42eff9c070d2c0260b5a0fb2b5a27a57dd796bb921b3a278ffb3",
-        "stimulus_id": "stimulus.d2527121dbaa42eff9c070d2",
+        "stimulus_digest": "514d10988baf779acfc626ee6104ee6faeb7cce27cb008cdae6240bd7541e2c1",
+        "stimulus_id": "stimulus.514d10988baf779acfc626ee",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -544,7 +544,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0012",
-      "case_spec_digest": "57acdd89f5cf4dcabc1106cfcd6808a16b10254db84e59823a646717471b7de2",
+      "case_spec_digest": "e964cc0e94480f720981ae1672e7af13b4ae7df082b8d3e4c81343df959ce25d",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -569,12 +569,12 @@
         "grid_ctas": 441,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "d15f0ccc64f9bf6089b4b7d3fe4593a9a4b32140c1ffd7ba1232c09ce53c8968",
-        "stimulus_id": "stimulus.d15f0ccc64f9bf6089b4b7d3",
+        "stimulus_digest": "5665cfa3b5548f144696e1bbc7df4352c910761a22644b2fb75998128be4b722",
+        "stimulus_id": "stimulus.5665cfa3b5548f144696e1bb",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -588,7 +588,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0013",
-      "case_spec_digest": "f00f01107b90434bbe16e6efb8e703054b2bbafa06fe821c54d62daf05ab8bd1",
+      "case_spec_digest": "f3229491a86cff66d5ec597b610149e4e31e315f1574bfee55af1e2abd7118d9",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -613,12 +613,12 @@
         "grid_ctas": 1320,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "fe77ba33efe136168a45eade450ca92fdb86979cd57dddf1a237030a069f9faa",
-        "stimulus_id": "stimulus.fe77ba33efe136168a45eade",
+        "stimulus_digest": "ffb68bc2861569fd916f9d2a0a67dac95ff6f0a82bf3c8df4c0c21c768aaa119",
+        "stimulus_id": "stimulus.ffb68bc2861569fd916f9d2a",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -632,7 +632,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0014",
-      "case_spec_digest": "d4bbdeb76341cca6ecebe70190cccb6030defffbb9dcdc4d6b3bebad38ae8812",
+      "case_spec_digest": "4ea2699ff69c8ce000f74e613112b00bb1732fae358ba96e42665c30bdb38547",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -657,12 +657,12 @@
         "grid_ctas": 1337,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "b40983689c123b6283c147489cc5dfa07eae1219f366c6863c5e5f6acc013d80",
-        "stimulus_id": "stimulus.b40983689c123b6283c14748",
+        "stimulus_digest": "29f1d5ea284063bc6c8a11f0d1452973a59a0a73f5ac3afe0c92654541d99026",
+        "stimulus_id": "stimulus.29f1d5ea284063bc6c8a11f0",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -676,7 +676,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0015",
-      "case_spec_digest": "fecea5529eb40264fc00160bf22d6a9fa5ed98135421a9c2c5adca2f30a7b346",
+      "case_spec_digest": "feb1800c90237b2e4e3b8acb5c516d71085e648811f2fb247c6b63bb47bb4e4d",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -701,12 +701,12 @@
         "grid_ctas": 3081,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "593475087fbcf41b2b2a04be661d4ac52455a0825ba4990b93bd481d0ab0b14c",
-        "stimulus_id": "stimulus.593475087fbcf41b2b2a04be",
+        "stimulus_digest": "ea16e6dd08933d5f3dc8a67eac941b3dd29da00e8890f5841f71b0bf07ca168f",
+        "stimulus_id": "stimulus.ea16e6dd08933d5f3dc8a67e",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -720,7 +720,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0016",
-      "case_spec_digest": "c01b57a5cd1355e34b2c9aa156552e47e614ef2c251343af13c0be74386d5c87",
+      "case_spec_digest": "1057d2b815c150215ee43da8f2ff38af713a4fe33c1f9aeaa7d1e0adbe851e80",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -745,12 +745,12 @@
         "grid_ctas": 441,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "dff4627cb9b7f705ec9539d3dcec937dd91c9f9c3b33a0adcf87b1864d684247",
-        "stimulus_id": "stimulus.dff4627cb9b7f705ec9539d3",
+        "stimulus_digest": "7b2e0d1a3c021572634f0666db2a7fb396ff47820a0cf6d55c0f67ad60284c7a",
+        "stimulus_id": "stimulus.7b2e0d1a3c021572634f0666",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -764,7 +764,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0017",
-      "case_spec_digest": "baa058b36cbb159df084f009d2bf803d17c5c7da693334df0c2626284393b46b",
+      "case_spec_digest": "c0c62e464c62aed6c534e977b6ce4512cdfdca1a263ea1b67e2b11ae57dafdde",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -789,12 +789,12 @@
         "grid_ctas": 1320,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "a3f430311e8004d043f6ec048716f13e87d3684b8ff49512cefe8e60352bf9fd",
-        "stimulus_id": "stimulus.a3f430311e8004d043f6ec04",
+        "stimulus_digest": "91fd1c38ec42759bb896a13dd64419d9e0ca0feac2461e45d3b7ad4d04e69e44",
+        "stimulus_id": "stimulus.91fd1c38ec42759bb896a13d",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -808,7 +808,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0018",
-      "case_spec_digest": "b58fa0cd503e9ddf653e2201883951466b607adacfd0cbda5349be1110cdace2",
+      "case_spec_digest": "e54594aee992d1ab37173f744189cfc3adaec6d1b12be417a9c89cb5e1008ae4",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -833,12 +833,12 @@
         "grid_ctas": 1337,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "445c41864ae89445f09464d9f73d4cf7dfdb14bd8699a01bce98e45e88c29027",
-        "stimulus_id": "stimulus.445c41864ae89445f09464d9",
+        "stimulus_digest": "8ca9da77e9e80efb01d700aedcb4eda271da0dd1ec64beec64161f088a86e306",
+        "stimulus_id": "stimulus.8ca9da77e9e80efb01d700ae",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -852,7 +852,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0019",
-      "case_spec_digest": "0ef07293cafc6dd9d43ab9501e85733b302ea209b57b492b0eb7d705c1b070d4",
+      "case_spec_digest": "9ce2d1e3e1bd7dbd7448a62f4ede827c86bc7d277c42221a2b3fc20c7dcf93cb",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -877,12 +877,12 @@
         "grid_ctas": 3081,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "217b91ec2cccfe4c4eeab12cea9d5ef404529bf8f020b5a9a5578a1fc583bcc5",
-        "stimulus_id": "stimulus.217b91ec2cccfe4c4eeab12c",
+        "stimulus_digest": "367a52b625180d3f46d6ceaf9ea1c426a823809ebeb43d05e24da6938d0f2651",
+        "stimulus_id": "stimulus.367a52b625180d3f46d6ceaf",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -896,7 +896,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0020",
-      "case_spec_digest": "9752c0724f44c8c1bbbc3a527865fec427e931af9b9d81f3254b4b4cd7afccb5",
+      "case_spec_digest": "ceea2896f44005e5ccffee5d7b3ffcd0a9b1648696dce0d80555f2675d55a4c9",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -921,12 +921,12 @@
         "grid_ctas": 441,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "a024c5af2f96eaa753f807604724635f0bfcf475275ea1da4f3605dd86502bcd",
-        "stimulus_id": "stimulus.a024c5af2f96eaa753f80760",
+        "stimulus_digest": "c0820dc4bce95488080cf2f27ec559a0f7998e1a2d050d03ba0dc56990461195",
+        "stimulus_id": "stimulus.c0820dc4bce95488080cf2f2",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -940,7 +940,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0021",
-      "case_spec_digest": "b82fd6ebc4ec81f065491ce62f58d503315327bb2fd1a6970a49aea4445b6b5c",
+      "case_spec_digest": "afa504e6f69b840b0f38e4a843c4ac83073798744ed069cd5d7e5f2573358533",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -965,12 +965,12 @@
         "grid_ctas": 1320,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "86297785252a3c5fde91d907b4a9422e2dc6032ef27f5bb1861023fea7dd291e",
-        "stimulus_id": "stimulus.86297785252a3c5fde91d907",
+        "stimulus_digest": "e4cfdf9187af41797875b8b6931873608661afb909cddcdebb32a3c1cd4b8251",
+        "stimulus_id": "stimulus.e4cfdf9187af41797875b8b6",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -984,7 +984,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0022",
-      "case_spec_digest": "897ddcfeb060ed66d6043f78b75524de1a8691789984099d55dab0e329c0d749",
+      "case_spec_digest": "af6f98ec1ca0204576b3f53865db89110fbe6081174d57a1a7b0f9ec1b3ac90d",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1009,12 +1009,12 @@
         "grid_ctas": 1337,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "0012e47071a14fae4bb2aa63ca952da4619f22a321c2702b150e29029ff9acf8",
-        "stimulus_id": "stimulus.0012e47071a14fae4bb2aa63",
+        "stimulus_digest": "539127b9274f03340a25f88f58acbefe8f2cbb7785db589869ef9b8711f87a3f",
+        "stimulus_id": "stimulus.539127b9274f03340a25f88f",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1028,7 +1028,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0023",
-      "case_spec_digest": "317ed767184aa6d550afecb4c5cc90b6467c685d4d6e14fbfc1fbc93ea4f3c33",
+      "case_spec_digest": "6b94296197c9ad3325d3257151505f18b35a5106087a9be7fdd36f16fc0a52ab",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1053,12 +1053,12 @@
         "grid_ctas": 3081,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 10,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "bee8345edc86622ed0de713029bc4d5ec7ecd90551d186917c72d2b45a4ec162",
-        "stimulus_id": "stimulus.bee8345edc86622ed0de7130",
+        "stimulus_digest": "462026541c26322265775685634a0488362e3bb79b7a3430020c430b9cfc1c12",
+        "stimulus_id": "stimulus.462026541c26322265775685",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1072,7 +1072,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0024",
-      "case_spec_digest": "d4baa5fc7d855b0acff5fc32496bf8324ca37037e2648cd941e4cbd5b7ef63fa",
+      "case_spec_digest": "49f2ea4da8bda2438cd0c162b37340dc4c17779653462c038c1547ee436aca81",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1097,12 +1097,12 @@
         "grid_ctas": 529,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "adb0556e7242d1fafa1eecf9db4a64c4c58ebbb2e0c4c6a524251482ba923e8e",
-        "stimulus_id": "stimulus.adb0556e7242d1fafa1eecf9",
+        "stimulus_digest": "64114a539aace3013f22fbafa22a5e862fdf878704d38715cb2a0b68c7c5ac6a",
+        "stimulus_id": "stimulus.64114a539aace3013f22fbaf",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1116,7 +1116,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0025",
-      "case_spec_digest": "baa8326375287c809014b3756edfcdd8fb4c283b5e8210422aca7100aeca2722",
+      "case_spec_digest": "054ff80d404e44477c1d273932ca5c9c7af0e2980c8e5e707211c13897aaad30",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -1141,12 +1141,12 @@
         "grid_ctas": 1584,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "9e59db701e150d6c277d6e1d83f9f70e1a378466551602b7e4aed42e2df405a1",
-        "stimulus_id": "stimulus.9e59db701e150d6c277d6e1d",
+        "stimulus_digest": "7503c030dec89b69a5c7340ce3630d0989bca9920c740119ae887a528560d110",
+        "stimulus_id": "stimulus.7503c030dec89b69a5c7340c",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1160,7 +1160,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0026",
-      "case_spec_digest": "677db9d69ae046c3af1f50c8fbd753aae578a366ea3502048fd3d816c53af182",
+      "case_spec_digest": "4fc3c73b0d8bacab380bc241ed01fa4a6299bcef826ea9bc77ed2956cf0a59c8",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1185,12 +1185,12 @@
         "grid_ctas": 1601,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "77a96aac8df265cf670150cff71c008d1685b022e8ad8a9f3491c6be508c9220",
-        "stimulus_id": "stimulus.77a96aac8df265cf670150cf",
+        "stimulus_digest": "511d4e3909c5e7af2d4899540e3b1f33c632c4173f83ceb30998d441552e2e7d",
+        "stimulus_id": "stimulus.511d4e3909c5e7af2d489954",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1204,7 +1204,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0027",
-      "case_spec_digest": "4f8abe2a6d4db11bb606f7ab39f5533920be1a6aac333b0ded27610638e690cc",
+      "case_spec_digest": "33c138d5e5683a796d5c1a95db04ede149d206729cf4126e7ecd7c11d2cf384b",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1229,12 +1229,12 @@
         "grid_ctas": 3697,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "ddcdfffd25c068f45432ea5cb14cb5997645c058625c78aebaefb884e2eecacb",
-        "stimulus_id": "stimulus.ddcdfffd25c068f45432ea5c",
+        "stimulus_digest": "a840fb85e2208bb32562d1589848699c23d63592e99d3a2039b892574cc211f4",
+        "stimulus_id": "stimulus.a840fb85e2208bb32562d158",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1248,7 +1248,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0028",
-      "case_spec_digest": "e5e6f7a3e14b8f2d6d1bdc431ae77121c8a4d093525cbf5ae48c3253b954c42d",
+      "case_spec_digest": "a61837b01b4b39afb4dc24cbcee9c5f7080d30667b9e97110930cfbaf54d0741",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1273,12 +1273,12 @@
         "grid_ctas": 529,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "10d1dd766db5b5889a26927ff634a247da71dcf12b7926939e0d2d963e9ca0ef",
-        "stimulus_id": "stimulus.10d1dd766db5b5889a26927f",
+        "stimulus_digest": "afc744f9e59747a2cb7e4bf0e7d260fb0bc7713d2fb15fb1414bf061c8a9b366",
+        "stimulus_id": "stimulus.afc744f9e59747a2cb7e4bf0",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1292,7 +1292,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0029",
-      "case_spec_digest": "70a62b3916757250bf6c85f4c19e642e6b871c7329ae783726986a64fc4771da",
+      "case_spec_digest": "31fd5ac3d11efb4df497e2d22a7fb37483c80286592b76ca7a375618f390f6ee",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -1317,12 +1317,12 @@
         "grid_ctas": 1584,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "2f669abe11b5f7bae128ad44d0e0814700b83b0d4f330f48cbfcfab759308a9e",
-        "stimulus_id": "stimulus.2f669abe11b5f7bae128ad44",
+        "stimulus_digest": "f3018514576f1165877bf2bf531882d06d3e7b39b28e4cf1d4e75f16fd0d0e02",
+        "stimulus_id": "stimulus.f3018514576f1165877bf2bf",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1336,7 +1336,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0030",
-      "case_spec_digest": "f9a31c37d5005ac8e02e379f270511ca747e8182bb4417e8389005aada98e86c",
+      "case_spec_digest": "2884b1d75424344ac2a052aa009f15266cc3f42a12a32c0f3b390bb3ba2712d4",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1361,12 +1361,12 @@
         "grid_ctas": 1601,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "1fd19835dd33a8022c6e142bd54ca73966777181d46e2c935d1dd24b6e302300",
-        "stimulus_id": "stimulus.1fd19835dd33a8022c6e142b",
+        "stimulus_digest": "87d3e4d27528e8ddd2d513b1e67cc54bc79669b646c62beea453138c950fbf49",
+        "stimulus_id": "stimulus.87d3e4d27528e8ddd2d513b1",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1380,7 +1380,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0031",
-      "case_spec_digest": "187765a073c55e2008608539a1dafb394954f9d4e4ba3d7d6dc285ee2cc2bc84",
+      "case_spec_digest": "16eed648ba290e8e93e52c37624ac8d11821d6e1c1536230e40ae8205d29630e",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1405,12 +1405,12 @@
         "grid_ctas": 3697,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "63c882237a39349bebbd8154739babddf39f2835ff5adbcbe658d644347129a6",
-        "stimulus_id": "stimulus.63c882237a39349bebbd8154",
+        "stimulus_digest": "e2121f95377fcb89a8441e87e2538c65e5e3c599e29afd98de8acffefb7d38cd",
+        "stimulus_id": "stimulus.e2121f95377fcb89a8441e87",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1424,7 +1424,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0032",
-      "case_spec_digest": "fbca0483f1abc0d4c70e43187f65e4ede8432baa90a04833865549e48f296e91",
+      "case_spec_digest": "aef9d41f34a149e93d14c7e56f402a5936415100c618f11b4b746d534f8b5c84",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1449,12 +1449,12 @@
         "grid_ctas": 529,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "a9d0b3aefc0cedb9b3b664e95fa2c29f65cba176b4f1ed3011e33d466b77b2b0",
-        "stimulus_id": "stimulus.a9d0b3aefc0cedb9b3b664e9",
+        "stimulus_digest": "842ff0d11a6f7c03966552dc3f01702b2b1d566a56c5131d63b33b5ce87b3b04",
+        "stimulus_id": "stimulus.842ff0d11a6f7c03966552dc",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1468,7 +1468,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0033",
-      "case_spec_digest": "3ed7b319da491cc5f3bdf984dc37b3da41a2d9fe6ccd694bdfe4a5646fe43468",
+      "case_spec_digest": "cf5c83a21d8a139957769fb4334eb429df9ad6c48e251b0cc3f7db7a3fe757f3",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -1493,12 +1493,12 @@
         "grid_ctas": 1584,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "bca04953f7d3563b30c8ae6c7caf6111dee32b38819f1947c866db210ca16fd5",
-        "stimulus_id": "stimulus.bca04953f7d3563b30c8ae6c",
+        "stimulus_digest": "c4bbfbaac4f29068266ad4941504d884953df16d3e755e4af3eb13fcf60a65b9",
+        "stimulus_id": "stimulus.c4bbfbaac4f29068266ad494",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1512,7 +1512,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0034",
-      "case_spec_digest": "e4fd379976ad61d07647bc039587e110b93edffbb1262764bdb0aca189eef6f8",
+      "case_spec_digest": "6acd4289efd821568addba333e63232da11c794349ebf2917f92d58140c5b3ee",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1537,12 +1537,12 @@
         "grid_ctas": 1601,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "dc709cabb09467991de8e8a0709c90e7d805d7547a4391cef1d276a54b554360",
-        "stimulus_id": "stimulus.dc709cabb09467991de8e8a0",
+        "stimulus_digest": "ce2b2902615824ee130e03893db9684948fc4a6d76d7c9f7384c8d6080bae603",
+        "stimulus_id": "stimulus.ce2b2902615824ee130e0389",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1556,7 +1556,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0035",
-      "case_spec_digest": "a763c727f2138f26a42f819d9dfa8776cf3a8e8bb981ba896b0a3ad3e6832617",
+      "case_spec_digest": "48555ab118666357039526771aa06fd48a2ffc93ee102bd80a6c3bd052be83d2",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1581,12 +1581,12 @@
         "grid_ctas": 3697,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 12,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "274f0aece74a2cbb4105fc11602d184b3d1b8f1b581cdf4b3914b5c18034e755",
-        "stimulus_id": "stimulus.274f0aece74a2cbb4105fc11",
+        "stimulus_digest": "80888769c4971a3a1b0853731bee18a751d7c9fa79c3c8c2a61724b80716463c",
+        "stimulus_id": "stimulus.80888769c4971a3a1b085373",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1600,7 +1600,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0036",
-      "case_spec_digest": "d642fbb2017c1e734cf7446f5ef3a7ae5bd258718068de8a7bc75f2838b038db",
+      "case_spec_digest": "ec8898efd3b779ca2aab82d435249f97771d7412e45455062d514f7cb1b5bc92",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1625,12 +1625,12 @@
         "grid_ctas": 705,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "cb9816c681b23db7ebce6bc4846037f06120ca15f3c5902ca45b221f998534b0",
-        "stimulus_id": "stimulus.cb9816c681b23db7ebce6bc4",
+        "stimulus_digest": "74fa9d7f9ee62bf05cb70c167125024bcce9bb1098724b36283df9137826c589",
+        "stimulus_id": "stimulus.74fa9d7f9ee62bf05cb70c16",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1644,7 +1644,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0037",
-      "case_spec_digest": "5118c0dc040d8df1e16f61e5e6ae3d3531a0388a5279165a81b97f4947e65736",
+      "case_spec_digest": "9c2bfcb0967a4c067a467f3356f28b72f956d1c1dd9f862bb98f2a0526e4c5e8",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -1669,12 +1669,12 @@
         "grid_ctas": 2112,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "e78bc5745b6eb01d83b92c2d1608d86019e26272e64ec185338b0476f82829b5",
-        "stimulus_id": "stimulus.e78bc5745b6eb01d83b92c2d",
+        "stimulus_digest": "df1e02205371f1a4ad2116f32c4ed3ebd72b62f98c349d67e776f7902bdf4ad5",
+        "stimulus_id": "stimulus.df1e02205371f1a4ad2116f3",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1688,7 +1688,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0038",
-      "case_spec_digest": "35cc6679e197ca95fe1d5adcb33723de650853236d00926a0439dbc2e74bef29",
+      "case_spec_digest": "a158e743f70c58be6aeab4e4f47382fc39c0a5a18d809370821268a1fedaeac8",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1713,12 +1713,12 @@
         "grid_ctas": 2129,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "55dc4345d63c55f203993124542d9564012786d3cfe0468db76185dbb02923b7",
-        "stimulus_id": "stimulus.55dc4345d63c55f203993124",
+        "stimulus_digest": "f26372194f106706ea853e62c5b0684535f57843606d3bfa40c4eba186aa6fd5",
+        "stimulus_id": "stimulus.f26372194f106706ea853e62",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1732,7 +1732,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0039",
-      "case_spec_digest": "8da4307c7fc6fe64502c5600631ff24ba3bbb7d60fb24fb7cf3040b9d9c824a0",
+      "case_spec_digest": "8c3cd8d9527088065d772e72e5ba0f388a5ea4eb22968be0a3ffc85e26b2fe42",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1757,12 +1757,12 @@
         "grid_ctas": 4929,
         "max_accesses_per_thread": 8,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "ec7c6cca101af70198fabcf4748ee51d67bb61fe4a41980e83585e3f6ed43640",
-        "stimulus_id": "stimulus.ec7c6cca101af70198fabcf4",
+        "stimulus_digest": "90eade2a380fd64396a05de62d57fde3a293510ae7bf000eddd1419a664b3ac6",
+        "stimulus_id": "stimulus.90eade2a380fd64396a05de6",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1776,7 +1776,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0040",
-      "case_spec_digest": "0c3aff31167cebca471e95d8f477c347c9ad657c58bc986413f139cc5d12b8ad",
+      "case_spec_digest": "370bbb4dbd03c8f6d24db446d88080af87523eec6c2f319233c4e84712b1253e",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1801,12 +1801,12 @@
         "grid_ctas": 705,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "5c6d615d378d5054084be02ac1ddc8d2e340c1c8028c22bbafe15f7a8b577ce1",
-        "stimulus_id": "stimulus.5c6d615d378d5054084be02a",
+        "stimulus_digest": "be94731315ea20b16203ae6e3f1d3db1f8b83cc9561b36bb419504c0212de3b4",
+        "stimulus_id": "stimulus.be94731315ea20b16203ae6e",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1820,7 +1820,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0041",
-      "case_spec_digest": "15fbb45ee29e545764c978d2036466c4ae2be251d20f14b90165b8fb644abf2f",
+      "case_spec_digest": "7c5da7cad8529617b3d201a6849abe983f1aa9cb5cc7ee62b7cc0d02e5a2bf91",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -1845,12 +1845,12 @@
         "grid_ctas": 2112,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "75021c7232625d3b51b83f92ab89384772e08f216b9c2a354fdf78e33f2f5018",
-        "stimulus_id": "stimulus.75021c7232625d3b51b83f92",
+        "stimulus_digest": "ad9a1028e42778298a55a8b0b6eeef888fef11ec6d9f72786f364d1557363bd6",
+        "stimulus_id": "stimulus.ad9a1028e42778298a55a8b0",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1864,7 +1864,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0042",
-      "case_spec_digest": "a15fc70e5250e74dde2617aa81a58623e9f0cda74e7539711f63bef81a4b1bdf",
+      "case_spec_digest": "c4f4f7d2f8e1b604cc61f8f31c8a0dbeceffcdf105f154d863061bfae35a5206",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -1889,12 +1889,12 @@
         "grid_ctas": 2129,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "2f3e217ea086f157ec6ecb5226e0144225dc1c255302862a6566be81135275dd",
-        "stimulus_id": "stimulus.2f3e217ea086f157ec6ecb52",
+        "stimulus_digest": "5fde3b2aa9b7481b0c8d323f825744e39dfa73c2f2dd3ba3475fe6b6c7fda458",
+        "stimulus_id": "stimulus.5fde3b2aa9b7481b0c8d323f",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1908,7 +1908,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0043",
-      "case_spec_digest": "e0ea791d38d7ab36d46324edd36477d93a5443a3ce6b38480f3bfd3be63acac8",
+      "case_spec_digest": "8e01664355db373a6060341b3278bcc4e3e952bc8a36d2b35d4718ee93ee8819",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -1933,12 +1933,12 @@
         "grid_ctas": 4929,
         "max_accesses_per_thread": 64,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "5f7a754c7c40b9cb4c163080de03087fc903560b9b32828eca5ca1d504504406",
-        "stimulus_id": "stimulus.5f7a754c7c40b9cb4c163080",
+        "stimulus_digest": "dbe62a3c1a68320078a4898b13cf375a168c59ba4bd31efcb55c398eff012a2f",
+        "stimulus_id": "stimulus.dbe62a3c1a68320078a4898b",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1952,7 +1952,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0044",
-      "case_spec_digest": "17b37983e0d43b53139cf584858a052404216e84b9025d5543e8e3ad882e0a39",
+      "case_spec_digest": "ef38762367b84a6cb29260050f41c26aa8bbb9d337e9f9e9cbc8d8ba54d30956",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -1977,12 +1977,12 @@
         "grid_ctas": 705,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "7c80946ed18a21654613db4add37f65ca55bbc04606be70f7cad063e2e68f9c7",
-        "stimulus_id": "stimulus.7c80946ed18a21654613db4a",
+        "stimulus_digest": "e824ef82af45faf1e5bda4b3ecbfc0f422a0df479fbc6f46ae03feb31f074cec",
+        "stimulus_id": "stimulus.e824ef82af45faf1e5bda4b3",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -1996,7 +1996,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0045",
-      "case_spec_digest": "e135a37af936b6703b87a7ed0b46331035857955f5573a011ada8434d0bcf43c",
+      "case_spec_digest": "3df63d8e2a290f4327bce237e71cc538de306c5cb75f1b980c2b7c27afc5233c",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -2021,12 +2021,12 @@
         "grid_ctas": 2112,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "d171c1624b6c5aa9a45d63cd83af92575179cc07ab6175b32ea1b4509f3bbab1",
-        "stimulus_id": "stimulus.d171c1624b6c5aa9a45d63cd",
+        "stimulus_digest": "de370e86bc94ffb53ca4bb42617aa7c704eac0fba0545feb322fd78adfefb48c",
+        "stimulus_id": "stimulus.de370e86bc94ffb53ca4bb42",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2040,7 +2040,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0046",
-      "case_spec_digest": "0b30346b92874d47e34768a0f03b6bb475193f3e5074c64eb628883437920de6",
+      "case_spec_digest": "2e860208be8651c4811fd88b483caa1de3c3e6335e94b7b66430762f14a59493",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -2065,12 +2065,12 @@
         "grid_ctas": 2129,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "cd0ce0176b9802cf6f56c073b2ee94a089cbef3c14762a3b071ee768a3ce5e52",
-        "stimulus_id": "stimulus.cd0ce0176b9802cf6f56c073",
+        "stimulus_digest": "a57589740386c100a5f3885004a15752f863204df25b5e21e7f2d41ae0569762",
+        "stimulus_id": "stimulus.a57589740386c100a5f38850",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2084,7 +2084,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0047",
-      "case_spec_digest": "05b77dfeab539a5b79b879294fde643e58d8abcb9b23d54920c0d0e61f92dcee",
+      "case_spec_digest": "2838a710f7271815124fa54e7bb179799f3d535dd9e78b462e625bfbaae79a1b",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -2109,12 +2109,12 @@
         "grid_ctas": 4929,
         "max_accesses_per_thread": 192,
         "participating_threads": 128,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 16,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "2c113901b86c54a14c074f164ef4d3c890d63e1e7e185e6f942f582610347aff",
-        "stimulus_id": "stimulus.2c113901b86c54a14c074f16",
+        "stimulus_digest": "9ca4f0e2c8d170f9e2fe26adb393a5cc0b92ead8f3f8c72a43878eab716205fc",
+        "stimulus_id": "stimulus.9ca4f0e2c8d170f9e2fe26ad",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2128,7 +2128,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0048",
-      "case_spec_digest": "276aaf983bfa846c50be452577ba3edb31f20379c9199bde162889c8f33e8d84",
+      "case_spec_digest": "db4b7ee96d91b4777ff658414f61936a8821624e12a1077907155ed35553ed52",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -2153,12 +2153,12 @@
         "grid_ctas": 1409,
         "max_accesses_per_thread": 32,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "802445af3eb3f8e2447a30db29314db53df86acf047a134732455023d8ab5034",
-        "stimulus_id": "stimulus.802445af3eb3f8e2447a30db",
+        "stimulus_digest": "52483b08f32b618ce96dffcc8a575ef8344ba0bec382efbf85f54a4a9ff95193",
+        "stimulus_id": "stimulus.52483b08f32b618ce96dffcc",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2172,7 +2172,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0049",
-      "case_spec_digest": "7dc0f799c37303d2216df7b48a1a4500d16a5c08aa037af44cd5f6b36ef69028",
+      "case_spec_digest": "8ead0f3be092cbb5058fc437c2d942437e0cec071a24331b6a4e940e7019fd47",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -2197,12 +2197,12 @@
         "grid_ctas": 4224,
         "max_accesses_per_thread": 32,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "46f9009dccb67ecb3648c4ad3685b69bd7a373acad07986af1e0b43670da79cb",
-        "stimulus_id": "stimulus.46f9009dccb67ecb3648c4ad",
+        "stimulus_digest": "da0ffef09a360f8bb7fc3c2456214e9672c6d5817be1a8b5fa28df32a5bfae40",
+        "stimulus_id": "stimulus.da0ffef09a360f8bb7fc3c24",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2216,7 +2216,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0050",
-      "case_spec_digest": "348c50d5a45afd57b6b6e30034dd86169747831813f822c03463ffdf2fef69be",
+      "case_spec_digest": "2e81cb56ac6eed64dbad56a5cd77c4f67f40c1dc07ebe255c3d0031a23869834",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -2241,12 +2241,12 @@
         "grid_ctas": 4241,
         "max_accesses_per_thread": 32,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "607f143c381b2d2102f64b7567199ae02bb75b1fb91615fd6da71b1070d042a1",
-        "stimulus_id": "stimulus.607f143c381b2d2102f64b75",
+        "stimulus_digest": "653dc7214717abf7c3612f649c5f8b7e90811ce5246c5dc3df300f5f276d183b",
+        "stimulus_id": "stimulus.653dc7214717abf7c3612f64",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2260,7 +2260,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0051",
-      "case_spec_digest": "82c57337e22d6cb03daeb80d6313e3d54f48d5dcef6f18eab7dcd6088dc6ecbb",
+      "case_spec_digest": "13ac03085e83c59ed80eac9bcc4ee6f982a072eb3b28c450ed98c7363871f259",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -2285,12 +2285,12 @@
         "grid_ctas": 9857,
         "max_accesses_per_thread": 32,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "cb16f288a219592280dff1e9dfc815e7611b64b9b68b37963a6c1f180ad8d44e",
-        "stimulus_id": "stimulus.cb16f288a219592280dff1e9",
+        "stimulus_digest": "f83958e39fbd6bb8d59101dde92ad4765d0126d8feb39842148667c7ba835635",
+        "stimulus_id": "stimulus.f83958e39fbd6bb8d59101dd",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2304,7 +2304,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0052",
-      "case_spec_digest": "7cf3f4e0c9e262b9b278e7cf275829ca2ed9ef67db4bbe0f0e217fb1829b0208",
+      "case_spec_digest": "63e92d518638418262bdd166236b23fe1b06d33eb39724fe8792d96d53a3a347",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -2329,12 +2329,12 @@
         "grid_ctas": 1409,
         "max_accesses_per_thread": 256,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "4852949080cbdcf8ed99aa60ce5192618b1fc945f0d93a9f371cc87509c31ce1",
-        "stimulus_id": "stimulus.4852949080cbdcf8ed99aa60",
+        "stimulus_digest": "ff99f81827b555310fd8ba8229bb1fc2c0142a36a3a51dbb4858c25915faf953",
+        "stimulus_id": "stimulus.ff99f81827b555310fd8ba82",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2348,7 +2348,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0053",
-      "case_spec_digest": "beda1877fb952aa6fe7c8cce546d7f430a433814b06e433f03c4f7ff9c830733",
+      "case_spec_digest": "b16c3d623625a1877059852818532f3e6ad243b8ab8ba5e0e80d97626e832f45",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -2373,12 +2373,12 @@
         "grid_ctas": 4224,
         "max_accesses_per_thread": 256,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "5305acc4f6e9cf5b4db7bb9e84e09680f3bf830252c19e018dcaf8ac11794666",
-        "stimulus_id": "stimulus.5305acc4f6e9cf5b4db7bb9e",
+        "stimulus_digest": "0c2b3ba6fa8c8d7403bba18e4f4500ac9f86c379b1897cf8fb802e762464fb85",
+        "stimulus_id": "stimulus.0c2b3ba6fa8c8d7403bba18e",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2392,7 +2392,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0054",
-      "case_spec_digest": "2e3b6e4253e18647d43e88b0d165619945c563945e8fa532741bf149951895b1",
+      "case_spec_digest": "c188810ae6db30e12590b978738339477c4992ebccfa62d76dfc38a3887b38ad",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -2417,12 +2417,12 @@
         "grid_ctas": 4241,
         "max_accesses_per_thread": 256,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "707c0b2ee6089c74b439d7a777e18b3dc455a6a75543fd6e339dcdced56c5ec1",
-        "stimulus_id": "stimulus.707c0b2ee6089c74b439d7a7",
+        "stimulus_digest": "d7a6ea81f4056c730c4a0eb71ed5bdf673eb0f338fe41f578026ad3d07364f19",
+        "stimulus_id": "stimulus.d7a6ea81f4056c730c4a0eb7",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2436,7 +2436,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0055",
-      "case_spec_digest": "1d89e8e6df1a7f68c0670346869c291cc16cdb2290aea62d75dee8d7d8e01435",
+      "case_spec_digest": "1806cbe69320d7fe4404397d8337817c4c43a09f769cadc99789a830577230ee",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -2461,12 +2461,12 @@
         "grid_ctas": 9857,
         "max_accesses_per_thread": 256,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "b0e86cca459c085e20529cae4247f65451f42df521a3ed52039da88fb14fa20f",
-        "stimulus_id": "stimulus.b0e86cca459c085e20529cae",
+        "stimulus_digest": "59804cdca5a99d9d9dbacb0bffa48df9dfee43e6238d4acde182ddff679d70d8",
+        "stimulus_id": "stimulus.59804cdca5a99d9d9dbacb0b",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2480,7 +2480,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0056",
-      "case_spec_digest": "fefa128229dd7af3f26c95c58bb2b202b26ec562619c54f9ec6cda335f9e7246",
+      "case_spec_digest": "6b7fd4b2c33554cd5219ae2a905c21a9ca4a1ea36b22c9ab9c937505ad64de72",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 0
@@ -2505,12 +2505,12 @@
         "grid_ctas": 1409,
         "max_accesses_per_thread": 768,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "b245408f41ef49c6a0d2e33e1b5fbc3a4136883bc11111c57c7d2e33b9351ffe",
-        "stimulus_id": "stimulus.b245408f41ef49c6a0d2e33e",
+        "stimulus_digest": "d7efddf487ee88ca61a0a6a6b79640952155cc8faf154241dff52433e6adfdec",
+        "stimulus_id": "stimulus.d7efddf487ee88ca61a0a6a6",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2524,7 +2524,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0057",
-      "case_spec_digest": "d7cb7ceafb44873763ddc22f97cb2ec0cc587c2632be04f337ee48aa3feafee7",
+      "case_spec_digest": "3296a7ec158e54eca7f533998ca9578e0d8b9653c26099ee673abf63f209ef53",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 1
@@ -2549,12 +2549,12 @@
         "grid_ctas": 4224,
         "max_accesses_per_thread": 768,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "bf42e7c3ce4eb994b00d9464b7f04db5c8b836b5553a14ec3a65edd657d7b03e",
-        "stimulus_id": "stimulus.bf42e7c3ce4eb994b00d9464",
+        "stimulus_digest": "939d2e3b197334e6bba52df724fbc9e79a8c0c346745d1e457a53d4b2f80f726",
+        "stimulus_id": "stimulus.939d2e3b197334e6bba52df7",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2568,7 +2568,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0058",
-      "case_spec_digest": "cef0cc1f53a9fa2ecd592a9f90fed031e5ef8dd7931231891c6d5d085d08bee7",
+      "case_spec_digest": "b9a2ea9eee7c3944d730cae8bb6c87ede49158276da9359c3940202430e634ef",
       "execution_assignment": {
         "gpu_label": "gpu_a",
         "position_index": 2
@@ -2593,12 +2593,12 @@
         "grid_ctas": 4241,
         "max_accesses_per_thread": 768,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "d3ce8a394b9130955d0a57fabd966a64a8617d3ac5d4e62438671c36cb6d352b",
-        "stimulus_id": "stimulus.d3ce8a394b9130955d0a57fa",
+        "stimulus_digest": "1e132609d87d726f6ff6bbadedcd375414ee5a089c2ea9ff7da7b4666f42f1d2",
+        "stimulus_id": "stimulus.1e132609d87d726f6ff6bbad",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2612,7 +2612,7 @@
     },
     {
       "case_id": "h200.transfer.v4_1_confirmation.0059",
-      "case_spec_digest": "ba593f4cd3c00390adc3d34e64383056a20e3c54f5e5c12b56df207218c3cdca",
+      "case_spec_digest": "fb8626f22b6054a2d973e457433972b5fa826e3eb836f79a77747942fb8cde01",
       "execution_assignment": {
         "gpu_label": "gpu_b",
         "position_index": 3
@@ -2637,12 +2637,12 @@
         "grid_ctas": 9857,
         "max_accesses_per_thread": 768,
         "participating_threads": 32,
-        "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+        "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
         "requested_resident_ctas_per_sm": 32,
         "schema_version": "h200-transfer-stimulus/v1",
         "semantic_access_bytes": 4,
-        "stimulus_digest": "9ba24e93e5da5cc9e533f847fa161ac3da48edde043d423b8f4246d81d2c9df2",
-        "stimulus_id": "stimulus.9ba24e93e5da5cc9e533f847",
+        "stimulus_digest": "e3610f952da5c947c0b0f03f8c1e7d2cc2f9a2761675f98d4ba25544b5ed8018",
+        "stimulus_id": "stimulus.e3610f952da5c947c0b0f03f",
         "target": {
           "architecture": "sm_90a",
           "gpu": "NVIDIA H200",
@@ -2710,7 +2710,7 @@
   "frozen_inputs": {
     "admission_v2": {
       "analysis_digest": "10940ed51b68f86a51aa235f31960d8afa222a7df4b20e1146bf0ede5412bae8",
-      "file_sha256": "36b4662af5c4ce56267375920751fe696023bdc1240e36b691ddafda31e03457",
+      "file_sha256": "9b0d69a8c6f8d670fecd2dc8f669f6bd14ddebd97c87a966c4ae5e3ae1c7dd70",
       "path": "docs/manifests/h200-admission-surface-analysis-v2-confirmed-20260904.json"
     },
     "direct_store_v4": {
@@ -2719,13 +2719,13 @@
       "path": "calibration_packs/h200-sm90a-1500mhz-direct-store-v4/manifest.json"
     },
     "work_profile": {
-      "file_sha256": "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633aef562554ff8fc4cff",
+      "file_sha256": "fdb48cb4611ed13216ff8fd3576ad5070b7f3bf900ec0a4e4127f677475d8bc1",
       "path": "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json",
       "profile_digest": "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef",
       "profile_id": "h200-sm90a-1500mhz-work-v1"
     }
   },
-  "inventory_digest": "7f230dd4ad0a5a78814a8efd02c4085778754767bf06d32143d3f2895a3233e8",
+  "inventory_digest": "19122fb21e53a7c042b3b03cf496983fb8853c48b11577dcd61e0d3d8025d4bc",
   "maximum_allocation_bytes": 24224563200,
   "memory_contract": {
     "free_memory_reserve_bytes": 17179869184,
@@ -2749,7 +2749,7 @@
       },
       "analyzer": {
         "path": "tools/analyze_h200_direct_store_v4_1_confirmation.py",
-        "sha256": "2f274b1c9e606e86345bf57375bd50ab3c27de2677535bd20787d86399c60f59"
+        "sha256": "55287596e6af02ea032cb726f791018918103bac4f49eec2a48c9ba58224df63"
       },
       "architecture_bridge": {
         "path": "src/tilesight_for_tilelang/architecture.py",
@@ -2785,7 +2785,7 @@
       },
       "inventory_builder": {
         "path": "tools/h200_direct_store_v4_1_inventory.py",
-        "sha256": "3307f6d101efcacccc5725f2773d98292502f5c619cada3ffe48eaf8b5ef3e89"
+        "sha256": "6eff12305d3a0c184abad230f25370e5166576be1c22edb1fb9f56e8eea128fc"
       },
       "lowering_contracts": {
         "path": "src/tilesight_for_tilelang/lowering/contracts.py",
@@ -2793,7 +2793,7 @@
       },
       "runner": {
         "path": "tools/run_h200_direct_store_v4_1_confirmation.py",
-        "sha256": "edcf8aacc8c8cff03bae3d59f63f07315465fca0de2d4d73925289090556619e"
+        "sha256": "7cf6b94a462b6de4aae3849b7f4035861bf873f383248662323c392e86ed962a"
       },
       "sass_and_metadata_verifier": {
         "path": "tools/h200_transfer_calibration_contract.py",
@@ -2817,12 +2817,12 @@
       },
       "work_cost_profile": {
         "path": "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json",
-        "sha256": "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633aef562554ff8fc4cff"
+        "sha256": "fdb48cb4611ed13216ff8fd3576ad5070b7f3bf900ec0a4e4127f677475d8bc1"
       }
     },
-    "program_contract_digest": "a6bf7fa11a0d5d516461e02fde345071082bc647cc22a84dac994f57ecf98093",
+    "program_contract_digest": "1234dfda2da3a28f612e79b29bd56e9e6d90fcd0f318be45cda2ce0dc1fc051b",
     "work_profile": {
-      "file_sha256": "be375a08fbaafe0dfb7ef3aed9846065fe9db7aaa9d633aef562554ff8fc4cff",
+      "file_sha256": "fdb48cb4611ed13216ff8fd3576ad5070b7f3bf900ec0a4e4127f677475d8bc1",
       "path": "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json",
       "profile_digest": "60c104a0f6ec0fd4dda28c13d41c484f3ffdfdb87f38ba61598e1ec899c2d8ef",
       "profile_id": "h200-sm90a-1500mhz-work-v1"
@@ -2836,7 +2836,7 @@
     "role_may_fit_model": false,
     "shrink_after_reveal_allowed": false
   },
-  "support_candidate_digest": "94e07499e909fb9138b4d070a72599b13a71eb6d1dcbc7d1620d8ef7b3fed4bb",
+  "support_candidate_digest": "0a87f541c23adb21a358bc69d974a422ab83470022ccf7b1fbf7524323758742",
   "target": {
     "architecture": "sm_90a",
     "gpu": "NVIDIA H200",

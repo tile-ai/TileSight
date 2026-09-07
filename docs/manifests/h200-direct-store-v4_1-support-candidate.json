@@ -1,5 +1,5 @@
 {
-  "candidate_digest": "94e07499e909fb9138b4d070a72599b13a71eb6d1dcbc7d1620d8ef7b3fed4bb",
+  "candidate_digest": "0a87f541c23adb21a358bc69d974a422ab83470022ccf7b1fbf7524323758742",
   "match_policy": "any_region_matches_all_predicates_and_one_whole_cell",
   "numeric_model_digest": "2c4bb0d6aa298037cf36300bb2aee109be67fbaf99ef557d436b3951964937f9",
   "numeric_model_subtrees": [
@@ -611,12 +611,12 @@
   "schema_version": "h200-direct-store-validity-regions/v1",
   "source": {
     "admission_analysis_digest": "10940ed51b68f86a51aa235f31960d8afa222a7df4b20e1146bf0ede5412bae8",
-    "admission_analysis_file_sha256": "36b4662af5c4ce56267375920751fe696023bdc1240e36b691ddafda31e03457",
+    "admission_analysis_file_sha256": "9b0d69a8c6f8d670fecd2dc8f669f6bd14ddebd97c87a966c4ae5e3ae1c7dd70",
     "admission_analysis_path": "docs/manifests/h200-admission-surface-analysis-v2-confirmed-20260904.json",
-    "design_plan_file_sha256": "69345d21201c87f53ae0c2376d9dbeb7d37b6dc100c3e6ee58e754fcfde27d8d",
-    "domain_diagnostic_file_sha256": "4e16ef039529d7ce675d1a0049267031a96b43d6a6776f43ff30803d96ce186d",
+    "design_plan_file_sha256": "51095504c76d6cb0a72f6ea0d3d42d2dd7e66a1238c5cf509dc7723b29edb0d6",
+    "domain_diagnostic_file_sha256": "7b5aa409fc37d84b0d8d1de8dbd70574be7003351d21e7946e63d6b77bae17b8",
     "domain_diagnostic_report_digest": "0ae3c207b911cb1e17e505b30512de4354e55fbe1a34f0289e95759ee655aa13",
-    "inventory_builder_file_sha256": "3307f6d101efcacccc5725f2773d98292502f5c619cada3ffe48eaf8b5ef3e89",
+    "inventory_builder_file_sha256": "6eff12305d3a0c184abad230f25370e5166576be1c22edb1fb9f56e8eea128fc",
     "p3_report_digest": "2cebd958ad73e13ce160ae938bb4eb10db64f183dfd92d665d94ce40c3218973",
     "p3_report_file_sha256": "9ac0b23129391c7277c47c69e5fa7d1e11fd7d070e6f3449f717ff4757b96b26",
     "v4_pack_digest": "f927bf257927a530a899ebdff8f45a166743c4a061ba9d850d67af14de01b029",

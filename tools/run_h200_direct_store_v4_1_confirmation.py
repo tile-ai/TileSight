@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ if __package__:
     from tools.h200_direct_store_v4_1_inventory import (
         ADMISSION_PATH,
         build_v4_1_artifacts,
+        portable_text_sha256,
         validate_frozen_admission,
         validate_frozen_model_pack,
         validate_program_contract,
@@ -29,6 +31,7 @@ else:
     from h200_direct_store_v4_1_inventory import (
         ADMISSION_PATH,
         build_v4_1_artifacts,
+        portable_text_sha256,
         validate_frozen_admission,
         validate_frozen_model_pack,
         validate_program_contract,
@@ -50,6 +53,30 @@ def _read(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise TypeError(f"JSON root must be an object: {path}")
     return value
+
+
+def _bind_compilation_source_identity(
+    *, source: Path, output_dir: Path, compilation: dict[str, Any]
+) -> dict[str, Any]:
+    """Preserve raw nvcc input while binding it to canonical repository text."""
+
+    raw_sha256 = file_sha256(source)
+    if compilation.get("cuda_source_sha256") != raw_sha256:
+        raise ValueError("compiled CUDA source raw bytes drifted")
+    evidence_path = output_dir / "compiled-cuda-source.cu"
+    if evidence_path.is_file():
+        if file_sha256(evidence_path) != raw_sha256:
+            raise ValueError("preserved CUDA source raw bytes drifted")
+    else:
+        shutil.copyfile(source, evidence_path)
+    observed = {
+        key: value for key, value in compilation.items() if key != "compilation_digest"
+    }
+    observed["cuda_source_evidence_filename"] = evidence_path.name
+    observed["cuda_source_canonical_sha256"] = portable_text_sha256(evidence_path)
+    observed["compilation_digest"] = stable_json_digest(observed)
+    _write(output_dir / "compilation.json", observed)
+    return observed
 
 
 def _load_frozen_manifest(path: Path) -> dict[str, Any]:
@@ -118,7 +145,7 @@ def main() -> int:
     validate_frozen_model_pack(manifest, arguments.model_pack_manifest)
     validate_frozen_admission(manifest, root / ADMISSION_PATH)
     if (
-        file_sha256(arguments.cuda_source)
+        portable_text_sha256(arguments.cuda_source)
         != manifest["program_contract"]["files"]["cuda_source"]["sha256"]
     ):
         raise ValueError("selected CUDA source differs from the v4.1 contract")
@@ -145,13 +172,18 @@ def main() -> int:
             output_dir=arguments.output_dir,
             nvcc=arguments.nvcc,
         )
+    compilation = _bind_compilation_source_identity(
+        source=arguments.cuda_source,
+        output_dir=arguments.output_dir,
+        compilation=compilation,
+    )
 
     gpu = _wait_for_idle_locked_gpu(
         arguments, stable_seconds=arguments.initial_stable_idle_seconds
     )
     if gpu.get("name") != target["gpu"]:
         raise ValueError("physical GPU differs from the v4.1 target")
-    model_pack_sha = file_sha256(arguments.model_pack_manifest)
+    model_pack_sha = portable_text_sha256(arguments.model_pack_manifest)
     run_identity = {
         "schema_version": "h200-transfer-run/v1",
         "dataset_role": manifest["role"],

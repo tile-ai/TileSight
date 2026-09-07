@@ -220,6 +220,12 @@ C = 132 × requested_resident_ctas_per_sm
 CUPTI activity；不用 CUDA Event。清单必须在第一次测量前冻结 stimulus identity、runner、CUDA
 source、SASS verifier、候选 pack、分析器和统计方法的摘要。
 
+仓库内 Python、CUDA、Markdown 与 JSON 等文本证据使用统一的文本摘要：先把 `CRLF` 和裸 `CR`
+规范成 `LF`，再计算 SHA-256。这样 Windows 上冻结的清单与 Linux H200 checkout 指向同一份 Git
+文本内容；运行生成的二进制、SASS 和结果文件仍按原始字节计算 SHA-256。
+编译证据同时保存 nvcc 实际读取的 CUDA 源文件副本、其原始字节 SHA-256 和规范化文本 SHA-256：
+前两项证明真实编译输入没有漂移，后一项证明 Windows/ Linux 换行不同的 checkout 仍对应同一份预注册源码。
+
 60 个 case 的 GPU 分配也在清单中冻结：四个 grid 位置按上述表的序号编号 0–3；位置 0、2 放在
 GPU A，位置 1、3 放在 GPU B。这样每张卡都覆盖全部五个 domain 和全部三个 payload，且每卡恰好
 30 个准确性 case。GPU 身份只决定执行位置，不进入 stimulus identity。

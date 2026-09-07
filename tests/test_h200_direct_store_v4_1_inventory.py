@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -22,11 +23,15 @@ from tools.h200_direct_store_v4_1_inventory import (
     ROOT,
     build_v4_1_artifacts,
     match_support_candidate,
+    portable_text_sha256,
     validate_frozen_admission,
     validate_frozen_model_pack,
     validate_v4_1_artifacts,
 )
-from tools.tileops_cupti_validation import file_sha256, stable_json_digest
+from tools.run_h200_direct_store_v4_1_confirmation import (
+    _bind_compilation_source_identity,
+)
+from tools.tileops_cupti_validation import stable_json_digest
 
 
 def _read(path: Path) -> dict:
@@ -186,14 +191,49 @@ def test_candidate_numeric_digest_and_source_hashes_are_bound(artifacts: dict) -
         )
     }
     assert candidate["numeric_model_digest"] == stable_json_digest(numeric)
-    assert candidate["source"]["v4_pack_file_sha256"] == file_sha256(
+    assert candidate["source"]["v4_pack_file_sha256"] == portable_text_sha256(
         ROOT / OLD_PACK_PATH
     )
-    assert candidate["source"]["p3_report_file_sha256"] == file_sha256(
+    assert candidate["source"]["p3_report_file_sha256"] == portable_text_sha256(
         ROOT / P3_REPORT_PATH
     )
-    assert candidate["source"]["domain_diagnostic_file_sha256"] == file_sha256(
+    assert candidate["source"]["domain_diagnostic_file_sha256"] == portable_text_sha256(
         ROOT / DOMAIN_DIAGNOSTIC_PATH
+    )
+
+
+def test_repository_text_hash_is_independent_of_platform_line_endings(
+    tmp_path: Path,
+) -> None:
+    lf = tmp_path / "lf.json"
+    crlf = tmp_path / "crlf.json"
+    lf.write_bytes(b'{\n  "value": 1\n}\n')
+    crlf.write_bytes(b'{\r\n  "value": 1\r\n}\r\n')
+    assert portable_text_sha256(lf) == portable_text_sha256(crlf)
+
+
+def test_compilation_evidence_preserves_raw_and_binds_canonical_source(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.cu"
+    source.write_bytes(b"line1\r\nline2\r\n")
+    raw_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+    compilation = {
+        "schema_version": "h200-transfer-compilation/v1",
+        "cuda_source_sha256": raw_sha256,
+        "binary_sha256": "a" * 64,
+        "sass_sha256": "b" * 64,
+        "compilation_digest": "stale",
+    }
+    observed = _bind_compilation_source_identity(
+        source=source, output_dir=tmp_path, compilation=compilation
+    )
+    preserved = tmp_path / observed["cuda_source_evidence_filename"]
+    assert preserved.read_bytes() == source.read_bytes()
+    assert observed["cuda_source_sha256"] == raw_sha256
+    assert observed["cuda_source_canonical_sha256"] == portable_text_sha256(source)
+    assert observed["compilation_digest"] == stable_json_digest(
+        {key: value for key, value in observed.items() if key != "compilation_digest"}
     )
 
 

@@ -38,6 +38,7 @@ if __package__:
     from tools.h200_direct_store_v4_1_inventory import (
         build_v4_1_artifacts,
         match_support_candidate,
+        portable_text_sha256,
         validate_frozen_admission,
         validate_frozen_model_pack,
         validate_program_contract,
@@ -59,6 +60,7 @@ else:
     from h200_direct_store_v4_1_inventory import (
         build_v4_1_artifacts,
         match_support_candidate,
+        portable_text_sha256,
         validate_frozen_admission,
         validate_frozen_model_pack,
         validate_program_contract,
@@ -107,7 +109,7 @@ def validate_executed_adapter_modules(
                 f"executed adapter module {contract_name} came from {actual_path}, "
                 f"not preregistered path {expected_path}"
             )
-        actual_sha256 = file_sha256(actual_path)
+        actual_sha256 = portable_text_sha256(actual_path)
         expected_sha256 = files[contract_name]["sha256"]
         if actual_sha256 != expected_sha256:
             raise ValueError(
@@ -226,7 +228,7 @@ class _CandidateTileSightModeler:
         if (
             self.profile.profile_id != expected_work_profile["profile_id"]
             or self.profile.profile_digest != expected_work_profile["profile_digest"]
-            or file_sha256(Path(self.profile.source_path))
+            or portable_text_sha256(Path(self.profile.source_path))
             != expected_work_profile["file_sha256"]
         ):
             raise ValueError("loaded Work cost profile differs from preregistration")
@@ -486,9 +488,9 @@ def _load_results(
             or run.get("inventory_digest") != manifest["inventory_digest"]
         ):
             raise ValueError("v4.1 inventory identity drifted")
-        if index.get("model_pack_sha256") != file_sha256(pack_path) or run.get(
+        if index.get("model_pack_sha256") != portable_text_sha256(pack_path) or run.get(
             "model_pack_sha256"
-        ) != file_sha256(pack_path):
+        ) != portable_text_sha256(pack_path):
             raise ValueError("v4.1 run is not bound to the frozen v4 pack")
         if index.get("run_identity_digest") != run["run_identity_digest"]:
             raise ValueError("v4.1 index/run identity mismatch")
@@ -503,11 +505,20 @@ def _load_results(
             raise ValueError("v4.1 run target drifted")
         binary = index_path.parent / "h200-transfer-calibration-control"
         sass = index_path.parent / "h200-transfer-calibration-control.sass"
+        source_evidence = index_path.parent / str(
+            compilation.get("cuda_source_evidence_filename", "")
+        )
+        if not source_evidence.is_file() or compilation.get(
+            "cuda_source_sha256"
+        ) != file_sha256(source_evidence):
+            raise ValueError("v4.1 raw compilation source evidence drifted")
+        canonical_source_sha256 = portable_text_sha256(source_evidence)
         if (
-            compilation.get("cuda_source_sha256")
+            compilation.get("cuda_source_canonical_sha256") != canonical_source_sha256
+            or canonical_source_sha256
             != manifest["program_contract"]["files"]["cuda_source"]["sha256"]
         ):
-            raise ValueError("v4.1 compilation source differs from preregistration")
+            raise ValueError("v4.1 canonical compilation source drifted")
         if compilation.get("binary_sha256") != file_sha256(binary):
             raise ValueError("v4.1 binary evidence drifted")
         if compilation.get("sass_sha256") != file_sha256(sass):
@@ -956,7 +967,7 @@ def analyze(
         },
         "formal_model_source": modeler.evidence(),
         "executed_adapter_modules": adapter_module_evidence,
-        "analyzer_source_sha256": file_sha256(Path(__file__)),
+        "analyzer_source_sha256": portable_text_sha256(Path(__file__)),
         "sentinel_rows": sentinel_rows,
         "rows": rows,
     }

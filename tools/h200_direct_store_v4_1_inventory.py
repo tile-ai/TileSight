@@ -20,7 +20,7 @@ if __package__:
         _stimulus,
         build_transfer_inventories,
     )
-    from tools.tileops_cupti_validation import file_sha256, stable_json_digest
+    from tools.tileops_cupti_validation import stable_json_digest
 else:
     from h200_admission_split import TARGET
     from h200_transfer_calibration_inventory import (
@@ -31,7 +31,7 @@ else:
         _stimulus,
         build_transfer_inventories,
     )
-    from tileops_cupti_validation import file_sha256, stable_json_digest
+    from tileops_cupti_validation import stable_json_digest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,8 +106,11 @@ def _read(path: Path) -> dict[str, Any]:
     return value
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def portable_text_sha256(path: Path) -> str:
+    """Hash repository text after canonicalizing platform line endings."""
+
+    canonical = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def _program_contract(root: Path) -> dict[str, Any]:
@@ -120,13 +123,16 @@ def _program_contract(root: Path) -> dict[str, Any]:
         **DEPENDENCY_PATHS,
     }
     payload = {
-        name: {"path": path.as_posix(), "sha256": _sha256(root / path)}
+        name: {
+            "path": path.as_posix(),
+            "sha256": portable_text_sha256(root / path),
+        }
         for name, path in files.items()
     }
     work_profile = _read(root / WORK_PROFILE_PATH)
     profile_identity = {
         "path": WORK_PROFILE_PATH.as_posix(),
-        "file_sha256": file_sha256(root / WORK_PROFILE_PATH),
+        "file_sha256": portable_text_sha256(root / WORK_PROFILE_PATH),
         "profile_id": work_profile["profile_id"],
         "profile_digest": work_profile["profile_digest"],
     }
@@ -275,16 +281,20 @@ def build_support_candidate(root: Path = ROOT) -> dict[str, Any]:
         ],
         "source": {
             "v4_pack_digest": pack["pack_digest"],
-            "v4_pack_file_sha256": file_sha256(root / OLD_PACK_PATH),
+            "v4_pack_file_sha256": portable_text_sha256(root / OLD_PACK_PATH),
             "p3_report_digest": p3["report_digest"],
-            "p3_report_file_sha256": file_sha256(root / P3_REPORT_PATH),
+            "p3_report_file_sha256": portable_text_sha256(root / P3_REPORT_PATH),
             "domain_diagnostic_report_digest": diagnostic["report_digest"],
-            "domain_diagnostic_file_sha256": file_sha256(root / DOMAIN_DIAGNOSTIC_PATH),
-            "design_plan_file_sha256": file_sha256(root / PLAN_PATH),
-            "inventory_builder_file_sha256": file_sha256(root / BUILDER_PATH),
+            "domain_diagnostic_file_sha256": portable_text_sha256(
+                root / DOMAIN_DIAGNOSTIC_PATH
+            ),
+            "design_plan_file_sha256": portable_text_sha256(root / PLAN_PATH),
+            "inventory_builder_file_sha256": portable_text_sha256(root / BUILDER_PATH),
             "admission_analysis_path": ADMISSION_PATH.as_posix(),
             "admission_analysis_digest": admission["analysis_digest"],
-            "admission_analysis_file_sha256": file_sha256(root / ADMISSION_PATH),
+            "admission_analysis_file_sha256": portable_text_sha256(
+                root / ADMISSION_PATH
+            ),
         },
         "promotion_policy": {
             "fresh_confirmation_required": True,
@@ -620,7 +630,7 @@ def validate_program_contract(manifest: Mapping[str, Any], root: Path = ROOT) ->
     program = manifest["program_contract"]
     for entry in program["files"].values():
         path = root / entry["path"]
-        if not path.is_file() or file_sha256(path) != entry["sha256"]:
+        if not path.is_file() or portable_text_sha256(path) != entry["sha256"]:
             raise ValueError(f"v4.1 program dependency drifted: {entry['path']}")
     work_profile = _read(root / WORK_PROFILE_PATH)
     profile_unsigned = {
@@ -631,7 +641,7 @@ def validate_program_contract(manifest: Mapping[str, Any], root: Path = ROOT) ->
         work_profile.get("profile_digest") != stable_json_digest(profile_unsigned)
         or identity.get("profile_id") != work_profile.get("profile_id")
         or identity.get("profile_digest") != work_profile.get("profile_digest")
-        or identity.get("file_sha256") != file_sha256(root / WORK_PROFILE_PATH)
+        or identity.get("file_sha256") != portable_text_sha256(root / WORK_PROFILE_PATH)
     ):
         raise ValueError("v4.1 Work cost profile identity drifted")
     expected_digest = stable_json_digest(
@@ -652,7 +662,7 @@ def validate_frozen_model_pack(
     pack = _read(path)
     unsigned = {key: value for key, value in pack.items() if key != "pack_digest"}
     if (
-        file_sha256(path) != expected["file_sha256"]
+        portable_text_sha256(path) != expected["file_sha256"]
         or pack.get("pack_digest") != expected["pack_digest"]
         or pack.get("pack_digest") != stable_json_digest(unsigned)
     ):
@@ -669,7 +679,7 @@ def validate_frozen_admission(
         key: value for key, value in admission.items() if key != "analysis_digest"
     }
     if (
-        file_sha256(path) != expected["file_sha256"]
+        portable_text_sha256(path) != expected["file_sha256"]
         or admission.get("analysis_digest") != expected["analysis_digest"]
         or admission.get("analysis_digest") != stable_json_digest(unsigned)
     ):
