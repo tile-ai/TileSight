@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
+from functools import cache
 from itertools import pairwise
 from math import isfinite
 from types import UnionType
@@ -20,9 +21,20 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from .contracts import content_digest
 from .models import Diagnostic, FactSource, _FrozenJsonMap, _mapping_items
-from .semantic_order import semantic_region_ancestors, semantic_region_precedes
+from .semantic_order import (
+    semantic_region_ancestors,
+    semantic_region_precedes,
+    semantic_region_preorder,
+)
 
 VNEXT_SCHEMA_VERSION = "1.35"
+
+
+@cache
+def _resolved_type_hints(value_type: type[Any]) -> dict[str, Any]:
+    """Resolve immutable schema annotations once per dataclass type."""
+
+    return get_type_hints(value_type)
 
 CoverageState = Literal["complete", "partial", "failed"]
 OccurrenceState = Literal[
@@ -359,7 +371,7 @@ def _collect_type_errors(
         elif not isinstance(value, annotation):
             return [path]
         if is_dataclass(value):
-            hints = get_type_hints(type(value))
+            hints = _resolved_type_hints(type(value))
             return [
                 error
                 for item in fields(value)
@@ -3765,13 +3777,14 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
         )
         if (
             carry.state_buffer_id not in buffer_by_id
-            or buffer_by_id[carry.state_buffer_id].scope != "scalar_state"
+            or buffer_by_id[carry.state_buffer_id].scope
+            not in {"scalar_state", "fragment"}
             or any(item.buffer_id != carry.state_buffer_id for item in carry_accesses)
         ):
             diagnostics.append(
                 _error(
                     "VNEXT_INVALID_CARRY_STATE_BUFFER",
-                    "semantic carry endpoints must reference one scalar-state buffer",
+                    "semantic carry endpoints must reference one local state buffer",
                     carry_id=carry.id,
                 )
             )
@@ -7018,6 +7031,17 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         if type(item.payload) is DependencyDerivationEvidence
     }
     accesses_by_id = {item.id: item for item in tree.accesses}
+    candidate_action_order = {
+        item.id: index for index, item in enumerate(bundle.candidate_actions)
+    }
+    candidate_actions_by_access: dict[str, tuple[object, ...]] = {
+        access.id: tuple(
+            action
+            for action in bundle.candidate_actions
+            if access.id in action.access_ids
+        )
+        for access in tree.accesses
+    }
     access_region_ids = {
         access.id: tuple(
             operation.region_id
@@ -7075,17 +7099,77 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             source_modes = target_modes = {"write", "read_write", "atomic"}
         else:
             return False
+        def access_order_is_proven(source: object, target: object) -> bool:
+            source_regions = access_region_ids[source.id]
+            target_regions = access_region_ids[target.id]
+            if (
+                len(source_regions) == 1
+                and len(target_regions) == 1
+            ):
+                if semantic_region_precedes(
+                    tree.regions, source_regions[0], target_regions[0]
+                ):
+                    return True
+                source_ancestors = semantic_region_ancestors(
+                    tree.regions, source_regions[0]
+                )
+                target_ancestors = semantic_region_ancestors(
+                    tree.regions, target_regions[0]
+                )
+                if (
+                    source_regions[0] in target_ancestors
+                    or target_regions[0] in source_ancestors
+                ):
+                    preorder = semantic_region_preorder(
+                        tree.regions, tree.root_region_id
+                    )
+                    source_index = preorder.get(source_regions[0])
+                    target_index = preorder.get(target_regions[0])
+                    if (
+                        source_index is not None
+                        and target_index is not None
+                        and source_index != target_index
+                    ):
+                        return source_index < target_index
+                return False
+            # Some access facts are deliberately shared by several semantic
+            # operations, so they have no unique region owner.  Candidate
+            # actions retain the exact imperative TIR visitor order and their
+            # direct phase ownership.  This is the same fallback proof used by
+            # dependency_projector; keeping it here makes the postcondition
+            # validate the projector's single source of truth.
+            source_actions = tuple(
+                action
+                for action in candidate_actions_by_access[source.id]
+                if action.id
+                in (
+                    ()
+                    if source_phase is None
+                    else source_phase.candidate_action_ids
+                )
+            )
+            target_actions = tuple(
+                action
+                for action in candidate_actions_by_access[target.id]
+                if action.id
+                in (
+                    ()
+                    if target_phase is None
+                    else target_phase.candidate_action_ids
+                )
+            )
+            return any(
+                candidate_action_order[left.id]
+                < candidate_action_order[right.id]
+                for left in source_actions
+                for right in target_actions
+            )
+
         return any(
             source.buffer_id == target.buffer_id
             and source.access_kind in source_modes
             and target.access_kind in target_modes
-            and len(access_region_ids[source.id]) == 1
-            and len(access_region_ids[target.id]) == 1
-            and semantic_region_precedes(
-                tree.regions,
-                access_region_ids[source.id][0],
-                access_region_ids[target.id][0],
-            )
+            and access_order_is_proven(source, target)
             for source in source_accesses
             for target in target_accesses
         )

@@ -15,6 +15,7 @@ from .semantic_order import (
     direct_phase_semantic_ids,
     semantic_region_ancestors,
     semantic_region_precedes,
+    semantic_region_preorder,
 )
 
 
@@ -70,6 +71,12 @@ def project_dependencies(
         for action in bundle.candidate_actions
     }
     accesses = {item.id: item for item in bundle.semantic.accesses}
+    source_region_order = semantic_region_preorder(
+        bundle.semantic.regions, bundle.semantic.root_region_id
+    )
+    action_order = {
+        action.id: index for index, action in enumerate(bundle.candidate_actions)
+    }
     accumulator: dict[tuple[str, str, str, int], list[str]] = defaultdict(list)
     diagnostics: list[Diagnostic] = []
     unresolved_typed_evidence_ids: list[str] = []
@@ -220,11 +227,41 @@ def project_dependencies(
     def event_precedes(left: tuple[str, str, str], right: tuple[str, str, str]) -> bool:
         left_regions = access_regions.get(left[1], set())
         right_regions = access_regions.get(right[1], set())
-        return len(left_regions) == len(right_regions) == 1 and all(
-            semantic_region_precedes(bundle.semantic.regions, left_region, right_region)
-            for left_region in left_regions
-            for right_region in right_regions
-        )
+        if len(left_regions) == 1 and len(right_regions) == 1:
+            left_region = next(iter(left_regions))
+            right_region = next(iter(right_regions))
+            if semantic_region_precedes(
+                bundle.semantic.regions, left_region, right_region
+            ):
+                return True
+            # The semantic region tree preserves TIR statement order.  The
+            # strict LCA proof above handles ordinary sibling sequences;
+            # preorder closes same-region and nested statement cases without
+            # consulting generated code.  Mutually exclusive branches are
+            # removed by the caller before this order is used.
+            left_ancestors = semantic_region_ancestors(
+                bundle.semantic.regions, left_region
+            )
+            right_ancestors = semantic_region_ancestors(
+                bundle.semantic.regions, right_region
+            )
+            if left_region in right_ancestors or right_region in left_ancestors:
+                left_index = source_region_order.get(left_region)
+                right_index = source_region_order.get(right_region)
+                if (
+                    left_index is not None
+                    and right_index is not None
+                    and left_index != right_index
+                ):
+                    return left_index < right_index
+            return False
+        # Candidate actions are emitted by the semantic TIR visitor in
+        # imperative statement order.  An access fact may intentionally be
+        # shared by more than one operation/region, in which case a unique
+        # region owner does not exist but the owning actions still have an
+        # exact lexical order.  This is source evidence, not a CUDA-order
+        # inference.
+        return action_order.get(left[0], 10**9) < action_order.get(right[0], 10**9)
 
     def events_mutually_exclusive(
         left: tuple[str, str, str], right: tuple[str, str, str]

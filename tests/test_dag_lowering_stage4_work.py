@@ -219,7 +219,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             "complete",
         )
 
-    def test_atomic_is_not_interpreted_as_copy(self):
+    def test_atomic_is_projected_as_explicit_ideal_issue_work(self):
         from tilesight_for_tilelang.lowering import (
             TileLangSemanticInterpreter,
             WorkDomainOwnership,
@@ -247,10 +247,12 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             facts=facts,
             domain_ownership=WorkDomainOwnership(()),
         )
-        self.assertEqual(interpreted.status, "unsupported")
-        self.assertIn(
-            "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE",
-            {item.code for item in interpreted.diagnostics},
+        self.assertEqual(interpreted.status, "complete")
+        self.assertEqual(interpreted.work.kind, "pointwise")
+        self.assertEqual(interpreted.work.flops, 1)
+        self.assertEqual(
+            dict(interpreted.work.attrs)["tl.work.assumption"],
+            "ideal_atomic_without_contention",
         )
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import operator
 import re
 from collections import Counter
 from dataclasses import replace
@@ -53,7 +55,7 @@ def semantic_kind_to_work_kind(kind: str) -> str | None:
         return "contraction"
     if kind == "reduction":
         return "reduction"
-    if kind in {"arithmetic", "elementwise", "fill"}:
+    if kind in {"primitive", "arithmetic", "elementwise", "fill"}:
         return "pointwise"
     return None
 
@@ -89,6 +91,10 @@ def _dtype_bytes(dtype: str) -> int | None:
         "bfloat16": 2,
         "complex64": 8,
         "complex128": 16,
+        "float8_e4m3fn": 1,
+        "float8_e4m3fnuz": 1,
+        "float8_e5m2": 1,
+        "float8_e5m2fnuz": 1,
     }
     if normalized in aliases:
         return aliases[normalized] * lanes
@@ -103,7 +109,64 @@ def _resolve_dimension(value: int | str, bindings: dict[str, Any]) -> int | None
     if type(value) is int:
         return value if value >= 0 else None
     bound = bindings.get(value)
-    return bound if type(bound) is int and bound >= 0 else None
+    if type(bound) is int:
+        return bound if bound >= 0 else None
+    try:
+        node = ast.parse(value, mode="eval").body
+    except (SyntaxError, TypeError):
+        return None
+
+    binary = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.FloorDiv: operator.floordiv,
+        ast.Mod: operator.mod,
+    }
+    unary = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+    def evaluate(item: ast.AST) -> int:
+        if isinstance(item, ast.Constant) and type(item.value) is int:
+            return item.value
+        if isinstance(item, ast.Name):
+            candidate = bindings.get(item.id)
+            if type(candidate) is not int:
+                raise ValueError(item.id)
+            return candidate
+        if (
+            isinstance(item, ast.Subscript)
+            and isinstance(item.value, ast.Name)
+            and isinstance(item.slice, ast.Constant)
+            and type(item.slice.value) is int
+        ):
+            candidate = bindings.get(item.value.id)
+            if type(candidate) is not int:
+                raise ValueError(item.value.id)
+            return candidate
+        if isinstance(item, ast.BinOp) and type(item.op) in binary:
+            lhs = evaluate(item.left)
+            rhs = evaluate(item.right)
+            if isinstance(item.op, (ast.FloorDiv, ast.Mod)) and rhs == 0:
+                raise ValueError("division by zero")
+            return int(binary[type(item.op)](lhs, rhs))
+        if isinstance(item, ast.UnaryOp) and type(item.op) in unary:
+            return int(unary[type(item.op)](evaluate(item.operand)))
+        if (
+            isinstance(item, ast.Call)
+            and isinstance(item.func, ast.Name)
+            and item.func.id in {"min", "max"}
+            and item.args
+            and not item.keywords
+        ):
+            values = tuple(evaluate(argument) for argument in item.args)
+            return min(values) if item.func.id == "min" else max(values)
+        raise ValueError(type(item).__name__)
+
+    try:
+        resolved = evaluate(node)
+    except (ArithmeticError, ValueError):
+        return None
+    return resolved if resolved >= 0 else None
 
 
 def _shape_product(
@@ -231,12 +294,52 @@ def _access_footprint(
     read_bytes = 0
     write_bytes = 0
     records: list[tuple[str, str, str, int]] = []
+    pending: list[tuple[Any, Any, int | None, int]] = []
     for access_id in operation.access_ids:
         access = facts.accesses[access_id]
         buffer = facts.buffers[access.buffer_id]
-        extent = _shape_product(access.region_shape or buffer.shape, bindings)
+        selected_shape = access.region_shape or buffer.shape
+        extent = _shape_product(selected_shape, bindings)
+        override = getattr(facts, "buffer_shape_overrides", {}).get(buffer.id)
+        if extent is None and override is not None:
+            # Runtime tensor metadata may close a symbolic PrimFunc parameter
+            # shape.  It is sound for a whole-buffer access, and also for an
+            # access region whose dimensions are the same symbolic buffer
+            # dimensions.  A genuine slice keeps its independent proof burden.
+            if not access.region_shape or tuple(access.region_shape) == tuple(buffer.shape):
+                extent = prod(override)
+        if extent is None and operation.kind in {"copy", "memory"}:
+            # A typed transfer operation owns one logical element per point in
+            # its semantic domain.  Dynamic source/destination slices (for
+            # example h1-h0 at a tiled boundary) do not change that requested
+            # Work count; predicates remain a separately reported ideal-bound
+            # assumption.
+            domain = facts.domains.get(operation.domain_id)
+            if domain is not None:
+                extent = _shape_product(domain.shape, bindings)
         element_bytes = _dtype_bytes(buffer.dtype)
-        if extent is None or element_bytes is None:
+        if element_bytes is None:
+            return None
+        if extent is None and operation.kind in {"copy", "memory"}:
+            # A local tile's allocation is an exact peer-size witness for a
+            # typed copy whose global slice contains data-dependent endpoints.
+            if buffer.scope != "global":
+                extent = _shape_product(buffer.shape, bindings)
+        pending.append((access, buffer, extent, element_bytes))
+
+    if operation.kind in {"copy", "memory"}:
+        peer_extents = tuple(
+            extent for _access, _buffer, extent, _width in pending if extent is not None
+        )
+        if peer_extents:
+            logical_extent = max(peer_extents)
+            pending = [
+                (access, buffer, logical_extent if extent is None else extent, width)
+                for access, buffer, extent, width in pending
+            ]
+
+    for access, buffer, extent, element_bytes in pending:
+        if extent is None:
             return None
         footprint = extent * element_bytes
         if access.access_kind in {"read", "read_write", "atomic"}:
@@ -475,11 +578,35 @@ def _projected_pointwise_footprint(
     is dynamic logical traffic, not a unique-address or cache-traffic claim.
     """
 
+    return project_logical_access_footprint(
+        access_ids=operation.access_ids,
+        facts=facts,
+        bindings=bindings,
+        work_axis_ids=work_axis_ids,
+    )
+
+
+def project_logical_access_footprint(
+    *,
+    access_ids: tuple[str, ...],
+    facts: Any,
+    bindings: dict[str, Any],
+    work_axis_ids: tuple[str, ...],
+) -> tuple[int, int, tuple[tuple[str, str, str, int], ...]] | None:
+    """Project dynamic bytes for arbitrary semantic access facts.
+
+    Access facts can be direct children of control or synchronization actions,
+    rather than members of a :class:`SemanticOperationFact`.  This public
+    projection keeps their accounting on the same exact source facts and Work
+    axes used by ordinary pointwise operations; callers do not need to invent
+    a synthetic compute operation merely to obtain a memory footprint.
+    """
+
     axes = {item.id: item for item in facts.semantic.axes}
     read_bytes = 0
     write_bytes = 0
     records: list[tuple[str, str, str, int]] = []
-    for access_id in operation.access_ids:
+    for access_id in access_ids:
         access = facts.accesses[access_id]
         buffer = facts.buffers[access.buffer_id]
         base = _shape_product(access.region_shape or buffer.shape, bindings)
@@ -890,6 +1017,13 @@ def _expression_histogram(
         opcode = expression.opcode.lower().replace("_", ".")
         if expression.expression_class in {"literal", "reference", "load"}:
             continue
+        if expression.dtype == "handle" and any(
+            token in opcode for token in ("access.ptr", "address", "pointer")
+        ):
+            # Pointer construction is address evidence for the access facet,
+            # not scalar CUDA arithmetic.  Charging it as a handle-typed ALU
+            # operation would ask TileSight for a nonexistent handle engine.
+            continue
         if expression.expression_class == "unknown":
             return None
         if expression.expression_class == "cast" or opcode == "cast":
@@ -951,13 +1085,11 @@ class TileLangSemanticInterpreter:
                 f"opaque call {operation.call_identity or operation.primitive_identity}",
             )
         if operation.kind == "atomic":
-            return self._incomplete(
+            return self._atomic(
                 operation,
                 facts,
-                "unsupported",
-                "DAG_WORK_ATOMIC_COMPONENT_UNAVAILABLE",
-                "atomic access requires a dedicated workload component",
-                access=self._access_facet(operation, facts, bindings),
+                bindings,
+                domain_ownership.lifted_axis_ids,
             )
         work_kind = semantic_kind_to_work_kind(operation.kind)
         if work_kind == "transfer":
@@ -1206,6 +1338,9 @@ class TileLangSemanticInterpreter:
             byte_count=max(read_bytes, write_bytes),
             attrs={
                 "tl.work.engine": engine,
+                "tl.work.footprint_policy": (
+                    "typed_copy_domain_with_peer_tile_witness"
+                ),
             },
             formula="max(sum(read footprints), sum(write footprints))",
             unit="bytes_per_phase_occurrence",
@@ -1315,6 +1450,61 @@ class TileLangSemanticInterpreter:
             access=access,
         )
 
+    def _atomic(
+        self,
+        operation: SemanticOperationFact,
+        facts: Any,
+        bindings: dict[str, Any],
+        lifted_axis_ids: frozenset[str],
+    ) -> InterpretedWork:
+        """Project a registered atomic as ideal semantic work.
+
+        TileSight has no atomic-contention model.  The source-only contract
+        therefore records one CUDA issue-equivalent operation per logical
+        element and lets the ordinary access facet account for any explicit
+        memory footprint.  Contention and serialization are intentionally not
+        inferred from Python/TIR.
+        """
+
+        axis_ids, shape = _operation_domain(operation, facts, lifted_axis_ids)
+        elements = _shape_product(shape, bindings)
+        if elements is None:
+            return self._incomplete(
+                operation,
+                facts,
+                "symbolic",
+                "DAG_WORK_ATOMIC_SYMBOLIC",
+                "atomic logical domain is unresolved",
+            )
+        dtype = _primary_dtype(operation, facts) or "int32"
+        access = self._access_facet(
+            operation,
+            facts,
+            bindings,
+            pointwise_axis_ids=axis_ids,
+        )
+        return self._complete(
+            operation,
+            facts,
+            bindings,
+            kind="pointwise",
+            flops=elements,
+            byte_count=0,
+            attrs={
+                "tl.work.domain_shape": shape,
+                "tl.work.logical_elements": elements,
+                "tl.work.expression_signature": (
+                    ("arithmetic", "atomic_add_ideal", dtype, 1),
+                ),
+                "tl.work.operation_histogram": (("arithmetic", elements),),
+                "tl.work.has_sfu": False,
+                "tl.work.assumption": "ideal_atomic_without_contention",
+            },
+            formula="one ideal atomic issue-equivalent operation per logical element",
+            unit="ops_per_phase_occurrence",
+            access=access,
+        )
+
     def _reduction(
         self,
         operation: SemanticOperationFact,
@@ -1324,8 +1514,41 @@ class TileLangSemanticInterpreter:
     ) -> InterpretedWork:
         payload = _payload_literals(operation)
         _axis_ids, shape = _operation_domain(operation, facts, lifted_axis_ids)
+        primitive = operation.primitive_identity or ""
+        if not shape and primitive == "tl.tileop.cumsum":
+            for access_id in operation.access_ids:
+                access = facts.accesses[access_id]
+                if access.access_kind in {"read", "read_write"}:
+                    buffer = facts.buffers[access.buffer_id]
+                    shape = access.region_shape or buffer.shape
+                    break
+        if not shape and primitive == "tirx.tvm_thread_allreduce":
+            reduction_names: set[str] = set()
+            if operation.primitive_payload is not None:
+                reduction_names = _expression_variable_names(
+                    tuple(
+                        expression_id
+                        for argument in operation.primitive_payload.arguments
+                        if argument.name == "arg4"
+                        for expression_id in argument.value_expr_ids
+                    ),
+                    facts,
+                )
+            thread_axes = tuple(
+                axis.extent
+                for axis in facts.axes.values()
+                if axis.binding_tag is not None
+                and axis.binding_tag.startswith("threadIdx")
+                and (not reduction_names or axis.name in reduction_names)
+            )
+            if thread_axes:
+                shape = (thread_axes[0],)
         total = _shape_product(shape, bindings)
         axis = payload.get("dimension")
+        if axis is None and primitive == "tl.tileop.cumsum":
+            axis = payload.get("arg2")
+        if axis is None and primitive == "tirx.tvm_thread_allreduce":
+            axis = 0
         if total is None or type(axis) is not int or axis < 0 or axis >= len(shape):
             return self._incomplete(
                 operation,
@@ -1346,6 +1569,11 @@ class TileLangSemanticInterpreter:
         output_elements = total // reduced_extent
         combine_count = output_elements * max(reduced_extent - 1, 0)
         reducer = payload.get("reducer")
+        if reducer is None and primitive in {
+            "tl.tileop.cumsum",
+            "tirx.tvm_thread_allreduce",
+        }:
+            reducer = "sum"
         if type(reducer) is not str or not reducer:
             return self._incomplete(
                 operation,
@@ -2046,6 +2274,7 @@ __all__ = [
     "TileLangSemanticInterpreter",
     "build_work_domain_ownership",
     "build_work_multiplicity",
+    "project_logical_access_footprint",
     "project_phase_work",
     "project_phase_work_projections",
     "validate_work_multiplicity",

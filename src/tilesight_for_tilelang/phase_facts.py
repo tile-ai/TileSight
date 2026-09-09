@@ -118,6 +118,8 @@ class PhaseFactIndex:
     direct_semantic_owner_pairs: tuple[tuple[str, tuple[str, ...]], ...]
     semantic_relevance_pairs: tuple[tuple[str, tuple[str, ...]], ...]
     execution_region_owner_pairs: tuple[tuple[str, tuple[str, ...]], ...]
+    direct_semantic_phase_pairs: tuple[tuple[str, tuple[str, ...]], ...]
+    semantic_relevance_phase_pairs: tuple[tuple[str, tuple[str, ...]], ...]
 
     @classmethod
     def build(cls, bundle: AnalysisPlanBundle) -> PhaseFactIndex:
@@ -137,6 +139,17 @@ class PhaseFactIndex:
             return tuple(
                 (fact_id, _unique(phase_ids))
                 for fact_id, phase_ids in sorted(owners.items())
+            )
+
+        def group_by_phase(
+            pairs: list[tuple[str, str]],
+        ) -> tuple[tuple[str, tuple[str, ...]], ...]:
+            facts: dict[str, list[str]] = {}
+            for fact_id, phase_id in pairs:
+                facts.setdefault(phase_id, []).append(fact_id)
+            return tuple(
+                (phase.id, _unique(facts.get(phase.id, [])))
+                for phase in graph.phases
             )
 
         action_pairs = [
@@ -185,36 +198,20 @@ class PhaseFactIndex:
             invert(direct_pairs),
             invert(relevance_pairs),
             invert(region_pairs),
+            group_by_phase(direct_pairs),
+            group_by_phase(relevance_pairs),
         )
-        for view in index.views():
-            typed_fact_ids = {
-                item.id
-                for collection in (
-                    view.enclosing_semantic_regions,
-                    view.semantic_operations,
-                    view.semantic_accesses,
-                    view.semantic_controls,
-                    view.semantic_buffers,
-                    view.semantic_domains,
-                    view.semantic_loops,
-                    view.semantic_axes,
-                    view.semantic_layouts,
-                    view.semantic_state_carries,
-                    view.semantic_dependencies,
-                    view.semantic_annotations,
-                    view.semantic_expressions,
-                )
-                for item in collection
-            }
-            if not typed_fact_ids.issubset(view.semantic_fact_ids):
-                raise ValueError(
-                    "phase typed facts escaped canonical relevance closure"
-                )
-            if any(
-                view.phase_id not in index.relevant_phase_ids_for_semantic_fact(fact_id)
-                for fact_id in view.semantic_fact_ids
-            ):
-                raise ValueError("phase index and fact view relevance disagree")
+        reverse_relevance = {
+            (fact_id, phase_id)
+            for fact_id, phase_ids in index.semantic_relevance_pairs
+            for phase_id in phase_ids
+        }
+        if any(
+            (fact_id, phase_id) not in reverse_relevance
+            for phase_id, fact_ids in index.semantic_relevance_phase_pairs
+            for fact_id in fact_ids
+        ):
+            raise ValueError("phase index and fact view relevance disagree")
         return index
 
     @staticmethod
@@ -350,17 +347,21 @@ class PhaseFactView:
     @property
     def direct_semantic_fact_ids(self) -> frozenset[str]:
         return frozenset(
-            fact_id
-            for fact_id, owners in self.index.direct_semantic_owner_pairs
-            if self.phase_id in owners
+            next(
+                facts
+                for phase_id, facts in self.index.direct_semantic_phase_pairs
+                if phase_id == self.phase_id
+            )
         )
 
     @property
     def semantic_fact_ids(self) -> frozenset[str]:
         return frozenset(
-            fact_id
-            for fact_id, owners in self.index.semantic_relevance_pairs
-            if self.phase_id in owners
+            next(
+                facts
+                for phase_id, facts in self.index.semantic_relevance_phase_pairs
+                if phase_id == self.phase_id
+            )
         )
 
     @property

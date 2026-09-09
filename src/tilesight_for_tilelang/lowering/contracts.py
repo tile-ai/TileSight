@@ -558,7 +558,15 @@ class WorkAxisOwnership:
     axis_fact_id: str
     slice_spec: JsonFields
     extent: int | str
-    owner: Literal["periodic_iteration", "work_grid", "predicate", "non_work_mapping"]
+    owner: Literal[
+        "actor_instances",
+        "finite_region",
+        "periodic_iteration",
+        "persistent_assignment",
+        "work_grid",
+        "predicate",
+        "non_work_mapping",
+    ]
     source_fact_ids: tuple[str, ...]
 
     def __post_init__(self) -> None:
@@ -575,7 +583,15 @@ class WorkAxisOwnership:
         _require_choice(
             "Work ownership owner",
             self.owner,
-            ("periodic_iteration", "work_grid", "predicate", "non_work_mapping"),
+            (
+                "actor_instances",
+                "finite_region",
+                "periodic_iteration",
+                "persistent_assignment",
+                "work_grid",
+                "predicate",
+                "non_work_mapping",
+            ),
         )
         _require_unique(
             "Work ownership source_fact_ids", self.source_fact_ids, nonempty=True
@@ -901,7 +917,9 @@ class MultiplicityLedgerEntry:
     applied_multiplier_owner: Literal[
         "work",
         "actor_instances",
+        "finite_region",
         "periodic_iteration",
+        "persistent_assignment",
         "work_grid",
         "predicate",
         "non_work_mapping",

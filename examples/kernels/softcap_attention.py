@@ -10,6 +10,7 @@ from __future__ import annotations
 def build_kernel(
     batch: int = 1,
     heads: int = 64,
+    kv_heads: int | None = None,
     seq_q: int = 256,
     seq_kv: int = 256,
     head_dim: int = 64,
@@ -19,20 +20,29 @@ def build_kernel(
     threads: int = 128,
     softcap: float = 50.0,
 ):
-    if min(
-        batch,
-        heads,
-        seq_q,
-        seq_kv,
-        head_dim,
-        block_m,
-        block_n,
-        num_stages,
-        threads,
-    ) <= 0:
-        raise ValueError("Attention shapes, tiles, stages, and threads must be positive")
+    kv_heads = heads if kv_heads is None else kv_heads
+    if (
+        min(
+            batch,
+            heads,
+            kv_heads,
+            seq_q,
+            seq_kv,
+            head_dim,
+            block_m,
+            block_n,
+            num_stages,
+            threads,
+        )
+        <= 0
+    ):
+        raise ValueError(
+            "Attention shapes, tiles, stages, and threads must be positive"
+        )
     if softcap <= 0.0:
         raise ValueError("softcap must be positive")
+    if heads % kv_heads:
+        raise ValueError("heads must be divisible by kv_heads")
     if seq_q % block_m or seq_kv % block_n:
         raise ValueError("the specimen requires complete Q and KV tiles")
 
@@ -48,8 +58,8 @@ def build_kernel(
         @T.prim_func
         def main(
             Q: T.Tensor((batch, heads, seq_q, head_dim), dtype),
-            K: T.Tensor((batch, heads, seq_kv, head_dim), dtype),
-            V: T.Tensor((batch, heads, seq_kv, head_dim), dtype),
+            K: T.Tensor((batch, kv_heads, seq_kv, head_dim), dtype),
+            V: T.Tensor((batch, kv_heads, seq_kv, head_dim), dtype),
             Output: T.Tensor((batch, heads, seq_q, head_dim), dtype),
         ):
             with T.Kernel(T.ceildiv(seq_q, block_m), heads, batch, threads=threads) as (
@@ -69,15 +79,18 @@ def build_kernel(
                 scores_scale = T.alloc_fragment((block_m,), accum_dtype)
                 scores_sum = T.alloc_fragment((block_m,), accum_dtype)
                 logsum = T.alloc_fragment((block_m,), accum_dtype)
+                kv_head = by // (heads // kv_heads)
 
                 T.copy(Q[bz, by, bx * block_m : (bx + 1) * block_m, :], q_shared)
                 T.fill(acc_o, 0)
                 T.fill(logsum, 0)
                 T.fill(scores_max, -T.infinity(accum_dtype))
 
-                for ko in T.Pipelined(T.ceildiv(seq_kv, block_n), num_stages=num_stages):
+                for ko in T.Pipelined(
+                    T.ceildiv(seq_kv, block_n), num_stages=num_stages
+                ):
                     T.copy(
-                        K[bz, by, ko * block_n : (ko + 1) * block_n, :],
+                        K[bz, kv_head, ko * block_n : (ko + 1) * block_n, :],
                         k_shared,
                     )
                     for i, j in T.Parallel(block_m, block_n):
@@ -113,7 +126,7 @@ def build_kernel(
                         acc_o[i, j] *= scores_scale[i]
 
                     T.copy(
-                        V[bz, by, ko * block_n : (ko + 1) * block_n, :],
+                        V[bz, kv_head, ko * block_n : (ko + 1) * block_n, :],
                         v_shared,
                     )
                     T.gemm(
@@ -133,4 +146,6 @@ def build_kernel(
 
         return main
 
-    return flashattn()
+    # Return TileLang's lazy builder.  The adapter calls get_tir() on this
+    # object; calling flashattn() here would compile CUDA before analysis.
+    return flashattn

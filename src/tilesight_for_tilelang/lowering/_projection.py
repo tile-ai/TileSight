@@ -74,6 +74,7 @@ class BranchResolutionProjection:
         "actor_partition",
         "launch_predicate",
         "persistent_scheduler",
+        "data_predicate",
         "non_executable",
         "unresolved",
     ]

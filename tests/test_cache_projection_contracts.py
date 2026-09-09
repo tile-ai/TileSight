@@ -840,7 +840,10 @@ class CacheProjectionContractTests(unittest.TestCase):
     def test_formal_profile_keeps_numeric_path_when_optional_compilation_is_unavailable(self):
         from tilesight_for_tilelang.compiler import CompilationResult
         from tilesight_for_tilelang.lowering import build_stage4_reports
-        from tilesight_for_tilelang.lowering.contracts import TileSightReadinessSuite
+        from tilesight_for_tilelang.lowering.contracts import (
+            TileSightReadinessSuite,
+            validate_tilesight_readiness,
+        )
         from tilesight_for_tilelang.lowering.results import TileSightLoweringSuite
         from tilesight_for_tilelang.models import DeviceInfo, Diagnostic
         from tilesight_for_tilelang.vnext_api import profile_primfunc
@@ -848,12 +851,22 @@ class CacheProjectionContractTests(unittest.TestCase):
         _import_official_cache()
         unresolved = _unresolved_fixture()
         real_bundle = _real_gemm_bundle()
-        analysis, readiness_all = build_stage4_reports(
+        analysis, _readiness_all = build_stage4_reports(
             real_bundle.semantic,
             case_id="formal-entry",
             arch=object(),
         )
-        ready = readiness_all.reports["periodic.primary"]
+        # This test exercises the profile orchestration boundary, not legacy
+        # component selection for the captured GEMM fixture.  Use the frozen
+        # ready-contract fixture so changes in semantic Work classification do
+        # not silently change what this test is proving.
+        from tests.test_dag_lowering_stage2_contracts import _ready_facts
+
+        facts = _ready_facts()
+        ready = validate_tilesight_readiness(
+            request_id=facts.request_template.request_id,
+            facts=facts,
+        )
         readiness = TileSightReadinessSuite(
             "formal-entry",
             {ready.request_id: ready},

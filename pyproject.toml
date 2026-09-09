@@ -12,6 +12,7 @@ authors = [{name = "TileSight for TileLang contributors"}]
 
 [project.scripts]
 tilesight-tilelang = "tilesight_for_tilelang.cli:main"
+tilesight-tilelang-source = "tilesight_for_tilelang.source_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -43,5 +44,6 @@ where = ["src"]
 "src/tilesight_for_tilelang/report_validation.py" = ["BLE001"]
 "src/tilesight_for_tilelang/cli.py" = ["TRY004"]
 "src/tilesight_for_tilelang/cli_contracts.py" = ["TRY004"]
+"src/tilesight_for_tilelang/source_cli.py" = ["BLE001"]
 "experiments/reproducers/gate_tileops_kernel_profiles_stage7.py" = ["BLE001"]
 "experiments/reproducers/inspect_tileops_kernel_enumeration.py" = ["BLE001"]

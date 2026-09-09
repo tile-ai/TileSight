@@ -19,7 +19,7 @@ class StateCarryInferenceContractTest(unittest.TestCase):
         )
 
         endpoints = _select_state_carry_endpoints(
-            scalar_buffer_ids=("buffer:state-a", "buffer:state-b"),
+            state_buffer_ids=("buffer:state-a", "buffer:state-b"),
             loops=(("loop:a", "region:loop-a"), ("loop:b", "region:loop-b")),
             accesses=(
                 # Initialization is outside both loops and is not a carry endpoint.
@@ -73,7 +73,7 @@ class StateCarryInferenceContractTest(unittest.TestCase):
 
         self.assertEqual(
             _select_state_carry_endpoints(
-                scalar_buffer_ids=("buffer:same-name-0", "buffer:same-name-1"),
+                state_buffer_ids=("buffer:same-name-0", "buffer:same-name-1"),
                 loops=(("loop:body", "region:loop"),),
                 accesses=(
                     ("access:write", "buffer:same-name-0", "write", "region:body"),
@@ -95,7 +95,7 @@ class StateCarryInferenceContractTest(unittest.TestCase):
 
         self.assertEqual(
             _select_state_carry_endpoints(
-                scalar_buffer_ids=("buffer:temporary",),
+                state_buffer_ids=("buffer:temporary",),
                 loops=(("loop:body", "region:loop"),),
                 accesses=(
                     ("access:init", "buffer:temporary", "write", "region:body"),

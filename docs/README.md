@@ -8,9 +8,18 @@
 
 了解实现和维护方法：
 
+- [纯 TIR 接入 TileSight H200](ir-python-tilesight-h200-migration-plan-cn.md)：不读取 CUDA
+  编译产物、不使用本项目定标，怎样从 Python/TIR 得到通用 DAG、II 和完整 GEMM/Attention 时间。
+- [SourceDAG 完整延迟实现](source-dag-full-latency-migration-plan-cn.md)：怎样把循环边界、普通 grid
+  和 persistent CTA 工作分派接到 TileSight 官方 `model_native`，得到可追溯的完整 kernel 时间。
+- [SourceDAG 完整延迟实施报告](source-dag-full-latency-implementation-report-cn.md)：正式数据流、
+  persistent 保守组合边界、公开接口、TileOps 172-kernel 全仓闭环和 H200 验证结果。
+- [TileOps 纯 TIR 全仓覆盖方案](tileops-source-only-latency-coverage-plan-cn.md)：172 个可取得 PrimFunc
+  的 kernel 如何逐层关闭语义、工作量、访问、拓扑、TileSight Timing 和完整时间。
 - [架构说明](architecture-workflow-cn.md)：程序怎样从 TileLang TIR 取得事实、建立依赖图、计算阶段耗时，
   再调用 TileSight。
-- [H200 定标指南](calibration-guide-cn.md)：应该测哪些小工作负载，怎样生成和校验定标数据。
+- [旧 H200 定标指南](calibration-guide-cn.md)：早期本项目自建 cost 路径的历史维护资料；当前纯 TIR
+  入口不消费这些定标数据。
 - [报告与技术开发协议的对应说明](technical-agreement-report-compliance-cn.md)：协议中的 Tile 操作、流水、
   硬件层级、缓存和六类问题分别落在报告的哪些字段与表格。
 - [Runtime 实测数据交换契约](runtime-observation-contract-cn.md)：Runtime 同事需要采集什么、怎样绑定到模型报告、

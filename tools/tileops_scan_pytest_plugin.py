@@ -1288,6 +1288,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         "profile_observation_count": len(_PROFILE_RECORDS),
         "profile_observations": _PROFILE_RECORDS,
     }
+    source_identity_raw = os.environ.get("TILESIGHT_SOURCE_SCAN_IDENTITY_JSON")
+    if source_identity_raw:
+        payload["source_identity"] = json.loads(source_identity_raw)
     if os.environ.get("TILESIGHT_TILEOPS_STAGE0") == "1":
         environment_digest = os.environ.get(
             "TILESIGHT_TILEOPS_STAGE0_ENVIRONMENT_DIGEST"

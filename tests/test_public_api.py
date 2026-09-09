@@ -47,6 +47,9 @@ class PublicApiTest(unittest.TestCase):
                 "profile_tilelang_kernel",
                 "render_report_html",
                 "render_report_tables",
+                "SourceTileSightProfile",
+                "profile_source_file",
+                "profile_source_primfunc",
             },
         )
         self.assertIs(tilesight_for_tilelang.profile, profile)

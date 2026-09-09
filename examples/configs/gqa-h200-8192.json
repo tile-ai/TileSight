@@ -1,0 +1,13 @@
+{
+  "batch": 1,
+  "block_m": 64,
+  "block_n": 64,
+  "head_dim": 64,
+  "heads": 16,
+  "kv_heads": 4,
+  "num_stages": 2,
+  "seq_kv": 8192,
+  "seq_q": 8192,
+  "softcap": 50.0,
+  "threads": 128
+}

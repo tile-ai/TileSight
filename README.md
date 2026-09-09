@@ -1,5 +1,63 @@
 # TileSight for TileLang
 
+## 纯 TIR 的 TileSight H200 入口
+
+当前开发分支新增了一条更轻的分析路径。它只执行用户的 Python kernel
+构造函数并调用 `get_tir()`，不会继续生成 CUDA、PTX、cubin 或 SASS，也不会查询
+本机 GPU。阶段工作量、缓存流量、资源耗时和完整 kernel 时间都交给固定版本的
+TileSight H200 模型计算；本项目只负责从 TIR 提取操作、工作量、循环和依赖关系。
+
+目前已跑通 8192 及以上尺寸的 GEMM、Attention 和 GQA。安装本项目后，可以使用：
+
+```bash
+export TILESIGHT_SOURCE_ROOT=/absolute/path/to/TileSight
+
+tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
+  --factory-args @examples/configs/gemm-h200-8192-shape.json \
+  --specialization @examples/configs/gemm-h200-8192-schedule.json \
+  --output gemm-8192-report.json
+
+tilesight-tilelang-source examples/kernels/softcap_attention.py:build_kernel \
+  --factory-args @examples/configs/attention-h200-8192.json \
+  --output attention-8192-report.json
+
+tilesight-tilelang-source examples/kernels/softcap_attention.py:build_kernel \
+  --factory-args @examples/configs/gqa-h200-8192.json \
+  --output gqa-8192-report.json
+```
+
+`TILESIGHT_SOURCE_ROOT` 必须指向 TileSight 正式仓库 commit
+`48e4158459bee5df830ae4ab7dda541edaa3dc4d` 的干净绝对路径。结果只写入
+`--output` 指定的 JSON 文件；TileLang、TVM 或 TileSight 的普通日志不会被当作结果解析。
+
+Python 调用方式如下：
+
+```python
+from tilesight_for_tilelang import profile_source_file
+
+result = profile_source_file(
+    "examples/kernels/gemm.py",
+    function="build_kernel",
+    factory_args={"m": 8192, "n": 8192, "k": 8192},
+    specialization={
+        "block_M": 128,
+        "block_N": 128,
+        "block_K": 64,
+        "num_stages": 3,
+        "thread_num": 128,
+        "enable_rasteration": False,
+    },
+)
+
+print(result.periodic.loops[0].best_ii_s)
+print(result.native.periodic_best_order.kernel_body_s)
+```
+
+这里的周期时间和完整 GEMM/Attention/GQA 时间都来自通用依赖图：本项目负责把 TIR
+转换成工作量、依赖、有限循环和 grid，操作耗时、周期调度与有限区域求值由 TileSight
+正式版本提供。`result.composite` 只保留 TileSight general GEMM/FA3 专用路径的旁路对照，
+不拥有 `kernel_body_latency`。当前结果是 H200 上优化良好实现的模型估计，不是 CUPTI 实测值。
+
 本项目让 [TileSight](https://github.com/tile-ai/TileSight) 可以分析
 [TileLang](https://www.tilelang.com/) kernel。用户指定一个 Python 文件、其中用于构造 kernel 的函数和
 参数，程序会自动取得 TileLang 的 TIR，读出计算、访存、循环和依赖关系，调用 TileSight 估计运行时间。
@@ -23,56 +81,64 @@ TileLang kernel
 - 保留完整的程序树，并从中计算执行顺序、数据依赖和循环依赖；
 - 把重复执行的循环与循环前后的工作分开，既能估计单轮时间，也能估计整个 kernel 的模型时间；
 - 对访存和循环关系完整的 H200 kernel，调用 TileSight 缓存模型预测 L1.5/L2/显存流量和命中率，并报告 shared-memory phase 服务与容量；
-- 使用锁频 H200 上预先测好的小工作负载数据计算各阶段耗时；普通用户不需要重新定标；
+- 纯 TIR 入口使用 TileSight 正式仓库自带的 H200 能力数据计算阶段耗时；普通用户不需要重新定标；
 - 无法解释某个操作时会明确报告缺少什么，不会漏掉它或把它的耗时写成零；
 - 输出可保存为 JSON、CSV 表格目录和单文件 HTML；三种形式来自同一份经过校验的报告。
 
 TileSight 给出的是在这些依赖和硬件资源限制下“经过良好优化可以达到的时间”。它不是目标 kernel 的实际
 CUPTI 测量值，也不能保证一个未优化的实现达到同样结果。
 
-## 当前覆盖情况
+## TileOps 全仓覆盖情况
 
-验证环境为 TileLang `0.1.12`、TileSight commit `c8be8db`、采样为 1500 MHz 的 H200。我们从 TileOps
-仓库中为每个 kernel 类选择一个官方测试参数：
+纯 TIR 入口已经在 TileLang `0.1.12`、TileOps `95ba6cae` 和 TileSight `48e4158` 上完成
+全仓扫描。我们为每个有官方参数的 kernel 类选择一个代表测试，并在首次 kernel 调用前停止：
 
 | 项目 | 数量 |
 |---|---:|
 | 在源码中发现的 kernel 类 | 226 |
 | 有可用官方测试参数 | 191 |
-| 能取得 TIR 并进入本项目分析 | 172 |
-| 能完整得到 TileSight 时间 | 137 |
-| latency 实际消费 cache/shared-memory 成本 | 136 |
-| 能读出程序，但仍缺少分析所需信息 | 35 |
+| 能取得唯一 PrimFunc | 172 |
+| 完成建树、工作量和访存处置 | 172 |
+| 能完整得到官方 TileSight 时间 | 172 |
 | TileOps 暂时没有暴露可分析入口 | 19 |
+| 当前没有代表测试参数 | 35 |
 
-已经能进入分析的 172 个 kernel 中，没有一个因为缺少 H200 阶段耗时数据而停止。35 个未完整算出时间的
-kernel，主要缺少可确定的访问次数、工作量、单一执行入口或部分操作含义。详见
-[支持状态](docs/support-status-cn.md)。
+172 个可取得 PrimFunc 的 kernel 全部通过同一条 SourceDAG 路径得到有限正时间；19 个问题属于
+TileOps 没有在调用前暴露唯一 PrimFunc，并未通过 CUDA 产物反取。扫描不执行目标 kernel，不读取
+CUDA/PTX/cubin/SASS，也不使用本项目旧定标包。详见[支持状态](docs/support-status-cn.md)。
 
 ## 安装
 
-要求 Python 3.10 或更高版本。要得到完整的 H200 数值，当前 Python 环境还需要可以导入 TileLang 和
-TileSight，并可以调用 CUDA 编译工具。
+要求 Python 3.10 或更高版本。纯 TIR 入口只要求当前 Python 环境能够导入 TileLang，并能读取
+TileSight 的固定源码 checkout；不要求 CUDA 编译工具或本机 GPU。只有继续使用旧完整物理路径时，
+才需要 CUDA 工具链。
 
 ```bash
 # TileLang；当前验证版本为 0.1.12
 python -m pip install tilelang
 
-# TileSight；当前验证的是下面这个提交
+# TileSight；纯 TIR 入口当前固定并验证下面这个提交
 git clone https://github.com/tile-ai/TileSight.git
-git -C TileSight checkout c8be8db3e0230cb739effeae01fc65a5fd981561
+git -C TileSight checkout 48e4158459bee5df830ae4ab7dda541edaa3dc4d
 python -m pip install -e ./TileSight
 
 # 本项目
 git clone https://github.com/superAngGao/tilesight-for-tilelang.git
 cd tilesight-for-tilelang
 python -m pip install -e .
-tilesight-tilelang --help
+tilesight-tilelang-source --help
 ```
 
-安装本项目时会一并安装已经准备好的 H200 定标数据，但不会复制 TileLang、TileSight 或 CUDA。
+为兼容旧实验，wheel 目前仍带有本项目早期的 H200 定标文件；`tilesight-tilelang-source` 不读取这些
+文件。它的 phase 时间只来自上面固定版本的 TileSight。
 
-## 命令行示例
+## 旧兼容入口
+
+下面的 `tilesight-tilelang`、`profile()`、CSV 和 HTML 接口属于原来的物理编译与本项目定标路径，
+不定义当前纯 TIR 功能是否正确，并计划在后续单独清理。新用户请使用本文开头的
+`tilesight-tilelang-source` 或 `profile_source_file()`。
+
+### 旧命令行示例
 
 仓库内置了一个可直接分析的 Hopper GEMM：
 
@@ -119,7 +185,7 @@ tilesight-tilelang profile examples/kernels/gemm.py:build_kernel \
 CSV 目录包含 request、阶段、阶段耗时、资源、依赖、周期、完整 kernel、缓存和诊断等表。HTML 不依赖
 网络资源，可以直接发送或归档。默认不会覆盖已有报告；确实需要替换时增加 `--overwrite-report`。
 
-## Python 示例
+### 旧 Python 示例
 
 ```python
 from tilesight_for_tilelang import profile, render_report_html, render_report_tables
@@ -153,7 +219,7 @@ for result in report.numeric_results:
 如果调用方已经持有 TileLang kernel 或 PrimFunc，也可以使用 `profile_tilelang_kernel(...)` 或
 `profile_primfunc(...)`。完整参数和返回字段见[用户指南](docs/cli-user-guide-cn.md)。
 
-## 如何理解结果
+### 旧报告字段
 
 `report.overall_status` 有三种值：
 
@@ -173,25 +239,33 @@ for result in report.numeric_results:
 | `calibration` | 使用了哪套 GPU 小工作负载测量数据 |
 | `analysis_provenance` | 本项目、上游软件、设备和输入的版本信息 |
 
-## 已知限制
+## 纯 TIR 路径的已知限制
 
-- 当前有可靠定标数据的设备只有 H200 `sm_90a`、1500 MHz；
+- 当前只接入 TileSight 正式仓库提供的 H200 能力数据；
 - 一次只分析一个明确选中的 kernel，不自动合并一个算子启动的多个 kernel；
 - 一个 PrimFunc 中出现多个独立 GPU 执行入口时，当前会明确报告不支持；
 - 对能够完整投影访问与循环关系的 H200 kernel，报告 L1.5/L2/显存命中和流量，并把结果用于相应阶段的时间计算；paged、ragged 或证据不足的访问会明确回退；
 - 目前不预测 shared-memory bank conflict、访存冲突或低质量实现额外造成的损失；
 - 目前不自动运行 NCU/CUPTI，也不从 SASS 反推实际阶段顺序；
-- TileLang 的编译结果格式变化时，少数编译后信息可能暂时无法读取，但会留下明确错误。
+- TileLang 的 TIR 结构或 TileLang 操作发生变化时，尚未识别的事实会明确报告，不会静默计为零。
 
 ## 开发与测试
 
 ```bash
 python -m pip install -e .
-python -m pytest -q
+
+# 当前 source-only 正式本地合同
+python -m pytest -q \
+  tests/test_source_binding_work.py \
+  tests/test_tilesight_h200_capability_contract.py \
+  tests/test_tileops_source_only_coverage_evidence.py
 ```
 
-最近一次完整测试结果为 `697 passed, 78 skipped, 273 subtests`。缺少 TileLang、TileSight 或 GPU 的环境
-会跳过相应的真实编译测试，不会伪装成通过。
+当前 source-only 发布检查包括：本地建图与证据合同、191 个 TileOps 代表入口的全仓扫描、官方
+TileSight H200 合同，以及从 wheel 隔离安装后运行大尺寸 GEMM、MHA、GQA 和六类 TileOps 代表
+kernel。较早的编译产物、项目自建定标和缓存实验仍保留历史测试；它们不再定义这条入口是否正确，
+也不会为了让旧快照继续通过而改写历史证据。因此，不带测试范围的 `pytest -q` 属于历史全套审计，
+不是当前 source-only 发布 gate。缺少 TileLang 或 TileSight 的环境会明确跳过相应测试。
 
 ## 文档
 

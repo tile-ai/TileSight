@@ -21,6 +21,7 @@ from ..semantic_order import (
     semantic_region_precedes,
     semantic_region_preorder,
 )
+from ..source_semantics import SourceSemanticIndex
 from ..vnext_schema import (
     ControlFact,
     KernelPlan,
@@ -388,6 +389,52 @@ class SemanticStructuralDeriver:
     producer_id = "tilelang.semantic_structural_deriver"
     producer_version = "1"
 
+    def prove_branches(
+        self,
+        *,
+        semantic: KernelPlan,
+        phase_by_operation: dict[str, str],
+    ) -> _BranchProofs:
+        """Prove branch policies without rebuilding phases or topology.
+
+        This is the shared, cost-free branch-proof boundary for consumers that
+        already own a canonical operation-to-phase mapping.  It deliberately
+        does not derive dependencies, carries, pipeline buffers, regions, or
+        persistent partitions.
+        """
+
+        if type(semantic) is not KernelPlan:
+            raise TypeError("branch proof requires a KernelPlan")
+        facts = _Facts(semantic)
+        operations = facts.operation_order()
+        operation_ids = {item.id for item in operations}
+        if set(phase_by_operation) != operation_ids:
+            missing = sorted(operation_ids - set(phase_by_operation))
+            extra = sorted(set(phase_by_operation) - operation_ids)
+            raise ValueError(
+                "branch proof phase mapping must cover every semantic operation; "
+                f"missing={missing}; extra={extra}"
+            )
+        evidence = _EvidenceBuilder()
+        guarded_groups, slot_families, guarded_issues = (
+            self._prove_slot_families_and_guarded_branches(
+                facts, operations, evidence
+            )
+        )
+        resolutions, branch_issues = self._branch_resolutions(
+            facts,
+            operations,
+            phase_by_operation,
+            guarded_groups,
+            evidence,
+        )
+        return _BranchProofs(
+            guarded_groups=guarded_groups,
+            resolutions=resolutions,
+            slot_families=slot_families,
+            unresolved=(*guarded_issues, *branch_issues),
+        )
+
     def derive(
         self,
         *,
@@ -679,6 +726,7 @@ class SemanticStructuralDeriver:
         evidence: _EvidenceBuilder,
     ) -> tuple[tuple[BranchResolutionProjection, ...], tuple[str, ...]]:
         guarded_controls = {control_id for _group, control_id in guarded_groups}
+        semantic_index = SourceSemanticIndex(facts.semantic)
         results: list[BranchResolutionProjection] = []
         issues: list[str] = []
         for control in facts.semantic.controls:
@@ -696,7 +744,10 @@ class SemanticStructuralDeriver:
                     and facts.descendant(item.region_id, control.false_region_id)
                 )
             )
-            variables = set(facts.expression_variables(control.condition_expr_id))
+            condition_dependencies = semantic_index.expression_dependencies(
+                control.condition_expr_id
+            )
+            variables = set(condition_dependencies.variable_names)
             referenced_axes = tuple(
                 item for item in facts.semantic.axes if item.name in variables
             )
@@ -714,6 +765,8 @@ class SemanticStructuralDeriver:
             )
             if control.id in guarded_controls:
                 policy = "guarded_equivalent"
+            elif condition_dependencies.depends_on_runtime_state:
+                policy = "data_predicate"
             elif (
                 in_persistent
                 and any(item.id in persistent_axis_ids for item in referenced_axes)
@@ -758,7 +811,15 @@ class SemanticStructuralDeriver:
                     *(item.id for item in controlled),
                 ),
                 f"runtime branch classified as {policy}",
-                {"policy": policy},
+                {
+                    "policy": policy,
+                    "condition_expr_id": control.condition_expr_id,
+                    "access_ids": condition_dependencies.access_ids,
+                    "effect_call_ids": condition_dependencies.effect_call_ids,
+                    "unresolved_expression_ids": (
+                        condition_dependencies.unresolved_expression_ids
+                    ),
+                },
             )
             results.append(
                 BranchResolutionProjection(

@@ -1,0 +1,208 @@
+{
+  "payload": {
+    "adapter_policy": {
+      "finite_grid_owner": {
+        "attention": "TileSight source-scoped FA3 model",
+        "gemm": "TileSight general GEMM legacy_calibrated profile"
+      },
+      "forbidden_inputs": [
+        "generated CUDA",
+        "PTX",
+        "cubin",
+        "SASS",
+        "nvcc/ptxas/cuobjdump metadata",
+        "live device query",
+        "adapter calibration packs"
+      ],
+      "periodic_owner": "generic TileSight PeriodicDAG",
+      "phase_compute": {
+        "bf16_tensor": "unsupported until an explicit upstream alias is approved",
+        "cuda": "fp32 only in v1",
+        "sfu": "explicit TileSight dtype-agnostic fallback",
+        "tensor": "fp16 only in v1"
+      }
+    },
+    "architecture": {
+      "constructor": "tilesight.arch.h200_sxm.H200_SXM().set_to_microbench()",
+      "ddr_bandwidth_Bps": 4200000000000.0,
+      "fp16_cuda_flops_per_s": 49417237000000.0,
+      "fp16_tensor_flops_per_s": 927754000000000.0,
+      "fp32_cuda_flops_per_s": 49470000000000.0,
+      "l1_5_bandwidth_Bps": 12758000000000.0,
+      "l1_5_capacity_per_group_bytes": 184320,
+      "l1_5_group_size": 8,
+      "l2_bandwidth_Bps": 11164000000000.0,
+      "l2_capacity_bytes": 52428800,
+      "sfu_ops_per_s": 4093340000000.0005,
+      "sm_count": 132,
+      "smem_bandwidth_Bps": 27244700000000.0
+    },
+    "probes": {
+      "cache": {
+        "aggregate": {
+          "ddr_miss_rate": 0.5,
+          "l1_5_hit_rate": 0.5,
+          "l2_hit_rate": 0.0
+        },
+        "backend": "tile-reuse-distinct-fenwick-v1",
+        "problem_digest": "98edf55942960e5042f60460d45664d1d0399e024b7301fcde2c6897178777f3",
+        "traffic": {
+          "ddr_read_bytes": 1024.0,
+          "ddr_write_bytes": 0.0,
+          "dirty_created_bytes": 0.0,
+          "dirty_eviction_writeback_bytes": 0.0,
+          "dirty_resident_bytes": 0.0,
+          "dirty_terminal_flush_bytes": 0.0,
+          "l1_5_request_bytes": 2048.0,
+          "l2_request_bytes": 1024.0,
+          "payload_read_bytes": 2048.0,
+          "payload_write_bytes": 0.0,
+          "rfo_bytes": 0.0,
+          "transaction_amplification_bytes": 0.0
+        }
+      },
+      "composite_defaults": {
+        "fa3_available_from_source_checkout": true,
+        "fa3_packaged_under_tilesight_wheel": false,
+        "general_gemm_profile": "legacy_calibrated"
+      },
+      "gemm_work_binding": {
+        "expected_ratio_sm_count_over_default_max_util": 146.66666666666666,
+        "issue_equivalent_flops": 2097152.0,
+        "per_sm_tensor_service_s": 3.3153432195747287e-07,
+        "per_sm_to_whole_device_ratio": 146.66666666666666,
+        "semantic_flops": 2097152.0,
+        "shape": {
+          "k": 64,
+          "m": 128,
+          "n": 128
+        },
+        "whole_device_service_s": 2.260461286073679e-09
+      },
+      "multi_resource_completion": {
+        "default_max_util": 0.9,
+        "dominant_resource": "l1_5",
+        "l1_5_included_in_total_full_overlap": true,
+        "op_group_latency_s": 0.011496054763024507,
+        "service_s": {
+          "cuda": 2.9647597870763424e-12,
+          "ddr": 3.4920634920634914e-11,
+          "l1_5": 0.011496054763024507,
+          "l2": 1.3137465663442016e-11,
+          "sfu": 3.583056053654635e-11,
+          "smem": 5.38331002604788e-12,
+          "tensor": 1.5808788392900127e-13
+        }
+      },
+      "native_persistent_launch": {
+        "exception": "NativeModelError",
+        "message": "native v0 does not infer a persistent scheduler when physical_grid contains fewer programs than work_grid"
+      },
+      "throughput_support": {
+        "cuda_fp16": {
+          "capacity_per_s": 49417237000000.0,
+          "fallback": "none",
+          "source": "arch.fp16_cuda_core_flops",
+          "supported": true
+        },
+        "cuda_fp32": {
+          "capacity_per_s": 49470000000000.0,
+          "fallback": "none",
+          "source": "arch.fp32_cuda_core_flops",
+          "supported": true
+        },
+        "sfu_fp32_exp": {
+          "capacity_per_s": 4093340000000.0005,
+          "fallback": "dtype_agnostic_sfu",
+          "source": "arch.sfu_flops",
+          "supported": true
+        },
+        "tensor_bf16": {
+          "capacity_per_s": null,
+          "fallback": "unsupported",
+          "source": "no architecture throughput mapping",
+          "supported": false
+        },
+        "tensor_fp16": {
+          "capacity_per_s": 927754000000000.0,
+          "fallback": "none",
+          "source": "arch.fp16_tensor_flops",
+          "supported": true
+        }
+      }
+    },
+    "schema_version": "tilesight-h200-capability-ledger/v1",
+    "symbols": [
+      {
+        "completion_semantics": "service_only",
+        "module": "tilesight.tilesight_new_api.ops.throughput",
+        "output_scope": "whole_device",
+        "packaging_scope": "source_checkout",
+        "qualname": "bind_work_throughputs",
+        "signature": "(op: 'Any', arch: 'Any', fallback_policy: 'Optional[ThroughputFallbackPolicy]' = None) -> 'Tuple[WorkThroughputBinding, ...]'",
+        "symbol_id": "tilesight.work_throughput_binding.v1"
+      },
+      {
+        "completion_semantics": "independent_resource_service",
+        "module": "tilesight.fused_op_pipeline_wave.overlap_analysis",
+        "output_scope": "per_sm",
+        "packaging_scope": "source_checkout",
+        "qualname": "hw_usage_from_resources",
+        "signature": "(ddr_io, l2_io, smem_io, arch, tensor_flops=0, cuda_flops=0, sfu_flops=0, max_util=0.9, l1_5_io=0, tmem_io=0)",
+        "symbol_id": "tilesight.per_sm_resource_usage.v1"
+      },
+      {
+        "completion_semantics": "full_resource_overlap_max",
+        "module": "tilesight.fused_op_pipeline_wave.overlap_analysis",
+        "output_scope": "per_sm",
+        "packaging_scope": "source_checkout",
+        "qualname": "make_op_group",
+        "signature": "(name: str, arch, ddr_io=0, l2_io=0, smem_io=0, tensor_flops=0, cuda_flops=0, sfu_flops=0, max_util=0.9, depends_on=None, l1_5_io=0, tmem_io=0) -> tilesight.fused_op_pipeline_wave.overlap_analysis.OpGroup",
+        "symbol_id": "tilesight.per_sm_op_group.v1"
+      },
+      {
+        "completion_semantics": "cache_facts_and_traffic_only",
+        "module": "tilesight.tilesight_new_api.cache.api",
+        "output_scope": "whole_logical_grid",
+        "packaging_scope": "source_checkout",
+        "qualname": "model_cache",
+        "signature": "(problem: 'CacheProblem') -> 'CacheResult'",
+        "symbol_id": "tilesight.cache_reuse_distance.v1"
+      },
+      {
+        "completion_semantics": "finite_kernel_body_and_launch",
+        "module": "tilesight.tilesight_new_api.native_executor",
+        "output_scope": "whole_grid",
+        "packaging_scope": "source_checkout",
+        "qualname": "model_native",
+        "signature": "(kernel: 'KernelIR', region: 'Any', arch: 'Any', options: 'Optional[NativeModelOptions]' = None, oracle: 'Optional[Any]' = None) -> 'NativeModelResult'",
+        "symbol_id": "tilesight.native_finite_launch.v1"
+      },
+      {
+        "completion_semantics": "profile_dependent",
+        "module": "tilesight.tilesight_new_api.adapters.general_gemm",
+        "output_scope": "periodic_and_whole_grid",
+        "packaging_scope": "source_checkout",
+        "qualname": "model_general_gemm",
+        "signature": "(op: 'GemmOpSpec', kernel: 'KernelIR', arch: 'Any', options: 'Optional[GeneralGemmOptions]' = None) -> 'GeneralGemmResult'",
+        "symbol_id": "tilesight.general_gemm.v1"
+      },
+      {
+        "completion_semantics": "kernel_body_plus_fixed_launch",
+        "module": "case_study.flash_atten.fa3_model",
+        "output_scope": "whole_grid",
+        "packaging_scope": "source_checkout",
+        "qualname": "model_fa3_us",
+        "signature": "(b: 'int', h: 'int', s: 'int', d: 'int', *, arch, kv_h: 'Optional[int]' = None, causal: 'bool' = False, dtype_bytes: 'int' = 2, accum_bytes: 'int' = 4, max_util: 'float' = 0.85, host_dispatch_overhead_us: 'float' = 0.0, scheduler_model: 'str' = 'source', inner_schedule_model: 'str' = 'resource_ii', steady_ii_scheduler: 'Optional[Callable]' = None, verbose: 'bool' = False) -> 'tuple[float, dict]'",
+        "symbol_id": "tilesight.fa3_source_model.v1"
+      }
+    ],
+    "upstream": {
+      "repository": "https://github.com/tile-ai/TileSight",
+      "requires_clean_checkout": true,
+      "revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+      "source_root_env": "TILESIGHT_SOURCE_ROOT"
+    }
+  },
+  "payload_sha256": "41dfb8df9e8ff2d1bf6c2cb97a71880cf2c08e78dae116865b9a1020999dd88c"
+}

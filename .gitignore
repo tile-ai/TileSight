@@ -3,6 +3,12 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.tmp-stage6e-evidence/
+.tmp-source*.json
+.tmp-source*.tar.gz
+.tmp-topk*.json
+.tmp-persistent*.json
+.tmp-wheel*.json
 .venv/
 build/
 dist/

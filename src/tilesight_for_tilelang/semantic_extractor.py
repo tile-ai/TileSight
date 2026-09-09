@@ -96,6 +96,10 @@ _BINARY_FIELDS = {
     "Or": ("a", "b"),
 }
 
+_UNARY_FIELDS = {
+    "Not": "a",
+}
+
 _REDUCE_TYPES = {
     0: "sum",
     1: "abssum",
@@ -117,7 +121,7 @@ _EXTERNAL_CALL_OPERATORS = {
 
 def _select_state_carry_endpoints(
     *,
-    scalar_buffer_ids: tuple[str, ...],
+    state_buffer_ids: tuple[str, ...],
     loops: tuple[tuple[str, str], ...],
     accesses: tuple[tuple[str, str, str, str], ...],
     region_parents: dict[str, str | None],
@@ -141,7 +145,7 @@ def _select_state_carry_endpoints(
         return False
 
     candidates: list[tuple[str, str, str, tuple[str, ...], tuple[str, ...]]] = []
-    for buffer_id in scalar_buffer_ids:
+    for buffer_id in state_buffer_ids:
         for loop_id, loop_region_id in loops:
             loop_accesses = tuple(
                 (access_id, access_kind)
@@ -367,6 +371,7 @@ class _SemanticExtractor:
         self.axis_stack: list[str] = []
         self.logical_axis_stack: list[str] = []
         self.bindings: dict[str, str] = {}
+        self.let_bindings: dict[Any, Any] = {}
         self.counts: dict[str, int] = defaultdict(int)
         self.stable_counts: dict[str, int] = defaultdict(int)
         self.occurrence_stable_counts: dict[str, int] = defaultdict(int)
@@ -381,6 +386,17 @@ class _SemanticExtractor:
         self.mma_policy_candidates: dict[
             str, tuple[str, tuple[int, int, int], int, tuple[str, ...]]
         ] = {}
+
+    def _bound_expression(self, value: Any) -> Any:
+        """Inline lexically visible TIR Let bindings and simplify the result."""
+
+        if not self.let_bindings:
+            return value
+        from tvm import arith, tirx
+
+        return arith.Analyzer().simplify(
+            tirx.stmt_functor.substitute(value, self.let_bindings)
+        )
 
     def _index_nodes(self) -> None:
         from tvm import tirx
@@ -767,6 +783,7 @@ class _SemanticExtractor:
         opaque_call_identity: str | None = None
         opaque_call_occurrence: str | None = None
         opaque_call_surface = None
+        effectful_call_surface = None
         call_argument_expr_ids: tuple[str | None, ...] | None = None
         if isinstance(node, tirx.BufferLoad):
             index_ids = tuple(
@@ -826,6 +843,16 @@ class _SemanticExtractor:
                 for field in _BINARY_FIELDS[node_type]
             )
             literal = None
+        elif node_type in _UNARY_FIELDS:
+            expression_class = "compute"
+            operands.append(
+                self._expression(
+                    getattr(node, _UNARY_FIELDS[node_type]),
+                    occurrence_id,
+                    disposition_state=disposition_state,
+                )
+            )
+            literal = None
         elif isinstance(node, tirx.Call):
             call_operator = _plain_string(getattr(node.op, "name", node.op))
             opcode = call_operator
@@ -840,15 +867,15 @@ class _SemanticExtractor:
                 "conversion",
                 "sfu",
             }
-            expression_class = (
-                "compute"
-                if call_surface is not None
-                and set(call_surface.effect_set) <= computational_effects
-                else "unknown"
-            )
+            expression_class = "compute" if call_surface is not None else "unknown"
             if call_surface is not None and call_surface.semantic_opcode is not None:
                 opcode = call_surface.semantic_opcode
-            if expression_class == "unknown":
+            if call_surface is not None and not (
+                set(call_surface.effect_set) <= computational_effects
+            ):
+                effectful_call_surface = call_surface
+                opaque_call_occurrence = self._node_occurrence(node)
+            elif expression_class == "unknown":
                 opaque_call_identity = call_operator
                 opaque_call_surface = call_surface
                 opaque_call_occurrence = self._node_occurrence(node)
@@ -926,6 +953,44 @@ class _SemanticExtractor:
             call_fact_id = self._record_call(node, call_occurrence, call_payload)
             self.call_id_by_result_expr[expression_id] = call_fact_id
             self.call_payload_by_result_expr[expression_id] = call_payload
+        if effectful_call_surface is not None:
+            call_occurrence = opaque_call_occurrence or occurrence_id
+            # Argument loads remain owned by the enclosing value expression.
+            # The effectful call itself is represented by its exact call
+            # occurrence/effect set, avoiding duplicate ownership of the same
+            # BufferAccessFact by both producer and consumer actions.
+            access_ids: tuple[str, ...] = ()
+            operation_id = self._new_id("operation")
+            operation = SemanticOperationFact(
+                operation_id,
+                self._stable_id(
+                    "operation",
+                    call_occurrence,
+                    (
+                        "effectful_expression_call",
+                        effectful_call_surface.operator,
+                        tuple(operands),
+                    ),
+                ),
+                self._source(call_occurrence),
+                (call_occurrence,),
+                effectful_call_surface.semantic_kind or (
+                    "atomic"
+                    if "atomic" in effectful_call_surface.effect_set
+                    else "memory"
+                ),
+                "pending",
+                self._active_domain(call_occurrence),
+                (expression_id,),
+                access_ids,
+                primitive_identity=effectful_call_surface.operator,
+                call_identity=effectful_call_surface.operator,
+                side_effect_status=effectful_call_surface.legacy_side_effect_status,
+                primitive_payload=call_payload,
+                call_occurrence_id=call_fact_id,
+            )
+            self.operations.append(operation)
+            self._operation_region(call_occurrence, operation)
         if opaque_call_identity is not None:
             call_occurrence = opaque_call_occurrence or occurrence_id
             operation_id = self._new_id("operation")
@@ -1330,7 +1395,9 @@ class _SemanticExtractor:
             self._expression(item.min, occurrence_id, root_kind="address")
             for item in range_items
         )
-        shape = tuple(_extent(item.extent) for item in range_items)
+        shape = tuple(
+            _extent(self._bound_expression(item.extent)) for item in range_items
+        )
         access_id = self._new_id("access")
         access = BufferAccessFact(
             access_id,
@@ -1886,13 +1953,15 @@ class _SemanticExtractor:
             for operation in self.operations
             for access_id in operation.access_ids
         }
-        scalar_buffer_ids = tuple(
-            item.id for item in self.buffers if item.scope == "scalar_state"
+        state_buffer_ids = tuple(
+            item.id
+            for item in self.buffers
+            if item.scope in {"scalar_state", "fragment"}
         )
         loop_indices = {item.id: index for index, item in enumerate(self.loops)}
         loop_by_id = {item.id: item for item in self.loops}
         endpoints = _select_state_carry_endpoints(
-            scalar_buffer_ids=scalar_buffer_ids,
+            state_buffer_ids=state_buffer_ids,
             loops=tuple((item.id, item.region_id) for item in self.loops),
             accesses=tuple(
                 (item.id, item.buffer_id, item.access_kind, access_regions[item.id])
@@ -1968,6 +2037,20 @@ class _SemanticExtractor:
 
         @tirx.functor.visitor
         class Visitor(tirx.functor.PyStmtExprVisitor):
+            def visit_let_stmt_(self, op: Any) -> None:
+                occurrence_id = extractor._occurrence(op)
+                extractor.states[occurrence_id] = "decoded_region_metadata"
+                previous = extractor.let_bindings.get(op.var)
+                had_previous = op.var in extractor.let_bindings
+                extractor.let_bindings[op.var] = extractor._bound_expression(op.value)
+                try:
+                    super().visit_let_stmt_(op)
+                finally:
+                    if had_previous:
+                        extractor.let_bindings[op.var] = previous
+                    else:
+                        extractor.let_bindings.pop(op.var, None)
+
             def visit_sblock_realize_(self, op: Any) -> None:
                 occurrence_id = extractor._occurrence(op)
                 # SBlockRealize is the structural wrapper around the SBlock
@@ -2086,6 +2169,7 @@ class _SemanticExtractor:
 
             def visit_for_(self, op: Any) -> None:
                 occurrence_id = extractor._occurrence(op)
+                bound_extent = extractor._bound_expression(op.extent)
                 raw_kind = _FOR_KIND.get(int(op.kind), "unknown")
                 thread_tag = (
                     _plain_string(op.thread_binding.thread_tag)
@@ -2105,12 +2189,12 @@ class _SemanticExtractor:
                     extractor._stable_id(
                         "axis",
                         occurrence_id,
-                        (raw_kind, _extent(op.extent), thread_tag),
+                        (raw_kind, _extent(bound_extent), thread_tag),
                     ),
                     extractor._source(occurrence_id),
                     (occurrence_id,),
                     _plain_string(op.loop_var.name),
-                    _extent(op.extent),
+                    _extent(bound_extent),
                     axis_kind,
                     extractor.axis_stack[-1] if extractor.axis_stack else None,
                     thread_tag,
@@ -2135,19 +2219,19 @@ class _SemanticExtractor:
                     extractor._stable_id(
                         "loop",
                         occurrence_id,
-                        (raw_kind, _extent(op.extent), annotations),
+                        (raw_kind, _extent(bound_extent), annotations),
                     ),
                     extractor._source(occurrence_id),
                     (occurrence_id,),
                     region_id,
                     axis_id,
                     "pipelined" if pipelined else "finite",
-                    _extent(op.extent) if type(_extent(op.extent)) is int else None,
+                    _extent(bound_extent) if type(_extent(bound_extent)) is int else None,
                     (
                         None
-                        if type(_extent(op.extent)) is int
+                        if type(_extent(bound_extent)) is int
                         else extractor._expression(
-                            op.extent,
+                            bound_extent,
                             occurrence_id,
                             disposition_state="decoded_region_metadata",
                         )
