@@ -1,0 +1,11 @@
+{
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+  "scope": "Test selection only; values read from pinned official test bodies, not model routing",
+  "recipes": {
+    "tests/ops/test_convolution.py::test_conv1d_dispatches_kernel": {"input_shape": [1, 32, 256], "source_line": 226},
+    "tests/ops/test_convolution.py::test_conv2d_dispatches_1x1_kernel": {"input_shape": [1, 32, 32, 32], "source_line": 383},
+    "tests/ops/test_convolution.py::test_conv2d_does_not_dispatch_1x1_kernel_with_padding": {"input_shape": [1, 16, 32, 32], "source_line": 395},
+    "tests/ops/test_binary_arith.py::test_div_rounding_mode_eager": {"input_shape": [64, 256], "source_line": 888},
+    "tests/ops/test_logical.py::test_logical_and_bool_broadcast": {"input_shape": [2, 512, 768], "source_line": 122}
+  }
+}

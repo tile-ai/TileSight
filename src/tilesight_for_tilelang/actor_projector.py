@@ -15,6 +15,7 @@ class ProjectedPhaseActor:
     role: str
     ambiguous: bool
     applicable_binding_ids: tuple[str, ...] = ()
+    source_actor_id: str | None = None
 
 
 def project_actor_role(bundle: object, binding: object) -> str:
@@ -90,6 +91,12 @@ def project_phase_actor_bindings(
         for group_id in binding.physical_group_ids
     }
     semantic_region_ids = {item.id for item in bundle.semantic.regions}
+    from .branch_partition import infer_warp_specialized_partitions
+
+    source_partitions = (
+        infer_warp_specialized_partitions(bundle.semantic)
+        if bundle.physical_overlay is None and constraints is None else ()
+    )
     result: list[ProjectedPhaseActor] = []
     for phase in phases:
         inherited_matches: dict[str, set[str]] = defaultdict(set)
@@ -144,12 +151,22 @@ def project_phase_actor_bindings(
                 bundle.semantic.regions, inherited_matches
             )
             applicable = set(inherited_matches)
+        source_actor = None
+        if selected is None and not ambiguous:
+            owners = []
+            for region_id in phase.semantic_region_ids:
+                ancestors = semantic_region_ancestors(bundle.semantic.regions, region_id)
+                matching = [p for p in source_partitions if p.region_id in ancestors]
+                owners.append(matching[0] if len(matching) == 1 else None)
+            if (owners and all(owner is not None for owner in owners)
+                    and len({owner.actor_key for owner in owners}) == 1):
+                source_actor = owners[0]
         result.append(
             ProjectedPhaseActor(
                 phase.id,
                 selected,
                 (
-                    "generic"
+                    (source_actor.role if source_actor else "generic")
                     if selected is None
                     else project_actor_role(
                         bundle,
@@ -158,6 +175,7 @@ def project_phase_actor_bindings(
                 ),
                 ambiguous,
                 tuple(sorted(applicable)),
+                source_actor.actor_key if source_actor else None,
             )
         )
     return tuple(result)

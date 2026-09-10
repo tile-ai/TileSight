@@ -1,0 +1,623 @@
+"""Source-only proofs for parameterized selector and thread actor partitions.
+
+The rules in this module inspect typed semantic facts.  They never receive a
+kernel name, operation family, generated program, or measured latency.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from itertools import product
+from math import prod
+from typing import Any, Literal
+
+from .contracts import content_digest
+from .semantic_order import semantic_region_ancestors
+from .source_semantics import SourceSemanticIndex
+
+
+@dataclass(frozen=True)
+class SelectorCandidateCount:
+    occurrence_id: str
+    selector_binding: tuple[tuple[str, int], ...]
+    selected_iteration_count: int
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ParameterizedSelectorProof:
+    proof_id: str
+    control_fact_id: str
+    source_template_region_id: str
+    candidate_axis_id: str
+    candidate_domain_start: int
+    candidate_domain_extent: int
+    selector_expr_id: str
+    normalized_template_digest: str
+    slot_family_buffer_ids: tuple[str, ...]
+    source_template_operation_ids: tuple[str, ...]
+    source_template_access_ids: tuple[str, ...]
+    candidate_counts: tuple[SelectorCandidateCount, ...]
+    total_selected_iteration_count: int
+    periodic_loop_id: str
+    periodic_region_id: str
+    periodic_iterations: int
+    stages: int
+    state_carry_id: str
+    evidence_ids: tuple[str, ...]
+
+    def digest(self) -> str:
+        return content_digest(asdict(self))
+
+
+@dataclass(frozen=True)
+class WarpSpecializedActorPartition:
+    actor_key: str
+    control_fact_id: str
+    region_id: str
+    side: Literal["true", "false"]
+    role: Literal["producer", "consumer", "mixed", "generic"]
+    evidence_ids: tuple[str, ...]
+
+
+def prove_thread_coordinates(thread_axes, condition_id, region_id, resolver):
+    """Enumerate a bounded source CTA predicate, never a measured thread trace.
+
+    None means unproved; an empty tuple means proved inactive. Used by both
+    actor partitioning and synchronization participant accounting.
+    """
+    if not thread_axes or any(type(a.extent) is not int or a.extent <= 0
+                             or type(a.source.details.get("axis_min")) is not int
+                             for a in thread_axes):
+        return None
+    if prod(a.extent for a in thread_axes) > 4096:
+        return None
+    axis_ids = tuple(a.id for a in thread_axes)
+    members = []
+    for coordinates in product(*(range(a.source.details["axis_min"],
+                                       a.source.details["axis_min"] + a.extent)
+                                 for a in thread_axes)):
+        value = resolver.at_axis_values(dict(zip(axis_ids, coordinates))).evaluate(
+            condition_id, region_id)
+        if type(value.exact) not in (bool, int):
+            return None
+        if value.exact:
+            members.append(coordinates)
+    return tuple(members)
+
+
+def _normalized_opcode(expression: Any) -> str:
+    opcode = str(expression.opcode).lower()
+    for prefix in ("tirx.", "tir."):
+        if opcode.startswith(prefix):
+            opcode = opcode.removeprefix(prefix)
+    return opcode
+
+
+def _expression_contains(
+    expressions: dict[str, Any], root_id: str, predicate: Any
+) -> bool:
+    pending = [root_id]
+    visited: set[str] = set()
+    while pending:
+        current = pending.pop()
+        if current in visited or current not in expressions:
+            continue
+        visited.add(current)
+        item = expressions[current]
+        if predicate(item):
+            return True
+        pending.extend(item.operand_ids)
+    return False
+
+
+def _literal_value(expressions: dict[str, Any], expression_id: str) -> int | None:
+    item = expressions.get(expression_id)
+    return item.literal if item is not None and type(item.literal) is int else None
+
+
+def _subtree_ids(regions: dict[str, Any], root_id: str) -> tuple[str, ...]:
+    pending = [root_id]
+    result: list[str] = []
+    while pending:
+        current = pending.pop()
+        if current in result or current not in regions:
+            continue
+        result.append(current)
+        pending.extend(reversed(regions[current].child_ids))
+    return tuple(result)
+
+
+def _initial_and_step(
+    semantic: Any,
+    expressions: dict[str, Any],
+    carry: Any,
+) -> tuple[int, int] | None:
+    accesses = {item.id: item for item in semantic.accesses}
+    loop = next(item for item in semantic.loops if item.id == carry.loop_id)
+    initial_values: list[int] = []
+    for access in accesses.values():
+        if (
+            access.buffer_id == carry.state_buffer_id
+            and access.access_kind in {"write", "read_write"}
+            and access.id not in carry.source_write_access_ids
+            and access.value_root_id is not None
+        ):
+            owners = tuple(
+                operation.region_id
+                for operation in semantic.operations
+                if access.id in operation.access_ids
+            )
+            if owners and all(
+                loop.region_id not in semantic_region_ancestors(semantic.regions, owner)
+                for owner in owners
+            ):
+                value = _literal_value(expressions, access.value_root_id)
+                if value is not None:
+                    initial_values.append(value)
+    steps: list[int] = []
+    for access_id in carry.source_write_access_ids:
+        access = accesses.get(access_id)
+        if access is None or access.value_root_id is None:
+            continue
+        root = expressions.get(access.value_root_id)
+        if root is None or _normalized_opcode(root) not in {"add", "+"}:
+            continue
+        literals = [
+            value
+            for child in root.operand_ids
+            if (value := _literal_value(expressions, child)) is not None
+        ]
+        reads_state = any(
+            _expression_contains(
+                expressions,
+                child,
+                lambda item: item.access_leaf_id in carry.target_read_access_ids,
+            )
+            for child in root.operand_ids
+        )
+        if reads_state and len(literals) == 1:
+            steps.append(literals[0])
+    if len(set(initial_values)) != 1 or len(set(steps)) != 1:
+        return None
+    return initial_values[0], steps[0]
+
+
+def prove_parameterized_selectors(
+    semantic: Any,
+) -> tuple[ParameterizedSelectorProof, ...]:
+    """Prove bounded ``for candidate: if state % S == candidate`` templates."""
+
+    index = SourceSemanticIndex(semantic)
+    expressions = {item.id: item for item in semantic.expressions}
+    regions = {item.id: item for item in semantic.regions}
+    axes = {item.id: item for item in semantic.axes}
+    loops = {item.id: item for item in semantic.loops}
+    loop_by_axis = {item.axis_id: item for item in semantic.loops if item.axis_id}
+    accesses = {item.id: item for item in semantic.accesses}
+    buffers = {item.id: item for item in semantic.buffers}
+    result: list[ParameterizedSelectorProof] = []
+
+    for control in semantic.controls:
+        if (
+            control.kind != "conditional_branch"
+            or control.condition_expr_id is None
+            or control.true_region_id is None
+            or control.false_region_id is not None
+        ):
+            continue
+        condition = expressions.get(control.condition_expr_id)
+        if condition is None or _normalized_opcode(condition) not in {"eq", "=="}:
+            continue
+        ancestors = set(semantic_region_ancestors(semantic.regions, control.region_id))
+        candidate_axes = tuple(
+            axis
+            for axis in axes.values()
+            if axis.kind in {"serial", "unrolled"}
+            and type(axis.extent) is int
+            and axis.extent > 1
+            and (loop := loop_by_axis.get(axis.id)) is not None
+            and loop.region_id in ancestors
+            and _expression_contains(
+                expressions,
+                control.condition_expr_id,
+                lambda item, name=axis.name: (
+                    _normalized_opcode(item) == f"var:{name.lower()}"
+                ),
+            )
+        )
+        if len(candidate_axes) != 1:
+            continue
+        candidate_axis = candidate_axes[0]
+        if candidate_axis.source.details.get("axis_min", 0) != 0:
+            continue
+        candidate_loop = loop_by_axis[candidate_axis.id]
+        stages = int(candidate_axis.extent)
+        modulo_roots = tuple(
+            expression
+            for expression in expressions.values()
+            if _normalized_opcode(expression) in {"mod", "floormod", "%"}
+            and len(expression.operand_ids) == 2
+            and _literal_value(expressions, expression.operand_ids[1]) == stages
+            and _expression_contains(
+                expressions,
+                control.condition_expr_id,
+                lambda item, target=expression.id: item.id == target,
+            )
+        )
+        if len(modulo_roots) != 1:
+            continue
+        modulo = modulo_roots[0]
+
+        def unwrap(expression_id: str) -> str:
+            seen: set[str] = set()
+            while expression_id not in seen:
+                seen.add(expression_id)
+                item = expressions[expression_id]
+                if (
+                    _normalized_opcode(item).startswith("var:")
+                    and len(item.operand_ids) == 1
+                ):
+                    expression_id = item.operand_ids[0]
+                else:
+                    break
+            return expression_id
+
+        operands = tuple(unwrap(item) for item in condition.operand_ids)
+        if len(operands) != 2 or not any(
+            operands[index] == modulo.id
+            and _normalized_opcode(expressions[operands[1 - index]])
+            == f"var:{candidate_axis.name.lower()}"
+            for index in (0, 1)
+        ):
+            continue
+        modulo_dependencies = index.expression_dependencies(modulo.id)
+        carries = tuple(
+            carry
+            for carry in semantic.carries
+            if set(carry.target_read_access_ids).intersection(
+                modulo_dependencies.access_ids
+            )
+            and (loop := loops.get(carry.loop_id)) is not None
+            and loop.region_id in ancestors
+            and loop.region_id != candidate_loop.region_id
+            and type(loop.trip_count) is int
+            and loop.trip_count > 0
+        )
+        if len(carries) != 1:
+            continue
+        carry = carries[0]
+        periodic_loop = loops[carry.loop_id]
+        recurrence = _initial_and_step(semantic, expressions, carry)
+        if recurrence is None:
+            continue
+        initial, step = recurrence
+        if step != 1:
+            continue
+
+        body_regions = set(_subtree_ids(regions, control.true_region_id))
+        operations = tuple(
+            operation
+            for operation in semantic.operations
+            if operation.region_id in body_regions
+        )
+        body_access_ids = tuple(
+            dict.fromkeys(
+                access_id
+                for operation in operations
+                for access_id in operation.access_ids
+            )
+        )
+        slot_buffers: set[str] = set()
+        invalid_candidate_use = False
+        for operation in operations:
+            if any(
+                _expression_contains(
+                    expressions,
+                    root_id,
+                    lambda item, name=candidate_axis.name: (
+                        _normalized_opcode(item) == f"var:{name.lower()}"
+                    ),
+                )
+                for root_id in operation.value_root_ids
+            ):
+                invalid_candidate_use = True
+        for access_id in body_access_ids:
+            access = accesses[access_id]
+            candidate_indexes = tuple(
+                root_id
+                for root_id in access.index_root_ids
+                if _expression_contains(
+                    expressions,
+                    root_id,
+                    lambda item, name=candidate_axis.name: (
+                        _normalized_opcode(item) == f"var:{name.lower()}"
+                    ),
+                )
+            )
+            if not candidate_indexes:
+                continue
+            buffer = buffers[access.buffer_id]
+            if not buffer.shape or buffer.shape[0] != stages:
+                invalid_candidate_use = True
+            else:
+                slot_buffers.add(buffer.id)
+        if invalid_candidate_use:
+            continue
+
+        iterations = int(periodic_loop.trip_count)
+        quotient, remainder = divmod(iterations, stages)
+        counts = [quotient] * stages
+        for iteration in range(remainder):
+            counts[(initial + iteration) % stages] += 1
+        proof_seed = (
+            control.id,
+            candidate_axis.id,
+            periodic_loop.id,
+            carry.id,
+            tuple(operation.id for operation in operations),
+            body_access_ids,
+        )
+        proof_id = f"branch.selector.{content_digest(proof_seed)[:20]}"
+        candidates = tuple(
+            SelectorCandidateCount(
+                occurrence_id=f"{proof_id}.candidate.{candidate}",
+                selector_binding=((candidate_axis.id, candidate),),
+                selected_iteration_count=count,
+                evidence_ids=(control.id, candidate_axis.id, carry.id),
+            )
+            for candidate, count in enumerate(counts)
+        )
+        result.append(
+            ParameterizedSelectorProof(
+                proof_id=proof_id,
+                control_fact_id=control.id,
+                source_template_region_id=control.true_region_id,
+                candidate_axis_id=candidate_axis.id,
+                candidate_domain_start=0,
+                candidate_domain_extent=stages,
+                selector_expr_id=control.condition_expr_id,
+                normalized_template_digest=content_digest(proof_seed),
+                slot_family_buffer_ids=tuple(sorted(slot_buffers)),
+                source_template_operation_ids=tuple(item.id for item in operations),
+                source_template_access_ids=body_access_ids,
+                candidate_counts=candidates,
+                total_selected_iteration_count=sum(counts),
+                periodic_loop_id=periodic_loop.id,
+                periodic_region_id=periodic_loop.region_id,
+                periodic_iterations=iterations,
+                stages=stages,
+                state_carry_id=carry.id,
+                evidence_ids=(
+                    control.id,
+                    candidate_axis.id,
+                    periodic_loop.id,
+                    carry.id,
+                    modulo.id,
+                ),
+            )
+        )
+    return tuple(result)
+
+
+def infer_warp_specialized_partitions(
+    semantic: Any,
+) -> tuple[WarpSpecializedActorPartition, ...]:
+    """Prove warp-specialized regions from thread domains and cross-buffer flow."""
+
+    index = SourceSemanticIndex(semantic)
+    thread_names = {
+        axis.name
+        for axis in semantic.axes
+        if axis.kind == "thread_binding"
+        and (axis.binding_tag or "").startswith("threadIdx")
+    }
+    regions = {item.id: item for item in semantic.regions}
+    accesses = {item.id: item for item in semantic.accesses}
+    buffers = {item.id: item for item in semantic.buffers}
+    result: list[WarpSpecializedActorPartition] = []
+    for control in semantic.controls:
+        if (
+            control.kind != "conditional_branch"
+            or control.condition_expr_id is None
+            or control.true_region_id is None
+            or control.false_region_id is None
+        ):
+            continue
+        dependencies = index.expression_dependencies(control.condition_expr_id)
+        if (
+            dependencies.depends_on_runtime_state
+            or not set(dependencies.variable_names)
+            or not set(dependencies.variable_names).issubset(thread_names)
+        ):
+            continue
+        side_regions = {
+            side: set(_subtree_ids(regions, region_id))
+            for side, region_id in (
+                ("true", control.true_region_id),
+                ("false", control.false_region_id),
+            )
+        }
+        side_accesses = {
+            side: tuple(
+                accesses[access_id]
+                for operation in semantic.operations
+                if operation.region_id in subtree
+                for access_id in operation.access_ids
+            )
+            for side, subtree in side_regions.items()
+        }
+        cross_flows: list[tuple[str, str, str]] = []
+        for source_side, target_side in (("true", "false"), ("false", "true")):
+            written = {
+                access.buffer_id
+                for access in side_accesses[source_side]
+                if access.access_kind in {"write", "read_write", "atomic"}
+                and buffers[access.buffer_id].scope
+                in {"shared", "dynamic_shared", "tensor_memory"}
+            }
+            read = {
+                access.buffer_id
+                for access in side_accesses[target_side]
+                if access.access_kind in {"read", "read_write", "atomic"}
+            }
+            cross_flows.extend(
+                (source_side, target_side, buffer_id)
+                for buffer_id in sorted(written & read)
+            )
+        if not cross_flows:
+            # An ordinary per-thread bounds predicate is not warp specialization.
+            continue
+        for side, region_id in (
+            ("true", control.true_region_id),
+            ("false", control.false_region_id),
+        ):
+            outgoing = any(source == side for source, _target, _buffer in cross_flows)
+            incoming = any(target == side for _source, target, _buffer in cross_flows)
+            role: Literal["producer", "consumer", "mixed", "generic"]
+            if outgoing and not incoming:
+                role = "producer"
+            elif incoming and not outgoing:
+                role = "consumer"
+            elif incoming and outgoing:
+                role = "mixed"
+            else:
+                role = "generic"
+            result.append(
+                WarpSpecializedActorPartition(
+                    actor_key=f"source.thread_partition.{control.id}.{side}",
+                    control_fact_id=control.id,
+                    region_id=region_id,
+                    side=side,
+                    role=role,
+                    evidence_ids=(
+                        control.id,
+                        control.condition_expr_id,
+                        region_id,
+                        *(
+                            buffer_id
+                            for source, target, buffer_id in cross_flows
+                            if side in {source, target}
+                        ),
+                    ),
+                )
+            )
+    return (*result, *_infer_sibling_thread_partitions(semantic, index))
+
+
+def _infer_sibling_thread_partitions(
+    semantic: Any, index: SourceSemanticIndex,
+) -> tuple[WarpSpecializedActorPartition, ...]:
+    """Interpret sibling lane guards using exact, disjoint thread domains.
+
+    Unlike an if/else pair, sibling guards are not disjoint by construction.
+    Query the shared value resolver by axis identity, within one lexical scope;
+    never infer roles from variable names or a kernel label. Unresolved domains
+    are left unclassified. This establishes actors, not async completion order.
+    """
+    from .workload_values import WorkloadValueResolver
+    from .access_relations import AccessRelationIndex
+
+    if not any(c.kind == 'conditional_branch' and c.condition_expr_id
+               and c.true_region_id and not c.false_region_id for c in semantic.controls):
+        return ()
+    regions = index.regions
+    axes = {a.id: a for a in semantic.axes}
+    accesses = {a.id: a for a in semantic.accesses}
+    buffers = {b.id: b for b in semantic.buffers}
+    resolver = index.quantity_resolver or WorkloadValueResolver(semantic)
+    relations = AccessRelationIndex(semantic)
+
+    def exchanged_buffers(writes, reads):
+        """Use the same regional proof as dependency generation and validation."""
+        exchanged = set()
+        for write in writes:
+            for read in reads:
+                if write.buffer_id != read.buffer_id:
+                    continue
+                if relations.compare(write.id, read.id).relation != "disjoint":
+                    exchanged.add(write.buffer_id)
+        return exchanged
+
+    groups: dict[tuple[str, tuple[str, ...]], list[Any]] = {}
+    for control in semantic.controls:
+        if (control.kind != 'conditional_branch' or not control.condition_expr_id
+                or not control.true_region_id or control.false_region_id):
+            continue
+        parent = regions[control.region_id].parent_id
+        if parent is None:
+            continue
+        ancestor_ids = semantic_region_ancestors(semantic.regions, control.region_id)
+        thread_axes = tuple(
+            axes[regions[r].loop_axis_id] for r in ancestor_ids
+            if regions[r].loop_axis_id in axes
+            and (axes[regions[r].loop_axis_id].binding_tag or '').startswith('threadIdx')
+        )
+        axis_ids = tuple(a.id for a in thread_axes)
+        used_axes = index.values.bound_axis_ids((control.condition_expr_id,))
+        if not used_axes or not used_axes.issubset(axis_ids):
+            continue
+        if any(type(a.extent) is not int or a.extent <= 0
+               or type(a.source.details.get('axis_min')) is not int for a in thread_axes):
+            continue
+        # A bounded per-CTA proof, not enumeration of the grid or tensor values.
+        if prod(a.extent for a in thread_axes) > 4096:
+            continue
+        subtree = set(_subtree_ids(regions, control.true_region_id))
+        local_accesses = [accesses[aid] for op in semantic.operations if op.region_id in subtree
+                          for aid in op.access_ids]
+        shared = {'shared', 'dynamic_shared', 'tensor_memory'}
+        written = [a for a in local_accesses
+                   if a.access_kind in {'write', 'read_write', 'atomic'}
+                   and buffers[a.buffer_id].scope in shared]
+        read = [a for a in local_accesses
+                if a.access_kind in {'read', 'read_write', 'atomic'}
+                and buffers[a.buffer_id].scope in shared]
+        if not (written or read):
+            continue  # e.g. a register-policy-only guard is not a data actor.
+        coordinates = prove_thread_coordinates(
+            thread_axes, control.condition_expr_id, control.region_id, resolver)
+        if coordinates:
+            groups.setdefault((parent, axis_ids), []).append(
+                (control, set(coordinates), written, read))
+
+    result = []
+    for candidates in groups.values():
+        # Overlapping guards can execute sequentially on the same lanes; do not
+        # turn them into independent actors merely because shared data flows.
+        disjoint = [c for i, c in enumerate(candidates)
+                    if all(i == j or c[1].isdisjoint(other[1])
+                           for j, other in enumerate(candidates))]
+        for control, _members, written, read in disjoint:
+            outgoing, incoming = set(), set()
+            peer_evidence = []
+            for peer, _peer_members, peer_written, peer_read in disjoint:
+                if peer.id == control.id:
+                    continue
+                sent = exchanged_buffers(written, peer_read)
+                received = exchanged_buffers(peer_written, read)
+                outgoing.update(sent)
+                incoming.update(received)
+                if sent or received:
+                    peer_evidence.extend((peer.id, peer.condition_expr_id))
+            if not (outgoing or incoming):
+                continue
+            role = 'mixed' if outgoing and incoming else 'producer' if outgoing else 'consumer'
+            result.append(WarpSpecializedActorPartition(
+                actor_key=f'source.thread_partition.{control.id}.true',
+                control_fact_id=control.id, region_id=control.true_region_id,
+                side='true', role=role,
+                evidence_ids=tuple(dict.fromkeys((control.id, control.condition_expr_id,
+                                                 control.true_region_id, *peer_evidence,
+                                                 *sorted(outgoing | incoming)))),
+            ))
+    return tuple(result)
+
+
+__all__ = [
+    "ParameterizedSelectorProof",
+    "SelectorCandidateCount",
+    "WarpSpecializedActorPartition",
+    "infer_warp_specialized_partitions",
+    "prove_parameterized_selectors",
+]

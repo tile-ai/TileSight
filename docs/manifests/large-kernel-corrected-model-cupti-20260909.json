@@ -1,0 +1,1439 @@
+{
+  "adapter_source_file_sha256": {
+    "src/tilesight_for_tilelang/__init__.py": "3ff83c4ed0b3fe24cce16ef2e3a48acee53692f881eba13b995633dc82009995",
+    "src/tilesight_for_tilelang/_tileops/__init__.py": "0c14c7f4a5e74061501ca798024ee30fac84b8718b5d67e419eea8a68a5d077b",
+    "src/tilesight_for_tilelang/_tileops/entry_provider.py": "1af73c4d1d427bb7e7c8f9b8daa457ebba606f4890cd76aa523d52325e62cb7c",
+    "src/tilesight_for_tilelang/actor_projector.py": "095767f0ebd36f81b63fd10468b8227b974910a6e326106c8ea08d8c8b9e57b0",
+    "src/tilesight_for_tilelang/api.py": "17882d2dc2b6e2970687a0094224c270ece46b1e0ecaf765bcd6a25a3bac1b2f",
+    "src/tilesight_for_tilelang/architecture.py": "3118e2972f3d8f92cd8cf7debea5f7b0b53bf2c05cbb5c18f7b983357638c6f7",
+    "src/tilesight_for_tilelang/backends/__init__.py": "97e54867a6aefebea6430aea516a6cfc7edf0d6d412febdd7cf50d75593e1ee1",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/__init__.py": "24ea500d24a2a1a9ee349084e6a35b6f6757b21287fdecec789a9472a9a19b83",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/capabilities.py": "354ddffc1b7070aa7e7d65f67e628004d1748dc2581f4c4ad169cedf532d06e2",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/composite.py": "2c48055cbcf388539e19f852442d6f657a923c903fd7759c510e4ad89891f67c",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/memory_costs.py": "f2ad0a29033c53fd9091241456d49b1dedd4ac4dba900ab45fe6bc1b30bb18f1",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/native.py": "5925db3452a681146c14bdba4ab33653a6e0bef586dc7c53e9d836ee06761b81",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/operation_costs.py": "5da9e340f68160d791a5127ab4c07ff2924c74979514164bb9350e26b770091d",
+    "src/tilesight_for_tilelang/backends/tilesight_h200/periodic.py": "0224c7dd8d8a6f671da92c23b73ff8aa22a9c1c924e4286545dec609f3460f3e",
+    "src/tilesight_for_tilelang/branch_partition.py": "122eb28fbc5ab0552d788dbdea1fdfa4242cdafd646a7c53b839d35628073c0c",
+    "src/tilesight_for_tilelang/calibration.py": "7bc965d7fb9c06002a32c7a1ba8e3bec06f0b67087ad8535910516908d578c7c",
+    "src/tilesight_for_tilelang/calibration_registry.py": "626da07cc153e03c995236c2e8ee2c0724e860adcaf02dfcc1dbd67f57bb0239",
+    "src/tilesight_for_tilelang/call_match_catalog.py": "b808ad1cc19e27c8e41e8472b191f07c7fc372df4928ddf07c71fc9966971a6a",
+    "src/tilesight_for_tilelang/call_semantics.py": "4f702f5f5649affa366052706aaa101ac043d90590117428db0539e30ed6a895",
+    "src/tilesight_for_tilelang/catalog/__init__.py": "38f584914b22338ca36b279087a827e381a1ae742b1c16207f1d3f58d953b1be",
+    "src/tilesight_for_tilelang/catalog/artifacts/__init__.py": "4f27b8314cd837770da13c066a1af3bfec9d0766ec9cf4739512b1dc5214809f",
+    "src/tilesight_for_tilelang/catalog/artifacts/hopper_generated_cuda.py": "f4248d7efbe001424f27e3206d000a3af99f793065092f2dbef8728df473a1aa",
+    "src/tilesight_for_tilelang/catalog/baseline.py": "88fa8fd8a1bb23ced636e6b4fe52a4880c6a17fa8115162fb06e19206b24927a",
+    "src/tilesight_for_tilelang/catalog/builtins.py": "84382f6aa9689aeb8f2cd921aafed30d849ad0138079e2cca704f7c12e2f40a2",
+    "src/tilesight_for_tilelang/catalog/components.py": "2b70f9a31caad17cca586cf6dfcdd949adcd7ac64cee247dc05d2d7da05f7b2c",
+    "src/tilesight_for_tilelang/catalog/facts.py": "f89e690aaa8627a49ae4dc8a6600d08bc7ac1f670a0b9510f5f3f44e518a0333",
+    "src/tilesight_for_tilelang/catalog/fields.py": "d35784ac3c280ab07f74578229db41231a8e54974d02ec97989eb69955a25cf6",
+    "src/tilesight_for_tilelang/catalog/inventory/__init__.py": "4f0f813fa1805065180ba8bf8ff71c6ebeaab49ebb72bacca1684bce80ef5029",
+    "src/tilesight_for_tilelang/catalog/inventory/authority.py": "7873e775f7666fee241ecaac5629fa48fb4963170dd0d6c5c3e250edaf54c249",
+    "src/tilesight_for_tilelang/catalog/inventory/capture.py": "e93d594796d2c61cbeb4bfb99d509354bc3311eb2c360744466bfa61b397c513",
+    "src/tilesight_for_tilelang/catalog/inventory/codec.py": "22bfeec6f3e96080f6a7fda2e0c0eb2eea8cd25ff4e54bd987b08ac498ebf02f",
+    "src/tilesight_for_tilelang/catalog/inventory/condition_evaluator.py": "62b826779fe438d644c39d697055a95afee029f372f311d87a4788a1f7549721",
+    "src/tilesight_for_tilelang/catalog/inventory/manifest.py": "770ea39122312a12662ef13bdc39985eac160ef0b5a90efa08a0992a0a59b180",
+    "src/tilesight_for_tilelang/catalog/inventory/reconcile.py": "3f3cb8893234f02270792ac43a014262dbaa322d545a07b3d8b196ce7fd629b1",
+    "src/tilesight_for_tilelang/catalog/inventory/registry.py": "2517cbc774dbcb0516675dec95379b6e9d9d2268a790ff64801eb0659a6a1eb5",
+    "src/tilesight_for_tilelang/catalog/inventory/render.py": "a69f041890d0f58409f91a9901cd90bf530eea26c48f66f12b1406981fe2de6b",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/__init__.py": "eec8d540f9775d09bdf8bcf0eca83a8239dcf86701e6fcc9e66504caca9d8bca",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/_common.py": "91c1ff37a00f6bb9fb1423032252a2e16363d75d5ce05ced2f5c28709f0fd7b5",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/_python_ast.py": "a46a4a72f0edcb45d70465fbdcef1c1a21b4bec58d612cb4fc17aa334c3401bf",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/artifact_providers.py": "05e40f545b9ca6fdf649c99b34383a922176c87dafb018afecf89b94c31f2303",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/diagnostics.py": "db44ed805aeebb74d3faa46f103ef2dc06fc2a9150a253734a7c45ea5564666b",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/legacy_references.py": "4fd75b4478eb4c6bfcde740de63dbcd517d9ef6a29592361d9156a778d9b1ed6",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/permanent_tests.py": "d27c24729af935114ec05b6204ee4a3542aae0018273b2dacab1ccda66893945",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/physical_extractors.py": "3084fed411083532db6b898441da8d880242c892279f8956f8bdd1e20aa9b6fe",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/semantic_handlers.py": "c1efd51b3b5cfbda6d6eb28439c3f4f3585640591ac605dbfe68a16ee30cd251",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/symbols.py": "d1a69514738b98b7ada5728df0c678d6ac641e924c1b658be909ef9ccc729ef7",
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/upstream_locators.py": "7abd12be495dbf81046451f09557565bd28f0fc976efcf5ad21d0766139efd98",
+    "src/tilesight_for_tilelang/catalog/inventory/types.py": "068a514b7d0aceada36f2e7734453502f7577826d85077949c1c447ea9318c5c",
+    "src/tilesight_for_tilelang/catalog/inventory/workflow.py": "294ae66a25123589b1ba05252005b80d4e36f48e2989a09fff3cc5b08071ac98",
+    "src/tilesight_for_tilelang/catalog/providers.py": "04c51cb57013fa83001746ec87f9892ff41862403414af1ad9c907758079b063",
+    "src/tilesight_for_tilelang/catalog/registry.py": "64cde11ea097a13fbe56d01bbc3af9e41f1a2ccf3743769c550e559b756a1c6e",
+    "src/tilesight_for_tilelang/catalog/rules.py": "aa76938eec44e9051108d02d7a97b65f5a3e3627bb3e0177b9d7b375cb50fb5a",
+    "src/tilesight_for_tilelang/catalog/snapshot.py": "dbc29f60df1535a1af9e348ecdd1061b087f441d8bed9ccaa02de4852f34ddb7",
+    "src/tilesight_for_tilelang/catalog/tilelang/__init__.py": "3645d3f1e8e5e725f83e726516e49cbb3603a13b812cbaa609eddaab9f19ded9",
+    "src/tilesight_for_tilelang/catalog/tilelang/v0_1_12.py": "9afb05962f2f1e3e3a7949c2741f42c36eac9eff441592f2056a635f495b6be4",
+    "src/tilesight_for_tilelang/catalog/types.py": "08172b3ecd1a4221e83f2c99dcd66fe17a3232136d777d091dd652d12d1a77d6",
+    "src/tilesight_for_tilelang/catalog/validation.py": "174bd843fcc1b9ff375060d50298951541152d4d57591e11fda0ff8e7caa9619",
+    "src/tilesight_for_tilelang/census.py": "ec5cc8cf9e3b22497c641a3dd0961b2f4618f1323ea98e31e7f8ff1b83cfc31d",
+    "src/tilesight_for_tilelang/cli.py": "aae73ea31ea94261dcb1184bf7904593c447880b40e67ee435a5e9a074c52c93",
+    "src/tilesight_for_tilelang/cli_contracts.py": "d42d7bc3cb99aa108eec70701534f97395c3f33c1f1fbe75023d8cdff140befc",
+    "src/tilesight_for_tilelang/cli_render.py": "f80223a0924252c4e91f0eeba236832b071d5ca37308c1e011c888b3d12b9b76",
+    "src/tilesight_for_tilelang/cli_worker.py": "ad87ee24769a7ecb2b9160f4a4c43d3e0c1fa03b6ddd34270c615ba13e8f6360",
+    "src/tilesight_for_tilelang/compiler.py": "e8c18bcd145d3b0d4afcf7a14cd3fd9fcf0f36bc8d9cc94a4cd19bfaa71aad55",
+    "src/tilesight_for_tilelang/contracts.py": "b03b61c1a21bb1af6079f498dbc7765c3e8f3ea859280c921b2421f7f378c7dc",
+    "src/tilesight_for_tilelang/costs.py": "f07568026672daddd7a8cb103ce3c7bc7192e7e2631a40e4755161a7e1d11ede",
+    "src/tilesight_for_tilelang/coverage_contracts.py": "fe029885ae6eb0d49e86495023221ab2f58738c3197d2fcd8431c4e90ee3ca24",
+    "src/tilesight_for_tilelang/coverage_stage0.py": "82a790f9fb585d772075d8bc44488cd40fb15079e40d35511408255e2542a823",
+    "src/tilesight_for_tilelang/coverage_stagea.py": "7157f2c2fd3a55631f4ce3723e8326ed94957beb714ac7295a502c304bec3949",
+    "src/tilesight_for_tilelang/coverage_stageb.py": "a1c686632acd479bfdb4aa2f33c78254d8af2e960e1f484e8b370d1138d3fcb7",
+    "src/tilesight_for_tilelang/coverage_stagef.py": "5724be138e621c23fd8bddf6f7e15ab2cc0ba0ca77c1cd0bd7a4bc152e64d481",
+    "src/tilesight_for_tilelang/dag_lowering_contract.py": "888c19b66ad7cdde0b23ba010ee4bd963497d5655663955ee9595c98926fc62d",
+    "src/tilesight_for_tilelang/decoder_registry.py": "96127dca1329d55e6bf1c5330723575209674fe9828bd139d13487215c834229",
+    "src/tilesight_for_tilelang/dependency_projector.py": "6963b2906f98779e6e784fbc2a82638a201b833281887d01b4828a0a8b40715a",
+    "src/tilesight_for_tilelang/device.py": "2dcd4e1ba96cfd6c34c2dc72c102af9181c13025ff82b2c82fdcafb0c2b84e97",
+    "src/tilesight_for_tilelang/diagnosis.py": "be35b8b817bb1b899f010baa8d385dd8ea6ef0f5a800c23f4d32c75f0616d983",
+    "src/tilesight_for_tilelang/entry.py": "ce2f63474b25c67c0a9707f1b40f266d08b3b8a65822f5bf095053b667d4754c",
+    "src/tilesight_for_tilelang/errors.py": "939daf7cb0adfecd2acf740e9c513971f91d727d76ee125a1f3f51e5b431b59c",
+    "src/tilesight_for_tilelang/facts.py": "fce8c17ef7574555a4bffaa5a6561b3dcab4c77e46ff17f47277048392f12a54",
+    "src/tilesight_for_tilelang/gemm_input.py": "8c80fe697f2c32b475d83dc5f8f51a418422e61e324ea695f0336b4ee1e217f6",
+    "src/tilesight_for_tilelang/gemm_schedule.py": "01696b9a022907fb23a9c9fe7852bbb51717785d736be277f1aa192e7b8c69c9",
+    "src/tilesight_for_tilelang/gemm_validation.py": "e3a5f8793649a0bd4fabcbecd0c61f3ff744128b314ef234f1957c3ebb32a00b",
+    "src/tilesight_for_tilelang/general_gemm_context.py": "87441cbb8440ec197727ab65e27654890ce8bbd8637fd0fac509856bac04bd55",
+    "src/tilesight_for_tilelang/gpu_registry.py": "5907701a2370313c291503ecb2f0468ffe1179fffc802311412acb23418437d2",
+    "src/tilesight_for_tilelang/hint_projector.py": "1066e2684b77e430874d8819e79a559966574f5a642e4e5da7747106f4855e1f",
+    "src/tilesight_for_tilelang/identity.py": "23cd1b6fe6ef4d69974ee2b321832d192f1ce923986d36757424163d8a6a338b",
+    "src/tilesight_for_tilelang/instrumentation.py": "20d6d430e70946572dbc03103576294fac5977189d909a9b5e360da7bb36157d",
+    "src/tilesight_for_tilelang/ir_utils.py": "637c8597345592f6098e671792b8f5c01f558514306f03c3c84b37e2dc728375",
+    "src/tilesight_for_tilelang/legacy_projector.py": "18b112da0855f82f5229fd9ea1cb4cb2694bbf5f9987b01ac14c3989ffbc712f",
+    "src/tilesight_for_tilelang/lowering/__init__.py": "c623473ff3c57b3d5a828d085c078f1d085dbecac0831819383f3f1b0823d41b",
+    "src/tilesight_for_tilelang/lowering/_projection.py": "2ea144209d405372af3aa01a7ad8e62317dcb3c52d11ccdd3973c078406ba4d4",
+    "src/tilesight_for_tilelang/lowering/actors.py": "a22167ef49d08172c9f68e33984914c533bfad165179d8fae74f7d898828f1a6",
+    "src/tilesight_for_tilelang/lowering/assembler.py": "4ddd7df51896452b27fe2099b89aa00c515131c13936ab25532796da95ee6e5f",
+    "src/tilesight_for_tilelang/lowering/cache.py": "79b8c5e8d3e08e81fa85ce5520b618ca2cbbc765dfb91621cb637507d7c045bc",
+    "src/tilesight_for_tilelang/lowering/cache_cost.py": "014e7b10b9feca981d1d7a0ea424bb40250cfd55cb7394a98c9c99d346168995",
+    "src/tilesight_for_tilelang/lowering/cache_projection.py": "2596ccec8ba2674e9c0e66a0f5142d8e78707cffb6da757538f0fd38ff67a0e9",
+    "src/tilesight_for_tilelang/lowering/capability.py": "7fc8fb159500815848b0ba0245978c13817a94fbd6fd133c1fefbbba32b0be67",
+    "src/tilesight_for_tilelang/lowering/codec.py": "b588c2c5beff62807f607712443e27273fb05007a0bfadc8aa70fe8a1a994011",
+    "src/tilesight_for_tilelang/lowering/components.py": "e2ea74512c94bb3dd08a6c093b33dcdcba8dc22927a6943f0718617cee056530",
+    "src/tilesight_for_tilelang/lowering/contracts.py": "9b2d35fd64fb8f6613422046a92f0fa54e4dcfcf154841df0f2aa78cb1615b15",
+    "src/tilesight_for_tilelang/lowering/costs.py": "17744dd5ed088b3aa85f948c321e7e5a6149ed488b59218c405aaa5a97f5bf08",
+    "src/tilesight_for_tilelang/lowering/direct_access_cost.py": "4ce73f14629de812aa37695879803d90ed72a1a39ff75b1f7ceb546f2a067022",
+    "src/tilesight_for_tilelang/lowering/postconditions.py": "430419e58c5ac568b1c19144653d2b47a7bf15cd905ab692b7ec9ecc52d115c7",
+    "src/tilesight_for_tilelang/lowering/protocols.py": "dd80a9e5b081f97b729d99328f89d9b4e842e90a518d627d609a9badb0437092",
+    "src/tilesight_for_tilelang/lowering/resource_order.py": "5f3a232879965e25835c3d17e0100384a763fe99096695c0ac37f106f0c8f982",
+    "src/tilesight_for_tilelang/lowering/results.py": "0763ca2d1b9b3f4f27b1665734623fddf6c87a8da0fc95f951fe57e2a664b2b6",
+    "src/tilesight_for_tilelang/lowering/topology.py": "ba7c02f12e8f4c9645868ace4915e1732b2f14de09a6eedc94c7ecbe560d92c4",
+    "src/tilesight_for_tilelang/lowering/transfer_contracts.py": "f0323d3e918c5b1e6bb85494df4903aa118c98fc33fa4778c18018f835d2c457",
+    "src/tilesight_for_tilelang/lowering/work.py": "66482e8eb6dbcbb7e02d45578f90e3241448ee4dbe8160875c9f17cc5fa0f260",
+    "src/tilesight_for_tilelang/model_backends.py": "f38554234efa0abd8490f701c543ff331885003f44eeefcc907af58d11e75ade",
+    "src/tilesight_for_tilelang/model_report.py": "d9bfa1d082af89a040fb72951ba34837064e5c7d6d67f98c6d762f38e5c9e77a",
+    "src/tilesight_for_tilelang/models.py": "d680475f47ef698401df5e7f14d6887203dd2a4ddff4de8ae6bde5d46d353093",
+    "src/tilesight_for_tilelang/numeric_progress.py": "0193a84b5a329c406171333386441e4d102ece3ffdeee4f31c4106e4693eac9f",
+    "src/tilesight_for_tilelang/outcome.py": "890a969e6ddc6b32c7492593fea79036d170069f483c40dd395b28dbf460ce4e",
+    "src/tilesight_for_tilelang/periodic_projector.py": "0fb6696789902db96803b763c477b3f1d554a9b47e69f8cbc9682d8002727949",
+    "src/tilesight_for_tilelang/phase_facts.py": "e8605c5703ed995c6d4d5f4f274cb00e9b95c11d5c682bfd5371573325c9fc33",
+    "src/tilesight_for_tilelang/phase_projector.py": "4bfb73ce67e89738ecc134283deb650cb93b0d66fc73fc15c9662bba0b4003bf",
+    "src/tilesight_for_tilelang/physical_binding.py": "1fd170866b1b32d46a85f8024241a3b163ea4d7397f976525dde9ed2f48b3106",
+    "src/tilesight_for_tilelang/physical_extractor.py": "c0cbe8ec4c497afb3ae3c7083ceb6b68872a09f41e554486c84089efa26931c7",
+    "src/tilesight_for_tilelang/physical_extractors/__init__.py": "be14a5a59f6eeb7219b9575f517e8f9c5029f4a78f63acec46f726b0d4aafacd",
+    "src/tilesight_for_tilelang/physical_extractors/tilelang_cuda.py": "1682ef9dc8ba406df57e56eb4549f421e1f46887d5c03e9cfaca5ada49e1de8e",
+    "src/tilesight_for_tilelang/physical_overlay.py": "b8d921d9cbd01dd579ac7f27d65a5c6071b5184bceeb66e335a3fb2183425da3",
+    "src/tilesight_for_tilelang/plan_validation.py": "dca3c3e0160e9c5a9ea4c12ce43418cd3184b4676b37060cd29daae59640c2b0",
+    "src/tilesight_for_tilelang/primitive_graph.py": "5d173ca5f115911cbecdd32d5ce8dfb628f8c1263c3d1fcec545089cc85e5b6b",
+    "src/tilesight_for_tilelang/public_contracts.py": "4b70cdb859d78b869299cbb973563a3a570d411882a5e6ac35bdc01e73897fa6",
+    "src/tilesight_for_tilelang/region_projector.py": "b3d9c74b9aa2764457c9d515d51fc4b2ca955fd494de09e75f90439b769edb3f",
+    "src/tilesight_for_tilelang/report_html.py": "25434692d3ec90f6382f26fcf3e55cafcd70e61b897267855bdab85c4f1d9181",
+    "src/tilesight_for_tilelang/report_renderers.py": "4c5f958f4ed7156cdcca3eac512f8acdb388651c0c2c6993e8eeea3f4e7f7b7a",
+    "src/tilesight_for_tilelang/report_validation.py": "f9784b6400a7aa8f11ae4c2e0ea7dcad8fb2df8fe64e59634669c82077ec2e83",
+    "src/tilesight_for_tilelang/report_view.py": "bf9d9779b158601c6d91713e2c9065605d5a01fcf02b02e91f8d2c3e6d69e58c",
+    "src/tilesight_for_tilelang/schedule_resolver.py": "f001af869af14fb3409de64cbf72fdd33ef9c61f163186166d0062213448fa9b",
+    "src/tilesight_for_tilelang/semantic_callees.py": "9bbed43cf11747b1a91a8549a3a1b0fdbb5026c011026715fe11d7e0b7b6e422",
+    "src/tilesight_for_tilelang/semantic_extractor.py": "7e790f19d95d2292e86f00fcf87f40f6a8a3b1c2d7df6449aee2a4ca5cc84ed7",
+    "src/tilesight_for_tilelang/semantic_handler_registry.py": "27bcb9d6cb921a5cfc0ba8952084681edbdd9cf8346462f56ae8b60233255346",
+    "src/tilesight_for_tilelang/semantic_literals.py": "41955f81416772cbcf080a5edeb100438a1c40e4b20b63975ba6657ebc55f682",
+    "src/tilesight_for_tilelang/semantic_order.py": "100cd82dc096a40f4e7d8472e7bb091507d69c594f19522ea677f9c70f1cd807",
+    "src/tilesight_for_tilelang/serialization.py": "541c0371856e55a453b1f23f84b3768a1c30dd1251277d93745b96d078ec60b0",
+    "src/tilesight_for_tilelang/source_cli.py": "36b1c3405bf515b50e4f9786b5f2bb5b500fc9e18ce6462cbd278aea7f0a36f8",
+    "src/tilesight_for_tilelang/source_dag.py": "530a591937fa3b10fb9cbd866ae0741c60681e07a4b042d1a813de5004e62700",
+    "src/tilesight_for_tilelang/source_profile.py": "721b42e36586a9e0709732437c4c6b5ca0ea4b21728e01652b4f6d118ebf7b8d",
+    "src/tilesight_for_tilelang/source_regions.py": "7a46de2f2cdc2540da441b49774de9a50619fb25591e771d955ef7eb0d952caf",
+    "src/tilesight_for_tilelang/source_semantics.py": "38b66f74169b9ce8279f1ad0743b6dc4609ea99237e92db7d22705aa868565d9",
+    "src/tilesight_for_tilelang/source_work.py": "9d6efd5a3ddc0a9d6f784881581775cfd37a495ce1e507bda016591c46d3c84b",
+    "src/tilesight_for_tilelang/state_projector.py": "db9bd8e2a005af5a861f8f8b84eb1f6fd5949819ee7f8f80119bf7d40f5c6b4f",
+    "src/tilesight_for_tilelang/tilelang_compat.py": "288d5872c9799c5f4fb5325c0822566ef7f0868f3c0acec4744844a84d166988",
+    "src/tilesight_for_tilelang/tilelang_decoder.py": "1e38327f63e842f5628f0364e680f4c751e5687901d68ba4ea9affef592f1649",
+    "src/tilesight_for_tilelang/tilesight_new_api_bridge.py": "597443f37a77bf7908e9d180493ca983e3048cbb2a5cf017b5e18e9638441a88",
+    "src/tilesight_for_tilelang/vnext_api.py": "8428f5f519d682f195e97d632272f461cb59e55a65122f4ab0c540e5f589df53",
+    "src/tilesight_for_tilelang/vnext_codec.py": "d3531e5ec8dd03db00fa21284725e61c2557633c0690145055ce0933bdc96f81",
+    "src/tilesight_for_tilelang/vnext_schema.py": "615be61ab554cacc73ca29a8fc3df0581cc7a48b6af0ab200aa981c9768b257c",
+    "src/tilesight_for_tilelang/workload_models/__init__.py": "586305f558b6bac7d6ac8fc8fd81b791bf02dae43d41d51f14739c9ef836723e",
+    "src/tilesight_for_tilelang/workload_models/builtin.py": "dcb7cbf9ef1cd9adb5b2f9186678aa5e2bf5f3c1478248fcacf6eeea42abdf75",
+    "src/tilesight_for_tilelang/workload_models/composition.py": "5422b75363cfd997461fa6cb8147b472fff139ce841552639f18a9cd4772b466",
+    "src/tilesight_for_tilelang/workload_models/contracts.py": "d95a0e9acb17634278c1485a7eadb198eef055411199e560eb0f8b75e842ecc3",
+    "src/tilesight_for_tilelang/workload_models/registry.py": "2fde0f276134954ba508a70181bf7cfe038b805c053fa77ab20d0ea5b538070f"
+  },
+  "cases": [
+    {
+      "absolute_error_interval": [
+        0.167916393281614,
+        0.16859966821011937
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "21177f5cf065ff363403910cfb0e59549348b89248e1259ed01289e07d3ed52e",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.000193263,
+          "session_id": "session1-attempt1",
+          "sha256": "bbc93bdbfadb9d013b587a1f8dd6fdb301cbc02c800a7dbd884d1cac419bf346"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "21177f5cf065ff363403910cfb0e59549348b89248e1259ed01289e07d3ed52e",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.00019319900000000002,
+          "session_id": "session2-attempt1",
+          "sha256": "42838e86c59f008518eb7f9b70d15029ceb024a34401a88a6f4556fb880b0d94"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "21177f5cf065ff363403910cfb0e59549348b89248e1259ed01289e07d3ed52e",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.00019315,
+          "session_id": "session3-attempt1",
+          "sha256": "d0dd8d8c746ff3e91df5cadf441446d400c0ff6a57287fdf4f56927f09cc61a6"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "add.fp16.n134217728",
+        "launch_signature": {
+          "BlkX": "256",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.000",
+          "GrdX": "131072",
+          "GrdY": "1",
+          "GrdZ": "1",
+          "Reg/Trd": "16",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 2.2399999999998972e-07,
+            "maximum_s": 0.00019523,
+            "mean_s": 0.00019342100000000002,
+            "median_s": 0.000193263,
+            "minimum_s": 0.000191935,
+            "p10_s": 0.0001928205,
+            "p90_p10_over_median": 0.00768279494781738,
+            "p90_s": 0.00019430530000000002,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 7.044223165119087e-07
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 3.200000000000105e-07,
+            "maximum_s": 0.000195999,
+            "mean_s": 0.00019335385,
+            "median_s": 0.00019319900000000002,
+            "minimum_s": 0.000190878,
+            "p10_s": 0.0001924301,
+            "p90_p10_over_median": 0.01146123944740913,
+            "p90_s": 0.0001946444,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.088782543715685e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 3.5199999999999934e-07,
+            "maximum_s": 0.000195231,
+            "mean_s": 0.00019335865,
+            "median_s": 0.00019315,
+            "minimum_s": 0.000192479,
+            "p10_s": 0.00019260060000000003,
+            "p90_p10_over_median": 0.008813357494175436,
+            "p90_s": 0.00019430290000000002,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 7.039558420099944e-07
+          }
+        ]
+      },
+      "case": {
+        "case_id": "add.fp16.n134217728",
+        "fixture_kind": "pointwise",
+        "kernel_builder": "tileops.kernels.elementwise.AddFwdKernel",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "parameters": {
+          "element_count": 134217728
+        },
+        "theory": {
+          "arithmetic_ops": 134217728,
+          "cta_count": 131072,
+          "read_bytes": 536870912,
+          "tail_ctas": 128,
+          "total_logical_bytes": 805306368,
+          "waves": 993,
+          "write_bytes": 268435456
+        }
+      },
+      "classification": "EXCEED",
+      "cupti_median_s": 0.00019319900000000002,
+      "model_error": null,
+      "model_report_sha256": "177d3b3c86318c85f0bd7f89077bd3f0d7082524a9c8fa9e43ea5727d395a0c6",
+      "model_result": {
+        "ordered_range_s": [
+          0.00022571502591478456,
+          0.00022571502591478456
+        ],
+        "owner": "tilesight.tilesight_new_api.native_executor.model_native",
+        "periodic_best_order_s": 0.00022571502591478456,
+        "periodic_worst_order_s": 0.00022571502591478456,
+        "reason": null,
+        "seconds": 0.00022571502591478456,
+        "status": "complete"
+      },
+      "periodic_search_complete": [],
+      "primfunc_sha256": "21177f5cf065ff363403910cfb0e59549348b89248e1259ed01289e07d3ed52e",
+      "signed_relative_error": 0.1683032827022114,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        0.15409185076686507,
+        0.15523070673110517
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "cf6d73c1a8e28e915cb861de8999125d491fa9fb29ea56d45514da65420b3403",
+          "raw_duration_count": 20,
+          "raw_median_s": 9.7855e-05,
+          "session_id": "session1-attempt1",
+          "sha256": "fbe58452ddf6565f1c7d0ac72bd964947f3b674dd1c26eadc36eb5aff3549f74"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "cf6d73c1a8e28e915cb861de8999125d491fa9fb29ea56d45514da65420b3403",
+          "raw_duration_count": 20,
+          "raw_median_s": 9.788750000000001e-05,
+          "session_id": "session2-attempt1",
+          "sha256": "09d3f42e92ea81a5426380edc71b8587d118a45b5e10f551844b608406c8fab1"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "cf6d73c1a8e28e915cb861de8999125d491fa9fb29ea56d45514da65420b3403",
+          "raw_duration_count": 20,
+          "raw_median_s": 9.779100000000001e-05,
+          "session_id": "session3-attempt1",
+          "sha256": "9841897fe0e0ff0fea40ca6e8e316db322a71e27219971e6e4204780ff2a59ff"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "add.fp16.n67108864",
+        "launch_signature": {
+          "BlkX": "256",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.000",
+          "GrdX": "65536",
+          "GrdY": "1",
+          "GrdZ": "1",
+          "Reg/Trd": "16",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 2.395000000000034e-07,
+            "maximum_s": 0.000100351,
+            "mean_s": 9.81241e-05,
+            "median_s": 9.7855e-05,
+            "minimum_s": 9.750400000000001e-05,
+            "p10_s": 9.759680000000001e-05,
+            "p90_p10_over_median": 0.01179500281028048,
+            "p90_s": 9.8751e-05,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 6.368986497080983e-07
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 3.1949999999999584e-07,
+            "maximum_s": 0.00010118300000000001,
+            "mean_s": 9.790655e-05,
+            "median_s": 9.788750000000001e-05,
+            "minimum_s": 9.568e-05,
+            "p10_s": 9.69695e-05,
+            "p90_p10_over_median": 0.016597624824415833,
+            "p90_s": 9.85942e-05,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.0300643414369816e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "main_kernel",
+            "mad_s": 3.520000000000129e-07,
+            "maximum_s": 0.000100383,
+            "mean_s": 9.794325000000001e-05,
+            "median_s": 9.779100000000001e-05,
+            "minimum_s": 9.702300000000001e-05,
+            "p10_s": 9.73943e-05,
+            "p90_p10_over_median": 0.011386528412635199,
+            "p90_s": 9.850780000000001e-05,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 6.935504217430772e-07
+          }
+        ]
+      },
+      "case": {
+        "case_id": "add.fp16.n67108864",
+        "fixture_kind": "pointwise",
+        "kernel_builder": "tileops.kernels.elementwise.AddFwdKernel",
+        "kernel_config": {
+          "num_per_thread": 4,
+          "strategy": "register_copy",
+          "threads": 256
+        },
+        "parameters": {
+          "element_count": 67108864
+        },
+        "theory": {
+          "arithmetic_ops": 67108864,
+          "cta_count": 65536,
+          "read_bytes": 268435456,
+          "tail_ctas": 64,
+          "total_logical_bytes": 402653184,
+          "waves": 497,
+          "write_bytes": 134217728
+        }
+      },
+      "classification": "EXCEED",
+      "cupti_median_s": 9.7855e-05,
+      "model_error": null,
+      "model_report_sha256": "2b8887ed699f4b43891bd5c5ee5428dc16275dbdfde595d1634a747de98b9fc6",
+      "model_result": {
+        "ordered_range_s": [
+          0.00011297116604194152,
+          0.00011297116604194152
+        ],
+        "owner": "tilesight.tilesight_new_api.native_executor.model_native",
+        "periodic_best_order_s": 0.00011297116604194152,
+        "periodic_worst_order_s": 0.00011297116604194152,
+        "reason": null,
+        "seconds": 0.00011297116604194152,
+        "status": "complete"
+      },
+      "periodic_search_complete": [],
+      "primfunc_sha256": "cf6d73c1a8e28e915cb861de8999125d491fa9fb29ea56d45514da65420b3403",
+      "signed_relative_error": 0.1544751524392368,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": false,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": false,
+          "primfunc_sha256": null,
+          "raw_duration_count": 0,
+          "raw_median_s": null,
+          "session_id": "session1-attempt1",
+          "sha256": "a5d982d83a978402c4117ce8432665a29ccc7af22aaa9819698fc9eea958316e"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "32356fb82fee6fc80e7168f6894e00f6e38b487a42b5cb7cb6f3c00bed817dc0",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.020599711500000003,
+          "session_id": "session2-attempt1",
+          "sha256": "e9c3e6fb4d7379f4d1d4161e2ca21e838010fda27a4f58ff1eafb4a1a37a14b6"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "32356fb82fee6fc80e7168f6894e00f6e38b487a42b5cb7cb6f3c00bed817dc0",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.020686176,
+          "session_id": "session3-attempt1",
+          "sha256": "d3c909b538933fc0e9b9cb00ca04d63d86b613314519b441a03ea8090622932f"
+        },
+        {
+          "primfunc_matches": false,
+          "primfunc_sha256": null,
+          "raw_duration_count": 0,
+          "raw_median_s": null,
+          "session_id": "session4-attempt2",
+          "sha256": "5822e4af6b10346537a03063aadcdb43f3d0b20f574131a5e6f8054863c8aa68"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "gemm.fp16.16384x16384x16384",
+        "launch_signature": {
+          "BlkX": "256",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.098",
+          "GrdX": "128",
+          "GrdY": "128",
+          "GrdZ": "1",
+          "Reg/Trd": "240",
+          "StcSMem (MB)": "0.001"
+        },
+        "sessions": [
+          {
+            "capture_status": "CAPTURE_FAILED",
+            "error_message": "GPU clock contract drifted during CUPTI capture",
+            "error_type": "_GpuEnvironmentInvalid",
+            "session_id": "session1-attempt1"
+          },
+          {
+            "capture_status": "CLOCK_CONTRACT_PASSING_UNSTABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 0.00039783749999999785,
+            "maximum_s": 0.021365674,
+            "mean_s": 0.02040641375,
+            "median_s": 0.020599711500000003,
+            "minimum_s": 0.018840732000000002,
+            "p10_s": 0.0191029188,
+            "p90_p10_over_median": 0.09753389021977327,
+            "p90_s": 0.0211120888,
+            "raw_capture_status": "COMPARABLE",
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 0.0007533506255595649
+          },
+          {
+            "capture_status": "CLOCK_CONTRACT_PASSING_UNSTABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 0.00017627050000000068,
+            "maximum_s": 0.020967534000000003,
+            "mean_s": 0.02038603555,
+            "median_s": 0.020686176,
+            "minimum_s": 0.018895708,
+            "p10_s": 0.0191730414,
+            "p90_p10_over_median": 0.08099758505390259,
+            "p90_s": 0.0208485717,
+            "raw_capture_status": "COMPARABLE",
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 0.0006304428811138624
+          },
+          {
+            "capture_status": "CAPTURE_FAILED",
+            "error_message": "GPU clock contract drifted during CUPTI capture",
+            "error_type": "_GpuEnvironmentInvalid",
+            "session_id": "session4-attempt2"
+          }
+        ]
+      },
+      "case": {
+        "case_id": "gemm.fp16.16384x16384x16384",
+        "fixture_kind": "wgmma",
+        "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "parameters": {
+          "k": 16384,
+          "m": 16384,
+          "n": 16384
+        },
+        "theory": {
+          "cta_count": 16384,
+          "k_loop_iterations_per_cta": 256,
+          "logical_cta_bytes": 137975824384,
+          "minimum_payload_bytes": 1610612736,
+          "tail_ctas": 16,
+          "tensor_flops": 8796093022208,
+          "waves": 125
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": null,
+      "model_error": null,
+      "model_report_sha256": "1dc2709c635d52a863853f52cae10656d40fe2c12371f9bbfd973101b40cba72",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: SourceStructureUnsupported: non-periodic phases are interleaved with the selected periodic body: ['phase:85791559b4cc260e8c7c', 'phase:93f0b9765c31dd124688']",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "32356fb82fee6fc80e7168f6894e00f6e38b487a42b5cb7cb6f3c00bed817dc0",
+      "signed_relative_error": null,
+      "three_stable_sessions": false
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "c7abe2fd3d312f1d4f280b2724540b40c309a20d3b4bd69c07f4fd5fa08f497c",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0024143030000000005,
+          "session_id": "session1-attempt1",
+          "sha256": "1461dbbd78500856ec3736373eaa95b4e3cb7a37d509abd4e0f27625d78de984"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "c7abe2fd3d312f1d4f280b2724540b40c309a20d3b4bd69c07f4fd5fa08f497c",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.002413551,
+          "session_id": "session2-attempt1",
+          "sha256": "bd999c54af4b7d4dff317f0d7a8625f160bf0f51a9880e2b924e234da5c3602c"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "c7abe2fd3d312f1d4f280b2724540b40c309a20d3b4bd69c07f4fd5fa08f497c",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.002414159,
+          "session_id": "session3-attempt1",
+          "sha256": "b77a1355979ae56d44ac378e504008bd5953df186b00c267cbc0bb1fdfc5ffed"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "gemm.fp16.16384x4096x8192",
+        "launch_signature": {
+          "BlkX": "256",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.098",
+          "GrdX": "32",
+          "GrdY": "128",
+          "GrdZ": "1",
+          "Reg/Trd": "240",
+          "StcSMem (MB)": "0.001"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 1.344000000000345e-06,
+            "maximum_s": 0.002421518,
+            "mean_s": 0.0024153412500000004,
+            "median_s": 0.0024143030000000005,
+            "minimum_s": 0.002407855,
+            "p10_s": 0.002412751,
+            "p90_p10_over_median": 0.0033984135379859976,
+            "p90_s": 0.0024209558,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 3.3959953309008055e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 1.2799999999999877e-06,
+            "maximum_s": 0.002422926,
+            "mean_s": 0.0024137459,
+            "median_s": 0.002413551,
+            "minimum_s": 0.0024089750000000003,
+            "p10_s": 0.0024095405,
+            "p90_p10_over_median": 0.0029238661209149436,
+            "p90_s": 0.0024165974000000005,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 3.1100520719113494e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 7.679999999999493e-07,
+            "maximum_s": 0.0024172950000000003,
+            "mean_s": 0.002413639,
+            "median_s": 0.002414159,
+            "minimum_s": 0.002406287,
+            "p10_s": 0.0024116054000000004,
+            "p90_p10_over_median": 0.001534944467203466,
+            "p90_s": 0.002415311,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 2.2602484819152593e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "gemm.fp16.16384x4096x8192",
+        "fixture_kind": "wgmma",
+        "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "parameters": {
+          "k": 8192,
+          "m": 16384,
+          "n": 4096
+        },
+        "theory": {
+          "cta_count": 4096,
+          "k_loop_iterations_per_cta": 128,
+          "logical_cta_bytes": 17314086912,
+          "minimum_payload_bytes": 469762048,
+          "tail_ctas": 4,
+          "tensor_flops": 1099511627776,
+          "waves": 32
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.002414159,
+      "model_error": null,
+      "model_report_sha256": "1b244007e93f8130b2885a0d8c9d4dc90ac54246a00eda406a52057850f6f3b6",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: SourceStructureUnsupported: non-periodic phases are interleaved with the selected periodic body: ['phase:85791559b4cc260e8c7c', 'phase:93f0b9765c31dd124688']",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "c7abe2fd3d312f1d4f280b2724540b40c309a20d3b4bd69c07f4fd5fa08f497c",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "069f52c66de2551dccc1c0a9fd1061dfb7b0e26b4ae1a4fcd7285a8494a84f47",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0024236945000000003,
+          "session_id": "session1-attempt1",
+          "sha256": "e392a7e51e99097f99f034d46012a08f27d1136d929da0e3461327f2b53e8ea9"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "069f52c66de2551dccc1c0a9fd1061dfb7b0e26b4ae1a4fcd7285a8494a84f47",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0024185910000000003,
+          "session_id": "session2-attempt1",
+          "sha256": "feb427989f544eb295604196829a120af7c61905329063223bac3ffe643e8f44"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "069f52c66de2551dccc1c0a9fd1061dfb7b0e26b4ae1a4fcd7285a8494a84f47",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0024187510000000002,
+          "session_id": "session3-attempt1",
+          "sha256": "841f3ae6e89accb76198ee82b4a427e949474685bfdf15b5efc1604fc6946b68"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "gemm.fp16.8192x8192x8192",
+        "launch_signature": {
+          "BlkX": "256",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.098",
+          "GrdX": "64",
+          "GrdY": "64",
+          "GrdZ": "1",
+          "Reg/Trd": "240",
+          "StcSMem (MB)": "0.001"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 2.7675000000000442e-06,
+            "maximum_s": 0.002430414,
+            "mean_s": 0.0024241138500000004,
+            "median_s": 0.0024236945000000003,
+            "minimum_s": 0.002418958,
+            "p10_s": 0.0024191957,
+            "p90_p10_over_median": 0.0043342096126388835,
+            "p90_s": 0.0024297005,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 3.5247815574160266e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 1.5035000000000916e-06,
+            "maximum_s": 0.0024238230000000003,
+            "mean_s": 0.0024184728000000003,
+            "median_s": 0.0024185910000000003,
+            "minimum_s": 0.0024149270000000003,
+            "p10_s": 0.0024158102,
+            "p90_p10_over_median": 0.002300843755723825,
+            "p90_s": 0.002421375,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 2.3595925410968563e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gemm_main_kernel",
+            "mad_s": 2.512000000000087e-06,
+            "maximum_s": 0.002425071,
+            "mean_s": 0.00241885955,
+            "median_s": 0.0024187510000000002,
+            "minimum_s": 0.002413071,
+            "p10_s": 0.0024147181,
+            "p90_p10_over_median": 0.0030512028728878833,
+            "p90_s": 0.0024220982000000006,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 3.207916886002533e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "gemm.fp16.8192x8192x8192",
+        "fixture_kind": "wgmma",
+        "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+        "kernel_config": {
+          "block_k": 64,
+          "block_m": 128,
+          "block_n": 128,
+          "num_stages": 3
+        },
+        "parameters": {
+          "k": 8192,
+          "m": 8192,
+          "n": 8192
+        },
+        "theory": {
+          "cta_count": 4096,
+          "k_loop_iterations_per_cta": 128,
+          "logical_cta_bytes": 17314086912,
+          "minimum_payload_bytes": 402653184,
+          "tail_ctas": 4,
+          "tensor_flops": 1099511627776,
+          "waves": 32
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.0024187510000000002,
+      "model_error": null,
+      "model_report_sha256": "0256d93ac880d4df2fccdaa0aab67bc3c7c6d9bfcec46a052d40669fc24d47c4",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: SourceStructureUnsupported: non-periodic phases are interleaved with the selected periodic body: ['phase:85791559b4cc260e8c7c', 'phase:93f0b9765c31dd124688']",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "069f52c66de2551dccc1c0a9fd1061dfb7b0e26b4ae1a4fcd7285a8494a84f47",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "0e121a2d97f1e02991460fbf5f000b734f2b2238665654b979e3ee0078d1fa65",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0033793200000000003,
+          "session_id": "session1-attempt1",
+          "sha256": "cb7dff70ae9f0adb2802c579147deffae64a636a75b8f90082962d429cc38260"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "0e121a2d97f1e02991460fbf5f000b734f2b2238665654b979e3ee0078d1fa65",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.003378552,
+          "session_id": "session2-attempt1",
+          "sha256": "b8e129905c2c1b06accbbbe56cd3241f79476717e3330b4291955cba84f1b863"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "0e121a2d97f1e02991460fbf5f000b734f2b2238665654b979e3ee0078d1fa65",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0033790955,
+          "session_id": "session3-attempt1",
+          "sha256": "b73c7b554378aa73453492872fc8cde245204868dfd73474a4ca0ba5f540d1b9"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "gqa.fp16.b1_h16_hkv4_s16384_d64",
+        "launch_signature": {
+          "BlkX": "128",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.041",
+          "GrdX": "256",
+          "GrdY": "16",
+          "GrdZ": "1",
+          "Reg/Trd": "159",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 1.6474999999999736e-06,
+            "maximum_s": 0.0033845200000000002,
+            "mean_s": 0.0033793092500000003,
+            "median_s": 0.0033793200000000003,
+            "minimum_s": 0.003376041,
+            "p10_s": 0.0033768177,
+            "p90_p10_over_median": 0.0012755228862611789,
+            "p90_s": 0.0033811281,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 2.0463208173451077e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 6.565000000003079e-07,
+            "maximum_s": 0.003382888,
+            "mean_s": 0.00337880655,
+            "median_s": 0.003378552,
+            "minimum_s": 0.003375944,
+            "p10_s": 0.0033773498,
+            "p90_p10_over_median": 0.000897603470362522,
+            "p90_s": 0.0033803824,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.4369054413913113e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 1.024000000000077e-06,
+            "maximum_s": 0.0033855120000000002,
+            "mean_s": 0.00337951835,
+            "median_s": 0.0033790955,
+            "minimum_s": 0.003375336,
+            "p10_s": 0.0033772688,
+            "p90_p10_over_median": 0.0017633121052661837,
+            "p90_s": 0.0033832272000000004,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 2.3951196478464717e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "gqa.fp16.b1_h16_hkv4_s16384_d64",
+        "fixture_kind": "composite_dag",
+        "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 2,
+          "threads": 128
+        },
+        "parameters": {
+          "batch": 1,
+          "causal": false,
+          "head_dim": 64,
+          "heads": 16,
+          "heads_kv": 4,
+          "kv_len": 16384,
+          "q_len": 16384
+        },
+        "theory": {
+          "cta_count": 4096,
+          "kv_tile_iterations_per_cta": 256,
+          "logical_cta_bytes": 17246978048,
+          "minimum_payload_bytes": 83886080,
+          "qk_pv_tensor_flops": 1099511627776,
+          "score_elements": 4294967296,
+          "tail_ctas": 4,
+          "waves": 32
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.0033790955,
+      "model_error": null,
+      "model_report_sha256": "04b3d5aa6682c9f9965d06a130249db8381a7be5013db4e110d7eab2d4a921d1",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: NativeModelError: PeriodicAxisIR binding for source_periodic_0 must contain exactly that loop's phases in its body",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "0e121a2d97f1e02991460fbf5f000b734f2b2238665654b979e3ee0078d1fa65",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "efd08b6b26dce1099122163af9ef75cf30f82ed8a6b2bf673cd6b7d5127c0478",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0008743940000000001,
+          "session_id": "session1-attempt1",
+          "sha256": "31a1a1cfc73925c647f49fa353f2dbe1b88fce68c063d1bf3e9c0fc6ee45d279"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "efd08b6b26dce1099122163af9ef75cf30f82ed8a6b2bf673cd6b7d5127c0478",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0008743935,
+          "session_id": "session2-attempt1",
+          "sha256": "b631560ae770ae415469046681f7c3a9b946cd0fd397a362caa179fa65f4af9a"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "efd08b6b26dce1099122163af9ef75cf30f82ed8a6b2bf673cd6b7d5127c0478",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0008749215,
+          "session_id": "session3-attempt1",
+          "sha256": "42fb8c0fd9062d4279537c06384406bc454b1018ecce3bb35e8d72c31aa3d6ab"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "gqa.fp16.b1_h16_hkv4_s8192_d64",
+        "launch_signature": {
+          "BlkX": "128",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.041",
+          "GrdX": "128",
+          "GrdY": "16",
+          "GrdZ": "1",
+          "Reg/Trd": "159",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 2.72500000000008e-07,
+            "maximum_s": 0.0008774980000000001,
+            "mean_s": 0.0008746450500000001,
+            "median_s": 0.0008743940000000001,
+            "minimum_s": 0.000873658,
+            "p10_s": 0.000873914,
+            "p90_p10_over_median": 0.002004473955676686,
+            "p90_s": 0.0008756667,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 8.691152095666106e-07
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 4.1649999999999847e-07,
+            "maximum_s": 0.0008803140000000001,
+            "mean_s": 0.0008747745500000001,
+            "median_s": 0.0008743935,
+            "minimum_s": 0.0008735300000000001,
+            "p10_s": 0.0008737348,
+            "p90_p10_over_median": 0.001979772265004468,
+            "p90_s": 0.0008754659000000002,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.4601943526462627e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 5.925000000000049e-07,
+            "maximum_s": 0.000878362,
+            "mean_s": 0.00087488015,
+            "median_s": 0.0008749215,
+            "minimum_s": 0.0008730820000000001,
+            "p10_s": 0.000873754,
+            "p90_p10_over_median": 0.0020884159321721946,
+            "p90_s": 0.0008755812,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 1.0577035631498985e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "gqa.fp16.b1_h16_hkv4_s8192_d64",
+        "fixture_kind": "composite_dag",
+        "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 2,
+          "threads": 128
+        },
+        "parameters": {
+          "batch": 1,
+          "causal": false,
+          "head_dim": 64,
+          "heads": 16,
+          "heads_kv": 4,
+          "kv_len": 8192,
+          "q_len": 8192
+        },
+        "theory": {
+          "cta_count": 2048,
+          "kv_tile_iterations_per_cta": 128,
+          "logical_cta_bytes": 4328521728,
+          "minimum_payload_bytes": 41943040,
+          "qk_pv_tensor_flops": 274877906944,
+          "score_elements": 1073741824,
+          "tail_ctas": 68,
+          "waves": 16
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.0008743940000000001,
+      "model_error": null,
+      "model_report_sha256": "2f3aec638f93eab1658cc64c1793736a5592ca516a729a89984ed1beb42e77be",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: NativeModelError: PeriodicAxisIR binding for source_periodic_0 must contain exactly that loop's phases in its body",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "efd08b6b26dce1099122163af9ef75cf30f82ed8a6b2bf673cd6b7d5127c0478",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "e5909ecf4b5b9a1449eadae59c419201775cd9465d85a302d39a3d78661b1140",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0033558650000000004,
+          "session_id": "session1-attempt1",
+          "sha256": "3cd3c48f4dffc39fb7db599793ff973818dc36d02df927c9874ec4d77cac3f71"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "e5909ecf4b5b9a1449eadae59c419201775cd9465d85a302d39a3d78661b1140",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.003354968,
+          "session_id": "session2-attempt1",
+          "sha256": "06e2005ddbdc834607e62f82793c68197751f6840fc4cc906f892052b8c49466"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "e5909ecf4b5b9a1449eadae59c419201775cd9465d85a302d39a3d78661b1140",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0033558480000000003,
+          "session_id": "session3-attempt1",
+          "sha256": "1d4d1edb2a080949340da2f9a3d5d034d79ebea2f24a25f41359a8e8c58a2321"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "mha.fp16.b1_h16_s16384_d64",
+        "launch_signature": {
+          "BlkX": "128",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.041",
+          "GrdX": "256",
+          "GrdY": "16",
+          "GrdZ": "1",
+          "Reg/Trd": "158",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 1.1994999999998587e-06,
+            "maximum_s": 0.0033596890000000003,
+            "mean_s": 0.0033562121,
+            "median_s": 0.0033558650000000004,
+            "minimum_s": 0.0033529690000000003,
+            "p10_s": 0.0033543801999999998,
+            "p90_p10_over_median": 0.000942111795319794,
+            "p90_s": 0.0033575418000000006,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 1.4930447046220795e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 1.45599999999994e-06,
+            "maximum_s": 0.003358568,
+            "mean_s": 0.0033549679,
+            "median_s": 0.003354968,
+            "minimum_s": 0.0033523280000000003,
+            "p10_s": 0.0033528176000000003,
+            "p90_p10_over_median": 0.0012037074571202312,
+            "p90_s": 0.003356856,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.776159477637091e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 1.1035000000000818e-06,
+            "maximum_s": 0.003359817,
+            "mean_s": 0.0033561492000000006,
+            "median_s": 0.0033558480000000003,
+            "minimum_s": 0.003353608,
+            "p10_s": 0.0033544497,
+            "p90_p10_over_median": 0.0010288606635343379,
+            "p90_s": 0.0033579024000000004,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 1.532575009583563e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "mha.fp16.b1_h16_s16384_d64",
+        "fixture_kind": "composite_dag",
+        "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 2,
+          "threads": 128
+        },
+        "parameters": {
+          "batch": 1,
+          "causal": false,
+          "head_dim": 64,
+          "heads": 16,
+          "heads_kv": 16,
+          "kv_len": 16384,
+          "q_len": 16384
+        },
+        "theory": {
+          "cta_count": 4096,
+          "kv_tile_iterations_per_cta": 256,
+          "logical_cta_bytes": 17246978048,
+          "minimum_payload_bytes": 134217728,
+          "qk_pv_tensor_flops": 1099511627776,
+          "score_elements": 4294967296,
+          "tail_ctas": 4,
+          "waves": 32
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.0033558480000000003,
+      "model_error": null,
+      "model_report_sha256": "95c2b785e22d7a8742424aa0196b85f827685bb65c199a94235aedda2649dcb6",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: NativeModelError: PeriodicAxisIR binding for source_periodic_0 must contain exactly that loop's phases in its body",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "e5909ecf4b5b9a1449eadae59c419201775cd9465d85a302d39a3d78661b1140",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    },
+    {
+      "absolute_error_interval": [
+        null,
+        null
+      ],
+      "all_three_capture_identities_match": true,
+      "capture_identity_checks": [
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "20032f4cd3c8845b7d1dc8015336ee81355cbf9628ab445cbd83120c7d46eb36",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.000868106,
+          "session_id": "session1-attempt1",
+          "sha256": "1e9b4d47d0684033e4693bab3c19707898857ff4d780c873bc3d736ccbb10a1b"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "20032f4cd3c8845b7d1dc8015336ee81355cbf9628ab445cbd83120c7d46eb36",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.0008680255000000001,
+          "session_id": "session2-attempt1",
+          "sha256": "514de22ac2516108f1f1a58f8db92333e7668f7efdfa9f94b7e87ff840f818ae"
+        },
+        {
+          "primfunc_matches": true,
+          "primfunc_sha256": "20032f4cd3c8845b7d1dc8015336ee81355cbf9628ab445cbd83120c7d46eb36",
+          "raw_duration_count": 20,
+          "raw_median_s": 0.000868426,
+          "session_id": "session3-attempt1",
+          "sha256": "e9bacc6356a7ac60b6e5537b566efd40b6b0688ff5455997c3c2835b6feb7a37"
+        }
+      ],
+      "capture_statistics": {
+        "case_id": "mha.fp16.b1_h16_s8192_d64",
+        "launch_signature": {
+          "BlkX": "128",
+          "BlkY": "1",
+          "BlkZ": "1",
+          "DymSMem (MB)": "0.041",
+          "GrdX": "128",
+          "GrdY": "16",
+          "GrdZ": "1",
+          "Reg/Trd": "158",
+          "StcSMem (MB)": "0.000"
+        },
+        "sessions": [
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 3.359999999999778e-07,
+            "maximum_s": 0.0008718020000000001,
+            "mean_s": 0.0008683106500000001,
+            "median_s": 0.000868106,
+            "minimum_s": 0.0008675450000000001,
+            "p10_s": 0.0008676356,
+            "p90_p10_over_median": 0.00157768751742295,
+            "p90_s": 0.0008690052,
+            "session_id": "session1-attempt1",
+            "standard_deviation_s": 9.28957333519689e-07
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 6.239999999999588e-07,
+            "maximum_s": 0.000872762,
+            "mean_s": 0.0008684689,
+            "median_s": 0.0008680255000000001,
+            "minimum_s": 0.0008670020000000001,
+            "p10_s": 0.0008673115000000001,
+            "p90_p10_over_median": 0.0032782447059445797,
+            "p90_s": 0.0008701571,
+            "session_id": "session2-attempt1",
+            "standard_deviation_s": 1.353214798175063e-06
+          },
+          {
+            "capture_status": "COMPARABLE",
+            "instances": 20,
+            "kernel_name": "_gqa_prefill_dense_fwd_main_kernel",
+            "mad_s": 4.644999999999953e-07,
+            "maximum_s": 0.00087337,
+            "mean_s": 0.0008685442,
+            "median_s": 0.000868426,
+            "minimum_s": 0.0008668100000000001,
+            "p10_s": 0.0008676804,
+            "p90_p10_over_median": 0.0019196799727323269,
+            "p90_s": 0.0008693475000000001,
+            "session_id": "session3-attempt1",
+            "standard_deviation_s": 1.2852119513916727e-06
+          }
+        ]
+      },
+      "case": {
+        "case_id": "mha.fp16.b1_h16_s8192_d64",
+        "fixture_kind": "composite_dag",
+        "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+        "kernel_config": {
+          "block_m": 64,
+          "block_n": 64,
+          "num_stages": 2,
+          "threads": 128
+        },
+        "parameters": {
+          "batch": 1,
+          "causal": false,
+          "head_dim": 64,
+          "heads": 16,
+          "heads_kv": 16,
+          "kv_len": 8192,
+          "q_len": 8192
+        },
+        "theory": {
+          "cta_count": 2048,
+          "kv_tile_iterations_per_cta": 128,
+          "logical_cta_bytes": 4328521728,
+          "minimum_payload_bytes": 67108864,
+          "qk_pv_tensor_flops": 274877906944,
+          "score_elements": 1073741824,
+          "tail_ctas": 68,
+          "waves": 16
+        }
+      },
+      "classification": "MODEL_INCOMPLETE",
+      "cupti_median_s": 0.000868106,
+      "model_error": null,
+      "model_report_sha256": "b3c00f99077571d6c33eedb8403401ec2fa763c78e1bc3d5d905038bcc5c2634",
+      "model_result": {
+        "ordered_range_s": null,
+        "owner": null,
+        "periodic_best_order_s": null,
+        "periodic_worst_order_s": null,
+        "reason": "recursive source native projection failed without an approved fallback: NativeModelError: PeriodicAxisIR binding for source_periodic_0 must contain exactly that loop's phases in its body",
+        "seconds": null,
+        "status": "unsupported"
+      },
+      "periodic_search_complete": [
+        false
+      ],
+      "primfunc_sha256": "20032f4cd3c8845b7d1dc8015336ee81355cbf9628ab445cbd83120c7d46eb36",
+      "signed_relative_error": null,
+      "three_stable_sessions": true
+    }
+  ],
+  "counts": {
+    "attempted": 9,
+    "comparable": 2,
+    "complete_kernel_prediction": 2,
+    "exceed": 2,
+    "pass": 0,
+    "three_stable_identity_matched_cupti": 8
+  },
+  "precision_threshold": 0.1,
+  "schema_version": "corrected-source-model-cupti-comparison/v1",
+  "scope": "current public entry; reuse original CUPTI; no production code or cost changes",
+  "search_policy": "incomplete search is disclosed, not a comparison blocker; global extrema not claimed",
+  "session_statistics_sha256": "ecdc458cacca02c881f3271b17ca89f5914c409da8f1529bc4992ad9d0322bae",
+  "structure_manifest_sha256": "cbf8e49b39571ca8e0857c72e4f8b7d3de74ee66afa55516639a6b5e58a4d984"
+}

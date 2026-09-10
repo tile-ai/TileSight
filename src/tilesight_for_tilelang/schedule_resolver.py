@@ -692,15 +692,21 @@ def _resolve_schedule(bundle: AnalysisPlanBundle) -> AnalysisPlanBundle:
         item.phase_id: item
         for item in project_phase_actor_bindings(bundle, tuple(phases), actor_bindings)
     }
+    # Source-only actors are logical thread domains, not physical bindings.
+    # Use the same proof as dependency projection; do not fabricate CUDA facts.
+    source_actors: dict[str, ResolvedActor] = {}
     updated_phases: list[ResolvedPhase] = []
     actor_ambiguity = False
     for phase in phases:
         selection = actor_projection[phase.id]
         actor_id = (
-            "actor:generic"
-            if selection.binding_id is None
-            else actor_for_binding[selection.binding_id]
+            actor_for_binding[selection.binding_id]
+            if selection.binding_id is not None
+            else "actor:generic"
         )
+        if selection.source_actor_id is not None:
+            actor_id = selection.source_actor_id
+            source_actors.setdefault(actor_id, ResolvedActor(actor_id, selection.role))
         if selection.ambiguous:
             actor_ambiguity = True
             diagnostics.append(
@@ -713,6 +719,7 @@ def _resolve_schedule(bundle: AnalysisPlanBundle) -> AnalysisPlanBundle:
             )
         updated_phases.append(replace(phase, actor_id=actor_id))
     phases_tuple = tuple(updated_phases)
+    actors.extend(source_actors.values())
 
     resolved_region_ids = {
         region.id: _id("resolved_region", region.id)

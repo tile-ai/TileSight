@@ -14,6 +14,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,32 @@ _CAPTURED = False
 _RECORD_JIT_IDENTITIES = False
 _CURRENT_JIT_IDENTITIES: list[dict[str, Any]] = []
 _JIT_IDENTITY_CACHE: dict[int, tuple[Any, dict[str, Any]]] = {}
+
+
+@dataclass(frozen=True)
+class SourceCaptureContract:
+    """Current source model identity; reuses the existing CUPTI capture engine.
+
+    JIT identity uses its PrimFunc, not generated CUDA or binary metadata.
+    Returning to the test preserves official numerical assertions.
+    """
+
+    stable_workload_identity: Mapping[str, Any]
+    primfunc_sha256: str
+
+
+_SOURCE_CONTRACT: SourceCaptureContract | None = None
+
+
+def configure_source_capture(contract: SourceCaptureContract) -> None:
+    """Configure before pytest starts; never replace an installed capture."""
+    global _SOURCE_CONTRACT
+    if _ORIGINAL_KERNEL_CALL is not None:
+        raise RuntimeError('source capture must be configured before pytest')
+    validate_stable_workload_identity(contract.stable_workload_identity)
+    if len(contract.primfunc_sha256) != 64:
+        raise ValueError('source capture requires a PrimFunc SHA-256')
+    _SOURCE_CONTRACT = contract
 
 
 class _CaptureComplete(Exception):
@@ -70,6 +97,17 @@ def _jit_kernel_identity(kernel: Any) -> dict[str, Any]:
     cached = _JIT_IDENTITY_CACHE.get(id(kernel))
     if cached is not None and cached[0] is kernel:
         return cached[1]
+    if _SOURCE_CONTRACT is not None:
+        prim_func = kernel.prim_func
+        payload = {
+            'identity_scope': 'jit_primfunc_not_compiled_symbol',
+            'primfunc_sha256': hashlib.sha256(prim_func.script().encode('utf-8')).hexdigest(),
+            'target': str(kernel.target),
+        }
+        if payload['primfunc_sha256'] != _SOURCE_CONTRACT.primfunc_sha256:
+            raise RuntimeError('executed JIT PrimFunc differs from source model')
+        _JIT_IDENTITY_CACHE[id(kernel)] = (kernel, payload)
+        return payload
     source = str(kernel.get_kernel_source(kernel_only=False))
     symbols = _cuda_kernel_symbols(source)
     if len(symbols) != 1:
@@ -154,6 +192,10 @@ def _semantic_entry_identity(
     prim_func = resolution.candidates[0].prim_func
     if prim_func is None:
         raise RuntimeError('runtime semantic entry has no materialized PrimFunc')
+    if _SOURCE_CONTRACT is not None:
+        digest = hashlib.sha256(prim_func.script().encode('utf-8')).hexdigest()
+        if digest != _SOURCE_CONTRACT.primfunc_sha256:
+            raise RuntimeError('runtime PrimFunc differs from source model')
     candidate = resolution.candidates[0]
     if not candidate.entry_id or not candidate.concrete_specialization_id:
         raise RuntimeError('runtime semantic entry has no stable provider identity')
@@ -319,11 +361,18 @@ def pytest_configure(config: pytest.Config) -> None:
         )
         semantic_entry_identity = _semantic_entry_identity(self, args, kwargs)
 
+        snapshot = None
+        if _SOURCE_CONTRACT is not None:
+            snapshot = _clone_value((args, kwargs), {})
+
         result = None
         compiled_identity = None
         for _ in range(warmup):
+            warm_args, warm_kwargs = (
+                (args, kwargs) if snapshot is None else _clone_value(snapshot, {})
+            )
             result, identity = _call_with_compiled_identity(
-                _ORIGINAL_KERNEL_CALL, self, *args, **kwargs
+                _ORIGINAL_KERNEL_CALL, self, *warm_args, **warm_kwargs
             )
             if compiled_identity is None:
                 compiled_identity = identity
@@ -335,6 +384,8 @@ def pytest_configure(config: pytest.Config) -> None:
         expected_stable_raw = os.environ.get(
             'TILESIGHT_TILEOPS_CUPTI_STABLE_WORKLOAD_IDENTITY'
         )
+        if _SOURCE_CONTRACT is not None:
+            expected_stable_raw = json.dumps(dict(_SOURCE_CONTRACT.stable_workload_identity))
         if not expected_stable_raw:
             raise RuntimeError('stable workload identity is not configured')
         expected_stable = json.loads(expected_stable_raw)
@@ -381,23 +432,26 @@ def pytest_configure(config: pytest.Config) -> None:
         captured_calls = []
         for _ in range(captures):
             memo: dict[int, Any] = {}
+            source_args, source_kwargs = (args, kwargs) if snapshot is None else snapshot
             captured_calls.append(
                 (
-                    _clone_value(args, memo),
-                    _clone_value(kwargs, memo),
+                    _clone_value(source_args, memo),
+                    _clone_value(source_kwargs, memo),
                 )
             )
         torch.cuda.synchronize()
 
         torch.cuda.cudart().cudaProfilerStart()
-        for call_args, call_kwargs in captured_calls:
-            result, identity = _call_with_compiled_identity(
-                _ORIGINAL_KERNEL_CALL, self, *call_args, **call_kwargs
-            )
-            if identity != compiled_identity:
-                raise RuntimeError('compiled TileLang identity changed during capture')
-        torch.cuda.synchronize()
-        torch.cuda.cudart().cudaProfilerStop()
+        try:
+            for call_args, call_kwargs in captured_calls:
+                result, identity = _call_with_compiled_identity(
+                    _ORIGINAL_KERNEL_CALL, self, *call_args, **call_kwargs
+                )
+                if identity != compiled_identity:
+                    raise RuntimeError('TileLang identity changed during capture')
+            torch.cuda.synchronize()
+        finally:
+            torch.cuda.cudart().cudaProfilerStop()
         assert result is not None
 
         _write_metadata(
@@ -414,6 +468,7 @@ def pytest_configure(config: pytest.Config) -> None:
                 },
                 'measurement': {
                     'timing_source': 'CUPTI Activity via Nsight Systems',
+                    'torch_initial_seed': torch.initial_seed(),
                     'cuda_events_used': False,
                     'warmup_launches': warmup,
                     'requested_captured_launches': requested,
@@ -427,9 +482,12 @@ def pytest_configure(config: pytest.Config) -> None:
                     'name': properties.name,
                     'sm_count': properties.multi_processor_count,
                     'compute_capability': [properties.major, properties.minor],
+                    'uuid': str(properties.uuid) if hasattr(properties, 'uuid') else None,
                 },
             }
         )
+        if _SOURCE_CONTRACT is not None:
+            return _ORIGINAL_KERNEL_CALL(self, *args, **kwargs)
         raise _CaptureComplete()
 
     Kernel.__call__ = capture_kernel_call

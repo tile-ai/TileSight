@@ -44,6 +44,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                 expression_class=expression_class,
                 operand_ids=operands,
                 literal=literal,
+                definition_id=None,
             )
 
         expressions = {
@@ -159,6 +160,18 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                 call_identity=None,
                 primitive_identity=None,
             )
+            # The compute interpreter now consumes the explicit definition
+            # contract, even when this access-only fixture has no definitions.
+            facts.semantic.expressions = tuple(facts.expressions.values())
+            facts.semantic.variable_definitions = ()
+            facts.semantic.operations = (operation,)
+            facts.semantic.controls = ()
+            facts.semantic.accesses = tuple(facts.accesses.values())
+            facts.semantic.calls = ()
+            facts.semantic.loops = ()
+            facts.semantic.annotations = ()
+            facts.semantic.layouts = ()
+            facts.accesses["access:0"].predicate_expr_id = None
             return TileLangSemanticInterpreter().interpret(
                 operation=operation,
                 facts=facts,

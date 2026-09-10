@@ -8,6 +8,24 @@
 
 了解实现和维护方法：
 
+- [显式异步源流水与新 GQA](gqa-source-pipeline-guide-cn.md)：Python/get_tir、线程分区、双缓冲、
+  TMA/WGMMA 完成依赖、官方 Work/Timing、周期与完整时间；含正式接口和已验证的 8192/16384/softcap 结果。
+
+- [工作量相关输入与求值](workload-values-user-guide-cn.md)：何时无需矩阵内容，何时提供 `input_values`，
+  数量怎样统一进入 Work、TileSight 与报告；[本轮实施方案](workload-value-analysis-implementation-plan-cn.md)、
+  [实施与验证记录](validation/workload-value-analysis-20260910-cn.md)。
+
+- [语义分类与解释边界讨论稿](semantic-classification-and-interpretation-plan-cn.md)：分类与现有字段、
+  消费者的对应关系；[独立覆盖审计](validation/semantic-classification-coverage-audit-20260910-cn.md)
+  列出固定 TileOps 源码与既有产物的实际覆盖、误分类和待补信息，不代表实现已通过验收。
+- [工作量与循环次数修正方案](source-work-count-correction-plan-cn.md)：统一阶段工作量、访存数量与
+  官方成本输入的计数；[实施报告](validation/source-work-count-correction-20260910-cn.md)包含独立审阅、
+  代表测例修改前后结果及剩余问题。
+- [利用率与非周期多 CTA 修改方案](source-cost-policy-residency-plan-cn.md)：统一分析上下文、
+  源码资源预算与官方资源下界；包含 GEMM/Attention 数值不回退要求。尚未实施。
+- [变量定义与引用表](semantic-variable-table-plan-cn.md)：作用域身份、统一查找、计算只计一次，
+  以及原有 expression 表的保留与迁移规则。
+
 - [纯 TIR 接入 TileSight H200](ir-python-tilesight-h200-migration-plan-cn.md)：不读取 CUDA
   编译产物、不使用本项目定标，怎样从 Python/TIR 得到通用 DAG、II 和完整 GEMM/Attention 时间。
 - [SourceDAG 完整延迟实现](source-dag-full-latency-migration-plan-cn.md)：怎样把循环边界、普通 grid
@@ -29,6 +47,9 @@
   的对应关系。
 
 验证和维护资料：
+
+- [TileOps 大参数模型/CUPTI 最终扫描](validation/tileops-large-only-final-report-20260910-cn.md)：
+  226 类清单、217 个测例、122 组有效误差对照及逐项问题；本轮未修改模型消除误差。
 
 - [H200 实验记录](validation/README.md)
 - [TileOps 全仓模型/CUPTI 修正计划](tileops-model-cupti-remediation-plan-cn.md)：冻结实验口径、

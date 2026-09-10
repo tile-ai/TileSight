@@ -1,0 +1,64 @@
+{
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+  "scope": "Reporting notes only; not a model classifier or execution filter. Full 226-class inventory remains intact.",
+  "groups": [
+    {
+      "disposition": "shared_construction_or_operation_base_not_individual_fixture",
+      "evidence_kind": "pinned_python_source_review",
+      "reason": "Shared configuration/operation factories and private base classes; concrete children are separate inventory entries. This does not assert that every class is abstract or impossible to instantiate.",
+      "kernel_classes": [
+        "tileops.kernels.attention.gqa_sliding_window_varlen_fwd._GQASlidingWindowVarlenFwdKernelBase",
+        "tileops.kernels.attention.paged_prefill.PagedPrefillKernel",
+        "tileops.kernels.attention.prefill.DensePrefillKernel",
+        "tileops.kernels.attention.prefill.PackedPrefillKernel",
+        "tileops.kernels.attention.prefill.PrefillKernel",
+        "tileops.kernels.elementwise.BinaryKernel",
+        "tileops.kernels.elementwise.FloatPredicateKernel",
+        "tileops.kernels.elementwise.FloatUnaryKernel",
+        "tileops.kernels.elementwise.FusedGatedKernel",
+        "tileops.kernels.elementwise.LogicalUnaryKernel",
+        "tileops.kernels.elementwise.ParametricUnaryKernel",
+        "tileops.kernels.elementwise.UnaryKernel",
+        "tileops.kernels.elementwise._AlphaScaledBinaryKernel",
+        "tileops.kernels.elementwise._Uint8StorageBinaryKernel",
+        "tileops.kernels.elementwise._Uint8StorageUnaryKernel",
+        "tileops.kernels.pool.common.AdaptivePool2dKernelBase",
+        "tileops.kernels.pool.max_pool1d._MaxPool1dKernelBase",
+        "tileops.kernels.pool.max_pool2d._MaxPool2dKernelBase",
+        "tileops.kernels.pool.max_pool3d._MaxPool3dKernelBase",
+        "tileops.kernels.rope._RopeKernelBase"
+      ],
+      "source_lookup": "Use each exact class's source_file, source_line and source_digest in tileops-kernel-static-inventory-stage7.json"
+    },
+    {
+      "disposition": "multi_kernel_wrapper_not_individual_latency",
+      "evidence_kind": "pinned_python_source_review_not_CUPTI_observation",
+      "kernel_classes": ["tileops.kernels.deltanet.deltanet_bwd.DeltaNetBwdKernel"],
+      "source_file": "src/tileops/kernels/deltanet/deltanet_bwd.py",
+      "source_line": 294,
+      "function": "_deltanet_bwd_wrapped_kernel",
+      "calls": ["bwd_parallel_fn", "dh_recurrence_bwd_fn", "wu_bwd_fn"],
+      "reason": "Wrapper composes three separately built TileLang programs. No combined time is presented as single-kernel latency; mapping constituent programs is outside the first-call bridge."
+    },
+    {
+      "disposition": "multi_kernel_wrapper_not_individual_latency",
+      "evidence_kind": "pinned_python_source_review_not_CUPTI_observation",
+      "kernel_classes": ["tileops.kernels.gated_deltanet.gated_deltanet_bwd.GatedDeltaNetBwdKernel"],
+      "source_file": "src/tileops/kernels/gated_deltanet/gated_deltanet_bwd.py",
+      "source_line": 976,
+      "function": "_gated_deltanet_bwd_wrapped_kernel",
+      "calls": ["fused_fn", "bwd_parallel_fn", "dh_recurrence_bwd_fn or segmented carry programs", "wu_bwd_fn", "merge_bwd_outputs_fn"],
+      "reason": "Wrapper includes Torch preparation and multiple separately built TileLang programs, with additional conditional launches. Not one GPU kernel."
+    },
+    {
+      "disposition": "multi_kernel_wrapper_not_individual_latency",
+      "evidence_kind": "pinned_python_source_review_not_CUPTI_observation",
+      "kernel_classes": ["tileops.kernels.gla.gla_bwd.GLABwdKernel"],
+      "source_file": "src/tileops/kernels/gla/gla_bwd.py",
+      "source_line": 676,
+      "function": "GLABwdKernel.forward",
+      "calls": ["self._g_fn", "dh_fn", "self._fused_fn"],
+      "reason": "Wrapper sequentially invokes separate cumulative, state-gradient and fused-gradient programs, with dtype conversions. Not one GPU kernel."
+    }
+  ]
+}

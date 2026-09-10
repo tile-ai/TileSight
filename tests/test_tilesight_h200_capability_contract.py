@@ -598,7 +598,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         os.environ.get(TILESIGHT_SOURCE_ROOT_ENV),
         f"set {TILESIGHT_SOURCE_ROOT_ENV} for live GQA cost verification",
     )
-    def test_gqa_index_arithmetic_uses_official_h200_int32_throughput(self):
+    def test_gqa_address_retained_and_live_integer_work_uses_official_cost(self):
         entry = KernelEntry(
             file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
             function="build_kernel",
@@ -632,13 +632,44 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             for binding in operation.bindings
             if binding.dtype == "int32"
         ]
-        self.assertEqual(len(int32), 1)
+        # Simplify inlines the head division into the access index. Address
+        # arithmetic remains cache evidence, not a standalone compute phase.
+        self.assertEqual(int32, [])
+        from tilesight_for_tilelang.semantic_values import SemanticValueIndex
+
+        values = SemanticValueIndex(source.bundle.semantic)
+        address_nodes = {
+            node
+            for access in source.bundle.semantic.accesses
+            for root in access.index_root_ids
+            for node in values.value_dependencies(root)
+        }
+        self.assertTrue(
+            any(
+                "floordiv" in values.expressions[node].opcode.lower()
+                for node in address_nodes
+            )
+        )
+        # A real value computation still uses the official INT32 capacity.
+        from tests.test_semantic_values import tvm_fixture
+
+        live = bind_source_operation_costs(
+            build_source_dag(tvm_fixture(), kernel_id="integer-value")
+        )
+        int32 = [
+            binding
+            for phase in live.phases
+            for operation in phase.operations
+            for binding in operation.bindings
+            if binding.dtype == "int32"
+        ]
+        self.assertTrue(int32)
         self.assertEqual(int32[0].engine, "cuda")
         self.assertEqual(int32[0].capacity_source, "arch.int32_cuda_core_flops")
         self.assertEqual(int32[0].fallback, "none")
         int32_phase = next(
             phase
-            for phase in projection.phases
+            for phase in live.phases
             if any(
                 binding is int32[0]
                 for operation in phase.operations
@@ -976,7 +1007,10 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                     parameter_bindings=entry.factory_args,
                 )
                 self.assertEqual(
-                    {item.semantic_operation_id for item in source_work.accounting_dispositions},
+                    {
+                        item.semantic_operation_id
+                        for item in source_work.accounting_dispositions
+                    },
                     {item.id for item in source.bundle.semantic.operations},
                 )
                 self.assertEqual(
@@ -1050,9 +1084,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                         "softcap": 50.0,
                     }
                     entry = KernelEntry(
-                        file=str(
-                            REPO_ROOT / "examples/kernels/softcap_attention.py"
-                        ),
+                        file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
                         function="build_kernel",
                         factory_args=parameters,
                     )
@@ -1156,15 +1188,13 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
 
         manifest = json.loads(
             (
-                REPO_ROOT
-                / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
+                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
             ).read_text(encoding="utf-8")
         )
         case = next(
             item
             for item in manifest["cases"]
-            if item["case_id"]
-            == "attention_persistent_b1_h32_s2048_d128_fp16"
+            if item["case_id"] == "attention_persistent_b1_h32_s2048_d128_fp16"
         )
         builder = _resolve_symbol(case["factory_symbol"])(
             *case["factory_args"], **case["factory_kwargs"]
@@ -1267,7 +1297,10 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             set(native.region.phase_ids),
         )
         self.assertTrue(
-            all(item.boundary_anchor_phase_ids for item in native.persistent_class_timings)
+            all(
+                item.boundary_anchor_phase_ids
+                for item in native.persistent_class_timings
+            )
         )
         self.assertTrue(
             all(item.search_config for item in native.persistent_class_timings)

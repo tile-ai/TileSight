@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from .contracts import content_digest
+from .source_normalization import SourceNormalizationEvidence, normalize_source_ir
 from .vnext_api import analyze_semantic_primfunc_vnext
 from .vnext_codec import encode_analysis_plan_bundle
 from .vnext_schema import AnalysisPlanBundle, ResolvedScheduleGraph
@@ -68,6 +69,8 @@ class SourceDAG:
     periodic_readiness: PeriodicReadiness
     snapshot: Any
     census: Any
+    normalization: SourceNormalizationEvidence | None = None
+    quantity_context: Any | None = None
 
     @property
     def graph(self) -> ResolvedScheduleGraph:
@@ -94,9 +97,7 @@ def assess_source_dag(bundle: AnalysisPlanBundle) -> SourceDAGAssessment:
         reasons.add("unresolved_semantic_facts")
     if not graph.phases:
         reasons.add("no_phases")
-    persistent_loop_ids = {
-        item.id for item in bundle.semantic.loops if item.persistent
-    }
+    persistent_loop_ids = {item.id for item in bundle.semantic.loops if item.persistent}
     for name, values in (
         ("unresolved_actions", graph.unresolved_action_ids),
         ("unresolved_phase_grouping", graph.unresolved_grouping_evidence_ids),
@@ -165,7 +166,8 @@ def assess_periodic_readiness(bundle: AnalysisPlanBundle) -> PeriodicReadiness:
     annotations = tuple(item.id for item in graph.periodic_annotations)
     persistent_loop_ids = {item.id for item in bundle.semantic.loops if item.persistent}
     unresolved = tuple(
-        item for item in graph.unresolved_periodic_loop_ids
+        item
+        for item in graph.unresolved_periodic_loop_ids
         if item not in persistent_loop_ids
     )
     if unresolved:
@@ -193,6 +195,7 @@ def build_source_dag(
 
     from .schedule_resolver import resolve_schedule
 
+    prim_func, normalization = normalize_source_ir(prim_func)
     snapshot, census, bundle = analyze_semantic_primfunc_vnext(
         prim_func,
         kernel_id=kernel_id,
@@ -209,6 +212,7 @@ def build_source_dag(
         periodic_readiness=assess_periodic_readiness(resolved),
         snapshot=snapshot,
         census=census,
+        normalization=normalization,
     )
 
 

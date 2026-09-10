@@ -8,11 +8,13 @@ import re
 from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
+from itertools import product
 from math import ceil, prod
 from typing import Any
 
 from ..models import Diagnostic
 from ..semantic_literals import LossyLiteralProjectionError, literal_runtime_value
+from ..semantic_values import SemanticValueIndex
 from ..vnext_schema import SemanticOperationFact
 from .contracts import (
     AccessProjectionSet,
@@ -39,6 +41,91 @@ WORK_SCHEMA = "tl.work/v1"
 _COMPARE_OPS = {"eq", "ne", "lt", "le", "gt", "ge"}
 _SELECT_OPS = {"select", "if.then.else", "tirx.if.then.else", "where"}
 _SFU_TOKENS = ("exp", "log", "tanh", "sin", "cos", "sqrt", "rsqrt", "rcp")
+
+
+def _scalar_participation(operation, facts, thread_axes, bindings):
+    """Count scalar side-effect participants independently of operand addresses.
+
+    Known predicates select lanes. Unresolved predicates retain a per-operation
+    upper bound, not a claim about data distribution or atomic contention.
+    Loop multiplicity remains owned by the existing Work/finite-loop ledger.
+    """
+    semantic = facts.semantic
+    regions = {r.id: r for r in semantic.regions}
+    ancestors, region_id = set(), operation.region_id
+    while region_id in regions:
+        ancestors.add(region_id)
+        region_id = regions[region_id].parent_id
+    conditions = []
+    for control in getattr(semantic, "controls", ()):
+        if control.kind != "conditional_branch" or not control.condition_expr_id:
+            continue
+        if control.true_region_id in ancestors:
+            conditions.append((control.id, control.condition_expr_id, True, control.region_id))
+        elif control.false_region_id in ancestors:
+            conditions.append((control.id, control.condition_expr_id, False, control.region_id))
+    total = prod(_resolve_dimension(axis.extent, bindings) for axis in thread_axes)
+    evidence = tuple(x for c in conditions for x in c[:2])
+    if not conditions:
+        return total, total, "exact", evidence
+
+    from ..workload_values import WorkloadValueResolver, parse_input_values
+
+    root = regions[semantic.root_region_id]
+    parameters = dict(root.source.details.get("workload_parameters", {}))
+    parameters.update(bindings)
+    parameters, tensors, _ = parse_input_values(
+        semantic, parameters, root.source.details.get("workload_input_values", {})
+    )
+    resolver = WorkloadValueResolver(semantic, parameters, tensors)
+    # Flatten only logically conjunctive constraints. This keeps a known lane
+    # guard usable even when another conjunct depends on unavailable data.
+    terms = []
+    def conjuncts(control_id, expr_id, expected, where):
+        expr = resolver.expressions[expr_id]
+        opcode = expr.opcode.removeprefix("tirx.").removeprefix("tir.")
+        if (opcode == "and" and expected or opcode == "or" and not expected):
+            for child in expr.operand_ids:
+                conjuncts(control_id, child, expected, where)
+        else:
+            terms.append((control_id, expr_id, expected, where))
+    for condition in conditions:
+        conjuncts(*condition)
+    pending, data_unknown = [], False
+    for control_id, expr_id, expected, where in terms:
+        value = resolver.evaluate(expr_id, where)
+        if value.exact is not None:
+            if bool(value.exact) != expected:
+                return 0, total, "exact", evidence
+        elif value.lower is None or value.upper is None:
+            # There is no bounded value to specialize by lane. Preserve the
+            # possible-work bound; do not attempt to execute tensor algorithms.
+            data_unknown = True
+        else:
+            pending.append((control_id, expr_id, expected, where))
+    if not pending:
+        return total, total, "upper_bound" if data_unknown else "exact", evidence
+    ranges = []
+    for axis in thread_axes:
+        start = axis.source.details.get("axis_min")
+        if type(start) is not int or type(axis.extent) is not int:
+            return total, total, "upper_bound", evidence
+        ranges.append(range(start, start + axis.extent))
+    selected, unresolved = 0, data_unknown
+    for coordinates in product(*ranges):
+        query = resolver.at_axis_values(dict(zip((a.id for a in thread_axes), coordinates)))
+        active, unknown = True, False
+        for _, expr_id, expected, where in pending:
+            value = query.evaluate(expr_id, where)
+            if value.exact is None:
+                unknown = True
+            elif bool(value.exact) != expected:
+                active = False
+                break
+        if active:
+            selected += 1
+            unresolved |= unknown
+    return selected, total, "upper_bound" if unresolved and selected else "exact", evidence
 
 
 def semantic_kind_to_work_kind(kind: str) -> str | None:
@@ -306,7 +393,9 @@ def _access_footprint(
             # shape.  It is sound for a whole-buffer access, and also for an
             # access region whose dimensions are the same symbolic buffer
             # dimensions.  A genuine slice keeps its independent proof burden.
-            if not access.region_shape or tuple(access.region_shape) == tuple(buffer.shape):
+            if not access.region_shape or tuple(access.region_shape) == tuple(
+                buffer.shape
+            ):
                 extent = prod(override)
         if extent is None and operation.kind in {"copy", "memory"}:
             # A typed transfer operation owns one logical element per point in
@@ -988,7 +1077,10 @@ def project_direct_access_streams(
 
 
 def _expression_histogram(
-    operation: SemanticOperationFact, facts: Any
+    operation: SemanticOperationFact,
+    facts: Any,
+    *,
+    roots_override: tuple[str, ...] | None = None,
 ) -> tuple[tuple[str, str, str, int], ...] | None:
     roots = list(operation.value_root_ids)
     roots.extend(
@@ -1002,9 +1094,20 @@ def _expression_histogram(
             for argument in operation.primitive_payload.arguments
             for expression_id in argument.value_expr_ids
         )
+    if roots_override is not None:
+        roots = list(roots_override)
     seen: set[str] = set()
     counts: Counter[tuple[str, str, str]] = Counter()
-    stack = list(dict.fromkeys(roots))
+    values = getattr(facts, "value_index", None) or SemanticValueIndex(facts.semantic)
+    if operation.id in values.unused_definition_operation_ids():
+        return ()
+    try:
+        owned = frozenset(
+            values.owned_compute_nodes(operation.id, tuple(dict.fromkeys(roots)))
+        )
+    except ValueError:
+        return None
+    stack = list(owned)
     while stack:
         expression_id = stack.pop()
         if expression_id in seen:
@@ -1013,7 +1116,7 @@ def _expression_histogram(
         if expression is None:
             return None
         seen.add(expression_id)
-        stack.extend(expression.operand_ids)
+        stack.extend(child for child in expression.operand_ids if child in owned)
         opcode = expression.opcode.lower().replace("_", ".")
         if expression.expression_class in {"literal", "reference", "load"}:
             continue
@@ -1051,6 +1154,158 @@ class TileLangSemanticInterpreter:
     producer_version = "1"
 
     def interpret(
+        self,
+        *,
+        operation: SemanticOperationFact,
+        facts: Any,
+        domain_ownership: WorkDomainOwnership,
+        parameter_bindings: JsonFields = (),
+    ) -> InterpretedWork:
+        result = self._interpret_base(
+            operation=operation, facts=facts, domain_ownership=domain_ownership,
+            parameter_bindings=parameter_bindings,
+        )
+        return self._with_execution_count(
+            result, operation, facts, domain_ownership, dict(parameter_bindings)
+        )
+
+    def _with_execution_count(self, result, operation, facts, ownership, bindings):
+        """Count enclosing Work loops absent from the operation's intrinsic domain.
+
+        Primitive domains describe collective tiles; scalar domains describe
+        logical loop points. Neither includes outer execution loops by magic.
+        Explicit thread loops replicate scalar work, but not T.parallel tiles.
+        """
+        semantic = getattr(facts, "semantic", None)
+        if semantic is None or result.compute.status != "complete":
+            return result
+        regions = {item.id: item for item in getattr(semantic, "regions", ())}
+        ancestors = []
+        region_id = getattr(operation, "region_id", None)
+        while region_id in regions:
+            region = regions[region_id]
+            if region.loop_axis_id is not None:
+                ancestors.append(facts.axes[region.loop_axis_id])
+            region_id = region.parent_id
+        domain = facts.domains.get(operation.domain_id)
+        intrinsic_axes = set(() if domain is None else domain.axis_ids)
+        enclosing_ids = {axis.id for axis in ancestors}
+        collective = result.work.kind in {"transfer", "contraction", "reduction"} or bool(
+            intrinsic_axes - enclosing_ids
+        )
+        base_attrs = dict(result.work.attrs)
+        intrinsic_thread_axes = frozenset(base_attrs.get("tl.work.intrinsic_execution_axis_ids", ()))
+        has_parallel = any(axis.kind == "parallel" for axis in ancestors)
+        referenced_axes = set()
+        if hasattr(facts, "value_index"):
+            referenced_axes = facts.value_index.bound_axis_ids(
+                facts.value_index.operation_roots(operation.id)
+            )
+        thread_dependent = any(
+            axis.id in referenced_axes and (axis.binding_tag or "").startswith("threadIdx")
+            for axis in ancestors
+        )
+        lane_local = any(
+            facts.buffers[facts.accesses[item].buffer_id].scope == "local"
+            for item in operation.access_ids
+        )
+        # Scalar read-modify-write is executed by every participating lane even
+        # when all operands are uniform. Tile/Parallel domains already own their
+        # element multiplicity and must not be multiplied by CTA threads again.
+        scalar_effect = getattr(operation, "kind", None) == "atomic" and not (
+            collective or has_parallel
+        )
+        factors = []
+        for axis in reversed(ancestors):
+            binding = axis.binding_tag or ""
+            is_thread = binding.startswith("threadIdx")
+            if binding.startswith("blockIdx"):
+                continue
+            if is_thread:
+                if scalar_effect and axis.id in intrinsic_axes:
+                    continue
+                if intrinsic_thread_axes:
+                    if axis.id in intrinsic_thread_axes:
+                        continue
+                elif collective or has_parallel or not (scalar_effect or thread_dependent or lane_local):
+                    continue
+            elif axis.id in intrinsic_axes or axis.id in ownership.lifted_axis_ids:
+                continue
+            extent = _resolve_dimension(axis.extent, bindings)
+            if extent is None or extent < 0:
+                return self._incomplete(
+                    operation, facts, "symbolic", "DAG_WORK_EXECUTION_COUNT_SYMBOLIC",
+                    f"execution axis {axis.id} has unresolved extent", access=result.access,
+                )
+            factors.append((axis.id, extent, "thread_scalar" if is_thread else "work_loop"))
+        if not factors:
+            return result
+        multiplier = prod(item[1] for item in factors)
+        work = result.work
+        attrs = dict(work.attrs)
+        participation_evidence = ()
+        if scalar_effect:
+            thread_axes = tuple(facts.axes[item[0]] for item in factors if item[2] == "thread_scalar")
+            participants, domain_size, certainty, participation_evidence = _scalar_participation(
+                operation, facts, thread_axes, bindings
+            )
+            multiplier = participants * prod(item[1] for item in factors if item[2] != "thread_scalar")
+            attrs.update({
+                "tl.work.participating_threads": participants,
+                "tl.work.thread_domain_size": domain_size,
+                "tl.work.participation_certainty": certainty,
+                "tl.work.participation_evidence_ids": participation_evidence,
+                "tl.work.participation_policy": "predicate_selected" if certainty == "exact" else "unresolved_predicates_all_possible_lanes",
+            })
+        attrs.update({
+            "tl.work.base_flops": work.flops,
+            "tl.work.execution_factors": tuple(factors),
+            "tl.work.execution_multiplier": multiplier,
+        })
+        if any(item[2] == "thread_scalar" for item in factors):
+            attrs["tl.work.thread_policy"] = (
+                attrs["tl.work.participation_policy"] if scalar_effect
+                else "explicit_thread_domain_all_active_bound"
+            )
+        factor_formula = (
+            f"execution multiplier {multiplier}; domain factors {tuple(factors)!r}; "
+            f"participation {attrs['tl.work.participation_certainty']}"
+            if scalar_effect else f"execution factors {tuple(factors)!r}"
+        )
+        if work.kind == "pointwise":
+            attrs["tl.work.logical_elements"] *= multiplier
+            attrs["tl.work.operation_histogram"] = tuple(
+                (key, value * multiplier) for key, value in attrs["tl.work.operation_histogram"]
+            )
+        elif work.kind in {"contraction", "reduction"}:
+            attrs["tl.work.official_repetitions"] = multiplier
+            for key in ("tl.work.reduced_elements", "tl.work.output_elements",
+                        "tl.work.combine_count", "tl.work.finalize_count"):
+                if key in attrs:
+                    attrs[key] *= multiplier
+        compute = replace(result.compute, value=replace(
+            work, flops=work.flops * multiplier, bytes=work.bytes * multiplier, attrs=attrs,
+        ), evidence=tuple(replace(
+            item, formula=f"({item.formula}) * {factor_formula}",
+            semantic_fact_ids=tuple(dict.fromkeys((*item.semantic_fact_ids, *(f[0] for f in factors), *participation_evidence))),
+        ) for item in result.compute.evidence))
+        access = result.access
+        if access.status == "complete" and access.value is not None:
+            value = access.value
+            access = replace(access, value=replace(
+                value, read_bytes=value.read_bytes * multiplier,
+                write_bytes=value.write_bytes * multiplier,
+                access_footprints=tuple(
+                    (kind, scope, dtype, count * multiplier)
+                    for kind, scope, dtype, count in value.access_footprints
+                ),
+            ), evidence=tuple(replace(
+                item, formula=f"({item.formula}) * {factor_formula}",
+                semantic_fact_ids=tuple(dict.fromkeys((*item.semantic_fact_ids, *(f[0] for f in factors), *participation_evidence))),
+            ) for item in access.evidence))
+        return replace(result, compute=compute, access=access)
+
+    def _interpret_base(
         self,
         *,
         operation: SemanticOperationFact,
@@ -1477,6 +1732,36 @@ class TileLangSemanticInterpreter:
                 "atomic logical domain is unresolved",
             )
         dtype = _primary_dtype(operation, facts) or "int32"
+        # The call owns its argument computations; a surrounding Bind must
+        # neither repeat them nor make them disappear when it stops at this call.
+        argument_roots = tuple(
+            child
+            for root in operation.value_root_ids
+            for child in facts.expressions[root].operand_ids
+        )
+        if operation.primitive_payload is not None:
+            argument_roots += tuple(
+                root
+                for argument in operation.primitive_payload.arguments
+                for root in argument.value_expr_ids
+            )
+        arguments = (
+            _expression_histogram(operation, facts, roots_override=argument_roots)
+            if argument_roots
+            else ()
+        )
+        if arguments is None:
+            return self._incomplete(
+                operation,
+                facts,
+                "unsupported",
+                "DAG_WORK_ATOMIC_ARGUMENT_UNSUPPORTED",
+                "atomic argument computation is unresolved",
+            )
+        signature = (("arithmetic", "atomic_add_ideal", dtype, 1), *arguments)
+        totals: Counter[str] = Counter()
+        for category, _opcode, _dtype, count in signature:
+            totals[category] += count * elements
         access = self._access_facet(
             operation,
             facts,
@@ -1488,19 +1773,17 @@ class TileLangSemanticInterpreter:
             facts,
             bindings,
             kind="pointwise",
-            flops=elements,
+            flops=sum(totals.values()),
             byte_count=0,
             attrs={
                 "tl.work.domain_shape": shape,
                 "tl.work.logical_elements": elements,
-                "tl.work.expression_signature": (
-                    ("arithmetic", "atomic_add_ideal", dtype, 1),
-                ),
-                "tl.work.operation_histogram": (("arithmetic", elements),),
-                "tl.work.has_sfu": False,
+                "tl.work.expression_signature": signature,
+                "tl.work.operation_histogram": tuple(sorted(totals.items())),
+                "tl.work.has_sfu": bool(totals.get("sfu")),
                 "tl.work.assumption": "ideal_atomic_without_contention",
             },
-            formula="one ideal atomic issue-equivalent operation per logical element",
+            formula="(ideal atomic issue + owned argument computation) * logical domain",
             unit="ops_per_phase_occurrence",
             access=access,
         )
@@ -1515,6 +1798,7 @@ class TileLangSemanticInterpreter:
         payload = _payload_literals(operation)
         _axis_ids, shape = _operation_domain(operation, facts, lifted_axis_ids)
         primitive = operation.primitive_identity or ""
+        intrinsic_execution_axes = ()
         if not shape and primitive == "tl.tileop.cumsum":
             for access_id in operation.access_ids:
                 access = facts.accesses[access_id]
@@ -1525,6 +1809,11 @@ class TileLangSemanticInterpreter:
         if not shape and primitive == "tirx.tvm_thread_allreduce":
             reduction_names: set[str] = set()
             if operation.primitive_payload is not None:
+                if hasattr(facts, "value_index"):
+                    intrinsic_execution_axes = tuple(sorted(facts.value_index.bound_axis_ids(
+                        tuple(expression_id for argument in operation.primitive_payload.arguments
+                              if argument.name == "arg4" for expression_id in argument.value_expr_ids)
+                    )))
                 reduction_names = _expression_variable_names(
                     tuple(
                         expression_id
@@ -1539,7 +1828,8 @@ class TileLangSemanticInterpreter:
                 for axis in facts.axes.values()
                 if axis.binding_tag is not None
                 and axis.binding_tag.startswith("threadIdx")
-                and (not reduction_names or axis.name in reduction_names)
+                and (axis.id in intrinsic_execution_axes if intrinsic_execution_axes else
+                     (not reduction_names or axis.name in reduction_names))
             )
             if thread_axes:
                 shape = (thread_axes[0],)
@@ -1598,6 +1888,8 @@ class TileLangSemanticInterpreter:
                 "tl.work.finalize_count": output_elements,
                 "tl.work.reduction_kind": reducer,
                 "tl.work.clear": payload.get("clear"),
+                **({"tl.work.intrinsic_execution_axis_ids": intrinsic_execution_axes}
+                   if intrinsic_execution_axes else {}),
             },
             formula="output_elements * (reduced_extent - 1)",
             unit="combine_ops_per_phase_occurrence",

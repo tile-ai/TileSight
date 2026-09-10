@@ -1,0 +1,278 @@
+"""Fold a proved finite source pipeline, using barrier-linked loop coordinates.
+
+This module assigns no time and recognizes no application family. The finite
+graph remains authoritative at startup and shutdown; a repeated interior is a
+separate object, not a replacement for those actual instances.
+"""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from math import lcm
+
+from .contracts import content_digest
+
+
+@dataclass(frozen=True)
+class PipelineCoordinate:
+    actor_id: str
+    axis_id: str
+    offset: int
+    barrier_identity: str
+    generation_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FoldedPipelineNode:
+    id: str
+    source_phase_id: str
+    actor_id: str
+    kind: str
+    position: int
+    workload_owner: bool
+    representative_instance_id: str
+
+
+@dataclass(frozen=True)
+class FoldedPipelineEdge:
+    source_id: str
+    source_endpoint: str
+    target_id: str
+    iteration_distance: int
+    reason: str
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SourcePeriodicPipeline:
+    coordinates: tuple[PipelineCoordinate, ...]
+    anchor_barrier_identity: str
+    logical_iterations_per_period: int
+    verified_windows: tuple[int, ...]
+    nodes: tuple[FoldedPipelineNode, ...]
+    edges: tuple[FoldedPipelineEdge, ...]
+    instance_mapping: tuple[tuple[str, str, int], ...]
+    boundary_instance_ids: tuple[str, ...]
+    projection_digest: str
+    status: str = "complete"
+
+
+def _align_coordinates(synchronization):
+    events = {e.event_id: e for e in synchronization.events}
+    candidates = defaultdict(set)
+    for action in synchronization.actions:
+        if action.kind not in {"tma_submit", "wgmma_submit_group"}:
+            continue
+        if len(action.iteration_coordinates) > 1:
+            raise ValueError("nested_async_time_axes_not_aligned")
+        if action.iteration_coordinates:
+            candidates[action.actor_id].add(action.iteration_coordinates[0][0])
+    if not candidates or any(len(axes) != 1 for axes in candidates.values()):
+        raise ValueError("one_repeated_async_time_axis_per_actor_required")
+    required = {(actor, next(iter(axes))) for actor, axes in candidates.items()}
+    contracts = {c.barrier_buffer_id: c for c in synchronization.contracts}
+    generations = defaultdict(list)
+    for generation in synchronization.generations:
+        if generation.async_completion_event_ids and generation.waiting_event_ids:
+            generations[generation.barrier_identity].append(generation)
+    valid = []
+    for identity, groups in sorted(generations.items()):
+        # Identity includes CTA ownership; resolve it through source annotations.
+        contract = next(
+            (
+                c
+                for bid, c in contracts.items()
+                if identity.endswith(":" + bid) or identity == bid
+            ),
+            None,
+        )
+        if contract is None:
+            continue
+        slots = len(contract.expected_arrivals_by_slot)
+        observations = defaultdict(list)
+        for group in groups:
+            q = group.slot + slots * group.generation_number
+            for eid in (*group.async_completion_event_ids, *group.waiting_event_ids):
+                event = events[eid]
+                if len(event.iteration_coordinates) != 1:
+                    continue
+                axis, value = event.iteration_coordinates[0]
+                key = (event.actor_id, axis)
+                if key in required:
+                    observations[key].append((q - value, group.generation_id, value))
+        if set(observations) != required:
+            continue
+        mappings = []
+        for (actor, axis), rows in sorted(observations.items()):
+            # Each actor's entire repeated axis must be linked, not two samples.
+            actual_values = {
+                dict(a.iteration_coordinates)[axis]
+                for a in synchronization.actions
+                if a.actor_id == actor and axis in dict(a.iteration_coordinates)
+            }
+            if len({r[0] for r in rows}) != 1 or {r[2] for r in rows} != actual_values:
+                break
+            mappings.append(
+                PipelineCoordinate(
+                    actor,
+                    axis,
+                    rows[0][0],
+                    identity,
+                    tuple(sorted({r[1] for r in rows})),
+                )
+            )
+        else:
+            valid.append((identity, tuple(mappings)))
+    if not valid:
+        raise ValueError("no_barrier_links_all_repeated_actor_axes")
+    # Alternatives may align another data stream (e.g. a one-step lag). Identity
+    # is merely a deterministic choice among independently proved coordinates.
+    return valid[0]
+
+
+def fold_source_pipeline(synchronization, projection, data_proof):
+    """Verify the entire bounded interior before emitting a periodic template."""
+    if data_proof.status != "complete" or data_proof.unresolved:
+        raise ValueError("periodic folding requires complete access-version proof")
+    if data_proof.projection_digest != content_digest(
+        projection
+    ) or projection.synchronization_digest != content_digest(synchronization):
+        raise ValueError("pipeline proof input identity mismatch")
+    anchor, coordinates = _align_coordinates(synchronization)
+    by_axis = {c.axis_id: c for c in coordinates}
+    if len(by_axis) != len(coordinates):
+        raise ValueError("shared_axis_identity_across_actor_domains")
+    generation_by_event = {
+        g.release_event_id: g for g in synchronization.generations if g.release_event_id
+    }
+    repeated_barriers = {
+        g.barrier_identity
+        for g in synchronization.generations
+        if g.generation_number > 0
+    }
+    period = lcm(
+        *(
+            len(c.expected_arrivals_by_slot)
+            for c in synchronization.contracts
+            if any(
+                identity.endswith(":" + c.barrier_buffer_id)
+                or identity == c.barrier_buffer_id
+                for identity in repeated_barriers
+            )
+        )
+    )
+    normalized = {}
+    windows = defaultdict(list)
+    axis_values = defaultdict(set)
+    keys = {}
+    for node in projection.instances:
+        if not node.iteration_coordinates:
+            continue
+        if len(node.iteration_coordinates) != 1:
+            raise ValueError("nested_instance_time_coordinates_not_supported")
+        axis, value = node.iteration_coordinates[0]
+        coordinate = by_axis.get(axis)
+        if coordinate is None:
+            raise ValueError("finite_instance_has_unaligned_time_axis")
+        q = value + coordinate.offset
+        if node.actor_id != "cta.join":
+            if node.actor_id != coordinate.actor_id:
+                raise ValueError("instance_axis_actor_mismatch")
+            axis_values[axis].add(q)
+        group = generation_by_event.get(node.id)
+        key = (
+            ("join", group.barrier_identity, group.slot, q % period)
+            if group
+            else (node.source_phase_id, node.actor_id, node.kind, q % period)
+        )
+        normalized[node.id] = (key, q // period)
+        keys[key] = node
+        windows[q // period].append(key)
+    if set(axis_values) != set(by_axis):
+        raise ValueError("missing_aligned_axis_instances")
+    # Full node windows shared by all actor loops; then remove only the finite
+    # predecessor/successor fringe implied by the observed edge distances.
+    first = max((min(values) + period - 1) // period for values in axis_values.values())
+    last = min((max(values) + 1) // period - 1 for values in axis_values.values())
+    edge_windows = defaultdict(list)
+    edge_records = defaultdict(list)
+    distances = []
+    for edge in projection.edges:
+        a, b = normalized.get(edge.source_id), normalized.get(edge.target_id)
+        if a is None or b is None:
+            continue
+        distance = b[1] - a[1]
+        key = (a[0], edge.source_endpoint, b[0], distance, edge.reason)
+        edge_windows[b[1]].append(key)
+        edge_records[(b[1], key)].append(edge)
+        distances.append(distance)
+    first += max(0, max(distances, default=0))
+    last -= max(0, -min(distances, default=0))
+    verified = tuple(range(first, last + 1))
+    if len(verified) < 2:
+        raise ValueError("insufficient_complete_periodic_windows")
+    reference = verified[0]
+    nodes_pattern = Counter(windows[reference])
+    edges_pattern = Counter(edge_windows[reference])
+    if any(count != 1 for count in nodes_pattern.values()):
+        raise ValueError("duplicate_normalized_instance_identity")
+    if any(
+        Counter(windows[w]) != nodes_pattern
+        or Counter(edge_windows[w]) != edges_pattern
+        for w in verified
+    ):
+        raise ValueError("finite_interior_is_not_translation_invariant")
+    node_ids = {key: f"periodic:{i:04d}" for i, key in enumerate(sorted(nodes_pattern))}
+    reference_instances = {
+        key: node
+        for node in projection.instances
+        if (entry := normalized.get(node.id)) is not None
+        and (key := entry[0]) in node_ids
+        and entry[1] == reference
+    }
+    nodes = tuple(
+        FoldedPipelineNode(
+            node_ids[key],
+            n.source_phase_id,
+            n.actor_id,
+            n.kind,
+            key[-1],
+            n.workload_owner,
+            n.id,
+        )
+        for key, n in sorted(reference_instances.items())
+    )
+    edges = []
+    for key, count in sorted(edges_pattern.items()):
+        a, endpoint, b, distance, reason = key
+        if a not in node_ids or b not in node_ids:
+            raise ValueError("periodic_edge_endpoint_missing_from_template")
+        evidence = tuple(
+            sorted(
+                {eid for e in edge_records[(reference, key)] for eid in e.evidence_ids}
+            )
+        )
+        # Equal constraints need only one backend edge; preserve all evidence.
+        edges.append(
+            FoldedPipelineEdge(
+                node_ids[a], endpoint, node_ids[b], distance, reason, evidence
+            )
+        )
+    mapping = tuple(
+        (node.id, node_ids[key], window)
+        for node in projection.instances
+        if (entry := normalized.get(node.id)) is not None
+        and (key := entry[0]) in node_ids
+        and (window := entry[1]) is not None
+    )
+    mapped_ids = {row[0] for row in mapping}
+    return SourcePeriodicPipeline(
+        coordinates,
+        anchor,
+        period,
+        verified,
+        nodes,
+        tuple(edges),
+        mapping,
+        tuple(n.id for n in projection.instances if n.id not in mapped_ids),
+        content_digest(projection),
+    )

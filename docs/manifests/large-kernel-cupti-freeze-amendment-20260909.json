@@ -1,0 +1,74 @@
+{
+  "schema_version": "tilesight-large-kernel-cupti-freeze-amendment/v1",
+  "state": "frozen_before_first_cupti_capture",
+  "base_freeze_sha256": "ea7eab292bacc847c358dc5072c5119a8505aa551e3e7faf8876373a0eb0df9c",
+  "reason": "The existing audited CUPTI plugin uses disjoint cloned inputs. TileSight cache evidence models reuse within one kernel traversal and does not define cross-launch hot-cache state.",
+  "changes": {
+    "measurement.cache_policy": {
+      "from": "same_address_steady_state_no_l2_flush",
+      "to": "cross_launch_address_disjoint_no_explicit_l2_flush"
+    },
+    "execution_assumptions.cache_initial_state": {
+      "from": "steady-state after same-address warmup",
+      "to": "cross-launch-address-disjoint, no explicit L2 flush, physical entry cache contents not guaranteed"
+    },
+    "device.physical_index": {
+      "from": 2,
+      "to": 0,
+      "reason": "GPU 2 became occupied by an unrelated process before the first CUPTI capture; GPU 0 is the same locked-H200 class at 1500/3201 MHz."
+    },
+    "device.uuid": {
+      "from": "GPU-777ba55d-d138-d53a-4036-ffeba650c10f",
+      "to": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274"
+    }
+  },
+  "capture_argument_contract": {
+    "warmup": "The five warmup launches reuse the original fixture tensor arguments.",
+    "warmup_to_capture": "Every explicit tensor argument used by a captured launch is a clone whose storage does not overlap the original warmup arguments.",
+    "capture_to_capture": "Explicit tensor arguments belonging to different captured launches have non-overlapping storage.",
+    "non_tensor_arguments": "Scalar and configuration arguments preserve the frozen values.",
+    "cache_interpretation": "The protocol removes intentional same-address reuse across launches and preserves reuse within each kernel launch. It does not guarantee a physically cold L2 at kernel entry.",
+    "required_evidence": [
+      "actual captured launch count equals 20 in every accepted session",
+      "all explicit tensor arguments read or written by the target kernel were cloned",
+      "captured tensor storage does not overlap warmup storage",
+      "captured tensor storage does not overlap across launch ordinals"
+    ],
+    "clone_budget_mib": 49152,
+    "resource_policy": "If the frozen 20 non-overlapping capture argument sets cannot be allocated, record RESOURCE_EXHAUSTED; do not reduce the launch count silently."
+  },
+  "device_snapshot_before_first_cupti_capture": {
+    "observed_at": "2026-09-09T11:17:36+08:00",
+    "server": "183.166.183.33",
+    "hostname": "hd03-gpu2-0031",
+    "physical_index": 0,
+    "uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+    "name": "NVIDIA H200",
+    "architecture": "Hopper",
+    "sm_count": 132,
+    "memory_total_mib": 143771,
+    "mig_mode": "Disabled",
+    "ecc_mode": "Enabled",
+    "pstate": "P0",
+    "sm_clock_mhz": 1500,
+    "memory_clock_mhz": 3201,
+    "power_limit_w": 700.0,
+    "temperature_c": 33,
+    "persistence_mode": "Enabled",
+    "compute_mode": "Default",
+    "external_compute_processes_on_device": 0,
+    "snapshot_source": "nvidia-smi"
+  },
+  "unchanged": {
+    "case_count": 11,
+    "case_parameters": true,
+    "theoretical_work_ledger": true,
+    "precision_threshold": 0.1,
+    "timing_source": "CUPTI Activity",
+    "independent_sessions": 3,
+    "captured_launches_per_session": 20,
+    "admission_subtracted": false
+  },
+  "new_cupti_results_seen_before_amendment": false,
+  "model_results_used_to_choose_amendment": false
+}

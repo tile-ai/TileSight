@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from .branch_partition import prove_parameterized_selectors
 from .lowering.contracts import (
     AccessProjectionSet,
     InterpretedWork,
@@ -26,6 +27,7 @@ from .lowering.work import (
 )
 from .phase_facts import PhaseFactIndex
 from .semantic_order import semantic_region_preorder
+from .semantic_values import SemanticValueIndex
 from .source_dag import SourceDAG
 from .source_semantics import SourceSemanticIndex
 from .vnext_schema import KernelPlan, SemanticOperationFact
@@ -56,7 +58,9 @@ class WorkAccountingDisposition:
 
     semantic_operation_id: str
     phase_id: str
-    disposition: Literal["work", "structural_zero", "predicate_disabled"]
+    disposition: Literal[
+        "work", "structural_zero", "predicate_disabled", "unused_pure_definition"
+    ]
     reason: str
     evidence_ids: tuple[str, ...]
 
@@ -80,12 +84,11 @@ class _SemanticWorkFacts:
     buffer_shape_overrides: dict[str, tuple[int, ...]]
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "value_index", SemanticValueIndex(self.semantic))
         object.__setattr__(
             self, "domains", {item.id: item for item in self.semantic.domains}
         )
-        object.__setattr__(
-            self, "axes", {item.id: item for item in self.semantic.axes}
-        )
+        object.__setattr__(self, "axes", {item.id: item for item in self.semantic.axes})
         object.__setattr__(
             self, "buffers", {item.id: item for item in self.semantic.buffers}
         )
@@ -123,7 +126,11 @@ def _resolved_integer_bindings(
     """Resolve unambiguous TIR Bind definitions from the expression graph."""
 
     result = dict(base)
-    index = SourceSemanticIndex(semantic)
+    root = next(r for r in semantic.regions if r.id == semantic.root_region_id)
+    if root.source.details.get('workload_value_schema') == '1':
+        # All formal quantity fields are already projected by fact identity.
+        # Never turn buffer entry contents or local axis values into globals.
+        return result
     buffers = {item.id: item for item in semantic.buffers}
     for buffer_id, value in (buffer_values or {}).items():
         buffer = buffers.get(buffer_id)
@@ -147,36 +154,7 @@ def _resolved_integer_bindings(
                     f"single-iteration loop axis {axis.name!r} conflicts with binding"
                 )
             result[axis.name] = 0
-    definitions: dict[str, list[str]] = {}
-    for expression in semantic.expressions:
-        if expression.opcode.startswith("var:") and len(expression.operand_ids) == 1:
-            definitions.setdefault(
-                expression.opcode.removeprefix("var:"), []
-            ).append(expression.id)
-    changed = True
-    while changed:
-        changed = False
-        integer_context = {
-            key: value for key, value in result.items() if type(value) is int
-        }
-        for name, expression_ids in definitions.items():
-            if type(result.get(name)) is int:
-                continue
-            values = set()
-            for expression_id in expression_ids:
-                try:
-                    values.add(
-                        index.evaluate_expression(
-                            expression_id,
-                            integer_context,
-                            dict(buffer_values or {}),
-                        )
-                    )
-                except (ArithmeticError, ValueError):
-                    continue
-            if len(values) == 1:
-                result[name] = values.pop()
-                changed = True
+    # Local values are resolved by definition identity at their use sites.
     return result
 
 
@@ -218,23 +196,26 @@ def project_source_access_footprint(
     unknown = sorted(set(access_ids) - set(accesses))
     if unknown:
         raise ValueError(f"unknown semantic access ids: {unknown!r}")
-    work_axis_ids = tuple(
-        dict.fromkeys(
-            axis_id
-            for access_id in access_ids
-            for axis_id in accesses[access_id].enclosing_axis_ids
+    from .access_relations import AccessUseIndex
+
+    access_uses = AccessUseIndex(semantic)
+    read_bytes, write_bytes, records = 0, 0, ()
+    for access_id in access_ids:
+        work_axis_ids = tuple(
+            axis_id for axis_id in accesses[access_id].enclosing_axis_ids
             if axis_id not in domain_ownership.lifted_axis_ids
+            and axis_id not in access_uses.loop_bound_axis_ids(access_id)
         )
-    )
-    footprint = project_logical_access_footprint(
-        access_ids=access_ids,
-        facts=facts,
-        bindings=resolved,
-        work_axis_ids=work_axis_ids,
-    )
-    if footprint is None:
-        return None
-    read_bytes, write_bytes, records = footprint
+        footprint = project_logical_access_footprint(
+            access_ids=(access_id,), facts=facts, bindings=resolved,
+            work_axis_ids=work_axis_ids,
+        )
+        if footprint is None:
+            return None
+        reads, writes, access_records = footprint
+        read_bytes += reads
+        write_bytes += writes
+        records += access_records
     buffers = {item.id: item for item in semantic.buffers}
     return AccessProjectionSet(
         access_scopes=tuple(
@@ -282,6 +263,9 @@ def build_source_work_domain_ownership(
         periodic_axis_ids.clear()
     periodic_axis_ids.update(externally_iterated_axis_ids)
     finite_axis_ids = set(finite_region_axis_ids)
+    predicate_axis_ids = {
+        item.candidate_axis_id for item in prove_parameterized_selectors(semantic)
+    }
     ownership: list[WorkAxisOwnership] = []
     for axis in semantic.axes:
         binding = axis.binding_tag or ""
@@ -293,6 +277,8 @@ def build_source_work_domain_ownership(
             owner = "finite_region"
         elif axis.id in periodic_axis_ids:
             owner = "periodic_iteration"
+        elif axis.id in predicate_axis_ids:
+            owner = "predicate"
         else:
             continue
         extent: int | str = axis.extent
@@ -312,7 +298,9 @@ def build_source_work_domain_ownership(
                 source_fact_ids=(axis.id,),
             )
         )
-    return WorkDomainOwnership(tuple(sorted(ownership, key=lambda item: item.axis_fact_id)))
+    return WorkDomainOwnership(
+        tuple(sorted(ownership, key=lambda item: item.axis_fact_id))
+    )
 
 
 def build_source_multiplicity_ledger(
@@ -335,6 +323,9 @@ def build_source_multiplicity_ledger(
     }
     external = set(externally_iterated_axis_ids)
     finite = set(finite_region_axis_ids)
+    predicate_axes = {
+        item.candidate_axis_id for item in prove_parameterized_selectors(semantic)
+    }
     entries = []
     for axis in semantic.axes:
         loop = loop_by_axis.get(axis.id)
@@ -349,6 +340,8 @@ def build_source_multiplicity_ledger(
             owner = "finite_region"
         elif lift_periodic_axes and loop is not None and loop.id in periodic_loop_ids:
             owner = "periodic_iteration"
+        elif axis.id in predicate_axes:
+            owner = "predicate"
         else:
             owner = "work"
         if type(axis.extent) is int and axis.extent <= 0:
@@ -362,6 +355,7 @@ def build_source_multiplicity_ledger(
             "persistent_assignment": "source.persistent",
             "finite_region": "source.region",
             "periodic_iteration": "source.periodic",
+            "predicate": "source.predicate",
         }[owner]
         entries.append(
             MultiplicityLedgerEntry(
@@ -449,11 +443,10 @@ def project_source_work(
             and access.read_bytes == 0
             and access.write_bytes == 0
         )
+
     semantic_index = SourceSemanticIndex(source_dag.bundle.semantic)
     integer_bindings = {
-        key: value
-        for key, value in resolved_bindings.items()
-        if type(value) is int
+        key: value for key, value in resolved_bindings.items() if type(value) is int
     }
     operation_order = {
         operation.id: index for index, operation in enumerate(facts.operation_order())
@@ -484,6 +477,9 @@ def project_source_work(
             if not enabled:
                 disposition = "predicate_disabled"
                 reason = "operation predicate is false in the bound source scenario"
+            elif operation.id in facts.value_index.unused_definition_operation_ids():
+                disposition = "unused_pure_definition"
+                reason = "pure definition has no observable use"
             elif zero:
                 disposition = "structural_zero"
                 reason = "resolved compute and access work are both zero"

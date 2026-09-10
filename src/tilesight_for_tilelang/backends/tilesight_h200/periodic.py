@@ -7,8 +7,13 @@ import json
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
 
-from ...phase_facts import PhaseFactIndex
+from ...semantic_order import semantic_region_ancestors
 from ...source_dag import SourceDAG
+from ...source_semantics import SourceSemanticIndex
+from ...source_synchronization import (
+    existing_periodic_async_coverage, periodic_source_context_digest,
+)
+from ...source_work import resolve_source_integer_bindings
 from .capabilities import LoadedTileSight, load_official_tilesight
 from .memory_costs import TileSightMemoryCostProjection, bind_source_memory_costs
 from .operation_costs import (
@@ -80,6 +85,9 @@ class PeriodicTokenBufferEvidence:
     capacity: int
     capacity_source: Literal["buffer", "periodic_stages"]
     evidence_ids: tuple[str, ...]
+    acquire_offset_s: float = 0.0
+    release_offset_s: float | None = None
+    minimum_residence_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -116,6 +124,7 @@ class PeriodicLoopScheduleEvidence:
     unsupported_orderings: int | None = None
     official_callable: str | None = None
     reason: str | None = None
+    search_config: tuple[tuple[str, Any], ...] = ()
     _dag: Any | None = field(default=None, repr=False, compare=False)
     _envelope: Any | None = field(default=None, repr=False, compare=False)
 
@@ -136,6 +145,9 @@ class TileSightPeriodicProjection:
     operation_cost_digest: str
     memory_cost_digest: str
     loops: tuple[PeriodicLoopScheduleEvidence, ...]
+    _source_context_digest: str | None = field(default=None, repr=False, compare=False)
+    _source_pipeline: Any | None = field(default=None, repr=False, compare=False)
+    _source_pipeline_error: str | None = field(default=None, repr=False, compare=False)
 
     def payload(self) -> dict[str, Any]:
         loops = []
@@ -152,6 +164,8 @@ class TileSightPeriodicProjection:
             "operation_cost_digest": self.operation_cost_digest,
             "memory_cost_digest": self.memory_cost_digest,
             "loops": loops,
+            **({"source_pipeline": self._source_pipeline.payload()} if self._source_pipeline is not None else {}),
+            **({"source_pipeline_error": self._source_pipeline_error} if self._source_pipeline_error is not None else {}),
         }
 
     def digest(self) -> str:
@@ -164,13 +178,41 @@ class TileSightPeriodicProjection:
         return hashlib.sha256(encoded).hexdigest()
 
 
-def _phase_ids_by_annotation(source_dag: SourceDAG) -> dict[str, tuple[str, ...]]:
+def _phase_ids_by_annotation(
+    source_dag: SourceDAG,
+    parameter_bindings: dict[str, object] | None = None,
+    scalar_buffer_values: dict[str, int] | None = None,
+) -> dict[str, tuple[str, ...]]:
+    index = SourceSemanticIndex(source_dag.bundle.semantic)
+    bindings = resolve_source_integer_bindings(
+        source_dag.bundle.semantic, dict(parameter_bindings or {}), scalar_buffer_values
+    )
+    integers = {
+        key: value for key, value in bindings.items() if type(value) in {int, bool}
+    }
+    enabled = index.enabled_phase_ids(source_dag.graph.phases, integers)
+    semantic_loops = {item.id: item for item in source_dag.bundle.semantic.loops}
     result: dict[str, list[str]] = {
         item.id: [] for item in source_dag.graph.periodic_annotations
     }
-    for view in PhaseFactIndex.build(source_dag.bundle).views():
-        for annotation in view.periodic_annotations:
-            result[annotation.id].append(view.phase_id)
+    for phase in source_dag.graph.phases:
+        if phase.id not in enabled:
+            continue
+        ancestors = {
+            ancestor
+            for region_id in phase.semantic_region_ids
+            for ancestor in semantic_region_ancestors(
+                source_dag.bundle.semantic.regions, region_id
+            )
+        }
+        for annotation in source_dag.graph.periodic_annotations:
+            loop_regions = {
+                semantic_loops[loop_id].region_id
+                for loop_id in annotation.semantic_loop_ids
+                if loop_id in semantic_loops
+            }
+            if ancestors.intersection(loop_regions):
+                result[annotation.id].append(phase.id)
     return {key: tuple(value) for key, value in result.items()}
 
 
@@ -346,7 +388,7 @@ def _token_buffers(
         )
         if not producers or not consumers:
             continue
-        if len(producers) != 1 or len(consumers) != 1:
+        if len(producers) != 1:
             errors.append(f"pipeline buffer {item.id} has multiple periodic endpoints")
             continue
         if type(item.capacity) is int:
@@ -358,16 +400,17 @@ def _token_buffers(
         else:
             errors.append(f"pipeline buffer {item.id} has no source-level capacity")
             continue
-        tokens.append(
-            PeriodicTokenBufferEvidence(
-                item.id,
-                producers[0],
-                consumers[0],
-                capacity,
-                capacity_source,  # type: ignore[arg-type]
-                item.evidence_ids,
+        for index, consumer in enumerate(consumers):
+            tokens.append(
+                PeriodicTokenBufferEvidence(
+                    f"{item.id}.consumer.{index}",
+                    producers[0],
+                    consumer,
+                    capacity,
+                    capacity_source,  # type: ignore[arg-type]
+                    item.evidence_ids,
+                )
             )
-        )
     return tuple(tokens), tuple(errors)
 
 
@@ -411,6 +454,24 @@ def _schedule_loop(
     dependencies = _dependencies(source_dag, selected)
     tokens, token_errors = _token_buffers(source_dag, selected, annotation.stages)
     errors.extend(token_errors)
+    successors: dict[str, set[str]] = {}
+    for dependency in dependencies:
+        if dependency.iteration_distance == 0:
+            successors.setdefault(dependency.source_phase_id, set()).add(
+                dependency.target_phase_id
+            )
+    for token in tokens:
+        pending = list(successors.get(token.producer_phase_id, ()))
+        reached: set[str] = set()
+        while pending:
+            phase = pending.pop()
+            if phase not in reached:
+                reached.add(phase)
+                pending.extend(successors.get(phase, ()))
+        if token.consumer_phase_id not in reached:
+            errors.append(
+                f"pipeline buffer {token.token_id} has no data-ready dependency"
+            )
     orders = _resource_orders(source_dag, selected)
     periodic = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
     if errors:
@@ -463,6 +524,9 @@ def _schedule_loop(
                 item.producer_phase_id,
                 item.consumer_phase_id,
                 item.capacity,
+                acquire_offset=item.acquire_offset_s,
+                release_offset=item.release_offset_s,
+                minimum_residence=item.minimum_residence_s,
             )
             for item in tokens
         ),
@@ -472,7 +536,8 @@ def _schedule_loop(
             if item.applied_as == "fixed"
         ),
     )
-    envelope = periodic.schedule_periodic_dag(dag, config=search_config)
+    config = search_config if search_config is not None else periodic.SearchConfig()
+    envelope = periodic.schedule_periodic_dag(dag, config=config)
     lower = envelope.lower_bounds
     return PeriodicLoopScheduleEvidence(
         annotation_id=annotation.id,
@@ -501,6 +566,10 @@ def _schedule_loop(
         orderings_explored=envelope.orderings_explored,
         infeasible_orderings=envelope.infeasible_orderings,
         unsupported_orderings=envelope.unsupported_orderings,
+        search_config=tuple(sorted(asdict(config).items())),
+        reason=None
+        if envelope.search_complete
+        else "SEARCH_INCOMPLETE: reported witnesses cover only the explored resource orders",
         official_callable=(
             "tilesight.fused_op_pipeline_wave.periodic_schedule.schedule_periodic_dag"
         ),
@@ -521,6 +590,22 @@ def schedule_source_dag(
     """Calculate generic steady-state II from source facts and official TileSight."""
 
     loaded = load_official_tilesight(source_root)
+    uncovered = existing_periodic_async_coverage(source_dag)
+    if uncovered:
+        from .source_pipeline_costs import bind_official_pipeline_costs, schedule_official_source_pipeline
+
+        try:
+            costs = bind_official_pipeline_costs(source_dag, loaded,
+                parameter_bindings=parameter_bindings, buffer_shape_overrides=buffer_shape_overrides,
+                scalar_buffer_values=scalar_buffer_values)
+            pipeline = schedule_official_source_pipeline(costs, loaded, search_config)
+        except ValueError as error:
+            return TileSightPeriodicProjection(loaded.revision, "H200_SXM.microbench", "unsupported",
+                "not_computed", "not_computed", (), _source_pipeline_error=str(error))
+        return TileSightPeriodicProjection(loaded.revision, "H200_SXM.microbench", "complete",
+            costs.operation_cost.digest(), costs.memory_cost.digest(), (),
+            _source_context_digest=periodic_source_context_digest(source_dag, parameter_bindings,
+                buffer_shape_overrides, scalar_buffer_values), _source_pipeline=pipeline)
     if source_dag.periodic_readiness.status == "not_applicable":
         return TileSightPeriodicProjection(
             upstream_revision=loaded.revision,
@@ -539,7 +624,9 @@ def schedule_source_dag(
             memory_cost_digest="not_computed",
             loops=(),
         )
-    phase_ids = _phase_ids_by_annotation(source_dag)
+    phase_ids = _phase_ids_by_annotation(
+        source_dag, parameter_bindings, scalar_buffer_values
+    )
     # A persistent kernel needs a concrete assignment/sub-work context before
     # loop multiplicity can be costed.  That binding belongs to native.py's
     # persistent composer, not to this generic periodic projector.  Make the
@@ -630,6 +717,8 @@ def schedule_source_dag(
         operation_cost_digest=operation.digest(),
         memory_cost_digest=memory.digest(),
         loops=loops,
+        _source_context_digest=periodic_source_context_digest(
+            source_dag, parameter_bindings, buffer_shape_overrides, scalar_buffer_values),
     )
 
 

@@ -77,15 +77,21 @@ class CacheArchitectureSnapshot:
         _text("cache source_revision", self.source_revision)
         _positive_int("cache sm_count", self.sm_count)
         _positive_int("cache l2_capacity_bytes", self.l2_capacity_bytes)
-        _positive_int("cache smem_capacity_per_sm_bytes", self.smem_capacity_per_sm_bytes)
+        _positive_int(
+            "cache smem_capacity_per_sm_bytes", self.smem_capacity_per_sm_bytes
+        )
         optional = (
             self.l1_5_group_size,
             self.l1_5_capacity_per_group_bytes,
             self.l1_5_associativity,
             self.l1_5_cacheline_bytes,
         )
-        if any(item is None for item in optional) != all(item is None for item in optional):
-            raise ValueError("L1.5 architecture fields must be all present or all absent")
+        if any(item is None for item in optional) != all(
+            item is None for item in optional
+        ):
+            raise ValueError(
+                "L1.5 architecture fields must be all present or all absent"
+            )
         for label, value in zip(
             (
                 "l1_5_group_size",
@@ -128,7 +134,9 @@ class MemoryServiceCapacitySnapshot:
         names = tuple(item[0] for item in self.resource_sources)
         _unique("capacity resource source names", names, nonempty=True)
         if any(len(item) != 2 or not item[1] for item in self.resource_sources):
-            raise ValueError("capacity resource sources must contain (resource, derivation)")
+            raise ValueError(
+                "capacity resource sources must contain (resource, derivation)"
+            )
 
 
 @dataclass(frozen=True)
@@ -151,7 +159,11 @@ class CacheModelConfigSnapshot:
             raise ValueError("unsupported cache reuse-unit policy")
         _positive_int("L2 associativity", self.l2_associativity)
         _positive_int("L2 cache-line bytes", self.l2_cacheline_bytes)
-        _unique("cache-model field names", tuple(item[0] for item in self.field_sources), nonempty=True)
+        _unique(
+            "cache-model field names",
+            tuple(item[0] for item in self.field_sources),
+            nonempty=True,
+        )
         if any(len(item) != 2 or not item[1] for item in self.field_sources):
             raise ValueError("cache-model field sources must contain (field, source)")
 
@@ -193,7 +205,11 @@ class CacheProjectionPolicy:
             _positive_int("cache sample_budget", self.sample_budget)
         if type(self.seed) is not int or self.seed < 0:
             raise ValueError("cache seed must be a non-negative integer")
-        if self.reduction_mode not in {"auto", "stable_shadow_cohort", "anonymous_inner"}:
+        if self.reduction_mode not in {
+            "auto",
+            "stable_shadow_cohort",
+            "anonymous_inner",
+        }:
             raise ValueError("unknown cache reduction mode")
         if self.unknown_traversal not in {"reject", "row_major_if_proved"}:
             raise ValueError("unknown cache traversal policy")
@@ -212,6 +228,9 @@ class CacheTraversalSnapshot:
     sm_count: int
     row_panel: int | None = None
     wave_size: int | None = None
+    # Cache-coordinate order, not runtime CTA execution order. RowMajorTraversal
+    # varies the last coordinate fastest; retain the source binding explicitly.
+    coordinate_bindings: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         _positive_int("cache traversal sm_count", self.sm_count)
@@ -228,6 +247,23 @@ class CacheTraversalSnapshot:
 
 
 @dataclass(frozen=True)
+class CachePhaseAccessWork:
+    """Logical bytes for one phase occurrence, supplied by semantic Work."""
+
+    access_id: str
+    operation_id: str
+    phase_id: str
+    bytes_per_phase_occurrence: int | None
+
+    def __post_init__(self) -> None:
+        for name in ("access_id", "operation_id", "phase_id"):
+            _text(name, getattr(self, name))
+        value = self.bytes_per_phase_occurrence
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("phase access bytes must be nonnegative integers or unknown")
+
+
+@dataclass(frozen=True)
 class CacheProjectionRequest:
     schema_version: str
     bundle: AnalysisPlanBundle = field(repr=False, compare=False)
@@ -236,21 +272,43 @@ class CacheProjectionRequest:
     model_config: CacheModelConfigSnapshot
     policy: CacheProjectionPolicy = CacheProjectionPolicy()
     multiplicity: MultiplicityLedger | None = None
+    phase_access_work: tuple[CachePhaseAccessWork, ...] | None = None
     request_digest: str = field(init=False)
 
     def __post_init__(self) -> None:
         _text("cache request schema_version", self.schema_version)
         if type(self.bundle) is not AnalysisPlanBundle:
             raise TypeError("cache request requires an exact AnalysisPlanBundle")
-        if self.multiplicity is not None and type(self.multiplicity) is not MultiplicityLedger:
+        if (
+            self.multiplicity is not None
+            and type(self.multiplicity) is not MultiplicityLedger
+        ):
             raise TypeError("cache request multiplicity must be a MultiplicityLedger")
         PhaseFactIndex.build(self.bundle)
+        if self.phase_access_work is not None:
+            if self.multiplicity is None:
+                raise ValueError("phase access Work requires its multiplicity ledger")
+            if type(self.phase_access_work) is not tuple or any(
+                type(item) is not CachePhaseAccessWork for item in self.phase_access_work
+            ):
+                raise TypeError("phase access Work must contain CachePhaseAccessWork records")
+            _unique("phase access Work IDs", tuple(item.access_id for item in self.phase_access_work))
+            operations = {item.id: item for item in self.bundle.semantic.operations}
+            index = PhaseFactIndex.build(self.bundle)
+            for item in self.phase_access_work:
+                operation = operations.get(item.operation_id)
+                if operation is None or item.access_id not in operation.access_ids:
+                    raise ValueError("phase access Work has an invalid semantic owner")
+                if index.direct_phase_ids_for_semantic_fact(item.access_id) != (item.phase_id,):
+                    raise ValueError("phase access Work disagrees with direct phase ownership")
         _text("cache modeling_region_id", self.modeling_region_id)
         graph = self.bundle.resolved_schedule
         assert graph is not None
         regions = {item.id: item for item in graph.execution_regions}
         if self.modeling_region_id not in regions:
-            raise ValueError("cache modeling region does not exist in resolved schedule")
+            raise ValueError(
+                "cache modeling region does not exist in resolved schedule"
+            )
         owned_phases: list[str] = []
 
         def visit(region_id: str) -> None:
@@ -274,6 +332,8 @@ class CacheProjectionRequest:
                     "model_config": self.model_config,
                     "policy": self.policy,
                     "multiplicity": self.multiplicity,
+                    **({"phase_access_work": self.phase_access_work}
+                       if self.phase_access_work is not None else {}),
                 }
             ),
         )
@@ -319,20 +379,33 @@ class CacheAccessBinding:
             raise ValueError("unknown semantic cache placement")
         if self.tilesight_placement not in {"tile", "legacy_wave_boundary"}:
             raise ValueError("unknown TileSight cache placement")
-        if self.modeled_occurrence_scope not in {"once_per_inner_iteration", "once_per_outer_tile"}:
+        if self.modeled_occurrence_scope not in {
+            "once_per_inner_iteration",
+            "once_per_outer_tile",
+        }:
             raise ValueError("unknown cache occurrence scope")
         for label, value in (
-            ("cache events per phase occurrence", self.cache_events_per_phase_occurrence),
+            (
+                "cache events per phase occurrence",
+                self.cache_events_per_phase_occurrence,
+            ),
             ("inner expansion factor", self.inner_expansion_factor_for_kernel_report),
             ("cache repetitions", self.repetitions),
         ):
             _positive_int(label, value)
         if self.cache_events_per_phase_occurrence != self.repetitions:
             raise ValueError("cache event multiplicity must equal repetitions")
-        if self.modeled_occurrence_scope == "once_per_outer_tile" and self.inner_expansion_factor_for_kernel_report != 1:
-            raise ValueError("outer-tile cache event cannot expand across inner iterations")
+        if (
+            self.modeled_occurrence_scope == "once_per_outer_tile"
+            and self.inner_expansion_factor_for_kernel_report != 1
+        ):
+            raise ValueError(
+                "outer-tile cache event cannot expand across inner iterations"
+            )
         if self.frequency_weight != 1.0:
-            raise ValueError("generic cache projection requires frequency_weight == 1.0")
+            raise ValueError(
+                "generic cache projection requires frequency_weight == 1.0"
+            )
 
 
 @dataclass(frozen=True)
@@ -361,9 +434,18 @@ class MemoryResourceCostOwnership:
     def __post_init__(self) -> None:
         _text("memory owner phase ID", self.phase_id)
         _text("memory owner access ID", self.semantic_access_id)
-        if self.resource not in {"memory.ddr", "memory.l2", "memory.l1_5", "memory.smem"}:
+        if self.resource not in {
+            "memory.ddr",
+            "memory.l2",
+            "memory.l1_5",
+            "memory.smem",
+        }:
             raise ValueError("unknown memory resource")
-        if self.owner not in {"cache_hierarchy", "shared_memory_binder", "legacy_direct_stream"}:
+        if self.owner not in {
+            "cache_hierarchy",
+            "shared_memory_binder",
+            "legacy_direct_stream",
+        }:
             raise ValueError("unknown memory resource owner")
         if self.owner == "cache_hierarchy" and self.resource == "memory.smem":
             raise ValueError("cache hierarchy cannot own shared-memory numeric service")
@@ -395,17 +477,23 @@ class CacheProjectionReport:
                 or not self.uncovered_access_ids
                 or self.traversal_provenance is not None
             ):
-                raise ValueError("insufficient cache projection requires uncovered accesses and no problem")
+                raise ValueError(
+                    "insufficient cache projection requires uncovered accesses and no problem"
+                )
         else:
             if (
                 self.cache_problem_digest is None
                 or self.uncovered_access_ids
                 or type(self.traversal_provenance) is not CacheTraversalSnapshot
             ):
-                raise ValueError("usable cache projection requires a digest and full access coverage")
+                raise ValueError(
+                    "usable cache projection requires a digest and full access coverage"
+                )
             _digest("cache_problem_digest", self.cache_problem_digest)
         if self.status == "approximate" and not self.assumptions:
-            raise ValueError("approximate cache projection requires declared assumptions")
+            raise ValueError(
+                "approximate cache projection requires declared assumptions"
+            )
 
 
 @dataclass(frozen=True)
@@ -421,8 +509,12 @@ class CacheProjectionResult:
     def __post_init__(self) -> None:
         _digest("cache request digest", self.request_digest)
         usable = self.report.status in {"complete", "approximate"}
-        if usable != (self.problem is not None) or usable != (self.model_assumptions is not None):
-            raise ValueError("cache problem/assumptions disagree with projection status")
+        if usable != (self.problem is not None) or usable != (
+            self.model_assumptions is not None
+        ):
+            raise ValueError(
+                "cache problem/assumptions disagree with projection status"
+            )
         names = tuple(item.cache_access_name for item in self.bindings)
         _unique("cache binding names", names)
         binding_pairs = tuple(
@@ -432,9 +524,13 @@ class CacheProjectionResult:
         )
         if len(binding_pairs) != len(set(binding_pairs)):
             raise ValueError("one semantic cache event has multiple phase bindings")
-        owner_pairs = tuple((item.semantic_access_id, item.phase_id) for item in self.cost_ownership)
+        owner_pairs = tuple(
+            (item.semantic_access_id, item.phase_id) for item in self.cost_ownership
+        )
         if len(owner_pairs) != len(set(owner_pairs)):
-            raise ValueError("semantic access/phase pair must have exactly one cost owner")
+            raise ValueError(
+                "semantic access/phase pair must have exactly one cost owner"
+            )
         resource_keys = tuple(
             (item.phase_id, item.semantic_access_id, item.resource)
             for item in self.resource_cost_ownership
@@ -445,7 +541,9 @@ class CacheProjectionResult:
         uncovered = set(self.report.uncovered_access_ids)
         if covered != {access_id for access_id, _phase_id in binding_pairs}:
             raise ValueError("covered access IDs must equal cache bindings")
-        if covered | uncovered != {item.semantic_access_id for item in self.cost_ownership}:
+        if covered | uncovered != {
+            item.semantic_access_id for item in self.cost_ownership
+        }:
             raise ValueError("covered/uncovered access conservation failed")
         cache_owned = {
             (item.semantic_access_id, item.phase_id)
@@ -526,7 +624,11 @@ class AccessCacheEvidence:
 
     def __post_init__(self) -> None:
         _text("cache evidence access name", self.cache_access_name)
-        _unique("cache evidence semantic access IDs", self.semantic_access_ids, nonempty=True)
+        _unique(
+            "cache evidence semantic access IDs",
+            self.semantic_access_ids,
+            nonempty=True,
+        )
         _text("cache evidence phase ID", self.phase_id)
         for label in (
             "request_count",
@@ -550,9 +652,11 @@ class AccessCacheEvidence:
             _nonnegative_float(label, value)
             if value > 1.0 + 1e-12:
                 raise ValueError(f"{label} cannot exceed one")
-        if self.request_count and abs(
-            self.l1_5_hit_rate + self.l2_served_rate + self.ddr_miss_rate - 1.0
-        ) > 1e-9:
+        if (
+            self.request_count
+            and abs(self.l1_5_hit_rate + self.l2_served_rate + self.ddr_miss_rate - 1.0)
+            > 1e-9
+        ):
             raise ValueError("cache service rates must sum to one")
 
 
@@ -580,7 +684,11 @@ class MemoryHierarchyEvidence:
         _text("memory hierarchy tilesight_revision", self.tilesight_revision)
         if self.status not in {"complete", "approximate"}:
             raise ValueError("memory hierarchy evidence must be usable")
-        _unique("memory hierarchy access names", tuple(item.cache_access_name for item in self.per_access), nonempty=True)
+        _unique(
+            "memory hierarchy access names",
+            tuple(item.cache_access_name for item in self.per_access),
+            nonempty=True,
+        )
         for label in (
             "aggregate_l1_5_hit_rate",
             "aggregate_l2_hit_rate_of_l1_5_misses",

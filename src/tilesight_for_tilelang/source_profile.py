@@ -22,6 +22,7 @@ from .backends.tilesight_h200 import (
 from .entry import resolve_kernel_entry
 from .models import KernelEntry
 from .source_dag import SourceDAG, build_source_dag
+from .source_value_analysis import WorkloadValueAnalysis, prepare_source_values
 from .source_regions import (
     ExecutionRegionPlan,
     SourceBindingContext,
@@ -45,9 +46,20 @@ class SourceTileSightProfile:
     composite: TileSightCompositeProjection
     binding_context: SourceBindingContext | None = None
     execution_region_plan: ExecutionRegionPlan | None = None
+    value_analysis: WorkloadValueAnalysis | None = None
+    original_source_dag: SourceDAG | None = None
+
+    @property
+    def selected_latency(self):
+        """Select a complete legal scenario, not per-resource maxima."""
+        if self.native.scenario_results:
+            return self.native.periodic_worst_order
+        return self.native.periodic_best_order
 
     def payload(self) -> dict[str, Any]:
         semantic = self.source_dag.bundle.semantic
+        from .semantic_values import SemanticValueIndex
+
         return {
             "schema_version": SOURCE_PROFILE_SCHEMA_VERSION,
             "status": self.status,
@@ -63,6 +75,12 @@ class SourceTileSightProfile:
                 "periodic_regions": self.source_dag.assessment.periodic_region_count,
             },
             "source_dag": asdict(self.source_dag.assessment),
+            "value_analysis": None if self.value_analysis is None else self.value_analysis.payload(),
+            "original_source_dag": None if self.original_source_dag is None else asdict(self.original_source_dag.assessment),
+            "source_normalization": None
+            if self.source_dag.normalization is None
+            else asdict(self.source_dag.normalization),
+            "semantic_values": SemanticValueIndex(semantic).payload(),
             "source_binding_context": (
                 None if self.binding_context is None else asdict(self.binding_context)
             ),
@@ -83,12 +101,21 @@ class SourceTileSightProfile:
                         "owner": "tilesight.periodic_schedule.schedule_periodic_dag",
                     }
                     for item in self.periodic.loops
-                ],
+                ] + ([] if self.periodic._source_pipeline is None else [{
+                    "annotation_id": "source_pipeline",
+                    "best_s": self.periodic._source_pipeline.best_combined_ii_s / self.periodic._source_pipeline.costs.periodic.logical_iterations_per_period,
+                    "worst_s": self.periodic._source_pipeline.worst_combined_ii_s / self.periodic._source_pipeline.costs.periodic.logical_iterations_per_period,
+                    "owner": "tilesight.periodic_schedule.schedule_periodic_dag",
+                    "scope": "per logical iteration; combined period and finite boundaries in source_pipeline evidence",
+                }]),
                 "kernel_body_latency": {
+                    "selection_policy": 'maximum_workload_scenario' if self.native.scenario_results else 'periodic_best_order',
+                    "selected_order": 'periodic_worst_order' if self.native.scenario_results else 'periodic_best_order',
+                    "selected_scenario_id": max(self.native.scenario_results, key=lambda s: s.kernel_body_s).scenario_id if self.native.scenario_results else None,
                     "seconds": (
                         None
-                        if self.native.periodic_best_order is None
-                        else self.native.periodic_best_order.kernel_body_s
+                        if self.selected_latency is None
+                        else self.selected_latency.kernel_body_s
                     ),
                     "periodic_best_order_s": (
                         None
@@ -131,6 +158,7 @@ def profile_source_primfunc(
     source_ref: str | None = None,
     tilesight_source_root: str | None = None,
     runtime_arguments: tuple[Any, ...] = (),
+    input_values: Mapping[str, Any] | None = None,
 ) -> SourceTileSightProfile:
     """Profile one PrimFunc without compiling or querying a CUDA device."""
 
@@ -140,36 +168,68 @@ def profile_source_primfunc(
         specialization=dict(specialization or {}),
         source_ref=source_ref,
     )
+    original_source = source
     binding_context = build_source_binding_context(
         source,
         scalar_parameters=model_parameters,
         runtime_arguments=runtime_arguments,
         prim_func=prim_func,
     )
+    bound_parameters = dict(model_parameters)
+    bound_parameters.update(binding_context.scalar_values)
+    buffers = {b.id: b for b in source.bundle.semantic.buffers}
+    shape_bindings = {b.buffer_fact_id: b.shape for b in binding_context.buffer_shapes}
+    by_position = {b.source.details['parameter_index']: b for b in buffers.values() if 'parameter_index' in b.source.details}
+    from .workload_values import SourceValueError
+    if input_values is not None and not isinstance(input_values, Mapping):
+        raise SourceValueError('SOURCE_INPUT_INVALID', 'input_values must be an object')
+    for binding in binding_context.buffer_shapes:
+        buffer = buffers[binding.buffer_fact_id]
+        if (len(binding.shape) != len(buffer.shape) or binding.dtype != buffer.dtype
+            or any(type(n) is int and n != actual for n, actual in zip(buffer.shape, binding.shape))):
+            raise SourceValueError('SOURCE_INPUT_INVALID', 'runtime tensor metadata conflicts with TIR',
+                                   input=buffer.name, expected_shape=buffer.shape, actual_shape=binding.shape,
+                                   expected_dtype=buffer.dtype, actual_dtype=binding.dtype)
+    for expression in source.bundle.semantic.expressions:
+        details = expression.source.details
+        if 'shape_parameter_index' not in details or 'external_symbol_name' not in details:
+            continue
+        buffer = by_position.get(details['shape_parameter_index'])
+        if buffer is not None and buffer.id in shape_bindings:
+            name = details['external_symbol_name']
+            value = shape_bindings[buffer.id][details['shape_dimension']]
+            if name in bound_parameters and bound_parameters[name] != value:
+                raise SourceValueError('SOURCE_INPUT_INVALID', 'runtime shape conflicts with scalar binding', input=name)
+            bound_parameters[name] = value
+    effective_values = dict(input_values or {})
+    for binding in binding_context.scalar_buffer_values:
+        buffer = buffers[binding.buffer_fact_id]
+        value = {'kind': 'uniform_tensor', 'shape': list(buffer.shape), 'value': binding.value}
+        if buffer.name in effective_values and effective_values[buffer.name] != value:
+            raise SourceValueError('SOURCE_INPUT_INVALID', 'explicit input conflicts with scalar runtime argument', input=buffer.name)
+        effective_values[buffer.name] = value
+    source, bound_parameters, value_analysis = prepare_source_values(source, bound_parameters, effective_values)
     buffer_shape_overrides = {
         item.buffer_fact_id: item.shape for item in binding_context.buffer_shapes
     }
-    scalar_buffer_values = {
-        item.buffer_fact_id: int(item.value)
-        for item in binding_context.scalar_buffer_values
-    }
+    scalar_buffer_values = {}  # Entry values are resolved at use sites, never globally injected.
     periodic = schedule_source_dag(
         source,
         source_root=tilesight_source_root,
-        parameter_bindings=dict(model_parameters),
+        parameter_bindings=bound_parameters,
         buffer_shape_overrides=buffer_shape_overrides,
         scalar_buffer_values=scalar_buffer_values,
     )
     execution_region_plan = build_execution_region_plan(
         source,
-        parameter_bindings=dict(model_parameters),
+        parameter_bindings=bound_parameters,
         scalar_buffer_values=scalar_buffer_values,
         lift_periodic_axes=periodic.status == "complete",
     )
     native = model_source_native_latency(
         source,
         source_root=tilesight_source_root,
-        parameter_bindings=dict(model_parameters),
+        parameter_bindings=bound_parameters,
         buffer_shape_overrides=buffer_shape_overrides,
         scalar_buffer_values=scalar_buffer_values,
         periodic_projection=periodic,
@@ -178,20 +238,6 @@ def profile_source_primfunc(
     execution_region_plan = (
         native.effective_execution_region_plan or execution_region_plan
     )
-    declared_scenarios = tuple(
-        item.buffer_fact_id
-        for item in binding_context.scalar_buffer_values
-        if item.fidelity == "declared_scenario"
-    )
-    if declared_scenarios:
-        native = replace(
-            native,
-            assumptions=(
-                *native.assumptions,
-                "source integer-buffer values use the declared Python workload scenario: "
-                + ", ".join(declared_scenarios),
-            ),
-        )
     try:
         composite = model_source_composite(
             source,
@@ -239,6 +285,8 @@ def profile_source_primfunc(
         composite=composite,
         binding_context=binding_context,
         execution_region_plan=execution_region_plan,
+        value_analysis=value_analysis,
+        original_source_dag=original_source,
     )
 
 
@@ -250,7 +298,9 @@ def profile_source_file(
     specialization: Mapping[str, Any] | None = None,
     prim_func_name: str | None = None,
     kernel_id: str | None = None,
+    source_root: str | Path | None = None,
     tilesight_source_root: str | None = None,
+    input_values: Mapping[str, Any] | None = None,
 ) -> SourceTileSightProfile:
     """Load ``FILE:FUNCTION``, call ``get_tir()``, and run the source-only path."""
 
@@ -260,6 +310,7 @@ def profile_source_file(
         factory_args=dict(factory_args),
         specialization=dict(specialization or {}),
         prim_func_name=prim_func_name,
+        source_root=None if source_root is None else str(source_root),
     )
     resolved = resolve_kernel_entry(entry)
     profile = profile_source_primfunc(
@@ -269,6 +320,7 @@ def profile_source_file(
         specialization=entry.specialization,
         source_ref=resolved.artifact.canonical_file,
         tilesight_source_root=tilesight_source_root,
+        input_values=input_values,
     )
     return SourceTileSightProfile(
         status=profile.status,
@@ -276,6 +328,7 @@ def profile_source_file(
             **asdict(resolved.artifact),
             "factory_args": dict(entry.factory_args),
             "specialization": dict(entry.specialization),
+            **({"source_root": str(Path(source_root).expanduser().resolve())} if source_root is not None else {}),
         },
         source_dag=profile.source_dag,
         periodic=profile.periodic,
@@ -283,6 +336,8 @@ def profile_source_file(
         composite=profile.composite,
         binding_context=profile.binding_context,
         execution_region_plan=profile.execution_region_plan,
+        value_analysis=profile.value_analysis,
+        original_source_dag=profile.original_source_dag,
     )
 
 

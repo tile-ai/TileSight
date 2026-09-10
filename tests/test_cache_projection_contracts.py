@@ -50,9 +50,7 @@ from tilesight_for_tilelang.vnext_schema import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-OFFICIAL_TILESIGHT_ROOT = (
-    REPO_ROOT.parent / ".codex-tmp-tilesight-official-20260827"
-)
+OFFICIAL_TILESIGHT_ROOT = REPO_ROOT.parent / ".codex-tmp-tilesight-official-20260827"
 
 
 def _real_gemm_bundle(*, contraction_m: int | None = None) -> AnalysisPlanBundle:
@@ -61,10 +59,9 @@ def _real_gemm_bundle(*, contraction_m: int | None = None) -> AnalysisPlanBundle
     from tilesight_for_tilelang import vnext_codec
 
     payload = json.loads(
-        (
-            REPO_ROOT
-            / "tests/fixtures/stage7/tileops-ws-gemm-semantic.json"
-        ).read_text(encoding="utf-8")
+        (REPO_ROOT / "tests/fixtures/stage7/tileops-ws-gemm-semantic.json").read_text(
+            encoding="utf-8"
+        )
     )
 
     def migrate(value):
@@ -73,6 +70,9 @@ def _real_gemm_bundle(*, contraction_m: int | None = None) -> AnalysisPlanBundle
                 value["schema_version"] = VNEXT_SCHEMA_VERSION
             if value.get("$type") == "KernelPlan":
                 value.setdefault("calls", [])
+                value.setdefault("variable_definitions", [])
+            if value.get("$type") == "ValueExpressionFact":
+                value.setdefault("definition_id", None)
             if value.get("$type") == "SemanticOperationFact":
                 value.setdefault("call_occurrence_id", None)
             for item in value.values():
@@ -96,10 +96,7 @@ def _real_gemm_bundle(*, contraction_m: int | None = None) -> AnalysisPlanBundle
         "realized_trace",
     )
     bundle = AnalysisPlanBundle(
-        **{
-            name: vnext_codec._decode(payload[name], registry)
-            for name in init_fields
-        }
+        **{name: vnext_codec._decode(payload[name], registry) for name in init_fields}
     )
     if contraction_m is not None:
         operations = []
@@ -178,9 +175,7 @@ def _pointwise_cache_bundle(*, broadcast: bool) -> AnalysisPlanBundle:
         expressions=(expression,),
         domains=(replace(semantic.domains[0], shape=(1,)),),
     )
-    return resolve_schedule(
-        replace(bundle, semantic=semantic, physical_overlay=None)
-    )
+    return resolve_schedule(replace(bundle, semantic=semantic, physical_overlay=None))
 
 
 def _periodic_pointwise_cache_bundle() -> AnalysisPlanBundle:
@@ -384,8 +379,8 @@ class CacheProjectionContractTests(unittest.TestCase):
         full, digest, evidence_digests, shared_digests = provider.services(
             "phase.transfer", active_physical_sms=10
         )
-        tail, same_digest, same_evidence_digests, same_shared_digests = provider.services(
-            "phase.transfer", active_physical_sms=4
+        tail, same_digest, same_evidence_digests, same_shared_digests = (
+            provider.services("phase.transfer", active_physical_sms=4)
         )
         self.assertEqual(
             full,
@@ -657,7 +652,9 @@ class CacheProjectionContractTests(unittest.TestCase):
             "CACHE_PROJECTION_EMPTY_REGION_SET",
         )
 
-    def test_gemm_projection_rejects_fact_inconsistency_instead_of_using_shape_side_channel(self):
+    def test_gemm_projection_rejects_fact_inconsistency_instead_of_using_shape_side_channel(
+        self,
+    ):
         _import_official_cache()
         bundle = _real_gemm_bundle(contraction_m=64)
         request = CacheProjectionRequest(
@@ -680,8 +677,212 @@ class CacheProjectionContractTests(unittest.TestCase):
             projected.report.diagnostics[0].message,
         )
 
+    def test_default_cache_coordinates_follow_launch_binding_not_operand_role(self):
+        _import_official_cache()
+        from tilesight.tilesight_new_api.cache.traversal import iter_coordinates
+
+        original = _real_gemm_bundle()
+        for swap in (False, True):
+            with self.subTest(swap_xy=swap):
+                tags = {"blockIdx.x": "blockIdx.y", "blockIdx.y": "blockIdx.x"}
+                semantic = replace(
+                    original.semantic,
+                    axes=tuple(
+                        replace(
+                            axis,
+                            extent=3 if axis.binding_tag == "blockIdx.x" else 2,
+                            binding_tag=tags[axis.binding_tag]
+                            if swap
+                            else axis.binding_tag,
+                        )
+                        if axis.binding_tag in tags
+                        else axis
+                        for axis in original.semantic.axes
+                    ),
+                )
+                bundle = replace(original, semantic=semantic)
+                projected = project_cache_problem(
+                    CacheProjectionRequest(
+                        "cache-projection-request/v1",
+                        bundle,
+                        bundle.resolved_schedule.root_execution_region_id,
+                        _architecture(),
+                        _model_config(),
+                        CacheProjectionPolicy(
+                            sample_budget=None,
+                            unknown_traversal="row_major_if_proved",
+                            transaction_policy="payload_only",
+                        ),
+                    )
+                )
+                self.assertIsNotNone(projected.problem, projected.report.diagnostics)
+                problem = projected.problem
+                coords = list(iter_coordinates(problem.grid, problem.traversal))
+                self.assertEqual(len(coords), 6)
+                a, b = problem.accesses[:2]
+                accesses = [
+                    (a.region.index_map.key(c)[0], b.region.index_map.key(c)[0])
+                    for c in coords
+                ]
+                expected = (
+                    [(m, n) for n in range(3) for m in range(2)]
+                    if swap
+                    else [(m, n) for m in range(2) for n in range(3)]
+                )
+                self.assertEqual(accesses, expected)
+                self.assertEqual(
+                    projected.report.traversal_provenance.kind, "row_major"
+                )
+                self.assertEqual(
+                    projected.report.traversal_provenance.coordinate_bindings[-1][1],
+                    "blockIdx.x",
+                )
+                self.assertTrue(
+                    any(
+                        "not observed CTA execution order" in s
+                        for s in projected.report.assumptions
+                    )
+                )
+
+    def test_generic_cache_grid_uses_the_same_x_fastest_policy(self):
+        _import_official_cache()
+        from tilesight.tilesight_new_api.cache.traversal import iter_coordinates
+
+        original = _pointwise_cache_bundle(broadcast=False)
+        x = original.semantic.axes[0]
+        y = replace(
+            x,
+            id="axis:y",
+            stable_id="axis:y",
+            name="by",
+            extent=3,
+            binding_tag="blockIdx.y",
+        )
+        z = replace(
+            x,
+            id="axis:z",
+            stable_id="axis:z",
+            name="bz",
+            extent=2,
+            binding_tag="blockIdx.z",
+        )
+        semantic = replace(
+            original.semantic,
+            axes=(x, y, z),
+            launch=replace(original.semantic.launch, grid=(4, 3, 2)),
+            dispositions=tuple(
+                replace(item, fact_ids=(*item.fact_ids, y.id, z.id))
+                if item.occurrence_id in x.occurrence_ids
+                else item
+                for item in original.semantic.dispositions
+            ),
+        )
+        bundle = replace(original, semantic=semantic)
+        result = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                bundle.resolved_schedule.root_execution_region_id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(sample_budget=None),
+            )
+        )
+        self.assertIsNotNone(result.problem, result.report.diagnostics)
+        self.assertEqual(result.problem.grid.axes, ("z", "y", "x"))
+        self.assertEqual(result.problem.grid.shape, (2, 3, 4))
+        coords = list(iter_coordinates(result.problem.grid, result.problem.traversal))
+        self.assertEqual(
+            coords, [(z, y, x) for z in range(2) for y in range(3) for x in range(4)]
+        )
+        self.assertEqual(
+            result.report.traversal_provenance.coordinate_bindings,
+            (("z", "blockIdx.z"), ("y", "blockIdx.y"), ("x", "blockIdx.x")),
+        )
+
+    def test_explicit_swizzle_keeps_its_panel_traversal(self):
+        _import_official_cache()
+        from tilesight.tilesight_new_api.cache import PanelTraversal
+
+        from tilesight_for_tilelang.vnext_schema import SemanticAnnotationFact
+
+        original = _real_gemm_bundle()
+        expr = original.semantic.expressions[0]
+        name = replace(
+            expr,
+            id="swizzle:name",
+            stable_id="swizzle:name",
+            opcode="stringimm",
+            literal="rasterization2DRow",
+            operand_ids=(),
+        )
+        panel = replace(
+            expr,
+            id="swizzle:panel",
+            stable_id="swizzle:panel",
+            opcode="intimm",
+            literal=4,
+            operand_ids=(),
+        )
+        pair = replace(
+            expr,
+            id="swizzle:pair",
+            stable_id="swizzle:pair",
+            expression_class="compute",
+            literal=None,
+            operand_ids=(name.id, panel.id),
+        )
+        annotation = SemanticAnnotationFact(
+            "swizzle",
+            "swizzle",
+            expr.source,
+            expr.occurrence_ids,
+            "threadblock_swizzle_pattern",
+            value_expr_ids=(pair.id,),
+        )
+        semantic = replace(
+            original.semantic,
+            expressions=(*original.semantic.expressions, name, panel, pair),
+            annotations=(annotation,),
+            dispositions=tuple(
+                replace(
+                    item,
+                    fact_ids=(
+                        *item.fact_ids,
+                        name.id,
+                        panel.id,
+                        pair.id,
+                        annotation.id,
+                    ),
+                )
+                if item.occurrence_id in expr.occurrence_ids
+                else item
+                for item in original.semantic.dispositions
+            ),
+        )
+        bundle = replace(original, semantic=semantic)
+        result = project_cache_problem(
+            CacheProjectionRequest(
+                "cache-projection-request/v1",
+                bundle,
+                bundle.resolved_schedule.root_execution_region_id,
+                _architecture(),
+                _model_config(),
+                CacheProjectionPolicy(sample_budget=None),
+            )
+        )
+        self.assertIsNotNone(result.problem, result.report.diagnostics)
+        self.assertEqual(
+            result.problem.traversal, PanelTraversal(row_panel=4, sm_count=132)
+        )
+        self.assertEqual(
+            result.report.traversal_provenance.source, "semantic_threadblock_swizzle"
+        )
+
     def test_real_gemm_facts_match_official_cache_helper(self):
         SamplingConfig, gemm_cache_problem, model_cache = _import_official_cache()
+        from tilesight.tilesight_new_api.cache import RowMajorTraversal
+
         bundle = _real_gemm_bundle()
         request = CacheProjectionRequest(
             "cache-projection-request/v1",
@@ -699,7 +900,10 @@ class CacheProjectionContractTests(unittest.TestCase):
         self.assertEqual(projected.report.status, "approximate")
         self.assertEqual(len(projected.bindings), 3)
         self.assertEqual(
-            tuple(item.inner_expansion_factor_for_kernel_report for item in projected.bindings),
+            tuple(
+                item.inner_expansion_factor_for_kernel_report
+                for item in projected.bindings
+            ),
             (16, 16, 1),
         )
         official = gemm_cache_problem(
@@ -723,6 +927,12 @@ class CacheProjectionContractTests(unittest.TestCase):
             l1_5_cacheline_bytes=128,
             sampling=SamplingConfig(seed=0, sample_budget=None),
         )
+        # The helper defaults to a legacy panel traversal. The source has no
+        # swizzle and maps blockIdx.x to N, so the comparison must explicitly
+        # bind the source x-first policy, not inherit the helper's default.
+        official = replace(
+            official, traversal=RowMajorTraversal(wave_size=132, sm_count=132)
+        )
         self.assertEqual(projected.problem.grid, official.grid)
         self.assertEqual(projected.problem.traversal, official.traversal)
         self.assertEqual(projected.problem.l2, official.l2)
@@ -739,12 +949,18 @@ class CacheProjectionContractTests(unittest.TestCase):
 
         projected_result = model_cache(projected.problem)
         official_result = model_cache(official)
-        self.assertEqual(len(projected_result.per_access), len(official_result.per_access))
-        for actual, expected in zip(projected_result.per_access, official_result.per_access):
+        self.assertEqual(
+            len(projected_result.per_access), len(official_result.per_access)
+        )
+        for actual, expected in zip(
+            projected_result.per_access, official_result.per_access
+        ):
             for item in fields(type(expected)):
                 if item.name == "name":
                     continue
-                self.assertEqual(getattr(actual, item.name), getattr(expected, item.name))
+                self.assertEqual(
+                    getattr(actual, item.name), getattr(expected, item.name)
+                )
         self.assertEqual(projected_result.aggregate, official_result.aggregate)
         self.assertEqual(projected_result.traffic, official_result.traffic)
 
@@ -757,8 +973,14 @@ class CacheProjectionContractTests(unittest.TestCase):
             official_result.aggregate.l2_hit_rate,
         )
         self.assertEqual(
-            tuple(getattr(stable.total_traffic, item.name) for item in fields(stable.total_traffic)),
-            tuple(getattr(official_result.traffic, item.name) for item in fields(stable.total_traffic)),
+            tuple(
+                getattr(stable.total_traffic, item.name)
+                for item in fields(stable.total_traffic)
+            ),
+            tuple(
+                getattr(official_result.traffic, item.name)
+                for item in fields(stable.total_traffic)
+            ),
         )
 
     def test_full_bundle_entry_adds_only_available_physical_occupancy(self):
@@ -837,7 +1059,9 @@ class CacheProjectionContractTests(unittest.TestCase):
         self.assertEqual(observed[0].facts_digest, expected.facts_digest)
         self.assertIsNotNone(report.semantic_plan)
 
-    def test_formal_profile_keeps_numeric_path_when_optional_compilation_is_unavailable(self):
+    def test_formal_profile_keeps_numeric_path_when_optional_compilation_is_unavailable(
+        self,
+    ):
         from tilesight_for_tilelang.compiler import CompilationResult
         from tilesight_for_tilelang.lowering import build_stage4_reports
         from tilesight_for_tilelang.lowering.contracts import (
@@ -878,9 +1102,7 @@ class CacheProjectionContractTests(unittest.TestCase):
 
         def capture(plan, **kwargs):
             observed.append(plan)
-            return analysis, readiness, TileSightLoweringSuite(
-                kwargs["case_id"], {}
-            )
+            return analysis, readiness, TileSightLoweringSuite(kwargs["case_id"], {})
 
         compile_failure = CompilationResult(
             None,
@@ -954,11 +1176,13 @@ class CacheProjectionContractTests(unittest.TestCase):
     def test_compiled_kernel_identity_has_one_product_parser(self):
         source = (
             'extern "C" __global__ void '
-            '__launch_bounds__(256, 1) main_kernel(float* a) { a[0] = 0; }'
+            "__launch_bounds__(256, 1) main_kernel(float* a) { a[0] = 0; }"
         )
         self.assertEqual(compiled_kernel_name_from_cuda(source), "main_kernel")
         with self.assertRaisesRegex(ValueError, "exactly one"):
-            compiled_kernel_name_from_cuda(source + source.replace("main_kernel", "other"))
+            compiled_kernel_name_from_cuda(
+                source + source.replace("main_kernel", "other")
+            )
 
     def test_request_digest_is_deterministic_and_index_is_internal(self):
         bundle = _bundle()
@@ -984,7 +1208,9 @@ class CacheProjectionContractTests(unittest.TestCase):
             CacheProjectionPolicy(sample_budget=None),
         )
         self.assertEqual(first.request_digest, second.request_digest)
-        self.assertEqual(first.phase_fact_index().bundle.facts_digest, bundle.facts_digest)
+        self.assertEqual(
+            first.phase_fact_index().bundle.facts_digest, bundle.facts_digest
+        )
         self.assertEqual(
             first.request_digest,
             content_digest(
@@ -1042,7 +1268,11 @@ class CacheProjectionContractTests(unittest.TestCase):
             object(),
             assumptions,
             (binding,),
-            (AccessCostOwnership("access:a", "phase:a", "cache_hierarchy", ("fact:a",)),),
+            (
+                AccessCostOwnership(
+                    "access:a", "phase:a", "cache_hierarchy", ("fact:a",)
+                ),
+            ),
             (
                 MemoryResourceCostOwnership(
                     "phase:a", "access:a", "memory.ddr", "cache_hierarchy", ("fact:a",)

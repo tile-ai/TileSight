@@ -20,6 +20,7 @@ from .semantic_handler_registry import (
     register_semantic_tileop_handler,
 )
 from .semantic_literals import float_literal_from_value
+from .semantic_values import PURE_VALUE_EFFECTS
 from .vnext_schema import (
     VNEXT_SCHEMA_VERSION,
     AccessCanonicalizationEvidence,
@@ -29,6 +30,7 @@ from .vnext_schema import (
     CandidateScheduleAction,
     ContractionDomainEvidence,
     ControlFact,
+    DependencyDerivationEvidence,
     DerivedEvidenceRecord,
     LogicalDomainFact,
     LogicalMultiplicityEvidence,
@@ -46,6 +48,7 @@ from .vnext_schema import (
     SemanticRegionFact,
     SemanticStateCarryFact,
     ValueExpressionFact,
+    VariableDefinitionFact,
 )
 
 _FOR_KIND = {
@@ -335,6 +338,22 @@ class _SemanticExtractor:
         self.kernel_id = kernel_id
         self.extern_mode = extern_mode
         self.prim_func = snapshot.prim_func
+        self.external_value_symbols: dict[Any, dict[str, Any]] = {}
+        for parameter_index, parameter in enumerate(self.prim_func.params):
+            if parameter not in self.prim_func.buffer_map:
+                self.external_value_symbols[parameter] = {
+                    "external_symbol_name": _plain_string(parameter.name),
+                    "parameter_index": parameter_index,
+                }
+            else:
+                parameter_buffer = self.prim_func.buffer_map[parameter]
+                for dimension, extent in enumerate(parameter_buffer.shape):
+                    if type(extent).__name__ == "Var":
+                        self.external_value_symbols.setdefault(extent, {
+                            "external_symbol_name": _plain_string(extent.name),
+                            "shape_parameter_index": parameter_index,
+                            "shape_dimension": dimension,
+                        })
         self.occurrence_ids = tuple(
             f"occ:{item.source_path}" for item in census.occurrences
         )
@@ -370,7 +389,10 @@ class _SemanticExtractor:
         self.region_stack: list[str] = []
         self.axis_stack: list[str] = []
         self.logical_axis_stack: list[str] = []
-        self.bindings: dict[str, str] = {}
+        self.axis_variable_bindings: dict[Any, str] = {}
+        self.bindings: dict[Any, VariableDefinitionFact] = {}
+        self.variable_definitions: list[VariableDefinitionFact] = []
+        self.local_variables: set[Any] = set()
         self.let_bindings: dict[Any, Any] = {}
         self.counts: dict[str, int] = defaultdict(int)
         self.stable_counts: dict[str, int] = defaultdict(int)
@@ -405,6 +427,8 @@ class _SemanticExtractor:
 
         def visit(node: Any) -> bool:
             nonlocal position
+            if type(node).__name__ in {"Bind", "LetStmt", "Let"}:
+                self.local_variables.add(node.var)
             if position >= len(self.occurrence_ids):
                 raise ValueError("TIR preorder contains more nodes than its census")
             self.node_occurrences[_node_key(node)].append(self.occurrence_ids[position])
@@ -547,6 +571,7 @@ class _SemanticExtractor:
                 self.axes,
                 self.buffers,
                 self.expressions,
+                self.variable_definitions,
                 self.calls,
                 self.accesses,
                 self.domains,
@@ -735,6 +760,14 @@ class _SemanticExtractor:
         )
         self.buffers.append(fact)
         self.buffer_ids[identity_key] = buffer_id
+        shape_refs = tuple(None if type(x) is int else self._expression(
+            node, occurrence_id, disposition_state="decoded_region_metadata"
+        ) for x, node in zip(display[2], buffer.shape))
+        if any(shape_refs):
+            pos = next(i for i, b in enumerate(self.buffers) if b.id == buffer_id)
+            self.buffers[pos] = replace(fact, source=replace(fact.source, details={
+                **dict(fact.source.details), "shape_expr_ids": shape_refs,
+            }))
         self._own(occurrence_id, buffer_id, "decoded_region_metadata")
         return buffer_id
 
@@ -783,6 +816,7 @@ class _SemanticExtractor:
         opaque_call_identity: str | None = None
         opaque_call_occurrence: str | None = None
         opaque_call_surface = None
+        definition_id = None
         effectful_call_surface = None
         call_argument_expr_ids: tuple[str | None, ...] | None = None
         if isinstance(node, tirx.BufferLoad):
@@ -819,8 +853,14 @@ class _SemanticExtractor:
             expression_class = "reference"
             variable_name = _plain_string(getattr(node, "name", node))
             opcode = f"var:{variable_name}"
-            if variable_name in self.bindings:
-                operands.append(self.bindings[variable_name])
+            if node in self.bindings:
+                definition = self.bindings[node]
+                operands.append(definition.value_expr_id)
+                definition_id = definition.id
+            elif node in self.local_variables:
+                # A lexical definition outside the active scope is not a new
+                # runtime parameter. Preserve it as unresolved semantic input.
+                expression_class = "unknown"
             literal = None
         elif node_type == "Cast":
             expression_class = "cast"
@@ -862,11 +902,7 @@ class _SemanticExtractor:
                 if isinstance(callee_symbol, str):
                     external_callee = callee_symbol
             call_surface = resolve_call_surface(call_operator, external_callee)
-            computational_effects = {
-                "pure_arithmetic",
-                "conversion",
-                "sfu",
-            }
+            computational_effects = PURE_VALUE_EFFECTS
             expression_class = "compute" if call_surface is not None else "unknown"
             if call_surface is not None and call_surface.semantic_opcode is not None:
                 opcode = call_surface.semantic_opcode
@@ -904,6 +940,9 @@ class _SemanticExtractor:
                 for field in ("condition", "true_value", "false_value")
             )
             literal = None
+        elif node_type == "Let":
+            expression_class = "unknown"
+            literal = None
         elif literal is None:
             generic_fields = tuple(
                 field
@@ -921,12 +960,24 @@ class _SemanticExtractor:
                     for field in generic_fields
                 )
         expression_id = self._new_id("expr")
+        expression_source = self._source(occurrence_id)
+        if node_type == "Var" and node in self.axis_variable_bindings:
+            expression_source = replace(
+                expression_source,
+                details={**dict(expression_source.details),
+                         "bound_axis_fact_id": self.axis_variable_bindings[node]},
+            )
+        elif node_type == "Var" and definition_id is None and node in self.external_value_symbols:
+            expression_source = replace(
+                expression_source,
+                details={**dict(expression_source.details), **self.external_value_symbols[node]},
+            )
         fact = ValueExpressionFact(
             expression_id,
             self._stable_id(
                 "expr", occurrence_id, (opcode, tuple(operands), root_kind, literal)
             ),
-            self._source(occurrence_id),
+            expression_source,
             (occurrence_id,),
             root_kind,
             opcode,
@@ -935,6 +986,7 @@ class _SemanticExtractor:
             tuple(operands),
             literal,
             access_leaf_id,
+            definition_id,
         )
         self.expressions.append(fact)
         self._own(occurrence_id, expression_id, disposition_state)
@@ -974,7 +1026,8 @@ class _SemanticExtractor:
                 ),
                 self._source(call_occurrence),
                 (call_occurrence,),
-                effectful_call_surface.semantic_kind or (
+                effectful_call_surface.semantic_kind
+                or (
                     "atomic"
                     if "atomic" in effectful_call_surface.effect_set
                     else "memory"
@@ -1202,7 +1255,23 @@ class _SemanticExtractor:
         )
         self.operations.append(operation)
         self._operation_region(occurrence_id, operation)
-        self.bindings[_plain_string(bind.var.name)] = value_id
+        operation = self.operations[-1]
+        definition_id = self._new_id("definition")
+        definition = VariableDefinitionFact(
+            definition_id,
+            self._stable_id("definition", occurrence_id, (operation.id, value_id)),
+            self._source(occurrence_id),
+            (occurrence_id,),
+            _plain_string(bind.var.name),
+            "let_stmt" if type(bind).__name__ == "LetStmt" else "bind",
+            value_id,
+            operation.id,
+            operation.region_id,
+            operation.domain_id,
+        )
+        self.variable_definitions.append(definition)
+        self.bindings[bind.var] = definition
+        self._own(occurrence_id, definition.id, "decoded_operation")
 
     def _call_name(self, call: Any) -> str:
         return _plain_string(getattr(call.op, "name", call.op))
@@ -1365,12 +1434,23 @@ class _SemanticExtractor:
         name: str,
         extent: int | str,
         kind: str,
+        *,
+        extent_access_id: str | None = None,
+        extent_dimension: int | None = None,
     ) -> str:
         axis_id = self._new_id("axis")
+        details = {"quantity_region_id": self.region_stack[-1]}
+        if extent_access_id is not None and extent_dimension is not None:
+            access = next(a for a in self.accesses if a.id == extent_access_id)
+            refs = access.source.details.get('region_shape_expr_ids', ())
+            if extent_dimension < len(refs):
+                details['extent_expr_id'] = refs[extent_dimension]
+                details['extent_access_id'] = extent_access_id
+                details['extent_dimension'] = extent_dimension
         axis = SemanticAxisFact(
             axis_id,
             self._stable_id("axis", occurrence_id, (name, extent, kind)),
-            self._source(occurrence_id),
+            replace(self._source(occurrence_id), details=details),
             (occurrence_id,),
             name,
             extent,
@@ -1406,7 +1486,12 @@ class _SemanticExtractor:
                 occurrence_id,
                 (buffer_id, access_kind, index_ids, shape, requested_transport),
             ),
-            self._source(occurrence_id),
+            replace(self._source(occurrence_id), details={
+                "region_shape_expr_ids": tuple(None if type(x) is int else self._expression(
+                    self._bound_expression(item.extent), occurrence_id,
+                    disposition_state="decoded_region_metadata"
+                ) for x, item in zip(shape, range_items)),
+            }),
             (occurrence_id,),
             buffer_id,
             access_kind,
@@ -1440,7 +1525,29 @@ class _SemanticExtractor:
         from .tilelang_compat import build_tileop
 
         built = build_tileop(call)
-        return handler(self, built, occurrence_id, name)
+        decoded = handler(self, built, occurrence_id, name)
+        surface = resolve_call_surface(name)
+        if surface is not None and surface.synchronization_protocol == "tma_submit":
+            annotations = getattr(call, "annotations", None)
+            barrier = annotations.get("barrier") if annotations is not None else None
+            if barrier is not None:
+                from tvm import tirx
+
+                if not isinstance(barrier, tirx.BufferLoad) or len(barrier.indices) != 1:
+                    raise ValueError("TMA completion barrier must be a one-slot BufferLoad")
+                buffer_id = self._add_buffer(barrier.buffer, occurrence_id, "workspace")
+                slot_id = self._expression(
+                    barrier.indices[0], occurrence_id,
+                    disposition_state="decoded_region_metadata",
+                )
+                kind, accesses, domain, payload, effect = decoded
+                decoded = (kind, accesses, domain, replace(
+                    payload, arguments=(*payload.arguments, PrimitiveArgument(
+                        "completion_barrier", "synchronization",
+                        semantic_fact_ids=(buffer_id,), value_expr_ids=(slot_id,),
+                    )),
+                ), effect)
+        return decoded
 
     def _decode_builtin_tileop(
         self,
@@ -1471,7 +1578,8 @@ class _SemanticExtractor:
             )
             access_ids.extend((source_id, target_id))
             axes = tuple(
-                self._primitive_axis(occurrence_id, f"copy_d{index}", extent, "spatial")
+                self._primitive_axis(occurrence_id, f"copy_d{index}", extent, "spatial",
+                                     extent_access_id=target_id, extent_dimension=index)
                 for index, extent in enumerate(target_shape)
             )
             domain_id = self._add_domain(occurrence_id, axes, target_shape)
@@ -1490,7 +1598,8 @@ class _SemanticExtractor:
             )
             access_ids.append(target_id)
             axes = tuple(
-                self._primitive_axis(occurrence_id, f"fill_d{index}", extent, "spatial")
+                self._primitive_axis(occurrence_id, f"fill_d{index}", extent, "spatial",
+                                     extent_access_id=target_id, extent_dimension=index)
                 for index, extent in enumerate(target_shape)
             )
             domain_id = self._add_domain(occurrence_id, axes, target_shape)
@@ -1634,6 +1743,7 @@ class _SemanticExtractor:
                     f"reduce_d{index}",
                     extent,
                     "reduction" if index == reduction_dimension else "spatial",
+                    extent_access_id=source_id, extent_dimension=index,
                 )
                 for index, extent in enumerate(source_shape)
             )
@@ -1789,14 +1899,12 @@ class _SemanticExtractor:
             self.region_by_id[control_region_id].control_id = control_id
             self._own(occurrence_id, control_id, "decoded_control")
             if kind == "persistent_break" and loop_region_id is not None:
-                self.region_by_id[loop_region_id].kind = "persistent_loop"
+                # The call identity is historical; a break is not proof of a
+                # persistent task-assignment loop. Preserve the original kind.
                 for index, loop in enumerate(self.loops):
                     if loop.region_id == loop_region_id:
                         self.loops[index] = replace(
                             loop,
-                            loop_kind="persistent",
-                            persistent=True,
-                            work_assignment_expr_id=None,
                             exit_control_ids=(*loop.exit_control_ids, control_id),
                         )
                         break
@@ -2018,6 +2126,14 @@ class _SemanticExtractor:
         root_occurrence = self.occurrence_ids[0]
         root_region_id = self._new_region(root_occurrence, "kernel", parent_id=None)
         self.region_stack.append(root_region_id)
+        self.region_by_id[root_region_id].source = replace(
+            self.region_by_id[root_region_id].source,
+            details={**dict(self.region_by_id[root_region_id].source.details),
+                     "scalar_parameters": [
+                         {"index": i, "name": _plain_string(p.name), "dtype": _plain_string(p.dtype)}
+                         for i, p in enumerate(self.prim_func.params) if p not in self.prim_func.buffer_map
+                     ]},
+        )
 
         output_indices: set[int] = set()
         attrs = self.prim_func.attrs
@@ -2027,25 +2143,33 @@ class _SemanticExtractor:
             output_indices = {item if item >= 0 else size + item for item in raw}
         for index, param in enumerate(self.prim_func.params):
             if param in self.prim_func.buffer_map:
-                self._add_buffer(
+                parameter_buffer_id = self._add_buffer(
                     self.prim_func.buffer_map[param],
                     root_occurrence,
                     "output" if index in output_indices else "input",
                 )
+                parameter_buffer = self.prim_func.buffer_map[param]
+                for position, fact in enumerate(self.buffers):
+                    if fact.id == parameter_buffer_id:
+                        self.buffers[position] = replace(fact, source=replace(fact.source, details={
+                            **dict(fact.source.details), "parameter_index": index,
+                        }))
+                        break
 
         extractor = self
 
         @tirx.functor.visitor
         class Visitor(tirx.functor.PyStmtExprVisitor):
             def visit_let_stmt_(self, op: Any) -> None:
-                occurrence_id = extractor._occurrence(op)
-                extractor.states[occurrence_id] = "decoded_region_metadata"
+                old_bindings = dict(extractor.bindings)
+                extractor._visit_bind(op)
                 previous = extractor.let_bindings.get(op.var)
                 had_previous = op.var in extractor.let_bindings
                 extractor.let_bindings[op.var] = extractor._bound_expression(op.value)
                 try:
                     super().visit_let_stmt_(op)
                 finally:
+                    extractor.bindings = old_bindings
                     if had_previous:
                         extractor.let_bindings[op.var] = previous
                     else:
@@ -2065,20 +2189,47 @@ class _SemanticExtractor:
                 super().visit_bind_(op)
 
             def visit_seq_stmt_(self, op: Any) -> None:
+                old_bindings = dict(extractor.bindings)
                 occurrence_id = extractor._occurrence(op)
                 region_id = extractor._new_region(occurrence_id, "sequence")
                 extractor.region_stack.append(region_id)
                 super().visit_seq_stmt_(op)
                 extractor.region_stack.pop()
+                extractor.bindings = old_bindings
 
             def visit_sblock_(self, op: Any) -> None:
+                old_bindings = dict(extractor.bindings)
                 occurrence_id = extractor._occurrence(op)
                 region_id = extractor._new_region(occurrence_id, "native")
                 for buffer in op.alloc_buffers:
                     extractor._add_buffer(buffer, occurrence_id, "workspace")
+                initializers = op.annotations.get("barrier_init")
+                if initializers is not None:
+                    ordered_initializers = []
+                    for data, counts in initializers.items():
+                        matches = [b for b in op.alloc_buffers if b.data.same_as(data)]
+                        if len(matches) != 1:
+                            raise ValueError("barrier_init must identify one allocated buffer")
+                        buffer_id = extractor._add_buffer(matches[0], occurrence_id, "workspace")
+                        ordered_initializers.append((buffer_id, counts))
+                    for buffer_id, counts in sorted(ordered_initializers):
+                        count_ids = tuple(extractor._expression(
+                            value, occurrence_id, disposition_state="decoded_region_metadata",
+                        ) for value in counts)
+                        annotation_id = extractor._new_id("annotation")
+                        extractor.annotations.append(SemanticAnnotationFact(
+                            annotation_id,
+                            extractor._stable_id("annotation", occurrence_id,
+                                                 ("tilelang.barrier_init.v1", buffer_id)),
+                            extractor._source(occurrence_id), (occurrence_id,),
+                            "tilelang.barrier_init.v1", target_fact_ids=(buffer_id,),
+                            value_expr_ids=count_ids,
+                        ))
+                        extractor._own(occurrence_id, annotation_id, "decoded_region_metadata")
                 extractor.region_stack.append(region_id)
                 super().visit_sblock_(op)
                 extractor.region_stack.pop()
+                extractor.bindings = old_bindings
 
             def visit_if_then_else_(self, op: Any) -> None:
                 occurrence_id = extractor._occurrence(op)
@@ -2129,13 +2280,16 @@ class _SemanticExtractor:
                 extractor.controls.append(control)
                 extractor.region_by_id[branch_id].control_id = control_id
                 extractor._own(occurrence_id, control_id, "decoded_control")
+                old_bindings = dict(extractor.bindings)
                 extractor.region_stack.append(true_id)
                 self.visit_stmt(op.then_case)
                 extractor.region_stack.pop()
+                extractor.bindings = dict(old_bindings)
                 if op.else_case is not None and false_id is not None:
                     extractor.region_stack.append(false_id)
                     self.visit_stmt(op.else_case)
                     extractor.region_stack.pop()
+                    extractor.bindings = old_bindings
 
             def visit_attr_stmt_(self, op: Any) -> None:
                 occurrence_id = extractor._occurrence(op)
@@ -2191,7 +2345,16 @@ class _SemanticExtractor:
                         occurrence_id,
                         (raw_kind, _extent(bound_extent), thread_tag),
                     ),
-                    extractor._source(occurrence_id),
+                    replace(
+                        extractor._source(occurrence_id),
+                        details={
+                            "axis_min": _extent(extractor._bound_expression(op.min)),
+                            "axis_min_expr_id": None if type(_extent(extractor._bound_expression(op.min))) is int else extractor._expression(
+                                extractor._bound_expression(op.min), occurrence_id,
+                                disposition_state="decoded_region_metadata",
+                            ),
+                        },
+                    ),
                     (occurrence_id,),
                     _plain_string(op.loop_var.name),
                     _extent(bound_extent),
@@ -2226,7 +2389,9 @@ class _SemanticExtractor:
                     region_id,
                     axis_id,
                     "pipelined" if pipelined else "finite",
-                    _extent(bound_extent) if type(_extent(bound_extent)) is int else None,
+                    _extent(bound_extent)
+                    if type(_extent(bound_extent)) is int
+                    else None,
                     (
                         None
                         if type(_extent(bound_extent)) is int
@@ -2258,12 +2423,17 @@ class _SemanticExtractor:
                     )
                 extractor.region_stack.append(region_id)
                 extractor.axis_stack.append(axis_id)
+                old_axis_bindings = dict(extractor.axis_variable_bindings)
+                extractor.axis_variable_bindings[op.loop_var] = axis_id
                 if axis_kind in {"serial", "parallel", "vectorized", "unrolled"}:
                     extractor.logical_axis_stack.append(axis_id)
+                old_bindings = dict(extractor.bindings)
                 super().visit_for_(op)
+                extractor.bindings = old_bindings
                 if axis_kind in {"serial", "parallel", "vectorized", "unrolled"}:
                     extractor.logical_axis_stack.pop()
                 extractor.axis_stack.pop()
+                extractor.axis_variable_bindings = old_axis_bindings
                 extractor.region_stack.pop()
 
             def visit_buffer_store_(self, op: Any) -> None:
@@ -2332,6 +2502,7 @@ class _SemanticExtractor:
             buffers=tuple(self.buffers),
             launch=launch,
             expressions=tuple(self.expressions),
+            variable_definitions=tuple(self.variable_definitions),
             calls=tuple(self.calls),
             accesses=tuple(self.accesses),
             domains=tuple(self.domains),
@@ -2352,7 +2523,42 @@ class _SemanticExtractor:
 
     def _derive(self, plan: Any) -> tuple[DerivedEvidenceRecord, ...]:
         evidence: list[DerivedEvidenceRecord] = []
+        from .semantic_values import SemanticValueIndex
+
+        values = SemanticValueIndex(plan)
+        for op in plan.operations:
+            if op.id in values.unused_definition_operation_ids():
+                continue
+            for owner in values.required_owner_operations(op.id):
+                evidence.append(
+                    DerivedEvidenceRecord(
+                        self._new_id("evidence"),
+                        "tilelang.variable_dependency",
+                        "1",
+                        (owner, op.id),
+                        DependencyDerivationEvidence(
+                            (owner,), (op.id,), "read_after_write", 0, "exact"
+                        ),
+                        1.0,
+                    )
+                )
         domains = {item.id: item for item in plan.domains}
+        for control in plan.controls:
+            for owner in values.owner_operations_for_roots(
+                values.control_roots(control)
+            ):
+                evidence.append(
+                    DerivedEvidenceRecord(
+                        self._new_id("evidence"),
+                        "tilelang.variable_control_dependency",
+                        "1",
+                        (owner, control.id),
+                        DependencyDerivationEvidence(
+                            (owner,), (control.id,), "control", 0, "exact"
+                        ),
+                        1.0,
+                    )
+                )
         for access in plan.accesses:
             payload = AccessCanonicalizationEvidence(
                 access.id,
@@ -2512,6 +2718,9 @@ class _SemanticExtractor:
         plan: Any,
         derived: tuple[DerivedEvidenceRecord, ...],
     ) -> tuple[CandidateScheduleAction, ...]:
+        from .access_relations import AccessUseIndex
+
+        uses = AccessUseIndex(plan)
         evidence_by_input: dict[str, list[str]] = defaultdict(list)
         for item in derived:
             for fact_id in item.input_fact_ids:
@@ -2520,13 +2729,17 @@ class _SemanticExtractor:
         assigned_access_ids: set[str] = set()
         for operation in plan.operations:
             assigned_access_ids.update(operation.access_ids)
+            surface = resolve_call_surface(operation.call_identity or "")
             actions.append(
                 CandidateScheduleAction(
                     self._new_id("action"),
                     (operation.region_id,),
                     operation_ids=(operation.id,),
                     access_ids=operation.access_ids,
-                    requested_completion_semantics="synchronous",
+                    requested_completion_semantics=(
+                        "issue" if surface is not None and surface.synchronization_protocol
+                        in {"tma_submit", "wgmma_submit_group"} else "synchronous"
+                    ),
                     evidence_ids=tuple(evidence_by_input.get(operation.id, ())),
                     producer_id="tilelang.semantic_action_classifier",
                     producer_version="1",
@@ -2537,7 +2750,8 @@ class _SemanticExtractor:
                 access.id
                 for access in plan.accesses
                 if access.id not in assigned_access_ids
-                and set(access.occurrence_ids) & set(control.occurrence_ids)
+                and len(uses.uses(access.id)) == 1
+                and uses.uses(access.id)[0].owner_fact_id == control.id
             )
             assigned_access_ids.update(control_access_ids)
             actions.append(
@@ -2562,7 +2776,7 @@ class _SemanticExtractor:
             actions.append(
                 CandidateScheduleAction(
                     self._new_id("action"),
-                    (),
+                    uses.regions(access.id),
                     access_ids=(access.id,),
                     requested_completion_semantics="synchronous",
                     evidence_ids=tuple(evidence_by_input.get(access.id, ())),

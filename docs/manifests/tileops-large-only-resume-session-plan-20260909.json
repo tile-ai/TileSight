@@ -1,0 +1,19 @@
+{
+  "schema": "tileops-scan-session-plan/v1",
+  "reason": "Continue after external GPU occupation; preserve original records and skip completed unaffected measurements",
+  "original_run": "extended-cupti",
+  "output_run": "extended-cupti-resumed",
+  "sessions": {
+    "df933771156f2e04": [2, 3],
+    "4c4db59853177349": [1, 2, 3],
+    "ccdd0338c367768c": [1, 2, 3],
+    "ff6dc0e1ea15c9a5": [1, 2, 3],
+    "84b54babc154c439": [1, 2, 3],
+    "c96d9721e82dd87f": [1, 2, 3],
+    "5fcd4f0e5a10e63d": [1, 2, 3],
+    "3ceefafbb39b5027": [1, 2, 3],
+    "84dc5763ac91c9b5": [1, 2, 3],
+    "3f5293a292c33857": [1, 2, 3],
+    "ec03d15eae8c6d3a": [1, 2, 3]
+  }
+}

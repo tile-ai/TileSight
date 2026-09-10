@@ -41,6 +41,11 @@ _DTYPE_BYTES = {
 }
 
 
+def _launch_axis_rank(binding_tag: str) -> int:
+    """Fast-to-slow rank of the declared x-first launch linearization policy."""
+    return ("blockIdx.x", "blockIdx.y", "blockIdx.z").index(binding_tag)
+
+
 class _RegularContractionContradiction(ValueError):
     """A recognized regular contraction disagrees with its own semantic facts."""
 
@@ -163,7 +168,9 @@ def _global_source_for_operand(
     return candidates[0]
 
 
-def _regular_contraction_projection(request: CacheProjectionRequest) -> CacheProjectionResult:
+def _regular_contraction_projection(
+    request: CacheProjectionRequest,
+) -> CacheProjectionResult:
     """Project one regular contraction by semantic lineage, never by family name."""
 
     from tilesight.tilesight_new_api.cache import (
@@ -173,6 +180,7 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         PanelTraversal,
         Projection,
         ReductionConfig,
+        RowMajorTraversal,
         SamplingConfig,
         TensorTileRegion,
         TileGrid,
@@ -222,7 +230,9 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         )
     )
     if len(contractions) != 1:
-        raise ValueError("regular projection requires one contraction in the selected region")
+        raise ValueError(
+            "regular projection requires one contraction in the selected region"
+        )
     contraction = contractions[0]
     lhs_source = _global_source_for_operand(
         _argument_access_id(contraction, "lhs"),
@@ -243,17 +253,24 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         raise ValueError("regular contraction requires one global output event")
     output_access = output_candidates[0]
     if {item.id for item in selected_global} != {lhs_source, rhs_source, output_access}:
-        raise ValueError("selected region has global events outside regular contraction lineage")
+        raise ValueError(
+            "selected region has global events outside regular contraction lineage"
+        )
 
     block_axes = tuple(
         item
         for item in semantic.axes
-        if item.kind == "block_binding" and item.binding_tag in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
+        if item.kind == "block_binding"
+        and item.binding_tag in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
     )
     block_axis_names = frozenset(item.name for item in block_axes)
     expressions = {item.id: item for item in semantic.expressions}
-    lhs_deps = _axis_dependencies(accesses[lhs_source].index_root_ids, expressions, block_axis_names)
-    rhs_deps = _axis_dependencies(accesses[rhs_source].index_root_ids, expressions, block_axis_names)
+    lhs_deps = _axis_dependencies(
+        accesses[lhs_source].index_root_ids, expressions, block_axis_names
+    )
+    rhs_deps = _axis_dependencies(
+        accesses[rhs_source].index_root_ids, expressions, block_axis_names
+    )
     if len(lhs_deps) != 1 or len(rhs_deps) != 1 or lhs_deps == rhs_deps:
         raise ValueError("contraction inputs do not prove distinct M/N work axes")
     logical_axis_names = (next(iter(lhs_deps)), next(iter(rhs_deps)))
@@ -286,7 +303,9 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         if axis_id in axes and type(axes[axis_id].extent) is int
     )
     if len(exact_k) != 1 or exact_k[0] <= 0:
-        raise ValueError("contraction global inputs have no unique uniform inner iteration")
+        raise ValueError(
+            "contraction global inputs have no unique uniform inner iteration"
+        )
     inner_iterations = exact_k[0]
     tb_m = int(_argument_literal(contraction, "m"))
     tb_n = int(_argument_literal(contraction, "n"))
@@ -312,21 +331,42 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         if item.key == "threadblock_swizzle_pattern"
     )
     if not swizzles and request.policy.unknown_traversal == "row_major_if_proved":
-        # A plan without an explicit swizzle still has a deterministic default
-        # traversal when its two block axes and their access projections are
-        # exact.  Keep the fallback visible: an older semantic capture may
-        # have omitted an annotation that a current extractor would retain.
-        row_panel = 1
+        # RowMajorTraversal varies its LAST coordinate fastest. Preserve the
+        # access/launch mapping when arranging cache coordinates, rather than
+        # confusing logical operand roles with launch-axis order.
+        binding_by_name = {axis.name: axis.binding_tag for axis in block_axes}
+        role_by_name = dict(zip(logical_axis_names, ("m", "n"), strict=True))
+        logical_axis_names = tuple(
+            sorted(
+                logical_axis_names,
+                key=lambda name: _launch_axis_rank(binding_by_name[name]),
+                reverse=True,
+            )
+        )
+        grid_shape = tuple(int(axis_extents[name]) for name in logical_axis_names)
+        grid_labels = tuple(role_by_name[name] for name in logical_axis_names)
+        traversal = RowMajorTraversal(
+            wave_size=request.architecture.sm_count,
+            sm_count=request.architecture.sm_count,
+        )
+        traversal_provenance = CacheTraversalSnapshot(
+            "row_major",
+            "policy_row_major_if_proved",
+            request.architecture.sm_count,
+            wave_size=request.architecture.sm_count,
+            coordinate_bindings=tuple(
+                (role_by_name[name], binding_by_name[name])
+                for name in logical_axis_names
+            ),
+        )
         projection_assumptions.append(
-            "no explicit swizzle; exact two-axis grid uses row-major traversal"
+            "no explicit swizzle; assumes blockIdx.x-fastest launch linearization, not observed CTA execution order"
         )
     else:
         if len(swizzles) != 1 or len(swizzles[0].value_expr_ids) != 1:
             raise ValueError("regular contraction traversal is not explicitly proved")
         swizzle_root = expressions[swizzles[0].value_expr_ids[0]]
-        swizzle_values = tuple(
-            expressions[item] for item in swizzle_root.operand_ids
-        )
+        swizzle_values = tuple(expressions[item] for item in swizzle_root.operand_ids)
         if (
             len(swizzle_values) != 2
             or swizzle_values[0].literal != "rasterization2DRow"
@@ -334,6 +374,16 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         ):
             raise ValueError("unsupported contraction traversal annotation")
         row_panel = int(swizzle_values[1].literal)
+        grid_labels = ("m", "n")
+        traversal = PanelTraversal(
+            row_panel=row_panel, sm_count=request.architecture.sm_count
+        )
+        traversal_provenance = CacheTraversalSnapshot(
+            "panel_row",
+            "semantic_threadblock_swizzle",
+            request.architecture.sm_count,
+            row_panel=row_panel,
+        )
 
     element_bytes = {
         access_id: _DTYPE_BYTES.get(buffers[accesses[access_id].buffer_id].dtype)
@@ -345,7 +395,9 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         item.id: _axis_dependencies(item.index_root_ids, expressions, block_axis_names)
         for item in selected_global
     }
-    axis_positions = {name: position for position, name in enumerate(logical_axis_names)}
+    axis_positions = {
+        name: position for position, name in enumerate(logical_axis_names)
+    }
 
     periodic_region_ids = {
         item.resolved_region_id for item in graph.periodic_annotations
@@ -375,16 +427,16 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         if len(phase_accesses) != 1:
             return False
         return bool(
-            common_k_axes.intersection(
-                accesses[phase_accesses[0]].enclosing_axis_ids
-            )
+            common_k_axes.intersection(accesses[phase_accesses[0]].enclosing_axis_ids)
         )
 
     allocation_bytes: dict[str, float] = {}
     regions_by_access: dict[str, Any] = {}
     for access in selected_global:
         physical_shape = tuple(int(item) for item in access.region_shape)
-        if not physical_shape or any(type(item) is not int or item <= 0 for item in access.region_shape):
+        if not physical_shape or any(
+            type(item) is not int or item <= 0 for item in access.region_shape
+        ):
             raise ValueError("cache access tile shape is not exact and positive")
         shape = logical_tile_shapes[access.id]
         # BufferAccessFact.region_shape is the region of one semantic access
@@ -424,9 +476,14 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         name = re.sub(r"[^A-Za-z0-9_]", "_", f"{access.id}_{mode}")
         transaction = allocation_bytes[access.id]
         if request.policy.transaction_policy == "ideal_aligned":
-            transaction = float(ceil(transaction / request.model_config.l2_cacheline_bytes) * request.model_config.l2_cacheline_bytes)
+            transaction = float(
+                ceil(transaction / request.model_config.l2_cacheline_bytes)
+                * request.model_config.l2_cacheline_bytes
+            )
         if mode == "read":
-            official = CacheAccessIR.load(name, regions_by_access[access.id], transaction_bytes=transaction)
+            official = CacheAccessIR.load(
+                name, regions_by_access[access.id], transaction_bytes=transaction
+            )
             tilesight_placement = "tile"
         else:
             tilesight_placement = "legacy_wave_boundary" if not inner else "tile"
@@ -450,21 +507,31 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
             payload_bytes_per_request=allocation_bytes[access.id],
             semantic_placement="inner" if inner else "post_loop",
             tilesight_placement=tilesight_placement,
-            modeled_occurrence_scope=("once_per_inner_iteration" if inner else "once_per_outer_tile"),
+            modeled_occurrence_scope=(
+                "once_per_inner_iteration" if inner else "once_per_outer_tile"
+            ),
             cache_events_per_phase_occurrence=1,
             inner_expansion_factor_for_kernel_report=inner_iterations if inner else 1,
             repetitions=1,
             frequency_weight=1.0,
         )
         bindings.append(binding)
-        ownership.append(AccessCostOwnership(access.id, phase_id, "cache_hierarchy", (access.id,)))
+        ownership.append(
+            AccessCostOwnership(access.id, phase_id, "cache_hierarchy", (access.id,))
+        )
         for resource in (
             "memory.ddr",
             "memory.l2",
-            *(("memory.l1_5",) if request.architecture.l1_5_group_size is not None else ()),
+            *(
+                ("memory.l1_5",)
+                if request.architecture.l1_5_group_size is not None
+                else ()
+            ),
         ):
             resource_ownership.append(
-                MemoryResourceCostOwnership(phase_id, access.id, resource, "cache_hierarchy", (access.id,))
+                MemoryResourceCostOwnership(
+                    phase_id, access.id, resource, "cache_hierarchy", (access.id,)
+                )
             )
 
     assumptions = CacheModelAssumptionSnapshot(
@@ -501,22 +568,32 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         else "stable_shadow_cohort"
     )
     problem = CacheProblem(
-        grid=TileGrid(grid_shape, axes=("m", "n")),
+        grid=TileGrid(grid_shape, axes=grid_labels),
         accesses=tuple(official_accesses),
-        traversal=PanelTraversal(row_panel=row_panel, sm_count=request.architecture.sm_count),
+        traversal=traversal,
         l2=l2,
         l1_5=l1_5,
         l1_5_group_size=request.architecture.l1_5_group_size or 0,
         inner_iterations=inner_iterations,
         reduction=ReductionConfig(mode=reduction_mode),
-        sampling=SamplingConfig(seed=request.policy.seed, sample_budget=request.policy.sample_budget),
+        sampling=SamplingConfig(
+            seed=request.policy.seed, sample_budget=request.policy.sample_budget
+        ),
         backend=request.model_config.backend,
     )
     assumption_labels = (
         *projection_assumptions,
         "uniform inner reduction projected with TileSight reduction model",
-        *(("ideal 128-byte transaction alignment",) if request.policy.transaction_policy == "ideal_aligned" else ()),
-        *(("deterministic cache traversal sampling",) if request.policy.sample_budget is not None else ()),
+        *(
+            ("ideal 128-byte transaction alignment",)
+            if request.policy.transaction_policy == "ideal_aligned"
+            else ()
+        ),
+        *(
+            ("deterministic cache traversal sampling",)
+            if request.policy.sample_budget is not None
+            else ()
+        ),
     )
     covered = tuple(item.id for item in selected_global)
     report = CacheProjectionReport(
@@ -526,16 +603,7 @@ def _regular_contraction_projection(request: CacheProjectionRequest) -> CachePro
         (),
         assumption_labels,
         (),
-        CacheTraversalSnapshot(
-            "panel_row",
-            (
-                "policy_row_major_if_proved"
-                if not swizzles
-                else "semantic_threadblock_swizzle"
-            ),
-            request.architecture.sm_count,
-            row_panel=row_panel,
-        ),
+        traversal_provenance,
     )
     return CacheProjectionResult(
         request.request_digest,
@@ -565,7 +633,9 @@ def _phase_region_ancestors(
     return tuple(result)
 
 
-def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjectionResult:
+def _generic_access_projection(
+    request: CacheProjectionRequest,
+) -> CacheProjectionResult:
     """Project ordinary semantic cache events without naming a kernel family."""
 
     from tilesight.tilesight_new_api.cache import (
@@ -619,6 +689,19 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         for item in semantic.accesses
         if item.id in selected_access_ids and buffers[item.buffer_id].scope == "global"
     )
+    phase_access_work = (
+        None if request.phase_access_work is None else
+        {item.access_id: item for item in request.phase_access_work}
+    )
+    if phase_access_work is not None:
+        for access in selected_global:
+            record = phase_access_work.get(access.id)
+            if record is None or record.bytes_per_phase_occurrence is None:
+                raise ValueError(f"cache access has no resolved phase Work: {access.id}")
+        selected_global = tuple(
+            access for access in selected_global
+            if phase_access_work[access.id].bytes_per_phase_occurrence > 0
+        )
     if not selected_global:
         raise ValueError("selected region has no global cache events")
     if any(item.access_kind not in {"read", "write"} for item in selected_global):
@@ -641,24 +724,28 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
                 item
                 for item in semantic.axes
                 if item.kind == "block_binding"
-                and item.binding_tag
-                in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
+                and item.binding_tag in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
                 and type(item.extent) is int
                 and item.extent > 1
             ),
-            key=lambda item: ("blockIdx.x", "blockIdx.y", "blockIdx.z").index(
-                item.binding_tag
+            key=lambda item: _launch_axis_rank(item.binding_tag),
+            reverse=not any(
+                a.key == "threadblock_swizzle_pattern" for a in semantic.annotations
             ),
         )
     )
     projection_assumptions: list[str] = []
     if block_axes:
         grid_shape = tuple(int(item.extent) for item in block_axes)
-        grid_axis_names = tuple(item.binding_tag.rsplit(".", 1)[-1] for item in block_axes)
+        grid_axis_names = tuple(
+            item.binding_tag.rsplit(".", 1)[-1] for item in block_axes
+        )
         block_axis_names = frozenset(item.name for item in block_axes)
     else:
         concrete_launch = tuple(
-            int(item) for item in semantic.launch.grid if type(item) is int and item > 1
+            int(item)
+            for item in reversed(semantic.launch.grid)
+            if type(item) is int and item > 1
         )
         grid_shape = concrete_launch or (1,)
         grid_axis_names = tuple(f"grid{index}" for index in range(len(grid_shape)))
@@ -734,9 +821,21 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
                 "periodic factor ownership follows shared multiplicity ledger entries: "
                 + ", ".join(item.entry_id for item in periodic_entries)
             )
+        if phase_access_work is not None and selected_periodic_axis_ids:
+            selected_owners = {
+                item.applied_multiplier_owner for item in request.multiplicity.entries
+                if item.axis_fact_id in selected_periodic_axis_ids
+            }
+            if "periodic_iteration" in selected_owners and len(selected_owners) > 1:
+                raise ValueError("selected cache periodic axes disagree on multiplicity ownership")
+            if not selected_periodic_axis_ids <= periodic_axis_ids:
+                inner_iterations = 1
+                projection_assumptions.append(
+                    "cache does not expand graph periodic annotations whose counts are owned by Work or another region"
+                )
     excluded_periodic_axis = False
     work_factor_entries: dict[tuple[str, str, int], tuple[Any, ...]] = {}
-    if request.multiplicity is not None:
+    if request.multiplicity is not None and phase_access_work is None:
         for entry in request.multiplicity.entries:
             fields_by_name = dict(entry.slice_spec)
             operation_id = fields_by_name.get("operation_id")
@@ -756,7 +855,11 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         for item in semantic.annotations
         if item.key == "threadblock_swizzle_pattern"
     )
-    if len(grid_shape) == 2 and len(swizzles) == 1 and len(swizzles[0].value_expr_ids) == 1:
+    if (
+        len(grid_shape) == 2
+        and len(swizzles) == 1
+        and len(swizzles[0].value_expr_ids) == 1
+    ):
         root = expressions[swizzles[0].value_expr_ids[0]]
         values = tuple(expressions[item] for item in root.operand_ids)
         if (
@@ -783,10 +886,18 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         )
         traversal_provenance = CacheTraversalSnapshot(
             "row_major",
-            "semantic_default_launch_order",
+            "policy_row_major_if_proved",
             request.architecture.sm_count,
             wave_size=request.architecture.sm_count,
+            coordinate_bindings=tuple(
+                (name, axis.binding_tag)
+                for name, axis in zip(grid_axis_names, block_axes)
+            ),
         )
+        if not swizzles:
+            projection_assumptions.append(
+                "no explicit swizzle; assumes blockIdx.x-fastest launch linearization, not observed CTA execution order"
+            )
         if swizzles:
             projection_assumptions.append(
                 "non-panel traversal uses deterministic row-major scheduling"
@@ -808,7 +919,12 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         ):
             raise ValueError("cache access region is not exact and positive")
         element_count = prod(int(item) for item in access.region_shape)
-        if operation.kind in {"arithmetic", "elementwise", "fill", "reduction"}:
+        if phase_access_work is not None:
+            byte_count = phase_access_work[access.id].bytes_per_phase_occurrence
+            if byte_count % element_bytes:
+                raise ValueError("phase access Work bytes disagree with element width")
+            element_count = byte_count // element_bytes
+        elif operation.kind in {"arithmetic", "elementwise", "fill", "reduction"}:
             domain = domains.get(operation.domain_id)
             if domain is None:
                 # Plain BufferLoad/BufferStore operations do not always own a
@@ -824,9 +940,7 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
                     "direct access domain is reconstructed from exact enclosing axes"
                 )
             else:
-                domain_axes = tuple(
-                    zip(domain.axis_ids, domain.shape, strict=True)
-                )
+                domain_axes = tuple(zip(domain.axis_ids, domain.shape, strict=True))
             for dimension, (axis_id, extent) in enumerate(domain_axes):
                 if axis_id not in access.enclosing_axis_ids:
                     continue
@@ -875,9 +989,7 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
             access.index_root_ids, expressions, block_axis_names
         )
         kept_axes = tuple(
-            axis_positions[name]
-            for name in axis_positions
-            if name in dependencies
+            axis_positions[name] for name in axis_positions if name in dependencies
         )
         access_projection[access.id] = (
             element_count,
@@ -889,6 +1001,15 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         projection_assumptions.append(
             "periodic axes are owned by inner_iterations, not per-request payload"
         )
+    if phase_access_work is not None:
+        projection_assumptions.append(
+            "per-phase payload consumes semantic Work counts; cache does not recount execution axes"
+        )
+        if any(item.applied_multiplier_owner == "finite_region"
+               for item in request.multiplicity.entries):
+            projection_assumptions.append(
+                "finite-loop address evolution is not simulated by the block-coordinate cache approximation"
+            )
 
     # TileSight requires one logical value to keep one region geometry.  A
     # semantic buffer may legitimately be viewed through several index maps
@@ -974,7 +1095,11 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         for resource in (
             "memory.ddr",
             "memory.l2",
-            *(("memory.l1_5",) if request.architecture.l1_5_group_size is not None else ()),
+            *(
+                ("memory.l1_5",)
+                if request.architecture.l1_5_group_size is not None
+                else ()
+            ),
         ):
             resource_ownership.append(
                 MemoryResourceCostOwnership(
@@ -1050,7 +1175,9 @@ def _generic_access_projection(request: CacheProjectionRequest) -> CacheProjecti
         traversal=traversal,
         l2=l2,
         l1_5=l1_5,
-        l1_5_group_size=(request.architecture.l1_5_group_size or 0) if l1_5_enabled else 0,
+        l1_5_group_size=(request.architecture.l1_5_group_size or 0)
+        if l1_5_enabled
+        else 0,
         inner_iterations=inner_iterations,
         reduction=ReductionConfig(mode="anonymous_inner"),
         sampling=SamplingConfig(
@@ -1090,7 +1217,15 @@ def project_cache_problem(request: CacheProjectionRequest) -> CacheProjectionRes
     if type(request) is not CacheProjectionRequest:
         raise TypeError("cache projection requires an exact CacheProjectionRequest")
     try:
-        return _regular_contraction_projection(request)
+        result = _regular_contraction_projection(request)
+        if request.phase_access_work is not None:
+            counts = {item.access_id: item.bytes_per_phase_occurrence
+                      for item in request.phase_access_work}
+            for binding in result.bindings:
+                if any(counts.get(access_id) != binding.payload_bytes_per_request
+                       for access_id in binding.semantic_access_ids):
+                    raise ValueError("regular cache geometry differs from phase-local Work")
+        return result
     except _RegularContractionContradiction as contradiction:
         error: Exception = contradiction
     except (KeyError, TypeError, ValueError):
@@ -1145,7 +1280,10 @@ def project_cache_problem(request: CacheProjectionRequest) -> CacheProjectionRes
 
 def _traffic(value: Any) -> MemoryTrafficEvidence:
     return MemoryTrafficEvidence(
-        **{item.name: float(getattr(value, item.name)) for item in fields(MemoryTrafficEvidence)}
+        **{
+            item.name: float(getattr(value, item.name))
+            for item in fields(MemoryTrafficEvidence)
+        }
     )
 
 

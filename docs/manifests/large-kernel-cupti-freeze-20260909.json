@@ -1,0 +1,160 @@
+{
+  "schema_version": "tilesight-large-kernel-cupti-freeze/v1",
+  "state": "frozen_before_model_and_cupti",
+  "frozen_at_local": "2026-09-09T10:53:08+08:00",
+  "precision_threshold": 0.1,
+  "adapter": {
+    "branch": "feature/ir-python-tilesight-h200",
+    "git_revision": "62201aad51c7bc5651879e8d7aad7e1d063a7bee",
+    "remote_python_tree_sha256": "4c5a7c8ba7c12a0c9718ab164d27aecbbbdf12dda81382832dde7264738945a4",
+    "remote_python_file_count": 153
+  },
+  "dependencies": {
+    "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+    "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+    "tilelang_version": "0.1.12",
+    "tvm_version": "0.25.dev0",
+    "torch_version": "2.10.0+cu129",
+    "torch_cuda_runtime": "12.9",
+    "nsight_systems_version": "2025.6.3.541-256337736014v0"
+  },
+  "device": {
+    "server": "183.166.183.33",
+    "hostname": "hd03-gpu2-0031",
+    "physical_index": 2,
+    "name": "NVIDIA H200",
+    "uuid": "GPU-777ba55d-d138-d53a-4036-ffeba650c10f",
+    "sm_count": 132,
+    "sm_clock_mhz": 1500,
+    "memory_clock_mhz": 3201,
+    "memory_total_mib": 143771,
+    "mig_mode": "Disabled",
+    "ecc_mode": "Enabled",
+    "pstate_at_freeze": "P0"
+  },
+  "measurement": {
+    "timing_source": "CUPTI Activity",
+    "independent_sessions": 3,
+    "warmup_launches_per_session": 5,
+    "captured_launches_per_session": 20,
+    "execution": "single_process_single_stream_per_session",
+    "cache_policy": "same_address_steady_state_no_l2_flush",
+    "input_seed": 20260909,
+    "cuda_event_allowed": false,
+    "admission_subtracted": false
+  },
+  "correctness": {
+    "gemm": {
+      "reference": "torch.matmul in float32 then cast/compare",
+      "rtol": 0.02,
+      "atol": 0.02
+    },
+    "attention_and_gqa": {
+      "reference": "torch.nn.functional.scaled_dot_product_attention with enable_gqa as required",
+      "causal": false,
+      "rtol": 0.03,
+      "atol": 0.03
+    },
+    "elementwise": {
+      "reference": "PyTorch neg or add on the same seeded inputs",
+      "rtol": 0.0,
+      "atol": 0.0
+    }
+  },
+  "execution_assumptions": {
+    "resident_ctas_per_sm": 1,
+    "resident_ctas_source": "current source-only finite-grid policy",
+    "cache_initial_state": "steady-state after same-address warmup",
+    "compiled_artifacts_are_model_inputs": false
+  },
+  "cases": [
+    {
+      "case_id": "gemm.fp16.8192x8192x8192",
+      "fixture_kind": "wgmma",
+      "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+      "parameters": {"m": 8192, "n": 8192, "k": 8192},
+      "kernel_config": {"block_m": 128, "block_n": 128, "block_k": 64, "num_stages": 3},
+      "theory": {"tensor_flops": 1099511627776, "minimum_payload_bytes": 402653184, "logical_cta_bytes": 17314086912, "cta_count": 4096, "k_loop_iterations_per_cta": 128, "waves": 32, "tail_ctas": 4}
+    },
+    {
+      "case_id": "gemm.fp16.16384x16384x16384",
+      "fixture_kind": "wgmma",
+      "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+      "parameters": {"m": 16384, "n": 16384, "k": 16384},
+      "kernel_config": {"block_m": 128, "block_n": 128, "block_k": 64, "num_stages": 3},
+      "theory": {"tensor_flops": 8796093022208, "minimum_payload_bytes": 1610612736, "logical_cta_bytes": 137975824384, "cta_count": 16384, "k_loop_iterations_per_cta": 256, "waves": 125, "tail_ctas": 16}
+    },
+    {
+      "case_id": "gemm.fp16.16384x4096x8192",
+      "fixture_kind": "wgmma",
+      "kernel_builder": "tileops.kernels.gemm.GemmKernel",
+      "parameters": {"m": 16384, "n": 4096, "k": 8192},
+      "kernel_config": {"block_m": 128, "block_n": 128, "block_k": 64, "num_stages": 3},
+      "theory": {"tensor_flops": 1099511627776, "minimum_payload_bytes": 469762048, "logical_cta_bytes": 17314086912, "cta_count": 4096, "k_loop_iterations_per_cta": 128, "waves": 32, "tail_ctas": 4}
+    },
+    {
+      "case_id": "mha.fp16.b1_h16_s8192_d64",
+      "fixture_kind": "composite_dag",
+      "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "parameters": {"batch": 1, "heads": 16, "heads_kv": 16, "q_len": 8192, "kv_len": 8192, "head_dim": 64, "causal": false},
+      "kernel_config": {"block_m": 64, "block_n": 64, "num_stages": 2, "threads": 128},
+      "theory": {"qk_pv_tensor_flops": 274877906944, "score_elements": 1073741824, "minimum_payload_bytes": 67108864, "logical_cta_bytes": 4328521728, "cta_count": 2048, "kv_tile_iterations_per_cta": 128, "waves": 16, "tail_ctas": 68}
+    },
+    {
+      "case_id": "mha.fp16.b1_h16_s16384_d64",
+      "fixture_kind": "composite_dag",
+      "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "parameters": {"batch": 1, "heads": 16, "heads_kv": 16, "q_len": 16384, "kv_len": 16384, "head_dim": 64, "causal": false},
+      "kernel_config": {"block_m": 64, "block_n": 64, "num_stages": 2, "threads": 128},
+      "theory": {"qk_pv_tensor_flops": 1099511627776, "score_elements": 4294967296, "minimum_payload_bytes": 134217728, "logical_cta_bytes": 17246978048, "cta_count": 4096, "kv_tile_iterations_per_cta": 256, "waves": 32, "tail_ctas": 4}
+    },
+    {
+      "case_id": "gqa.fp16.b1_h16_hkv4_s8192_d64",
+      "fixture_kind": "composite_dag",
+      "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "parameters": {"batch": 1, "heads": 16, "heads_kv": 4, "q_len": 8192, "kv_len": 8192, "head_dim": 64, "causal": false},
+      "kernel_config": {"block_m": 64, "block_n": 64, "num_stages": 2, "threads": 128},
+      "theory": {"qk_pv_tensor_flops": 274877906944, "score_elements": 1073741824, "minimum_payload_bytes": 41943040, "logical_cta_bytes": 4328521728, "cta_count": 2048, "kv_tile_iterations_per_cta": 128, "waves": 16, "tail_ctas": 68}
+    },
+    {
+      "case_id": "gqa.fp16.b1_h16_hkv4_s16384_d64",
+      "fixture_kind": "composite_dag",
+      "kernel_builder": "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+      "parameters": {"batch": 1, "heads": 16, "heads_kv": 4, "q_len": 16384, "kv_len": 16384, "head_dim": 64, "causal": false},
+      "kernel_config": {"block_m": 64, "block_n": 64, "num_stages": 2, "threads": 128},
+      "theory": {"qk_pv_tensor_flops": 1099511627776, "score_elements": 4294967296, "minimum_payload_bytes": 83886080, "logical_cta_bytes": 17246978048, "cta_count": 4096, "kv_tile_iterations_per_cta": 256, "waves": 32, "tail_ctas": 4}
+    },
+    {
+      "case_id": "neg.fp16.n67108864",
+      "fixture_kind": "coalesced_ldst",
+      "kernel_builder": "tileops.kernels.elementwise.NegFwdKernel",
+      "parameters": {"element_count": 67108864},
+      "kernel_config": {"strategy": "register_copy", "threads": 256, "num_per_thread": 4},
+      "theory": {"arithmetic_ops": 67108864, "read_bytes": 134217728, "write_bytes": 134217728, "total_logical_bytes": 268435456, "cta_count": 65536, "waves": 497, "tail_ctas": 64}
+    },
+    {
+      "case_id": "neg.fp16.n134217728",
+      "fixture_kind": "coalesced_ldst",
+      "kernel_builder": "tileops.kernels.elementwise.NegFwdKernel",
+      "parameters": {"element_count": 134217728},
+      "kernel_config": {"strategy": "register_copy", "threads": 256, "num_per_thread": 4},
+      "theory": {"arithmetic_ops": 134217728, "read_bytes": 268435456, "write_bytes": 268435456, "total_logical_bytes": 536870912, "cta_count": 131072, "waves": 993, "tail_ctas": 128}
+    },
+    {
+      "case_id": "add.fp16.n67108864",
+      "fixture_kind": "pointwise",
+      "kernel_builder": "tileops.kernels.elementwise.AddFwdKernel",
+      "parameters": {"element_count": 67108864},
+      "kernel_config": {"strategy": "register_copy", "threads": 256, "num_per_thread": 4},
+      "theory": {"arithmetic_ops": 67108864, "read_bytes": 268435456, "write_bytes": 134217728, "total_logical_bytes": 402653184, "cta_count": 65536, "waves": 497, "tail_ctas": 64}
+    },
+    {
+      "case_id": "add.fp16.n134217728",
+      "fixture_kind": "pointwise",
+      "kernel_builder": "tileops.kernels.elementwise.AddFwdKernel",
+      "parameters": {"element_count": 134217728},
+      "kernel_config": {"strategy": "register_copy", "threads": 256, "num_per_thread": 4},
+      "theory": {"arithmetic_ops": 134217728, "read_bytes": 536870912, "write_bytes": 268435456, "total_logical_bytes": 805306368, "cta_count": 131072, "waves": 993, "tail_ctas": 128}
+    }
+  ]
+}

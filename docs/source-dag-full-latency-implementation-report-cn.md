@@ -13,7 +13,9 @@
 ```text
 Python kernel factory
   → get_tir()
+  → TIR Simplify（保留原始/分析用 TIR 和版本证据）
   → semantic facts
+  → 变量定义与引用索引（求值追溯与工作量归属分开）
   → SourceDAG
   → source Work
   → TileSight 官方 H200 操作时间
@@ -24,6 +26,11 @@ Python kernel factory
 
 正式结果不使用本项目以前建立的本地定标模型，也不调用 FA3 整体模型来代替通用 DAG。GEMM、
 普通 Attention 和 GQA 都从同一条 SourceDAG 路径进入 TileSight。
+
+2026-09-09 补充：表达式仍由 `KernelPlan.expressions` 唯一保存，局部定义由
+`variable_definitions` 记录；作用域绑定使用 TIR Var 身份。正式报告新增 `source_normalization`
+和 `semantic_values`，供审计规范化过程、活跃定义、引用及计算归属。设计及旧表处理见
+[变量定义与引用表计划](semantic-variable-table-plan-cn.md)。
 
 ## 2. 对外接口
 

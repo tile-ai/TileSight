@@ -10,6 +10,9 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .access_relations import AccessRelationIndex, AccessUseIndex
+
+from .branch_partition import infer_warp_specialized_partitions
 from .models import Diagnostic
 from .semantic_order import (
     direct_phase_semantic_ids,
@@ -17,6 +20,7 @@ from .semantic_order import (
     semantic_region_precedes,
     semantic_region_preorder,
 )
+from .source_semantics import SourceSemanticIndex
 
 
 @dataclass(frozen=True)
@@ -61,9 +65,7 @@ def project_dependencies(
     bundle: object,
     phases: tuple[object, ...],
 ) -> DependencyProjection:
-    phase_facts = {
-        item.id: direct_phase_semantic_ids(bundle, item) for item in phases
-    }
+    phase_facts = {item.id: direct_phase_semantic_ids(bundle, item) for item in phases}
     action_phases: dict[str, tuple[str, ...]] = {
         action.id: tuple(
             phase.id for phase in phases if action.id in phase.candidate_action_ids
@@ -77,6 +79,40 @@ def project_dependencies(
     action_order = {
         action.id: index for index, action in enumerate(bundle.candidate_actions)
     }
+    phase_actors = {phase.id: phase.actor_id for phase in phases}
+    warp_partitions = infer_warp_specialized_partitions(bundle.semantic)
+    action_warp_partitions = {
+        action.id: {
+            partition.actor_key
+            for partition in warp_partitions
+            if any(
+                partition.region_id
+                in semantic_region_ancestors(bundle.semantic.regions, region_id)
+                for region_id in action.semantic_region_ids
+            )
+        }
+        for action in bundle.candidate_actions
+    }
+    action_actors = {
+        action_id: (
+            {
+                phase_actors[phase_id]
+                for phase_id in phase_ids
+                if phase_id in phase_actors
+                and phase_actors[phase_id] != "actor:generic"
+            }
+            or action_warp_partitions.get(action_id, set())
+            or {"actor:generic"}
+        )
+        for action_id, phase_ids in action_phases.items()
+    }
+    semantic_index = SourceSemanticIndex(bundle.semantic)
+    thread_axis_names = {
+        axis.name
+        for axis in bundle.semantic.axes
+        if axis.kind == "thread_binding"
+        and (axis.binding_tag or "").startswith("threadIdx")
+    }
     accumulator: dict[tuple[str, str, str, int], list[str]] = defaultdict(list)
     diagnostics: list[Diagnostic] = []
     unresolved_typed_evidence_ids: list[str] = []
@@ -87,14 +123,22 @@ def project_dependencies(
             control.true_region_id is not None
             and control.false_region_id is not None
             and (
-                control.true_region_id in semantic_region_ancestors(bundle.semantic.regions, left_region_id)
+                control.true_region_id
+                in semantic_region_ancestors(bundle.semantic.regions, left_region_id)
                 and control.false_region_id
                 in semantic_region_ancestors(bundle.semantic.regions, right_region_id)
-                or control.false_region_id in semantic_region_ancestors(bundle.semantic.regions, left_region_id)
-                and control.true_region_id in semantic_region_ancestors(bundle.semantic.regions, right_region_id)
+                or control.false_region_id
+                in semantic_region_ancestors(bundle.semantic.regions, left_region_id)
+                and control.true_region_id
+                in semantic_region_ancestors(bundle.semantic.regions, right_region_id)
             )
             for control in bundle.semantic.controls
             if control.kind == "conditional_branch"
+            and not set(
+                semantic_index.expression_dependencies(
+                    control.condition_expr_id
+                ).variable_names
+            ).intersection(thread_axis_names)
         )
 
     def add(
@@ -207,10 +251,9 @@ def project_dependencies(
     # Conservative imperative dataflow. Each access is ordered by its owning
     # semantic region; a multi-region action cannot lend its earliest position
     # to later accesses.
-    access_regions: dict[str, set[str]] = defaultdict(set)
-    for operation in bundle.semantic.operations:
-        for access_id in operation.access_ids:
-            access_regions[access_id].add(operation.region_id)
+    uses = AccessUseIndex(bundle.semantic)
+    access_regions = {a.id: set(uses.regions(a.id)) for a in bundle.semantic.accesses}
+    relations = AccessRelationIndex(bundle.semantic, uses)
     by_buffer: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
     for action in bundle.candidate_actions:
         for access_id in action.access_ids:
@@ -225,6 +268,19 @@ def project_dependencies(
     unresolved_hazards: set[tuple[str, str, str]] = set()
 
     def event_precedes(left: tuple[str, str, str], right: tuple[str, str, str]) -> bool:
+        left_actors = action_actors.get(left[0], set())
+        right_actors = action_actors.get(right[0], set())
+        if (
+            len(left_actors) != 1
+            or len(right_actors) != 1
+            or (
+                left_actors != right_actors
+                and "actor:generic" not in left_actors | right_actors
+            )
+        ):
+            return False
+        # An all-thread prologue/epilogue can precede/follow a partition in the
+        # semantic sequence. Distinct specialized partitions cannot use it.
         left_regions = access_regions.get(left[1], set())
         right_regions = access_regions.get(right[1], set())
         if len(left_regions) == 1 and len(right_regions) == 1:
@@ -255,12 +311,12 @@ def project_dependencies(
                 ):
                     return left_index < right_index
             return False
-        # Candidate actions are emitted by the semantic TIR visitor in
-        # imperative statement order.  An access fact may intentionally be
-        # shared by more than one operation/region, in which case a unique
-        # region owner does not exist but the owning actions still have an
-        # exact lexical order.  This is source evidence, not a CUDA-order
-        # inference.
+        # A lexical action fallback is valid only inside one proved actor.
+        # Cross-actor source order is not an execution-order fact.
+        left_actors = action_actors.get(left[0], set())
+        right_actors = action_actors.get(right[0], set())
+        if len(left_actors) != 1 or left_actors != right_actors:
+            return False
         return action_order.get(left[0], 10**9) < action_order.get(right[0], 10**9)
 
     def events_mutually_exclusive(
@@ -291,6 +347,7 @@ def project_dependencies(
                     (first_access, second_access),
                 )
 
+    semantic_buffers = {item.id: item for item in bundle.semantic.buffers}
     for buffer_id, entries in by_buffer.items():
         for index, left in enumerate(entries):
             for right in entries[index + 1 :]:
@@ -298,10 +355,28 @@ def project_dependencies(
                 right_action, _, right_mode = right
                 if left_action == right_action or events_mutually_exclusive(
                     left, right
-                ):
+                ) or relations.compare(left[1], right[1]).relation == "disjoint":
                     continue
                 if left_mode not in write_modes and right_mode not in write_modes:
                     continue
+                left_actors = action_actors.get(left_action, set())
+                right_actors = action_actors.get(right_action, set())
+                cross_actor = (
+                    len(left_actors) == len(right_actors) == 1
+                    and left_actors != right_actors
+                )
+                buffer = semantic_buffers.get(buffer_id)
+                if (
+                    cross_actor
+                    and buffer is not None
+                    and buffer.scope in {"shared", "dynamic_shared", "tensor_memory"}
+                ):
+                    if left_mode in write_modes and right_mode in read_modes:
+                        add_access_hazard(left, right, "read_after_write")
+                        continue
+                    if right_mode in write_modes and left_mode in read_modes:
+                        add_access_hazard(right, left, "read_after_write")
+                        continue
                 if not event_precedes(left, right) and not event_precedes(right, left):
                     unresolved_hazards.add((buffer_id, left_action, right_action))
 
@@ -314,6 +389,7 @@ def project_dependencies(
                 for source in entries
                 if source != target
                 and not events_mutually_exclusive(source, target)
+                and relations.compare(source[1], target[1]).relation != "disjoint"
                 and event_precedes(source, target)
             ]
             preceding_writers = [
@@ -324,6 +400,7 @@ def project_dependencies(
                 for source in preceding_writers
                 if not any(
                     other != source
+                    and relations.compare(other[1], source[1]).left_covers_right
                     and event_precedes(source, other)
                     and event_precedes(other, target)
                     for other in preceding_writers
@@ -340,6 +417,7 @@ def project_dependencies(
                 ):
                     if any(
                         event_precedes(reader, writer)
+                        and relations.compare(writer[1], reader[1]).left_covers_right
                         and event_precedes(writer, target)
                         for writer in preceding_writers
                     ):
@@ -512,9 +590,7 @@ def project_dependencies(
             # phase partition, retract all of that fact's edges.
             for key, evidence_ids in tuple(accumulator.items()):
                 retained = [
-                    item
-                    for item in evidence_ids
-                    if item not in conflicting_typed_ids
+                    item for item in evidence_ids if item not in conflicting_typed_ids
                 ]
                 if retained:
                     accumulator[key] = retained
@@ -535,8 +611,7 @@ def project_dependencies(
         # resolver-derived relations; their source facts stay in the bundle and
         # the diagnostic records why this phase granularity cannot express them.
         access_only = all(
-            accumulator[key]
-            and set(accumulator[key]).issubset(access_ids)
+            accumulator[key] and set(accumulator[key]).issubset(access_ids)
             for key in cycle_keys
         )
         for key in cycle_keys:
@@ -582,9 +657,7 @@ def project_pipeline_buffers(
         for item in bundle.semantic.buffers
         if item.scope in {"shared", "dynamic_shared", "tensor_memory"}
     }
-    phase_facts = {
-        item.id: direct_phase_semantic_ids(bundle, item) for item in phases
-    }
+    phase_facts = {item.id: direct_phase_semantic_ids(bundle, item) for item in phases}
     result: list[ProjectedPipelineBuffer] = []
     for buffer_id in buffers:
         producer_ids: list[str] = []
@@ -631,6 +704,7 @@ def project_pipeline_buffers(
             )
         )
     return tuple(result)
+
 
 __all__ = [
     "DependencyProjection",

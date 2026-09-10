@@ -444,6 +444,9 @@ def _bind_operation(
     if not math.isfinite(default_max_util) or default_max_util <= 0.0:
         raise RuntimeError("TileSight make_op_group max_util must be positive")
     per_sm_scale = float(arch.sm_count) / default_max_util
+    repetitions = dict(item.work.attrs).get("tl.work.official_repetitions", 1)
+    if type(repetitions) is not int or repetitions <= 0:
+        raise ValueError("official workload repetitions must be a positive integer")
     evidence = tuple(
         ThroughputBindingEvidence(
             semantic_operation_id=item.operation_id,
@@ -453,17 +456,21 @@ def _bind_operation(
             op_class=binding.work.op_class,
             engine=binding.work.engine.name,
             dtype=binding.work.dtype.name,
-            count=binding.work.count,
-            semantic_flops=binding.work.semantic_flops,
-            issue_equivalent_flops=binding.work.issue_equivalent_flops,
+            count=binding.work.count * repetitions,
+            semantic_flops=binding.work.semantic_flops * repetitions,
+            issue_equivalent_flops=binding.work.issue_equivalent_flops * repetitions,
             capacity_per_s=float(binding.resolution.capacity_per_s),
             capacity_unit=binding.resolution.unit,
             capacity_source=binding.resolution.source,
             fallback=binding.resolution.fallback,
-            whole_device_service_s=float(binding.service_time_s),
+            whole_device_service_s=float(binding.service_time_s) * repetitions,
             per_sm_scale=per_sm_scale,
-            per_sm_service_s=float(binding.service_time_s) * per_sm_scale,
-            provenance=tuple(binding.resolution.provenance),
+            per_sm_service_s=float(binding.service_time_s) * per_sm_scale * repetitions,
+            provenance=tuple(binding.resolution.provenance) + (
+                (("work_repetitions", repetitions),
+                 ("single_workload_whole_device_service_s", float(binding.service_time_s)))
+                if repetitions != 1 else ()
+            ),
         )
         for index, binding in enumerate(official_bindings)
     )

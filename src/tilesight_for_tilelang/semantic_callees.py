@@ -42,6 +42,7 @@ class CallSurface:
     operation_category: str | None = None
     result_semantics_id: str | None = None
     schema_version: str = "v1"
+    synchronization_protocol: str = "synchronous"
 
     def __post_init__(self) -> None:
         if not self.surface_id or not self.operator:
@@ -79,6 +80,7 @@ def _surface(
     work_kind: str | None = None,
     operation_category: str | None = None,
     result_semantics_id: str | None = None,
+    synchronization_protocol: str = "synchronous",
 ) -> CallSurface:
     return CallSurface(
         surface_id,
@@ -90,6 +92,7 @@ def _surface(
         work_kind,
         operation_category,
         result_semantics_id,
+        synchronization_protocol=synchronization_protocol,
     )
 
 
@@ -106,6 +109,7 @@ _SURFACES = (
         "memory_read",
         "memory_write",
         "sync",
+        synchronization_protocol="tma_submit",
     ),
     _surface(
         "TL.CALL.TILEOP_GEMM.V1",
@@ -118,6 +122,7 @@ _SURFACES = (
         "tl.tileop.wgmma_gemm",
         "memory_read",
         "memory_write",
+        synchronization_protocol="wgmma_submit_group",
     ),
     _surface("TL.CALL.TILEOP_FILL.V1", "tl.tileop.fill", "memory_write"),
     _surface(
@@ -141,6 +146,7 @@ _SURFACES = (
         "tl.named_barrier_arrive",
         "control",
         "sync",
+        synchronization_protocol="named_arrive",
     ),
     _surface(
         "TL.CALL.FENCE_PROXY_ASYNC.V1",
@@ -153,12 +159,14 @@ _SURFACES = (
         "tl.mbarrier_wait_parity",
         "control",
         "sync",
+        synchronization_protocol="mbarrier_wait",
     ),
     _surface(
         "TIRX.CALL.PTX_ARRIVE_BARRIER.V1",
         "tirx.ptx_arrive_barrier",
         "control",
         "sync",
+        synchronization_protocol="mbarrier_arrive",
     ),
     _surface(
         "TL.CALL.PTX_CP_ASYNC_BARRIER_NOINC.V1",
@@ -166,7 +174,8 @@ _SURFACES = (
         "control",
         "sync",
     ),
-    _surface("TL.CALL.WAIT_WGMMA.V1", "tl.wait_wgmma", "control", "sync"),
+    _surface("TL.CALL.WAIT_WGMMA.V1", "tl.wait_wgmma", "control", "sync",
+             synchronization_protocol="wgmma_wait_group"),
     _surface(
         "TL.CALL.WARPGROUP_FENCE_OPERAND.V1",
         "tl.warpgroup_fence_operand",
@@ -178,12 +187,14 @@ _SURFACES = (
         "tir.tvm_storage_sync",
         "control",
         "sync",
+        synchronization_protocol="storage_sync",
     ),
     _surface(
         "TIRX.CALL.STORAGE_SYNC.V1",
         "tirx.tvm_storage_sync",
         "control",
         "sync",
+        synchronization_protocol="storage_sync",
     ),
     _surface("TL.CALL.STORAGE_SYNC.V1", "tl.storage_sync", "control", "sync"),
     _surface("TL.CALL.BREAK_LOOP.V1", "tl.break_loop", "control"),

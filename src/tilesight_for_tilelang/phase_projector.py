@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .access_relations import AccessUseIndex
+
 
 @dataclass(frozen=True)
 class ProjectedPhaseOrigin:
@@ -23,10 +25,8 @@ def action_semantic_regions(bundle: object, action: object) -> tuple[str, ...]:
     operation_regions = {
         operation.id: operation.region_id for operation in bundle.semantic.operations
     }
-    access_regions: dict[str, list[str]] = {}
-    for operation in bundle.semantic.operations:
-        for access_id in operation.access_ids:
-            access_regions.setdefault(access_id, []).append(operation.region_id)
+    uses = AccessUseIndex(bundle.semantic)
+    access_regions = {a.id: uses.regions(a.id) for a in bundle.semantic.accesses}
     control_regions = {
         control.id: control.region_id for control in bundle.semantic.controls
     }

@@ -1,0 +1,30 @@
+{
+  "schema": "tileops-scan-measurement-exclusions/v1",
+  "run": "extended-cupti-resumed",
+  "purpose": "Retain raw evidence from a second device-availability interruption",
+  "foreign_process": {
+    "pid_detected_at_next_precheck": 977400,
+    "process_start_time": null,
+    "process_exited_before_followup_query": true,
+    "subsequent_observed_pid": 978095,
+    "subsequent_observed_uid": 232071,
+    "subsequent_process_start_local": "2026-09-09T22:04:18+08:00",
+    "observed_gpu_uuid": "GPU-3a3112ff-837c-3b87-38d1-cb203d656589"
+  },
+  "exclusions": [
+    {
+      "case_id": "c96d9721e82dd87f",
+      "session": 1,
+      "kernel": "SignFwdKernel",
+      "monitor_start_unix_s": 1788962636.8616867,
+      "monitor_end_unix_s": 1788962653.1909742,
+      "reason": "foreign GPU process 977400 detected immediately after session; its context start and lifetime could not be recovered, so device exclusivity cannot be established"
+    }
+  ],
+  "policy": {
+    "retain_raw_records": true,
+    "claim_actual_interference_proved": false,
+    "exclude_from_formal_error_comparison": true,
+    "do_not_infer_977400_start_from_978095": true
+  }
+}

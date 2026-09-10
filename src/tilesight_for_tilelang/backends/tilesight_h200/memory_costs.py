@@ -11,6 +11,7 @@ from typing import Any, Literal
 from ...lowering.cache import (
     CacheArchitectureSnapshot,
     CacheModelConfigSnapshot,
+    CachePhaseAccessWork,
     CacheProjectionPolicy,
     CacheProjectionRequest,
 )
@@ -584,6 +585,38 @@ def _phase_memory_timing(
     )
 
 
+def _phase_access_work(source_dag: SourceDAG, source_work: SourceWorkProjection):
+    """Carry the actual Work bytes into cache projection without recounting axes."""
+    operations = {item.id: item for item in source_dag.bundle.semantic.operations}
+    accesses = {item.id: item for item in source_dag.bundle.semantic.accesses}
+    buffers = {item.id: item for item in source_dag.bundle.semantic.buffers}
+    interpreted = {item.operation_id: item for item in source_work.interpreted_operations}
+    active = {item for phase in source_work.phases for item in phase.operation_ids}
+    result = []
+    for disposition in source_work.accounting_dispositions:
+        operation = operations[disposition.semantic_operation_id]
+        access = interpreted[operation.id].access
+        records = None
+        if access.status == "complete" and access.value is not None:
+            records = access.value.access_footprints
+            if len(records) != len(operation.access_ids):
+                raise ValueError("Work access records must preserve semantic access order")
+        for offset, access_id in enumerate(operation.access_ids):
+            if records is not None:
+                semantic_access = accesses[access_id]
+                buffer = buffers[semantic_access.buffer_id]
+                if records[offset][:3] != (semantic_access.access_kind, buffer.scope, buffer.dtype):
+                    raise ValueError("Work access order/type disagrees with semantic facts")
+            byte_count = (
+                0 if operation.id not in active else
+                None if records is None else records[offset][3]
+            )
+            result.append(CachePhaseAccessWork(
+                access_id, operation.id, disposition.phase_id, byte_count
+            ))
+    return tuple(result)
+
+
 def bind_source_memory_costs(
     source_dag: SourceDAG,
     *,
@@ -633,6 +666,8 @@ def bind_source_memory_costs(
                 unknown_traversal="row_major_if_proved",
                 transaction_policy="payload_only",
             ),
+            multiplicity=source_work.multiplicity,
+            phase_access_work=_phase_access_work(source_dag, source_work),
         )
         projection = project_cache_problem(request)
     elif cache_policy == "no_reuse_streaming":

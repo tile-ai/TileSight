@@ -1,0 +1,3367 @@
+{
+  "schema": "large-tileops-inventory/v1",
+  "collection_count": 3874,
+  "collection_errors": [],
+  "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+  "selection": "one official test body per known entry and operation variant; >=8192; explicit parameter overrides recorded",
+  "cases": [
+    {
+      "nodeid": "tests/ops/attention/test_deepseek_dsa_decode.py::test_sparse_mla_decode[1-128-1024-2048-512-64-2048-1-1-1024-None-dtype0-False]",
+      "parameters": {
+        "batch": 1,
+        "heads": 128,
+        "seq_len_q": 1024,
+        "seq_len_kv": 8192,
+        "dim": 512,
+        "dim_tail": 64,
+        "topk": 2048,
+        "stride_kv": 1,
+        "heads_kv": 1,
+        "q_start_index_s": 1024,
+        "sm_scale": null,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "heads": 128,
+        "seq_len_q": 1024,
+        "seq_len_kv": 2048,
+        "dim": 512,
+        "dim_tail": 64,
+        "topk": 2048,
+        "stride_kv": 1,
+        "heads_kv": 1,
+        "q_start_index_s": 1024,
+        "sm_scale": null,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "seq_len_kv": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "6298aece6ce54e87",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.deepseek_dsa_decode.SparseMlaKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_deepseek_mla_decode.py::test_mla_decode[32-128-1-8192-512-64-dtype0-False]",
+      "parameters": {
+        "batch": 32,
+        "heads": 128,
+        "heads_kv": 1,
+        "seq_len_kv": 8192,
+        "dim": 512,
+        "dim_pe": 64,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "3fa057b5aaf3dc9e",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.deepseek_mla_decode.MLADecodeWsKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_deepseek_nsa.py::test_nsa_varlen_op[1-16-1024-64-True-0.1-32-16-1-dtype0-accum_dtype0-False]",
+      "parameters": {
+        "batch": 1,
+        "heads": 16,
+        "c_seq_len": 8192,
+        "dim": 64,
+        "is_causal": true,
+        "scale": 0.1,
+        "block_size": 32,
+        "groups": 16,
+        "selected_blocks": 1,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "accum_dtype": {
+          "type": "dtype",
+          "repr": "torch.float32"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "heads": 16,
+        "c_seq_len": 1024,
+        "dim": 64,
+        "is_causal": true,
+        "scale": 0.1,
+        "block_size": 32,
+        "groups": 16,
+        "selected_blocks": 1,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "accum_dtype": {
+          "type": "dtype",
+          "repr": "torch.float32"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "c_seq_len": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "a14f10ae2d7d4620",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_fwd.NSAFwdVarlenKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_deepseek_nsa_cmp.py::test_nsa_cmp_fwd_varlen_op[9-8192-32-128-128-16-0.08838834764831845-32-32-dtype0-accum_dtype0-False]",
+      "parameters": {
+        "seq_num": 9,
+        "c_seq_len": 8192,
+        "heads": 32,
+        "dim_k": 128,
+        "dim_v": 128,
+        "group": 16,
+        "scale": 0.08838834764831845,
+        "bc": 32,
+        "bs": 32,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "accum_dtype": {
+          "type": "dtype",
+          "repr": "torch.float32"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "8378d1df0842ec8e",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_cmp_fwd.NSACmpFwdVarlenKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_deepseek_nsa_topk.py::test_nsa_topk_varlen_op[3-512-32-128-16-1-16-32-32-dtype1-accum_dtype1-False]",
+      "parameters": {
+        "seq_num": 3,
+        "c_seq_len": 8192,
+        "heads": 32,
+        "dim": 128,
+        "group": 16,
+        "scale": 1,
+        "selected_block_num": 16,
+        "bc": 32,
+        "bs": 32,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "accum_dtype": {
+          "type": "dtype",
+          "repr": "torch.float32"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "seq_num": 3,
+        "c_seq_len": 512,
+        "heads": 32,
+        "dim": 128,
+        "group": 16,
+        "scale": 1,
+        "selected_block_num": 16,
+        "bc": 32,
+        "bs": 32,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "accum_dtype": {
+          "type": "dtype",
+          "repr": "torch.float32"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "c_seq_len": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "574f3fe5c75d64ec",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.deepseek_nsa_topk.NSATopkVarlenKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_gqa.py::test_gqa_fwd[1-1024-8-4-64-False-dtype0-False]",
+      "parameters": {
+        "batch": 1,
+        "seq_len": 8192,
+        "heads": 8,
+        "heads_kv": 4,
+        "dim": 64,
+        "causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "seq_len": 1024,
+        "heads": 8,
+        "heads_kv": 4,
+        "dim": 64,
+        "causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "seq_len": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "ed10a7d9573bef2c",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.gqa_dense_prefill.GQAPrefillDenseFwdKernel",
+        "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_gqa.py::test_gqa_prefill_dense_semantic_matrix[bidirectional-window-softcap]",
+      "parameters": {
+        "seq_len_q": 8192,
+        "seq_len_kv": 8192,
+        "is_causal": false,
+        "window_size_left": 48,
+        "window_size_right": 16,
+        "sm_scale": 0.125,
+        "softcap": 50.0,
+        "dim": 64,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "smoke",
+        "parametrize"
+      ],
+      "original_parameters": {
+        "seq_len_q": 127,
+        "seq_len_kv": 191,
+        "is_causal": false,
+        "window_size_left": 48,
+        "window_size_right": 16,
+        "sm_scale": 0.125,
+        "softcap": 50.0,
+        "dim": 64,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "seq_len_kv": 8192,
+        "seq_len_q": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "428ef00e4520d189",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.gqa_prefill_fwd_ws.GQAPrefillFwdWsPersistentCausalKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_gqa.py::test_gqa_prefill_fwd[gqa_noncausal_fp16]",
+      "parameters": {
+        "batch": 1,
+        "seq_len_q": 8192,
+        "seq_len_kv": 8192,
+        "heads": 8,
+        "heads_kv": 2,
+        "dim": 64,
+        "causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "seq_len_q": 128,
+        "seq_len_kv": 256,
+        "heads": 8,
+        "heads_kv": 2,
+        "dim": 64,
+        "causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "seq_len_kv": 8192,
+        "seq_len_q": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "6bbb335947b95796",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.gqa_prefill_varlen_fwd.GQAPrefillVarlenFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_gqa_decode.py::test_gqa_decode[1-16-2-8192-128-dtype2-False]",
+      "parameters": {
+        "batch": 1,
+        "heads": 16,
+        "heads_kv": 2,
+        "seq_len_kv": 8192,
+        "dim": 128,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "cd28f94d44e2ab02",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.gqa_decode.GQADecodeKernel",
+        "tileops.kernels.attention.gqa_decode_bs1.GQADecodeBs1Kernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_gqa_decode_paged.py::test_gqa_decode_paged_op[1-16-4-2048-128-512-dtype5-False]",
+      "parameters": {
+        "batch": 1,
+        "heads": 16,
+        "heads_kv": 4,
+        "seqlen_kv": 8192,
+        "dim": 128,
+        "page_size": 512,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "heads": 16,
+        "heads_kv": 4,
+        "seqlen_kv": 2048,
+        "dim": 128,
+        "page_size": 512,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "seqlen_kv": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "7e291244567d1642",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.gqa_decode_bs1_paged.GQADecodePagedBs1Kernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_mha_decode.py::test_mha_decode[1-32-128-5-128-dtype2-False]",
+      "parameters": {
+        "b": 1,
+        "h": 32,
+        "s_q": 128,
+        "s_kv": 8192,
+        "d": 128,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "b": 1,
+        "h": 32,
+        "s_q": 128,
+        "s_kv": 5,
+        "d": 128,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "s_kv": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "9be872923bc57b16",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.mha_decode.MHADecodeKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/attention/test_mha_decode_paged.py::test_mha_decode_paged_op[1-16-1-512-128-128-False-dtype0-False]",
+      "parameters": {
+        "batch": 1,
+        "heads": 16,
+        "seqlen_q": 1,
+        "seqlen_kv": 8192,
+        "dim": 128,
+        "page_size": 128,
+        "is_causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "heads": 16,
+        "seqlen_q": 1,
+        "seqlen_kv": 512,
+        "dim": 128,
+        "page_size": 128,
+        "is_causal": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "seqlen_kv": 8192
+      },
+      "size_evidence": {
+        "metric": "kv_sequence_length",
+        "value": 8192
+      },
+      "case_id": "10b418a920fe9e02",
+      "expected_kernel_classes": [
+        "tileops.kernels.attention.mha_decode_paged_ws.MHADecodePagedWsKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_elu[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "327507486088d7c4",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.EluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_gelu[none-1048576-dtype0]",
+      "parameters": {
+        "approximate": "none",
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "approximate": "none",
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "d4aef8c27cbbbee8",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.GeluFwdKernel",
+        "tileops.kernels.elementwise.GeluTanhFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_gelu[tanh-1048576-dtype0]",
+      "parameters": {
+        "approximate": "tanh",
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "approximate": "tanh",
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "111ac659db0a5017",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.GeluFwdKernel",
+        "tileops.kernels.elementwise.GeluTanhFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_hardsigmoid[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "721ad9e797d4a5dc",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.HardsigmoidFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_hardswish[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "092648bcb188efd0",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.HardswishFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_hardtanh[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "d7da039780529a69",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.HardtanhFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_leaky_relu[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "75718c86e30a250a",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.LeakyReluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_mish[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "2f78f02914dd847a",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.MishFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_prelu[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "cb5c071950856481",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.PreluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_relu_op[1000000-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke",
+        "packaging"
+      ],
+      "original_parameters": {
+        "n_total": 1000000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "68c498f3aa727601",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.ReluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_selu[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "80fa202882623117",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SeluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_sigmoid[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "938e1c48427212bb",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SigmoidFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_silu[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "59d5a1b0a97b70e2",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SiluFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_softplus[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "a129e3ffffaefbf3",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SoftplusFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_activation.py::test_tanh[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "dfe5038359cdd1f9",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.TanhFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_ada_layer_norm.py::test_ada_layer_norm_op[1024-3000-dtype7]",
+      "parameters": {
+        "m": 1024,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 1024,
+        "n": 3000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "11389a70efce2339",
+      "expected_kernel_classes": [
+        "tileops.kernels.norm.ada_layer_norm.AdaLayerNormKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_argreduce.py::test_argmax_op[128-300-dtype5]",
+      "parameters": {
+        "m": 128,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 128,
+        "n": 300,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "bc11b40133dc98fd",
+      "expected_kernel_classes": [
+        "tileops.kernels.reduction.argreduce.ArgreduceKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_add_same_shape[16384-dtype3]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "n_total": 16384,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "af367b8fc099bf1a",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.AddFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[div-DivFwdOp-<lambda>-<lambda>-<lambda>-a_shape8-b_shape8]",
+      "parameters": {
+        "op_name": "div",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.DivFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1120>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c11c0>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1260>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "802dd0d894111a9d",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[floor_divide-FloorDivideFwdOp-<lambda>-<lambda>-<lambda>-a_shape17-b_shape17]",
+      "parameters": {
+        "op_name": "floor_divide",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.FloorDivideFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c16c0>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1760>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1800>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "6331f8dc21f973d2",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[lerp-LerpFwdOp-<lambda>-<lambda>-<lambda>-a_shape20-b_shape20]",
+      "parameters": {
+        "op_name": "lerp",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.LerpFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c18a0>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1940>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c19e0>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "afd7bd576fb9c16b",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[maximum-MaximumFwdOp-<lambda>-<lambda>-<lambda>-a_shape23-b_shape23]",
+      "parameters": {
+        "op_name": "maximum",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MaximumFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1a80>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1b20>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1bc0>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "c76285da7a74bd55",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[minimum-MinimumFwdOp-<lambda>-<lambda>-<lambda>-a_shape26-b_shape26]",
+      "parameters": {
+        "op_name": "minimum",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MinimumFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1c60>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1d00>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1da0>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "03b91c20c9896a9c",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[mul-MulFwdOp-<lambda>-<lambda>-<lambda>-a_shape5-b_shape5]",
+      "parameters": {
+        "op_name": "mul",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MulFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c0f40>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c0fe0>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1080>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "5a1582630646944d",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[pow-PowFwdOp-<lambda>-<lambda>-<lambda>-a_shape14-b_shape14]",
+      "parameters": {
+        "op_name": "pow",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.PowFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c14e0>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1580>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1620>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "a4dbd7635d6d123a",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[remainder-RemainderFwdOp-<lambda>-<lambda>-<lambda>-a_shape11-b_shape11]",
+      "parameters": {
+        "op_name": "remainder",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.RemainderFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1300>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c13a0>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c1440>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "21881c8f4a65119b",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_broadcast[sub-SubFwdOp-<lambda>-<lambda>-<lambda>-a_shape2-b_shape2]",
+      "parameters": {
+        "op_name": "sub",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.SubFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c0d60>"
+        },
+        "gen_a": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c0e00>"
+        },
+        "gen_b": {
+          "type": "function",
+          "repr": "<function <lambda> at 0x7de5a2c0ea0>"
+        },
+        "a_shape": [
+          64,
+          128
+        ],
+        "b_shape": [
+          1,
+          1
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 8192
+      },
+      "case_id": "562a48cc7b85413c",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.SubFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-div]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.DivFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2520>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.DivFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2520>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "0f8ea9e0eaa3b917",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-maximum]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MaximumFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c25c0>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MaximumFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c25c0>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "18e2776a987bb163",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-minimum]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MinimumFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2660>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MinimumFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2660>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "81257f88660aeb40",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-mul]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MulFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2480>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.MulFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c2480>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "6a489a9054455436",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-pow]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.PowFwdOp'>"
+        },
+        "make_test": {
+          "type": "ABCMeta",
+          "repr": "<class 'tests.ops.test_binary_arith.PowPositiveTest'>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.PowFwdOp'>"
+        },
+        "make_test": {
+          "type": "ABCMeta",
+          "repr": "<class 'tests.ops.test_binary_arith.PowPositiveTest'>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "5f89663b408f85eb",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-remainder]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.RemainderFwdOp'>"
+        },
+        "make_test": {
+          "type": "ABCMeta",
+          "repr": "<class 'tests.ops.test_binary_arith.RemainderTest'>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.RemainderFwdOp'>"
+        },
+        "make_test": {
+          "type": "ABCMeta",
+          "repr": "<class 'tests.ops.test_binary_arith.RemainderTest'>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "4b419a296a54d0f6",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_binary_arith_op[4096-dtype0-sub]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.SubFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c23e0>"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.arithmetic.SubFwdOp'>"
+        },
+        "make_test": {
+          "type": "function",
+          "repr": "<function BinaryArithOpFixture.<lambda> at 0x7de5a2c23e0>"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "d2d5a425d960da2c",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.DivFwdKernel",
+        "tileops.kernels.elementwise.MaximumFwdKernel",
+        "tileops.kernels.elementwise.MinimumFwdKernel",
+        "tileops.kernels.elementwise.MulFwdKernel",
+        "tileops.kernels.elementwise.PowFwdKernel",
+        "tileops.kernels.elementwise.RemainderFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_floor_divide_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "71db5f6ec1592a2b",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.FloorDivideFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_binary_arith.py::test_lerp_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "18943355651f256d",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.LerpFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bitwise_and_op[16384]",
+      "parameters": {
+        "n_total": 67108864
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "n_total": 16384
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "3f71c3422ba372c0",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bitwise_not[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.bool"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.bool"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "4af73a4ad5fa14d8",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseNotFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bitwise_or_op[16384]",
+      "parameters": {
+        "n_total": 67108864
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "n_total": 16384
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "6cb938307356a155",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseOrFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bitwise_xor_op[16384]",
+      "parameters": {
+        "n_total": 67108864
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "n_total": 16384
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "f787e2c8c0738d45",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseXorFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_and-BitwiseAndFwdOp-bitwise_and-a_shape3-b_shape3]",
+      "parameters": {
+        "op_name": "bitwise_and",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.bitwise.BitwiseAndFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "builtin_function_or_method",
+          "repr": "<built-in method bitwise_and of type object at 0x7e16a929b40>"
+        },
+        "a_shape": [
+          2,
+          512,
+          768
+        ],
+        "b_shape": [
+          1,
+          1,
+          768
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 786432
+      },
+      "case_id": "b648dc02eeffa9f1",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_or-BitwiseOrFwdOp-bitwise_or-a_shape4-b_shape4]",
+      "parameters": {
+        "op_name": "bitwise_or",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.bitwise.BitwiseOrFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "builtin_function_or_method",
+          "repr": "<built-in method bitwise_or of type object at 0x7e16a929b40>"
+        },
+        "a_shape": [
+          2,
+          512,
+          768
+        ],
+        "b_shape": [
+          1,
+          1,
+          768
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 786432
+      },
+      "case_id": "a045669e8eec14b6",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bitwise.py::test_bool_bitwise_fast_path[bitwise_xor-BitwiseXorFwdOp-bitwise_xor-a_shape5-b_shape5]",
+      "parameters": {
+        "op_name": "bitwise_xor",
+        "op_cls": {
+          "type": "ABCMeta",
+          "repr": "<class 'tileops.ops.elementwise.bitwise.BitwiseXorFwdOp'>"
+        },
+        "ref_fn": {
+          "type": "builtin_function_or_method",
+          "repr": "<built-in method bitwise_xor of type object at 0x7e16a929b40>"
+        },
+        "a_shape": [
+          2,
+          512,
+          768
+        ],
+        "b_shape": [
+          1,
+          1,
+          768
+        ]
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "a_shape_elements",
+        "value": 786432
+      },
+      "case_id": "9575aaefc32cae72",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.BitwiseAndBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseOrBoolStorageFwdKernel",
+        "tileops.kernels.elementwise.BitwiseXorBoolStorageFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bmm.py::test_bmm[full-fp16-b1-1k]",
+      "parameters": {
+        "batch": 1,
+        "m": 8192,
+        "n": 8192,
+        "k": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full",
+        "filterwarnings"
+      ],
+      "original_parameters": {
+        "batch": 1,
+        "m": 1024,
+        "n": 1024,
+        "k": 1024,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192
+      },
+      "size_evidence": {
+        "metric": "minimum_m_n_k",
+        "value": 8192
+      },
+      "case_id": "212f9f2780424461",
+      "expected_kernel_classes": [
+        "tileops.kernels.bmm.BmmKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_bmm.py::test_bmm_fp8[full-fp8-b8-per-tensor]",
+      "parameters": {
+        "batch": 8,
+        "m": 8192,
+        "n": 8192,
+        "k": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float8_e4m3fn"
+        },
+        "out_dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full",
+        "filterwarnings"
+      ],
+      "original_parameters": {
+        "batch": 8,
+        "m": 128,
+        "n": 256,
+        "k": 128,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float8_e4m3fn"
+        },
+        "out_dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192
+      },
+      "size_evidence": {
+        "metric": "minimum_m_n_k",
+        "value": 8192
+      },
+      "case_id": "0da827b99fd6fcc9",
+      "expected_kernel_classes": [
+        "tileops.kernels.bmm.BmmFp8Kernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_eq_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "1ab1eabe2b6277fb",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.EqFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_ge_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "cea9b4f4b692d65b",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.GeFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_gt_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "8a09a3a36338eeed",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.GtFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_le_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "e8429274cb2a667d",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.LeFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_lt_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "ae6bfc5b3b6aeb6b",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.LtFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_comparison.py::test_ne_op[4096-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "53d5fcfe1967b062",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.NeFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_convolution.py::test_conv1d[full-conformer-depthwise-k31-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 64,
+        "l_in": 128,
+        "c_out": 64,
+        "kernel_size": 31,
+        "stride": 1,
+        "padding": 15,
+        "dilation": 1,
+        "groups": 64,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 8192,
+        "fields": [
+          "n",
+          "c_in",
+          "l_in"
+        ]
+      },
+      "case_id": "0207c7ddfb86f456",
+      "expected_kernel_classes": [
+        "tileops.kernels.convolution.Conv1dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_convolution.py::test_conv2d[full-small-5x5-s1-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 32,
+        "h": 28,
+        "w": 28,
+        "c_out": 64,
+        "kernel_size": [
+          5,
+          5
+        ],
+        "stride": [
+          1,
+          1
+        ],
+        "padding": [
+          2,
+          2
+        ],
+        "dilation": [
+          1,
+          1
+        ],
+        "groups": 1,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 25088,
+        "fields": [
+          "n",
+          "c_in",
+          "h",
+          "w"
+        ]
+      },
+      "case_id": "0dc1e9921c694685",
+      "expected_kernel_classes": [
+        "tileops.kernels.convolution.Conv2dSymmetricKernel",
+        "tileops.kernels.convolution.GroupConv2dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_convolution.py::test_conv3d[full-3d-aspp-3x3x3-d2-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 16,
+        "d": 8,
+        "h": 32,
+        "w": 32,
+        "c_out": 32,
+        "kernel_size": [
+          3,
+          3,
+          3
+        ],
+        "stride": [
+          1,
+          1,
+          1
+        ],
+        "padding": [
+          2,
+          2,
+          2
+        ],
+        "dilation": [
+          2,
+          2,
+          2
+        ],
+        "groups": 1,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 131072,
+        "fields": [
+          "n",
+          "c_in",
+          "h",
+          "w",
+          "d"
+        ]
+      },
+      "case_id": "aa17eb93759a5c20",
+      "expected_kernel_classes": [
+        "tileops.kernels.convolution.Conv3dKernel",
+        "tileops.kernels.convolution.GroupConv3dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_dropout.py::test_dropout_statistical_rate[4000000-dtype0-0.5]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "p": 0.5
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 4000000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "p": 0.5
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "943641f624637025",
+      "expected_kernel_classes": [
+        "tileops.kernels.dropout.DropoutKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_fused_add_layer_norm.py::test_fused_add_layer_norm_op[1024-3000-dtype7-False]",
+      "parameters": {
+        "m": 1024,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 1024,
+        "n": 3000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "6da13ffcc5e79d29",
+      "expected_kernel_classes": [
+        "tileops.kernels.norm.fused_add_norm.FusedAddLayerNormKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_fused_add_rms_norm.py::test_fused_add_rms_norm_op[1024-3000-dtype4-False]",
+      "parameters": {
+        "m": 1024,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 1024,
+        "n": 3000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "dd40c2c5041f4411",
+      "expected_kernel_classes": [
+        "tileops.kernels.norm.fused_add_norm.FusedAddRMSNormKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_gemm.py::test_gemm[full-fp16-nt-dense-ws]",
+      "parameters": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "trans_a": false,
+        "trans_b": true,
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 128,
+        "n": 2112,
+        "k": 4096,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "trans_a": false,
+        "trans_b": true,
+        "tune": false
+      },
+      "parameter_overrides": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192
+      },
+      "size_evidence": {
+        "metric": "minimum_m_n_k",
+        "value": 8192
+      },
+      "case_id": "137d960a69ab53c9",
+      "expected_kernel_classes": [
+        "tileops.kernels.gemm.GemmKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_gemm.py::test_gemm_fp8[full-fp8-e4m3-per-tensor-small-m-bias]",
+      "parameters": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float8_e4m3fn"
+        },
+        "scale_mode": "per_tensor",
+        "out_dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "bias": true
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 8,
+        "n": 256,
+        "k": 128,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float8_e4m3fn"
+        },
+        "scale_mode": "per_tensor",
+        "out_dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "bias": true
+      },
+      "parameter_overrides": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192
+      },
+      "size_evidence": {
+        "metric": "minimum_m_n_k",
+        "value": 8192
+      },
+      "case_id": "bc503e14c22438b4",
+      "expected_kernel_classes": [
+        "tileops.kernels.gemm.GemmFp8BlockScaledKernel",
+        "tileops.kernels.gemm.GemmFp8EpilogueKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_gemm.py::test_gemm_w4a16[full-w4a16-m16]",
+      "parameters": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 16,
+        "n": 1024,
+        "k": 1024,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "m": 8192,
+        "n": 8192,
+        "k": 8192
+      },
+      "size_evidence": {
+        "metric": "minimum_m_n_k",
+        "value": 8192
+      },
+      "case_id": "922132276c7f974b",
+      "expected_kernel_classes": [
+        "tileops.kernels.gemm_w4a16.GemmW4A16Kernel",
+        "tileops.kernels.gemm_w4a16_decode.GemmW4A16DecodeKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_layer_norm.py::test_layer_norm_op[1024-3000-dtype10-False]",
+      "parameters": {
+        "m": 1024,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 1024,
+        "n": 3000,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "4b7142f130faebe9",
+      "expected_kernel_classes": [
+        "tileops.kernels.norm.layer_norm.LayerNormKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_logical.py::test_logical_not[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "1c3074afdd3890b8",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.LogicalNotFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_logical_reduce.py::test_any_op[128-300-dtype11]",
+      "parameters": {
+        "m": 128,
+        "n": 8192,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "original_parameters": {
+        "m": 128,
+        "n": 300,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n": 8192
+      },
+      "size_evidence": {
+        "metric": "row_width",
+        "value": 8192
+      },
+      "case_id": "399024334ca2f191",
+      "expected_kernel_classes": [
+        "tileops.kernels.reduction.logical_reduce.LogicalReduceKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_adaptive_avg_pool2d[full-nondiv-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 128,
+        "h_in": 55,
+        "w_in": 57,
+        "output_size": [
+          7,
+          7
+        ],
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 401280,
+        "fields": [
+          "n",
+          "c_in",
+          "h_in",
+          "w_in"
+        ]
+      },
+      "case_id": "9f3f6ce2daf4c456",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.adaptive_avg_pool2d.AdaptiveAvgPool2dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_adaptive_max_pool2d[full-nondiv-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 128,
+        "h_in": 55,
+        "w_in": 57,
+        "output_size": [
+          7,
+          7
+        ],
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 401280,
+        "fields": [
+          "n",
+          "c_in",
+          "h_in",
+          "w_in"
+        ]
+      },
+      "case_id": "728d769ff3804f94",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.adaptive_max_pool2d.AdaptiveMaxPool2dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_avg_pool1d[full-k5-s2-no-pad-count-fp16]",
+      "parameters": {
+        "n": 2,
+        "c_in": 32,
+        "l_in": 257,
+        "kernel_size": 5,
+        "stride": 2,
+        "padding": 2,
+        "ceil_mode": false,
+        "count_include_pad": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 16448,
+        "fields": [
+          "n",
+          "c_in",
+          "l_in"
+        ]
+      },
+      "case_id": "c6a4c418a5a71c68",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.avg_pool1d.AvgPool1dSpatialKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_avg_pool2d[full-ceil-no-pad-count-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 128,
+        "h_in": 55,
+        "w_in": 57,
+        "kernel_size": [
+          3,
+          5
+        ],
+        "stride": [
+          2,
+          2
+        ],
+        "padding": [
+          1,
+          2
+        ],
+        "ceil_mode": true,
+        "count_include_pad": false,
+        "divisor_override": null,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 401280,
+        "fields": [
+          "n",
+          "c_in",
+          "h_in",
+          "w_in"
+        ]
+      },
+      "case_id": "c5b2f16cb541dd41",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.avg_pool2d.AvgPool2dSpatialKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_avg_pool3d[smoke-2x2x2-default-stride-fp16]",
+      "parameters": {
+        "n": 1,
+        "c_in": 32,
+        "d_in": 16,
+        "h_in": 28,
+        "w_in": 28,
+        "kernel_size": [
+          2,
+          2,
+          2
+        ],
+        "stride": null,
+        "padding": [
+          0,
+          0,
+          0
+        ],
+        "ceil_mode": false,
+        "count_include_pad": true,
+        "divisor_override": null,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "smoke",
+        "packaging"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 401408,
+        "fields": [
+          "n",
+          "c_in",
+          "h_in",
+          "w_in",
+          "d_in"
+        ]
+      },
+      "case_id": "e30fbdaccb419042",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.avg_pool3d.AvgPool3dSpatialKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_pool.py::test_max_pool3d[full-noncontiguous-k2-fp16]",
+      "parameters": {
+        "n": 2,
+        "c_in": 4,
+        "d_in": 8,
+        "h_in": 16,
+        "w_in": 16,
+        "kernel_size": [
+          2,
+          2,
+          2
+        ],
+        "stride": [
+          2,
+          2,
+          2
+        ],
+        "padding": [
+          0,
+          0,
+          0
+        ],
+        "dilation": [
+          1,
+          1,
+          1
+        ],
+        "ceil_mode": false,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false,
+        "contiguous": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "input_elements",
+        "value": 16384,
+        "fields": [
+          "n",
+          "c_in",
+          "h_in",
+          "w_in",
+          "d_in"
+        ]
+      },
+      "case_id": "e2f7c6b9a23364c2",
+      "expected_kernel_classes": [
+        "tileops.kernels.pool.max_pool3d.MaxPool3dKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_softmax.py::test_softmax_op[shape16--1-dtype16-False]",
+      "parameters": {
+        "shape": [
+          4,
+          32768
+        ],
+        "dim": -1,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        },
+        "tune": false
+      },
+      "markers": [
+        "parametrize",
+        "full"
+      ],
+      "size_evidence": {
+        "metric": "reduced_elements",
+        "value": 32768
+      },
+      "case_id": "868ab25b99d1e0b2",
+      "expected_kernel_classes": [
+        "tileops.kernels.reduction.softmax.SoftmaxKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_special_elementwise.py::test_clamp[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "d788c4fce2340b15",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.ClampFwdKernel"
+      ]
+    },
+    {
+      "nodeid": "tests/ops/test_special_elementwise.py::test_nan_to_num[1048576-dtype0]",
+      "parameters": {
+        "n_total": 67108864,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "markers": [
+        "parametrize",
+        "smoke"
+      ],
+      "original_parameters": {
+        "n_total": 1048576,
+        "dtype": {
+          "type": "dtype",
+          "repr": "torch.float16"
+        }
+      },
+      "parameter_overrides": {
+        "n_total": 67108864
+      },
+      "size_evidence": {
+        "metric": "n_total",
+        "value": 67108864
+      },
+      "case_id": "d19573797f7fd86a",
+      "expected_kernel_classes": [
+        "tileops.kernels.elementwise.NanToNumFwdKernel"
+      ]
+    }
+  ],
+  "uncovered_test_entries": [
+    "tests/ops/attention/test_gqa.py::test_gqa_prefill_dense_native_fp8_fused_rope",
+    "tests/ops/attention/test_gqa_decode_paged.py::test_gqa_decode_paged_non_divisible_128_page_split",
+    "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_fp8_kv_cache_fwd",
+    "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_kv_cache_fused_rope",
+    "tests/ops/attention/test_gqa_prefill_paged.py::test_gqa_prefill_paged_with_kv_cache_fwd",
+    "tests/ops/test_batch_norm.py::test_batch_norm_bwd",
+    "tests/ops/test_batch_norm.py::test_batch_norm_fwd",
+    "tests/ops/test_batch_norm.py::test_batch_norm_fwd_returns_single_tensor",
+    "tests/ops/test_binary_arith.py::test_div_rounding_mode_eager",
+    "tests/ops/test_binary_arith.py::test_lerp_tensor_same_shape",
+    "tests/ops/test_comparison.py::test_comparison_bool_dtype",
+    "tests/ops/test_convolution.py::test_conv1d_dispatches_kernel",
+    "tests/ops/test_convolution.py::test_conv2d_dispatches_1x1_kernel",
+    "tests/ops/test_convolution.py::test_conv2d_does_not_dispatch_1x1_kernel_with_padding",
+    "tests/ops/test_cumulative.py::test_cumsum_op",
+    "tests/ops/test_deltanet_chunkwise_bwd.py::test_deltanet_bwd",
+    "tests/ops/test_deltanet_recurrence.py::test_deltanet_decode",
+    "tests/ops/test_elementwise_binary_broadcast.py::test_binary_op_bidirectional_broadcast",
+    "tests/ops/test_elementwise_compile.py::test_reciprocal_int_promotion_compiles",
+    "tests/ops/test_elementwise_compile.py::test_unary_bool_compile",
+    "tests/ops/test_elementwise_independent_fp8.py::test_where_accepts_manifest_dtypes",
+    "tests/ops/test_engram.py::test_engram_decode",
+    "tests/ops/test_engram.py::test_engram_gate_conv_bwd",
+    "tests/ops/test_engram.py::test_engram_gate_conv_fwd",
+    "tests/ops/test_fft.py::test_fft_c2c",
+    "tests/ops/test_fp8_lightning_indexer.py::test_indexer",
+    "tests/ops/test_fp8_quant.py::test_fp8_quant_op",
+    "tests/ops/test_fused_gated.py::test_gelu_and_mul_op",
+    "tests/ops/test_fused_gated.py::test_gelu_tanh_and_mul_op",
+    "tests/ops/test_fused_gated.py::test_silu_and_mul_op",
+    "tests/ops/test_fused_moe_experts.py::TestFusedMoEExpertsNopadPersistent3WGFwdOp::test_the_automatically_fused_pipeline_matches_the_reference",
+    "tests/ops/test_fused_moe_experts.py::test_fused_act_fwd_op_shape_and_values",
+    "tests/ops/test_gated_deltanet_chunkwise_bwd.py::test_gated_deltanet_bwd",
+    "tests/ops/test_gated_deltanet_prefill.py::test_gated_deltanet_prefill_fwd",
+    "tests/ops/test_gated_deltanet_recurrence.py::test_gated_deltanet_decode",
+    "tests/ops/test_gemm.py::test_gemv_boundary_lhs_row",
+    "tests/ops/test_gla_chunkwise_bwd.py::test_gla_bwd",
+    "tests/ops/test_gla_recurrence.py::test_gla_decode",
+    "tests/ops/test_group_norm.py::test_group_norm_no_affine_matches_torch",
+    "tests/ops/test_group_norm.py::test_group_norm_op",
+    "tests/ops/test_grouped_gemm.py::test_grouped_gemm",
+    "tests/ops/test_instance_norm.py::test_instance_norm_affine_free_op",
+    "tests/ops/test_kernel_map_install.py::test_autotune_reaches_elementwise_entries",
+    "tests/ops/test_kernel_map_install.py::test_generative_op_also_defers_to_the_backend",
+    "tests/ops/test_logical.py::test_logical_and_bool_broadcast",
+    "tests/ops/test_logical.py::test_logical_int_bool_matrix",
+    "tests/ops/test_mamba.py::test_cb_producer_fwd",
+    "tests/ops/test_mamba.py::test_da_cumsum_fwd",
+    "tests/ops/test_mamba.py::test_ssd_chunk_scan_fwd",
+    "tests/ops/test_mamba.py::test_ssd_chunk_state_fwd",
+    "tests/ops/test_mamba.py::test_ssd_decode",
+    "tests/ops/test_mamba.py::test_ssd_state_passing_fwd",
+    "tests/ops/test_mean_pooling.py::test_mean_pooling_op",
+    "tests/ops/test_mhc.py::test_mhc_post_op",
+    "tests/ops/test_mhc.py::test_mhc_pre_op",
+    "tests/ops/test_moe_compile.py::test_leaf_op_owns_its_graph_nodes",
+    "tests/ops/test_moe_compile.py::test_unpermute_owns_its_graph_nodes",
+    "tests/ops/test_moe_fused_moe.py::test_fused_moe_qwen3",
+    "tests/ops/test_moe_shared_fused_moe.py::test_shared_fused_moe_basic",
+    "tests/ops/test_multi_dtype_instance.py::test_masked_fill_alternates_between_bool_and_float_input",
+    "tests/ops/test_multi_dtype_instance.py::test_reduction_serves_two_dtypes_from_one_instance",
+    "tests/ops/test_multi_dtype_instance.py::test_rms_norm_serves_two_dtypes_from_one_instance",
+    "tests/ops/test_multi_dtype_instance.py::test_single_tensor_op_records_its_dtype",
+    "tests/ops/test_pool.py::test_adaptive_pool_compile_fullgraph",
+    "tests/ops/test_pool.py::test_avg_pool_negative_divisor_override_matches_torch",
+    "tests/ops/test_pool.py::test_max_pool1d",
+    "tests/ops/test_pool.py::test_max_pool2d",
+    "tests/ops/test_pool.py::test_max_pool_special_values",
+    "tests/ops/test_reduce_dim_none.py::test_l1_norm_dim_none",
+    "tests/ops/test_reduce_multidim.py::test_logsumexp_multidim",
+    "tests/ops/test_rope.py::test_rope_llama31_1d",
+    "tests/ops/test_rope.py::test_rope_longrope_1d",
+    "tests/ops/test_rope.py::test_rope_neox_1d",
+    "tests/ops/test_rope.py::test_rope_non_neox_1d",
+    "tests/ops/test_rope.py::test_rope_yarn_1d",
+    "tests/ops/test_special_elementwise_conformance.py::test_clamp_tensor_bounds_parity",
+    "tests/ops/test_special_elementwise_conformance.py::test_masked_fill_tensor_value",
+    "tests/ops/test_topk_selector.py::test_topk_selector_op"
+  ],
+  "coverage_warning": "Selected test entries are not equivalent to covered kernel classes; reconcile actual dispatch after execution."
+}

@@ -12,6 +12,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
+from .branch_partition import (
+    ParameterizedSelectorProof,
+    prove_parameterized_selectors,
+)
 from .contracts import content_digest
 from .source_dag import SourceDAG
 from .source_semantics import SourceSemanticIndex
@@ -187,6 +191,7 @@ class ExecutionRegionPlan:
     ] = "not_applicable"
     persistent_policy_evidence_ids: tuple[str, ...] = ()
     persistent_policy_reason: str | None = None
+    branch_partition_proofs: tuple[ParameterizedSelectorProof, ...] = ()
 
     def __post_init__(self) -> None:
         actual = tuple(item.source_fact_id for item in self.topology)
@@ -225,74 +230,6 @@ def _runtime_scalar(value: Any) -> int | float | bool | None:
     return None
 
 
-def _integer_parameter(
-    parameters: Mapping[str, Any], *names: str
-) -> tuple[str, int] | None:
-    for name in names:
-        value = parameters.get(name)
-        if type(value) is int:
-            return name, value
-    return None
-
-
-def _declared_uniform_buffer_value(
-    name: str, parameters: Mapping[str, Any]
-) -> tuple[int, tuple[str, ...]] | None:
-    """Resolve only TileOps Python contracts that prove one uniform value.
-
-    The rule is deliberately lexical and centralized: it consumes declared
-    Python specialization values, never device data.  A split-length buffer is
-    uniform only when the declared total is exactly divisible by the declared
-    split count; otherwise it is left unresolved for scenario/range handling.
-    """
-
-    candidates = [name]
-    if name.startswith("real_"):
-        candidates.append(name.removeprefix("real_"))
-    if name.startswith("l_"):
-        candidates.append(name.removeprefix("l_"))
-    if name.endswith("_input"):
-        candidates.append(name.removesuffix("_input"))
-    for candidate in tuple(candidates):
-        if candidate.startswith("l_"):
-            candidates.append(candidate.removeprefix("l_"))
-        if candidate.endswith("_input"):
-            candidates.append(candidate.removesuffix("_input"))
-    for candidate in dict.fromkeys(candidates):
-        resolved = _integer_parameter(parameters, candidate)
-        if resolved is not None:
-            key, value = resolved
-            return value, (f"python:{key}",)
-
-    lowered = name.lower()
-    if "num_input" in lowered:
-        total = _integer_parameter(
-            parameters, "seq_len_kv", "seqlen_kv", "seq_len", "seqlen"
-        )
-        if total is not None:
-            return total[1], (f"python:{total[0]}", "proof:declared_input_length")
-    if lowered.endswith("_s_min"):
-        return 0, ("proof:declared_zero_start",)
-    if lowered.endswith("_e_max"):
-        total = _integer_parameter(
-            parameters, "seq_len_kv", "seqlen_kv", "seq_len", "seqlen"
-        )
-        if total is not None:
-            return total[1], (f"python:{total[0]}", "proof:declared_end_bound")
-    if "split_length" in lowered:
-        total = _integer_parameter(
-            parameters, "seqlen_kv", "seq_len_kv", "max_seqlen_kv"
-        )
-        splits = _integer_parameter(parameters, "num_split", "num_splits")
-        if total is not None and splits is not None and splits[1] > 0:
-            quotient, remainder = divmod(total[1], splits[1])
-            if remainder == 0:
-                return quotient, (
-                    f"python:{total[0]}",
-                    f"python:{splits[0]}",
-                    "proof:uniform_exact_split",
-                )
-    return None
 
 
 def build_source_binding_context(
@@ -395,64 +332,6 @@ def build_source_binding_context(
                         ),
                     )
                 )
-    explicit_buffer_ids = {
-        item.buffer_fact_id for item in scalar_buffer_values_list
-    }
-    for semantic_buffer in source_dag.bundle.semantic.buffers:
-        if semantic_buffer.id in explicit_buffer_ids:
-            continue
-        resolved = _declared_uniform_buffer_value(
-            semantic_buffer.name, scalar_parameters or {}
-        )
-        if resolved is None:
-            continue
-        value, proof_ids = resolved
-        scalar_buffer_values_list.append(
-            ScalarBufferValueBinding(
-                semantic_buffer.id,
-                value,
-                "python_declared_uniform_buffer",
-                (semantic_buffer.id, *proof_ids),
-                "declared_scenario",
-            )
-        )
-    total = _integer_parameter(
-        scalar_parameters or {},
-        "seqlen_kv",
-        "seq_len_kv",
-        "max_seqlen_kv",
-    )
-    splits = _integer_parameter(
-        scalar_parameters or {}, "num_split", "num_splits"
-    )
-    block = _integer_parameter(
-        scalar_parameters or {}, "block_N", "block_n"
-    )
-    if (
-        total is not None
-        and splits is not None
-        and block is not None
-        and splits[1] > 0
-        and block[1] > 0
-        and total[1] % splits[1] == 0
-    ):
-        tiles = (total[1] // splits[1] + block[1] - 1) // block[1]
-        proof = (
-            f"python:{total[0]}",
-            f"python:{splits[0]}",
-            f"python:{block[0]}",
-            "proof:uniform_exact_split_tile_count",
-        )
-        for name in ("loop_range", "n_tiles"):
-            existing = scalar_by_name.get(name)
-            if existing is not None and existing.value != tiles:
-                raise ValueError(
-                    f"derived source scalar {name!r} conflicts with binding"
-                )
-            scalar_by_name[name] = SourceBinding(
-                name, tiles, "python_declared_uniform_tile_count", proof
-            )
-        scalar = tuple(scalar_by_name[key] for key in sorted(scalar_by_name))
     buffers = tuple(buffers_list)
     scalar_buffer_values = tuple(scalar_buffer_values_list)
     evidence = tuple(
@@ -490,6 +369,9 @@ def build_execution_region_plan(
         resolved.id: semantic_loops.get(resolved.semantic_region_ids[0])
         for resolved in graph.execution_regions
         if resolved.semantic_region_ids
+    }
+    periodic_by_region = {
+        item.resolved_region_id: item for item in graph.periodic_annotations
     }
     depths: dict[str, int] = {}
 
@@ -540,6 +422,10 @@ def build_execution_region_plan(
 
     semantic = source_dag.bundle.semantic
     semantic_axes = {item.id: item for item in semantic.axes}
+    branch_partition_proofs = prove_parameterized_selectors(semantic)
+    predicate_enumeration_axis_ids = {
+        item.candidate_axis_id for item in branch_partition_proofs
+    }
     periodic_loop_ids = {
         loop_id
         for annotation in graph.periodic_annotations
@@ -562,9 +448,14 @@ def build_execution_region_plan(
             binding.startswith(("blockIdx", "threadIdx"))
             or loop.persistent
             or loop.id in periodic_loop_ids
+            or loop.axis_id in predicate_enumeration_axis_ids
         ):
             continue
-        if len(phases_below[resolved_region_id]) > 1:
+        if (
+            axis is not None
+            and axis.kind in {"serial", "unrolled"}
+            and len(phases_below[resolved_region_id]) > 1
+        ):
             finite_region_axis_ids.append(loop.axis_id)
     finite_region_axis_ids_tuple = tuple(dict.fromkeys(finite_region_axis_ids))
 
@@ -612,7 +503,7 @@ def build_execution_region_plan(
     nodes = []
     for region in graph.execution_regions:
         loop = loop_by_resolved.get(region.id)
-        if region.kind == "periodic_loop":
+        if region.periodic_annotation_id is not None:
             kind = "periodic_loop"
         elif region.kind == "persistent_loop":
             kind = "persistent_loop"
@@ -624,6 +515,10 @@ def build_execution_region_plan(
             kind = "sequence"
         trip_count = None
         trip_count_expr_id = None
+        if region.periodic_annotation_id is not None:
+            annotation = periodic_by_region[region.id]
+            trip_count = annotation.iterations
+            trip_count_expr_id = annotation.iterations_expr_id
         if kind in {"finite_loop", "periodic_loop", "persistent_loop"} and loop is not None:
             trip_count = resolve_source_dimension(loop.trip_count, resolved_bindings)
             trip_count_expr_id = loop.trip_count_expr_id
@@ -971,6 +866,7 @@ def build_execution_region_plan(
         persistent_policy,
         persistent_policy_evidence_ids,
         persistent_policy_reason,
+        branch_partition_proofs,
     )
 
 

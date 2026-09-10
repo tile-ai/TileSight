@@ -15,7 +15,9 @@ from itertools import product
 from math import prod
 from typing import Any, Literal
 
+from ...branch_partition import infer_warp_specialized_partitions
 from ...phase_facts import PhaseFactIndex
+from ...semantic_order import semantic_region_precedes
 from ...source_dag import SourceDAG
 from ...source_regions import (
     ExecutionRegionNode,
@@ -263,6 +265,7 @@ class SourceNativeLatencyProjection:
     _execution_region_plan: ExecutionRegionPlan | None = field(
         default=None, repr=False, compare=False
     )
+    source_pipeline_evidence: dict[str, Any] | None = None
 
     @property
     def effective_execution_region_plan(self) -> ExecutionRegionPlan | None:
@@ -304,6 +307,7 @@ class SourceNativeLatencyProjection:
             "scenario_results": [asdict(item) for item in self.scenario_results],
             "assumptions": self.assumptions,
             "reason": self.reason,
+            **({"source_pipeline": self.source_pipeline_evidence} if self.source_pipeline_evidence is not None else {}),
         }
 
     def digest(self) -> str:
@@ -360,28 +364,81 @@ def _phase_order(source_dag: SourceDAG) -> tuple[str, ...]:
 def _partition_static_phases(
     source_dag: SourceDAG,
     periodic_phase_ids: tuple[str, ...],
+    *,
+    active_phase_ids: frozenset[str] | None = None,
+    semantic_loop_ids: tuple[str, ...] = (),
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
-    order = _phase_order(source_dag)
+    order = tuple(
+        phase_id
+        for phase_id in _phase_order(source_dag)
+        if active_phase_ids is None or phase_id in active_phase_ids
+    )
     selected = set(periodic_phase_ids)
     positions = [index for index, phase_id in enumerate(order) if phase_id in selected]
     if len(positions) != len(selected):
         missing = sorted(selected - set(order))
-        raise ValueError(f"periodic phases are absent from resolved phase order: {missing}")
+        raise ValueError(
+            f"periodic phases are absent from resolved phase order: {missing}"
+        )
     if not positions:
         raise ValueError("static native projection needs one nonempty periodic body")
     first, last = min(positions), max(positions)
     interleaved = [
         phase_id for phase_id in order[first : last + 1] if phase_id not in selected
     ]
+    pre = set(order[:first])
+    post = set(order[last + 1 :])
     if interleaved:
-        raise SourceStructureUnsupported(
-            "non-periodic phases are interleaved with the selected periodic body: "
-            f"{interleaved}"
-        )
-    periodic = tuple(phase_id for phase_id in order[first : last + 1])
+        # Fused time axes may occupy separate source thread partitions.  A
+        # partition's initialization is before its own loop, even when lexical
+        # traversal places it after another partition's entire loop.
+        semantic = source_dag.bundle.semantic
+        index = SourceSemanticIndex(semantic)
+        partitions = infer_warp_specialized_partitions(semantic)
+        loops = [index.loops[loop_id].region_id for loop_id in semantic_loop_ids]
+        phases = {item.id: item for item in source_dag.graph.phases}
+        for phase_id in interleaved:
+            sides = set()
+            for origin in phases[phase_id].semantic_region_ids:
+                owners = [
+                    p for p in partitions if p.region_id in index.ancestor_ids[origin]
+                ]
+                if len(owners) != 1:
+                    raise SourceStructureUnsupported(
+                        f"boundary phase has no unique thread partition: {phase_id}"
+                    )
+                owned_loops = [
+                    r for r in loops if owners[0].region_id in index.ancestor_ids[r]
+                ]
+                if len(owned_loops) != 1:
+                    raise SourceStructureUnsupported(
+                        f"boundary phase has no unique partition loop: {phase_id}"
+                    )
+                loop = owned_loops[0]
+                if semantic_region_precedes(semantic.regions, origin, loop):
+                    sides.add("pre")
+                elif semantic_region_precedes(semantic.regions, loop, origin):
+                    sides.add("post")
+                else:
+                    raise SourceStructureUnsupported(
+                        f"boundary phase order is unresolved: {phase_id}"
+                    )
+            if sides == {"pre"}:
+                pre.add(phase_id)
+            elif sides == {"post"}:
+                post.add(phase_id)
+            else:
+                raise SourceStructureUnsupported(
+                    f"boundary phase spans both sides of its loop: {phase_id}"
+                )
+    periodic = tuple(phase_id for phase_id in order if phase_id in selected)
     if set(periodic) != selected:
         raise ValueError("resolved periodic phase order is not an exact set match")
-    return order[:first], periodic, order[last + 1 :]
+    return (
+        tuple(phase_id for phase_id in order if phase_id in pre),
+        periodic,
+        tuple(phase_id for phase_id in order if phase_id in post),
+    )
 
 
 def _phase_work(loaded: LoadedTileSight, phase: SourceWorkPhase) -> Any:
@@ -394,7 +451,9 @@ def _phase_work(loaded: LoadedTileSight, phase: SourceWorkPhase) -> Any:
         attrs={
             "source_phase_id": phase.phase_id,
             "source_work_kinds": tuple(item.kind for item in works),
-            "semantic_operation_ids": tuple(item.operation_id for item in phase.operations),
+            "semantic_operation_ids": tuple(
+                item.operation_id for item in phase.operations
+            ),
         },
     )
 
@@ -411,9 +470,7 @@ def _combined_timings(
     evidence: dict[str, CombinedPhaseTimingEvidence] = {}
     timings: dict[str, Any] = {}
     for phase_id in _phase_order(source_dag):
-        item, timing = _combine_phase_timing(
-            phase_id, operation, memory, loaded
-        )
+        item, timing = _combine_phase_timing(phase_id, operation, memory, loaded)
         evidence[phase_id] = item
         if item.status != "complete" or timing is None:
             raise ValueError(
@@ -443,7 +500,9 @@ def _static_region_projection(
         ("epilogue", epilogue),
     ):
         for index, phase_id in enumerate(phase_ids):
-            phase = next(item for item in source_dag.graph.phases if item.id == phase_id)
+            phase = next(
+                item for item in source_dag.graph.phases if item.id == phase_id
+            )
             regions.append(
                 SourceRegionEvidence(
                     region_id=f"source.{role}.phase.{index}",
@@ -468,9 +527,17 @@ def _static_region_projection(
         )
     )
     root_children = (
-        *(item.region_id for item in regions if item.occurrence_id and ".prologue." in item.occurrence_id),
+        *(
+            item.region_id
+            for item in regions
+            if item.occurrence_id and ".prologue." in item.occurrence_id
+        ),
         "source.periodic.loop",
-        *(item.region_id for item in regions if item.occurrence_id and ".epilogue." in item.occurrence_id),
+        *(
+            item.region_id
+            for item in regions
+            if item.occurrence_id and ".epilogue." in item.occurrence_id
+        ),
     )
     regions.append(
         SourceRegionEvidence(
@@ -563,7 +630,9 @@ def _build_recursive_official_ir(
         key = (owner, actor_id)
         if key in actor_cache:
             return actor_cache[key]
-        loop = structural_loop if owner == "source_structural" else loop_by_region[owner]
+        loop = (
+            structural_loop if owner == "source_structural" else loop_by_region[owner]
+        )
         role = graph_actors[actor_id].role
         actor_cache[key] = loop.actor(
             f"{actor_id}.{owner}".replace(":", "."),
@@ -592,9 +661,7 @@ def _build_recursive_official_ir(
         if phase_id in selected_phase_ids
     }
     node_by_id = {item.node_id: item for item in execution_plan.nodes}
-    occurrence_by_id = {
-        item.occurrence_id: item for item in execution_plan.occurrences
-    }
+    occurrence_by_id = {item.occurrence_id: item for item in execution_plan.occurrences}
     evidence: list[SourceRegionEvidence] = []
     emitted_occurrences: list[str] = []
     periodic_region_ids: list[str] = []
@@ -617,9 +684,7 @@ def _build_recursive_official_ir(
                     occurrence.occurrence_id,
                 )
             )
-            return regions.PhaseRegion(
-                official_phases[occurrence.phase_id], label=name
-            )
+            return regions.PhaseRegion(official_phases[occurrence.phase_id], label=name)
         built_children = tuple(
             (child_id, child)
             for child_id in node.child_ids
@@ -641,7 +706,9 @@ def _build_recursive_official_ir(
         trip_count: int | None = None
         if node.kind in {"finite_loop", "persistent_loop"}:
             if type(node.trip_count) is not int or node.trip_count < 0:
-                raise ValueError(f"finite region {node.node_id!r} has no concrete trip count")
+                raise ValueError(
+                    f"finite region {node.node_id!r} has no concrete trip count"
+                )
             actual_kind = node.kind
             trip_count = node.trip_count
             value = regions.LoopRegion(name, trip_count=trip_count, body=body)
@@ -700,7 +767,9 @@ def _build_recursive_official_ir(
         if item.phase_id in selected_phase_ids
     }
     if set(official_phases) != expected_phases:
-        raise ValueError("KernelIR phases do not exactly cover source phase occurrences")
+        raise ValueError(
+            "KernelIR phases do not exactly cover source phase occurrences"
+        )
 
     occurrence_order = {
         item.occurrence_id: index
@@ -711,13 +780,15 @@ def _build_recursive_official_ir(
             source_phase_id=item.phase_id,
             occurrence_id=item.occurrence_id,
             role=(
-                "periodic"
-                if item.phase_id in phase_periodic_owner
-                else "serialized"
+                "periodic" if item.phase_id in phase_periodic_owner else "serialized"
             ),
             latency_s=float(timings[item.phase_id].latency),
             resources=tuple(
-                (resource.resource, float(resource.service_time), float(resource.offset))
+                (
+                    resource.resource,
+                    float(resource.service_time),
+                    float(resource.offset),
+                )
                 for resource in timings[item.phase_id].resources
             ),
             operation_status="complete_or_not_applicable",
@@ -806,7 +877,10 @@ def _build_static_official_ir(
     if annotation.boundary_anchor_phase_id is None:
         raise ValueError("finite witness needs a source boundary anchor phase")
     prologue_ids, periodic_ids, epilogue_ids = _partition_static_phases(
-        source_dag, loop_evidence.phase_ids
+        source_dag,
+        loop_evidence.phase_ids,
+        active_phase_ids=frozenset(work_phases),
+        semantic_loop_ids=annotation.semantic_loop_ids,
     )
     semantic_launch = source_dag.bundle.semantic.launch
     if semantic_launch is None:
@@ -942,9 +1016,13 @@ def _build_serial_official_ir(
     grid = launch_grid or semantic_launch.grid
     block = launch_block or semantic_launch.block
     if any(type(value) is not int or value <= 0 for value in grid):
-        raise ValueError("serialized official projection needs a concrete positive work grid")
+        raise ValueError(
+            "serialized official projection needs a concrete positive work grid"
+        )
     if any(type(value) is not int or value <= 0 for value in block):
-        raise ValueError("serialized official projection needs a concrete positive block")
+        raise ValueError(
+            "serialized official projection needs a concrete positive block"
+        )
 
     frontend = loaded.modules["tilesight.tilesight_new_api.frontend"]
     ir_module = loaded.modules["tilesight.tilesight_new_api.ir"]
@@ -1092,9 +1170,7 @@ class _PersistentStructure:
     assignment_boundary_phase_ids: tuple[str, ...]
     guarded_excluded_phase_ids: tuple[str, ...]
 
-    def phases_for_iteration(
-        self, loop_range: int, n_idx: int
-    ) -> tuple[str, ...]:
+    def phases_for_iteration(self, loop_range: int, n_idx: int) -> tuple[str, ...]:
         return dict(self.iteration_phase_ids)[(loop_range, n_idx)]
 
 
@@ -1151,8 +1227,7 @@ def _persistent_branch_proofs(
             )
         )
     return tuple(result), {
-        control_id: item.policy
-        for control_id, item in resolution_by_control.items()
+        control_id: item.policy for control_id, item in resolution_by_control.items()
     }
 
 
@@ -1244,9 +1319,7 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
                 "persistent loop has no unique exit expression"
             )
         if outer.axis_id is None:
-            raise SourceStructureUnsupported(
-                "persistent loop has no assignment axis"
-            )
+            raise SourceStructureUnsupported("persistent loop has no assignment axis")
         outer_variable = facts.axes[outer.axis_id].name
         valid = []
         for wave in range(outer.trip_count):
@@ -1263,9 +1336,9 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
             "persistent actors disagree on assignment order"
         )
     valid_assignments = valid_by_actor[0]
-    if tuple(wave * physical_ctas + block for wave, block in valid_assignments) != tuple(
-        range(len(valid_assignments))
-    ):
+    if tuple(
+        wave * physical_ctas + block for wave, block in valid_assignments
+    ) != tuple(range(len(valid_assignments))):
         raise SourceStructureUnsupported(
             "persistent assignments are not a gap-free prefix"
         )
@@ -1328,9 +1401,7 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
             for item in view.semantic_operations
             if item.id in view.direct_semantic_fact_ids
         )
-        direct = tuple(
-            item.region_id for item in operations
-        )
+        direct = tuple(item.region_id for item in operations)
         phase_region_map[phase_id] = tuple(
             dict.fromkeys((*direct, *phase.semantic_region_ids))
         )
@@ -1350,12 +1421,17 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
         )
         for region_id in regions:
             region_is_enabled = True
-            for control_id, expression_id, expected in facts.branch_controls_by_region.get(
-                region_id, ()
-            ):
+            for (
+                control_id,
+                expression_id,
+                expected,
+            ) in facts.branch_controls_by_region.get(region_id, ()):
                 variables = facts.expression_variables(expression_id)
                 if variables and all(name in bindings for name in variables):
-                    if bool(facts.evaluate_expression(expression_id, bindings)) != expected:
+                    if (
+                        bool(facts.evaluate_expression(expression_id, bindings))
+                        != expected
+                    ):
                         region_is_enabled = False
                         break
                     continue
@@ -1381,9 +1457,7 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
 
     iteration_cache = []
     n_variables = tuple(
-        facts.axes[item.axis_id].name
-        for item in n_loops
-        if item.axis_id is not None
+        facts.axes[item.axis_id].name for item in n_loops if item.axis_id is not None
     )
     for loop_range in sorted(class_counts):
         for n_idx in range(loop_range):
@@ -1407,9 +1481,7 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
         for phase_id in ordered_phase_ids:
             regions = phase_regions(phase_id)
             inside_sub = tuple(
-                item
-                for item in regions
-                if facts.descendant(item, sub_loop.region_id)
+                item for item in regions if facts.descendant(item, sub_loop.region_id)
             )
             if not inside_sub or any(
                 facts.descendant(item, n_loop.region_id) for item in inside_sub
@@ -1550,7 +1622,9 @@ def _persistent_structure(source_dag: SourceDAG) -> _PersistentStructure:
     return _PersistentStructure(
         assignment,
         tuple(
-            item for item in ordered_phase_ids if item in setup and item not in excluded_phases
+            item
+            for item in ordered_phase_ids
+            if item in setup and item not in excluded_phases
         ),
         tuple(
             item
@@ -1670,7 +1744,9 @@ def _persistent_dag(
             for region_id in regions
             if semantic_index.descendant(region_id, loop.region_id)
         }
-        phase_partitions[view.phase_id] = next(iter(owners)) if len(owners) == 1 else None
+        phase_partitions[view.phase_id] = (
+            next(iter(owners)) if len(owners) == 1 else None
+        )
     dependencies = []
     seen_dependencies = set()
     for item in (*source_dag.graph.dependencies, *source_dag.graph.carries):
@@ -1703,8 +1779,12 @@ def _persistent_dag(
     tokens = []
     skipped_tokens = []
     for item in source_dag.graph.pipeline_buffers:
-        producers = tuple(value for value in item.producer_phase_ids if value in selected)
-        consumers = tuple(value for value in item.consumer_phase_ids if value in selected)
+        producers = tuple(
+            value for value in item.producer_phase_ids if value in selected
+        )
+        consumers = tuple(
+            value for value in item.consumer_phase_ids if value in selected
+        )
         if not producers or not consumers:
             continue
         capacity = item.capacity
@@ -1752,9 +1832,7 @@ def _persistent_dag(
                 names[phase_id],
                 timings[phase_id].latency,
                 tuple(
-                    periodic.ResourceUse(
-                        item.resource, item.service_time, item.offset
-                    )
+                    periodic.ResourceUse(item.resource, item.service_time, item.offset)
                     for item in timings[phase_id].resources
                 ),
             )
@@ -1845,9 +1923,7 @@ def _model_persistent_class(
     ir_module = loaded.modules["tilesight.tilesight_new_api.ir"]
     regions = loaded.modules["tilesight.tilesight_new_api.regions"]
     kernel = frontend.Kernel(f"persistent_source_class_{loop_range}")
-    periodic = loaded.modules[
-        "tilesight.fused_op_pipeline_wave.periodic_schedule"
-    ]
+    periodic = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
     semantic_launch = source_dag.bundle.semantic.launch
     if semantic_launch is None:
         raise ValueError("persistent class needs a semantic launch")
@@ -1871,7 +1947,9 @@ def _model_persistent_class(
         work, evidence, timings = cost_context[:3]
         result = []
         for index, phase_id in enumerate(phase_ids):
-            occurrence = f"class{loop_range}.{role}.{index}.{phase_id.replace(':', '.')}"
+            occurrence = (
+                f"class{loop_range}.{role}.{index}.{phase_id.replace(':', '.')}"
+            )
             result.append(
                 ir_module.Phase(
                     occurrence,
@@ -2087,7 +2165,10 @@ def _model_persistent_class(
 
     tail_pairs = tuple(
         dict(
-            (*zip(last_ids, last_phases, strict=True), *zip(finalize_ids, finalize_phases, strict=True))
+            (
+                *zip(last_ids, last_phases, strict=True),
+                *zip(finalize_ids, finalize_phases, strict=True),
+            )
         ).items()
     )
     tail_ids = tuple(item[0] for item in tail_pairs)
@@ -2109,9 +2190,9 @@ def _model_persistent_class(
     middle_ii: tuple[float, float] | None = None
     endpoint_dags: dict[str, Any] = {}
     search_complete: bool | None = None
-    middle_cached_orders: tuple[
-        dict[str, tuple[str, ...]], dict[str, tuple[str, ...]], bool
-    ] | None = None
+    middle_cached_orders: (
+        tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]], bool] | None
+    ) = None
     if middle_ids:
         periodic_loop = launch.periodic(
             "steady_middle",
@@ -2126,9 +2207,7 @@ def _model_persistent_class(
             ),
         )
         middle_names = {
-            phase_id: (
-                f"class{loop_range}.middle.{index}.{phase_id.replace(':', '.')}"
-            )
+            phase_id: (f"class{loop_range}.middle.{index}.{phase_id.replace(':', '.')}")
             for index, phase_id in enumerate(middle_ids)
         }
         middle_phases = {}
@@ -2306,8 +2385,10 @@ def _model_persistent_class(
         "kernel_launch_s": 0.0,
         "host_dispatch_s": 0.0,
     }
-    best_region_ir = region_for("periodic_best") if middle_ids else replace(
-        short_region_ir, prologue=short_boundary("periodic_best")
+    best_region_ir = (
+        region_for("periodic_best")
+        if middle_ids
+        else replace(short_region_ir, prologue=short_boundary("periodic_best"))
     )
     worst_region_ir = (
         region_for("periodic_worst")
@@ -2327,6 +2408,7 @@ def _model_persistent_class(
         native.NativeModelOptions(ii_mode="periodic_worst", **common),
     )
     if middle_ids:
+
         def selected_ii(region: Any) -> float | None:
             if region.selected_ii_s is not None:
                 return float(region.selected_ii_s)
@@ -2369,9 +2451,7 @@ def _model_persistent_class(
         ),
     )
     cost_digests = tuple(
-        item
-        for value in context_cache.values()
-        for item in (value[3], value[4])
+        item for value in context_cache.values() for item in (value[3], value[4])
     )
     timing = PersistentClassTiming(
         loop_range=loop_range,
@@ -2405,11 +2485,7 @@ def _model_persistent_class(
         search_complete=bool(
             first_search_complete
             and tail_search_complete
-            and (
-                middle_cached_orders[2]
-                if middle_cached_orders is not None
-                else True
-            )
+            and (middle_cached_orders[2] if middle_cached_orders is not None else True)
         ),
         best_resource_orders=tuple(
             sorted(
@@ -2590,6 +2666,7 @@ def _model_persistent_source_latency(
         raise ValueError("persistent model produced no official cost context")
     boundary_context = next(iter(cost_context_cache.values()))
     _boundary_work, boundary_evidence, boundary_timings = boundary_context[:3]
+
     def bind_boundary(
         role: str, phase_ids: tuple[str, ...]
     ) -> tuple[PhaseTimingBinding, ...]:
@@ -2620,9 +2697,7 @@ def _model_persistent_source_latency(
         "assignment_boundary", structure.assignment_boundary_phase_ids
     )
     cta_boundary_s = sum(item.latency_s for item in cta_boundary_bindings)
-    assignment_boundary_s = sum(
-        item.latency_s for item in assignment_boundary_bindings
-    )
+    assignment_boundary_s = sum(item.latency_s for item in assignment_boundary_bindings)
     best_cta, worst_cta, best_assignment, worst_assignment = (
         _compose_persistent_assignment_times(
             structure.assignment, classes, assignment_boundary_s
@@ -2861,8 +2936,7 @@ def _whole_kernel_scenario_sets(
     scenario_control_ids = {
         item.source_fact_id
         for item in execution_plan.topology
-        if item.source_kind == "control"
-        and item.disposition == "scenario_predicate"
+        if item.source_kind == "control" and item.disposition == "scenario_predicate"
     }
     if not scenario_control_ids:
         return ()
@@ -2885,9 +2959,7 @@ def _whole_kernel_scenario_sets(
         if (
             not topology.condition_expr_id
             or not topology.launch_invariance_proof_ids
-            or forbidden_dependencies.intersection(
-                topology.condition_dependency_kinds
-            )
+            or forbidden_dependencies.intersection(topology.condition_dependency_kinds)
         ):
             raise SourceStructureUnsupported(
                 f"control {control_id} lacks a positive launch-invariance proof"
@@ -2916,9 +2988,7 @@ def _whole_kernel_scenario_sets(
         )
     phase_order = tuple(dict.fromkeys(source_phase_ids))
     branch_unions = {
-        control_id: set().union(
-            *(set(item.active_phase_ids) for item in alternatives)
-        )
+        control_id: set().union(*(set(item.active_phase_ids) for item in alternatives))
         for control_id, alternatives in grouped.items()
     }
     result = []
@@ -2964,6 +3034,15 @@ def _model_serial_official_bound(
 ) -> SourceNativeLatencyProjection:
     """Run an explicitly selected aggregate-serial policy through RegionIR."""
 
+    from ...source_synchronization import asynchronous_source_requirements
+
+    if asynchronous_source_requirements(source_dag):
+        return SourceNativeLatencyProjection(
+            loaded.revision, "H200_SXM.microbench", "unsupported", "unsupported",
+            reason="async_projection_pending: source-serial composition cannot consume "
+                   "explicit asynchronous operations or synchronization",
+        )
+
     try:
         persistent_axis_ids = tuple(
             item.axis_id
@@ -2991,9 +3070,7 @@ def _model_serial_official_bound(
             parameter_bindings=parameter_bindings,
             source_work=work,
         )
-        _evidence, timings = _combined_timings(
-            source_dag, loaded, operation, memory
-        )
+        _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
         semantic_launch = source_dag.bundle.semantic.launch
         if semantic_launch is None:
             raise ValueError("serialized official projection needs one semantic launch")
@@ -3003,12 +3080,10 @@ def _model_serial_official_bound(
             scalar_buffer_values,
         )
         launch_grid = tuple(
-            resolve_source_dimension(value, resolved)
-            for value in semantic_launch.grid
+            resolve_source_dimension(value, resolved) for value in semantic_launch.grid
         )
         launch_block = tuple(
-            resolve_source_dimension(value, resolved)
-            for value in semantic_launch.block
+            resolve_source_dimension(value, resolved) for value in semantic_launch.block
         )
         if any(value is None for value in (*launch_grid, *launch_block)):
             raise ValueError("serialized source launch remains symbolic")
@@ -3045,18 +3120,21 @@ def _model_serial_official_bound(
             scenario_kernel_irs = []
             scenario_region_irs = []
             for scenario_id, selected_ids, active_ids in scenario_sets:
-                scenario_kernel, scenario_region_ir, scenario_region, scenario_timings = (
-                    _build_recursive_official_ir(
-                        source_dag,
-                        execution_region_plan,
-                        work_by_phase,
-                        timings,
-                        periodic_projection,
-                        loaded,
-                        launch_grid=launch_grid,  # type: ignore[arg-type]
-                        launch_block=launch_block,  # type: ignore[arg-type]
-                        active_phase_ids=frozenset(active_ids),
-                    )
+                (
+                    scenario_kernel,
+                    scenario_region_ir,
+                    scenario_region,
+                    scenario_timings,
+                ) = _build_recursive_official_ir(
+                    source_dag,
+                    execution_region_plan,
+                    work_by_phase,
+                    timings,
+                    periodic_projection,
+                    loaded,
+                    launch_grid=launch_grid,  # type: ignore[arg-type]
+                    launch_block=launch_block,  # type: ignore[arg-type]
+                    active_phase_ids=frozenset(active_ids),
                 )
                 live = native.model_native(
                     scenario_kernel, scenario_region_ir, arch, options
@@ -3236,7 +3314,35 @@ def model_source_native_latency(
 ) -> SourceNativeLatencyProjection:
     """Return generic finite/static-grid latency using only official costs."""
 
+    from ...source_synchronization import (
+        asynchronous_source_requirements, existing_periodic_async_coverage,
+        periodic_source_context_digest,
+    )
+
     loaded = load_official_tilesight(source_root)
+    async_requirements = asynchronous_source_requirements(source_dag)
+    if async_requirements and existing_periodic_async_coverage(source_dag):
+        pipeline_projection = periodic_projection or schedule_source_dag(source_dag,
+            source_root=str(loaded.source_root), parameter_bindings=parameter_bindings,
+            buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values)
+        expected_context = periodic_source_context_digest(source_dag, parameter_bindings,
+            buffer_shape_overrides, scalar_buffer_values)
+        if (pipeline_projection.status == "complete" and pipeline_projection._source_pipeline is not None
+                and pipeline_projection._source_context_digest == expected_context):
+            from .source_pipeline_grid import model_source_pipeline_grid
+
+            try:
+                return model_source_pipeline_grid(source_dag, loaded, pipeline_projection._source_pipeline,
+                                                  parameter_bindings, scalar_buffer_values)
+            except ValueError as error:
+                return SourceNativeLatencyProjection(loaded.revision, "H200_SXM.microbench", "unsupported",
+                    "unsupported", reason="source_pipeline_grid_unsupported: " + str(error))
+        return SourceNativeLatencyProjection(
+            loaded.revision, "H200_SXM.microbench", "unsupported", "unsupported",
+            reason="async_projection_pending: explicit source operations or synchronization "
+                   "are not covered by an approved periodic projection; "
+                   + (pipeline_projection._source_pipeline_error or "source/context identity mismatch"),
+        )
     if source_dag.assessment.status != "complete":
         return SourceNativeLatencyProjection(
             loaded.revision,
@@ -3253,6 +3359,18 @@ def model_source_native_latency(
         buffer_shape_overrides=buffer_shape_overrides,
         scalar_buffer_values=scalar_buffer_values,
     )
+    if async_requirements:
+        expected = periodic_source_context_digest(
+            source_dag, parameter_bindings, buffer_shape_overrides, scalar_buffer_values)
+        covered_phases = {p for loop in periodic.loops if loop.status == "complete" for p in loop.phase_ids}
+        phases_by_region = {r: p.id for p in source_dag.graph.phases for r in p.semantic_region_ids}
+        if (periodic.status != "complete" or periodic._source_context_digest != expected
+                or any(phases_by_region.get(r) not in covered_phases for _, r in async_requirements)):
+            return SourceNativeLatencyProjection(
+                loaded.revision, "H200_SXM.microbench", "unsupported", "unsupported",
+                reason="async_projection_pending: periodic result lacks current source/context "
+                       "identity or full asynchronous phase coverage",
+            )
     execution_plan = execution_region_plan or build_execution_region_plan(
         source_dag,
         parameter_bindings=parameter_bindings,
@@ -3387,9 +3505,7 @@ def model_source_native_latency(
             source_work=work,
             lift_periodic_axes=periodic.status == "complete",
         )
-        _evidence, timings = _combined_timings(
-            source_dag, loaded, operation, memory
-        )
+        _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
         semantic_launch = source_dag.bundle.semantic.launch
         if semantic_launch is None:
             raise ValueError("recursive source projection needs one semantic launch")
@@ -3406,16 +3522,45 @@ def model_source_native_latency(
         )
         if any(value is None or value <= 0 for value in (*launch_grid, *launch_block)):
             raise ValueError("recursive source launch remains symbolic or non-positive")
-        kernel_ir, region_ir, region, phase_timings = _build_recursive_official_ir(
-            source_dag,
-            execution_plan,
-            {item.phase_id: item for item in work.phases},
-            timings,
-            periodic,
-            loaded,
-            launch_grid=launch_grid,  # type: ignore[arg-type]
-            launch_block=launch_block,  # type: ignore[arg-type]
+        enabled = SourceSemanticIndex(source_dag.bundle.semantic).enabled_phase_ids(
+            source_dag.graph.phases,
+            {
+                key: value
+                for key, value in resolved.items()
+                if type(value) in {int, bool}
+            },
         )
+        work_by_phase = {
+            item.phase_id: item for item in work.phases if item.phase_id in enabled
+        }
+        annotation_by_id = {
+            item.id: item for item in source_dag.graph.periodic_annotations
+        }
+        composite_periodic = (
+            periodic.status == "complete"
+            and len(periodic.loops) == 1
+            and len(annotation_by_id[periodic.loops[0].annotation_id].semantic_loop_ids)
+            > 1
+        )
+        if composite_periodic:
+            kernel_ir, region_ir, region, phase_timings = _build_static_official_ir(
+                source_dag,
+                work_by_phase,
+                timings,
+                periodic,
+                loaded,
+            )
+        else:
+            kernel_ir, region_ir, region, phase_timings = _build_recursive_official_ir(
+                source_dag,
+                execution_plan,
+                work_by_phase,
+                timings,
+                periodic,
+                loaded,
+                launch_grid=launch_grid,  # type: ignore[arg-type]
+                launch_block=launch_block,  # type: ignore[arg-type]
+            )
         native = loaded.modules["tilesight.tilesight_new_api.native_executor"]
         arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
         iterations = max(
@@ -3501,9 +3646,6 @@ def model_source_native_latency(
         )
         if not complete_loops:
             raise ValueError("complete periodic projection contains no complete loop")
-        annotation_by_id = {
-            item.id: item for item in source_dag.graph.periodic_annotations
-        }
         best_orders = tuple(
             (
                 f"{item.annotation_id}:{resource}",

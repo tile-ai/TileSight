@@ -121,6 +121,10 @@ def build_report_view_model(value: Any) -> ReportViewModel:
     """Validate one public report and flatten it without doing new analysis."""
 
     payload = _validated_payload(value)
+    if payload['schema_version'] == 'tilesight-tilelang-source-profile/v1':
+        from .source_report_view import build_source_report_view
+
+        return build_source_report_view(payload)
     model = payload.get("model_performance")
     tables: list[ReportTable] = []
     timeline: list[TimelineEntry] = []
@@ -742,6 +746,13 @@ def build_report_view_model(value: Any) -> ReportViewModel:
 
 
 def _validated_payload(value: Any) -> dict[str, Any]:
+    from .source_profile import SourceTileSightProfile
+    from .source_report_view import validate_source_report_payload
+
+    if isinstance(value, SourceTileSightProfile):
+        value = value.payload()
+    if isinstance(value, dict) and value.get('schema_version') == 'tilesight-tilelang-source-profile/v1':
+        return validate_source_report_payload(value)
     if type(value) is AdapterProfileReport:
         return require_valid_report(value)
     return require_valid_report_payload(value)

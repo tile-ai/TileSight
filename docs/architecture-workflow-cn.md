@@ -1,6 +1,19 @@
 # 程序怎样从 TileLang 走到 TileSight
 
-本文只描述当前代码。旧设计和阶段报告已经移到[历史归档](archive/README.md)，不能用来判断现在的接口。
+本文保留总体职责划分。当前 `feature/ir-python-tilesight-h200` 分支的正式入口是
+`profile_source_file()` / `profile_source_primfunc()`：只读取 Python/TIR，使用官方 TileSight H200
+成本与 DAG 分析。下文第 5、8、10 节涉及编译产物、本项目定标和旧报告的内容属于兼容路径，
+不适用于这个入口。当前接口以 [SourceDAG 说明](source-dag-full-latency-implementation-report-cn.md) 为准。
+
+正式 source 入口现增加[工作量相关值分析](workload-values-user-guide-cn.md)：原始事实与模型数量视图分开，
+按参数/定义/存储身份和使用位置查询必要值；统一投影后重新建立 schedule，再交给既有 Work、访存和 TileSight。
+缺少具体输入明确报错，用户可通过 `input_values` 补充。不再按 `num_input`、`split_length` 等名称猜内容。
+
+显式异步流水现有单独的通用结构解释路径，见[GQA 源流水说明](gqa-source-pipeline-guide-cn.md)：
+线程域和 ready/free/named barrier/WGMMA 等事实形成有限实例图及周期图，官方成本为每个实际
+工作实例提供 Timing，官方周期/有限算法后再进行 grid 组合。是否启用按结构覆盖判断，不分类 kernel。
+原始数量求值记录保存在运行时 `SourceDAG.quantity_context`，新路径不把归约后的最大值当成
+精确且跨 CTA 一致的数量。静态 cache 成本复用与源层容量驻留均作为明确假设，不读取编译产物。
 
 ## 1. 输入和输出
 
@@ -62,6 +75,44 @@ IRModule。参数分成两组：
 
 TileLang 操作的解释集中保存在一个表中。例如，表中说明 `tl.tileop.gemm` 哪些参数是输入、输出和归约轴。
 TileLang 改名或增加操作时，只修改这张表和对应测试，不在后续各处重复写函数名判断。
+
+### 4.1 变量定义、引用与表达式
+
+正式 source 入口先运行 `tvm.tirx.transform.Simplify`。原始和分析用 TIR 的文本、摘要及 TVM 版本
+同时保存在 `source_normalization` 中；结构、依赖、计算量和访存量统一读取分析用 TIR。
+这个步骤不进行 CUDA 编译，也不使用实测时间。
+
+`KernelPlan.expressions` 仍是唯一表达式节点表。新增 `variable_definitions` 只保存局部变量的
+定义位置、表达式 ID、所属操作、区域和循环域；引用用 `definition_id` 指向定义，而不是按名字查找。
+`SemanticValueIndex` 是建立在这两张表上的只读索引，不是另一套表达式树。
+
+求值、条件和地址分析沿引用追溯定义；工作量分析则在引用及其他操作拥有的调用处停止。
+例如 `t=a+b; u=t*c; v=t*d` 中，加法由 t 的定义收费一次，u/v 各计自己的乘法，依赖仍保留。
+未被使用且可证明为纯计算的定义保留在报告中，但不计费；未知调用、内存读取和副作用不能据此删除。
+独立写出的两个 `a+b` 不会仅因文本相同而被合并。
+
+JSON 结构版本为 `1.36`。历史 expression 表保留供审计，不通过名字猜测补出新定义表；需要新的
+工作量结果时重新提取。详细迁移与验证目标见[变量表计划](semantic-variable-table-plan-cn.md)。
+
+### 4.2 一份工作量，执行次数只计一次
+
+正式 source 入口区分操作本身的数量与外层重复次数。例如一次 32 线程归约本身包含 31 次合并；
+若有 8 个独立线程组，则计 31×8，而不是把归约轴再次相乘。矩阵乘的 M/N/K、复制的 tile 形状、
+归约的固有轴保持原义，额外循环次数另外记录。
+
+循环所属区域、操作逻辑域和 `WorkDomainOwnership` 共同决定一个次数由工作量、周期循环还是
+外层有限区域计算。线程变量按 TIR Var 身份关联到轴的事实编号，由 `SemanticValueIndex` 查找，
+不按变量名字或 kernel 类别判断。复杂线程条件暂用明确记录的全活跃上界，不声称恢复真实活跃人数。
+
+`bind_source_memory_costs` 将解释器算出的逐访问、单次阶段字节数，通过
+`CacheProjectionRequest.phase_access_work` 交给缓存分析；同时传递循环次数的归属记录。
+缓存分析不再另从循环范围重算同一份数量，也不能再次展开已计入工作量的次数。
+若某项数量缺失，则报告缓存投影不完整；既有 streaming 后备路径仍使用同一份 Work 字节数。
+有限循环的地址变化与缓存复用仍有近似，数量一致不等于已经精确模拟全部缓存流量。
+
+计算侧的普通算术直方图已经包含次数，不再次相乘；矩阵乘和归约的额外重复由官方操作绑定累计，
+保留单次官方 service、次数和最终 service。实际提交给 TileSight 的 `Timing` 消费这些结果，
+而不是另算一组展示数字。具体接口与验证见[工作量计数实施报告](validation/source-work-count-correction-20260910-cn.md)。
 
 ## 5. 第三步：补充编译后才能知道的信息
 

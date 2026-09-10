@@ -232,6 +232,9 @@ def _overview(view: ReportViewModel) -> str:
         if value
     )
     status_text = '完整' if view.overall_status == 'complete' else view.overall_status
+    source_only = bool(summary.get('source_report'))
+    total_label = 'kernel 主体模型时间' if source_only else '完整 kernel 模型时间'
+    total_foot = '不含 launch 与主机调度' if source_only else ('完整网格结果' if native else '本次未计算')
     return f'''
     <header id='overview'>
       <span class='prototype'>自动生成 · 模型分析</span>
@@ -240,7 +243,7 @@ def _overview(view: ReportViewModel) -> str:
       <div class='chips'>{chip_html}</div>
       <div class='notice'><strong>结果性质：</strong>以下时间是 TileSight 模型估计，不是运行时实测。本报告没有运行时观测时，不评估模型与实测的偏差。</div>
       <div class='metrics'>
-        {_metric('完整 kernel 模型时间', _duration(total), '完整网格结果' if native else '本次未计算')}
+        {_metric(total_label, _duration(total), total_foot)}
         {_metric('稳态启动间隔（II）', _duration(selected_ii), '下一轮最早开始时间')}
         {_metric('主要流水限制', limits, '由资源、依赖和缓冲容量共同比较')}
         {_metric('报告完整性', status_text, '所有缺失和近似仍在报告中明确标记', 'complete' if view.overall_status == 'complete' else '')}
@@ -377,7 +380,12 @@ def _periodic_panel(view: ReportViewModel) -> str:
         blocks.append(
             f'''<div class='periodic-block'><p class='scope'>{escape(_cell(row['request_id']))} · {escape(_cell(row['region_id']))}</p>{bars}<p>{escape(search)}</p></div>'''
         )
-    return f'''<article class='panel'><h3>稳态流水限制</h3><p>最长的限制决定最终启动间隔，红色为实际限制项。</p>{''.join(blocks)}</article>'''
+    description = (
+        '以下是资源、依赖和缓冲容量下界，不一定达到实际调度周期；最终 II 由 TileSight 调度搜索给出。'
+        if _summary(view).get('source_report')
+        else '最长的限制决定最终启动间隔，红色为实际限制项。'
+    )
+    return f'''<article class='panel'><h3>稳态流水限制</h3><p>{description}</p>{''.join(blocks)}</article>'''
 
 
 def _hotspot_panel(view: ReportViewModel) -> str:

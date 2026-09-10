@@ -27,7 +27,7 @@ from .semantic_order import (
     semantic_region_preorder,
 )
 
-VNEXT_SCHEMA_VERSION = "1.35"
+VNEXT_SCHEMA_VERSION = "1.36"
 
 
 @cache
@@ -35,6 +35,7 @@ def _resolved_type_hints(value_type: type[Any]) -> dict[str, Any]:
     """Resolve immutable schema annotations once per dataclass type."""
 
     return get_type_hints(value_type)
+
 
 CoverageState = Literal["complete", "partial", "failed"]
 OccurrenceState = Literal[
@@ -596,6 +597,7 @@ class ValueExpressionFact:
     operand_ids: tuple[str, ...] = ()
     literal: int | bool | str | FloatLiteralFact | None = None
     access_leaf_id: str | None = None
+    definition_id: str | None = None
 
     def __post_init__(self) -> None:
         _require_json_literal("value expression literal", self.literal)
@@ -629,6 +631,29 @@ class ValueExpressionFact:
             raise ValueError("only load expressions may own an access leaf")
         if self.expression_class == "load" and self.root_kind != "value":
             raise ValueError("load expression must be a value root")
+
+
+@dataclass(frozen=True)
+class VariableDefinitionFact:
+    """One source binding; expressions remain the sole value-node owners."""
+
+    id: str
+    stable_id: str
+    source: FactSource
+    occurrence_ids: tuple[str, ...]
+    name: str
+    binding_kind: Literal["bind", "let_stmt"]
+    value_expr_id: str
+    owner_operation_id: str
+    region_id: str
+    domain_id: str | None
+
+    def __post_init__(self) -> None:
+        _require_choice(
+            "variable binding kind", self.binding_kind, {"bind", "let_stmt"}
+        )
+        if not self.name:
+            raise ValueError("variable display name must not be empty")
 
 
 @dataclass(frozen=True)
@@ -1077,6 +1102,7 @@ SemanticFact = (
     | SemanticBufferFact
     | SemanticLaunchFact
     | ValueExpressionFact
+    | VariableDefinitionFact
     | PrimitiveCallOccurrence
     | BufferAccessFact
     | LogicalDomainFact
@@ -1108,6 +1134,7 @@ class KernelPlan:
     buffers: tuple[SemanticBufferFact, ...] = ()
     launch: SemanticLaunchFact | None = None
     expressions: tuple[ValueExpressionFact, ...] = ()
+    variable_definitions: tuple[VariableDefinitionFact, ...] = ()
     calls: tuple[PrimitiveCallOccurrence, ...] = ()
     accesses: tuple[BufferAccessFact, ...] = ()
     domains: tuple[LogicalDomainFact, ...] = ()
@@ -1144,6 +1171,7 @@ class KernelPlan:
             ("axes", self.axes, SemanticAxisFact),
             ("buffers", self.buffers, SemanticBufferFact),
             ("expressions", self.expressions, ValueExpressionFact),
+            ("variable_definitions", self.variable_definitions, VariableDefinitionFact),
             ("calls", self.calls, PrimitiveCallOccurrence),
             ("accesses", self.accesses, BufferAccessFact),
             ("domains", self.domains, LogicalDomainFact),
@@ -1173,6 +1201,7 @@ class KernelPlan:
             *self.buffers,
             *((self.launch,) if self.launch is not None else ()),
             *self.expressions,
+            *self.variable_definitions,
             *self.calls,
             *self.accesses,
             *self.domains,
@@ -3220,6 +3249,26 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
         )
     for expression in tree.expressions:
         check(expression.id, "expression_operand", expression.operand_ids, expressions)
+        if expression.definition_id is not None:
+            definitions = {item.id: item for item in tree.variable_definitions}
+            check(
+                expression.id,
+                "variable_definition",
+                (expression.definition_id,),
+                set(definitions),
+            )
+            definition = definitions.get(expression.definition_id)
+            if definition is not None and (
+                expression.expression_class != "reference"
+                or expression.operand_ids != (definition.value_expr_id,)
+            ):
+                diagnostics.append(
+                    _error(
+                        "VNEXT_VARIABLE_REFERENCE_MISMATCH",
+                        "definition reference and operand link disagree",
+                        expression_id=expression.id,
+                    )
+                )
         check(
             expression.id,
             "expression_access_leaf",
@@ -3243,6 +3292,35 @@ def _validate_semantic_references(tree: KernelPlan) -> list[Diagnostic]:
                     "VNEXT_BUFFER_LOAD_WITHOUT_ACCESS_LEAF",
                     "buffer-load expression requires a typed readable access leaf",
                     expression_id=expression.id,
+                )
+            )
+    for definition in tree.variable_definitions:
+        check(
+            definition.id, "definition_value", (definition.value_expr_id,), expressions
+        )
+        check(
+            definition.id,
+            "definition_operation",
+            (definition.owner_operation_id,),
+            {op.id for op in tree.operations},
+        )
+        check(definition.id, "definition_region", (definition.region_id,), regions)
+        if definition.domain_id is not None:
+            check(definition.id, "definition_domain", (definition.domain_id,), domains)
+        owner = next(
+            (op for op in tree.operations if op.id == definition.owner_operation_id),
+            None,
+        )
+        if owner is not None and (
+            definition.value_expr_id not in owner.value_root_ids
+            or definition.region_id != owner.region_id
+            or definition.domain_id != owner.domain_id
+        ):
+            diagnostics.append(
+                _error(
+                    "VNEXT_DEFINITION_OWNER_MISMATCH",
+                    "definition value and execution domain must belong to its owner operation",
+                    definition_id=definition.id,
                 )
             )
     for call in tree.calls:
@@ -4129,11 +4207,18 @@ def validate_no_topology_duplication(
                         region_id=annotation.resolved_region_id,
                     )
                 )
-            if region is not None and region.kind not in {
-                "loop",
-                "periodic_loop",
-                "persistent_loop",
-            }:
+            if (
+                region is not None
+                and region.kind
+                not in {
+                    "loop",
+                    "periodic_loop",
+                    "persistent_loop",
+                }
+                and not (
+                    region.kind == "branch" and len(annotation.semantic_loop_ids) > 1
+                )
+            ):
                 diagnostics.append(
                     _error(
                         "VNEXT_PERIODIC_ANNOTATION_ON_NON_LOOP",
@@ -4147,9 +4232,18 @@ def validate_no_topology_duplication(
                 for loop_id in annotation.semantic_loop_ids
                 if loop_id in loops_by_id
             }
-            if region is not None and not semantic_loop_regions <= set(
-                region.semantic_region_ids
-            ):
+            retained_or_nested = (
+                set() if region is None else set(region.semantic_region_ids)
+            )
+            if region is not None:
+                for loop_region_id in semantic_loop_regions:
+                    if any(
+                        semantic_region_id
+                        in semantic_region_ancestors(tree.regions, loop_region_id)
+                        for semantic_region_id in region.semantic_region_ids
+                    ):
+                        retained_or_nested.add(loop_region_id)
+            if region is not None and not semantic_loop_regions <= retained_or_nested:
                 diagnostics.append(
                     _error(
                         "VNEXT_PERIODIC_SEMANTIC_REGION_MISMATCH",
@@ -6648,7 +6742,22 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         )
         expected_actor = actor_binding_projection[phase.id]
         selected_actor_binding_ids = {item.id for item in selected_actor_bindings}
-        if selected_actor is not None and selected_actor.role != expected_actor.role:
+        # Historical source-only bundles can leave phases generic. A claimed
+        # source actor, however, must match the shared semantic proof exactly;
+        # it is not a fabricated semantic-to-physical binding.
+        historical_unassigned = (
+            expected_actor.source_actor_id is not None
+            and phase.actor_id == "actor:generic"
+            and selected_actor is not None and selected_actor.role == "generic"
+            and not selected_actor_binding_ids
+        )
+        proved_source_actor = (
+            expected_actor.source_actor_id is not None
+            and phase.actor_id == expected_actor.source_actor_id
+            and not selected_actor_binding_ids
+        )
+        if (selected_actor is not None and selected_actor.role != expected_actor.role
+                and not historical_unassigned):
             diagnostics.append(
                 _error(
                     "VNEXT_PHASE_ACTOR_ROLE_MISMATCH",
@@ -6742,11 +6851,12 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                         actor_id=phase.actor_id,
                     )
                 )
-        elif selected_actor is not None and selected_actor.role != "generic":
+        elif (selected_actor is not None and selected_actor.role != "generic"
+              and not proved_source_actor):
             diagnostics.append(
                 _error(
                     "VNEXT_PHASE_ACTOR_WITHOUT_BINDING",
-                    "non-generic phase actor requires an accepted actor binding",
+                    "non-generic phase actor requires an accepted binding or exact source-domain proof",
                     phase_id=phase.id,
                     actor_id=phase.actor_id,
                 )
@@ -7031,6 +7141,16 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         if type(item.payload) is DependencyDerivationEvidence
     }
     accesses_by_id = {item.id: item for item in tree.accesses}
+    buffers_by_id = {item.id: item for item in tree.buffers}
+    from .branch_partition import infer_warp_specialized_partitions
+
+    thread_partitions = infer_warp_specialized_partitions(tree)
+
+    def access_thread_owners(region_ids: tuple[str, ...]) -> set[str]:
+        return {
+            p.actor_key for region_id in region_ids for p in thread_partitions
+            if p.region_id in semantic_region_ancestors(tree.regions, region_id)
+        }
     candidate_action_order = {
         item.id: index for index, item in enumerate(bundle.candidate_actions)
     }
@@ -7042,14 +7162,11 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         )
         for access in tree.accesses
     }
-    access_region_ids = {
-        access.id: tuple(
-            operation.region_id
-            for operation in tree.operations
-            if access.id in operation.access_ids
-        )
-        for access in tree.accesses
-    }
+    from .access_relations import AccessRelationIndex, AccessUseIndex
+
+    access_uses = AccessUseIndex(tree)
+    access_region_ids = {a.id: access_uses.regions(a.id) for a in tree.accesses}
+    access_relations = AccessRelationIndex(tree, access_uses)
     controls_by_id = {item.id: item for item in tree.controls}
     physical_controls_by_id = (
         {item.id: item for item in overlay.control_groups}
@@ -7099,13 +7216,23 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             source_modes = target_modes = {"write", "read_write", "atomic"}
         else:
             return False
+
         def access_order_is_proven(source: object, target: object) -> bool:
             source_regions = access_region_ids[source.id]
             target_regions = access_region_ids[target.id]
+            buffer = buffers_by_id.get(source.buffer_id)
+            source_owners = access_thread_owners(source_regions)
+            target_owners = access_thread_owners(target_regions)
             if (
-                len(source_regions) == 1
-                and len(target_regions) == 1
+                buffer is not None
+                and buffer.scope in {"shared", "dynamic_shared", "tensor_memory"}
+                and source.access_kind in {"write", "read_write", "atomic"}
+                and target.access_kind in {"read", "read_write", "atomic"}
+                and len(source_owners) == len(target_owners) == 1
+                and source_owners != target_owners
             ):
+                return True
+            if len(source_regions) == 1 and len(target_regions) == 1:
                 if semantic_region_precedes(
                     tree.regions, source_regions[0], target_regions[0]
                 ):
@@ -7142,31 +7269,23 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 action
                 for action in candidate_actions_by_access[source.id]
                 if action.id
-                in (
-                    ()
-                    if source_phase is None
-                    else source_phase.candidate_action_ids
-                )
+                in (() if source_phase is None else source_phase.candidate_action_ids)
             )
             target_actions = tuple(
                 action
                 for action in candidate_actions_by_access[target.id]
                 if action.id
-                in (
-                    ()
-                    if target_phase is None
-                    else target_phase.candidate_action_ids
-                )
+                in (() if target_phase is None else target_phase.candidate_action_ids)
             )
             return any(
-                candidate_action_order[left.id]
-                < candidate_action_order[right.id]
+                candidate_action_order[left.id] < candidate_action_order[right.id]
                 for left in source_actions
                 for right in target_actions
             )
 
         return any(
             source.buffer_id == target.buffer_id
+            and access_relations.compare(source.id, target.id).relation != "disjoint"
             and source.access_kind in source_modes
             and target.access_kind in target_modes
             and access_order_is_proven(source, target)
@@ -8642,7 +8761,11 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                             annotation_id=periodic.id,
                         )
                     )
-            if any(item.pipeline_stages != periodic.stages for item in semantic_loops):
+            if any(
+                item.pipeline_stages is not None
+                and item.pipeline_stages != periodic.stages
+                for item in semantic_loops
+            ):
                 diagnostics.append(
                     _error(
                         "VNEXT_PERIODIC_STAGE_SEMANTIC_MISMATCH",
@@ -8650,10 +8773,36 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                         annotation_id=periodic.id,
                     )
                 )
+        anchor_inside = False
         if (
             periodic.boundary_anchor_phase_id is not None
             and periodic_region is not None
-            and periodic.boundary_anchor_phase_id not in periodic_region.phase_ids
+        ):
+            anchor_region = next(
+                (
+                    item
+                    for item in resolved.execution_regions
+                    if periodic.boundary_anchor_phase_id in item.phase_ids
+                ),
+                None,
+            )
+            current = anchor_region
+            while current is not None:
+                if current.id == periodic_region.id:
+                    anchor_inside = True
+                    break
+                current = next(
+                    (
+                        item
+                        for item in resolved.execution_regions
+                        if item.id == current.parent_id
+                    ),
+                    None,
+                )
+        if (
+            periodic.boundary_anchor_phase_id is not None
+            and periodic_region is not None
+            and not anchor_inside
         ):
             diagnostics.append(
                 _error(
@@ -9317,6 +9466,7 @@ __all__ = [
     "SemanticOperationKind",
     "SemanticPhysicalBinding",
     "SemanticProgramTree",
+    "VariableDefinitionFact",
     "SemanticRegionFact",
     "SemanticRegionKind",
     "SemanticStateCarryFact",

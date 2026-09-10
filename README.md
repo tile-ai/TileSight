@@ -15,7 +15,9 @@ export TILESIGHT_SOURCE_ROOT=/absolute/path/to/TileSight
 tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
   --factory-args @examples/configs/gemm-h200-8192-shape.json \
   --specialization @examples/configs/gemm-h200-8192-schedule.json \
-  --output gemm-8192-report.json
+  --output gemm-8192-report.json \
+  --report-html gemm-8192-report.html \
+  --report-tables gemm-8192-tables
 
 tilesight-tilelang-source examples/kernels/softcap_attention.py:build_kernel \
   --factory-args @examples/configs/attention-h200-8192.json \
@@ -52,6 +54,26 @@ result = profile_source_file(
 print(result.periodic.loops[0].best_ii_s)
 print(result.native.periodic_best_order.kernel_body_s)
 ```
+
+当前 Python/TIR 入口也可以使用同一套 HTML 和 CSV 报告接口：
+
+```python
+from tilesight_for_tilelang import render_report_html, render_report_tables
+
+render_report_html(result, "report.html")
+render_report_tables(result, "report-tables")
+```
+
+也可以将之前保存的源分析 JSON 用 `json.load()` 读入后传给这两个函数，
+无需再次运行模型或访问 GPU。网页保留原有布局，展示 kernel 主体时间、II、
+阶段耗时和周期时间线；完整源结果保留在折叠的证据表及 CSV 附带的 JSON 中。
+未保存的操作对应明细、缓存命中率和诊断结论明确标为未提供，不从耗时反推，
+也不把模型计算成功当作没有性能问题。阶段时间均为模型值，并非运行时实测。
+
+HTML 和表格默认不覆盖已有文件；CLI 使用 `--overwrite-report`，Python 使用
+`overwrite=True` 显式允许覆盖。JSON、HTML、表格目录应使用互不嵌套的不同路径。
+若报告导出失败，CLI 返回 2，并在 stderr 输出 `SOURCE_REPORT_RENDER_FAILED`；
+已经成功生成的分析 JSON 不会被导出错误覆盖。原有不带导出选项的行为保持不变。
 
 这里的周期时间和完整 GEMM/Attention/GQA 时间都来自通用依赖图：本项目负责把 TIR
 转换成工作量、依赖、有限循环和 grid，操作耗时、周期调度与有限区域求值由 TileSight
