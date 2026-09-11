@@ -2,9 +2,56 @@
 from __future__ import annotations
 import json
 import math
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 SOURCE_PROFILE_SCHEMA_VERSION = "tilesight-tilelang-source-profile/v1"
+SourceProfileStatus = Literal["complete", "semantic_incomplete", "projection_unsupported"]
+
+
+class SemanticSummaryPayload(TypedDict):
+    operations: int
+    accesses: int
+    loops: int
+    phases: int
+    dependencies: int
+    carries: int
+    pipeline_buffers: int
+    periodic_regions: int
+
+
+class SourceResultsPayload(TypedDict):
+    periodic_ii: list[dict[str, Any]]
+    kernel_body_latency: dict[str, Any]
+
+
+class SourceProfilePayload(TypedDict):
+    """Full Python model payload; nested evidence uses its existing version."""
+    schema_version: str
+    status: SourceProfileStatus
+    entry: dict[str, Any]
+    semantic_summary: SemanticSummaryPayload
+    source_dag: dict[str, Any]
+    value_analysis: dict[str, Any] | None
+    original_source_dag: dict[str, Any] | None
+    source_normalization: dict[str, Any] | None
+    semantic_values: dict[str, Any]
+    source_binding_context: dict[str, Any] | None
+    execution_region_plan: dict[str, Any] | None
+    tilesight_periodic: dict[str, Any]
+    tilesight_native_latency: dict[str, Any]
+    tilesight_composite: dict[str, Any]
+    results: SourceResultsPayload
+
+
+class SourceProfileDocument(SourceProfilePayload, total=False):
+    """CLI may add a digest without changing the underlying model payload."""
+    digest: str
+
+
+class SourceFailurePayload(TypedDict):
+    schema_version: str
+    status: Literal["failed"]
+    error: dict[str, Any]
 
 SCHEMA = SOURCE_PROFILE_SCHEMA_VERSION
 

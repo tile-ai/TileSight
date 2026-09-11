@@ -1,6 +1,6 @@
 # 数据格式与校验边界
 
-本文描述当前正式重构副本已经落地的合同接口。模型编排已迁入model并通过M3独立审阅；报告渲染等后续阶段尚未完成，不应据此认定整个重构已经完成。
+本文描述当前正式重构副本已经落地的合同接口。模型编排和报告数据边界已分别通过M3、M4独立审阅，runtime与tools后续阶段尚未完成。
 
 ## 类型在哪里定义
 
@@ -20,6 +20,8 @@
 | cache配置/架构/策略输入与流量证据 | `contracts/cache/` | `lowering/cache.py` |
 | native/periodic/composite/有限调度的纯证据 | `contracts/results/{native,periodic,composite,finite_pipeline}.py` | 相应backend模块 |
 | 表格、时间线与报告视图记录 | `contracts/report.py` | `report_view.py` |
+| source完整结果字段及原有结构校验 | `contracts/results/source.py` | `source_profile.py`、`source_report_view.py` |
+| 编译结果结构与数值校验 | `contracts/results/validation.py` | 严格入口仍在 `report_validation.py` |
 | 语义映射、descriptor、guard和注册快照格式 | `contracts/semantics/` | `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` |
 | 入口尝试和编译kernel身份 | `contracts/identity/` | `coverage_contracts.py` |
 | JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
@@ -49,6 +51,8 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 旧 `tilesight_for_tilelang.vnext_codec` 导出的是同一函数。`decode_analysis_plan_bundle(payload, validate=False)` 保留原行为：只跳过最终的完整模型后置条件，不绕过 dataclass 自身校验。`contracts.codec.vnext` 中 `_encode`、`_decode`、`_type_registry` 是底层内部工具，不是替代上述严格入口的公共 API。
 
 ## 修改与扩展
+
+报告结构入口 `contracts.results.validation.require_structural_report_payload` / `require_structural_report` 不解码模型图。`model.validation.profile.require_valid_report_payload` / `require_valid_report` 保留严格解码及原有错误顺序。两者共用字段规则，不互相回调。历史 `public_contracts` 命名空间在 `contracts.results.legacy` 中统一维护；旧模块只是同模块引用，不再定义第二份类型或格式。详见[报告指南](reporting.md)。
 
 1. 在对应 contracts 子域修改唯一类型定义，不在调用者、报告或工具中复制一套字段。
 2. 新数据条件放在纯结构校验层；需要运行 projector 才能证明的条件放在 `model/validation/`。

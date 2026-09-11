@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from .errors import FALLBACK_ERROR_CODES
+from .contracts.codec.documents import canonical_document_json as canonical_json
+from .report.io import atomic_write_json, atomic_write_bytes
 
 WORKER_PROTOCOL_VERSION = "2.0"
 WORKER_FAILURE_SCHEMA = "tilesight-for-tilelang-worker-failure/1.0"
@@ -37,41 +39,10 @@ _PROFILE_KEYS = frozenset(
 )
 
 
-def canonical_json(value: Any) -> str:
-    return (
-        json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            indent=2,
-            allow_nan=False,
-        )
-        + "\n"
-    )
 
 
-def atomic_write_json(path: str | Path, value: Any) -> None:
-    atomic_write_bytes(path, canonical_json(value).encode("utf-8"))
 
 
-def atomic_write_bytes(path: str | Path, value: bytes) -> None:
-    destination = Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.",
-        suffix=".tmp",
-        dir=str(destination.parent),
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(value)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, destination)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
 
 
 def load_json_object(path: str | Path) -> dict[str, Any]:

@@ -30,10 +30,7 @@ from tilesight_for_tilelang.model.graph.regions import (
     build_source_binding_context,
 )
 
-from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION
-SourceProfileStatus = Literal[
-    "complete", "semantic_incomplete", "projection_unsupported"
-]
+from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, SourceProfileStatus
 
 
 @dataclass(frozen=True)

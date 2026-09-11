@@ -8,7 +8,7 @@
 |---|---|---|
 | contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | M1 已落地，独立审阅通过 |
 | model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 已迁入model各子域，M3独立通过 |
-| report | 消费模型/实测数据，生成统一视图、HTML 与 CSV | 视图记录已中心化，渲染目录 M4 迁移 |
+| report | 消费结果数据，生成统一视图、HTML 与 CSV | M4 已迁入 report，独立审阅通过；实测合同适配随 M5 完成 |
 | runtime | 接收执行请求并返回实测结果 | M5 仅定义接口与未运行占位，不实现执行器 |
 | tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | M5 整理，固定实验路径保留 |
 
@@ -29,5 +29,7 @@ Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。
 这一轮结构迁移不修改模型数值、已有报告文案或历史错误行为。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
 
 ## 文档边界
+
+报告数据入口、兼容边界和文件输出方式见[报告指南](reporting.md)。新 `report` 包只消费数据并执行结构校验；旧顶层报告入口另外保留现场对象适配及完整模型校验，不能把两种入口的校验强度混为一谈。
 
 本文件和[数据格式指南](data-contracts.md)描述当前代码，随阶段更新。执行证据单独放在 `docs/refactor-20260911/`，旧设计研究在 `docs/archive/refactor-study-20260910/`；这些历史记录不能代替当前用户接口说明。README 的完整中文重写和安装命令验收将在后续正式阶段完成。
