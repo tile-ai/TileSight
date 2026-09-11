@@ -1,0 +1,7 @@
+{
+  "M": 8192,
+  "N": 8192,
+  "block_m": 2,
+  "threads": 128,
+  "dtype": "float16"
+}

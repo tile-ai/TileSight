@@ -210,7 +210,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         ):
             gemm = resolve_kernel_entry(
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 128, "n": 128, "k": 64},
                     specialization={
@@ -225,7 +225,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             )
             attention = resolve_kernel_entry(
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -255,7 +255,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 128, "n": 128, "k": 256},
                     specialization={
@@ -273,7 +273,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -334,7 +334,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 128, "n": 128, "k": 256},
                     specialization={
@@ -350,7 +350,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -489,7 +489,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
     )
     def test_unexpected_native_assembly_failure_is_not_serially_fallbacked(self):
         entry = KernelEntry(
-            file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+            file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
             function="build_kernel",
             factory_args={"m": 128, "n": 128, "k": 256},
             specialization={
@@ -530,7 +530,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         )
 
         entry = KernelEntry(
-            file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+            file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
             function="build_kernel",
             factory_args={"m": 128, "n": 128, "k": 256},
             specialization={
@@ -600,7 +600,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
     )
     def test_gqa_address_retained_and_live_integer_work_uses_official_cost(self):
         entry = KernelEntry(
-            file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+            file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
             function="build_kernel",
             factory_args={
                 "batch": 1,
@@ -712,7 +712,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 128, "n": 128, "k": 256},
                     specialization={
@@ -728,7 +728,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -829,7 +829,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 128, "n": 128, "k": 256},
                     specialization={
@@ -846,7 +846,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -899,7 +899,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm_8192",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 8192, "n": 8192, "k": 8192},
                     specialization={
@@ -916,7 +916,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gemm_rectangular",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/gemm.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
                     function="build_kernel",
                     factory_args={"m": 16384, "n": 4096, "k": 8192},
                     specialization={
@@ -933,7 +933,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention_8192",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -953,7 +953,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "attention_16384",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -973,7 +973,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             (
                 "gqa_8192",
                 KernelEntry(
-                    file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                    file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                     function="build_kernel",
                     factory_args={
                         "batch": 1,
@@ -1084,7 +1084,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                         "softcap": 50.0,
                     }
                     entry = KernelEntry(
-                        file=str(REPO_ROOT / "examples/kernels/softcap_attention.py"),
+                        file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                         function="build_kernel",
                         factory_args=parameters,
                     )
@@ -1145,7 +1145,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             patchers[5],
         ):
             profile = profile_source_file(
-                REPO_ROOT / "examples/kernels/gemm.py",
+                REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py",
                 function="build_kernel",
                 factory_args={"m": 8192, "n": 8192, "k": 8192},
                 specialization={
@@ -1329,7 +1329,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             output = Path(directory) / "report.json"
             exit_code = source_cli_main(
                 [
-                    str(REPO_ROOT / "examples/kernels/gemm.py") + ":build_kernel",
+                    str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py") + ":build_kernel",
                     "--factory-args",
                     '{"m":8192,"n":8192,"k":8192}',
                     "--specialization",

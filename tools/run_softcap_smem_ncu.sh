@@ -20,7 +20,7 @@ for task_mode in control max_dynamic_limit max_carveout both; do
         --section LaunchStats --section Occupancy \
         --export "$task_output/$task_mode" \
         "$task_python" tools/probe_softcap_smem_settings.py \
-        --examples examples/kernels \
+        --examples tests/fixtures/source_examples/kernels \
         --models artifacts/cta-residency-20260911/formal.json \
         --codegen-identity codegen-inspection/identity.json \
         --mode "$task_mode" --captures 1 --output "$task_output/$task_mode.json"

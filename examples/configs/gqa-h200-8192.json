@@ -1,13 +1,12 @@
 {
+  "seq_len_q": 8192,
+  "seq_len_kv": 8192,
   "batch": 1,
-  "block_m": 64,
-  "block_n": 64,
-  "head_dim": 64,
   "heads": 16,
-  "kv_heads": 4,
-  "num_stages": 2,
-  "seq_kv": 8192,
-  "seq_q": 8192,
-  "softcap": 50.0,
-  "threads": 128
+  "heads_kv": 4,
+  "head_dim": 64,
+  "is_causal": false,
+  "sm_scale": 0.125,
+  "softcap": 0,
+  "dtype": "float16"
 }

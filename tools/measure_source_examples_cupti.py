@@ -2,6 +2,9 @@
 
 No model changes. Python/TIR identity is checked before compilation. nsys
 captures only warmed kernel launches; validation and preparation are outside.
+
+Pass --examples tests/fixtures/source_examples/kernels for these frozen cases.
+The current public GEMM is a different, explicitly warp-specialized kernel.
 """
 from __future__ import annotations
 

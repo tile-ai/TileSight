@@ -30,7 +30,7 @@ def main():
     problems = []
     with patch.object(JITImpl, "compile", side_effect=AssertionError("compilation forbidden")):
         example = resolve_kernel_entry(KernelEntry(
-            file=str(root / "examples/kernels/gemm.py"), function="build_kernel",
+            file=str(root / "tests/fixtures/source_examples/kernels/gemm.py"), function="build_kernel",
             factory_args={"m": 8192, "n": 8192, "k": 8192}, specialization=parameters,
         )).prim_func
         tileops = _gemm_kernel(8192, 8192, 8192, False, True, "float16", traced=False).get_tir(

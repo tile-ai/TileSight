@@ -23,7 +23,7 @@ def main():
         (
             "gemm",
             KernelEntry(
-                file=str(root / "examples/kernels/gemm.py"),
+                file=str(root / "tests/fixtures/source_examples/kernels/gemm.py"),
                 function="build_kernel",
                 factory_args={"m": 8192, "n": 8192, "k": 8192},
                 specialization={
@@ -39,7 +39,7 @@ def main():
         (
             "attention",
             KernelEntry(
-                file=str(root / "examples/kernels/softcap_attention.py"),
+                file=str(root / "tests/fixtures/source_examples/kernels/softcap_attention.py"),
                 function="build_kernel",
                 factory_args={
                     "batch": 1,
@@ -53,7 +53,7 @@ def main():
         (
             "elementwise_reduction",
             KernelEntry(
-                file=str(root / "examples/kernels/elementwise_reduction.py"),
+                file=str(root / "tests/fixtures/source_examples/kernels/elementwise_reduction.py"),
                 function="build_kernel",
                 factory_args={"rows": 128, "columns": 128},
             ),

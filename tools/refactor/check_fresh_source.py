@@ -2,6 +2,9 @@
 
 Run with the installed adapter and existing TileLang dependencies. Each case
 uses a fresh subprocess; no saved PrimFunc or prediction is supplied.
+
+This preserves the M6 specimens: pass --examples tests/fixtures/source_examples/kernels.
+The four current public examples instead use examples/python_api.py.
 """
 
 from __future__ import annotations

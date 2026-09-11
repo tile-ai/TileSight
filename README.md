@@ -83,7 +83,9 @@ render_report_tables(payload, "report-tables")
 
 语义映射数据、数据格式和注册行为分开维护；模型不按 kernel family 选择专用公式。更多内容见[架构](docs/architecture.md)、[数据格式](docs/data-contracts.md)和[语义映射扩展](docs/semantic-mapping.md)。
 
-已有 `tilesight-tilelang` 编译路径和旧Python导入保留兼容引用，但不是新的source入口。重构没有改变模型数值，也没有合入另一个分支的 GELU/CTA 依赖组合实验。
+已有 `tilesight-tilelang` 编译路径和旧Python导入保留兼容引用，但不是新的source入口。结构重构之后，已单独整合CTA驻留、GELU表达式复用和取消缓存抽样，详见[整合记录](docs/refactor-20260911/experimental-integration.md)。
+
+当前用户示例仅包含显式warp-specialized GEMM、GQA、Sum和GELU，源码与运行方式见[四个代表性示例](examples/README.md)。上述GEMM命令使用的是新的显式WS实现，不是历史普通GEMM基线。
 
 ## 开发与协作
 

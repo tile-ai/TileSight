@@ -142,7 +142,7 @@ def main():
                 }
                 filename, factory, parameters = specs[name]
                 entry = KernelEntry(
-                    file=str(root / "examples/kernels" / filename),
+                    file=str(root / "tests/fixtures/source_examples/kernels" / filename),
                     function="build_kernel",
                     factory_args=factory,
                     specialization=parameters,
