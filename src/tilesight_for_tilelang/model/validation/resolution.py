@@ -294,7 +294,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         check(action.id, "action_evidence", action.evidence_ids, derived)
         check(action.id, "candidate_actor", action.candidate_actor_ids, regions)
         if action.operation_ids or action.access_ids or action.control_ids:
-            from tilesight_for_tilelang.phase_projector import action_semantic_regions
+            from tilesight_for_tilelang.model.graph.phase_projector import action_semantic_regions
 
             canonical_regions = action_semantic_regions(bundle, action)
             if action.semantic_region_ids != canonical_regions:
@@ -1473,7 +1473,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                     execution_region_id=execution_region.id,
                 )
             )
-    from tilesight_for_tilelang.region_projector import project_execution_region_ownership
+    from tilesight_for_tilelang.model.graph.region_projector import project_execution_region_ownership
 
     expected_region_ownership = project_execution_region_ownership(
         bundle, resolved.phases
@@ -1519,7 +1519,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                 ),
             )
         )
-    from tilesight_for_tilelang.periodic_projector import project_periodic_regions
+    from tilesight_for_tilelang.model.graph.periodic_projector import project_periodic_regions
 
     periodic_projection = project_periodic_regions(bundle, resolved.phases)
     expected_periodic = periodic_projection.annotations
@@ -1659,7 +1659,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
     action_thread_assignments = (
         {} if constraints is None else dict(constraints.action_thread_group_assignments)
     )
-    from tilesight_for_tilelang.actor_projector import project_phase_actor_bindings
+    from tilesight_for_tilelang.model.graph.actor_projector import project_phase_actor_bindings
 
     actor_binding_projection = {
         item.phase_id: item
@@ -1669,7 +1669,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             tuple(item for item in resolved.bindings if item.scope == "actor"),
         )
     }
-    from tilesight_for_tilelang.phase_projector import project_phase_origins
+    from tilesight_for_tilelang.model.graph.phase_projector import project_phase_origins
 
     phase_origin_projection = {
         item.phase_id: item.semantic_region_ids
@@ -2110,7 +2110,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
     }
     accesses_by_id = {item.id: item for item in tree.accesses}
     buffers_by_id = {item.id: item for item in tree.buffers}
-    from tilesight_for_tilelang.branch_partition import infer_warp_specialized_partitions
+    from tilesight_for_tilelang.model.graph.partition import infer_warp_specialized_partitions
 
     thread_partitions = infer_warp_specialized_partitions(tree)
 
@@ -2130,7 +2130,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
         )
         for access in tree.accesses
     }
-    from tilesight_for_tilelang.access_relations import AccessRelationIndex, AccessUseIndex
+    from tilesight_for_tilelang.model.graph.access_relations import AccessRelationIndex, AccessUseIndex
 
     access_uses = AccessUseIndex(tree)
     access_region_ids = {a.id: access_uses.regions(a.id) for a in tree.accesses}
@@ -2148,7 +2148,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
             return set()
         # Ownership is intentionally narrower than PhaseFactView relevance:
         # referenced buffers/expressions and enclosing context are not owners.
-        from tilesight_for_tilelang.phase_facts import direct_phase_semantic_ids
+        from tilesight_for_tilelang.model.queries.phases import direct_phase_semantic_ids
 
         return set(direct_phase_semantic_ids(bundle, phase))
 
@@ -2563,7 +2563,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
     # Existing-edge proof alone is insufficient: without this conservation
     # check a consumer could delete a required RAW/control edge and still
     # present a structurally valid, falsely complete graph.
-    from tilesight_for_tilelang.dependency_projector import project_dependencies, project_pipeline_buffers
+    from tilesight_for_tilelang.model.graph.dependency_projector import project_dependencies, project_pipeline_buffers
 
     dependency_projection = project_dependencies(bundle, resolved.phases)
     required_dependencies = dependency_projection.dependencies
@@ -2784,7 +2784,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                     state_id=state.id,
                 )
             )
-    from tilesight_for_tilelang.state_projector import project_derived_states
+    from tilesight_for_tilelang.model.graph.state_projector import project_derived_states
 
     state_projection = project_derived_states(bundle, resolved.phases)
     resolved_derived_state_ids = {
@@ -3030,7 +3030,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
                     covered_target_access_ids=tuple(sorted(covered_target_access_ids)),
                 )
             )
-    from tilesight_for_tilelang.state_projector import project_semantic_carries
+    from tilesight_for_tilelang.model.graph.state_projector import project_semantic_carries
 
     semantic_carry_projection = project_semantic_carries(bundle, resolved.phases)
     semantic_carry_fact_ids = {item.id for item in tree.carries}
@@ -3248,7 +3248,7 @@ def _validate_resolution_references(bundle: AnalysisPlanBundle) -> list[Diagnost
     for order in resolved.resource_orders:
         check(order.id, "resource_order_phase", order.phase_ids, phase_ids)
         check(order.id, "resource_order_evidence", order.evidence_ids, evidence_ids)
-    from tilesight_for_tilelang.hint_projector import project_graph_hints
+    from tilesight_for_tilelang.model.graph.hint_projector import project_graph_hints
 
     hint_projection = project_graph_hints(bundle, resolved.phases)
 

@@ -112,6 +112,8 @@ _FACTORIES = (
 # AST bindings name the actual import spelling, while old callers retain their
 # compatibility symbols. Derive aliases from the same factory policy rows.
 _RELOCATED_FACTORY_SYMBOLS = {
+    "tilesight_for_tilelang.dependency_projector._diagnostic": "tilesight_for_tilelang.model.graph.dependency_projector._diagnostic",
+    "tilesight_for_tilelang.schedule_resolver._diagnostic": "tilesight_for_tilelang.model.graph.resolve._diagnostic",
     "tilesight_for_tilelang.models.Diagnostic": "tilesight_for_tilelang.contracts.core.Diagnostic",
     "tilesight_for_tilelang.vnext_schema._error": "tilesight_for_tilelang.contracts.schema.common._error",
     "tilesight_for_tilelang.errors.diagnostic_from_exception": "tilesight_for_tilelang.contracts.errors.diagnostic_from_exception",

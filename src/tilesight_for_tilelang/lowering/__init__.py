@@ -2,13 +2,13 @@
 
 # ruff: noqa: PLE0604
 
-from .actors import DefaultModelingActorAssigner, validate_actor_assignments
-from .assembler import (
+from tilesight_for_tilelang.model.lowering.actors import DefaultModelingActorAssigner, validate_actor_assignments
+from tilesight_for_tilelang.model.lowering.assembler import (
     build_stage4_reports,
     build_stage5_cost_reports,
     build_stage6_lowering_results,
 )
-from .cache import (
+from tilesight_for_tilelang.model.lowering.cache import (
     AccessCacheEvidence,
     AccessCostOwnership,
     CacheAccessBinding,
@@ -24,24 +24,24 @@ from .cache import (
     MemoryServiceCapacitySnapshot,
     MemoryTrafficEvidence,
 )
-from .cache_cost import (
+from tilesight_for_tilelang.model.lowering.cache_cost import (
     CacheIntegrationOutcome,
     CachePhaseCostProvider,
     PhaseMemoryServiceDemand,
     SharedMemoryPhaseEvidence,
     build_cache_phase_cost_provider,
 )
-from .cache_projection import evaluate_cache_projection, project_cache_problem
-from .codec import decode_lowering_contract, encode_lowering_contract
-from .components import (
+from tilesight_for_tilelang.model.lowering.cache_projection import evaluate_cache_projection, project_cache_problem
+from tilesight_for_tilelang.model.lowering.codec import decode_lowering_contract, encode_lowering_contract
+from tilesight_for_tilelang.model.lowering.components import (
     ComponentSelection,
     WorkComponentDescriptor,
     WorkComponentRegistry,
     builtin_work_component_registry,
 )
-from .contracts import *
-from .contracts import __all__ as _contract_exports
-from .costs import (
+from tilesight_for_tilelang.contracts.work import *
+from tilesight_for_tilelang.contracts.work import __all__ as _contract_exports
+from tilesight_for_tilelang.model.lowering.costs import (
     CalibrationSource,
     CostContextContract,
     PhaseCostEvidence,
@@ -60,7 +60,7 @@ from .costs import (
     phase_cost_evidence_payload,
     phase_cost_evidence_to_tilesight_timing,
 )
-from .protocols import (
+from tilesight_for_tilelang.model.lowering.protocols import (
     ModelingActorAssigner,
     ResourceOrderBinder,
     SemanticInterpreter,
@@ -68,20 +68,20 @@ from .protocols import (
     TopologyView,
     WorkComponentSelector,
 )
-from .resource_order import (
+from tilesight_for_tilelang.model.lowering.resource_order import (
     DefaultResourceOrderBinder,
     resolve_pipeline_releases,
     validate_pipeline_release_bindings,
     validate_resource_orders,
 )
-from .results import (
+from tilesight_for_tilelang.model.lowering.results import (
     FullNativeArtifact,
     PeriodicArtifact,
     PeriodicScheduleSummary,
     TileSightLoweringResult,
     TileSightLoweringSuite,
 )
-from .transfer_contracts import (
+from tilesight_for_tilelang.model.lowering.transfer_contracts import (
     AccessDirection,
     AccessStreamFact,
     AccessStreamProjectionSet,
@@ -103,7 +103,7 @@ from .transfer_contracts import (
     access_stream_calibration_fields,
     project_blocking_transfer_cost,
 )
-from .work import (
+from tilesight_for_tilelang.model.lowering.work import (
     TileLangSemanticInterpreter,
     build_work_multiplicity,
     project_direct_access_streams,

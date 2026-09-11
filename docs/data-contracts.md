@@ -1,6 +1,6 @@
 # 数据格式与校验边界
 
-本文描述当前正式重构副本已经落地的合同接口。模型编排与报告渲染的目录迁移仍在后续阶段，不应据此认定整个重构已经完成。
+本文描述当前正式重构副本已经落地的合同接口。模型编排已迁入model并通过M3独立审阅；报告渲染等后续阶段尚未完成，不应据此认定整个重构已经完成。
 
 ## 类型在哪里定义
 
@@ -17,12 +17,16 @@
 | transfer 数据与纯转换属性 | `contracts/work/transfer.py` | `lowering/transfer_contracts.py` |
 | source 分区、区域、实例、同步、数量与工作量结果 | `contracts/source/` | 对应 `source_*.py`、`branch_partition.py` |
 | 模型及内存报告、操作和内存成本证据 | `contracts/results/` | `public_contracts.py`、backend 的相应证据类 |
+| cache配置/架构/策略输入与流量证据 | `contracts/cache/` | `lowering/cache.py` |
+| native/periodic/composite/有限调度的纯证据 | `contracts/results/{native,periodic,composite,finite_pipeline}.py` | 相应backend模块 |
 | 表格、时间线与报告视图记录 | `contracts/report.py` | `report_view.py` |
 | 语义映射、descriptor、guard和注册快照格式 | `contracts/semantics/` | `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` |
 | 入口尝试和编译kernel身份 | `contracts/identity/` | `coverage_contracts.py` |
 | JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
 
 `SourceDAG`、`SourceTileSightProfile` 以及带有 `_timings` 等现场对象的 TileSight projection 仍是模型侧对象；它们不是可跨进程传递的数据合同。传递或保存时使用已有的 `payload()`，不要序列化其中的 TVM、TileSight 对象。旧编译接口数据与 vNext 数据是历史上不同的格式，不能只因为类名相同而混用。
+
+同理，`CacheProjectionRequest`包含模型索引/完整性行为，`CacheProjectionResult`持有实际cache problem；`PeriodicLoopScheduleEvidence`、`FiniteOrderResult`、`CompositeLatencyEvidence`中也仍有私有现场对象。它们的名称虽含Evidence/Result，但完整Python对象仍由model拥有，不能越过上述序列化边界。纯cache参数和可传递证据记录的字段只在contracts定义。
 
 ## 两层校验
 

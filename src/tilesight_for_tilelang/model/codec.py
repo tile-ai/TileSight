@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 from tilesight_for_tilelang.contracts.codec.vnext import MAP_TAG, TYPE_TAG, _decode, _encode, _type_registry
 from tilesight_for_tilelang.contracts.schema.bundle import AnalysisPlanBundle
-from .validation import require_valid_vnext_bundle
+from tilesight_for_tilelang.model.validation import require_valid_vnext_bundle
 
 
 def encode_analysis_plan_bundle(bundle: AnalysisPlanBundle) -> dict[str, Any]:

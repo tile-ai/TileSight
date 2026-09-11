@@ -67,7 +67,7 @@ class CallSemanticRegistry:
     def _maintenance_impact(
         descriptor: CallSemanticDescriptor,
     ) -> CallSemanticMaintenanceImpact:
-        from tilesight_for_tilelang.lowering.components import builtin_work_component_registry
+        from tilesight_for_tilelang.model.lowering.components import builtin_work_component_registry
         if descriptor.work_kind is None:
             components: tuple[str, ...] = ()
             calibrations: tuple[str, ...] = ()

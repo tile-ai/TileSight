@@ -1,6 +1,6 @@
 """Source-only bridge to TileSight's official H200 model data."""
 
-from .capabilities import (
+from tilesight_for_tilelang.model.backends.tilesight.capabilities import (
     EXPECTED_TILESIGHT_REVISION,
     TILESIGHT_SOURCE_ROOT_ENV,
     TileSightCapabilityError,
@@ -8,14 +8,14 @@ from .capabilities import (
     capability_envelope,
     load_official_tilesight,
 )
-from .composite import (
+from tilesight_for_tilelang.model.backends.tilesight.composite import (
     COMPOSITE_PROJECTION_SCHEMA_VERSION,
     CompositeContractEvidence,
     CompositeLatencyEvidence,
     TileSightCompositeProjection,
     model_source_composite,
 )
-from .memory_costs import (
+from tilesight_for_tilelang.model.backends.tilesight.memory_costs import (
     MEMORY_COST_SCHEMA_VERSION,
     CacheAccessTimingEvidence,
     MemoryResourceServiceEvidence,
@@ -23,7 +23,7 @@ from .memory_costs import (
     TileSightMemoryCostProjection,
     bind_source_memory_costs,
 )
-from .native import (
+from tilesight_for_tilelang.model.backends.tilesight.native import (
     NATIVE_PROJECTION_SCHEMA_VERSION,
     AxisMultiplicityEvidence,
     FiniteOrderResult,
@@ -37,7 +37,7 @@ from .native import (
     SourceRegionProjection,
     model_source_native_latency,
 )
-from .operation_costs import (
+from tilesight_for_tilelang.model.backends.tilesight.operation_costs import (
     OPERATION_COST_SCHEMA_VERSION,
     DTypeNormalizationEvidence,
     OperationProjectionEvidence,
@@ -47,7 +47,7 @@ from .operation_costs import (
     TileSightOperationCostProjection,
     bind_source_operation_costs,
 )
-from .periodic import (
+from tilesight_for_tilelang.model.backends.tilesight.periodic import (
     PERIODIC_PROJECTION_SCHEMA_VERSION,
     CombinedPhaseTimingEvidence,
     CombinedResourceTimingEvidence,

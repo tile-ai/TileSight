@@ -7,7 +7,7 @@
 | 部分 | 职责与依赖 | 当前状态 |
 |---|---|---|
 | contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | M1 已落地，独立审阅通过 |
-| model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | frontend/semantics、完整校验与严格codec已迁入；编排/图/Work/backend仍待M3 |
+| model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 已迁入model各子域，M3独立通过 |
 | report | 消费模型/实测数据，生成统一视图、HTML 与 CSV | 视图记录已中心化，渲染目录 M4 迁移 |
 | runtime | 接收执行请求并返回实测结果 | M5 仅定义接口与未运行占位，不实现执行器 |
 | tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | M5 整理，固定实验路径保留 |
@@ -21,6 +21,10 @@
 Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。顶层 API 采用惰性导入，单独读取 contracts 不会加载模型或 GPU 相关依赖。旧模块只是兼容引用，新的类型定义见[数据格式指南](data-contracts.md)。
 
 模型前端的真实路径在 `model/frontend/`，语义生产与注册在 `model/semantics/`。callee映射数据、格式和注册执行的分工及扩展方式见[语义映射指南](semantic-mapping.md)。
+
+模型编排入口是 `model/api.py`；`model/analysis.py`承载现场SourceDAG，`model/queries/`只从权威事实构建查询索引。`model/graph/`生成phase/依赖/有限或周期实例，`model/values/`绑定输入数量，`model/work/`组织source工作量。`model/lowering/`包含既有工作量解释与模型输入适配；`model/backends/tilesight/`调用固定版本官方能力和调度器。图、工作量和成本保持各自职责，不通过报告数据反推模型输入。
+
+旧编译入口仍由 `model/bundle_api.py`兼容；其模型输出组装和完整artifact校验在 `model/result_adapter.py`、`model/validation/profile.py`，不是HTML渲染。未进入当前source路径的历史服务不扩充功能。原顶层与backend/lowering模块保留兼容引用，旧package目录不直接替换为新package别名，以免Python把一个子模块加载两次。
 
 这一轮结构迁移不修改模型数值、已有报告文案或历史错误行为。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
 

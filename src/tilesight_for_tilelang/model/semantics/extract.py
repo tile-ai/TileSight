@@ -20,7 +20,7 @@ from tilesight_for_tilelang.model.semantics.registry import (
     register_semantic_tileop_handler,
 )
 from tilesight_for_tilelang.model.semantics.literals import float_literal_from_value
-from tilesight_for_tilelang.semantic_values import PURE_VALUE_EFFECTS
+from tilesight_for_tilelang.model.queries.values import PURE_VALUE_EFFECTS
 from tilesight_for_tilelang.contracts.schema import (
     VNEXT_SCHEMA_VERSION,
     AccessCanonicalizationEvidence,
@@ -59,7 +59,7 @@ _FOR_KIND = {
     4: "thread_binding",
 }
 
-from .catalog.control import _CONTROL_CALLS, _PERSISTENT_BREAK_CALLS
+from tilesight_for_tilelang.model.semantics.catalog.control import _CONTROL_CALLS, _PERSISTENT_BREAK_CALLS
 
 _BINARY_FIELDS = {
     "Add": ("a", "b"),
@@ -2505,7 +2505,7 @@ class _SemanticExtractor:
 
     def _derive(self, plan: Any) -> tuple[DerivedEvidenceRecord, ...]:
         evidence: list[DerivedEvidenceRecord] = []
-        from tilesight_for_tilelang.semantic_values import SemanticValueIndex
+        from tilesight_for_tilelang.model.queries.values import SemanticValueIndex
 
         values = SemanticValueIndex(plan)
         for op in plan.operations:
@@ -2700,7 +2700,7 @@ class _SemanticExtractor:
         plan: Any,
         derived: tuple[DerivedEvidenceRecord, ...],
     ) -> tuple[CandidateScheduleAction, ...]:
-        from tilesight_for_tilelang.access_relations import AccessUseIndex
+        from tilesight_for_tilelang.model.graph.access_relations import AccessUseIndex
 
         uses = AccessUseIndex(plan)
         evidence_by_input: dict[str, list[str]] = defaultdict(list)
