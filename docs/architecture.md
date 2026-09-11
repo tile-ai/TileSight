@@ -40,4 +40,4 @@ M0–M6结构迁移不修改模型数值、已有报告文案或历史错误行�
 
 扫描工具的真实目录、稳定命令和来源清单见[工具指南](tools.md)；runtime合同及未执行占位见[runtime指南](runtime.md)。已有采集脚本仍是实验工具，不能通过调用占位runtime来执行它们。
 
-本文件和[数据格式指南](data-contracts.md)描述当前代码。中文README、用户指南和[团队迁移指南](development.md)已重写；安装验收记录单独存放。执行证据在 `docs/refactor-20260911/`，旧设计研究在 `docs/archive/refactor-study-20260910/`；历史记录不能代替当前用户接口说明。
+本文件和[数据格式指南](data-contracts.md)描述当前代码。中文README、用户指南和[团队迁移指南](development.md)已重写；安装验收记录单独存放。执行证据在 `docs/refactor-20260911/`；已退役的初始原型从Git历史恢复，见[清理记录](internal/repository-cleanup-20260911-cn.md)。历史记录不能代替当前用户接口说明。

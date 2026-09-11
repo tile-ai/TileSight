@@ -1,5 +1,7 @@
 # 正式重构进度
 
+> 历史记录：下文保存M0–M6各阶段当时的状态。M6已提交，后续实验已合入，四个自包含示例已通过模型/报告验证并发布至GitLab main；见experimental-integration.md及../validation/four-public-examples-20260911-cn.md。“尚未提交”“未合入”“不发布”不再代表当前状态。
+
 工作副本 `tilesight-for-tilelang-refactor-20260911`，分支 `refactor/central-contracts-20260911`。冻结基线提交/tag：`2357b7691f130e8fe62515c1b67d3db6470d9521` / `refactor-baseline-20260911`。
 
 | 阶段 | 真实状态 | 证据与剩余工作 |

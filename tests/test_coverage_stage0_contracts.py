@@ -353,19 +353,6 @@ class CoverageStage0ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "locked NVIDIA H200"):
             stage0_baseline_from_payload(payload)
 
-    def test_calibration_gpu_state_evidence_survives_clean_checkout(self) -> None:
-        names = (
-            "global_fragment_stream-64x128.gpu-state-before.csv",
-            "global_fragment_stream-64x128.gpu-state-after.csv",
-        )
-        ignore_text = (ROOT / ".gitignore").read_text(encoding="utf-8")
-        artifact_root = ROOT / "artifacts" / "h200-work-calibration-20260901"
-        for name in names:
-            self.assertTrue((artifact_root / name).is_file())
-            self.assertIn(
-                f"!artifacts/h200-work-calibration-20260901/{name}", ignore_text
-            )
-
     def test_entry_dispositions_enforce_boundary_and_attempted_state(self) -> None:
         with self.assertRaisesRegex(ValueError, "adapter-owned boundary"):
             EntryDispositionRecord(

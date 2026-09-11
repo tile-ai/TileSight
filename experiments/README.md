@@ -14,7 +14,6 @@
 | [`harnesses/`](harnesses/) | 锁频检查、Nsight Systems 调用和参数 sweep | 需要 |
 | [`analyzers/`](analyzers/) | 消费测量结果、拟合 calibration、构造离线模型对照 | 通常不需要 |
 | [`reproducers/`](reproducers/) | 复现 adapter/TileSight 合同、手写 graph 和审计事实 | 依入口而定 |
-| [`archive/`](archive/) | 仅用于解释早期决策的退役实验 | 不应作为当前输入 |
 
 ## 测量约定
 
@@ -71,8 +70,7 @@ TileOps 接入扫描另由 `profile_tileops_gemm_entry.py`、`scan_tileops_singl
 
 ## Archive
 
-`archive/` 中的 Table 4、旧 GEMM API、retired action-DAG 和 physical-efficiency 反事实程序只解释
-历史结论。不要从中复制 cost、模型公式或接口到生产代码。
+原archive/下四个早期Table 4、旧GEMM接口及反事实对照脚本已从工作树删除。需要复现历史结论时，从Git提交30fd232恢复该目录；它们不参与当前模型，也不需要随团队开发分支维护。
 
 ## 新增实验 checklist
 

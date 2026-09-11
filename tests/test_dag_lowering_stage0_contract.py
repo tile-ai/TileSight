@@ -23,9 +23,6 @@ from tilesight_for_tilelang.dag_lowering_contract import (
 
 ANCHOR_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
 CONTRACT_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-contract-v2.json"
-REGRESSION_COMPARISON = (
-    REPO_ROOT / "artifacts/dag-lowering-stage0-regression-comparison-h200.json"
-)
 DEFAULT_TILESIGHT_ROOT = REPO_ROOT.parent / "TileSight_author"
 
 
@@ -169,15 +166,6 @@ class DagLoweringStage0ContractTest(unittest.TestCase):
                 _git_untracked_changes(root, ("src",)),
                 ("?? src/package/runtime.py",),
             )
-
-    def test_h200_regression_comparison_has_equal_failure_sets(self):
-        comparison = json.loads(REGRESSION_COMPARISON.read_text(encoding="utf-8"))
-        base = set(comparison["base_failure_node_ids"])
-        candidate = set(comparison["candidate_failure_node_ids"])
-        self.assertEqual(candidate, base)
-        self.assertTrue(comparison["comparison"]["failure_sets_equal"])
-        self.assertEqual(comparison["comparison"]["new_failures"], [])
-        self.assertEqual(comparison["comparison"]["resolved_failures"], [])
 
     def test_pinned_official_tilesight_contract(self):
         tilesight_root = Path(

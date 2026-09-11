@@ -14,7 +14,7 @@
 | `docs/architecture-workflow-cn.md` | `pre-refactor-20260911/architecture-workflow-cn.md` | 指向新的 `architecture.md` |
 | `docs/runtime-observation-contract-cn.md` | `pre-refactor-20260911/runtime-observation-contract-cn.md` | 指向实际v1合同 `runtime.md` |
 
-七个原文均未删除，字节摘要记录在[机器清单](../refactor-20260911/document-disposition.json)。一次性归档脚本拒绝覆盖已有目录，不用于常规开发。
+七个原文均未删除，字节摘要记录在[机器清单](../refactor-20260911/document-disposition.json)。一次性归档脚本已完成任务并从工作树删除，可从30fd232恢复，不用于常规开发。
 
 ## 原路径保留的历史资料
 
@@ -22,8 +22,10 @@
 
 例如GQA流水/typed-copy计划、TileOps扫描与缓存阶段报告、旧定标/工作量设计、技术协议及过去的模型误差讨论，均应按历史上下文阅读。详见[历史专题索引](legacy-documents.md)。其中仍有可用背景知识，不代表全部内容过时；采用接口时应回到新的权威指南和代码签名核对。
 
-`docs/archive/refactor-study-20260910/` 保存最初仅研究阶段；`docs/refactor-20260911/` 保存正式实施的冻结、阶段证据与独立review。研究原型不是正式迁移完成证据。原研究副本未覆盖；其中平台不允许清理的临时审阅目录仍保留在原研究副本，没有绕过删除限制。
+最初研究阶段的`docs/archive/refactor-study-20260910/`已退役并从工作树删除，Git提交30fd232保留原文。`docs/refactor-20260911/`仍保存正式实施的冻结、阶段证据与独立review。其他独立工作副本和远端运行目录不属于本轮清理范围。
 
 ## 新文档
 
-当前架构、数据格式、语义映射、report、runtime、tools和团队开发文档均随实际实现重写。安装结果单独记录在阶段证据中，不把README写成测试日志。GitLab只给组织建议，不创建真实远端或runner。
+当前架构、数据格式、语义映射、report、runtime、tools和团队开发文档均随实际实现重写。安装结果单独记录在阶段证据中，不把README写成测试日志。GitLab代码已发布，runner仍待团队配置。
+
+本清单的“原路径保留”描述重构时的处置。后续清理明确移除artifacts运行输出、experiments/archive及一次性迁移脚本，以[清理记录](../internal/repository-cleanup-20260911-cn.md)为准。

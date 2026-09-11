@@ -1,5 +1,7 @@
 # 正式重构交付入口
 
+> 后续状态：最新功能和四个用户示例已发布到GitLab main（30fd232）。下文M0–M6限制与证据按历史阶段阅读；当前接口以docs正式指南为准。一次性迁移脚本和顶层artifacts已完成清理，见../internal/repository-cleanup-20260911-cn.md。
+
 M0–M6结构重构已完成，文档与wheel验收已获独立review PASS，并补充183环境中的三组fresh source端到端验证。恢复点为`e9a6a39`。后续CTA驻留、表达式复用、取消缓存抽样的功能合入单独记录在[实验功能整合记录](experimental-integration.md)，不混入下方原始重构证据。
 
 ## 代码与来源

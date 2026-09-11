@@ -1,5 +1,7 @@
 # 正式重构执行记录
 
+> 本计划已经完成，不是待实施计划。文中早期原型和一次性迁移脚本现可从Git提交30fd232恢复；后续授权的功能合入、示例整理和GitLab发布另有记录。
+
 2026-09-11 用户已批准重新冻结基线并正式实施。本文是当前执行计划；此前研究文档和原型证据完整保存在 `docs/archive/refactor-study-20260910/`，其“尚未授权实施”状态属于当时历史，不再作为本轮权限范围。
 
 工作副本：`tilesight-for-tilelang-refactor-20260911`；本地分支 `refactor/central-contracts-20260911`。主目录只读，远端扫描/GPU/NCU部署不变，禁止push或创建GitLab远端。一个distribution；不改模型数值、报告原有文案或顺手修bug；runtime只有合同、协议与明确not_run占位。
