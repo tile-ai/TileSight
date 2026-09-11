@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+from tileops_fixture_source import resolve_fixture
+
 
 def source_hash(root):
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -54,9 +56,17 @@ if __name__ == '__main__':
         inventory['cases'] = [r for r in inventory['cases'] if r['case_id'] in retry_ids]
     before = source_hash(root / 'src')
     test_sources = source_hash(args.tileops_root / 'tests')
+    if inventory.get('selection_scope') == 'all_collected_entries' and inventory.get('tileops_test_sources_sha256') != test_sources:
+        raise ValueError('collected test source set differs from current checkout')
+    kernel_sources = source_hash(args.tileops_root / 'src')
+    tool_sources = source_hash(root / 'tools')
     tileops_revision = subprocess.check_output(['git', '-C', str(args.tileops_root), 'rev-parse', 'HEAD'], text=True).strip()
     if tileops_revision != inventory['tileops_revision']:
         raise ValueError('TileOps checkout differs from fixture inventory')
+    if subprocess.check_output(['git', '-C', str(args.tileops_root), 'status', '--porcelain', '--untracked-files=no'], text=True).strip():
+        raise ValueError('TileOps checkout has tracked modifications')
+    child_env['TILESIGHT_TILEOPS_SOURCE_ROOT'] = str(args.tileops_root / 'src')
+    child_env['TILESIGHT_TILEOPS_REVISION'] = tileops_revision
     reusable = {}
     for prior in args.reuse_runs:
         freeze = json.loads((prior / 'freeze.json').read_text())
@@ -64,6 +74,8 @@ if __name__ == '__main__':
             raise ValueError('cannot reuse observations from different model sources')
         if freeze.get('tileops_revision') != tileops_revision or freeze.get('tileops_test_sources_sha256') != test_sources:
             raise ValueError('cannot reuse observations from different test sources')
+        if freeze.get('tileops_kernel_sources_sha256') != kernel_sources or freeze.get('tools_source_sha256') != tool_sources:
+            raise ValueError('cannot reuse observations from different or unfrozen kernel/tools sources')
         previous = json.loads((prior / 'progress.json').read_text())
         for row in previous['rows']:
             observation = row['observation']
@@ -74,15 +86,22 @@ if __name__ == '__main__':
     (args.output / 'freeze.json').write_text(json.dumps({'inventory': inventory,
         'adapter_source_sha256': before, 'tileops_revision': tileops_revision,
         'tileops_test_sources_sha256': test_sources,
+        'tileops_kernel_sources_sha256': kernel_sources,
+        'tools_source_sha256': tool_sources,
         'environment': {k: child_env.get(k) for k in
-        ('CUDA_VISIBLE_DEVICES', 'TILESIGHT_SOURCE_ROOT', 'PYTHONPATH', 'TILELANG_DISABLE_CACHE')},
+        ('CUDA_VISIBLE_DEVICES', 'TILESIGHT_SOURCE_ROOT', 'PYTHONPATH', 'TILELANG_DISABLE_CACHE',
+         'TILESIGHT_TILEOPS_REVISION', 'TILESIGHT_TILEOPS_SOURCE_ROOT')},
         'measurement': 'model_only_first_pass; CUPTI is a separate pass',
         'time_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, indent=2))
     rows = []
     for index, case in enumerate(inventory['cases'], 1):
+        test_file = resolve_fixture(case['test_source'], tileops_root=args.tileops_root, adapter_root=root)
         output = args.output / (case['case_id'] + '.json')
         started = time.monotonic()
-        if case['case_id'] in reusable:
+        if case['case_id'] in reusable and all(
+            reusable[case['case_id']][1].get(key, {}) == case.get(key, {})
+            for key in ('parameter_overrides', 'model_input_values', 'parameters')
+        ):
             prior, row = reusable[case['case_id']]
             for suffix in ('.json', '.profile.json', '.tir.txt', '.log', '.dispatch.json'):
                 previous_file = prior / (case['case_id'] + suffix)
@@ -95,7 +114,10 @@ if __name__ == '__main__':
         with output.with_suffix('.log').open('w') as log:
             try:
                 result = subprocess.run([sys.executable, str(root / 'tools/large_tileops_scan_worker.py'),
-                                         '--output', str(output), '--overrides', json.dumps(case.get('parameter_overrides', {})), case['nodeid']], cwd=args.tileops_root,
+                                         '--output', str(output), '--overrides', json.dumps(case.get('parameter_overrides', {})),
+                                         '--tileops-revision', tileops_revision,
+                                         '--test-file', str(test_file),
+                                         '--model-input-values', json.dumps(case.get('model_input_values', {})), case['nodeid']], cwd=args.tileops_root,
                                         env=child_env, stdout=log, stderr=subprocess.STDOUT, timeout=args.timeout)
                 process_status = result.returncode
             except subprocess.TimeoutExpired:
@@ -108,7 +130,12 @@ if __name__ == '__main__':
         print(json.dumps({'index': index, 'total': len(inventory['cases']), 'kernel': observation.get('kernel_class'),
                           'status': observation['status'], 'process_status': process_status,
                           'latency_s': observation.get('latency', {}).get('seconds')}), flush=True)
-    after = source_hash(root / 'src')
-    (args.output / 'source_unchanged.json').write_text(json.dumps({'unchanged': before == after}))
-    if before != after:
+    unchanged = {
+        'adapter': before == source_hash(root / 'src'),
+        'tools': tool_sources == source_hash(root / 'tools'),
+        'tileops_kernels': kernel_sources == source_hash(args.tileops_root / 'src'),
+        'tileops_tests': test_sources == source_hash(args.tileops_root / 'tests'),
+    }
+    (args.output / 'source_unchanged.json').write_text(json.dumps({'unchanged': all(unchanged.values()), 'sources': unchanged}))
+    if not all(unchanged.values()):
         raise RuntimeError('source changed during scan')

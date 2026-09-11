@@ -332,12 +332,14 @@ def build_stable_workload_identity(
     semantic_entry_identity: Mapping[str, Any],
     gpu_architecture: str,
     gpu_device_class: str,
+    model_input_values: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the stable workload key shared by prediction and CUPTI capture."""
 
     return seal_identity_payload(
         {
-            "schema_version": "stable-tileops-workload-identity/v2",
+            "schema_version": "stable-tileops-workload-identity/v2" if model_input_values is None else "stable-tileops-workload-identity/v3",
+            **({"model_input_values": dict(model_input_values)} if model_input_values is not None else {}),
             "kernel_class": kernel_class,
             "test_id": test_id,
             "resolved_specialization": dict(resolved_specialization),
@@ -437,7 +439,7 @@ def validate_stable_workload_identity(
 
     payload = _validated_identity_payload(
         identity,
-        schema_version="stable-tileops-workload-identity/v2",
+        schema_version="stable-tileops-workload-identity/v3" if identity.get('schema_version') == 'stable-tileops-workload-identity/v3' else "stable-tileops-workload-identity/v2",
         required_fields=frozenset(
             {
                 "kernel_class",
@@ -447,6 +449,7 @@ def validate_stable_workload_identity(
                 "call_arguments",
                 "semantic_entry_identity",
                 "gpu_target",
+                *({"model_input_values"} if identity.get('schema_version') == 'stable-tileops-workload-identity/v3' else set()),
             }
         ),
     )
@@ -456,6 +459,8 @@ def validate_stable_workload_identity(
     for name in ("resolved_specialization", "kernel_config"):
         if not isinstance(payload[name], Mapping):
             raise TypeError(f"stable workload identity requires mapping {name}")
+    if 'model_input_values' in payload and not isinstance(payload['model_input_values'], Mapping):
+        raise TypeError('model_input_values must be a mapping')
     arguments = payload["call_arguments"]
     if not isinstance(arguments, Mapping) or set(arguments) != {
         "positional",

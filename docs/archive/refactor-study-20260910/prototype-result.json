@@ -1,0 +1,45 @@
+{
+  "status": "pass",
+  "python": "3.14.0 (tags/v3.14.0:ebf955d, Oct  7 2025, 10:15:03) [MSC v.1944 64 bit (AMD64)]",
+  "wheel_install_isolated": true,
+  "generated_and_wheel_hashes_verified": true,
+  "baseline": "819369d898c8ea0786e608f249dca7aa8a32e3dd",
+  "forbidden_imports_absent": true,
+  "reports": [
+    {
+      "case": "complete",
+      "table_count": 11,
+      "payload_view_csv_html_equal": true,
+      "html_sha256": "81028877cb22ca03af0ae7837311b8dad7612c78af4b8694a46c7b58d366305d"
+    },
+    {
+      "case": "failed",
+      "table_count": 9,
+      "payload_view_csv_html_equal": true,
+      "html_sha256": "1aab4a816d2ab204ec64ce0ad6d77cbd53b851678e416018b1fdfd7ea0547820"
+    },
+    {
+      "case": "selected_worst",
+      "table_count": 11,
+      "payload_view_csv_html_equal": true,
+      "html_sha256": "080cbaffcb1491408d288353f691f05c02be809e06781abc781b41acd033b08a"
+    },
+    {
+      "case": "semantic_incomplete",
+      "table_count": 11,
+      "payload_view_csv_html_equal": true,
+      "html_sha256": "f0d90b038f4540abe3076eac05fe192551e4c1c644b18e6b6ea35651edce301f"
+    },
+    {
+      "case": "unsupported",
+      "table_count": 9,
+      "payload_view_csv_html_equal": true,
+      "html_sha256": "05519b7d3fbe3192b5d8b9929ec33efecca60c109ae751d243ea43604021a563"
+    }
+  ],
+  "invalid_payloads_rejected": 6,
+  "registry_schema_behavior_split": true,
+  "surface_rows_equal": 67,
+  "runtime_implemented": false,
+  "production_migrated": false
+}

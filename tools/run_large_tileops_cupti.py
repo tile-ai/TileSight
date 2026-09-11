@@ -21,6 +21,11 @@ def same_gpu(actual, expected):
     return isinstance(actual, str) and actual.removeprefix('GPU-').lower() == expected.removeprefix('GPU-').lower()
 
 
+def validate_model_record(row, model):
+    if row['nodeid'] != model.get('test_id') or row['observation'] != model:
+        raise ValueError('model case file differs from progress observation')
+
+
 def select_case_sessions(cases, sessions, plan=None):
     """Select explicit missing attempts without altering capture conditions."""
     if plan is None:
@@ -52,11 +57,25 @@ if __name__ == '__main__':
     args.tileops_root = args.tileops_root.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     progress = json.loads((args.model_dir / 'progress.json').read_text())
+    freeze = json.loads((args.model_dir / 'freeze.json').read_text())
+    from run_large_tileops_scan import source_hash
+    actual_revision = subprocess.check_output(['git', '-C', str(args.tileops_root), 'rev-parse', 'HEAD'], text=True).strip()
+    if actual_revision != freeze['tileops_revision']:
+        raise ValueError('CUPTI checkout revision differs from model scan')
+    if source_hash(args.tileops_root / 'src') != freeze.get('tileops_kernel_sources_sha256'):
+        raise ValueError('CUPTI kernel sources differ from model scan')
+    root = Path(__file__).resolve().parents[1]
+    for path, key in ((args.tileops_root / 'tests', 'tileops_test_sources_sha256'),
+                      (root / 'src', 'adapter_source_sha256'),
+                      (root / 'tools', 'tools_source_sha256')):
+        if source_hash(path) != freeze.get(key):
+            raise ValueError(f'CUPTI sources differ from model freeze: {key}')
     cases = [row for row in progress['rows'] if row['observation'].get('primfunc_sha256') and row['process_status'] == 0]
     session_plan = json.loads(args.session_plan.read_text(encoding='utf-8')) if args.session_plan else None
     scheduled = select_case_sessions(cases, args.sessions, session_plan)
     results = []
     for row, session_ids in scheduled:
+        validate_model_record(row, json.loads((args.model_dir / (row['case_id'] + '.json')).read_text()))
         for session in session_ids:
             active_pids = subprocess.check_output(['nvidia-smi', '-i', '1', '--query-compute-apps=pid',
                                                    '--format=csv,noheader,nounits'], text=True).strip()
@@ -90,6 +109,8 @@ if __name__ == '__main__':
                 with Path(str(prefix)+'.log').open('w') as log:
                     child_env = dict(os.environ, CUDA_VISIBLE_DEVICES=initial[0])
                     child_env['PYTHONPATH'] = os.pathsep.join([str(Path(__file__).resolve().parents[1] / 'src'), str(args.tileops_root / 'src')])
+                    child_env['TILESIGHT_TILEOPS_REVISION'] = actual_revision
+                    child_env['TILESIGHT_TILEOPS_SOURCE_ROOT'] = str(args.tileops_root / 'src')
                     process = subprocess.run(command, cwd=args.tileops_root, env=child_env,
                                              stdout=log, stderr=subprocess.STDOUT, timeout=args.timeout)
                 entry['process_exit'] = process.returncode

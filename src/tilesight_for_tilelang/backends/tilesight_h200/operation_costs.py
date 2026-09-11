@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar, Literal
 
 from ...lowering.contracts import InterpretedWork, LogicalWorkSpec
+from ...lowering.transfer_contracts import copy_conversion
 from ...source_dag import SourceDAG
 from ...source_work import (
     SourceWorkPhase,
@@ -163,7 +164,9 @@ class _DTypeProjector:
     def __init__(self) -> None:
         self._evidence: list[DTypeNormalizationEvidence] = []
 
-    def canonical(self, value: str, *, role: str) -> str:
+    def canonical(
+        self, value: str, *, role: str, allow_issue_equivalent: bool = True
+    ) -> str:
         if value in self._LEXICAL_ALIASES:
             target = self._LEXICAL_ALIASES[value]
             self._record(
@@ -177,7 +180,7 @@ class _DTypeProjector:
                 )
             )
             return target
-        if value in self._ISSUE_EQUIVALENT:
+        if allow_issue_equivalent and value in self._ISSUE_EQUIVALENT:
             target = self._ISSUE_EQUIVALENT[value]
             self._record(
                 DTypeNormalizationEvidence(
@@ -244,7 +247,48 @@ def _project_official_op(
     schema = loaded.modules["tilesight.tilesight_new_api.ops.schema"]
     op_id = _official_id(item.operation_id)
     if work.kind == "transfer":
-        return None
+        conversion = copy_conversion(attrs)
+        if conversion is None or conversion.logical_elements == 0:
+            return None
+        if attrs.get("tl.work.official_repetitions", 1) != 1:
+            raise ValueError("typed-copy conversion already owns execution repetitions")
+        source_dtype = dtypes.canonical(
+            conversion.source_dtype,
+            role="copy.source",
+            allow_issue_equivalent=False,
+        )
+        destination_dtype = dtypes.canonical(
+            conversion.destination_dtype,
+            role="copy.destination",
+            allow_issue_equivalent=False,
+        )
+        issue_dtype = dtypes.canonical(destination_dtype, role="copy.issue")
+        shape = (conversion.logical_elements,)
+        return schema.ElementwiseOpSpec(
+            op_id=op_id,
+            operands=(schema.TensorOperandSpec("in0", shape, source_dtype),),
+            result=schema.TensorResultSpec("out", shape, destination_dtype),
+            operations=(
+                schema.ScalarWorkSpec(
+                    op_class="cast",
+                    count=float(conversion.logical_elements),
+                    engine="cuda",
+                    dtype=issue_dtype,
+                    semantic_flops_per_op=0.0,
+                    issue_equivalent_flops_per_op=1.0,
+                    attrs={
+                        "semantic_category": "conversion",
+                        "capacity_contract": "generic_cuda_cast_proxy",
+                    },
+                ),
+            ),
+            compute_dtype=issue_dtype,
+            accumulation_dtype=issue_dtype,
+            attrs={
+                "semantic_operation_id": item.operation_id,
+                "capacity_contract": "generic_cuda_cast_proxy",
+            },
+        )
     if work.kind == "contraction":
         shape = attrs.get("tl.work.shape")
         operand_dtypes = attrs.get("tl.work.operand_dtypes")
@@ -288,7 +332,9 @@ def _project_official_op(
             or not reducer
             or type(dtype) is not str
         ):
-            raise ValueError("reduction requires a concrete domain, axis, reducer, and dtype")
+            raise ValueError(
+                "reduction requires a concrete domain, axis, reducer, and dtype"
+            )
         output_shape = shape[:axis] + shape[axis + 1 :]
         if not output_shape:
             output_shape = (1,)
@@ -299,7 +345,9 @@ def _project_official_op(
             reduction_axes=((axis, shape[axis], 1),),
             reducer=reducer,
             input_storage_dtype=dtypes.canonical(dtype, role="reduction.input_storage"),
-            result_storage_dtype=dtypes.canonical(dtype, role="reduction.result_storage"),
+            result_storage_dtype=dtypes.canonical(
+                dtype, role="reduction.result_storage"
+            ),
             compute_dtype=dtypes.canonical(dtype, role="reduction.compute"),
             accumulation_dtype=dtypes.canonical(dtype, role="reduction.accumulation"),
             attrs={"semantic_operation_id": item.operation_id},
@@ -447,6 +495,9 @@ def _bind_operation(
     repetitions = dict(item.work.attrs).get("tl.work.official_repetitions", 1)
     if type(repetitions) is not int or repetitions <= 0:
         raise ValueError("official workload repetitions must be a positive integer")
+    conversion_proxy = (
+        item.work.kind == "transfer" and copy_conversion(item.work.attrs) is not None
+    )
     evidence = tuple(
         ThroughputBindingEvidence(
             semantic_operation_id=item.operation_id,
@@ -466,10 +517,26 @@ def _bind_operation(
             whole_device_service_s=float(binding.service_time_s) * repetitions,
             per_sm_scale=per_sm_scale,
             per_sm_service_s=float(binding.service_time_s) * per_sm_scale * repetitions,
-            provenance=tuple(binding.resolution.provenance) + (
-                (("work_repetitions", repetitions),
-                 ("single_workload_whole_device_service_s", float(binding.service_time_s)))
-                if repetitions != 1 else ()
+            provenance=tuple(binding.resolution.provenance)
+            + (
+                (
+                    ("work_repetitions", repetitions),
+                    (
+                        "single_workload_whole_device_service_s",
+                        float(binding.service_time_s),
+                    ),
+                )
+                if repetitions != 1
+                else ()
+            )
+            + (
+                (
+                    ("capacity_contract", "generic_cuda_cast_proxy"),
+                    ("issue_dtype_policy", "destination_dtype"),
+                    ("dedicated_conversion_calibration", False),
+                )
+                if conversion_proxy
+                else ()
             ),
         )
         for index, binding in enumerate(official_bindings)
@@ -482,6 +549,11 @@ def _bind_operation(
             official_family=family,
             bindings=evidence,
             dtype_normalizations=dtypes.evidence,
+            reason=(
+                "generic CUDA throughput proxy; no dedicated dtype-pair cast calibration"
+                if conversion_proxy
+                else None
+            ),
         ),
         official_op,
     )
@@ -500,9 +572,7 @@ def _phase_timing(
                 "not_applicable",
                 (),
                 confidence="not_applicable",
-                reason=(
-                    "phase contains only control or synchronization bookkeeping"
-                ),
+                reason=("phase contains only control or synchronization bookkeeping"),
             ),
             None,
         )
@@ -556,6 +626,10 @@ def _phase_timing(
         "low"
         if any(item.fallback != "none" for item in all_bindings)
         or any(
+            dict(item.provenance).get("capacity_contract") == "generic_cuda_cast_proxy"
+            for item in all_bindings
+        )
+        or any(
             normalization.confidence == "low"
             for operation in complete
             for normalization in operation.dtype_normalizations
@@ -568,7 +642,9 @@ def _phase_timing(
         rel_tol=1e-12,
         abs_tol=1e-18,
     ):
-        raise RuntimeError("TileSight throughput bindings and Timing completion disagree")
+        raise RuntimeError(
+            "TileSight throughput bindings and Timing completion disagree"
+        )
     return (
         PhaseOperationTimingEvidence(
             phase_id=phase.phase_id,

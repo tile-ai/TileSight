@@ -40,8 +40,19 @@ if __name__ == '__main__':
     model = json.loads(args.model.read_text())
     if model['test_id'] != target:
         raise ValueError('runtime test differs from recorded model case')
+    if model.get('model_input_values', {}) != model['stable_workload_identity'].get('model_input_values', {}):
+        raise ValueError('runtime input-value recipe differs from model identity')
+    if model.get('checkout_identity'):
+        if os.environ.get('TILESIGHT_TILEOPS_REVISION') != model['checkout_identity']['tileops_revision']:
+            raise ValueError('runtime checkout differs from model identity')
     capture.configure_source_capture(capture.SourceCaptureContract(model['stable_workload_identity'], model['primfunc_sha256']))
     os.environ['TILESIGHT_TILEOPS_CUPTI_METADATA'] = str(args.output)
     os.environ['TILESIGHT_TILEOPS_CUPTI_EXPECTED_KERNEL'] = model['kernel_class']
-    raise SystemExit(pytest.main(['-p', 'tileops_cupti_pytest_plugin', '-q', '--disable-warnings', target.split('[')[0]],
+    from tileops_fixture_source import resolve_fixture
+    test_source = model.get('input_recipe', {}).get('test_source')
+    test_file = (resolve_fixture(test_source, tileops_root=Path.cwd(),
+                                adapter_root=Path(__file__).resolve().parents[1]) if test_source else None)
+    test_entry = (str(test_file) + '::' + target.split('::', 1)[1].split('[')[0]
+                  if test_file else target.split('[')[0])
+    raise SystemExit(pytest.main(['-p', 'tileops_cupti_pytest_plugin', '-q', '--disable-warnings', test_entry],
                                 plugins=[RuntimeCase(args.output, model, target)]))

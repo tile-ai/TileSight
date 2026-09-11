@@ -1,0 +1,18 @@
+{
+  "schema_version": "gqa-fa3-ncu-183-preparation/v1",
+  "gpu_uuid": "GPU-a4b256c9-c56a-0ef5-19fa-482196cc3274",
+  "tileops_revision": "7435f7411ec797075a9f08c3b6d08f41feb01071",
+  "fa3_revision": "2e53092aa70fccd3f04013a01a52dc20c619e62b",
+  "cutlass_revision": "7127592069c2fe01b041e174ba4345ef9b279671",
+  "fa3_extension_origin": "Compiled on 101 with CUDA 12.8.61, Torch 2.9 stable ABI; transferred through local machine. Correctness passed on 183 Torch 2.10.0+cu129.",
+  "sha256": {
+    "run_comparison.py": "f4e7f93bc8b69ad77ab53b234ffc65d3f57403d2acc59d6c9b3ac168d1044a13",
+    "measure_gqa_dense_ws_cupti.py": "0f9be0c503d99a70668e2a25c5205abb856bf52396a73e1004e84e52cf15d869",
+    "measure_fa3_ncu.py": "23606228d9b38ce5ddc8be2135b317dc4f27494e90043510d8c418b0542f98bf",
+    "fa3/flash_attn_interface.py": "2cc1859b5215f845185bcb46d7d734b285746f2d1cd50899cc7cb16d111794f2",
+    "fa3/flash_attn_config.py": "a4c79ecbbdf773b74993be06a73b634fdf6cd9dc2ec1ba6d406fc505c370830b",
+    "fa3/flash_attn_3/_C.abi3.so": "7d73593b0b13f60c8e4ed501ecaaae7e3578d6a5a336f0be421ca9c964affa4c",
+    "tileops-7435f741.tar.gz": "c95ffbb774ddb6d16bda6e59d1c8019b38aa17c44887189bd6dcc0ca10053045",
+    "frozen-tileops/src/tileops/kernels/attention/gqa_dense.py": "1bba989b38058510e60cb431c89d74281a9ca6763796e6a82a9a90a72c956c54"
+  }
+}

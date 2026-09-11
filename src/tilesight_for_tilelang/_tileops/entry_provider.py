@@ -23,6 +23,7 @@ from typing import Any, ClassVar, Literal
 from ..models import Diagnostic
 
 SUPPORTED_TILEOPS_REVISION = "95ba6cae78856ec2f610535fde3d44df198d39e8"
+TILEOPS_REVISION_V2 = "7435f7411ec797075a9f08c3b6d08f41feb01071"
 PROVIDER_ID = "tilesight_for_tilelang.tileops.entry"
 PROVIDER_VERSION = "1.0"
 IDENTITY_SCHEMA = "tileops.concrete_kernel_specialization.v1"
@@ -126,6 +127,40 @@ EntryStatus = Literal[
 EntryKind = Literal["materialized_primfunc", "jit_builder"]
 
 
+@dataclass(frozen=True)
+class EntryProviderDescriptor:
+    """Frozen vendor-version facts, separate from structural entry discovery."""
+
+    revision: str
+    provider_version: str
+    surface_version: str
+    parameter_aliases: tuple[tuple[str, str], ...]
+    unmaterialized: tuple[tuple[str, tuple[str, str, str]], ...] = ()
+    split_selection: bool = False
+    pre_discovery_rejections: tuple[tuple[str, str], ...] = ()
+    require_forward_surface_proof: bool = False
+
+
+_V1_DESCRIPTOR = EntryProviderDescriptor(
+    SUPPORTED_TILEOPS_REVISION, PROVIDER_VERSION, "V1",
+    (("threads_arg", "threads"), ("npt_arg", "num_per_thread"),
+     ("num_per_thread_arg", "num_per_thread")),
+    tuple(_UNMATERIALIZED_ENTRY_DISPOSITIONS.items()), True,
+)
+_V2_DESCRIPTOR = EntryProviderDescriptor(
+    TILEOPS_REVISION_V2, "2.0", "V2",
+    (("threads_arg", "threads"), ("npt_arg", "num_per_thread"),
+     ("num_per_thread_arg", "num_per_thread")),
+    # No V1 class-name dispositions or split/no-split selector are inherited.
+    (), False,
+    (("tileops.kernels.gemm.dense.GemmKernel", "forward_rebuilds_entry"),),
+    True,
+)
+_PROVIDER_DESCRIPTORS = {
+    descriptor.revision: descriptor for descriptor in (_V1_DESCRIPTOR, _V2_DESCRIPTOR)
+}
+
+
 def _canonical_json(value: Any) -> str:
     return json.dumps(
         value,
@@ -191,12 +226,12 @@ def validate_encoded_entry_candidate(
         errors.append("encoded candidate stable specialization identity drifted")
     if identity.get("identity_schema") != IDENTITY_SCHEMA:
         errors.append("encoded candidate identity schema drifted")
-    if (
-        identity.get("provider_id") != PROVIDER_ID
-        or identity.get("provider_version") != PROVIDER_VERSION
+    descriptor = _PROVIDER_DESCRIPTORS.get(identity.get("tileops_revision"))
+    if identity.get("provider_id") != PROVIDER_ID or (
+        descriptor is None or identity.get("provider_version") != descriptor.provider_version
     ):
         errors.append("encoded candidate provider identity drifted")
-    if identity.get("tileops_revision") != SUPPORTED_TILEOPS_REVISION:
+    if descriptor is None:
         errors.append("encoded candidate TileOps revision drifted")
     if identity.get("source_surface_id") != candidate.get("source_surface_id"):
         errors.append("encoded candidate source surface identity drifted")
@@ -533,24 +568,22 @@ def _script(prim_func: Any) -> str:
     return value
 
 
-class TileOpsEntryProviderV1:
-    """Resolve exact entry surfaces for one frozen TileOps revision."""
+class _TileOpsEntryProvider:
+    """Shared structural mechanics; version facts come only from descriptor."""
 
     provider_id = PROVIDER_ID
-    provider_version = PROVIDER_VERSION
-    supported_revision = SUPPORTED_TILEOPS_REVISION
-    parameter_aliases: ClassVar[Mapping[str, str]] = {
-        "threads_arg": "threads",
-        "npt_arg": "num_per_thread",
-        "num_per_thread_arg": "num_per_thread",
-    }
+    descriptor: ClassVar[EntryProviderDescriptor]
+
+    @property
+    def parameter_aliases(self) -> Mapping[str, str]:
+        return dict(self.descriptor.parameter_aliases)
 
     def __init__(self, *, tileops_revision: str) -> None:
         self.tileops_revision = tileops_revision
 
     def _surface_id(self, kernel_class: str, surface: str) -> str:
         revision = self.supported_revision[:12]
-        return f"TLPOPS.{revision}.{kernel_class}.{surface}.V1"
+        return f"TLPOPS.{revision}.{kernel_class}.{surface}.{self.descriptor.surface_version}"
 
     def _project_kwargs(
         self,
@@ -684,7 +717,7 @@ class TileOpsEntryProviderV1:
         try:
             source = inspect.getsource(type(kernel).forward)
             tree = ast.parse(textwrap.dedent(source))
-        except (OSError, TypeError, IndentationError, SyntaxError):
+        except (AttributeError, OSError, TypeError, IndentationError, SyntaxError):
             return None
         occurrences: list[tuple[int, int, str]] = []
         for node in ast.walk(tree):
@@ -712,8 +745,19 @@ class TileOpsEntryProviderV1:
         call_kwargs: Mapping[str, Any],
     ) -> tuple[tuple[_ProjectedSurface, ...], tuple[Diagnostic, ...], bool]:
         kernel_class = _type_id(kernel)
+        rejection = dict(self.descriptor.pre_discovery_rejections).get(kernel_class)
+        if rejection is not None:
+            return (), (_diagnostic(
+                "TILEOPS_ENTRY_DYNAMIC_FACTORY_UNMATERIALIZED",
+                "versioned forward rebuilds the selected entry; instance attributes are not execution proof",
+                details={"kernel_class": kernel_class, "reason": rejection,
+                         "tileops_revision": self.tileops_revision,
+                         "provider_version": self.provider_version},
+            ),), False
         compiled = getattr(kernel, "_compiled_fn", None)
         if compiled is not None and _is_entry_surface(compiled):
+            if self.descriptor.require_forward_surface_proof and self._forward_surface_order(kernel, {'_compiled_fn'}) != ['_compiled_fn']:
+                return self._unproved_forward_surface(kernel_class, ['_compiled_fn'])
             surface, diagnostic = self._project_surface(
                 kernel,
                 surface_name="_compiled_fn",
@@ -743,7 +787,7 @@ class TileOpsEntryProviderV1:
         if _is_entry_surface(class_builder) and id(class_builder) not in object_names:
             discovered.setdefault("kernel", class_builder)
         selection_evidence: EntryEvidence | None = None
-        if set(discovered) == {"no_split_jit", "split_jit"}:
+        if self.descriptor.split_selection and set(discovered) == {"no_split_jit", "split_jit"}:
             config = dict(getattr(kernel, "config", {}) or {})
             try:
                 signature = inspect.signature(type(kernel).forward)
@@ -773,7 +817,7 @@ class TileOpsEntryProviderV1:
                     },
                 )
         if not discovered:
-            registered = _UNMATERIALIZED_ENTRY_DISPOSITIONS.get(kernel_class)
+            registered = dict(self.descriptor.unmaterialized).get(kernel_class)
             if registered is not None:
                 status, pattern, surfaces = registered
                 code = (
@@ -818,6 +862,8 @@ class TileOpsEntryProviderV1:
             )
         if len(discovered) == 1:
             ordered_names = list(discovered)
+            if self.descriptor.require_forward_surface_proof and self._forward_surface_order(kernel, set(discovered)) != ordered_names:
+                return self._unproved_forward_surface(kernel_class, ordered_names)
             order_proved = True
         else:
             order = self._forward_surface_order(kernel, set(discovered))
@@ -858,6 +904,14 @@ class TileOpsEntryProviderV1:
             if diagnostic is not None:
                 diagnostics.append(diagnostic)
         return tuple(surfaces), tuple(diagnostics), order_proved
+
+    def _unproved_forward_surface(self, kernel_class, names):
+        return (), (_diagnostic(
+            'TILEOPS_ENTRY_SURFACE_OPAQUE',
+            'instance surface is not proved to be called by forward',
+            details={'kernel_class': kernel_class, 'surface_attributes': names,
+                     'tileops_revision': self.tileops_revision},
+        ),), False
 
     def _materialize(self, surface: _ProjectedSurface) -> Any:
         value = surface.builder
@@ -1063,6 +1117,32 @@ class TileOpsEntryProviderV1:
             )
 
 
+class TileOpsEntryProviderV1(_TileOpsEntryProvider):
+    """Compatibility entry provider for the exact original 95ba6cae checkout."""
+
+    descriptor = _V1_DESCRIPTOR
+    supported_revision = descriptor.revision
+    provider_version = descriptor.provider_version
+
+
+class TileOpsEntryProviderV2(_TileOpsEntryProvider):
+    """Entry provider for the audited 7435f741 structural surfaces only."""
+
+    descriptor = _V2_DESCRIPTOR
+    supported_revision = descriptor.revision
+    provider_version = descriptor.provider_version
+
+
+def entry_provider_for_revision(revision: str) -> _TileOpsEntryProvider:
+    """Select an exact registered vendor revision; never silently choose V1."""
+    providers = {SUPPORTED_TILEOPS_REVISION: TileOpsEntryProviderV1,
+                 TILEOPS_REVISION_V2: TileOpsEntryProviderV2}
+    provider = providers.get(revision)
+    if provider is None:
+        raise ValueError(f"unsupported TileOps entry-provider revision: {revision}")
+    return provider(tileops_revision=revision)
+
+
 __all__ = [
     "IDENTITY_SCHEMA",
     "PROVIDER_ID",
@@ -1072,6 +1152,10 @@ __all__ = [
     "KernelEntryCandidate",
     "KernelEntryResolution",
     "TileOpsEntryProviderV1",
+    "TileOpsEntryProviderV2",
+    "EntryProviderDescriptor",
+    "TILEOPS_REVISION_V2",
+    "entry_provider_for_revision",
     "encode_entry_resolution",
     "normalize_runtime_value",
     "validate_encoded_entry_candidate",

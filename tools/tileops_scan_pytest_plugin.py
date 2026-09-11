@@ -860,25 +860,21 @@ def _profile_kernel(
     numeric_progress: _Stage5NumericProgressObserver | None = None
     profile_progress: list[_Stage5ProfileProgressObserver] = []
     boundary_started = time.perf_counter()
-    try:
-        from tilesight_for_tilelang._tileops.entry_provider import (
-            SUPPORTED_TILEOPS_REVISION,
-            TileOpsEntryProviderV1,
-        )
+    from tileops_checkout import TileOpsCheckoutError, checked_entry_provider
 
-        entry_resolution = TileOpsEntryProviderV1(
-            tileops_revision=SUPPORTED_TILEOPS_REVISION
-        ).resolve(
+    try:
+        provider, _checkout_identity = checked_entry_provider(kernel)
+        entry_resolution = provider.resolve(
             kernel,
             call_args=call_args,
             call_kwargs=call_kwargs,
         )
         if entry_resolution.status == "single":
             candidate = entry_resolution.candidates[0]
-            entry_surface = "tileops_entry_provider_v1"
+            entry_surface = f"tileops_entry_provider_v{provider.provider_version}"
             builder = candidate.prim_func
             specialization = {}
-    except (KeyboardInterrupt, SystemExit):
+    except (KeyboardInterrupt, SystemExit, TileOpsCheckoutError):
         raise
     except Exception:  # noqa: BLE001 - scan fallback remains observable below
         entry_resolution = None

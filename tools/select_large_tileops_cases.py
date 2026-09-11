@@ -89,7 +89,12 @@ def size_evidence(row):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--collection', type=Path, required=True)
-    parser.add_argument('--reconciliation', type=Path, required=True)
+    parser.add_argument('--reconciliation', type=Path)
+    parser.add_argument('--collection-wide', action='store_true',
+                        help='Consider all collected test entries without a historical kernel whitelist')
+    parser.add_argument('--tileops-revision')
+    parser.add_argument('--input-values', type=Path,
+                        help='Revision-bound explicit model input values keyed by canonical test id')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--expand-parameters', action='store_true',
                         help='Explicit large-size bindings for existing scalar-parameter fixtures; never alter model logic')
@@ -104,15 +109,40 @@ def main():
     parser.add_argument('--supplement-collection', type=Path,
                         help='Collected tools/fixtures tests; kernel_class is a coverage hint, never a model route')
     args = parser.parse_args()
+    if args.collection_wide:
+        if not args.tileops_revision or args.reconciliation or args.deduplicate_kernels:
+            parser.error('collection-wide requires --tileops-revision, without reconciliation or historical kernel deduplication')
+    elif not args.reconciliation:
+        parser.error('--reconciliation is required unless --collection-wide is selected')
     collection = json.loads(args.collection.read_text(encoding='utf-8'))
+    if args.collection_wide and (collection.get('tileops_revision') != args.tileops_revision or
+                                not collection.get('tileops_test_sources_sha256')):
+        raise ValueError('collection does not prove the requested TileOps revision and test source set')
+    if collection['collection_errors']:
+        raise ValueError('official fixture collection failed')
     supplemental_prefixes = set()
     if args.supplement_collection:
         supplement = json.loads(args.supplement_collection.read_text(encoding='utf-8'))
         if supplement['collection_errors']:
             raise ValueError('supplemental fixture collection failed')
+        if args.collection_wide and any(supplement.get(key) != collection.get(key) for key in
+                                       ('tileops_revision', 'tileops_test_sources_sha256')):
+            raise ValueError('supplemental collection differs from official checkout')
         collection['tests'].extend(supplement['tests'])
         supplemental_prefixes = {r['nodeid'].split('[')[0] for r in supplement['tests']}
-    rec = json.loads(args.reconciliation.read_text(encoding='utf-8'))
+    rec = ({'tileops_revision': args.tileops_revision, 'rows': [],
+            'representative_test_ids': [r['nodeid'] for r in collection['tests']]}
+           if args.collection_wide else json.loads(args.reconciliation.read_text(encoding='utf-8')))
+    input_values = {}
+    if args.input_values:
+        document = json.loads(args.input_values.read_text(encoding='utf-8'))
+        if document['tileops_revision'] != rec['tileops_revision']:
+            raise ValueError('input value recipes have a different TileOps revision')
+        input_values = document['tests']
+        if not isinstance(input_values, dict) or any(not isinstance(values, dict) for values in input_values.values()):
+            raise ValueError('input value recipes must map test IDs to objects')
+        if set(input_values) - {r['nodeid'] for r in collection['tests']}:
+            raise ValueError('input value recipes refer to uncollected tests')
     recipes = {}
     if args.fixed_recipes:
         fixed = json.loads(args.fixed_recipes.read_text(encoding='utf-8'))
@@ -187,12 +217,17 @@ def main():
         group.sort(key=lambda r: ('torch.float16' not in json.dumps(r['parameters']),
                                  r['size_evidence']['value'], r['nodeid']))
         row = group[0]
+        if row['nodeid'] in input_values:
+            row['model_input_values'] = input_values[row['nodeid']]
         identity = row['nodeid'] + (json.dumps(row['parameter_overrides'], sort_keys=True) if row.get('parameter_overrides') else '')
+        if row.get('model_input_values'):
+            identity += json.dumps(row['model_input_values'], sort_keys=True)
         row['case_id'] = hashlib.sha256(identity.encode()).hexdigest()[:16]
         row['expected_kernel_classes'] = [r['kernel_class'] for r in rec['rows']
                                          if row['nodeid'] in r.get('observed_test_ids', [])]
         if row['nodeid'].split('[')[0] in supplemental_prefixes:
-            row['expected_kernel_classes'] = [row['parameters']['kernel_class']]
+            hint = row['parameters'].get('kernel_class')
+            row['expected_kernel_classes'] = [hint] if hint else []
         if not row['expected_kernel_classes']:
             row['expected_kernel_classes'] = [r['kernel_class'] for r in rec['rows']
                 if any(t.split('[')[0] == row['nodeid'].split('[')[0] for t in r.get('observed_test_ids', []))]
@@ -234,6 +269,11 @@ def main():
                'selection': 'one official test body per known entry and operation variant; >=8192; explicit parameter overrides recorded' if args.expand_parameters else 'one official case per known test entry and operation variant; >=8192; no parameter mutation',
                'cases': selected, 'alternative_cases': alternatives, 'uncovered_test_entries': sorted(known - covered),
                'coverage_warning': 'Selected test entries are not equivalent to covered kernel classes; reconcile actual dispatch after execution.'}
+    payload['selection_scope'] = 'all_collected_entries' if args.collection_wide else 'historical_observed_entries'
+    if args.collection_wide:
+        payload['tileops_test_sources_sha256'] = collection['tileops_test_sources_sha256']
+    if args.collection_wide:
+        payload['selection'] = 'one >=8192 case per collected test body and operation variant; any explicit parameter overrides recorded; no historical kernel whitelist'
     if args.kernel_inventory:
         catalog = json.loads(args.kernel_inventory.read_text(encoding='utf-8'))
         payload['kernel_inventory'] = [{

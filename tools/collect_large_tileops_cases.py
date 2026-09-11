@@ -7,6 +7,7 @@ import json
 import hashlib
 import inspect
 import math
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -38,15 +39,24 @@ class Collector:
             self.errors.append({"nodeid": report.nodeid, "error": str(report.longrepr)})
 
     def pytest_collection_finish(self, session):
+        from tileops_fixture_source import describe_fixture, canonical_test_id
+        from run_large_tileops_scan import source_hash
+
         rows = []
         for item in session.items:
             path = Path(item.path)
-            rows.append({"nodeid": item.nodeid,
+            source = describe_fixture(path, tileops_root=Path.cwd(), adapter_root=Path(__file__).resolve().parents[1])
+            rows.append({"nodeid": canonical_test_id(source, item.nodeid), 'pytest_nodeid': item.nodeid,
                          "parameters": encode(getattr(getattr(item, "callspec", None), "params", {})),
-                         "test_source": {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()},
+                         "test_source": source,
                          "markers": [m.name for m in item.iter_markers()]})
         self.output.parent.mkdir(parents=True, exist_ok=True)
-        self.output.write_text(json.dumps({"tests": rows, "collection_errors": self.errors},
+        revision = subprocess.check_output(['git', '-C', str(Path.cwd()), 'rev-parse', 'HEAD'], text=True).strip()
+        if subprocess.check_output(['git', '-C', str(Path.cwd()), 'status', '--porcelain', '--untracked-files=no'], text=True).strip():
+            raise ValueError('cannot collect a modified TileOps checkout')
+        self.output.write_text(json.dumps({"tests": rows, "collection_errors": self.errors,
+                                          'tileops_revision': revision,
+                                          'tileops_test_sources_sha256': source_hash(Path.cwd() / 'tests')},
                                          ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

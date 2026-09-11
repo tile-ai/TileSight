@@ -178,13 +178,10 @@ def _semantic_entry_identity(
 ) -> dict[str, str]:
     """Rebuild the same pre-compilation semantic TIR identity as model scan."""
 
-    from tilesight_for_tilelang._tileops.entry_provider import (
-        SUPPORTED_TILEOPS_REVISION,
-        TileOpsEntryProviderV1,
-    )
-    resolution = TileOpsEntryProviderV1(
-        tileops_revision=SUPPORTED_TILEOPS_REVISION
-    ).resolve(kernel, call_args=call_args, call_kwargs=call_kwargs)
+    from tileops_checkout import checked_entry_provider
+
+    provider, _checkout_identity = checked_entry_provider(kernel)
+    resolution = provider.resolve(kernel, call_args=call_args, call_kwargs=call_kwargs)
     if resolution.status != 'single' or len(resolution.candidates) != 1:
         raise RuntimeError(
             'runtime semantic entry did not resolve to exactly one PrimFunc'
@@ -408,6 +405,7 @@ def pytest_configure(config: pytest.Config) -> None:
             semantic_entry_identity=semantic_entry_identity,
             gpu_architecture=target['architecture'],
             gpu_device_class=properties.name,
+            model_input_values=expected_stable.get('model_input_values'),
         )
         if runtime_stable != expected_stable:
             mismatches = sorted(

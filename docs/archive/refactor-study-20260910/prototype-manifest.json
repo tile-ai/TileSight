@@ -1,0 +1,827 @@
+{
+  "baseline": "819369d898c8ea0786e608f249dca7aa8a32e3dd",
+  "baseline_reconciliation": {
+    "descriptors": 67,
+    "limit": "Existing surface/descriptor/context consistency only; full production handler/maintenance closure remains M2.",
+    "match_context_surfaces": 54,
+    "status": "pass",
+    "surfaces": 67
+  },
+  "extractions": [
+    {
+      "canonical_sha256": "82a81a90bed9df52721b69fa28f07b0a50ad373807622a30f48f131172f42ed2",
+      "definition": "ReportTable",
+      "first_line": 12,
+      "last_line": 22,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "730f3a234991e22c1f0619a754aa00804282a6c57207ee50e397ff009375abb8",
+      "definition": "TimelineResourceLane",
+      "first_line": 25,
+      "last_line": 29,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "f33e483a02c073c48ef4bf36e5c2f6cac6c92ea4b308d922bc10283094ee6f36",
+      "definition": "TimelineEntry",
+      "first_line": 32,
+      "last_line": 40,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "b6b8299f1a090a2ed16ea89888ec4b2448c823c53f2ed6662ba921d71e484a50",
+      "definition": "ReportViewModel",
+      "first_line": 43,
+      "last_line": 49,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "76a8d45d23d2c2eac7527c6e47cb6ff14b08a6c1b5fc80e678c945bc4f6eee8e",
+      "definition": "SOURCE_PROFILE_SCHEMA_VERSION",
+      "first_line": 33,
+      "last_line": 33,
+      "source": "src/tilesight_for_tilelang/source_profile.py"
+    },
+    {
+      "canonical_sha256": "543a75efea3abc60a4b27d6694e494f71dee8f2e5e24e849399afd5b3235b863",
+      "definition": "validate_source_report_payload",
+      "first_line": 16,
+      "last_line": 66,
+      "source": "src/tilesight_for_tilelang/source_report_view.py"
+    },
+    {
+      "canonical_sha256": "25bd8f5b0f4bf20c2bd33221f9d29f7b751837ec9e36ec9e9306766c8a761f27",
+      "definition": "SemanticHandlerRegistration",
+      "first_line": 13,
+      "last_line": 26,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "ad8376c0ac9b406ddf12361f0ec05b3d04b875e59360be94886da08ca98899f8",
+      "definition": "CallEffect",
+      "first_line": 51,
+      "last_line": 61,
+      "source": "src/tilesight_for_tilelang/vnext_schema.py"
+    },
+    {
+      "canonical_sha256": "4913fe4e3ae0b7394839c0ee3bd39c18aefd9b9788e179ffeecc6acf05d8c0ee",
+      "definition": "_EFFECT_RANK",
+      "first_line": 14,
+      "last_line": 24,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "3be93276a7e7d4fe7f149c0c6754ab6ae455bebbba7f8134997e40939ca0dcb1",
+      "definition": "canonical_effect_set",
+      "first_line": 27,
+      "last_line": 30,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "ef0adee6e0012a78ae763a156eb8e93808c300b5f3b79612da0ab0a5cfbe1dd8",
+      "definition": "CallSurface",
+      "first_line": 33,
+      "last_line": 70,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "bac10f2467f2e33096fcb066141d6890b41a439d10faf5391ec15dadf502fad3",
+      "definition": "SemanticTileOpHandler",
+      "first_line": 9,
+      "last_line": 9,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "17fbd0e6becf41f7b9cb5cf14efebad1d148864bace1159479e4b6140480062b",
+      "definition": "_HANDLERS",
+      "first_line": 10,
+      "last_line": 10,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "242032933996ccf5a1fc132bb2b0f66981ee8b82485e47b87c2ac985c377e375",
+      "definition": "register_semantic_tileop_handler",
+      "first_line": 29,
+      "last_line": 45,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "f01606a480ba744319efef1b5cd6bc42c668cbb17734b99190152464252d7c40",
+      "definition": "get_semantic_tileop_handler",
+      "first_line": 48,
+      "last_line": 51,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "34aafe4488f9a69d0dc492f76c0c875dc430bc628e3fa91618121a82bff19259",
+      "definition": "registered_semantic_tileop_names",
+      "first_line": 54,
+      "last_line": 55,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "9a995cb38dd57f62894d6f3a717d92c4b72c99c45d70ef9450a41880c7078a9b",
+      "definition": "registered_semantic_tileop_handlers",
+      "first_line": 58,
+      "last_line": 67,
+      "source": "src/tilesight_for_tilelang/semantic_handler_registry.py"
+    },
+    {
+      "canonical_sha256": "3d051799e7ef58e490bff6f2a6b52c93ac32b745ddabdfccc62109198363262c",
+      "definition": "_surface",
+      "first_line": 73,
+      "last_line": 96,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "d62cc0d2443f1f137eb4cedcb70649e19f559c0b6dcf55db414e74ff8af20c99",
+      "definition": "_SURFACES",
+      "first_line": 99,
+      "last_line": 325,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "42dd3ecc78c2c04abd62f6ea79ee8b1b8058eb7a8f322997f3f56f552bd1f1db",
+      "definition": "_BY_KEY",
+      "first_line": 327,
+      "last_line": 327,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "14d637ea9fdb49c0afde897ad567ad641e96ad6a89f32e6a0522400c7a1d6b86",
+      "definition": "resolve_call_surface",
+      "first_line": 330,
+      "last_line": 336,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "20bbee121cb0a51bb80d688812416ac2b2f19a954a918ee310875f599186d286",
+      "definition": "call_surfaces",
+      "first_line": 339,
+      "last_line": 340,
+      "source": "src/tilesight_for_tilelang/semantic_callees.py"
+    },
+    {
+      "canonical_sha256": "16f1c32b02aa36cb995b43c44a57e1ffa3b02e6c8a0460fc9040fd9f4e71bd9c",
+      "definition": "_table",
+      "first_line": 52,
+      "last_line": 53,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "3954117ef3d04ac098b801a230c037c6253a86bf261efa8d83b1aa5a5233cf2c",
+      "definition": "_RESULT_TABLES",
+      "first_line": 72,
+      "last_line": 79,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "958c2ebc882d138ba92dfdb8fb7545dc562806efdc62b45abe0aa5f0aefb887f",
+      "definition": "_PROGRAM_TABLES",
+      "first_line": 80,
+      "last_line": 80,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "8c428be2b67fb06be845e2bf13a20e6c5332e9b78c8778f1a3a121a0a9b30e43",
+      "definition": "_presentation_tables",
+      "first_line": 83,
+      "last_line": 117,
+      "source": "src/tilesight_for_tilelang/report_view.py"
+    },
+    {
+      "canonical_sha256": "95ed1ce4a0dd677619d43ec51c076a20108268fe5f74e05b98d36a20e803918b",
+      "definition": "build_source_report_view",
+      "first_line": 69,
+      "last_line": 147,
+      "source": "src/tilesight_for_tilelang/source_report_view.py"
+    },
+    {
+      "canonical_sha256": "97dc82894a197f1754ef271a25209d4ae775b127de2567179b16cb88f1c29383",
+      "definition": "_cell",
+      "first_line": 50,
+      "last_line": 57,
+      "source": "src/tilesight_for_tilelang/report_renderers.py"
+    },
+    {
+      "canonical_sha256": "143e5256f582d218e0e350cacd78e8b73b091fe245845759e1770980f37d1711",
+      "definition": "_safe_csv_cell",
+      "first_line": 60,
+      "last_line": 64,
+      "source": "src/tilesight_for_tilelang/report_renderers.py"
+    },
+    {
+      "canonical_sha256": "7a482517110e2a0769a796d4a0f10f1e335bfc69e623c4a2902966e1e97a5c5e",
+      "definition": "_csv_bytes",
+      "first_line": 67,
+      "last_line": 72,
+      "source": "src/tilesight_for_tilelang/report_renderers.py"
+    },
+    {
+      "canonical_sha256": "703a3e51ceee0a111ef5aa5c2da9b99552ad0f1d2b968783bfda60d0954b4f25",
+      "definition": "payload",
+      "first_line": 13,
+      "last_line": 30,
+      "source": "tests/test_source_report_rendering.py"
+    }
+  ],
+  "generated": {
+    "contracts/pyproject.toml": {
+      "canonical_sha256": "ac195f528a5ef16bf3149b6af854c0c97d26b315c8ff8a67957b10bbc6e6ac6c",
+      "rewrites": []
+    },
+    "contracts/src/tilesight_study_contracts/__init__.py": {
+      "canonical_sha256": "bf29ddfc940de4cef591b7cd094d1b42f8fa21e4700075debf59539285784114",
+      "rewrites": []
+    },
+    "contracts/src/tilesight_study_contracts/mapping.py": {
+      "canonical_sha256": "66a61b96b3dae3a828771cfb5668cc2b79db178d262e4e2cce7933045b1ad59e",
+      "rewrites": []
+    },
+    "contracts/src/tilesight_study_contracts/model_result.py": {
+      "canonical_sha256": "900dd4d7f0276a6e26f91d5e26b79e211a852e942f1f3c608a18eb324d79b1ad",
+      "rewrites": []
+    },
+    "contracts/src/tilesight_study_contracts/registration.py": {
+      "canonical_sha256": "be4c5be356d2870083f3ba8615eb8f8784fe561a9bf78c9a1b392576f543a5d4",
+      "rewrites": []
+    },
+    "contracts/src/tilesight_study_contracts/report.py": {
+      "canonical_sha256": "dad70e0648ed42cf049bc3d0a234a7aa38c89589d9a2e178a0558139cf990f6f",
+      "rewrites": []
+    },
+    "expected.json": {
+      "canonical_sha256": "1d2d7d09c85d9c173db7d123616c299783f5fe1c13383a2342afa9a1bb8f1ec6",
+      "rewrites": []
+    },
+    "model/tilesight_study_model/__init__.py": {
+      "canonical_sha256": "253d459fceaa1eda5f3e7ceb14985b2ec0b6f382caef5ae1ffff623b6731c8e4",
+      "rewrites": []
+    },
+    "model/tilesight_study_model/catalog.py": {
+      "canonical_sha256": "068dd69252ad41c5bb999edc13ee34c02aa02df883013ff8c19cd861167e1f77",
+      "rewrites": []
+    },
+    "model/tilesight_study_model/registry.py": {
+      "canonical_sha256": "26427a4b218c81abbb613f4e8ce17b54046c8b00294721690b6089796152f428",
+      "rewrites": []
+    },
+    "report/pyproject.toml": {
+      "canonical_sha256": "1923b6840ac11ba6335d2db08177d193bac94ebe804c56e72de44c80c9f3ff3b",
+      "rewrites": []
+    },
+    "report/src/tilesight_study_report/__init__.py": {
+      "canonical_sha256": "2024b644f12edb1a1761b9c86c5c7d076bfc75e178c70626c391fe9df825b362",
+      "rewrites": []
+    },
+    "report/src/tilesight_study_report/csv.py": {
+      "canonical_sha256": "f0fc4d6718b628150d0bacc2b95c742fdc6cc91eab384d29ae2ec4ac3a671f5d",
+      "rewrites": []
+    },
+    "report/src/tilesight_study_report/html.py": {
+      "canonical_sha256": "138f37efb50625ad0cf3fa349c7c1f09fd63ed05b661f5a042b222c5dc6fe189",
+      "rewrites": [
+        [
+          "from .report_view import ReportTable, ReportViewModel",
+          "from tilesight_study_contracts.report import ReportTable, ReportViewModel"
+        ]
+      ]
+    },
+    "report/src/tilesight_study_report/source.py": {
+      "canonical_sha256": "e95703f6d998099a11d8967443271acf658bca6ef253c9e84057a8faf06676ab",
+      "rewrites": [
+        [
+          "from .report_view import ReportTable, ReportViewModel, TimelineEntry, TimelineResourceLane, _presentation_tables",
+          "from tilesight_study_contracts.report import ReportTable, ReportViewModel, TimelineEntry, TimelineResourceLane\n    from .view import _presentation_tables"
+        ]
+      ]
+    },
+    "report/src/tilesight_study_report/view.py": {
+      "canonical_sha256": "d6c5ac56cdc8997cf65044f20bc01d86a26c51f7ad29dbe1ce391aae9a158ca8",
+      "rewrites": []
+    },
+    "surfaces.json": {
+      "canonical_sha256": "9edba5a170601d04411c6d4a3e1cb54484602002042d819955115fb2e8908ff1",
+      "rewrites": []
+    }
+  },
+  "sources": {
+    "src/tilesight_for_tilelang/__init__.py": {
+      "canonical_sha256": "7c51e689d2f5b18141968c2e61a526b981faa37fa5fc799eeba9a428a8dd4bb2"
+    },
+    "src/tilesight_for_tilelang/_tileops/__init__.py": {
+      "canonical_sha256": "d4708cdfc39b3586b25cdc223a04393e29e0c80a7540f75e704fddf85b75cfbc"
+    },
+    "src/tilesight_for_tilelang/_tileops/entry_provider.py": {
+      "canonical_sha256": "a13caac1341d34332e8ca601712863b1c87c785b9d0fb3261e062d933ee8bfbb"
+    },
+    "src/tilesight_for_tilelang/access_relations.py": {
+      "canonical_sha256": "62bb0c6de6df6a062ac83e396c3d77d6b5e204cb0d0991556106cce8c5d721a8"
+    },
+    "src/tilesight_for_tilelang/actor_projector.py": {
+      "canonical_sha256": "f290f27c6ab5cbfa388f063f67b234a2f6b8cbdc329925dedb50b0b60707948b"
+    },
+    "src/tilesight_for_tilelang/api.py": {
+      "canonical_sha256": "4ccb79b1a65eca2fd7702c954c2fa7c9c15dc14698ce6221c1cd2d2c330b6a73"
+    },
+    "src/tilesight_for_tilelang/architecture.py": {
+      "canonical_sha256": "695077b65802c3be9a40cea8e712c09bfd98836a4f169911c79c132782a6e5e4"
+    },
+    "src/tilesight_for_tilelang/backends/__init__.py": {
+      "canonical_sha256": "97e54867a6aefebea6430aea516a6cfc7edf0d6d412febdd7cf50d75593e1ee1"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/__init__.py": {
+      "canonical_sha256": "24ea500d24a2a1a9ee349084e6a35b6f6757b21287fdecec789a9472a9a19b83"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/capabilities.py": {
+      "canonical_sha256": "354ddffc1b7070aa7e7d65f67e628004d1748dc2581f4c4ad169cedf532d06e2"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/composite.py": {
+      "canonical_sha256": "2c48055cbcf388539e19f852442d6f657a923c903fd7759c510e4ad89891f67c"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/memory_costs.py": {
+      "canonical_sha256": "bfd6722d218467f12d4d75f1b975914653d40b184facccbfb0e1c18851e9d58b"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/native.py": {
+      "canonical_sha256": "378517c3074c80eb460d83a01195486ab624311250dff897eaf329eb98eaa6a8"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/operation_costs.py": {
+      "canonical_sha256": "89cea4d9f09d0aa6eab8d3528371673d3dcb567dbe78602e7ee67925d0b46e92"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/periodic.py": {
+      "canonical_sha256": "987f5718a1a27cecc4e068191b4bfee8d49ca7f933ff14fef9801539a48e2f61"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/source_pipeline.py": {
+      "canonical_sha256": "1dd77d5a575b98ebe3b510645e5a939c10c666699830adaf0da4088932594ce1"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/source_pipeline_costs.py": {
+      "canonical_sha256": "f31a3cdb6532c8b38d8ec9c1a9c003e1fd6d92eb73aecb6a6501ad7e1ca166a1"
+    },
+    "src/tilesight_for_tilelang/backends/tilesight_h200/source_pipeline_grid.py": {
+      "canonical_sha256": "65b4fd8f4e6f854fc7759eed9ed84fe082a27d3b19f358f5bfa2e3c4d4dfe1d1"
+    },
+    "src/tilesight_for_tilelang/branch_partition.py": {
+      "canonical_sha256": "c0a35813a097b4679896362875bfec253ff674b2ab3d63546991465ff10c6613"
+    },
+    "src/tilesight_for_tilelang/calibration.py": {
+      "canonical_sha256": "789d49ac55620e184468e32e069a2e5a8fdc48eec1e107eda76f0c90c6662428"
+    },
+    "src/tilesight_for_tilelang/calibration_registry.py": {
+      "canonical_sha256": "fe868c3d0eff6039a100d81cfcdaa07cf387b481901a07f8eec0e9a0fc14a8a0"
+    },
+    "src/tilesight_for_tilelang/call_match_catalog.py": {
+      "canonical_sha256": "9d738d0ce2c61a129ba9da8dd41e52a09274698a59b89f0da0088922d67fd0b9"
+    },
+    "src/tilesight_for_tilelang/call_semantics.py": {
+      "canonical_sha256": "75dc4f4e6ab8f3708e645efdc0a1f9c3b4d0538227fe47c4c5cba6c4866c8357"
+    },
+    "src/tilesight_for_tilelang/catalog/__init__.py": {
+      "canonical_sha256": "c0855049c4fac8c339e6975ff8da2ecfe4e1b369da7d312daeaa1af61996e6f3"
+    },
+    "src/tilesight_for_tilelang/catalog/artifacts/__init__.py": {
+      "canonical_sha256": "04c513e9802544836bc06a34c88536d7e578d46b81acf9c26c62cd9348707849"
+    },
+    "src/tilesight_for_tilelang/catalog/artifacts/hopper_generated_cuda.py": {
+      "canonical_sha256": "d2c309d76248ed23f68cc013b4c1299f3c49bc169bca50f2ce5feea67a227e08"
+    },
+    "src/tilesight_for_tilelang/catalog/baseline.py": {
+      "canonical_sha256": "e65bf689a2a687ebf90fc050dc98c02028b7119883819dd6b2e454cf88ba128b"
+    },
+    "src/tilesight_for_tilelang/catalog/builtins.py": {
+      "canonical_sha256": "8ed675180bb88a92bf82e929ba6a480c061ce2e90b51817ec9ba7fbb2514083a"
+    },
+    "src/tilesight_for_tilelang/catalog/components.py": {
+      "canonical_sha256": "4cfacc75edf10b3bd6bedb2d6bce05766180fa06250d3ca3df57fcd3878d5d4f"
+    },
+    "src/tilesight_for_tilelang/catalog/facts.py": {
+      "canonical_sha256": "54c9c5e8884867c746f7394304b24c05c8743cad7faf4c2cd3eab2af2f3c0904"
+    },
+    "src/tilesight_for_tilelang/catalog/fields.py": {
+      "canonical_sha256": "d50ef36c70c553875594ab8cd1eeac7a504a24b683fd6fd2f4ac54117dc9974a"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/__init__.py": {
+      "canonical_sha256": "f2b47b0fea58d2b19f8d39c26b19a0c7ab6c5f748a6a648d29be012f9a1f272c"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/authority.py": {
+      "canonical_sha256": "836e49ee0d2fbe249fcd7ff9cc27ae01c9b18c5111e833863c4e35a5e8ee1417"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/capture.py": {
+      "canonical_sha256": "57229474634bc26d46e00fabe089a1e2a4d88c772ce9f167cb2e479576fc82c7"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/codec.py": {
+      "canonical_sha256": "a3bcdac960cce62e7e1e43bed83c1b64a73b3b2ab7d307c62e2d6e23363dbfe1"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/condition_evaluator.py": {
+      "canonical_sha256": "de75fe1f3cef952c71f6efd099804d6374bdfeed00f295c419723194d739cc8d"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/manifest.py": {
+      "canonical_sha256": "191b38ab2475a1afab70d11de7197150a7273a547fe8068e4b8c10984491facc"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/reconcile.py": {
+      "canonical_sha256": "809e6ab7091f2fad01ef0ee2f9d037742862270b012885c4c7442a4ef57ed755"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/registry.py": {
+      "canonical_sha256": "a7a0a9582fb7f70895d81d5b9cdf39ff1332a6d9d5a7c8e7c0ba7215d853bc1a"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/render.py": {
+      "canonical_sha256": "5868556e802649fcaf5e3b1493c97294198d4cecd118cce0047feb433ee14af0"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/__init__.py": {
+      "canonical_sha256": "17b9c586fde060e39c522e5f15726362becf91f1b23f65ce17b1e9d40b08db23"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/_common.py": {
+      "canonical_sha256": "acb1f4626067eb350b8b84361273a264bce11452c2879afd45417d36187a1b25"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/_python_ast.py": {
+      "canonical_sha256": "d8c6641d64182b1f7a97eed9ddbfd24efb44a970cb6ddbfcd9f7457c08ba7e2c"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/artifact_providers.py": {
+      "canonical_sha256": "cdc8b3399eb766cc8cbf533806a20901eb6419ce20729194f124496a9dd03c0c"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/diagnostics.py": {
+      "canonical_sha256": "11bbbddb2ea07644c397571908bd6f24aad9d6d417294741bedfa4d0d9416341"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/legacy_references.py": {
+      "canonical_sha256": "24fa4fef7d5489a2521d06412f683664d2986a721b7667df318c1890a7d93903"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/permanent_tests.py": {
+      "canonical_sha256": "1217f850a0578d855b13ac1102b93a7c68c0673d0fc43fcc67fd07d9f3810e7a"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/physical_extractors.py": {
+      "canonical_sha256": "96b2fa77e919ba36b5abe67617a41878e1f32ea74db1245e88e71d13d5538fe8"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/semantic_handlers.py": {
+      "canonical_sha256": "e69fb18f214ef6789cd308561878f593d382d07720bbc7b04f4283fc3220b6d0"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/symbols.py": {
+      "canonical_sha256": "8c5c194fef2241693c73717fd3a10a781bd50f606a30494a958553a12c97bb0a"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/scanners/upstream_locators.py": {
+      "canonical_sha256": "9a34c4d740ce3140afcf4121b1254bd666aed0117309f2a7cf68897ce5e5fd33"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/types.py": {
+      "canonical_sha256": "35ff618145ffd8baa2afe07ead8e42fd17f044017798f8837d7e002790939638"
+    },
+    "src/tilesight_for_tilelang/catalog/inventory/workflow.py": {
+      "canonical_sha256": "aaff04ee16ffcac918d946969e89a8e20505618dcb0348afc394f42a38b63767"
+    },
+    "src/tilesight_for_tilelang/catalog/providers.py": {
+      "canonical_sha256": "ab0ab0dbe2cb7b2e59cd1d47679bb57e4b818f970bf9955a027ea03e6c07a889"
+    },
+    "src/tilesight_for_tilelang/catalog/registry.py": {
+      "canonical_sha256": "7b8fcb557eb8102db0957cb4763909e579f1655f4ac4211843ba96bc9979d446"
+    },
+    "src/tilesight_for_tilelang/catalog/rules.py": {
+      "canonical_sha256": "beb91d63dfa9b80fce26a1785d6f1ad07d4d7bc92e086c431a15c873c318eb42"
+    },
+    "src/tilesight_for_tilelang/catalog/snapshot.py": {
+      "canonical_sha256": "1d7bcf134770cba77d7a3f1322296aca6077c91d7f7e1e270e23bf54beaaa1e9"
+    },
+    "src/tilesight_for_tilelang/catalog/tilelang/__init__.py": {
+      "canonical_sha256": "97e460213ce687b5ec42302c8f190c9909247e2458325b11d344361597894a28"
+    },
+    "src/tilesight_for_tilelang/catalog/tilelang/v0_1_12.py": {
+      "canonical_sha256": "16a15f2260ec3c79b1e754ddbab4c8457996568eaf408713c6ccceb660c4378f"
+    },
+    "src/tilesight_for_tilelang/catalog/types.py": {
+      "canonical_sha256": "38284e6c6150aa92616ece4d7e35aa13161f695c2a60efff9b3184b1b189cdf5"
+    },
+    "src/tilesight_for_tilelang/catalog/validation.py": {
+      "canonical_sha256": "25bdf4ad96e18d9ddb0fc40e6e206e5bf9f49e586d12308060e65ba7397f7d1d"
+    },
+    "src/tilesight_for_tilelang/census.py": {
+      "canonical_sha256": "ed5f9052a1b5bf0fcdd7ae503d81a893509b44fcb55fe9272eead7692bb7054a"
+    },
+    "src/tilesight_for_tilelang/cli.py": {
+      "canonical_sha256": "a31866933925dcddb43cc46329428bd2cf7c4df6235a74cdae9927246b618d56"
+    },
+    "src/tilesight_for_tilelang/cli_contracts.py": {
+      "canonical_sha256": "cf43da46b830a7a6bf97d1ef46aaf73bb68308d90470cd3ed0fccd7826656b61"
+    },
+    "src/tilesight_for_tilelang/cli_render.py": {
+      "canonical_sha256": "0fdee5ec9b5681b98104358fb8fb8e80d6e47ab130f7d894f8bd73bfe29d3c02"
+    },
+    "src/tilesight_for_tilelang/cli_worker.py": {
+      "canonical_sha256": "fa2797515cbaad533181dec0fcbb208cf0d7a673cfbfd81013ae9345d51340bb"
+    },
+    "src/tilesight_for_tilelang/compiler.py": {
+      "canonical_sha256": "e94748bc56ee3ca648f3ad3f1e175b602b85d835a60d5e0400a9501dc0eb7994"
+    },
+    "src/tilesight_for_tilelang/contracts.py": {
+      "canonical_sha256": "f4a920246d2ea9f420053577e7be048776e79313ce9e2642416b2262a0a8bae8"
+    },
+    "src/tilesight_for_tilelang/costs.py": {
+      "canonical_sha256": "8622118ac3d0f3bec8a558d437264602c6f8a78f8b24045b5e3f859f42ebeb10"
+    },
+    "src/tilesight_for_tilelang/coverage_contracts.py": {
+      "canonical_sha256": "7b57de5c26fdd5f43580f708a1bb9c55626388d40867f5bae9cdba9d603ff8cd"
+    },
+    "src/tilesight_for_tilelang/coverage_stage0.py": {
+      "canonical_sha256": "cc7daeb54cb898f72570440e062e1d0c1555a35decef1150cad8061e89608e97"
+    },
+    "src/tilesight_for_tilelang/coverage_stagea.py": {
+      "canonical_sha256": "40488eefd95dfbd2e7c4f543dc8d254c860bafe09e95d2fc6747038c48154ded"
+    },
+    "src/tilesight_for_tilelang/coverage_stageb.py": {
+      "canonical_sha256": "535de97d0cb137839d6b886edbbce25e104cd5126ff25d1710b0e139fca5b29e"
+    },
+    "src/tilesight_for_tilelang/coverage_stagef.py": {
+      "canonical_sha256": "5e5ffcaa8f242ee809e1c9a50b970311bcf73bca2ecebc3986d65e1996925796"
+    },
+    "src/tilesight_for_tilelang/dag_lowering_contract.py": {
+      "canonical_sha256": "be20cf6c304fa9d917e60798a4ca2a6f5ac36e7b6d6fa32237c009f5278f89a8"
+    },
+    "src/tilesight_for_tilelang/decoder_registry.py": {
+      "canonical_sha256": "40884ce05679415e6f0035f7509660d4c4c919f925b8e1a06d3f9106c729197e"
+    },
+    "src/tilesight_for_tilelang/dependency_projector.py": {
+      "canonical_sha256": "9ffd10ec694179dc5cbeb74ec679b7dfcd984be06736627be39e6eca9adfb6d7"
+    },
+    "src/tilesight_for_tilelang/device.py": {
+      "canonical_sha256": "7095510a11bfa92cd3d478761b549f8eccb24c1ef9ff548bc8f2ba22810a6d12"
+    },
+    "src/tilesight_for_tilelang/diagnosis.py": {
+      "canonical_sha256": "e8cf0fb7700d8a0e50a1c1707e1cccb167274edc5b07611cd77a41c50e722107"
+    },
+    "src/tilesight_for_tilelang/entry.py": {
+      "canonical_sha256": "5278fb0c5db12c8a9587d578df5f47ea0d7ffa4121e804a997c7bfd1afec6204"
+    },
+    "src/tilesight_for_tilelang/errors.py": {
+      "canonical_sha256": "65803b1ad50f82391aa709a271a91695d6dbf75f89e5c1e111eb91068972c177"
+    },
+    "src/tilesight_for_tilelang/facts.py": {
+      "canonical_sha256": "015add3ae2bb1136df0b3dcdb122b1e5d7d5b54f5b37648852d3b26626bae554"
+    },
+    "src/tilesight_for_tilelang/gemm_input.py": {
+      "canonical_sha256": "d2fa0bbe6d48ca2b70742a6d68c7aaf4ed20458cc851992110af6b74c6c7c309"
+    },
+    "src/tilesight_for_tilelang/gemm_schedule.py": {
+      "canonical_sha256": "560e1b9a4d5010a7e3a37342c8e86b5a649c29dd6ab3050bbc351e7eb58f518b"
+    },
+    "src/tilesight_for_tilelang/gemm_validation.py": {
+      "canonical_sha256": "df313696b527caa9f6f1188ad8fe3448b116c4966d0b6547ecaf6a52552b34cb"
+    },
+    "src/tilesight_for_tilelang/general_gemm_context.py": {
+      "canonical_sha256": "cac8d487469bb6d7c49ca6d3a49d1894bdf7bb6d9064f5a01c3a6d0f1c745fb6"
+    },
+    "src/tilesight_for_tilelang/gpu_registry.py": {
+      "canonical_sha256": "5f41bbbd0a28cd1a0330da7d8140b112751b96a3e71861f88bb0291282316466"
+    },
+    "src/tilesight_for_tilelang/hint_projector.py": {
+      "canonical_sha256": "aa6d0efecf63b224ad1b39731c6a448819244074a6ce2d52c9b37d8d9c828082"
+    },
+    "src/tilesight_for_tilelang/identity.py": {
+      "canonical_sha256": "6c1b67d837f5f2e4dcd9dbef56731cd1741ffc64f45be67ccc8b60c7202544d5"
+    },
+    "src/tilesight_for_tilelang/instrumentation.py": {
+      "canonical_sha256": "a524a83aa99066ab401d1352ec83d2ca5655a138debe34ed307b7befd56c1d05"
+    },
+    "src/tilesight_for_tilelang/ir_utils.py": {
+      "canonical_sha256": "76baf3a985cfdda6781b04af3e38d4e174c9e919cff69859b87d3ca9801be06f"
+    },
+    "src/tilesight_for_tilelang/legacy_projector.py": {
+      "canonical_sha256": "0285b52fd99859fb71052893af5c7a985be70fa60a48e788382dc6f84289b983"
+    },
+    "src/tilesight_for_tilelang/lowering/__init__.py": {
+      "canonical_sha256": "5623fa12b8ae7065a0a118cdc5ed8723f4bc07ac702d9ceb8de93ad75f04518d"
+    },
+    "src/tilesight_for_tilelang/lowering/_projection.py": {
+      "canonical_sha256": "f60d15140896169d9fdeb22a2b8611bba99b03a3578c0757442281ab45cafa88"
+    },
+    "src/tilesight_for_tilelang/lowering/actors.py": {
+      "canonical_sha256": "1c13fd58ab3280f9f5f6d617dc5cfc4d2e2e7bde7bf5e0736b476434208a6999"
+    },
+    "src/tilesight_for_tilelang/lowering/assembler.py": {
+      "canonical_sha256": "882d445c41311dff482cc1f2e475c3ac4312b11e06a0f59a7f94b0569d9656ef"
+    },
+    "src/tilesight_for_tilelang/lowering/cache.py": {
+      "canonical_sha256": "22df5ee9932d1ab2281e13bcd5cce49e7168868775c4814d51fb003e8a437e22"
+    },
+    "src/tilesight_for_tilelang/lowering/cache_cost.py": {
+      "canonical_sha256": "7ddb5137afad3eb42e8a9f289ef3620eb24c6a7f7d375995aca804fd345bc93a"
+    },
+    "src/tilesight_for_tilelang/lowering/cache_projection.py": {
+      "canonical_sha256": "977313e681897190ea63258c46da6d568914aa17ced0c4e838f3ea6240702dce"
+    },
+    "src/tilesight_for_tilelang/lowering/capability.py": {
+      "canonical_sha256": "9ec31797178ac238a9cefbe61b0420bd2401bbe29b4a1b71959ff16596e7fad5"
+    },
+    "src/tilesight_for_tilelang/lowering/codec.py": {
+      "canonical_sha256": "fd0edbcaccb19d1b913da7bb5aea847b236e8907fd668ad1bdd87c3f04d131db"
+    },
+    "src/tilesight_for_tilelang/lowering/components.py": {
+      "canonical_sha256": "89cc5109462e43ecaa2741e756991af4d33295cf1be8b4b8cb20e698b85b9815"
+    },
+    "src/tilesight_for_tilelang/lowering/contracts.py": {
+      "canonical_sha256": "d13a69137329eba382ca95e8aaeefdb1668c332f0b156595029e7562c6bc74bd"
+    },
+    "src/tilesight_for_tilelang/lowering/costs.py": {
+      "canonical_sha256": "1a49f62b550ad59437233fc306452b3f4f02a71b26d86387caa03aaa979bb191"
+    },
+    "src/tilesight_for_tilelang/lowering/direct_access_cost.py": {
+      "canonical_sha256": "666cc12099997f8600bd4849df6a7101bcd5544c55da70e3a99321bc3918ce06"
+    },
+    "src/tilesight_for_tilelang/lowering/postconditions.py": {
+      "canonical_sha256": "9f92605c2acc43aeb9dab84dbcdda7d035c4b85d1a1577e7f35402ddaec232b4"
+    },
+    "src/tilesight_for_tilelang/lowering/protocols.py": {
+      "canonical_sha256": "98aeaf55b253f742035f4b8d49f474ed787f9aa21d3e547595042331bf775174"
+    },
+    "src/tilesight_for_tilelang/lowering/resource_order.py": {
+      "canonical_sha256": "34c200a06a84aee4e72db17bb5abca05027ce76e976ef01344841d453fe03755"
+    },
+    "src/tilesight_for_tilelang/lowering/results.py": {
+      "canonical_sha256": "fd1e4db336a4f3e6fa75f207288d28b31c4f56c26b1286d1995da309d5351432"
+    },
+    "src/tilesight_for_tilelang/lowering/topology.py": {
+      "canonical_sha256": "587f0fb7091f7931288b86f0b087d154429553d8a1e2d7cacd3d77e147fce860"
+    },
+    "src/tilesight_for_tilelang/lowering/transfer_contracts.py": {
+      "canonical_sha256": "d918b4c64434679e3ab5c9c0caf171ad644b6725001202893c911fe40a48b452"
+    },
+    "src/tilesight_for_tilelang/lowering/work.py": {
+      "canonical_sha256": "cf1fd0ee54b5e68e62dbcbfdcb52d0aaa47b381aaacc8a528ad1d7c123ee3d03"
+    },
+    "src/tilesight_for_tilelang/model_backends.py": {
+      "canonical_sha256": "14cb8b27cd6d965367b88274d782c5a0caaa5e99c60289d495cdb5d9d7f61df2"
+    },
+    "src/tilesight_for_tilelang/model_report.py": {
+      "canonical_sha256": "a8ba459c6c7d339a3984940a9f8700376219de28117e9491dcdca2d0bb3630d0"
+    },
+    "src/tilesight_for_tilelang/models.py": {
+      "canonical_sha256": "bb279f72357f36d840df7dc5f94770d578eb4e8395b15cab98f1613b8fdb04b2"
+    },
+    "src/tilesight_for_tilelang/numeric_progress.py": {
+      "canonical_sha256": "0bc263a755c77cfa44cb8dad71ea8455e5cff872f710d73eb5cf427d86b15042"
+    },
+    "src/tilesight_for_tilelang/outcome.py": {
+      "canonical_sha256": "fa2d41190e443d4fa7a29ab72ea2dcef49b7b1601ccf0b500e28aa8741045dc9"
+    },
+    "src/tilesight_for_tilelang/periodic_projector.py": {
+      "canonical_sha256": "d3d6734cdc83324865bd4bfbbd0b3cda99813121921d9f595666d3859e94f0b6"
+    },
+    "src/tilesight_for_tilelang/phase_facts.py": {
+      "canonical_sha256": "7907740ee18239aac3cf61a4f99a9171785506cb211fe3997bf71d8954828c3a"
+    },
+    "src/tilesight_for_tilelang/phase_projector.py": {
+      "canonical_sha256": "65033627106db967fa52c37957abe11bc9002c20c164616e42a05c745b9fa9d9"
+    },
+    "src/tilesight_for_tilelang/physical_binding.py": {
+      "canonical_sha256": "052e40eca218b35a5c48b8fadbaed83d06714fa3d0fa358da39c38adaea49f92"
+    },
+    "src/tilesight_for_tilelang/physical_extractor.py": {
+      "canonical_sha256": "bde2a2a072a86ad2ce16b87a9a93fb521426dc45b4de175bfa814f9b0b6dadfb"
+    },
+    "src/tilesight_for_tilelang/physical_extractors/__init__.py": {
+      "canonical_sha256": "43b981ba58b296842a5a88d0d45d426c69a16b7843778b8a2f6612426a3a1271"
+    },
+    "src/tilesight_for_tilelang/physical_extractors/tilelang_cuda.py": {
+      "canonical_sha256": "be95e9881b20fb23b9e5623ba417efcef2ab396677e6d8b0b10969a4aaea07fb"
+    },
+    "src/tilesight_for_tilelang/physical_overlay.py": {
+      "canonical_sha256": "6b6cbe927d9e752e76ed114d43e55d31d83607b922bb4f43938bd87d623efab0"
+    },
+    "src/tilesight_for_tilelang/plan_validation.py": {
+      "canonical_sha256": "16800a287866996a5f0723c0cfc1abe2471c5f6e47dc2a96a93f4fe8640b1cb4"
+    },
+    "src/tilesight_for_tilelang/primitive_graph.py": {
+      "canonical_sha256": "416aa7c47393770840238b8afeb052598e3d759e264c3489c02bbb7f0d6577f0"
+    },
+    "src/tilesight_for_tilelang/public_contracts.py": {
+      "canonical_sha256": "444b70349f309469ae1e3f26b742dd4a637bffc247d550cc9d6ac545c320e4d9"
+    },
+    "src/tilesight_for_tilelang/region_projector.py": {
+      "canonical_sha256": "7ba645e3ee425905d0390051e28ac2813e33084d0e9ffe008226144a12ccecca"
+    },
+    "src/tilesight_for_tilelang/report_html.py": {
+      "canonical_sha256": "fb77386b7cc55ef1dca1905426ec2d9fae19c468ca61308d22e806f5e0e8c6b0"
+    },
+    "src/tilesight_for_tilelang/report_renderers.py": {
+      "canonical_sha256": "bddadcfbecbde52591d9e681e726be13622e42a22d913158e03d5c7059400fc9"
+    },
+    "src/tilesight_for_tilelang/report_validation.py": {
+      "canonical_sha256": "2c0d606103190524b65de60aa9c63f8a67b96d9b5ebff1ceb06bc91fd57c6d9b"
+    },
+    "src/tilesight_for_tilelang/report_view.py": {
+      "canonical_sha256": "25d1f20cc3c8cdc5afb8cef0037853dec42c2aa12822b2891be2defb89564202"
+    },
+    "src/tilesight_for_tilelang/schedule_resolver.py": {
+      "canonical_sha256": "113d16b0c7468b1649f3107460072fc4a8270dafbe63bf606c5c03790c0d9b2d"
+    },
+    "src/tilesight_for_tilelang/semantic_callees.py": {
+      "canonical_sha256": "06df3a69b30a48d073fa7970ed3bb20437b3dd608a917fae8c51bc1b287ed1b3"
+    },
+    "src/tilesight_for_tilelang/semantic_extractor.py": {
+      "canonical_sha256": "6170a435eeb0d79196fd122f71b07e71eb95359576b701aa473db3040ac3715b"
+    },
+    "src/tilesight_for_tilelang/semantic_handler_registry.py": {
+      "canonical_sha256": "2adc6c6168363578eb20710efcaa978f9e330d5835b69762dbfbae873e842f2c"
+    },
+    "src/tilesight_for_tilelang/semantic_literals.py": {
+      "canonical_sha256": "ee445437c07223a77c0485c7b03e80aaa24b12b4cf9ca53beb022910ce4d6534"
+    },
+    "src/tilesight_for_tilelang/semantic_order.py": {
+      "canonical_sha256": "2c0b8495162aa43ba7aaa1d5ae84bcc47e3f697564dc7c7002aee06206cc1416"
+    },
+    "src/tilesight_for_tilelang/semantic_values.py": {
+      "canonical_sha256": "fcf6cd558b2f215344ac48e56e4e051c5f317177efdc1c55739fe4322b7607f9"
+    },
+    "src/tilesight_for_tilelang/serialization.py": {
+      "canonical_sha256": "c6d4d9a17a6f5b1ebf7e9725f7676501746f27fb9fa87c89d6032cef8e63e90e"
+    },
+    "src/tilesight_for_tilelang/source_cli.py": {
+      "canonical_sha256": "c77339809a8c16abfafc63a2a30ffe78b75cab95526df1fc5d08b73196c6675b"
+    },
+    "src/tilesight_for_tilelang/source_dag.py": {
+      "canonical_sha256": "8ae0d7556f3d0275935cc47823d8820e1bc6779fc2add748953fdd0a74b922de"
+    },
+    "src/tilesight_for_tilelang/source_normalization.py": {
+      "canonical_sha256": "e74576c594f36f91e49bcd0f346ef8fb52bfec49e5eb79a03966a2dbfecebab6"
+    },
+    "src/tilesight_for_tilelang/source_pipeline.py": {
+      "canonical_sha256": "f4dc8330291ea0f0e8d70403be9c4ff62b724e56ad5a48e000ea5aa460e1b350"
+    },
+    "src/tilesight_for_tilelang/source_pipeline_data.py": {
+      "canonical_sha256": "5d30fbb1da4a29779a1c1fcaf3e9ce59381c107ef9ff584c6d48fcc211ed6900"
+    },
+    "src/tilesight_for_tilelang/source_pipeline_periodic.py": {
+      "canonical_sha256": "14b680e04511b6ca267e0c52831c8206d328b2fabcfe5d9e58e341fbbf5b8d24"
+    },
+    "src/tilesight_for_tilelang/source_profile.py": {
+      "canonical_sha256": "323e8a505c1f93ae691f08b9e9010d2758a10489fed14eeb254023999751d5ae"
+    },
+    "src/tilesight_for_tilelang/source_regions.py": {
+      "canonical_sha256": "f8492c397abb020bee9a5de685d0853880a51d51eaeb52db9d80e93b5d190da0"
+    },
+    "src/tilesight_for_tilelang/source_report_view.py": {
+      "canonical_sha256": "40498e570dd6228c8240d91f988579ce7f463cb28ffda6c7a8b0b714515467f5"
+    },
+    "src/tilesight_for_tilelang/source_semantics.py": {
+      "canonical_sha256": "bdf6cb0fec178e68117f74ea38ebd870f877529ce59627775347f8867da35014"
+    },
+    "src/tilesight_for_tilelang/source_synchronization.py": {
+      "canonical_sha256": "27e823d26cecf08595af5a5f1fba1d8b33785d0f1d26fb6665ce94b734f0d98f"
+    },
+    "src/tilesight_for_tilelang/source_value_analysis.py": {
+      "canonical_sha256": "676646dfe84f58ce86bc97f5de9512db9704502045d933ef38e660a3e28ec48c"
+    },
+    "src/tilesight_for_tilelang/source_work.py": {
+      "canonical_sha256": "27d670cd6decfa4efaaabcd9132b393408dfd3a7e4378ba7063731d7c394219f"
+    },
+    "src/tilesight_for_tilelang/state_projector.py": {
+      "canonical_sha256": "2c1ea19831c74833d5ea2d460962202410c803a911afa4a580b6102bf40abe6b"
+    },
+    "src/tilesight_for_tilelang/tilelang_compat.py": {
+      "canonical_sha256": "4ed8626555c634235bac01c8321d6294fd3a6bd07e05525bbb79a2053d1e3bf5"
+    },
+    "src/tilesight_for_tilelang/tilelang_decoder.py": {
+      "canonical_sha256": "fe5daa4b3aea9b03856d0dd01a9369425141ccc7ebf52255cb7e19ad1badbe3c"
+    },
+    "src/tilesight_for_tilelang/tilesight_new_api_bridge.py": {
+      "canonical_sha256": "f8deb8caccf5c73aee5615e6c180feb98d9d88c871a1147f7ee8156ab3560631"
+    },
+    "src/tilesight_for_tilelang/vnext_api.py": {
+      "canonical_sha256": "7fc6e80856ea8be12ec502017747f300261450e8d71e8c1151150b125db1bfb7"
+    },
+    "src/tilesight_for_tilelang/vnext_codec.py": {
+      "canonical_sha256": "bca770444055fba573a6c6a39d509852fe891307e6ab53ab9f9055e6a1da441e"
+    },
+    "src/tilesight_for_tilelang/vnext_schema.py": {
+      "canonical_sha256": "04170cb128c624a77c7f50715ff997fb2d1ff9b65c5cc6cd31bde068f870821b"
+    },
+    "src/tilesight_for_tilelang/workload_models/__init__.py": {
+      "canonical_sha256": "ec437662b6b017d267eff414f182ea846d55255b7140ed35ee63de9206914403"
+    },
+    "src/tilesight_for_tilelang/workload_models/builtin.py": {
+      "canonical_sha256": "531e47fa8055cc626340dc05fef8b3612ded4f3c766aac7e921eb04f853efa5f"
+    },
+    "src/tilesight_for_tilelang/workload_models/composition.py": {
+      "canonical_sha256": "1a56e3242e10ca020c50793f80c310610c0e74e8e992ccd28118721c4759f7d9"
+    },
+    "src/tilesight_for_tilelang/workload_models/contracts.py": {
+      "canonical_sha256": "6ca45f37ae50b1ea6b01d93af0910e9bcff81536d1e59b452d3780c4dc3db6da"
+    },
+    "src/tilesight_for_tilelang/workload_models/registry.py": {
+      "canonical_sha256": "cbfdd4427c82625bdf95cd239c073d3442be9c16f3eb6636fc82981edb840693"
+    },
+    "src/tilesight_for_tilelang/workload_values.py": {
+      "canonical_sha256": "c614cd437ba3269fc4f3dff997de7e208b1ee73f9c6d517d3b5b3c2169d05e88"
+    },
+    "tests/test_source_report_rendering.py": {
+      "canonical_sha256": "305cb8eebdf06212812462af8b2f745a40f541f853136271db35e9b6df4920c9"
+    }
+  },
+  "study_scripts": {
+    "build_prototype.py": {
+      "canonical_sha256": "437b541e32e0b54a29c276e5a0fa39900c1ee6a90d993506bdd001ddf26251b8"
+    },
+    "verify_isolated.py": {
+      "canonical_sha256": "c7baea3d04418ec15d86e9d16240e120b8d1bf95e0897db46140cb9cc8a6d24b"
+    }
+  },
+  "wheel_sha256": {
+    "tilesight_study_contracts-0.0.1-py3-none-any.whl": "4b25d3465337f37754aa8cae26658acbd2074e199fd92564c9ff329da88c04fb",
+    "tilesight_study_report-0.0.1-py3-none-any.whl": "6cc4d1b0cc50924dd639b5c5f98fb11a8403a9dfc89cf15fd2b4c47e8164d015"
+  }
+}

@@ -24,6 +24,12 @@ class CaseSelection:
 
     @pytest.hookimpl(trylast=True)
     def pytest_collection_modifyitems(self, config, items):
+        from tileops_fixture_source import describe_fixture, canonical_test_id
+        for item in items:
+            if getattr(item, 'path', None):
+                source = describe_fixture(item.path, tileops_root=Path.cwd(),
+                                          adapter_root=Path(__file__).resolve().parents[1])
+                item._nodeid = canonical_test_id(source, item.nodeid)
         excluded = [item for item in items if item.nodeid != self.target]
         items[:] = [item for item in items if item.nodeid == self.target]
         config.hook.pytest_deselected(items=excluded)
@@ -32,8 +38,11 @@ class CaseSelection:
         self.fixture_parameters = encode(dict(getattr(getattr(items[0], 'callspec', None), 'params', {})))
         self.fixture_source = None
         if getattr(items[0], 'path', None):
+            from tileops_fixture_source import describe_fixture
+
             path = Path(items[0].path)
-            self.fixture_source = {'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+            self.fixture_source = describe_fixture(path, tileops_root=Path.cwd(),
+                                                   adapter_root=Path(__file__).resolve().parents[1])
         for key, value in self.overrides.items():
             if key not in items[0].callspec.params:
                 raise ValueError(f'unknown fixture parameter: {key}')
@@ -41,12 +50,17 @@ class CaseSelection:
 
 
 class Observer(CaseSelection):
-    def __init__(self, output, target, overrides):
+    def __init__(self, output, target, overrides, *, revision=None, model_input_values=None):
         super().__init__(target, overrides)
         self.output = output
+        self.revision = revision
+        self.model_input_values = {} if model_input_values is None else model_input_values
+        if not isinstance(self.model_input_values, dict):
+            raise ValueError('model_input_values must be an object')
         self.record = {'status': 'kernel_not_reached', 'test_reports': [],
                        'parameter_overrides': overrides, 'test_id': target,
                        'bridge_contract': 'existing-tileops-plugins/source-v1'}
+        self.record['model_input_values'] = self.model_input_values
 
     def save(self):
         self.output.parent.mkdir(parents=True, exist_ok=True)
@@ -61,7 +75,8 @@ class Observer(CaseSelection):
         import tileops_scan_pytest_plugin as bridge
         import tileops_cupti_pytest_plugin as capture
         from tileops_cupti_validation import build_stable_workload_identity
-        from tilesight_for_tilelang._tileops.entry_provider import SUPPORTED_TILEOPS_REVISION, TileOpsEntryProviderV1
+        from tilesight_for_tilelang._tileops.entry_provider import encode_entry_resolution
+        from tileops_checkout import checked_entry_provider
         from tilesight_for_tilelang.source_profile import profile_source_primfunc
 
         started = time.monotonic()
@@ -80,7 +95,10 @@ class Observer(CaseSelection):
         self.record['status'] = 'entry_resolution'
         self.save()
         try:
-            resolution = TileOpsEntryProviderV1(tileops_revision=SUPPORTED_TILEOPS_REVISION).resolve(kernel, call_args=call_args, call_kwargs=kwargs)
+            provider, identity = checked_entry_provider(kernel, expected_revision=self.revision)
+            self.record['checkout_identity'] = identity
+            resolution = provider.resolve(kernel, call_args=call_args, call_kwargs=kwargs)
+            self.record['entry_resolution'] = encode_entry_resolution(resolution)
             self.record.update(entry_status=resolution.status, candidate_count=len(resolution.candidates))
             if resolution.status != 'single' or len(resolution.candidates) != 1:
                 self.record['status'] = 'entry_unavailable_or_multiple'
@@ -106,7 +124,8 @@ class Observer(CaseSelection):
                 kernel_class=self.record['kernel_class'], test_id=self.target,
                 resolved_specialization=encode(parameters), kernel_config=capture._json_value(kernel.config),
                 call_arguments=self.record['arguments'], semantic_entry_identity=entry_identity,
-                gpu_architecture='sm_90a', gpu_device_class='NVIDIA H200')
+                gpu_architecture='sm_90a', gpu_device_class='NVIDIA H200',
+                model_input_values=self.model_input_values)
             self.record['status'] = 'model_running'
             # Kernel.forward arguments are a wrapper ABI: output allocation and
             # argument reordering can insert/change PrimFunc positions. Preserve
@@ -114,7 +133,8 @@ class Observer(CaseSelection):
             self.record['runtime_arguments_binding'] = 'wrapper_arguments_not_mapped_to_primfunc'
             self.save()
             profile = profile_source_primfunc(candidate.prim_func, kernel_id=self.record['kernel_class'],
-                        model_parameters=parameters, specialization=parameters, source_ref=candidate.entry_id)
+                        model_parameters=parameters, specialization=parameters, source_ref=candidate.entry_id,
+                        input_values=self.model_input_values)
             payload = profile.payload()
             self.output.with_suffix('.profile.json').write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str) + '\n', encoding='utf-8')
             self.record.update(status=payload['status'], latency=payload['results']['kernel_body_latency'],
@@ -144,9 +164,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--overrides', default='{}')
+    parser.add_argument('--tileops-revision', required=True)
+    parser.add_argument('--model-input-values', default='{}')
+    parser.add_argument('--test-file', type=Path)
     args, remaining = parser.parse_known_args()
     target, = remaining
     os.environ['TILESIGHT_TILEOPS_PROFILE_MODE'] = 'ir-only'
     os.environ['TILESIGHT_TILEOPS_CAPTURE'] = str(args.output.with_suffix('.dispatch.json'))
-    raise SystemExit(pytest.main(['-p', 'tileops_scan_pytest_plugin', '-q', '--disable-warnings', target.split('[')[0]],
-                                plugins=[Observer(args.output, target, json.loads(args.overrides))]))
+    test_entry = (str(args.test_file) + '::' + target.split('::', 1)[1].split('[')[0]
+                  if args.test_file else target.split('[')[0])
+    raise SystemExit(pytest.main(['-p', 'tileops_scan_pytest_plugin', '-q', '--disable-warnings', test_entry],
+                                plugins=[Observer(args.output, target, json.loads(args.overrides),
+                                                  revision=args.tileops_revision,
+                                                  model_input_values=json.loads(args.model_input_values))]))

@@ -31,6 +31,10 @@ from .contracts import (
     WorkFacet,
 )
 from .transfer_contracts import (
+    COPY_CONVERSION_KEY,
+    CopyConversion,
+    copy_conversion,
+    copy_storage_dtype,
     AccessStreamProjectionSet,
     ExactAccessStreamFact,
     ResolvedExecutionDomainFact,
@@ -1283,6 +1287,13 @@ class TileLangSemanticInterpreter:
                         "tl.work.combine_count", "tl.work.finalize_count"):
                 if key in attrs:
                     attrs[key] *= multiplier
+        elif work.kind == "transfer":
+            conversion = copy_conversion(attrs)
+            if conversion is not None:
+                attrs[COPY_CONVERSION_KEY] = replace(
+                    conversion,
+                    execution_multiplier=conversion.execution_multiplier * multiplier,
+                ).payload()
         compute = replace(result.compute, value=replace(
             work, flops=work.flops * multiplier, bytes=work.bytes * multiplier, attrs=attrs,
         ), evidence=tuple(replace(
@@ -1584,6 +1595,34 @@ class TileLangSemanticInterpreter:
             )
         )
         engine = "tma" if "tma" in transports else "copy"
+        conversion_attrs = {}
+        reads = [facts.accesses[i] for i in operation.access_ids
+                 if facts.accesses[i].access_kind == "read"]
+        writes = [facts.accesses[i] for i in operation.access_ids
+                  if facts.accesses[i].access_kind == "write"]
+        storage_types = {copy_storage_dtype(facts.buffers[a.buffer_id].dtype)
+                         for a in (*reads, *writes)}
+        if reads and writes and len(storage_types) > 1:
+            if operation.kind != "copy" or len(reads) != 1 or len(writes) != 1 or engine == "tma":
+                return self._incomplete(
+                    operation, facts, "unsupported", "DAG_WORK_COPY_CONVERSION_UNSUPPORTED",
+                    "numeric copy conversion requires typed copy semantics, one source/destination and a non-TMA copy",
+                    access=access,
+                )
+            source, destination = reads[0], writes[0]
+            source_count = _shape_product(source.region_shape, bindings) if source.region_shape else None
+            destination_count = _shape_product(destination.region_shape, bindings) if destination.region_shape else None
+            if source_count is None or source_count != destination_count:
+                return self._incomplete(
+                    operation, facts, "symbolic", "DAG_WORK_COPY_CONVERSION_UNPROVED",
+                    "numeric copy conversion requires proved equal source/destination element domains",
+                    access=access,
+                )
+            conversion_attrs[COPY_CONVERSION_KEY] = CopyConversion(
+                copy_storage_dtype(facts.buffers[source.buffer_id].dtype),
+                copy_storage_dtype(facts.buffers[destination.buffer_id].dtype),
+                destination_count, 1, (source.id, destination.id),
+            ).payload()
         return self._complete(
             operation,
             facts,
@@ -1592,6 +1631,7 @@ class TileLangSemanticInterpreter:
             flops=0,
             byte_count=max(read_bytes, write_bytes),
             attrs={
+                **conversion_attrs,
                 "tl.work.engine": engine,
                 "tl.work.footprint_policy": (
                     "typed_copy_domain_with_peer_tile_witness"
@@ -2558,6 +2598,15 @@ def validate_work_multiplicity(
                 or item.work.bytes != max(read_bytes, write_bytes)
             ):
                 errors.append(f"operation {operation.id} transfer factors disagree")
+            conversion = copy_conversion(attrs)
+            if conversion is not None:
+                src_width = _dtype_bytes(conversion.source_dtype)
+                dst_width = _dtype_bytes(conversion.destination_dtype)
+                if (src_width is None or dst_width is None
+                    or read_bytes != conversion.logical_elements * src_width
+                    or write_bytes != conversion.logical_elements * dst_width
+                    or attrs.get("tl.work.official_repetitions", 1) != 1):
+                    errors.append(f"operation {operation.id} conversion factors disagree")
     return tuple(errors)
 
 

@@ -16,6 +16,77 @@ AccessDirection = Literal["read", "write"]
 CompletionRelation = Literal["blocking", "deferred"]
 AccessScalar = int | str
 
+COPY_CONVERSION_KEY = "tl.work.copy_conversion"
+COPY_CONVERSION_SCHEMA = "typed-copy-conversion/v1"
+
+
+def copy_storage_dtype(dtype: str) -> str:
+    """Storage spelling aliases only; never equate different numeric widths."""
+    return {"float": "float32", "half": "float16", "double": "float64"}.get(
+        dtype, dtype
+    )
+
+
+@dataclass(frozen=True)
+class CopyConversion:
+    """Numeric conversion attached to one copy, with one repetition owner.
+
+    The interpreter records intrinsic elements. Execution projection alone
+    multiplies execution_multiplier; a backend consumes logical_elements once.
+    Both read and write access identities are retained in source_access_ids.
+    """
+
+    source_dtype: str
+    destination_dtype: str
+    base_elements: int
+    execution_multiplier: int
+    source_access_ids: tuple[str, ...]
+    schema_version: str = COPY_CONVERSION_SCHEMA
+
+    def __post_init__(self):
+        if self.schema_version != COPY_CONVERSION_SCHEMA:
+            raise ValueError("unknown typed-copy conversion schema")
+        if (
+            not self.source_dtype
+            or not self.destination_dtype
+            or self.source_dtype == self.destination_dtype
+        ):
+            raise ValueError("conversion requires two different storage dtypes")
+        for value in (self.base_elements, self.execution_multiplier):
+            if type(value) is not int or value < 0:
+                raise ValueError("conversion counts must be nonnegative integers")
+        _require_ids("copy conversion source access IDs", self.source_access_ids)
+
+    @property
+    def logical_elements(self) -> int:
+        return self.base_elements * self.execution_multiplier
+
+    def payload(self) -> tuple:
+        return tuple(
+            sorted(
+                (
+                    ("schema_version", self.schema_version),
+                    ("source_dtype", self.source_dtype),
+                    ("destination_dtype", self.destination_dtype),
+                    ("base_elements", self.base_elements),
+                    ("execution_multiplier", self.execution_multiplier),
+                    ("source_access_ids", self.source_access_ids),
+                )
+            )
+        )
+
+
+def copy_conversion(attrs) -> CopyConversion | None:
+    """Read the single versioned Work attribute used by every consumer."""
+    value = dict(attrs).get(COPY_CONVERSION_KEY)
+    if value is None:
+        return None
+    fields = dict(value)
+    if len(fields) != len(value):
+        raise ValueError("duplicate typed-copy conversion fields")
+    fields["source_access_ids"] = tuple(fields["source_access_ids"])
+    return CopyConversion(**fields)
+
 
 def _require_id(label: str, value: str) -> None:
     if type(value) is not str or not value or value.strip() != value:
