@@ -59,4 +59,3 @@ class PeriodicResourceOrderEvidence:
     policy: str
     applied_as: Literal["fixed", "not_applied"]
     evidence_ids: tuple[str, ...]
-

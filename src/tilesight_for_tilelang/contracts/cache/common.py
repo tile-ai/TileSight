@@ -41,4 +41,3 @@ def _unique(label: str, values: tuple[str, ...], *, nonempty: bool = False) -> N
         raise ValueError(f"{label} must contain non-empty strings")
     if len(values) != len(set(values)):
         raise ValueError(f"{label} must be unique")
-

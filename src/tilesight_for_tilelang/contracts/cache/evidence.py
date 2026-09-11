@@ -290,4 +290,3 @@ class MemoryHierarchyEvidence:
             raise ValueError("approximate memory hierarchy evidence needs assumptions")
         if type(self.traversal_provenance) is not CacheTraversalSnapshot:
             raise TypeError("memory hierarchy evidence requires traversal provenance")
-

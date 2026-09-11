@@ -32,3 +32,5 @@ python -X utf8 -m pytest -q tests/test_dag_lowering_stage0_contract.py tests/tes
 依次44 passed/3 skipped；4 passed/17 deselected；98 passed/41 skipped/107 subtests。source/core第一批85项通过；某次把旧lowering测试和官方source测试混进同一进程，再次出现两个不同TileSight checkout的预加载冲突，分进程后上述source模型组通过。未改动来源保护逻辑以容忍外部模块混用。
 
 新增 `tests/test_refactor_model_boundaries.py` 检查旧新子模块双导入顺序、校准文件实际定位及model无renderer/CLI依赖；与contracts/M2边界测试合跑34 passed（其中18个冷进程检查子模块身份）。阶段没有全仓扫描或新的全仓inventory结论。当前架构和数据指南随真实代码更新，README与团队迁移总说明留M6统一验收。
+
+提交补记：暂存新文件后检查发现8个新contracts文件各有一个多余EOF空行，此前未暂存diff检查未覆盖它们。M3提交后以纯格式跟进提交删除这些空行，未改变定义体或输出；后续阶段在提交前检查暂存diff并显式停止于错误。

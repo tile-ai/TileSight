@@ -76,4 +76,3 @@ class ConcreteTensorValue:
             return QuantityValue(result, result, inputs=(input_id,))
         # This is a range over the supplied entry contents, not a guessed value.
         return QuantityValue(min(self.values), max(self.values), inputs=(input_id,))
-

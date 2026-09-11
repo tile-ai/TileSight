@@ -18,4 +18,3 @@ class CompositeContractEvidence:
     semantic_operation_ids: tuple[str, ...]
     evidence: tuple[str, ...]
     reason: str | None = None
-

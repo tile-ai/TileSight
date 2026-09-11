@@ -167,4 +167,3 @@ class PersistentClassTiming:
     worst_segment_resource_orders: tuple[
         tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...
     ] = ()
-

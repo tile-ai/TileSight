@@ -208,4 +208,3 @@ class CachePhaseAccessWork:
         value = self.bytes_per_phase_occurrence
         if value is not None and (type(value) is not int or value < 0):
             raise ValueError("phase access bytes must be nonnegative integers or unknown")
-

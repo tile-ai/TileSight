@@ -12,4 +12,3 @@ class FinitePipelineSchedule:
     event_count: int
     constraint_count: int
     scope: str = "constructive finite extension of a searched periodic witness"
-
