@@ -606,7 +606,7 @@ def bind_source_memory_costs(
             _architecture(loaded, arch),
             _model_config(),
             CacheProjectionPolicy(
-                sample_budget=512,
+                sample_budget=None,
                 seed=0,
                 reduction_mode="auto",
                 unknown_traversal="row_major_if_proved",

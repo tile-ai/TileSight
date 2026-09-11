@@ -26,7 +26,13 @@ Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。
 
 旧编译入口仍由 `model/bundle_api.py`兼容；其模型输出组装和完整artifact校验在 `model/result_adapter.py`、`model/validation/profile.py`，不是HTML渲染。未进入当前source路径的历史服务不扩充功能。原顶层与backend/lowering模块保留兼容引用，旧package目录不直接替换为新package别名，以免Python把一个子模块加载两次。
 
-这一轮结构迁移不修改模型数值、已有报告文案或历史错误行为。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
+M0–M6结构迁移不修改模型数值、已有报告文案或历史错误行为。随后单独整合的功能改动见[实验功能整合记录](refactor-20260911/experimental-integration.md)，不可把两轮的数值基线混用。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
+
+当前正式source路径还包含三条通用规则：
+
+- CTA驻留估计由线程、warp、shared memory与硬件容量统一计算，并交给TileSight的`resource_bound`组合。H200上有明确source WGMMA策略证据时，采用1 CTA/SM的简化假设；它不是硬件定律，也不是读取寄存器编译结果。
+- 工作量统计在单个操作内部复用完全相同的纯表达式，保留原始语义出现位置；不跨操作消除访存，不做代数变换。
+- 正式DAG访存成本调用TileSight缓存分析时使用`sample_budget=None`，遍历模型中的全部请求，避免抽样位置改变估计。缓存、成本与调度公式仍由TileSight提供；取消抽样不等于模拟真实硬件的每次访问。
 
 ## 文档边界
 

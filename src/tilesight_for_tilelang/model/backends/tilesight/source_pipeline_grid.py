@@ -13,6 +13,49 @@ from tilesight_for_tilelang.contracts import canonical_json, content_digest
 from tilesight_for_tilelang.gpu_registry import DEFAULT_GPU_REGISTRY
 from tilesight_for_tilelang.model.frontend.ir import dtype_bytes
 from tilesight_for_tilelang.model.work.source import resolve_source_dimension, resolve_source_integer_bindings
+from tilesight_for_tilelang.contracts.schema import MmaLoweringPolicyEvidence
+
+SOURCE_RESIDENCY_ASSUMPTIONS = (
+    "source threads and declared shared allocation plus 1 KiB per CTA bound capacity; register limits are unknown",
+    "an exact source sm_90 WGMMA selection uses the H200 one-CTA residency assumption, not a measured register limit",
+    "multi-CTA resource_bound is nonconstructive, not an exact concurrent CTA schedule",
+    "phase Timing and resource service remain per CTA at nominal per-SM capacity; no additional SM or CTA scaling",
+    "nominal per-SM memory service is reused in the tail; no wave-specific throughput calibration",
+)
+
+
+def _h200_wgmma_residency_evidence(source):
+    """Reuse source instruction selection; never classify a kernel or read CUDA.
+
+    Missing, ambiguous and non-exact selection does not establish WGMMA. The
+    policy is a modeling assumption, not an architectural occupancy constraint.
+    """
+    operations = {
+        operation.id
+        for operation in source.bundle.semantic.operations
+        if operation.kind == "contraction"
+    }
+    selections = defaultdict(list)
+    for record in getattr(source.bundle, "derived_evidence", ()):
+        policy = record.payload
+        if (
+            isinstance(policy, MmaLoweringPolicyEvidence)
+            and policy.operation_id in operations
+        ):
+            selections[policy.operation_id].append(record)
+    return tuple(
+        {
+            "operation_id": operation_id,
+            "evidence_id": records[0].id,
+            "instruction_identity": records[0].payload.instruction_identity,
+            "target_arch": records[0].payload.target_arch,
+        }
+        for operation_id, records in sorted(selections.items())
+        if len(records) == 1
+        and records[0].payload.status == "exact"
+        and records[0].payload.target_arch in {"sm_90", "sm_90a"}
+        and records[0].payload.instruction_identity == "cuda.wgmma"
+    )
 
 
 def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=None):
@@ -35,6 +78,8 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
             raise ValueError(f"unknown_source_shared_allocation:{buffer.id}")
         allocations.append((buffer.id, ceil(prod(shape) * dtype_bytes(buffer.dtype))))
     shared = sum(size for _, size in allocations)
+    reserved = 1024
+    allocated = shared + reserved
     threads = prod(block)
     limits = DEFAULT_GPU_REGISTRY.resolve("h200").physical_limits
     capacities = {
@@ -42,19 +87,23 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
         "warps": (limits.max_threads_per_sm // 32) // ceil(threads / 32),
         "blocks": limits.max_ctas_per_sm,
     }
-    if shared:
-        capacities["shared_declarations"] = (
-            int(arch.configurable_smem_capacity) // shared
-        )
-    residency = min(capacities.values())
-    if residency <= 0:
+    capacities["shared_declarations"] = (
+        int(arch.configurable_smem_capacity) // allocated
+    )
+    source_capacity = min(capacities.values())
+    if source_capacity <= 0:
         raise ValueError("source launch exceeds configured H200 capacity")
+    wgmma_evidence = _h200_wgmma_residency_evidence(source)
+    residency = 1 if wgmma_evidence else source_capacity
+    source_limiting_resources = tuple(
+        k for k, v in capacities.items() if v == source_capacity
+    )
     return (
         grid,
         block,
         residency,
         {
-            "scope": "source declared-allocation capacity estimate; register limits and lowering reuse unknown",
+            "scope": "source capacity estimate with explicit H200 WGMMA residency policy; not measured occupancy",
             "grid": grid,
             "block": block,
             "threads": threads,
@@ -62,11 +111,59 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
             "shared_bytes": shared,
             "capacity_limits": capacities,
             "selected_ctas_per_sm": residency,
+            "source_capacity_ctas_per_sm": source_capacity,
+            "modeled_ctas_per_sm": residency,
+            "source_limiting_resources": source_limiting_resources,
+            "limiting_resources": (
+                ("h200_wgmma_single_cta_assumption",)
+                if wgmma_evidence and source_capacity > 1
+                else source_limiting_resources
+            ),
+            "residency_policy": {
+                "id": "h200.wgmma_single_cta.v1"
+                if wgmma_evidence
+                else "source_capacity.v1",
+                "is_hardware_limit": False,
+                "register_occupancy_estimated": False,
+                "matching_operations": wgmma_evidence,
+                "assumption": (
+                    "expected WGMMA execution is modeled at one resident CTA per SM; actual occupancy may differ"
+                    if wgmma_evidence
+                    else "source capacity is used without a register occupancy estimate"
+                ),
+            },
+            "analysis_method": "resource_bound",
+            "resource_scope": "per-CTA service at nominal per-SM capacity; DDR/L2 already apportioned by official cost adapter",
+            "tail_context_policy": "reuse_nominal_per_sm_service_without_wave_repricing",
+            "shared_allocation_assumptions": {
+                "declared_bytes": shared,
+                "fixed_reserved_bytes_per_cta": reserved,
+                "allocated_bytes_per_cta": allocated,
+                "carveout": "maximum official configurable_smem_capacity",
+                "staging": "source declarations counted once; no inferred lowering stage expansion",
+                "lifetime": "sum all declarations; no inferred lowering alias or lifetime reuse",
+            },
             "shared_capacity_bytes": int(arch.configurable_smem_capacity),
             "thread_and_block_limits_source": "existing H200 GPU registry",
             "shared_capacity_source": "official H200 configurable_smem_capacity",
         },
     )
+
+
+def source_grid_evidence(spatial, results):
+    """Retain capacity inputs and actual official submissions/results together."""
+    return {
+        "source_residency": spatial,
+        "grid_summaries": [
+            {
+                "candidate": name,
+                "grid": asdict(result.grid),
+                "spatial_scope": result.spatial_scope,
+                "provenance": json.loads(canonical_json(result.provenance)),
+            }
+            for name, result in results
+        ],
+    }
 
 
 def model_source_pipeline_grid(
@@ -96,9 +193,7 @@ def model_source_pipeline_grid(
         "finite CTA completion is computed by the official periodic finite helper",
         "CTA summary Timing is only a grid adapter, not a semantic tile operation",
         "original pipeline proof and cost records, not summary liveness or trace, are authoritative",
-        "source declared shared buffers and threads bound residency; registers/lowering reuse are unknown",
-        "multi-CTA resource_bound is nonconstructive, not an exact concurrent CTA schedule",
-        "nominal per-SM memory service is reused in the tail; no wave-specific throughput calibration",
+        *SOURCE_RESIDENCY_ASSUMPTIONS,
         "static official phase cache/service inputs are reused at startup, steady state and drain; time-varying cache hits are not proved",
         "kernel launch and host dispatch are excluded",
     )

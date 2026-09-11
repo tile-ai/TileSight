@@ -49,6 +49,13 @@ from tilesight_for_tilelang.model.backends.tilesight.periodic import (
 
 
 
+from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import (
+    SOURCE_RESIDENCY_ASSUMPTIONS,
+    source_grid_evidence,
+    source_launch_residency,
+)
+
+
 class SourceStructureUnsupported(ValueError):
     """A proved source structure has no approved native projection policy."""
 
@@ -434,6 +441,7 @@ def _build_recursive_official_ir(
     *,
     launch_grid: tuple[int, int, int],
     launch_block: tuple[int, int, int],
+    residency: int,
     active_phase_ids: frozenset[str] | None = None,
 ) -> tuple[Any, Any, SourceRegionProjection, tuple[PhaseTimingBinding, ...]]:
     """Lower the audited execution plan into TileSight's recursive RegionIR."""
@@ -448,7 +456,7 @@ def _build_recursive_official_ir(
         physical_grid=launch_grid,
         threads=prod(launch_block),
         cluster=(1,),
-        residency=1,
+        residency=residency,
         scheduler="static",
         name="main",
     )
@@ -721,6 +729,8 @@ def _build_static_official_ir(
     timings: dict[str, Any],
     periodic_projection: TileSightPeriodicProjection,
     loaded: LoadedTileSight,
+    *,
+    residency: int,
 ) -> tuple[Any, Any, SourceRegionProjection, tuple[PhaseTimingBinding, ...]]:
     if len(periodic_projection.loops) != 1:
         raise ValueError("static native v1 requires exactly one periodic loop")
@@ -760,7 +770,7 @@ def _build_static_official_ir(
         physical_grid=tuple(semantic_launch.grid),
         threads=prod(semantic_launch.block),
         cluster=(1,),
-        residency=1,
+        residency=residency,
         scheduler="static",
         name="main",
     )
@@ -867,6 +877,8 @@ def _build_serial_official_ir(
     loaded: LoadedTileSight,
     launch_grid: tuple[int, int, int] | None = None,
     launch_block: tuple[int, int, int] | None = None,
+    *,
+    residency: int,
 ) -> tuple[Any, Any, SourceRegionProjection, tuple[PhaseTimingBinding, ...]]:
     """Build an official finite model when no periodic proof exists."""
 
@@ -894,7 +906,7 @@ def _build_serial_official_ir(
         physical_grid=tuple(grid),
         threads=prod(block),
         cluster=(1,),
-        residency=1,
+        residency=residency,
         scheduler="static",
         name="main",
     )
@@ -1008,7 +1020,7 @@ def _order_result(
         estimate_scope=str(estimate_scope),
         official_callable="tilesight.tilesight_new_api.native_executor.model_native",
         assumptions=(
-            "one resident CTA per H200 SM",
+            *SOURCE_RESIDENCY_ASSUMPTIONS,
             "semantic launch grid equals physical static grid",
             "kernel launch and host dispatch are excluded",
         ),
@@ -1787,6 +1799,8 @@ def _model_persistent_class(
     semantic_launch = source_dag.bundle.semantic.launch
     if semantic_launch is None:
         raise ValueError("persistent class needs a semantic launch")
+    # This models one class work unit, not the physical persistent grid.
+    # The assignment composer separately requires physical_cta_count <= SMs.
     launch = kernel.launch(
         work_grid=(1, 1, 1),
         physical_grid=(1, 1, 1),
@@ -2931,22 +2945,10 @@ def _model_serial_official_bound(
             source_work=work,
         )
         _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
-        semantic_launch = source_dag.bundle.semantic.launch
-        if semantic_launch is None:
-            raise ValueError("serialized official projection needs one semantic launch")
-        resolved = resolve_source_integer_bindings(
-            source_dag.bundle.semantic,
-            dict(parameter_bindings or {}),
-            scalar_buffer_values,
+        arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
+        launch_grid, launch_block, residency, spatial = source_launch_residency(
+            source_dag, arch, parameter_bindings, scalar_buffer_values
         )
-        launch_grid = tuple(
-            resolve_source_dimension(value, resolved) for value in semantic_launch.grid
-        )
-        launch_block = tuple(
-            resolve_source_dimension(value, resolved) for value in semantic_launch.block
-        )
-        if any(value is None for value in (*launch_grid, *launch_block)):
-            raise ValueError("serialized source launch remains symbolic")
         work_by_phase = {item.phase_id: item for item in work.phases}
         kernel_ir, region_ir, region, phase_timings = _build_recursive_official_ir(
             source_dag,
@@ -2957,16 +2959,16 @@ def _model_serial_official_bound(
             loaded,
             launch_grid=launch_grid,  # type: ignore[arg-type]
             launch_block=launch_block,  # type: ignore[arg-type]
+            residency=residency,
         )
         native = loaded.modules["tilesight.tilesight_new_api.native_executor"]
-        arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
         options = native.NativeModelOptions(
             ii_mode="periodic_best",
             boundary_policy="finite_witness",
             max_finite_iterations=4096,
             launch_name="main",
-            resident_ctas_per_sm=1,
-            multi_cta_policy="reject",
+            resident_ctas_per_sm=residency,
+            multi_cta_policy="resource_bound",
             liveness_policy="report_static",
             kernel_launch_s=0.0,
             host_dispatch_s=0.0,
@@ -2994,6 +2996,7 @@ def _model_serial_official_bound(
                     loaded,
                     launch_grid=launch_grid,  # type: ignore[arg-type]
                     launch_block=launch_block,  # type: ignore[arg-type]
+                    residency=residency,
                     active_phase_ids=frozenset(active_ids),
                 )
                 live = native.model_native(
@@ -3044,7 +3047,7 @@ def _model_serial_official_bound(
                     assumptions=(
                         "one mutually exclusive and exhaustive whole-kernel scenario",
                         f"selected scenario: {scenario_id}",
-                        "one resident CTA per H200 SM",
+                        *SOURCE_RESIDENCY_ASSUMPTIONS,
                         "kernel launch and host dispatch are excluded",
                     ),
                     _result=live,
@@ -3072,6 +3075,7 @@ def _model_serial_official_bound(
                 ),
                 execution_plan_digest=execution_region_plan.digest(),
                 scenario_results=tuple(scenario_results),
+                source_pipeline_evidence=source_grid_evidence(spatial, live_results),
                 assumptions=(
                     f"serial policy selected because: {selection_reason}",
                     "each launch-invariant unbound branch combination is modeled separately",
@@ -3109,7 +3113,7 @@ def _model_serial_official_bound(
                 "runtime alternatives use the declared aggregate-serial ideal-bound policy",
                 "persistent loop repetition is represented by RegionIR",
                 "no periodic II is claimed",
-                "one resident CTA per H200 SM",
+                *SOURCE_RESIDENCY_ASSUMPTIONS,
                 "kernel launch and host dispatch are excluded",
                 f"serial policy selected because: {selection_reason}",
             ),
@@ -3124,6 +3128,9 @@ def _model_serial_official_bound(
             phase_timings=phase_timings,
             periodic_best_order=order,
             periodic_worst_order=order,
+            source_pipeline_evidence=source_grid_evidence(
+                spatial, (("source_program_order_serial", result),)
+            ),
             ordered_range_s=(order.kernel_body_s, order.kernel_body_s),
             operation_cost_digest=operation.digest(),
             memory_cost_digest=memory.digest(),
@@ -3366,22 +3373,15 @@ def model_source_native_latency(
             lift_periodic_axes=periodic.status == "complete",
         )
         _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
-        semantic_launch = source_dag.bundle.semantic.launch
-        if semantic_launch is None:
-            raise ValueError("recursive source projection needs one semantic launch")
+        arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
+        launch_grid, launch_block, residency, spatial = source_launch_residency(
+            source_dag, arch, parameter_bindings, scalar_buffer_values
+        )
         resolved = resolve_source_integer_bindings(
             source_dag.bundle.semantic,
             dict(parameter_bindings or {}),
             scalar_buffer_values,
         )
-        launch_grid = tuple(
-            resolve_source_dimension(value, resolved) for value in semantic_launch.grid
-        )
-        launch_block = tuple(
-            resolve_source_dimension(value, resolved) for value in semantic_launch.block
-        )
-        if any(value is None or value <= 0 for value in (*launch_grid, *launch_block)):
-            raise ValueError("recursive source launch remains symbolic or non-positive")
         enabled = SourceSemanticIndex(source_dag.bundle.semantic).enabled_phase_ids(
             source_dag.graph.phases,
             {
@@ -3409,6 +3409,7 @@ def model_source_native_latency(
                 timings,
                 periodic,
                 loaded,
+                residency=residency,
             )
         else:
             kernel_ir, region_ir, region, phase_timings = _build_recursive_official_ir(
@@ -3420,9 +3421,9 @@ def model_source_native_latency(
                 loaded,
                 launch_grid=launch_grid,  # type: ignore[arg-type]
                 launch_block=launch_block,  # type: ignore[arg-type]
+                residency=residency,
             )
         native = loaded.modules["tilesight.tilesight_new_api.native_executor"]
-        arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
         iterations = max(
             (
                 item.iterations
@@ -3435,8 +3436,8 @@ def model_source_native_latency(
             "boundary_policy": "finite_witness",
             "max_finite_iterations": max(4096, iterations),
             "launch_name": "main",
-            "resident_ctas_per_sm": 1,
-            "multi_cta_policy": "reject",
+            "resident_ctas_per_sm": residency,
+            "multi_cta_policy": "resource_bound",
             "liveness_policy": "report_static",
             "kernel_launch_s": 0.0,
             "host_dispatch_s": 0.0,
@@ -3467,7 +3468,7 @@ def model_source_native_latency(
                 assumptions=(
                     "recursive source regions preserve finite-loop and source program order",
                     "no periodic II is claimed",
-                    "one resident CTA per H200 SM",
+                    *SOURCE_RESIDENCY_ASSUMPTIONS,
                     "kernel launch and host dispatch are excluded",
                 ),
                 _result=best_live,
@@ -3481,6 +3482,9 @@ def model_source_native_latency(
                 phase_timings=phase_timings,
                 periodic_best_order=best,
                 periodic_worst_order=best,
+                source_pipeline_evidence=source_grid_evidence(
+                    spatial, (("source_program_order_serial", best_live),)
+                ),
                 ordered_range_s=(best.kernel_body_s, best.kernel_body_s),
                 operation_cost_digest=operation.digest(),
                 memory_cost_digest=memory.digest(),
@@ -3555,6 +3559,9 @@ def model_source_native_latency(
             phase_timings=phase_timings,
             periodic_best_order=best,
             periodic_worst_order=worst,
+            source_pipeline_evidence=source_grid_evidence(
+                spatial, (("periodic_best", best_live), ("periodic_worst", worst_live))
+            ),
             ordered_range_s=(min(values), max(values)),
             operation_cost_digest=operation.digest(),
             memory_cost_digest=memory.digest(),

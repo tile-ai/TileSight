@@ -1,6 +1,8 @@
 # 原路径保留的历史专题
 
-以下 42 份专题文档保留原路径，不属于当前规范导航。它们可能被实验脚本或冻结manifest引用；本次不变更其内容或摘要。当前使用从[文档导航](../README.md)开始，数据与语义定义以新的指南及代码为准。
+以下专题文档保留原路径，不属于当前规范导航。它们可能被实验脚本或冻结manifest引用；本次不变更其内容或摘要。当前使用从[文档导航](../README.md)开始，数据与语义定义以新的指南及代码为准。
+
+- [CTA驻留与表达式复用实验](../cta-residency-and-expression-reuse-experiment-cn.md)
 
 - [cache-and-shared-memory-integration-plan-cn.md](../cache-and-shared-memory-integration-plan-cn.md)
 - [calibration-guide-cn.md](../calibration-guide-cn.md)

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
     ("source_pipeline", "model.graph.pipeline"),
     ("workload_values", "model.values.resolver"),
     ("lowering.work", "model.lowering.work"),
+    ("compute_expression_graph", "model.work.expressions"),
     ("lowering.cache", "model.lowering.cache"),
     ("backends.tilesight_h200.native", "model.backends.tilesight.native"),
     ("backends.tilesight_h200.operation_costs", "model.backends.tilesight.operation_costs"),
@@ -31,6 +32,13 @@ assert a is b
     for first, second in ((old, new), (new, old)):
         result = subprocess.run([sys.executable, "-I", "-c", code, str(ROOT / "src"), first, second], capture_output=True, text=True, timeout=20)
         assert result.returncode == 0, result.stderr
+
+
+def test_expression_graph_has_one_contract_definition():
+    from tilesight_for_tilelang.contracts.work.expressions import ComputeExpressionGraph
+    from tilesight_for_tilelang.model.work import expressions
+    assert expressions.ComputeExpressionGraph is ComputeExpressionGraph
+    assert ComputeExpressionGraph.__module__ == "tilesight_for_tilelang.contracts.work.expressions"
 
 
 def test_calibration_paths_still_locate_checkout_resources():

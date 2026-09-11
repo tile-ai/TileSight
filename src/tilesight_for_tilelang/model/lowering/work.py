@@ -1085,6 +1085,7 @@ def _expression_histogram(
     facts: Any,
     *,
     roots_override: tuple[str, ...] | None = None,
+    reuse_evidence: dict | None = None,
 ) -> tuple[tuple[str, str, str, int], ...] | None:
     roots = list(operation.value_root_ids)
     roots.extend(
@@ -1106,9 +1107,15 @@ def _expression_histogram(
     if operation.id in values.unused_definition_operation_ids():
         return ()
     try:
-        owned = frozenset(
-            values.owned_compute_nodes(operation.id, tuple(dict.fromkeys(roots)))
-        )
+        from tilesight_for_tilelang.model.work.expressions import build_compute_expression_graph
+        graph = build_compute_expression_graph(values, operation.id, tuple(dict.fromkeys(roots)))
+        owned = graph.representatives
+        if reuse_evidence is not None:
+            reuse_evidence.update({
+                "tl.work.expression_reuse_policy": graph.policy,
+                "tl.work.expression_reuse_map": graph.occurrence_to_representative,
+                "tl.work.expression_reuse_assumption": "identical pure subexpressions within one operation may share computation; memory work unchanged",
+            })
     except ValueError:
         return None
     stack = list(owned)
@@ -1696,7 +1703,8 @@ class TileLangSemanticInterpreter:
                 "DAG_WORK_POINTWISE_SYMBOLIC",
                 "pointwise logical domain is unresolved",
             )
-        histogram = _expression_histogram(operation, facts)
+        reuse_evidence = {}
+        histogram = _expression_histogram(operation, facts, reuse_evidence=reuse_evidence)
         if histogram is None:
             return self._incomplete(
                 operation,
@@ -1739,6 +1747,7 @@ class TileLangSemanticInterpreter:
                 "tl.work.expression_signature": histogram,
                 "tl.work.operation_histogram": tuple(sorted(totals.items())),
                 "tl.work.has_sfu": totals.get("sfu", 0) > 0,
+                **reuse_evidence,
             },
             formula="typed expression histogram * logical output domain",
             unit="ops_per_phase_occurrence",

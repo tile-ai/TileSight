@@ -53,6 +53,10 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 
 旧 `tilesight_for_tilelang.vnext_codec` 导出的是同一函数。`decode_analysis_plan_bundle(payload, validate=False)` 保留原行为：只跳过最终的完整模型后置条件，不绕过 dataclass 自身校验。`contracts.codec.vnext` 中 `_encode`、`_decode`、`_type_registry` 是底层内部工具，不是替代上述严格入口的公共 API。
 
+## 操作内表达式复用
+
+`contracts/work/expressions.py`唯一声明`ComputeExpressionGraph`，保存操作ID、表达式出现位置到代表节点的映射和策略版本。构建逻辑在`model/work/expressions.py`，旧`compute_expression_graph`模块仅作兼容引用。它是从语义事实派生的工作量视图，不重写语义树；提交到Work中的复用策略与映射继续使用既有的证据字段，不新增第二套bundle编解码格式。
+
 ## 修改与扩展
 
 报告结构入口 `contracts.results.validation.require_structural_report_payload` / `require_structural_report` 不解码模型图。`model.validation.profile.require_valid_report_payload` / `require_valid_report` 保留严格解码及原有错误顺序。两者共用字段规则，不互相回调。历史 `public_contracts` 命名空间在 `contracts.results.legacy` 中统一维护；旧模块只是同模块引用，不再定义第二份类型或格式。详见[报告指南](reporting.md)。
