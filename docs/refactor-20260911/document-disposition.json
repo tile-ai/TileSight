@@ -1,0 +1,55 @@
+{
+  "schema_version": "refactor-document-disposition/v1",
+  "source_commit": "d51a409faf28e34a4cc9a3846a240ec5a041fcf8",
+  "documents": [
+    {
+      "original": "README.md",
+      "archive": "docs/archive/pre-refactor-20260911/project-README.md",
+      "source_sha256": "08828b6461e6c1baabeeaf32c6411102a157cb2fe06739bfbbafde9f38aba06a",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/README.md",
+      "archive": "docs/archive/pre-refactor-20260911/docs-README.md",
+      "source_sha256": "82d48a28b2e79d9f702fce9f32affd289579f938b4e8874a0437521b6cddd794",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/cli-user-guide-cn.md",
+      "archive": "docs/archive/pre-refactor-20260911/cli-user-guide-cn.md",
+      "source_sha256": "b1127a22727b820b3d9aee40977b309745ec652843e22b38c9df9872e332bb0b",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/architecture-workflow-cn.md",
+      "archive": "docs/archive/pre-refactor-20260911/architecture-workflow-cn.md",
+      "source_sha256": "3fa775a5e1ba48b90ed1f479fed7d15da11089ad74e0162f5c5f1ac9569e751f",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/support-status-cn.md",
+      "archive": "docs/archive/pre-refactor-20260911/support-status-cn.md",
+      "source_sha256": "e622d04532a6535b0683a5e3a115e31a3aa15634f8fbf2aa98621879ffdb6a23",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/roadmap-cn.md",
+      "archive": "docs/archive/pre-refactor-20260911/roadmap-cn.md",
+      "source_sha256": "efa1cfcddc3b124513b0224007dbec0c8c94b452ff1abbf89c6742b756f07a4e",
+      "action": "archived_before_rewrite"
+    },
+    {
+      "original": "docs/runtime-observation-contract-cn.md",
+      "archive": "docs/archive/pre-refactor-20260911/runtime-observation-contract-cn.md",
+      "source_sha256": "d692f5a552bdbcf4241a11bd265b2a1c5ed6ae86c24e3668aa4843902611fed3",
+      "action": "archived_before_rewrite"
+    }
+  ],
+  "fixed_historical_collections": [
+    "docs/manifests",
+    "docs/validation",
+    "experiments",
+    "tools/ncu_gqa_fa3_20260911"
+  ],
+  "policy": "Machine-referenced evidence retains its existing path and bytes; current guides are indexed separately."
+}

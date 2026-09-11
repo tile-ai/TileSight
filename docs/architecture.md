@@ -2,15 +2,15 @@
 
 当前系统从 Python kernel 构造 TIR，提取语义事实、phase 与依赖，再将工作量和资源需求交给固定版本 TileSight 模型。模型推导与 GPU 实测是不同的数据来源，不能把模型结果当作已经测量的 latency。
 
-## 正式迁移中的职责
+## 目录与依赖
 
 | 部分 | 职责与依赖 | 当前状态 |
 |---|---|---|
-| contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | M1 已落地，独立审阅通过 |
-| model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 已迁入model各子域，M3独立通过 |
-| report | 消费结果数据，生成统一视图、HTML 与 CSV | M4 独立通过；M5新增runtime数据分派，原模型输出不变 |
-| runtime | 接收执行请求并返回实测结果 | M5合同、Protocol与not_run占位独立通过；不实现执行器 |
-| tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | M5按cases/scan/capture/compare迁移并独立通过，固定实验路径保留 |
+| contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | 数据按子域集中定义 |
+| model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 现场对象和推导行为由model拥有 |
+| report | 消费结果数据，生成统一视图、HTML 与 CSV | 可显示模型或runtime数据，不执行分析或采集 |
+| runtime | 接收执行请求并返回实测结果 | 仅有合同、Protocol与not_run占位；执行器待实现 |
+| tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | 仓库脚本按cases/scan/capture/compare组织，不随wheel安装 |
 
 包仍只有一个 distribution：`tilesight-for-tilelang`。上述名称表示代码职责，不表示需要分别发布多个 Python 包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
 
@@ -34,4 +34,4 @@ Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。
 
 扫描工具的真实目录、稳定命令和来源清单见[工具指南](tools.md)；runtime合同及未执行占位见[runtime指南](runtime.md)。已有采集脚本仍是实验工具，不能通过调用占位runtime来执行它们。
 
-本文件和[数据格式指南](data-contracts.md)描述当前代码，随阶段更新。执行证据单独放在 `docs/refactor-20260911/`，旧设计研究在 `docs/archive/refactor-study-20260910/`；这些历史记录不能代替当前用户接口说明。README 的完整中文重写和安装命令验收将在后续正式阶段完成。
+本文件和[数据格式指南](data-contracts.md)描述当前代码。中文README、用户指南和[团队迁移指南](development.md)已重写；安装验收记录单独存放。执行证据在 `docs/refactor-20260911/`，旧设计研究在 `docs/archive/refactor-study-20260910/`；历史记录不能代替当前用户接口说明。

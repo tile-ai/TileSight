@@ -5,6 +5,8 @@
 
 ## 设计演变
 
+本次正式重构的[旧指南存档](pre-refactor-20260911/README.md)、[文档处置清单](document-disposition.md)和[原路径保留的专题索引](legacy-documents.md)单独列出。最初仅研究的[重构方案](refactor-study-20260910/README.md)不是正式实施结果。
+
 - [早期的整体设计](design-history/graph-first-adapter-design-v0.4-cn.md)
 - [完整程序树与执行区域设计](design-history/architecture-vnext-fact-region-redesign-cn.md)
 - [TileLang 版本兼容信息的集中管理设计](design-history/maintainability-catalog-design-cn.md)
@@ -27,4 +29,4 @@
 - [CUTLASS 与 TileLang GEMM 对照](research/cutlass-tilelang-gemm-control-cn.md)
 - [依赖图定标的早期计划](research/dag-microbenchmark-plan-cn.md)
 
-一次性的检查清单、重复实施报告和已被当前文档吸收的阶段验证不再留在工作树中，仍可从 Git 历史恢复。
+更早曾移出工作树的阶段记录仍可从Git历史恢复；本次重写前的七份指南已另存原文，没有删除其历史内容。固定实验和manifest路径保持不变。
