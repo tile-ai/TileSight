@@ -1,6 +1,6 @@
 # 数据格式与校验边界
 
-本文描述当前正式重构副本已经落地的 M1 接口。模型算法与报告渲染的目录迁移仍在后续阶段，不应据此认定整个重构已经完成。
+本文描述当前正式重构副本已经落地的合同接口。模型编排与报告渲染的目录迁移仍在后续阶段，不应据此认定整个重构已经完成。
 
 ## 类型在哪里定义
 
@@ -18,6 +18,8 @@
 | source 分区、区域、实例、同步、数量与工作量结果 | `contracts/source/` | 对应 `source_*.py`、`branch_partition.py` |
 | 模型及内存报告、操作和内存成本证据 | `contracts/results/` | `public_contracts.py`、backend 的相应证据类 |
 | 表格、时间线与报告视图记录 | `contracts/report.py` | `report_view.py` |
+| 语义映射、descriptor、guard和注册快照格式 | `contracts/semantics/` | `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` |
+| 入口尝试和编译kernel身份 | `contracts/identity/` | `coverage_contracts.py` |
 | JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
 
 `SourceDAG`、`SourceTileSightProfile` 以及带有 `_timings` 等现场对象的 TileSight projection 仍是模型侧对象；它们不是可跨进程传递的数据合同。传递或保存时使用已有的 `payload()`，不要序列化其中的 TVM、TileSight 对象。旧编译接口数据与 vNext 数据是历史上不同的格式，不能只因为类名相同而混用。
@@ -49,6 +51,6 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 3. 涉及 tagged JSON 的新类型应更新 `contracts/codec/vnext.py` 的类型登记，并检查版本、摘要、读写兼容性。注册的是数据类型，不是语义处理器。
 4. 补充旧新引用为同一对象、冷导入边界、读写及输出差异测试。不要重录冻结 fixture 来掩盖数值或格式变化。
 
-语义 callee 映射、上下文数据和处理器注册尚在 M2 整理；当前仍使用原 `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` 等实现，不能把这里的 JSON 类型 registry 当作语义 registry。M2 会给出最终路径与扩展步骤。
+语义callee映射、上下文与处理器注册已分别迁到 `model/semantics/catalog/`、`resolution.py` 和 `registry.py`；格式定义在 `contracts/semantics/`。详见[语义映射指南](semantic-mapping.md)。JSON类型registry不是语义handler registry。
 
 runtime 请求和结果合同安排在 M5。当前没有新 runtime 执行产品；现有 CUPTI、扫描和 NCU 脚本是实验采集工具，并不表示 runtime 已实现。

@@ -22,31 +22,15 @@ from enum import Enum
 from typing import Any
 
 from .contracts import content_digest
+from .contracts.identity.common import COVERAGE_IDENTITY_SCHEMA_VERSION
+from .contracts.identity.common import _DIGEST_PATTERN
+from .contracts.identity.common import _require_text
+from .contracts.identity.common import _require_digest
+from .contracts.identity.common import _wire_value
+from .contracts.identity.kernel import EntryAttemptKey
+from .contracts.identity.kernel import CompiledKernelKey
 
-COVERAGE_IDENTITY_SCHEMA_VERSION = "tileops-coverage-identity/v2"
 STAGE0_BASELINE_SCHEMA_VERSION = "tileops-latency-stage0-baseline/v2"
-
-_DIGEST_PATTERN = re.compile(r"(?:sha256:)?[0-9a-f]{64}")
-
-
-def _require_text(name: str, value: str) -> None:
-    if type(value) is not str or not value.strip():
-        raise ValueError(f"{name} must be a non-empty exact string")
-
-
-def _require_digest(name: str, value: str) -> None:
-    if type(value) is not str or _DIGEST_PATTERN.fullmatch(value) is None:
-        raise ValueError(f"{name} must be a lowercase SHA-256 digest")
-
-
-def _wire_value(value: Any) -> Any:
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, Mapping):
-        return {str(key): _wire_value(item) for key, item in value.items()}
-    if type(value) in {list, tuple}:
-        return [_wire_value(item) for item in value]
-    return value
 
 
 class EntryDisposition(str, Enum):
@@ -126,51 +110,6 @@ class ModelingIntent:
 
 
 DEFAULT_MODELING_INTENT = ModelingIntent()
-
-
-@dataclass(frozen=True)
-class EntryAttemptKey:
-    tileops_revision: str
-    entry_surface_id: str
-    kernel_class: str
-    specialization_digest: str
-
-    def __post_init__(self) -> None:
-        _require_text("tileops_revision", self.tileops_revision)
-        _require_text("entry_surface_id", self.entry_surface_id)
-        _require_text("kernel_class", self.kernel_class)
-        if "." not in self.kernel_class:
-            raise ValueError("kernel_class must be a fully-qualified Python symbol")
-        _require_digest("specialization_digest", self.specialization_digest)
-
-    @property
-    def digest(self) -> str:
-        return content_digest(
-            _wire_value(
-                {"schema_version": COVERAGE_IDENTITY_SCHEMA_VERSION, **asdict(self)}
-            )
-        )
-
-
-@dataclass(frozen=True)
-class CompiledKernelKey:
-    entry_attempt: EntryAttemptKey
-    primfunc_symbol: str
-    primfunc_digest: str
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.entry_attempt, EntryAttemptKey):
-            raise TypeError("entry_attempt must be an EntryAttemptKey")
-        _require_text("primfunc_symbol", self.primfunc_symbol)
-        _require_digest("primfunc_digest", self.primfunc_digest)
-
-    @property
-    def digest(self) -> str:
-        return content_digest(
-            _wire_value(
-                {"schema_version": COVERAGE_IDENTITY_SCHEMA_VERSION, **asdict(self)}
-            )
-        )
 
 
 @dataclass(frozen=True)

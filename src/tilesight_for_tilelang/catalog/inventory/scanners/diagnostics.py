@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..registry import InventoryContext, ScannerResult
@@ -109,9 +109,22 @@ _FACTORIES = (
         "error",
     ),
 )
+# AST bindings name the actual import spelling, while old callers retain their
+# compatibility symbols. Derive aliases from the same factory policy rows.
+_RELOCATED_FACTORY_SYMBOLS = {
+    "tilesight_for_tilelang.models.Diagnostic": "tilesight_for_tilelang.contracts.core.Diagnostic",
+    "tilesight_for_tilelang.vnext_schema._error": "tilesight_for_tilelang.contracts.schema.common._error",
+    "tilesight_for_tilelang.errors.diagnostic_from_exception": "tilesight_for_tilelang.contracts.errors.diagnostic_from_exception",
+    "tilesight_for_tilelang.entry._error": "tilesight_for_tilelang.model.frontend.entry._error",
+}
+_FACTORIES = (*_FACTORIES, *(
+    replace(item, symbol=_RELOCATED_FACTORY_SYMBOLS[item.symbol])
+    for item in _FACTORIES if item.symbol in _RELOCATED_FACTORY_SYMBOLS
+))
 _FACTORY_BY_SYMBOL = {item.symbol: item for item in _FACTORIES}
 _FOUNDATIONAL_FACTORIES = {
     "tilesight_for_tilelang.models.Diagnostic",
+    "tilesight_for_tilelang.contracts.core.Diagnostic",
     "tilesight_for_tilelang.catalog.validation.CatalogIssue",
 }
 
