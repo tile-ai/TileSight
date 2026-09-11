@@ -4,6 +4,7 @@ Buffer identity, actor-local state and bound indices determine conflicts. No
 application name, instruction trace or latency is used to invent a dependency.
 """
 
+from .contracts.source.access import PipelineAccessInstance, SourcePipelineDataProof
 from collections import defaultdict
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
@@ -15,26 +16,8 @@ from .source_semantics import SourceSemanticIndex
 from .workload_values import WorkloadValueResolver
 
 
-@dataclass(frozen=True)
-class PipelineAccessInstance:
-    instance_id: str
-    source_phase_id: str
-    access_id: str
-    buffer_id: str
-    actor_id: str
-    access_kind: str
-    intervals: tuple[tuple[int, int], ...]
-    entry_version: bool
 
 
-@dataclass(frozen=True)
-class SourcePipelineDataProof:
-    accesses: tuple[PipelineAccessInstance, ...]
-    read_versions: tuple[tuple[str, str, tuple[str, ...]], ...]
-    static_dependency_dispositions: tuple[tuple[str, str], ...]
-    unresolved: tuple[str, ...]
-    status: str
-    projection_digest: str
 
 
 def _rectangular_intervals(access, operation, query, domain, cache, scope):

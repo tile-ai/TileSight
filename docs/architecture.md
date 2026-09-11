@@ -1,0 +1,27 @@
+# 架构与工作流程
+
+当前系统从 Python kernel 构造 TIR，提取语义事实、phase 与依赖，再将工作量和资源需求交给固定版本 TileSight 模型。模型推导与 GPU 实测是不同的数据来源，不能把模型结果当作已经测量的 latency。
+
+## 正式迁移中的职责
+
+| 部分 | 职责与依赖 | 当前状态 |
+|---|---|---|
+| contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | M1 已落地，独立审阅通过 |
+| model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 完整校验与严格 codec 已迁入，其余 M2/M3 迁移 |
+| report | 消费模型/实测数据，生成统一视图、HTML 与 CSV | 视图记录已中心化，渲染目录 M4 迁移 |
+| runtime | 接收执行请求并返回实测结果 | M5 仅定义接口与未运行占位，不实现执行器 |
+| tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | M5 整理，固定实验路径保留 |
+
+包仍只有一个 distribution：`tilesight-for-tilelang`。上述名称表示代码职责，不表示需要分别发布多个 Python 包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
+
+数据流为：Python kernel → TIR → 语义事实与 phase 图 → 架构无关 Work → TileSight 输入与模型结果 → 报告视图/HTML/CSV。现有实验工具另行采集 CUPTI 等观测，必须保留 kernel 身份、输入与环境来源后才能与模型结果对比。
+
+## 当前可用入口
+
+Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。顶层 API 采用惰性导入，单独读取 contracts 不会加载模型或 GPU 相关依赖。旧模块只是兼容引用，新的类型定义见[数据格式指南](data-contracts.md)。
+
+这一轮结构迁移不修改模型数值、已有报告文案或历史错误行为。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
+
+## 文档边界
+
+本文件和[数据格式指南](data-contracts.md)描述当前代码，随阶段更新。执行证据单独放在 `docs/refactor-20260911/`，旧设计研究在 `docs/archive/refactor-study-20260910/`；这些历史记录不能代替当前用户接口说明。README 的完整中文重写和安装命令验收将在后续正式阶段完成。

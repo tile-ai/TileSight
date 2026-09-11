@@ -7,6 +7,7 @@ multiplicity come exclusively from ``ResolvedScheduleGraph``.
 
 from __future__ import annotations
 
+from tilesight_for_tilelang.contracts.source.work import (SourceWorkPhase, WorkAccountingDisposition, SourceWorkProjection)
 from dataclasses import dataclass
 from typing import Literal
 
@@ -43,37 +44,10 @@ def resolve_source_dimension(
     return _resolve_dimension(value, bindings)
 
 
-@dataclass(frozen=True)
-class SourceWorkPhase:
-    """Semantic Work attached to one canonical resolved phase."""
-
-    phase_id: str
-    operation_ids: tuple[str, ...]
-    operations: tuple[InterpretedWork, ...]
 
 
-@dataclass(frozen=True)
-class WorkAccountingDisposition:
-    """Unique accounting outcome for one semantic operation."""
-
-    semantic_operation_id: str
-    phase_id: str
-    disposition: Literal[
-        "work", "structural_zero", "predicate_disabled", "unused_pure_definition"
-    ]
-    reason: str
-    evidence_ids: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class SourceWorkProjection:
-    """Architecture-independent Work projection for an entire SourceDAG."""
-
-    domain_ownership: WorkDomainOwnership
-    multiplicity: MultiplicityLedger
-    interpreted_operations: tuple[InterpretedWork, ...]
-    phases: tuple[SourceWorkPhase, ...]
-    accounting_dispositions: tuple[WorkAccountingDisposition, ...]
 
 
 @dataclass(frozen=True)

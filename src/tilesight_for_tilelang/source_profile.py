@@ -30,7 +30,7 @@ from .source_regions import (
     build_source_binding_context,
 )
 
-SOURCE_PROFILE_SCHEMA_VERSION = "tilesight-tilelang-source-profile/v1"
+from .contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION
 SourceProfileStatus = Literal[
     "complete", "semantic_incomplete", "projection_unsupported"
 ]

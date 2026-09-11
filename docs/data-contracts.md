@@ -1,0 +1,54 @@
+# 数据格式与校验边界
+
+本文描述当前正式重构副本已经落地的 M1 接口。模型算法与报告渲染的目录迁移仍在后续阶段，不应据此认定整个重构已经完成。
+
+## 类型在哪里定义
+
+所有路径均相对于 `src/tilesight_for_tilelang/`。旧模块继续引用同一对象，不另行复制定义。
+
+| 数据 | 当前权威位置 | 旧引用入口 |
+|---|---|---|
+| 诊断、来源、旧编译入口的基础记录 | `contracts/core.py` | `models.py` |
+| 语义表达式、操作、访问与区域事实 | `contracts/schema/semantic.py` | `vnext_schema.py` |
+| phase、依赖、carry、pipeline 与派生证据 | `contracts/schema/graph.py` | `vnext_schema.py` |
+| 编译后物理证据与约束 | `contracts/schema/physical.py` | `vnext_schema.py` |
+| bundle、版本及校验结果 | `contracts/schema/bundle.py`、`common.py` | `vnext_schema.py` |
+| Work、拓扑、请求、就绪状态、校准数据 | `contracts/work/` | `lowering/contracts.py` |
+| transfer 数据与纯转换属性 | `contracts/work/transfer.py` | `lowering/transfer_contracts.py` |
+| source 分区、区域、实例、同步、数量与工作量结果 | `contracts/source/` | 对应 `source_*.py`、`branch_partition.py` |
+| 模型及内存报告、操作和内存成本证据 | `contracts/results/` | `public_contracts.py`、backend 的相应证据类 |
+| 表格、时间线与报告视图记录 | `contracts/report.py` | `report_view.py` |
+| JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
+
+`SourceDAG`、`SourceTileSightProfile` 以及带有 `_timings` 等现场对象的 TileSight projection 仍是模型侧对象；它们不是可跨进程传递的数据合同。传递或保存时使用已有的 `payload()`，不要序列化其中的 TVM、TileSight 对象。旧编译接口数据与 vNext 数据是历史上不同的格式，不能只因为类名相同而混用。
+
+## 两层校验
+
+`contracts/schema/validation.py` 只验证数据自身能够判断的条件，例如类型、引用、唯一性与数值。它只依赖标准库及其他 contracts 模块，不导入 model、report、TileLang、TVM 或 TileSight。
+
+`model/validation/` 负责必须重新使用模型推导器检查的后置条件：给定事实能否产生对应的 phase、依赖和派生证据。数据层不会为了证明模型结论而反向调用模型。
+
+严格 bundle 读写入口是：
+
+```python
+from tilesight_for_tilelang.model.codec import (
+    decode_analysis_plan_bundle,
+    encode_analysis_plan_bundle,
+)
+
+bundle = decode_analysis_plan_bundle(payload)  # 默认完整模型校验
+payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
+```
+
+旧 `tilesight_for_tilelang.vnext_codec` 导出的是同一函数。`decode_analysis_plan_bundle(payload, validate=False)` 保留原行为：只跳过最终的完整模型后置条件，不绕过 dataclass 自身校验。`contracts.codec.vnext` 中 `_encode`、`_decode`、`_type_registry` 是底层内部工具，不是替代上述严格入口的公共 API。
+
+## 修改与扩展
+
+1. 在对应 contracts 子域修改唯一类型定义，不在调用者、报告或工具中复制一套字段。
+2. 新数据条件放在纯结构校验层；需要运行 projector 才能证明的条件放在 `model/validation/`。
+3. 涉及 tagged JSON 的新类型应更新 `contracts/codec/vnext.py` 的类型登记，并检查版本、摘要、读写兼容性。注册的是数据类型，不是语义处理器。
+4. 补充旧新引用为同一对象、冷导入边界、读写及输出差异测试。不要重录冻结 fixture 来掩盖数值或格式变化。
+
+语义 callee 映射、上下文数据和处理器注册尚在 M2 整理；当前仍使用原 `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` 等实现，不能把这里的 JSON 类型 registry 当作语义 registry。M2 会给出最终路径与扩展步骤。
+
+runtime 请求和结果合同安排在 M5。当前没有新 runtime 执行产品；现有 CUPTI、扫描和 NCU 脚本是实验采集工具，并不表示 runtime 已实现。

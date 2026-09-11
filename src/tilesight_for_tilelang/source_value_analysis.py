@@ -4,6 +4,7 @@ Original expressions and operations are retained, including every charged load
 and arithmetic operation. Only quantity fields and predicate evidence change.
 """
 
+from tilesight_for_tilelang.contracts.source.values import (QuantityResolution, WorkloadValueAnalysis)
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from typing import Any
@@ -12,32 +13,8 @@ from .source_dag import assess_periodic_readiness, assess_source_dag
 from .workload_values import SourceValueError, WorkloadValueResolver, parse_input_values
 
 
-@dataclass(frozen=True)
-class QuantityResolution:
-    fact_id: str
-    field: str
-    region_id: str
-    expression_id: str | None
-    original_value: Any
-    selected_value: Any
-    selection_policy: str
-    lower: int | float | None = None
-    upper: int | float | None = None
-    evidence_ids: tuple[str, ...] = ()
-    input_ids: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True)
-class WorkloadValueAnalysis:
-    schema_version: str
-    original_digest: str
-    model_digest: str
-    inputs: tuple[dict[str, Any], ...]
-    resolutions: tuple[QuantityResolution, ...]
-    assumptions: tuple[str, ...]
-
-    def payload(self):
-        return asdict(self)
 
 
 def prepare_source_values(source, parameters: Mapping[str, Any], input_values=None):

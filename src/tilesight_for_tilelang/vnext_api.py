@@ -11,9 +11,9 @@ from time import perf_counter
 from typing import Any, Literal
 
 from .census import census_snapshot
+from .model.provenance import git_source_commit
 from .contracts import (
     content_digest,
-    git_source_commit,
     normalize_target_arch,
 )
 from .errors import (

@@ -19,10 +19,10 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from .model.provenance import git_source_commit
 from .contracts import (
     byte_digest,
     content_digest,
-    git_source_commit,
     normalize_compile_options,
     normalize_target_arch,
     text_digest,

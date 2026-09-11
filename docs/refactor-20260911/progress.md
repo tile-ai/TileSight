@@ -1,0 +1,15 @@
+# 正式重构进度
+
+工作副本 `tilesight-for-tilelang-refactor-20260911`，分支 `refactor/central-contracts-20260911`。冻结基线提交/tag：`2357b7691f130e8fe62515c1b67d3db6470d9521` / `refactor-baseline-20260911`。
+
+| 阶段 | 真实状态 | 证据与剩余工作 |
+|---|---|---|
+| M0 | 完成，独立PASS | [review-m0.md](review-m0.md)：13 tracked + 27 untracked、469源hash，47定向tests、8组oracle、172-phase GQA roundtrip |
+| M1 | 完成，独立PASS | [review-m1.md](review-m1.md)：contracts、work/source/结果/报告类型、vNext按域schema和codec已落地；纯校验与model后置校验分离。独立68 tests/69 subtests与另19 tests通过，277 dataclass注解和484定义体对账，8组存档及172-phase图全等价。阶段提交使用 `refactor: centralize data contracts and split model validation` |
+| M2–M6 | 未开始 | 待M1独立通过后按执行计划推进 |
+
+前次会话在M1中断，当时只有基础迁移落地，schema子任务被中断，work子任务无可见代码。恢复时重新核对工作树和测试，`check_baseline.py --with-gqa` 的8组oracle与172-phase GQA完整roundtrip通过；fixture和固定NCU目录均无diff。这一检查证明当前部分迁移尚未改变存档行为，不代表M1完成。
+
+`experiment/cta-dependency-composition`是共享Git对象库的独立worktree，其GELU/CTA实验未合入本分支。本轮始终以2357b769为行为基线，主目录、远端扫描、GPU与固定NCU部署不修改。
+
+明确待办：M2核对catalog诊断scanner的canonical定义位置；M5修正stagef producer清单及历史inventory工具对已删除 `contracts.py` 的实际文件引用。不刷新历史manifest，不宣称中间阶段全部旧工具可运行。

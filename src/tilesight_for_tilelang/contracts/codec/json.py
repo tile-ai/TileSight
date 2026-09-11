@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
 from hashlib import sha256
@@ -78,20 +77,3 @@ def normalize_target_arch(value: str) -> str:
     return f"sm_{match.group(1)}{match.group(2)}" if match is not None else text
 
 
-def git_source_commit(module_file: str | None) -> str | None:
-    """Best-effort source identity for editable/dev installations."""
-
-    if module_file is None:
-        return None
-    try:
-        completed = subprocess.run(
-            ["git", "-C", str(Path(module_file).resolve().parent), "rev-parse", "HEAD"],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    candidate = completed.stdout.strip()
-    return candidate.lower() if completed.returncode == 0 and re.fullmatch(r"[0-9a-fA-F]{40}", candidate) else None
