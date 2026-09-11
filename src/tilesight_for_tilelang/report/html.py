@@ -7,6 +7,7 @@ from html import escape
 from typing import Any
 
 from tilesight_for_tilelang.contracts.report import ReportTable, ReportViewModel
+from tilesight_for_tilelang.contracts.runtime.results import RUNTIME_RESULT_SCHEMA_VERSION
 
 
 def _cell(value: Any) -> str:
@@ -608,6 +609,10 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12px}.footer{font-siz
 
 
 def render_html_document(view: ReportViewModel) -> str:
+    if view.schema_version == RUNTIME_RESULT_SCHEMA_VERSION:
+        from .html_runtime import render_runtime_html_document
+
+        return render_runtime_html_document(view)
     digest = escape(view.report_digest or '无')
     return f'''<!doctype html>
 <html lang='zh-CN'><head><meta charset='utf-8'>

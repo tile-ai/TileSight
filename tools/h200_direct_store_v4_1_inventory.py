@@ -57,19 +57,31 @@ DEPENDENCY_PATHS = {
     "gpu_isolation": Path("tools/run_h200_admission_split.py"),
     "gpu_monitor": Path("tools/run_tileops_model_cupti_validation.py"),
     "cupti_parser": Path("tools/tileops_cupti_validation.py"),
+    "cupti_parser_implementation": Path("tools/compare/cupti.py"),
+    "cupti_statistics_contract": Path("src/tilesight_for_tilelang/contracts/runtime/cupti.py"),
+    "comparison_contract": Path("src/tilesight_for_tilelang/contracts/comparison.py"),
+    "comparison_implementation": Path("src/tilesight_for_tilelang/report/comparison.py"),
+    "workload_identity_contract": Path("src/tilesight_for_tilelang/contracts/identity/workload.py"),
     "formal_p3_helpers": Path("tools/analyze_h200_transfer_formal_p3_v4.py"),
     "transfer_analysis_helpers": Path("tools/analyze_h200_transfer_calibration.py"),
     "admission_analysis_helpers": Path("tools/analyze_h200_admission_v2.py"),
     "direct_access_cost": Path(
-        "src/tilesight_for_tilelang/lowering/direct_access_cost.py"
+        "src/tilesight_for_tilelang/model/lowering/direct_access_cost.py"
     ),
-    "work_cost_oracle": Path("src/tilesight_for_tilelang/lowering/costs.py"),
-    "work_component_router": Path("src/tilesight_for_tilelang/lowering/components.py"),
+    "work_cost_oracle": Path("src/tilesight_for_tilelang/model/lowering/costs.py"),
+    "work_component_router": Path("src/tilesight_for_tilelang/model/lowering/components.py"),
     "direct_access_contracts": Path(
-        "src/tilesight_for_tilelang/lowering/transfer_contracts.py"
+        "src/tilesight_for_tilelang/model/lowering/transfer_contracts.py"
     ),
-    "lowering_contracts": Path("src/tilesight_for_tilelang/lowering/contracts.py"),
-    "adapter_contracts": Path("src/tilesight_for_tilelang/contracts.py"),
+    "direct_access_data_contract": Path("src/tilesight_for_tilelang/contracts/work/transfer.py"),
+    "lowering_contracts": Path("src/tilesight_for_tilelang/contracts/work/__init__.py"),
+    "adapter_contracts": Path("src/tilesight_for_tilelang/contracts/__init__.py"),
+    "adapter_json_contract": Path("src/tilesight_for_tilelang/contracts/codec/json.py"),
+    "adapter_core_contract": Path("src/tilesight_for_tilelang/contracts/core.py"),
+    **{
+        f"work_contract_{name}": Path(f"src/tilesight_for_tilelang/contracts/work/{name}.py")
+        for name in ("common", "facts", "topology", "requests", "readiness", "results", "policies")
+    },
     "architecture_bridge": Path("src/tilesight_for_tilelang/architecture.py"),
     "work_cost_profile": WORK_PROFILE_PATH,
 }

@@ -8,6 +8,7 @@ from typing import Any
 from tilesight_for_tilelang.contracts.results.profile import AdapterProfileReport
 from tilesight_for_tilelang.contracts.results.validation import require_structural_report, require_structural_report_payload
 from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, validate_source_report_payload
+from tilesight_for_tilelang.contracts.runtime.results import RUNTIME_RESULT_SCHEMA_VERSION, RuntimeResult
 
 
 
@@ -90,6 +91,10 @@ def build_report_view_model(value: Any) -> ReportViewModel:
     """Validate one public report and flatten it without doing new analysis."""
 
     payload = _validated_payload(value)
+    if payload['schema_version'] == RUNTIME_RESULT_SCHEMA_VERSION:
+        from .adapters.runtime import build_runtime_report_view
+
+        return build_runtime_report_view(payload)
     if payload['schema_version'] == 'tilesight-tilelang-source-profile/v1':
         from .adapters.source import build_source_report_view
 
@@ -727,6 +732,10 @@ __all__ = [
 
 def _validated_payload(value: Any) -> dict[str, Any]:
     """Validate report data only; never import or execute a model."""
+    if type(value) is RuntimeResult:
+        return RuntimeResult.from_payload(value.payload()).payload()
+    if isinstance(value, dict) and value.get('schema_version') == RUNTIME_RESULT_SCHEMA_VERSION:
+        return RuntimeResult.from_payload(value).payload()
     if isinstance(value, dict) and value.get('schema_version') == SOURCE_PROFILE_SCHEMA_VERSION:
         return validate_source_report_payload(value)
     if type(value) is AdapterProfileReport:

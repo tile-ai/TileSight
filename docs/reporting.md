@@ -35,4 +35,6 @@ tables_path = render_report_tables(payload, "report-tables")
 
 文档 JSON 的缩进格式在 `contracts.codec.documents.canonical_document_json`；参与身份摘要的紧凑 JSON 在 `contracts.codec.json`。二者用途不同，不能互换。
 
-本次迁移不修改既有报告文案、表格字段和数值。扫描成功不等于 latency 已完整支持；请读取结果自身的 complete、incomplete、unsupported 或 failed 状态。runtime 产品尚未实现，当前报告不能凭空产生实测结果，也不把已有 CUPTI/NCU 实验工具称为 runtime。
+本次迁移不修改既有模型报告文案、表格字段和数值。扫描成功不等于 latency 已完整支持；请读取结果自身的 complete、incomplete、unsupported 或 failed 状态。
+
+M5新增 `RuntimeResult` 及其payload的独立数据适配，使用相同 `render_report_html` / `render_report_tables` 输出。runtime表格单独展示请求、原始样本、统计与来源；HTML标为“实测证据”，不使用模型预测文案。not_run不产生测量行、不填零耗时，只有持续时间样本时不伪造phase时间线。runtime产品仍未实现，默认占位只返回not_run；这里能展示显式提供的数据，不代表会采集GPU。详见[runtime指南](runtime.md)。

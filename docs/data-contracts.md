@@ -1,6 +1,6 @@
 # 数据格式与校验边界
 
-本文描述当前正式重构副本已经落地的合同接口。模型编排和报告数据边界已分别通过M3、M4独立审阅，runtime与tools后续阶段尚未完成。
+本文描述正式重构副本已经落地的合同接口。模型编排、报告数据边界以及runtime合同/tools分别通过M3、M4、M5独立审阅；runtime执行器仍未实现。
 
 ## 类型在哪里定义
 
@@ -24,6 +24,9 @@
 | 编译结果结构与数值校验 | `contracts/results/validation.py` | 严格入口仍在 `report_validation.py` |
 | 语义映射、descriptor、guard和注册快照格式 | `contracts/semantics/` | `semantic_callees.py`、`call_semantics.py`、`semantic_handler_registry.py` |
 | 入口尝试和编译kernel身份 | `contracts/identity/` | `coverage_contracts.py` |
+| 单kernel workload v2/v3、prediction、measurement身份 | `contracts/identity/workload.py` | `tools/tileops_cupti_validation.py` |
+| RuntimeRequest/RuntimeResult及原CUPTI统计字段 | `contracts/runtime/` | CUPTI统计旧工具入口引用同一类型；请求/结果为新独立版本 |
+| 既有模型/CUPTI比较结果 | `contracts/comparison.py` | `tools/tileops_cupti_validation.py` |
 | JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
 
 `SourceDAG`、`SourceTileSightProfile` 以及带有 `_timings` 等现场对象的 TileSight projection 仍是模型侧对象；它们不是可跨进程传递的数据合同。传递或保存时使用已有的 `payload()`，不要序列化其中的 TVM、TileSight 对象。旧编译接口数据与 vNext 数据是历史上不同的格式，不能只因为类名相同而混用。
@@ -61,4 +64,4 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 
 语义callee映射、上下文与处理器注册已分别迁到 `model/semantics/catalog/`、`resolution.py` 和 `registry.py`；格式定义在 `contracts/semantics/`。详见[语义映射指南](semantic-mapping.md)。JSON类型registry不是语义handler registry。
 
-runtime 请求和结果合同安排在 M5。当前没有新 runtime 执行产品；现有 CUPTI、扫描和 NCU 脚本是实验采集工具，并不表示 runtime 已实现。
+runtime请求和结果合同在M5落地，使用独立版本，不能伪装成source-profile/v1；纯数据payload及关联规则见[runtime指南](runtime.md)。既有workload v2/v3身份摘要和CUPTI统计字段原样中心化。当前没有新runtime执行产品；现有CUPTI、扫描和NCU脚本是实验采集工具，并不表示runtime已实现。
