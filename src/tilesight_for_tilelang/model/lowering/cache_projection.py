@@ -8,7 +8,8 @@ from math import ceil, prod
 from typing import Any
 
 from tilesight_for_tilelang.contracts.core import Diagnostic
-from tilesight_for_tilelang.vnext_schema import BufferAccessFact, SemanticOperationFact, ValueExpressionFact
+from tilesight_for_tilelang.vnext_schema import SemanticOperationFact, ValueExpressionFact
+from tilesight_for_tilelang.model.lowering.cache_access_mapping import map_copy_operand
 from tilesight_for_tilelang.model.lowering.cache import (
     AccessCacheEvidence,
     AccessCostOwnership,
@@ -142,32 +143,6 @@ def _argument_access_id(operation: SemanticOperationFact, name: str) -> str:
     return matches[0].semantic_fact_ids[0]
 
 
-def _global_source_for_operand(
-    operand_access_id: str,
-    operations: tuple[SemanticOperationFact, ...],
-    accesses: dict[str, BufferAccessFact],
-    global_buffer_ids: frozenset[str],
-) -> str:
-    operand_buffer = accesses[operand_access_id].buffer_id
-    candidates: list[str] = []
-    for operation in operations:
-        if operation.kind != "copy" or operation.primitive_payload is None:
-            continue
-        try:
-            source_id = _argument_access_id(operation, "source")
-            destination_id = _argument_access_id(operation, "destination")
-        except ValueError:
-            continue
-        if (
-            accesses[destination_id].buffer_id == operand_buffer
-            and accesses[source_id].buffer_id in global_buffer_ids
-        ):
-            candidates.append(source_id)
-    if len(candidates) != 1:
-        raise ValueError("contraction operand has no unique global copy source")
-    return candidates[0]
-
-
 def _regular_contraction_projection(
     request: CacheProjectionRequest,
 ) -> CacheProjectionResult:
@@ -234,18 +209,37 @@ def _regular_contraction_projection(
             "regular projection requires one contraction in the selected region"
         )
     contraction = contractions[0]
-    lhs_source = _global_source_for_operand(
-        _argument_access_id(contraction, "lhs"),
-        semantic.operations,
-        accesses,
-        global_buffer_ids,
-    )
-    rhs_source = _global_source_for_operand(
-        _argument_access_id(contraction, "rhs"),
-        semantic.operations,
-        accesses,
-        global_buffer_ids,
-    )
+    expressions = {item.id: item for item in semantic.expressions}
+    tb_m = int(_argument_literal(contraction, "m"))
+    tb_n = int(_argument_literal(contraction, "n"))
+    tb_k = int(_argument_literal(contraction, "k"))
+    transpose_a = bool(_argument_literal(contraction, "transpose_a"))
+    transpose_b = bool(_argument_literal(contraction, "transpose_b"))
+    expected = {
+        "lhs": (tb_k, tb_m) if transpose_a else (tb_m, tb_k),
+        "rhs": (tb_n, tb_k) if transpose_b else (tb_k, tb_n),
+    }
+    mappings = {}
+    phase_ids = {access_id: index.direct_phase_ids_for_semantic_fact(access_id)
+                 for access_id in accesses}
+    for role in ("lhs", "rhs"):
+        mapping = map_copy_operand(
+            operand_access_id=_argument_access_id(contraction, role),
+            expected_shape=expected[role], operations=semantic.operations,
+            accesses=accesses, global_buffer_ids=global_buffer_ids,
+            expressions=expressions, pipeline_buffers=graph.pipeline_buffers,
+            source_phase_ids=phase_ids,
+        )
+        if mapping.status == "contradiction":
+            axis_label = "M/K" if role == "lhs" else "N/K"
+            raise _RegularContractionContradiction(
+                f"{role} access tile differs from contraction {axis_label} tile: {mapping.reason}"
+            )
+        if mapping.status != "proved":
+            raise ValueError(mapping.reason)
+        mappings[role] = mapping
+    lhs_source = mappings["lhs"].source.access_id
+    rhs_source = mappings["rhs"].source.access_id
     output_candidates = tuple(
         item.id for item in selected_global if item.access_kind == "write"
     )
@@ -264,7 +258,6 @@ def _regular_contraction_projection(
         and item.binding_tag in {"blockIdx.x", "blockIdx.y", "blockIdx.z"}
     )
     block_axis_names = frozenset(item.name for item in block_axes)
-    expressions = {item.id: item for item in semantic.expressions}
     lhs_deps = _axis_dependencies(
         accesses[lhs_source].index_root_ids, expressions, block_axis_names
     )
@@ -274,6 +267,18 @@ def _regular_contraction_projection(
     if len(lhs_deps) != 1 or len(rhs_deps) != 1 or lhs_deps == rhs_deps:
         raise ValueError("contraction inputs do not prove distinct M/N work axes")
     logical_axis_names = (next(iter(lhs_deps)), next(iter(rhs_deps)))
+    # The two-dimensional specialization must not omit a work-grid factor,
+    # including an outer axis used only by the output (broadcast inputs).
+    if any(axis.extent != 1 and axis.name not in logical_axis_names for axis in block_axes):
+        raise ValueError("regular cache grid cannot represent additional outer launch coordinates")
+    for mapping in mappings.values():
+        outer_roots = tuple(mapping.source.index_root_ids[i]
+                            for i in mapping.source.outer_dimensions)
+        if _variable_dependencies(outer_roots, expressions):
+            raise ValueError("regular cache view has varying outer source coordinates")
+    if not _axis_dependencies(accesses[output_access].index_root_ids, expressions,
+                              block_axis_names).issubset(logical_axis_names):
+        raise ValueError("regular cache output has unrepresented outer coordinates")
     axis_extents = {item.name: item.extent for item in block_axes}
     if any(type(axis_extents[name]) is not int for name in logical_axis_names):
         raise ValueError("logical work grid has symbolic block extents")
@@ -307,24 +312,23 @@ def _regular_contraction_projection(
             "contraction global inputs have no unique uniform inner iteration"
         )
     inner_iterations = exact_k[0]
-    tb_m = int(_argument_literal(contraction, "m"))
-    tb_n = int(_argument_literal(contraction, "n"))
-    tb_k = int(_argument_literal(contraction, "k"))
-    if tuple(accesses[lhs_source].region_shape) != (tb_m, tb_k):
-        raise _RegularContractionContradiction(
-            "lhs access tile differs from contraction M/K tile"
-        )
-    if tuple(accesses[rhs_source].region_shape) not in {(tb_n, tb_k), (tb_k, tb_n)}:
-        raise _RegularContractionContradiction(
-            "rhs access tile differs from contraction N/K tile"
-        )
     logical_tile_shapes = {
         lhs_source: (tb_m, tb_k),
         rhs_source: (tb_k, tb_n),
         output_access: (tb_m, tb_n),
     }
 
-    projection_assumptions: list[str] = []
+    projection_assumptions: list[str] = [
+        assumption for mapping in mappings.values() for assumption in mapping.assumptions
+    ]
+    for mapping in mappings.values():
+        if mapping.source.outer_dimensions:
+            projection_assumptions.append(
+                f"copy-view proof {mapping.copy_operation_id}: global access {mapping.source.access_id} "
+                f"matrix dimensions {mapping.source.matrix_dimensions}; outer coordinates "
+                f"{tuple(mapping.source.index_root_ids[i] for i in mapping.source.outer_dimensions)} "
+                "retained in semantic facts and constant in this regular cache grid"
+            )
     swizzles = tuple(
         item
         for item in semantic.annotations
