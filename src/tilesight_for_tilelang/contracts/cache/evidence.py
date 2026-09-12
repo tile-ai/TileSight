@@ -6,6 +6,7 @@ from .. import content_digest
 from ..core import Diagnostic
 from .common import _text, _positive_int, _nonnegative_float, _positive_float, _digest, _unique
 from .inputs import CacheArchitectureSnapshot, MemoryServiceCapacitySnapshot, CacheModelConfigSnapshot, CacheModelAssumptionSnapshot, CacheProjectionPolicy, CacheTraversalSnapshot, CachePhaseAccessWork
+from .read_region import ReadRegionProof
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class CacheAccessBinding:
     inner_expansion_factor_for_kernel_report: int
     repetitions: int
     frequency_weight: float
+    read_region_proof: ReadRegionProof | None = None
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -39,6 +41,10 @@ class CacheAccessBinding:
         if self.mode not in {"read", "write", "atomic"}:
             raise ValueError("unknown cache access mode")
         _positive_float("payload bytes per request", self.payload_bytes_per_request)
+        if self.read_region_proof is not None:
+            if (self.mode != "read" or self.read_region_proof.access_id not in self.semantic_access_ids
+                    or self.payload_bytes_per_request != self.read_region_proof.unique_region_bytes):
+                raise ValueError("read region proof disagrees with cache binding")
         if self.semantic_placement not in {"inner", "pre_loop", "post_loop"}:
             raise ValueError("unknown semantic cache placement")
         if self.tilesight_placement not in {"tile", "legacy_wave_boundary"}:

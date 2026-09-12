@@ -10,6 +10,7 @@ from typing import Any
 from tilesight_for_tilelang.contracts.core import Diagnostic
 from tilesight_for_tilelang.vnext_schema import SemanticOperationFact, ValueExpressionFact
 from tilesight_for_tilelang.model.lowering.cache_access_mapping import map_copy_operand
+from tilesight_for_tilelang.model.lowering.cache_read_region import ReadRegionProver, official_read_index_map
 from tilesight_for_tilelang.model.lowering.cache import (
     AccessCacheEvidence,
     AccessCostOwnership,
@@ -913,6 +914,15 @@ def _generic_access_projection(
     resource_ownership: list[MemoryResourceCostOwnership] = []
     allocation_bytes: dict[str, float] = {}
     access_projection: dict[str, tuple[int, float, tuple[int, ...], float]] = {}
+    read_tables: dict[str, Any] = {}
+    read_proofs: dict[str, Any] = {}
+    read_prover = None
+    repeated_reads = periodic is not None or (
+        request.multiplicity is not None and any(
+            item.applied_multiplier_owner == "finite_region"
+            for item in request.multiplicity.entries
+        )
+    )
     for access in selected_global:
         operation = operation_by_access[access.id]
         element_bytes = _DTYPE_BYTES.get(buffers[access.buffer_id].dtype)
@@ -988,6 +998,21 @@ def _generic_access_projection(
                     raise ValueError("direct semantic access has symbolic CTA extent")
                 element_count *= extent
         payload = float(element_count * element_bytes)
+        if access.access_kind == "read" and prod(access.region_shape) == 1 and payload > element_bytes:
+            if read_prover is None:
+                read_prover = ReadRegionProver(semantic)
+            table, proof, reason = read_prover.prove(
+                access, operation, block_axes, grid_shape, payload, element_bytes,
+                repeated=repeated_reads,
+            )
+            if proof is not None:
+                read_tables[access.id] = table
+                read_proofs[access.id] = proof
+                element_count = 1
+                payload = float(proof.unique_region_bytes)
+                projection_assumptions.append(f"{access.id}: {proof.assumption}; logical bytes retained in read_region_proof")
+            elif reason is not None:
+                projection_assumptions.append(f"{access.id}: {reason}; retains block-axis cache approximation")
         allocation_bytes[access.id] = payload
         dependencies = _axis_dependencies(
             access.index_root_ids, expressions, block_axis_names
@@ -1007,6 +1032,8 @@ def _generic_access_projection(
         )
     if phase_access_work is not None:
         projection_assumptions.append(
+            "logical access bytes and multiplicity consume semantic Work; proved broadcast payload uses its unique read region"
+            if read_proofs else
             "per-phase payload consumes semantic Work counts; cache does not recount execution axes"
         )
         if any(item.applied_multiplier_owner == "finite_region"
@@ -1040,9 +1067,17 @@ def _generic_access_projection(
     for access in selected_global:
         element_count, element_bytes, kept_axes, payload = access_projection[access.id]
         value_identity = view_ids[(access.buffer_id, kept_axes, payload)]
+        index_map = Projection(kept_axes)
+        if access.id in read_tables:
+            from tilesight.tilesight_new_api.cache.ir import IndexMap
+            table = read_tables[access.id]
+            index_map = official_read_index_map(table, IndexMap)
+            # Upstream requires a value's complete canonical map and allocation
+            # to agree. Different maps never share recency, even if some keys do.
+            value_identity = f"{access.buffer_id.replace(':', '_')}__proved_read_{table.digest()}"
         region = TensorTileRegion(
             value=value_identity,
-            index_map=Projection(kept_axes),
+            index_map=index_map,
             tile_shape=(element_count,),
             element_bytes=element_bytes,
             payload_bytes=payload,
@@ -1091,6 +1126,7 @@ def _generic_access_projection(
             inner_iterations if is_inner else 1,
             1,
             1.0,
+            read_region_proof=read_proofs.get(access.id),
         )
         bindings.append(binding)
         ownership.append(

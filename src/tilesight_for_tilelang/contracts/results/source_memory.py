@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
+from ..cache.read_region import ReadRegionProof
 
 MemoryCostStatus = Literal["complete", "not_applicable", "unsupported"]
 
@@ -23,6 +24,7 @@ class CacheAccessTimingEvidence:
     ddr_bytes_per_phase_occurrence: float
     l2_bytes_per_phase_occurrence: float
     l1_5_bytes_per_phase_occurrence: float
+    read_region_proof: ReadRegionProof | None = None
 
 
 @dataclass(frozen=True)

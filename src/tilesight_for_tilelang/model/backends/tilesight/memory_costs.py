@@ -431,6 +431,7 @@ def _cache_access_evidence(projection: Any, hierarchy: Any) -> tuple[CacheAccess
                 l1_5_bytes_per_phase_occurrence=(
                     access.l1_5_request_bytes / requests
                 ),
+                read_region_proof=binding.read_region_proof,
             )
         )
     return tuple(result)
