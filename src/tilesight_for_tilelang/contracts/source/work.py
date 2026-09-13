@@ -20,7 +20,7 @@ class WorkAccountingDisposition:
     semantic_operation_id: str
     phase_id: str
     disposition: Literal[
-        "work", "structural_zero", "predicate_disabled", "unused_pure_definition"
+        "work", "structural_zero", "predicate_disabled", "unused_pure_definition", "unused_local_work"
     ]
     reason: str
     evidence_ids: tuple[str, ...]

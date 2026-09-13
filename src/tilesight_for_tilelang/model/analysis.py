@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from tilesight_for_tilelang.contracts.source.assessment import (SourceDAGStatus, PeriodicReadinessStatus, SourceDAGAssessment, PeriodicReadiness)
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Literal
 
 from tilesight_for_tilelang.contracts import content_digest
@@ -35,6 +36,12 @@ class SourceDAG:
     census: Any
     normalization: SourceNormalizationEvidence | None = None
     quantity_context: Any | None = None
+
+    @cached_property
+    def observable_work(self):
+        """Shared chargeable-work selection; replacing the DAG invalidates it."""
+        from tilesight_for_tilelang.model.queries.observable_work import analyze_observable_work
+        return analyze_observable_work(self.bundle.semantic)
 
     @property
     def graph(self) -> ResolvedScheduleGraph:

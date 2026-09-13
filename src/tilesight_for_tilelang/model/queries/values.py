@@ -229,6 +229,7 @@ class SemanticValueIndex:
     def payload(self):
         payload = {
             "schema_version": "semantic-values/v1",
+            "liveness_scope": "original pure-definition references; chargeable Work is selected by work_observability",
             "definitions": [
                 {
                     **asdict(d),

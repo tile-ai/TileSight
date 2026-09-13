@@ -78,6 +78,7 @@ class SourceTileSightProfile:
             if self.source_dag.normalization is None
             else asdict(self.source_dag.normalization),
             "semantic_values": SemanticValueIndex(semantic).payload(),
+            "work_observability": self.source_dag.observable_work.payload(),
             "source_binding_context": (
                 None if self.binding_context is None else asdict(self.binding_context)
             ),

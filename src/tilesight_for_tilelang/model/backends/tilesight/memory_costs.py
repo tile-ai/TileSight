@@ -355,6 +355,8 @@ def _access_dispositions(
         timing_owner = None
         if work_disposition == "predicate_disabled":
             disposition = "predicate_disabled"
+        elif work_disposition == "unused_local_work":
+            disposition = "unused_local_work"
         elif work_disposition == "structural_zero":
             disposition = "structural_zero"
         elif scope == "global":

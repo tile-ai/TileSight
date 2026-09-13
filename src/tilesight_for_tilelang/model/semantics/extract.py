@@ -353,6 +353,7 @@ class _SemanticExtractor:
         self.axes: list[SemanticAxisFact] = []
         self.buffers: list[SemanticBufferFact] = []
         self.buffer_ids: dict[tuple[Any, ...], str] = {}
+        self.buffer_storages: list[tuple[Any, str]] = []
         self.expressions: list[ValueExpressionFact] = []
         self.calls: list[PrimitiveCallOccurrence] = []
         self.call_ids_by_occurrence: dict[tuple[int, str], str] = {}
@@ -702,9 +703,15 @@ class _SemanticExtractor:
         self._own(occurrence_id, region_id, state)
         return region_id
 
-    def _add_buffer(self, buffer: Any, occurrence_id: str, role: str) -> str:
+    def _add_buffer(self, buffer: Any, occurrence_id: str, role: str,
+                    *, allocation_origin: str = "unproven") -> str:
+        storage_id = next((identity for data, identity in self.buffer_storages
+                           if data.same_as(buffer.data)), None)
+        if storage_id is None:
+            storage_id = f"storage:{len(self.buffer_storages):04d}"
+            self.buffer_storages.append((buffer.data, storage_id))
         identity_key = (
-            _structural_token(buffer.data),
+            storage_id,
             tuple(_structural_token(item) for item in buffer.shape),
             tuple(_structural_token(item) for item in (buffer.strides or ())),
             _structural_token(buffer.elem_offset),
@@ -718,7 +725,14 @@ class _SemanticExtractor:
             _plain_string(buffer.dtype),
         )
         if identity_key in self.buffer_ids:
-            return self.buffer_ids[identity_key]
+            buffer_id = self.buffer_ids[identity_key]
+            if allocation_origin != "unproven":
+                position = next(i for i, b in enumerate(self.buffers) if b.id == buffer_id)
+                fact = self.buffers[position]
+                self.buffers[position] = replace(fact, source=replace(fact.source, details={
+                    **dict(fact.source.details), "allocation_origin": allocation_origin,
+                }))
+            return buffer_id
         buffer_id = self._new_id("buffer")
         fact = SemanticBufferFact(
             buffer_id,
@@ -732,7 +746,10 @@ class _SemanticExtractor:
                     display[1],
                 ),
             ),
-            self._source(occurrence_id),
+            replace(self._source(occurrence_id), details={
+                "storage_identity_schema": "1", "storage_identity": storage_id,
+                "allocation_origin": allocation_origin,
+            }),
             (occurrence_id,),
             display[0],
             display[2],
@@ -2129,6 +2146,7 @@ class _SemanticExtractor:
                     self.prim_func.buffer_map[param],
                     root_occurrence,
                     "output" if index in output_indices else "input",
+                    allocation_origin="parameter",
                 )
                 parameter_buffer = self.prim_func.buffer_map[param]
                 for position, fact in enumerate(self.buffers):
@@ -2184,7 +2202,8 @@ class _SemanticExtractor:
                 occurrence_id = extractor._occurrence(op)
                 region_id = extractor._new_region(occurrence_id, "native")
                 for buffer in op.alloc_buffers:
-                    extractor._add_buffer(buffer, occurrence_id, "workspace")
+                    extractor._add_buffer(buffer, occurrence_id, "workspace",
+                                          allocation_origin="local_allocation")
                 initializers = op.annotations.get("barrier_init")
                 if initializers is not None:
                     ordered_initializers = []

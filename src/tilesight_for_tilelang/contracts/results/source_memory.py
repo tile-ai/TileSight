@@ -67,6 +67,7 @@ class MemoryAccessDisposition:
         "local_no_service",
         "structural_zero",
         "predicate_disabled",
+        "unused_local_work",
     ]
     timing_owner: str | None
     evidence_ids: tuple[str, ...]

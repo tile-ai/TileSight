@@ -405,6 +405,9 @@ def project_source_work(
         parameter_bindings=tuple(sorted(resolved_bindings.items())),
     )
     by_operation = {item.operation_id: item for item in interpreted}
+    observability = source_dag.observable_work
+    decisions = {o.semantic_operation_id: o for o in observability.operations}
+    excluded = observability.excluded_operation_ids
 
     def structural_zero(item: InterpretedWork) -> bool:
         compute = item.compute.value
@@ -451,9 +454,9 @@ def project_source_work(
             if not enabled:
                 disposition = "predicate_disabled"
                 reason = "operation predicate is false in the bound source scenario"
-            elif operation.id in facts.value_index.unused_definition_operation_ids():
-                disposition = "unused_pure_definition"
-                reason = "pure definition has no observable use"
+            elif operation.id in excluded:
+                disposition = decisions[operation.id].disposition
+                reason = decisions[operation.id].reason
             elif zero:
                 disposition = "structural_zero"
                 reason = "resolved compute and access work are both zero"
@@ -466,13 +469,17 @@ def project_source_work(
                     view.phase_id,
                     disposition,
                     reason,
-                    (operation.id, view.phase_id),
+                    (operation.id, view.phase_id, *(
+                        (*decisions[operation.id].access_ids, *decisions[operation.id].buffer_ids)
+                        if operation.id in excluded else ()
+                    )),
                 )
             )
         operation_ids = tuple(
             operation.id
             for operation in direct_operations
             if semantic_index.operation_enabled(operation, integer_bindings)
+            and operation.id not in excluded
             and not structural_zero(by_operation[operation.id])
         )
         phases.append(

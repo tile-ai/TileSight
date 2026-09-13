@@ -46,6 +46,7 @@ class SourceProfilePayload(TypedDict):
 class SourceProfileDocument(SourceProfilePayload, total=False):
     """CLI may add a digest without changing the underlying model payload."""
     digest: str
+    work_observability: dict[str, Any]
 
 
 class SourceFailurePayload(TypedDict):
