@@ -95,6 +95,17 @@ render_report_perfetto(
 
 HTML/CSV 继续用于阅读结论和表格。完整参数与数据边界见[报告指南](docs/reporting.md)。
 
+### NCU 实测与联合分析
+
+仓库顶层的 `runtime/` 是独立安装包，提供 NCU 采集、导入及 HTML/CSV 报告。它可以独立报告实测指标，也可以把已验证范围内的资源驻留条件和访存流量反馈到原模型路径，重新得到 TileSight 预测结果。
+
+```sh
+python -m pip install ./runtime
+tilesight-tilelang-runtime report --observation capture/observation.json --output runtime-report
+```
+
+采集需要 NVIDIA GPU、NCU 和相应权限；已有结果的离线报告不需要 GPU。联合分析另外需要根包、TileLang 和指定版本的官方 TileSight。汇总指标分配到 Phase 后属于估计，不是 Phase 实测；无法可靠采用的指标仍保留在报告中。安装、目标 kernel 选择、采集请求和联合命令见 [NCU runtime 使用说明](runtime/README.md)。现有模型报告和 Perfetto 导出不受影响；本轮未增加 runtime 实测时间线导出。
+
 ## 代码分工
 
 | 部分 | 负责什么 |
@@ -102,7 +113,8 @@ HTML/CSV 继续用于阅读结论和表格。完整参数与数据边界见[报�
 | `contracts/` | 语义事实、phase、Work、模型/runtime结果、报告格式与纯结构校验的唯一数据定义 |
 | `model/` | Python/TIR前端、语义映射与注册、图和工作量构建、TileSight适配、完整模型校验 |
 | `report/` | 输出 HTML/CSV 报告及 Perfetto 模型时间线；不执行模型或采集 |
-| `runtime/` | 预留协议与真实 `not_run` 占位；执行器尚未实现 |
+| 仓库顶层 `runtime/` | 独立的 NCU 采集、导入、报告及可选联合分析；单独安装 |
+| 根包内 `runtime/` | 旧 CUPTI v1 协议及 `not_run` 占位，不与 NCU observation v2 混用 |
 | 仓库 `tools/` | 测例、扫描、已有CUPTI/NCU实验与对比；不随wheel安装，不等于runtime产品 |
 
 语义映射数据、数据格式和注册行为分开维护；模型不按 kernel family 选择专用公式。更多内容见[架构](docs/architecture.md)、[数据格式](docs/data-contracts.md)和[语义映射扩展](docs/semantic-mapping.md)。

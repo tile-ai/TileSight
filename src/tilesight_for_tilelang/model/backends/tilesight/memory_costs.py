@@ -55,6 +55,7 @@ class TileSightMemoryCostProjection:
     phases: tuple[PhaseMemoryTimingEvidence, ...]
     _timings: tuple[tuple[str, Any], ...] = field(repr=False, compare=False)
     access_dispositions: tuple[MemoryAccessDisposition, ...] = ()
+    observed_demand_evidence: tuple[dict, ...] = ()
 
     def timing_for(self, phase_id: str) -> Any | None:
         return next(
@@ -63,7 +64,7 @@ class TileSightMemoryCostProjection:
         )
 
     def payload(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema_version": MEMORY_COST_SCHEMA_VERSION,
             "upstream_revision": self.upstream_revision,
             "architecture": self.architecture,
@@ -78,6 +79,10 @@ class TileSightMemoryCostProjection:
                 asdict(item) for item in self.access_dispositions
             ],
         }
+        if self.observed_demand_evidence:
+            payload["observed_demand_evidence"] = self.observed_demand_evidence
+            payload["cache_estimate_scope"] = "source prediction retained before observed demand selection; adopted demand is in resources and observed_demand_evidence"
+        return payload
 
     def digest(self) -> str:
         encoded = json.dumps(
@@ -524,6 +529,7 @@ def _phase_memory_timing(
     loaded: LoadedTileSight,
     arch: Any,
     assumptions: tuple[str, ...],
+    demand_deltas: dict | None = None,
 ) -> tuple[PhaseMemoryTimingEvidence, Any | None]:
     phase_cache = tuple(item for item in cache_accesses if item.phase_id == phase_id)
     read_bytes, write_bytes = shared_bytes
@@ -533,6 +539,11 @@ def _phase_memory_timing(
         "l1_5": sum(item.l1_5_bytes_per_phase_occurrence for item in phase_cache),
         "smem": read_bytes + write_bytes,
     }
+    for resource in ("ddr", "l2"):
+        amounts[resource] += (demand_deltas or {}).get((phase_id, resource), 0.0)
+        if amounts[resource] < -1e-6:
+            raise ValueError("observed demand selection produced negative bytes")
+        amounts[resource] = max(0.0, amounts[resource])
     access_ids = tuple(
         dict.fromkeys(
             access_id for item in phase_cache for access_id in item.semantic_access_ids
@@ -749,6 +760,11 @@ def bind_source_memory_costs(
                 )
             )
         )
+        from .observed_inputs import select_memory_demands
+        demand_deltas, observed_evidence = select_memory_demands(
+            source_dag, cache_accesses, source_work, parameter_bindings,
+            buffer_shape_overrides, scalar_buffer_values,
+        )
         resolved = []
         for phase in source_phases.phases:
             if phase.phase_id in unresolved:
@@ -775,6 +791,7 @@ def bind_source_memory_costs(
                     loaded=loaded,
                     arch=arch,
                     assumptions=assumptions,
+                    demand_deltas=demand_deltas,
                 )
             )
         return TileSightMemoryCostProjection(
@@ -797,12 +814,18 @@ def bind_source_memory_costs(
             _access_dispositions(
                 source_dag, source_work, cache_accesses, standalone_accesses
             ),
+            observed_evidence,
         )
 
     hierarchy = evaluate_cache_projection(
         projection, tilesight_revision=loaded.revision
     )
     cache_accesses = (*_cache_access_evidence(projection, hierarchy), *standalone_global)
+    from .observed_inputs import select_memory_demands
+    demand_deltas, observed_evidence = select_memory_demands(
+        source_dag, cache_accesses, source_work, parameter_bindings,
+        buffer_shape_overrides, scalar_buffer_values,
+    )
     shared = _shared_bytes_by_phase(source_work, standalone_accesses)
     source_phases = source_work.phases
     assumptions = tuple(
@@ -825,6 +848,7 @@ def bind_source_memory_costs(
             loaded=loaded,
             arch=arch,
             assumptions=assumptions,
+            demand_deltas=demand_deltas,
         )
         for phase in source_phases
     )
@@ -860,6 +884,7 @@ def bind_source_memory_costs(
         access_dispositions=_access_dispositions(
             source_dag, source_work, cache_accesses, standalone_accesses
         ),
+        observed_demand_evidence=observed_evidence,
     )
 
 

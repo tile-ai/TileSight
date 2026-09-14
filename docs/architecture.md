@@ -9,10 +9,10 @@
 | contracts | 类型、格式、摘要和纯结构校验；只依赖标准库和本层 | 数据按子域集中定义 |
 | model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 现场对象和推导行为由model拥有 |
 | report | 消费结果数据，生成统一视图、HTML 与 CSV | 可显示模型或runtime数据，不执行分析或采集 |
-| runtime | 接收执行请求并返回实测结果 | 仅有合同、Protocol与not_run占位；执行器待实现 |
+| 仓库顶层 runtime | 独立 NCU 采集、导入和报告；可选回灌后重跑模型 | observation v2；独立 wheel，根包不依赖它。旧根包内 CUPTI v1 仍为 not_run 占位 |
 | tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | 仓库脚本按cases/scan/capture/compare组织，不随wheel安装 |
 
-包仍只有一个 distribution：`tilesight-for-tilelang`。上述名称表示代码职责，不表示需要分别发布多个 Python 包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
+模型与共享报告发布为 `tilesight-for-tilelang`；仓库顶层 `runtime/` 单独发布为 `tilesight-tilelang-runtime`。其采集、导入与报告仅依赖标准库，源信息准备和联合分析才调用根包。其余目录表示代码职责，不是独立安装包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
 
 数据流为：Python kernel → TIR → 语义事实与 phase 图 → 架构无关 Work → TileSight 输入与模型结果 → 报告视图/HTML/CSV。现有实验工具另行采集 CUPTI 等观测，必须保留 kernel 身份、输入与环境来源后才能与模型结果对比。
 
@@ -42,6 +42,6 @@ Typed copy 的请求 tile 与有效 global 载荷分开处理：`model/work/vali
 
 报告数据入口、兼容边界和文件输出方式见[报告指南](reporting.md)。新 `report` 包只消费数据并执行结构校验；旧顶层报告入口另外保留现场对象适配及完整模型校验，不能把两种入口的校验强度混为一谈。
 
-扫描工具的真实目录、稳定命令和来源清单见[工具指南](tools.md)；runtime合同及未执行占位见[runtime指南](runtime.md)。已有采集脚本仍是实验工具，不能通过调用占位runtime来执行它们。
+扫描工具的真实目录、稳定命令和来源清单见[工具指南](tools.md)；NCU 采集和联合分析见[runtime 使用说明](../runtime/README.md)。旧 CUPTI 合同及未执行占位单列在[兼容说明](runtime.md)，不代表 NCU 执行器。已有批次采集脚本仍是实验工具。
 
 本文件和[数据格式指南](data-contracts.md)描述当前代码。中文README、用户指南和[团队迁移指南](development.md)已重写；安装验收记录单独存放。执行证据在 `docs/refactor-20260911/`；已退役的初始原型从Git历史恢复，见[清理记录](internal/repository-cleanup-20260911-cn.md)。历史记录不能代替当前用户接口说明。

@@ -6,7 +6,7 @@ model. Original phase, memory and dependency evidence remains authoritative.
 
 import json
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from math import ceil, isclose, prod
 
 from tilesight_for_tilelang.contracts import canonical_json, content_digest
@@ -58,7 +58,7 @@ def _h200_wgmma_residency_evidence(source):
     )
 
 
-def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=None):
+def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=None, buffer_shape_overrides=None):
     semantic = source.bundle.semantic
     if semantic.launch is None:
         raise ValueError("source pipeline requires a single static launch")
@@ -98,7 +98,7 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
     source_limiting_resources = tuple(
         k for k, v in capacities.items() if v == source_capacity
     )
-    return (
+    result = (
         grid,
         block,
         residency,
@@ -148,6 +148,37 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
             "shared_capacity_source": "official H200 configurable_smem_capacity",
         },
     )
+    from .observed_inputs import validate_source
+    inputs = validate_source(source)
+    if inputs is not None and inputs.execution is not None:
+        from tilesight_for_tilelang.model.graph.synchronization import periodic_source_context_digest
+        context = periodic_source_context_digest(replace(source, observed_inputs=None), parameters, buffer_shape_overrides, scalar_buffer_values)
+        if context != inputs.context_digest:
+            spatial = dict(result[3])
+            spatial["observed_execution_decision"] = {"status": "not_applied", "reason": "execution_cost_context_mismatch", "context_digest": context}
+            return grid, block, residency, spatial
+        observed = inputs.execution
+        padded = lambda shape: tuple(shape) + (1,) * (3 - len(shape))
+        if padded(grid) != observed.grid or padded(block) != observed.block:
+            raise ValueError("observed launch differs from source workload; re-extract matching configuration")
+        if observed.sm_count != int(arch.sm_count):
+            raise ValueError("observed SM count differs from official architecture")
+        actual_capacity = min(value for _, value in observed.capacity_limits)
+        spatial = dict(result[3])
+        spatial["source_estimate"] = dict(result[3])
+        spatial.update(
+            observed_execution=asdict(observed),
+            observed_physical_ctas_per_sm=actual_capacity,
+            selected_ctas_per_sm=actual_capacity,
+            modeled_ctas_per_sm=actual_capacity,
+            limiting_resources=tuple(k for k, v in observed.capacity_limits if v == actual_capacity),
+            residency_policy={"id": "observed_theoretical_capacity.v1", "is_hardware_limit": True,
+                              "assumption": "NCU theoretical resource limits; actual submitted/supported capacity is in official grid results"},
+            scope="observed theoretical launch capacity; not achieved occupancy",
+            observation_digest=inputs.observation_digest,
+        )
+        return grid, block, actual_capacity, spatial
+    return result
 
 
 def source_grid_evidence(spatial, results):
@@ -167,7 +198,7 @@ def source_grid_evidence(spatial, results):
 
 
 def model_source_pipeline_grid(
-    source, loaded, schedule, parameters=None, scalar_buffer_values=None
+    source, loaded, schedule, parameters=None, scalar_buffer_values=None, buffer_shape_overrides=None
 ):
     from tilesight_for_tilelang.model.backends.tilesight.native import (
         FiniteOrderResult,
@@ -178,7 +209,7 @@ def model_source_pipeline_grid(
     costs = schedule.costs
     arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
     grid, block, residency, spatial = source_launch_residency(
-        source, arch, parameters, scalar_buffer_values
+        source, arch, parameters, scalar_buffer_values, buffer_shape_overrides
     )
     ir = loaded.modules["tilesight.tilesight_new_api.ir"]
     frontend = loaded.modules["tilesight.tilesight_new_api.frontend"]
@@ -316,6 +347,7 @@ def model_source_pipeline_grid(
         ordered_range_s=(best.kernel_body_s, worst.kernel_body_s),
         operation_cost_digest=costs.operation_cost.digest(),
         memory_cost_digest=costs.memory_cost.digest(),
+        _memory_cost=costs.memory_cost,
         assumptions=assumptions,
         source_pipeline_evidence={
             "periodic_schedule_digest": content_digest(schedule.payload()),

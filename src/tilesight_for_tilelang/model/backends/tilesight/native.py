@@ -133,6 +133,7 @@ class SourceNativeLatencyProjection:
         default=None, repr=False, compare=False
     )
     source_pipeline_evidence: dict[str, Any] | None = None
+    _memory_cost: TileSightMemoryCostProjection | None = field(default=None, repr=False, compare=False)
 
     @property
     def effective_execution_region_plan(self) -> ExecutionRegionPlan | None:
@@ -2947,7 +2948,7 @@ def _model_serial_official_bound(
         _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
         arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
         launch_grid, launch_block, residency, spatial = source_launch_residency(
-            source_dag, arch, parameter_bindings, scalar_buffer_values
+            source_dag, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides
         )
         work_by_phase = {item.phase_id: item for item in work.phases}
         kernel_ir, region_ir, region, phase_timings = _build_recursive_official_ir(
@@ -3067,6 +3068,7 @@ def _model_serial_official_bound(
                 ordered_range_s=(lower.kernel_body_s, upper.kernel_body_s),
                 operation_cost_digest=operation.digest(),
                 memory_cost_digest=memory.digest(),
+                _memory_cost=memory,
                 periodic_digest=_digest_payload(
                     {
                         "mode": "scenario_set",
@@ -3134,6 +3136,7 @@ def _model_serial_official_bound(
             ordered_range_s=(order.kernel_body_s, order.kernel_body_s),
             operation_cost_digest=operation.digest(),
             memory_cost_digest=memory.digest(),
+            _memory_cost=memory,
             periodic_digest=_digest_payload(
                 {
                     "mode": "serialized_official_bound",
@@ -3200,7 +3203,7 @@ def model_source_native_latency(
 
             try:
                 return model_source_pipeline_grid(source_dag, loaded, pipeline_projection._source_pipeline,
-                                                  parameter_bindings, scalar_buffer_values)
+                                                  parameter_bindings, scalar_buffer_values, buffer_shape_overrides)
             except ValueError as error:
                 return SourceNativeLatencyProjection(loaded.revision, "H200_SXM.microbench", "unsupported",
                     "unsupported", reason="source_pipeline_grid_unsupported: " + str(error))
@@ -3375,7 +3378,7 @@ def model_source_native_latency(
         _evidence, timings = _combined_timings(source_dag, loaded, operation, memory)
         arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
         launch_grid, launch_block, residency, spatial = source_launch_residency(
-            source_dag, arch, parameter_bindings, scalar_buffer_values
+            source_dag, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides
         )
         resolved = resolve_source_integer_bindings(
             source_dag.bundle.semantic,
@@ -3488,6 +3491,7 @@ def model_source_native_latency(
                 ordered_range_s=(best.kernel_body_s, best.kernel_body_s),
                 operation_cost_digest=operation.digest(),
                 memory_cost_digest=memory.digest(),
+                _memory_cost=memory,
                 periodic_digest=periodic.digest(),
                 execution_plan_digest=execution_plan.digest(),
                 assumptions=(
@@ -3565,6 +3569,7 @@ def model_source_native_latency(
             ordered_range_s=(min(values), max(values)),
             operation_cost_digest=operation.digest(),
             memory_cost_digest=memory.digest(),
+            _memory_cost=memory,
             periodic_digest=periodic.digest(),
             execution_plan_digest=execution_plan.digest(),
             assumptions=(
