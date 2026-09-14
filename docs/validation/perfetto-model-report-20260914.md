@@ -88,3 +88,20 @@ missing/unsupported evidence, structural errors and timestamp expansion bounds.
 The final source digest uses the existing compact identity codec, consistent
 with the HTML/CSV source view digest; JSON publication uses the separate pretty
 document codec.
+
+## 发布前复核（2026-09-14）
+
+主 session 重新检查全部导出实现、公共接口、文档及测试。远端 main 在复核时仍为
+`474b45b`；本功能不修改模型、runtime 或主工作树中的 shuffle/dependency 文件。
+本次发布可直接从该基线快进，但不代表其他未提交修改已经完成集成验证。
+
+- Perfetto 转换、官方导入及 source 报告测试：26 passed，无跳过。
+- 其余 renderer、validation、report boundary 测试：22 passed、1 failed。
+  唯一失败仍为上述 `work_observability` 合同遗漏；从基线 git 对象独立提取 AST
+  复现，确认生产端、合同和测试三个文件均未被本功能修改，不以跳过或改预期掩盖。
+- 五份冻结 HTML/CSV 及视图的数值/文件摘要验证通过；报告导入不依赖模型后端。
+- `git diff --check` 通过。文档明确 Perfetto 直接使用 source payload，HTML/CSV
+  使用共享视图，避免“所有渲染器都使用同一视图”的歧义。
+
+结论：可作为周期流水导出功能发布。GQA/Sum/GELU 阶段起点缺失、浏览器视觉检查
+尚未执行、既有合同遗漏继续作为明确限制；不将其描述为完整 kernel 时间线支持。

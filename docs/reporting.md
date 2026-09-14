@@ -56,7 +56,7 @@ html_path = render_report_html(payload, "report.html")
 tables_path = render_report_tables(payload, "report-tables")
 ```
 
-从 Python 模型直接取得结果时，传入 `result.payload()`，不要把含有 TIR、TileSight 对象的现场模型对象交给报告包。`build_report_view_model(payload)` 返回 `contracts.report.ReportViewModel`；其中的 `ReportTable` 和时间线记录是所有渲染器共用的数据格式。
+从 Python 模型直接取得结果时，传入 `result.payload()`，不要把含有 TIR、TileSight 对象的现场模型对象交给报告包。`build_report_view_model(payload)` 返回 `contracts.report.ReportViewModel`；其中的 `ReportTable` 和时间线记录供 HTML/CSV 展示使用。Perfetto 导出器直接读取经过校验的 source payload，以保留视图中未包含的依赖和 best/worst 调度证据；它不重新建模。
 
 两个文件输出函数都返回解析后的 `Path`。默认 `overwrite=False`，已有目标会报错；明确需要替换时才传 `overwrite=True`。CSV 目录包含表格、原始 `report.json` 和文件摘要索引 `index.json`。HTML 是单个离线文件。文件锁、暂存发布、HTML 转义和 CSV 单元格防公式处理沿用既有实现。
 
