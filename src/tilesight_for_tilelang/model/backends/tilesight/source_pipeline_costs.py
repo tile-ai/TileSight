@@ -136,6 +136,7 @@ class OfficialPipelineSchedule:
                 ],
                 "rejected_finite_candidates": self.rejected_candidates,
                 "source_order_candidate": self.source_order_candidate,
+                "report_schedule": self.report_schedule_payload(),
             }
         width = self.costs.periodic.logical_iterations_per_period
         return {
@@ -156,6 +157,82 @@ class OfficialPipelineSchedule:
             ],
             "rejected_finite_candidates": self.rejected_candidates,
             "source_order_candidate": self.source_order_candidate,
+            "report_schedule": self.report_schedule_payload(),
+        }
+
+    def report_schedule_payload(self):
+        """Serialize the already consumed template and official witness references.
+
+        This view performs no scheduling or timing binding. Finite helper results
+        do not expose starts and therefore cannot provide phase placement.
+        """
+        costs = self.costs
+        result = {
+            "schema_version": "source-pipeline-report-schedule/v1",
+            "schedule_id": "source-pipeline:" + costs.data_proof.projection_digest,
+            "finite_placement": {
+                "status": "unavailable",
+                "reason": "official_finite_result_has_no_phase_starts",
+            },
+        }
+        if costs.periodic is None:
+            return {**result, "status": "unavailable", "kind": "finite_source_order_candidate",
+                    "unavailable_reason": "official_finite_result_has_no_phase_starts",
+                    "identity": self.identity_payload()}
+        template = costs._template_dag
+        phases = {p.name: p for p in template.phases}
+        prefix = "tilesight_periodic.source_pipeline"
+        nodes = []
+        for node in costs.periodic.nodes:
+            phase = phases[node.id]
+            nodes.append({
+                "node_id": node.id, "source_phase_id": node.source_phase_id,
+                "representative_instance_id": node.representative_instance_id,
+                "actor_id": node.actor_id, "kind": node.kind, "position": node.position,
+                "workload_owner": node.workload_owner, "latency_s": phase.latency,
+                "resources": [{"resource": r.resource, "service_time_s": r.service_time,
+                               "offset_s": r.offset} for r in phase.resources],
+                "timing_source_path": prefix + ".costs.timing_instances" if node.workload_owner else None,
+                "timing_source": "official_template_workload_timing" if node.workload_owner else "official_template_zero_work_endpoint",
+            })
+        dependencies = []
+        for index, (edge, official) in enumerate(zip(costs.periodic.edges, template.dependencies, strict=True)):
+            if (edge.source_id, edge.target_id, edge.iteration_distance) != (
+                    official.source, official.target, official.iteration_distance):
+                raise ValueError("report template dependency identity mismatch")
+            dependencies.append({
+                "edge_id": f"edge:{index}", "source_node_id": official.source,
+                "target_node_id": official.target, "source_endpoint": edge.source_endpoint,
+                "target_endpoint": "start", "iteration_distance": official.iteration_distance,
+                "min_delay_s": phases[official.source].latency if official.min_delay is None else official.min_delay,
+                "reason": edge.reason, "evidence_ids": edge.evidence_ids,
+                "source_path": f"{prefix}.costs.periodic_projection.edges[{index}]",
+            })
+        return {**result, "status": "available", "kind": "periodic_template",
+            "provenance": {
+                "upstream_revision": costs.operation_cost.upstream_revision,
+                "architecture": costs.operation_cost.architecture,
+                "official_callable": "tilesight.fused_op_pipeline_wave.periodic_schedule.schedule_periodic_dag",
+                "projection_digest": costs.data_proof.projection_digest,
+                "template_digest": content_digest(template),
+                "operation_cost_digest": costs.operation_cost.digest(),
+                "memory_cost_digest": costs.memory_cost.digest(),
+            },
+            "period": {"unit": "combined_period",
+                "logical_iterations_per_period": costs.periodic.logical_iterations_per_period,
+                "verified_window_ids": costs.periodic.verified_windows,
+                "coordinates": [asdict(c) for c in costs.periodic.coordinates],
+                "time_scope": "local_periodic_steady_state", "finite_time_origin_s": None},
+            "nodes": nodes, "dependencies": dependencies,
+            "scenarios": {name: {
+                "witness_path": f"{name}_periodic_witness",
+                "witness_digest": content_digest(witness.to_dict()),
+                "combined_ii_s": witness.ii, "search_complete": self.search_complete,
+            } for name, witness in (("best", self._envelope.best), ("worst", self._envelope.worst))},
+            "counts": {"template_nodes": len(nodes),
+                "workload_nodes": sum(n.workload_owner for n in costs.periodic.nodes),
+                "dependencies": len(dependencies),
+                "boundary_instances": len(costs.periodic.boundary_instance_ids)},
         }
 
 

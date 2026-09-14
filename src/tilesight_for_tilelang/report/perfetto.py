@@ -60,8 +60,8 @@ def _assign_tracks(slices: list[dict]) -> list[dict]:
     for (category, name), events in sorted(groups.items()):
         lanes: list[tuple[int, int, int]] = []
         for event in sorted(events, key=lambda e: (e["ts"], e["name"])):
-            start = math.floor(event["ts"] * 1000)
-            end = math.ceil((event["ts"] + event["dur"]) * 1000)
+            start = event["args"].get("display_start_ns", math.floor(event["ts"] * 1000))
+            end = event["args"].get("display_end_ns", math.ceil((event["ts"] + event["dur"]) * 1000))
             lane = next((i for i, (_, previous_start, previous_end) in enumerate(lanes)
                          if start > previous_start and start >= previous_end), len(lanes))
             if lane == len(lanes):
@@ -178,7 +178,7 @@ def _loop_slices(loop: dict, index: int, scenario: str, count: int, metadata: di
 
 def build_perfetto_trace(
     payload: dict[str, Any], *, loop_id: str | None = None,
-    scenario: str = "best", iterations: int = 4,
+    scenario: str = "best", iterations: int = 4, schedule_id: str | None = None,
 ) -> dict[str, Any]:
     """Build one source-model loop/scenario trace; no model execution or GPU access.
 
@@ -206,9 +206,26 @@ def build_perfetto_trace(
         "unplaced_native_phase_count": len(native.get("phase_timings", [])),
         "assumptions": (payload.get("value_analysis") or {}).get("assumptions", []),
     }
-    selected = _select_loop(payload.get("tilesight_periodic", {}).get("loops", []), loop_id)
+    if loop_id is not None and schedule_id is not None:
+        raise ValueError("select loop_id or schedule_id, not both")
+    periodic = payload.get("tilesight_periodic", {})
+    loops = periodic.get("loops", [])
+    pipeline = periodic.get("source_pipeline")
+    if schedule_id is not None:
+        if not pipeline or (pipeline.get("report_schedule") or {}).get("schedule_id") != schedule_id:
+            raise ValueError("unknown source schedule_id")
+    if loops and pipeline and loop_id is None and schedule_id is None:
+        raise ValueError("select loop_id or schedule_id for ambiguous schedule sources")
+    use_pipeline = pipeline is not None and loop_id is None and (not loops or schedule_id is not None)
+    selected = None if use_pipeline else _select_loop(loops, loop_id)
     events = []
-    if selected is not None and payload["status"] != "failed":
+    if use_pipeline and payload["status"] != "failed":
+        from ._source_schedule import source_schedule_events
+        try:
+            events = source_schedule_events(payload, scenario, iterations, metadata)
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ValueError("malformed source schedule payload") from error
+    elif selected is not None and payload["status"] != "failed":
         index, loop = selected
         trip_count = loop.get("iterations")
         if trip_count is not None and (type(trip_count) is not int or trip_count < 0):
@@ -217,10 +234,10 @@ def build_perfetto_trace(
         metadata.update(expanded_repetitions=count, loop_iterations=trip_count,
                         repetition_range=[0, count], repetition_range_end_exclusive=True)
         events = _loop_slices(loop, index, scenario, count, metadata)
-    metadata["coverage_reason"] = (
+    metadata.setdefault("coverage_reason", (
         "Available scheduled phases in a bounded local window" if metadata["phase_slices"]
         else "No usable periodic phase starts; native durations have no placement"
-    )
+    ))
     events.extend([
         {"ph": "M", "pid": 1, "tid": 1, "name": "process_name", "args": {"name": f"TileSight model / {scenario} / {metadata['coverage']}"}},
         {"ph": "M", "pid": 1, "tid": 1, "name": "thread_name", "args": {"name": "Model scope and evidence"}},
@@ -235,9 +252,10 @@ def build_perfetto_trace(
 def render_report_perfetto(
     payload: dict[str, Any], path: str | Path, *, loop_id: str | None = None,
     scenario: str = "best", iterations: int = 4, overwrite: bool = False,
+    schedule_id: str | None = None,
 ) -> Path:
     """Write Chrome Trace JSON for opening in https://ui.perfetto.dev."""
-    trace = build_perfetto_trace(payload, loop_id=loop_id, scenario=scenario, iterations=iterations)
+    trace = build_perfetto_trace(payload, loop_id=loop_id, scenario=scenario, iterations=iterations, schedule_id=schedule_id)
     destination = Path(path).expanduser().resolve()
     with _exclusive_target_lock(destination, boundary="report.perfetto"):
         if destination.is_dir() or (destination.exists() and not overwrite):

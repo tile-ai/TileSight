@@ -55,3 +55,5 @@
 第 2 步：完成，独立最终 PASS，见[代表性联合验证](../validation/runtime-representatives-20260914-cn.md)。GEMM/GQA/Sum 新 NCU 均取得，纯模型不变；GEMM/Sum 采用资源条件与四组访存量，GQA 仅采用资源条件，有限异步实例计数尚未传给访存绑定器。跨进程身份、显式编译/动态 shape 以及普通 periodic 发生次数问题已修复并测试。后续第 3 步要复查 GQA 这项未采用原因；owner 的 `persistent_assignment` 标签不能直接当成 kernel 分类。
 
 第 3 步：完成，独立最终 PASS，见[有限流水验证](../validation/nonuniform-finite-pipeline-20260914-cn.md)。原 BMM 完整 Python 文件入口产生 8.124261060 ms 有限候选时间，按真实执行结构分为 16/116 个 CTA；不声称最优 II，不作新 CUPTI 精度结论。GQA 的旧真实观测重放已采用执行条件及四组访存量，分配守恒，四例纯模型不变。非均匀执行类的 runtime 反馈和多波组合仍是明确的后续范围。下一步补实际调度记录的 Perfetto 出口。
+
+第 4 步：完成，独立最终 REVIEW PASS，见[Perfetto 验证](../validation/perfetto-source-schedule-export-20260914-cn.md)。GQA 直接导出官方 witness 和模板 Timing，4 周期含 528 节点、272 资源区间、663 条依赖；真实官方解析器及隔离安装验证通过。显示坐标显式量化为整数 ns，原始模型秒值完整保留；不推断 finite 起点。68 项相关测试通过。重放结构、Work、Timing、witness、finite/native 数值不变，前端 stable_id 及派生证明摘要的重建差异独立披露，不误称整包 identity 不变。下一步按[新全仓记录](../validation/tileops-full-scan-20260914-cn.md)启动 735 项大参数扫描，期间只记录不修代码。

@@ -31,6 +31,16 @@ render_report_perfetto(payload, "model-best.trace.json", scenario="best", iterat
 循环轮数。repeat 0 等索引表示有限稳态重复示意，并非实际首轮、收尾或完整
 grid 的每个 CTA 排程；不同循环/方案不共享时间原点。
 
+source-pipeline 的新 `report_schedule` 出口可直接展示官方 witness，保留每个
+排程节点 ID，即使多个节点来自同一个 source phase。只有一个来源时自动选择；
+同时存在旧 loop 和新 schedule 时，用 `loop_id` 或 `schedule_id` 明确指定。
+新出口的 `iterations` 以 combined period 为单位，并限制在连续的已验证窗口；
+一个 period 可包含多个逻辑迭代。`best` / `worst` 指周期 witness，详情另列 native
+实际选中的候选，两者不按名称混同。source-pipeline 依赖通过零时端点标记保留
+真实 start/done 时间，工作归属取 `workload_owner`，零耗时工作不会被丢弃。
+新 source-pipeline 图在显示边界把开始、结束量化到最近整数纳秒（半纳秒向上），
+再写微秒时间字段，以避免解析器对很长小数的误读；详情保留原始模型秒值。
+
 `model.phase_completion` 展示 phase 的模型完成区间，
 `model.resource_service` 展示各资源的 offset/service 窗口。它们不是 GPU
 线程或实测利用率。依赖箭头连接 k 到 k + iteration_distance；边界外端点
@@ -41,8 +51,9 @@ grid 的每个 CTA 排程；不同循环/方案不共享时间原点。
 JSON 时间单位是微秒，Perfetto 内部会量化到纳秒：极短模型 phase 可显示为
 零宽，导出器不会拉长时间。模型 kernel 总延迟仅保留在说明中，不与局部周期
 轴对齐。只有有限 phase 耗时而没有调度起点时，生成 metadata-only 文件；
-不会通过累加耗时构造流水。目前核验的 GQA、sum、GELU replay 文件属于这种
-情况。HTML/CSV 继续展示完整表格、诊断和原始证据。
+不会通过累加耗时构造流水。旧 GQA replay 若缺少结构化出口，可重放正式模型
+入口获得新 payload；是否可展示由排程证据决定。HTML/CSV 继续展示完整表格、
+诊断和原始证据。
 
 实现与验证边界见 [设计](design/perfetto-model-report-20260914.md) 和
 [验证记录](validation/perfetto-model-report-20260914.md)。

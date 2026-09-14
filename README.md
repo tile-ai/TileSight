@@ -91,7 +91,8 @@ render_report_perfetto(
 - 展示阶段完成区间、资源服务窗口及跨轮依赖；这些是**模型预测，不是 GPU 实测时间线**。
 - 每个文件选择一个周期循环和 `best` 或 `worst` 调度方案；多个循环时指定 `loop_id`。默认展开 4 轮，最多 32 轮，不超过已知循环次数。
 - 展示的是局部稳态流水，不包含启动、收尾及完整 grid 中所有 CTA 的执行位置。
-- 没有周期起点的结果只导出说明信息，不会通过累加阶段耗时编造流水。目前验证过的 GQA、Sum、GELU 结果属于这种情况；不能仅凭 kernel 名称判断能否展示。
+- source-pipeline 结果可从官方周期 witness 显示 GQA 等流水，保留节点和依赖的 start/done 端点；其展开单位是 combined period（可能包含多个逻辑迭代）。同时存在旧 loop 与新排程时，用 `loop_id` 或 `schedule_id` 明确选择。
+- 没有结构化周期起点的结果（包括 finite-only 结果）只导出说明信息，不会通过累加阶段耗时编造流水；旧 GQA JSON 可重放模型获得新出口，不能仅凭 kernel 名称判断能否展示。
 
 HTML/CSV 继续用于阅读结论和表格。完整参数与数据边界见[报告指南](docs/reporting.md)。
 

@@ -34,6 +34,8 @@ def test_finite_schedule_payload_has_no_periodic_witness_or_ii():
     assert payload["search_complete"] is False
     assert payload["best_logical_ii_s"] is payload["logical_iterations_per_period"] is None
     assert "best_periodic_witness" not in payload
+    assert payload["report_schedule"]["status"] == "unavailable"
+    assert payload["report_schedule"]["unavailable_reason"] == "official_finite_result_has_no_phase_starts"
     assert schedule.candidates[0][0] == "finite_source_order"
     assert schedule.candidates[0][1].makespan_s == pytest.approx(5e-9)
     assert payload["source_order_candidate"]["periodic_unavailable_reason"] == "nested_async_time_axes_not_aligned"
