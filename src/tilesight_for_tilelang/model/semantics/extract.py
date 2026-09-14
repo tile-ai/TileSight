@@ -15,6 +15,7 @@ from tilesight_for_tilelang.identity import stable_plan_id
 from tilesight_for_tilelang.model.frontend.ir import expr_value, ir_value
 from tilesight_for_tilelang.contracts.core import CensusReport, Diagnostic, FactSource, IRSnapshot
 from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface, resolve_tir_call_surface
+from tilesight_for_tilelang.model.semantics.catalog.shuffle_calls import shuffle_call_rule
 from tilesight_for_tilelang.model.semantics.registry import (
     get_semantic_tileop_handler,
     register_semantic_tileop_handler,
@@ -1005,6 +1006,23 @@ class _SemanticExtractor:
             call_fact_id = self._record_call(node, call_occurrence, call_payload)
             self.call_id_by_result_expr[expression_id] = call_fact_id
             self.call_payload_by_result_expr[expression_id] = call_payload
+            shuffle = shuffle_call_rule(call_payload.call_identity)
+            if shuffle is not None and resolve_tir_call_surface(node) is not None:
+                member = shuffle.member(
+                    call_fact_id, expression_id, operands,
+                    int(node.args[0].value), int(node.args[3].value),
+                    tuple(axis.id for axis in self.axes if axis.id in self.axis_stack
+                          and (axis.binding_tag or "").startswith("threadIdx")),
+                )
+                expression_index = next(
+                    index for index, item in enumerate(self.expressions)
+                    if item.id == expression_id
+                )
+                self.expressions[expression_index] = replace(
+                    fact, source=replace(fact.source, details={
+                        **dict(fact.source.details), "warp_shuffle": member,
+                    }),
+                )
         if effectful_call_surface is not None:
             call_occurrence = opaque_call_occurrence or occurrence_id
             # Argument loads remain owned by the enclosing value expression.
@@ -1808,6 +1826,23 @@ class _SemanticExtractor:
             candidate = _scalar(value.args[0])
             external_callee = candidate if type(candidate) is str else None
         registered_surface = resolve_tir_call_surface(value)
+        if registered_surface is not None and shuffle_call_rule(name) is not None:
+            # Preserve the shuffle node itself, not only statement arguments.
+            value_id = self._expression(value, occurrence_id)
+            operation_id = self._new_id("operation")
+            operation = SemanticOperationFact(
+                operation_id,
+                self._stable_id("operation", occurrence_id, ("evaluate_shuffle", value_id)),
+                self._source(occurrence_id), (occurrence_id,), "arithmetic", "pending",
+                self._active_domain(occurrence_id), (value_id,),
+                tuple(access.id for access in self.accesses
+                      if occurrence_id in access.occurrence_ids),
+                primitive_identity=name, call_identity=name, side_effect_status="pure",
+                call_occurrence_id=self.call_id_by_result_expr[value_id],
+            )
+            self.operations.append(operation)
+            self._operation_region(occurrence_id, operation)
+            return
         registered_control = registered_surface is not None and set(
             registered_surface.effect_set
         ) <= {"control", "sync"}
@@ -2747,14 +2782,17 @@ class _SemanticExtractor:
         actions: list[CandidateScheduleAction] = []
         assigned_access_ids: set[str] = set()
         for operation in plan.operations:
-            assigned_access_ids.update(operation.access_ids)
+            action_access_ids = tuple(dict.fromkeys((
+                *operation.access_ids, *uses.uniquely_owned_access_ids(operation.id),
+            )))
+            assigned_access_ids.update(action_access_ids)
             surface = resolve_call_surface(operation.call_identity or "")
             actions.append(
                 CandidateScheduleAction(
                     self._new_id("action"),
                     (operation.region_id,),
                     operation_ids=(operation.id,),
-                    access_ids=operation.access_ids,
+                    access_ids=action_access_ids,
                     requested_completion_semantics=(
                         "issue" if surface is not None and surface.synchronization_protocol
                         in {"tma_submit", "wgmma_submit_group"} else "synchronous"
@@ -2769,8 +2807,7 @@ class _SemanticExtractor:
                 access.id
                 for access in plan.accesses
                 if access.id not in assigned_access_ids
-                and len(uses.uses(access.id)) == 1
-                and uses.uses(access.id)[0].owner_fact_id == control.id
+                and uses.owner_ids(access.id) == (control.id,)
             )
             assigned_access_ids.update(control_access_ids)
             actions.append(

@@ -30,6 +30,7 @@ class AccessUseIndex:
         self._uses = {a.id: [] for a in semantic.accesses}
         expressions = {e.id: e for e in semantic.expressions}
         axes = {a.id: a for a in semantic.axes}
+        accesses = {a.id: a for a in semantic.accesses}
 
         def direct_loads(roots):
             seen, pending, found = set(), list(roots), set()
@@ -43,6 +44,10 @@ class AccessUseIndex:
                     continue
                 if expr.access_leaf_id:
                     found.add(expr.access_leaf_id)
+                    access = accesses[expr.access_leaf_id]
+                    pending.extend(access.index_root_ids)
+                    if access.predicate_expr_id:
+                        pending.append(access.predicate_expr_id)
                 pending.extend(expr.operand_ids)
             return found
 
@@ -55,6 +60,16 @@ class AccessUseIndex:
         for op in semantic.operations:
             for aid in op.access_ids:
                 add(aid, op, "operation_operand")
+        explicit = {aid for aid, uses in self._uses.items() if uses}
+        for op in semantic.operations:
+            for aid in op.access_ids:
+                access = accesses[aid]
+                for role, roots in (
+                    ("operation_address", access.index_root_ids),
+                    ("operation_predicate", (access.predicate_expr_id,) if access.predicate_expr_id else ()),
+                ):
+                    for nested in direct_loads(roots) - explicit:
+                        add(nested, op, role)
         # Only unowned loads can have a direct control/header execution owner.
         # Operations already retain all uses of a shared operation-owned access.
         unowned = {aid for aid, uses in self._uses.items() if not uses}
@@ -95,6 +110,13 @@ class AccessUseIndex:
     def regions(self, access_id):
         return tuple(dict.fromkeys(u.region_id for u in self.uses(access_id)))
 
+    def owner_ids(self, access_id):
+        """Roles describe uses; they do not create additional execution owners."""
+        return tuple(dict.fromkeys(u.owner_fact_id for u in self.uses(access_id)))
+
+    def uniquely_owned_access_ids(self, owner_id):
+        return tuple(aid for aid in self._uses if self.owner_ids(aid) == (owner_id,))
+
     def loop_bound_axis_ids(self, access_id):
         ids = {u.owner_fact_id for u in self.uses(access_id) if u.role == "loop_bound"}
         return tuple(
@@ -118,8 +140,8 @@ class AccessRelationIndex:
 
     Block coordinates and explicit inputs are shared within one CTA. Thread and
     temporal coordinates are NOT common symbols, even when their fact IDs match.
-    This bounded query never interprets mutable memory state. Quantity binding
-    belongs to the workload value analysis, not dependence comparison.
+    Bounded private-instance and integer-residue proofs may follow a unique
+    dominating scalar store; they never execute mutable workload values.
     """
 
     def __init__(self, semantic, uses=None):
@@ -130,6 +152,8 @@ class AccessRelationIndex:
         self.accesses = {a.id: a for a in semantic.accesses}
         self._forms = {}
         self._relations = {}
+        from tilesight_for_tilelang.model.graph.dependency_proofs import SourceAccessProofs
+        self.proofs = SourceAccessProofs(semantic, self.uses)
 
     def _form(self, eid, region, stack=frozenset()):
         key = (eid, region)
@@ -214,6 +238,12 @@ class AccessRelationIndex:
         lregions, rregions = self.uses.regions(left_id), self.uses.regions(right_id)
         if len(lregions) != 1 or len(rregions) != 1:
             return result("unknown", False, "nonunique_access_use")
+        exclusion = self.proofs.private_exclusion(left, right, lregions[0], rregions[0])
+        if exclusion:
+            return AccessRelation(left_id, right_id, "disjoint", False,
+                                  "private_invariant_opposite_branches",
+                                  tuple(dict.fromkeys((*evidence, *exclusion))),
+                                  "private_thread_instances_unaligned_iterations")
         if not (
             len(left.index_root_ids)
             == len(right.index_root_ids)
@@ -221,6 +251,11 @@ class AccessRelationIndex:
             == len(right.region_shape)
         ):
             return result("unknown", False, "incomplete_rectangle")
+        modular = self.proofs.modular_disjoint(left, right, lregions[0], rregions[0])
+        if modular:
+            return AccessRelation(left_id, right_id, "disjoint", False,
+                                  "integer_residue_rectangles",
+                                  tuple(dict.fromkeys((*evidence, *modular))))
         all_known, covers = True, True
         for li, ri, ln, rn in zip(
             left.index_root_ids,

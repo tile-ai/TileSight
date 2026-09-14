@@ -20,6 +20,10 @@
 
 `catalog/tilelang/` 仍是维护与来源审计目录，不是第二个生产effect注册表。它可以描述源码位置、selector、fallback和覆盖关系；实际语义含义来自上述surface表。模型不通过维护分类替代语义事实。
 
+基础数学和warp shuffle规则分别维护于 `model/semantics/catalog/math_calls.py` 与 `shuffle_calls.py`，由规则对象生成surface并注册到同一张 `surfaces.py` 表。规则同时提供精确签名、语义opcode及官方通用吞吐近似说明，Work和成本绑定引用同一对象，不再复制调用名分类。Shuffle额外保留mask、width、来源lane表达式、输入值及线程域；它是线程组取值关系，不是新的CTA存储barrier。
+
+访问归属和依赖证明分别由 `model/graph/access_relations.py`、`dependency_proofs.py` 维护。地址表达式中直接执行的读取归属于实际操作，但不追加为copy的第三个tile operand；引用已有变量定义不会重计此前读取。线程私有分支与整数地址不相交证明由统一关系查询提供给建图、依赖和验证消费者，不在最后的diagnostic处过滤。
+
 ## 扩展一种调用
 
 1. 先确认现有surface是否已表达该调用。新的callee与effects映射只能在 `catalog/surfaces.py` 的权威表定义，不能在报告、扫描工具或成本模型里另建一份。

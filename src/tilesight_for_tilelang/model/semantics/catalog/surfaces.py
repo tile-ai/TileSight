@@ -7,6 +7,7 @@ from tilesight_for_tilelang.contracts.semantics.effects import _EFFECT_RANK
 from tilesight_for_tilelang.contracts.semantics.effects import canonical_effect_set
 from tilesight_for_tilelang.contracts.semantics.surface import CallSurface
 from .math_calls import MATH_CALL_RULES, math_call_rule
+from .shuffle_calls import SHUFFLE_CALL_RULES, shuffle_call_rule
 
 
 def _surface(
@@ -175,12 +176,6 @@ _SURFACES = (
     _surface("TIRX.CALL.NEARBYINT.V1", "tirx.nearbyint", "conversion"),
     _surface("TIRX.CALL.CEIL.V1", "tirx.ceil", "conversion"),
     _surface(
-        "TL.CALL.SHFL_XOR_SYNC.V1",
-        "tl.shfl_xor_sync",
-        "pure_arithmetic",
-        semantic_opcode="cuda.shuffle.xor",
-    ),
-    _surface(
         "TL.CALL.ATOMIC_ADD_ELEM_OP.V1",
         "tl.atomic_add_elem_op",
         "memory_read",
@@ -265,6 +260,7 @@ _SURFACES = (
 
 
 _SURFACES += tuple(rule.surface() for rule in MATH_CALL_RULES)
+_SURFACES += tuple(rule.surface() for rule in SHUFFLE_CALL_RULES)
 _BY_KEY = {item.key: item for item in _SURFACES}
 
 
@@ -275,7 +271,14 @@ def resolve_call_surface(
     schema_version: str = "v1",
     result_dtype: str | None = None,
     argument_dtypes: tuple[str, ...] | None = None,
+    argument_literals: tuple[object, ...] | None = None,
 ) -> CallSurface | None:
+    shuffle = shuffle_call_rule(operator) if external_callee is None else None
+    if shuffle is not None and any(
+        item is not None for item in (result_dtype, argument_dtypes, argument_literals)
+    ):
+        if not shuffle.accepts(result_dtype, argument_dtypes, argument_literals):
+            return None
     rule = math_call_rule(operator, external_callee)
     if rule is not None and (result_dtype is not None or argument_dtypes is not None):
         if not rule.accepts(result_dtype, argument_dtypes):
@@ -295,6 +298,10 @@ def resolve_tir_call_surface(call) -> CallSurface | None:
     return resolve_call_surface(
         operator, callee, result_dtype=str(call.dtype),
         argument_dtypes=tuple(str(getattr(arg, "dtype", "unknown")) for arg in args),
+        argument_literals=tuple(
+            int(arg.value) if type(arg).__name__ == "IntImm" else None
+            for arg in args
+        ),
     )
 
 

@@ -10,6 +10,14 @@
 - 现有缓存/流量、有限与周期调度能力受原实现边界限制；不承诺预测所有bank conflict、访存冲突或实现质量损失。
 - 时间是模型估计，不是实际执行测量；误差需要同身份、同计时范围和可核对环境的独立实验判断。
 
+### 2026-09-14源层覆盖更新
+
+- Shuffle目前支持已明确识别的index/down/xor、32位值、完整mask及合法常量width，采用官方CUDA通用吞吐近似；不是shuffle专用通信延迟定标。未知签名仍保留不支持状态。
+- 同一线程私有存储的固定分支、直接地址读取归属及有证据的整数地址不相交已接入统一依赖查询。BMM FP8和TopK原有未定依赖已消除。
+- **待解决：BMM FP8的非均匀CTA尾部。** 固定输入中`132*w + bx < 16384`使不同CTA有效工作轮数不同；当前异步流水投影要求的统一次数条件不成立。源DAG完整，但完整时间仍为`projection_unsupported`，不能把依赖修复描述为BMM端到端延迟已支持。后续应处理执行次数/尾部组合，不按kernel名字绕过检查。
+
+具体结果、输入身份和审阅记录见[shuffle验证](validation/source-shuffle-20260914-cn.md)及[依赖修复验证](validation/source-dependency-closure-implementation-20260914-cn.md)。本轮没有进行新的CUPTI精度比较。
+
 ## 报告与 runtime
 
 已有source/兼容compiled结果可转成统一视图和HTML/CSV。新runtime结果格式也可展示显式提供的CUPTI证据，但当前runtime只有Protocol和 `NotImplementedRuntime`，不会编译、采集或运行GPU。

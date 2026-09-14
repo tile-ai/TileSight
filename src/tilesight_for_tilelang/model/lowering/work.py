@@ -1088,6 +1088,7 @@ def _expression_histogram(
     reuse_evidence: dict | None = None,
 ) -> tuple[tuple[str, str, str, int], ...] | None:
     from tilesight_for_tilelang.model.semantics.catalog.math_calls import math_opcode_rule
+    from tilesight_for_tilelang.model.semantics.catalog.shuffle_calls import shuffle_opcode_rule
 
     roots = list(operation.value_root_ids)
     roots.extend(
@@ -1118,6 +1119,14 @@ def _expression_histogram(
                 "tl.work.expression_reuse_map": graph.occurrence_to_representative,
                 "tl.work.expression_reuse_assumption": "identical pure subexpressions within one operation may share computation; memory work unchanged",
             })
+            members = tuple(
+                {**dict(facts.expressions[eid].source.details["warp_shuffle"]),
+                 "representative_expr_id": representative}
+                for eid, representative in graph.occurrence_to_representative
+                if "warp_shuffle" in facts.expressions[eid].source.details
+            )
+            if members:
+                reuse_evidence["tl.work.warp_shuffle_members"] = members
     except ValueError:
         return None
     stack = list(owned)
@@ -1131,6 +1140,7 @@ def _expression_histogram(
         seen.add(expression_id)
         stack.extend(child for child in expression.operand_ids if child in owned)
         math_rule = math_opcode_rule(expression.opcode)
+        shuffle_rule = shuffle_opcode_rule(expression.opcode)
         opcode = expression.opcode.lower().replace("_", ".")
         if expression.expression_class in {"literal", "reference", "load"}:
             continue
@@ -1149,6 +1159,12 @@ def _expression_histogram(
                 recorded = dict(reuse_evidence.get("tl.work.math_call_assumptions", ()))
                 recorded[math_rule.opcode] = math_rule.cost_assumptions()
                 reuse_evidence["tl.work.math_call_assumptions"] = tuple(sorted(recorded.items()))
+        elif shuffle_rule is not None:
+            category = "arithmetic"
+            if reuse_evidence is not None:
+                recorded = dict(reuse_evidence.get("tl.work.shuffle_call_assumptions", ()))
+                recorded[shuffle_rule.opcode] = shuffle_rule.cost_assumptions()
+                reuse_evidence["tl.work.shuffle_call_assumptions"] = tuple(sorted(recorded.items()))
         elif expression.expression_class == "cast" or opcode == "cast":
             category = "conversion"
         elif opcode in _COMPARE_OPS:
@@ -1214,6 +1230,14 @@ class TileLangSemanticInterpreter:
             intrinsic_axes - enclosing_ids
         )
         base_attrs = dict(result.work.attrs)
+        # Exchange executes once per participating source thread even when its
+        # value is uniform or held in scalar_state and source/delta is constant.
+        # Members belong to this operation's owned expression graph, so users
+        # of a separately owned definition do not repeat the exchange.
+        shuffle_members = base_attrs.get("tl.work.warp_shuffle_members", ())
+        shuffle_thread_axes = {
+            axis_id for member in shuffle_members for axis_id in dict(member)["thread_axis_ids"]
+        }
         intrinsic_thread_axes = frozenset(base_attrs.get("tl.work.intrinsic_execution_axis_ids", ()))
         if base_attrs.get("tl.work.domain_kind") == "thread_collective":
             # The source scalar domain is an enclosing execution loop, not the
@@ -1251,7 +1275,9 @@ class TileLangSemanticInterpreter:
                 if intrinsic_thread_axes or base_attrs.get("tl.work.domain_kind") == "thread_collective":
                     if axis.id in intrinsic_thread_axes:
                         continue
-                elif collective or has_parallel or not (scalar_effect or thread_dependent or lane_local):
+                elif collective or has_parallel or not (
+                    scalar_effect or thread_dependent or lane_local or axis.id in shuffle_thread_axes
+                ):
                     continue
             elif axis.id in intrinsic_axes or axis.id in ownership.lifted_axis_ids:
                 continue
@@ -1831,8 +1857,10 @@ class TileLangSemanticInterpreter:
                 for argument in operation.primitive_payload.arguments
                 for root in argument.value_expr_ids
             )
+        reuse_evidence = {}
         arguments = (
-            _expression_histogram(operation, facts, roots_override=argument_roots)
+            _expression_histogram(operation, facts, roots_override=argument_roots,
+                                  reuse_evidence=reuse_evidence)
             if argument_roots
             else ()
         )
@@ -1868,6 +1896,7 @@ class TileLangSemanticInterpreter:
                 "tl.work.operation_histogram": tuple(sorted(totals.items())),
                 "tl.work.has_sfu": bool(totals.get("sfu")),
                 "tl.work.assumption": "ideal_atomic_without_contention",
+                **reuse_evidence,
             },
             formula="(ideal atomic issue + owned argument computation) * logical domain",
             unit="ops_per_phase_occurrence",

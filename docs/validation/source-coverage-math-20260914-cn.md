@@ -1,6 +1,6 @@
 # 基础数学调用补齐：实现与验证
 
-基线 `039d86a`，功能分支 `fix/source-coverage-math-20260914`。设计经[独立审阅通过](../design/source-coverage-math-review-20260914-cn.md)后实施，最终[独立代码审阅通过](source-coverage-math-code-review-20260914-cn.md)。未提交或push。
+基线 `039d86a`，功能分支 `fix/source-coverage-math-20260914`。设计经[独立审阅通过](../design/source-coverage-math-review-20260914-cn.md)后实施，最终[独立代码审阅通过](source-coverage-math-code-review-20260914-cn.md)。已以 `474b45b` 提交并推送至 GitLab `main`；后续 shuffle 与依赖修复在独立分支进行。
 
 ## 1. 结果和边界
 

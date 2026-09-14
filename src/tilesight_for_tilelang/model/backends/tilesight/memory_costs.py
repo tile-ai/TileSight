@@ -22,6 +22,8 @@ from tilesight_for_tilelang.model.lowering.cache_projection import (
 )
 from tilesight_for_tilelang.contracts.work import AccessProjectionSet
 from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
+from tilesight_for_tilelang.model.graph.access_relations import AccessUseIndex
+from tilesight_for_tilelang.model.queries.values import PURE_VALUE_EFFECTS, SemanticValueIndex
 from tilesight_for_tilelang.model.analysis import SourceDAG
 from tilesight_for_tilelang.model.work.source import (
     SourceWorkProjection,
@@ -155,6 +157,60 @@ def _shared_bytes_by_phase(
     return result
 
 
+def _supplemental_access_accounting(semantic, source_work):
+    """One execution decision for direct address loads outside Work operands.
+
+    A zero main footprint says nothing about evaluating its address. Header
+    loads have their own owners and never inherit a body operation disposition.
+    """
+    uses = AccessUseIndex(semantic)
+    accounting = {x.semantic_operation_id: x for x in source_work.accounting_dispositions}
+    explicit = {aid for op in semantic.operations for aid in op.access_ids}
+    accesses = {a.id: a for a in semantic.accesses}
+    values = SemanticValueIndex(semantic)
+    result_calls = {eid: call for call in semantic.calls for eid in call.result_expr_ids}
+    result = {}
+    for access in semantic.accesses:
+        if access.id in explicit:
+            continue
+        owners = uses.owner_ids(access.id)
+        if not owners or any(owner not in accounting for owner in owners):
+            continue
+        records = [accounting[owner] for owner in owners]
+        phases = {record.phase_id for record in records}
+        dispositions = {record.disposition for record in records}
+        if len(phases) != 1 or len(dispositions) != 1:
+            raise ValueError(f"supplemental access {access.id!r} crosses incompatible Work owners")
+        disposition = dispositions.pop()
+        if disposition == "unused_local_work":
+            # Keep service unless the entire supplementary closure is read-only
+            # and has no volatile/opaque effects. The operation's own purity was
+            # already proved by observable-work analysis.
+            extra = {aid for owner in owners for aid in uses.uniquely_owned_access_ids(owner)} - explicit
+            pure = all(accesses[aid].access_kind == "read" and not accesses[aid].source.details.get("volatile")
+                       for aid in extra)
+            pure = pure and not any(call.resolution != "exact" or "opaque" in call.effect_set
+                                    for call in semantic.calls)
+            pure = pure and not any(a.key in {"volatile", "volatile_scope"} for a in semantic.annotations)
+            for aid in extra:
+                access_fact = accesses[aid]
+                for root in (*access_fact.index_root_ids, access_fact.predicate_expr_id):
+                    if root is None:
+                        continue
+                    for eid in values.value_dependencies(root):
+                        expression = values.expressions[eid]
+                        call = result_calls.get(eid)
+                        if expression.expression_class == "unknown" or (call is not None and
+                                (call.resolution != "exact" or set(call.effect_set) - PURE_VALUE_EFFECTS)):
+                            pure = False
+            if not pure:
+                disposition = "work"
+        elif disposition != "predicate_disabled":
+            disposition = "work"
+        result[access.id] = (owners, phases.pop(), disposition)
+    return result
+
+
 def _standalone_access_projections(
     source_dag: SourceDAG,
     source_work: SourceWorkProjection,
@@ -172,8 +228,12 @@ def _standalone_access_projections(
     phase_index = PhaseFactIndex.build(source_dag.bundle)
     result: dict[str, tuple[str, AccessProjectionSet]] = {}
     buffers = {item.id: item for item in semantic.buffers}
+    supplemental = _supplemental_access_accounting(semantic, source_work)
     for access in semantic.accesses:
         if access.id in operation_access_ids:
+            continue
+        owner = supplemental.get(access.id)
+        if owner is not None and owner[2] in {"predicate_disabled", "unused_local_work"}:
             continue
         phase_ids = phase_index.direct_phase_ids_for_semantic_fact(access.id)
         if len(phase_ids) != 1:
@@ -181,6 +241,8 @@ def _standalone_access_projections(
                 f"standalone semantic access {access.id!r} requires one direct phase; "
                 f"found {phase_ids!r}"
             )
+        if owner is not None and owner[1] != phase_ids[0]:
+            raise ValueError(f"supplemental access {access.id!r} disagrees with its owner phase")
         scope = buffers[access.buffer_id].scope
         if scope not in {"global", "shared", "dynamic_shared"}:
             continue
@@ -315,6 +377,7 @@ def _access_dispositions(
         for item in source_work.accounting_dispositions
     }
     access_owners: dict[str, list[str]] = {}
+    supplemental = _supplemental_access_accounting(semantic, source_work)
     for operation in semantic.operations:
         for access_id in operation.access_ids:
             access_owners.setdefault(access_id, []).append(operation.id)
@@ -337,6 +400,8 @@ def _access_dispositions(
         for item in operation.access.value.valid_regions
         if item.status == "exact" and item.used_bytes == 0
     }
+    zero_valid.update(access_id for access_id, (_, projection) in standalone_accesses.items()
+                      if projection.access_footprints and all(item[3] == 0 for item in projection.access_footprints))
     for access in semantic.accesses:
         owners = tuple(dict.fromkeys(access_owners.get(access.id, ())))
         if owners:
@@ -348,6 +413,8 @@ def _access_dispositions(
                 )
             phase_id = phase_ids.pop()
             work_disposition = dispositions.pop()
+        elif access.id in supplemental:
+            owners, phase_id, work_disposition = supplemental[access.id]
         else:
             direct_phase_ids = PhaseFactIndex.build(
                 source_dag.bundle
@@ -615,6 +682,11 @@ def bind_source_memory_costs(
                   if next(b for b in source_dag.bundle.semantic.buffers if b.id == a.buffer_id).scope == "global"}
     global_counts = {a.access_id: a.bytes_per_phase_occurrence for a in phase_access_work
                      if a.access_id in global_ids}
+    global_counts.update({aid: 0 for aid, (_, _, disposition) in
+                          _supplemental_access_accounting(source_dag.bundle.semantic, source_work).items()
+                          if aid in global_ids and disposition in {"predicate_disabled", "unused_local_work"}})
+    global_counts.update({aid: sum(item[3] for item in projection.access_footprints)
+                          for aid, (_, projection) in standalone_accesses.items() if aid in global_ids})
     no_global_service = (not standalone_global and global_ids == set(global_counts)
                          and all(value == 0 for value in global_counts.values()))
     copy_assumptions = tuple(

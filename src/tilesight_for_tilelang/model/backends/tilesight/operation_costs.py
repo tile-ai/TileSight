@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Literal
 from tilesight_for_tilelang.contracts.work import InterpretedWork, LogicalWorkSpec
 from tilesight_for_tilelang.model.lowering.transfer_contracts import copy_conversion
 from tilesight_for_tilelang.model.semantics.catalog.math_calls import math_opcode_rule
+from tilesight_for_tilelang.model.semantics.catalog.shuffle_calls import shuffle_opcode_rule
 from tilesight_for_tilelang.model.analysis import SourceDAG
 from tilesight_for_tilelang.model.work.source import (
     SourceWorkPhase,
@@ -340,6 +341,9 @@ def _project_official_op(
                     attrs={"semantic_category": category, **dict(
                         math_opcode_rule(opcode).cost_assumptions()
                         if math_opcode_rule(opcode) is not None else ()
+                    ), **dict(
+                        shuffle_opcode_rule(opcode).cost_assumptions()
+                        if shuffle_opcode_rule(opcode) is not None else ()
                     )},
                 )
             )
@@ -458,6 +462,10 @@ def _bind_operation(
             + (
                 math_opcode_rule(binding.work.op_class).cost_assumptions()
                 if math_opcode_rule(binding.work.op_class) is not None else ()
+            )
+            + (
+                shuffle_opcode_rule(binding.work.op_class).cost_assumptions()
+                if shuffle_opcode_rule(binding.work.op_class) is not None else ()
             )
             + (
                 (
