@@ -49,7 +49,10 @@ def capture(request, output, *, ncu="ncu", timeout=600):
         available = query_metrics(ncu, directory, env)
         # Launch/device software metrics are emitted by LaunchStats without assuming
         # they appear in the hardware-counter discovery collection.
-        selected = [s.name for s in METRICS if s.name in available]
+        requested = request.get("metric_keys", [s.key for s in METRICS])
+        selected = [s.name for s in METRICS if s.name in available and s.key in requested]
+        provenance["metric_selection"] = {"requested_keys": requested, "selected_names": selected,
+                                          "software_section": "LaunchStats", "policy": "section metrics may also be emitted; only raw returned values are supported"}
         if not selected:
             raise RuntimeError("no registered hardware metrics advertised")
         argv = [ncu, "--config-file", "0", "--target-processes", "application-only", "--kernel-name-base", request["target"]["name_base"],

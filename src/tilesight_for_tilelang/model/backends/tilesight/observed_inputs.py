@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 from math import isclose, prod
 
 from tilesight_for_tilelang.contracts import content_digest
-from tilesight_for_tilelang.contracts.model_observation import ObservedModelInputs
+from tilesight_for_tilelang.contracts.model_observation import ObservedCacheCounts, ObservedModelInputs
 from tilesight_for_tilelang.model.codec import encode_analysis_plan_bundle
 
 
@@ -19,6 +19,56 @@ def validate_source(source):
     return inputs
 
 
+def _lsu_read_set(semantic, records, directions):
+    """Prove the complete counter contributor set using source facts, not defaults."""
+    from tilesight_for_tilelang.model.lowering.work import _is_direct_ldst_semantics
+    accesses = {a.id: a for a in semantic.accesses}
+    buffers = {b.id: b for b in semantic.buffers}
+    calls = {c.id: c for c in semantic.calls}
+    operations = {}
+    for op in semantic.operations:
+        for key in op.access_ids:
+            operations.setdefault(key, []).append(op)
+    paths, proof = {}, []
+    for access in accesses.values():
+        if buffers[access.buffer_id].scope != "global" or access.access_kind != "read":
+            continue
+        requested = access.requested_transport
+        reason = None
+        if requested == "tma":
+            paths[access.id] = "tma"
+            reason = "explicit semantic TMA transport"
+        elif requested in {"scalar_ldst", "vector_ldst"}:
+            paths[access.id] = "lsu_global"
+            reason = "explicit semantic LDST transport"
+        elif requested is None:
+            ops = operations.get(access.id, [])
+            if len(ops) == 1:
+                op = ops[0]
+                if _is_direct_ldst_semantics(op, access, buffers[access.buffer_id]):
+                    reason = "direct source LDST expression semantics"
+                elif op.kind == "copy":
+                    call = calls.get(op.call_occurrence_id)
+                    targets = [accesses[k] for k in op.access_ids if accesses[k].access_kind == "write"]
+                    if call is not None and call.operator_identity == "tl.tileop.copy" and call.resolution == "exact" and len(targets) == 1 and buffers[targets[0].buffer_id].scope in {"local", "fragment", "register"}:
+                        reason = "exact global-to-private-register copy semantics"
+                if reason:
+                    paths[access.id] = "lsu_global"
+        if reason is None:
+            return [], proof, "unclassified_global_read_counter_contributor"
+        proof.append({"access_id": access.id, "path": paths[access.id], "reason": reason})
+    indices = []
+    for i, item in enumerate(records):
+        if directions[i] != "read":
+            continue
+        kinds = {paths.get(k) for k in item.semantic_access_ids}
+        if kinds == {"lsu_global"}:
+            indices.append(i)
+        elif kinds != {"tma"}:
+            return [], proof, "cache_record_merges_counter_paths"
+    return indices, proof, None
+
+
 def select_memory_demands(source, cache_accesses, source_work, parameters, shapes, scalars):
     """Allocate a measured kernel total across same-scope source demand records.
 
@@ -26,7 +76,7 @@ def select_memory_demands(source, cache_accesses, source_work, parameters, shape
     Per-access occurrence counts provide the normalization back to per-CTA Work.
     """
     inputs = validate_source(source)
-    if inputs is None or not inputs.traffic:
+    if inputs is None or not (inputs.traffic or inputs.cache_counts):
         return {}, ()
     from tilesight_for_tilelang.model.graph.synchronization import periodic_source_context_digest
     context = periodic_source_context_digest(replace(source, observed_inputs=None), parameters, shapes, scalars)
@@ -65,12 +115,26 @@ def select_memory_demands(source, cache_accesses, source_work, parameters, shape
         return {}, ({"status": "not_applied", "reason": "mixed_access_direction_not_separable"},)
     fields = {"ddr": "ddr_bytes_per_phase_occurrence", "l2": "l2_bytes_per_phase_occurrence"}
     overrides, evidence = {}, []
-    for observed in inputs.traffic:
+    for observed in (*inputs.traffic, *inputs.cache_counts):
+        derived = isinstance(observed, ObservedCacheCounts)
         indices = [i for i, d in enumerate(directions) if d == observed.direction]
+        proof, problem = [], None
+        if derived:
+            indices, proof, problem = _lsu_read_set(source.bundle.semantic, cache_accesses, directions)
         weights = [float(getattr(cache_accesses[i], fields[observed.resource])) * counts[i] for i in indices]
         total = sum(weights)
-        record = {"observation": asdict(observed), "scope": "kernel resource/direction/all-path access set", "source_total_bytes": total,
+        record = {"observation": {**asdict(observed), "bytes": observed.bytes}, "scope": f"kernel {observed.resource}/{observed.direction}/{observed.path} access set", "source_total_bytes": total,
                   "status": "not_applied", "allocation_semantics": "source-demand-proportional estimate; not measured phase traffic", "members": []}
+        if derived:
+            record.update(path_proof=proof, derivation={"formula": "(total_sectors - hit_sectors) * 32", "miss_sectors": observed.total_sectors - observed.hit_sectors,
+                "hit_rate": observed.hit_sectors / observed.total_sectors, "consumer": "official make_op_group l2_io bytes",
+                "not_equivalent_to": ["L1.5 hit rate", "all-client L2 flow", "DRAM bytes"],
+                "source": "https://docs.nvidia.com/nsight-compute/ProfilingGuide/#memory-tables"},
+                excluded_paths=[p for p in proof if p["path"] != "lsu_global"])
+        if problem:
+            record["reason"] = problem
+            evidence.append(record)
+            continue
         if total <= 0 or any(counts[i] <= 0 for i in indices):
             record["reason"] = "no_positive_source_weight"
             evidence.append(record)

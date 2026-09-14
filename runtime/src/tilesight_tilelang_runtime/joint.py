@@ -70,7 +70,7 @@ def make_manifest(profile, entry):
             "official_revision": profile.native.upstream_revision, "architecture": profile.native.architecture}
 
 
-def run_joint(observation, entry):
+def run_joint(observation, entry, *, comparison_reference=None):
     from tilesight_for_tilelang.model.backends.tilesight.periodic import schedule_source_dag
     from tilesight_for_tilelang.model.backends.tilesight.native import model_source_native_latency
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import load_official_tilesight
@@ -98,11 +98,7 @@ def run_joint(observation, entry):
     loaded = load_official_tilesight(options["source_root"])
     arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
     spatial = source_launch_residency(observed_source, arch, parameters, {}, shapes)[3]
-    from .associate import metric
-    measured_hz = metric(observation, "sm_frequency_hz")
-    comparison_reasons = ["official builtin capability does not expose a matching cache/replay acquisition reference"]
-    if measured_hz is None or abs(measured_hz / arch.max_freq - 1) > 0.01:
-        comparison_reasons.append("measured SM frequency differs from nominal official capability or is unavailable")
+    from .comparison import environment_comparison
     # Composition remains comparison-only; the formal joint result uses native.
     selected = native.periodic_worst_order if native.scenario_results else native.periodic_best_order
     applied_memory = memory is not None and any(e.get("status") == "applied" for e in memory.observed_demand_evidence)
@@ -114,8 +110,8 @@ def run_joint(observation, entry):
                       "kernel_body_latency_s": None if selected is None else selected.kernel_body_s},
             "baseline_memory": None if baseline_memory is None else baseline_memory.payload(),
             "applied_execution": applied_execution, "applied_memory": applied_memory,
-            "comparison_eligibility": {"eligible": False, "reasons": comparison_reasons, "nominal_sm_hz": arch.max_freq,
-                                       "measured_sm_hz": measured_hz, "policy": "times shown side by side; no error conclusion without comparable acquisition conditions"},
+            "timing_scope": "kernel_body",
+            "comparison_eligibility": environment_comparison(observation, comparison_reference, nominal_sm_hz=arch.max_freq),
             "limitations": ["NCU aggregate allocation estimates Phase demand; no measured Phase duration or overlap",
                             "official builtin capability is unchanged; measured frequency/utilization/duration never reprice costs",
                             "local/spill traffic outside semantic global accesses is not assigned to model phases"]}

@@ -45,6 +45,10 @@ NCU query-metrics、版本、实际 argv、stdout/stderr、CSV、`.ncu-rep` 及�
 只按退出码、artifact 和结构化 CSV 判断执行结果。进程/权限/解析失败写 failed；缺失、
 不支持或单位不符写 partial，绝不填零。输出目录/CLI输出文件已存在会拒绝覆盖。
 标准 raw CSV 支持长表及宽表（必须保留单位行）；多 launch、重复冲突值、symbol 不符拒绝。
+表格内截断/多列/无效身份记录与未闭合引号是结构错误，不丢弃残行；只允许空行或
+单字段`==PROF==`尾部边界，尾部后禁止表格数据，不按日志正文推断状态。原CSV不改写。
+可选`metric_keys`是集中注册表中的唯一key清单；未请求的指标保存missing/not-requested，
+架构未提供的仍是unsupported。LaunchStats可能额外返回软件指标，是否supported只看真实raw值。
 已有 `.ncu-rep` 可先通过官方命令导出：
 
 ```sh
@@ -102,20 +106,42 @@ PrimFunc、规范 IR、有效参数/输入/形状；完整 bundle/context 摘要
 |---|---|
 |A 执行条件|匹配 grid/block/cluster/H200/SM 数及成本上下文后，采用 NCU 理论各资源 CTA/SM 上限。源估计、观测物理容量及官方实际提交/支持数分别保留；achieved occupancy 不作容量|
 |B 访存候选|优先采用同口径全路径 L2/DRAM 分方向流量，按原访问需求与完整 kernel 发生次数分配，保存总量/权重/采用值/Phase集合；本次 native 实际消费对象与digest同源|
-|B 其他计数|LD/ST requests/sectors、cache hit/miss与分母、TMA指标照实报告；无等价需求单位/路径证明不采用。不会用 LSU L1/TEX 替换官方 L1.5 或 TMA|
+|B 命中计数|缺直接L2/read总量时，LSU global-read L1 hit+total sector计数派生miss×32字节，反馈至完整普通LSU读集合的官方L2请求需求；保留原计数、分母、路径证明及按源需求权重分配的采用值|
+|B 其他计数|LD/ST请求、L2 hit/miss、TMA指标照实报告；无等价需求单位/路径证明不采用。不会用 LSU L1/TEX 替换官方 L1.5 或 TMA；L2 miss不能直接当作全部DRAM流量|
 |C 诊断|duration、利用率/IPC/occupancy、stall/barrier、bank/wavefront、local/spill、atomic、动态指令/分支/谓词、频率只报告，不重定标官方能力|
 
 NCU 无法排除 local/spill/atomic 时，全路径访存反馈不采用。没有完整访问 owner、方向混合、
 零权重、异质成本 context、cache request_count 未包含 finite_region/persistent/actor 次数时，
 保留源估计并报告原因。直接层级 bytes 和 hit/miss 推导流量不会双重采用。32B sector转换
 保留原始sector数，request不是bytes。跨层级分配不是整个Phase时间缩放。
+派生路径要求所有可能贡献LSU read计数的源global read唯一纳入：明确LDST、直接读语义、
+exact global→private register copy可证明；只排除显式TMA。未知读、隐式global→shared、
+cp_async未证明口径或LSU/TMA合并记录使整个派生候选不采用，不能只按默认coalesced标签猜。
+根ObservedModelInputs v1增加默认空的cache_counts可选字段；旧构造兼容，根包仍不导入runtime。
 
-六问题视图覆盖 pipeline 瓶颈、跨层搬运、cache、重叠不足、负载不均、模型偏差；全部给出
-scope/可用和缺失证据。NCU 汇总不能证明真实 Phase 起止、重叠或某 CTA 的实测代价，
-这些项目明确 insufficient_evidence。无模型时 not_compared；同源联合时并列三套时间，
-若官方成本基准缺乏同采集条件参考或频率不匹配，不给相对误差结论。频率绝不改变成本。
+六问题视图按集中规则输出数值判断：高利用/高stall、低cache复用、sector/request、额外local/
+bank计数、SM离散和occupancy差距；有joint时对精确同access/发生次数集合比较纯模型原访存估计。
+每条规则给实际数值、分母、阈值、来源、scope；默认阈值是工具筛查启发式，不是NVIDIA标准。
+低于阈值仅表示该规则未触发，缺证据不标green。高利用或低命中仅给线索，不确定因果。
+NCU 汇总不能证明真实 Phase 起止、重叠或某 CTA 的实测代价；overlap仍明确证据不足。
+
+独立报告可用`report --thresholds thresholds.json`覆盖集中阈值，例如
+`{"utilization_pct": 85, "low_cache_hit_pct": 15}`。完整默认表见
+[补充设计](../docs/design/ncu-runtime-amendment-20260914-cn.md)，HTML详情可折叠，CSV保留规则对象。
+
+无模型时模型差异not_compared。同源同kernel_body范围时，即使环境未知/不匹配，也并列原模型、
+联合、NCU秒数和`(model-observed)/observed`有符号差异；这不是精度达标声明。异源/异scope、
+零或缺失duration拒绝差值计算。旧v2 duration_s按注册语义解释为单kernel GPU body，显式scope优先。
+`joint --comparison-reference reference.json`可提供带`source`出处的参考采集条件：
+`source_identity`（manifest中的同源身份）、`device_name`、`sm_count`、`sm_frequency_hz`、完整
+`capture`配置。逐字段结果为matched/mismatched/unknown；缺参考为unknown。可选
+`frequency_tolerance_pct`默认1%；`relative_difference_tolerance`仅在环境matched时用于明确阈值评估，
+默认not_assessed。参考出处由提供者负责，不将同次观测的回显当成官方定标准确性证明。
+官方max_freq只是配置，不是准确实测定标频率。实际频率、利用率和duration绝不改变官方成本。
 
 JSON 是共用报告对象，HTML/CSV 不调用模型；CSV含指标、六问题、源tile索引及联合分配表。
 本轮不修改另一分支的 Perfetto；将来可由该 JSON 接口消费，不伪造时间戳。
 
 验证结果及尚未完成的现场范围见 [验证记录](../docs/validation/ncu-runtime-joint-20260914-cn.md)。
+本轮四项修订与新增现场证据见[补充验证](../docs/validation/ncu-runtime-amendment-20260914-cn.md)，
+不能用旧版六个表头或前次PASS替代本轮数值诊断及命中反馈验收。

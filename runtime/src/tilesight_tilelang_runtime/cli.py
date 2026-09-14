@@ -25,12 +25,14 @@ def main(argv=None):
     report.add_argument("--observation", required=True)
     report.add_argument("--joint")
     report.add_argument("--output", required=True)
+    report.add_argument("--thresholds", help="JSON object overriding versioned screening thresholds")
     for name in ("prepare", "joint"):
         command = subs.add_parser(name)
         command.add_argument("--entry", required=True, help="JSON object of profile_source_file keyword arguments")
         command.add_argument("--output", required=True)
         if name == "joint":
             command.add_argument("--observation", required=True)
+            command.add_argument("--comparison-reference", help="JSON acquisition reference with explicit provenance; never rescales costs")
     args = parser.parse_args(argv)
     try:
         if args.action == "capture":
@@ -56,10 +58,10 @@ def main(argv=None):
             result = prepare_manifest(entry)
         elif args.action == "joint":
             from .joint import run_joint
-            result = run_joint(read_json(args.observation), read_json(args.entry))
+            result = run_joint(read_json(args.observation), read_json(args.entry), comparison_reference=read_json(args.comparison_reference) if args.comparison_reference else None)
         else:
             from .report import build_report, export_report
-            result = build_report(read_json(args.observation), read_json(args.joint) if args.joint else None)
+            result = build_report(read_json(args.observation), read_json(args.joint) if args.joint else None, thresholds=read_json(args.thresholds) if args.thresholds else None)
             print(export_report(result, args.output))
             return 0
         if Path(args.output).exists():

@@ -41,7 +41,10 @@ def normalize(value, unit, expected):
 
 
 def parse_csv(text):
-    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    try:
+        rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff")), strict=True))
+    except csv.Error as error:
+        raise ValueError(f"NCU CSV structural error: {error}") from error
     header_positions = [i for i, row in enumerate(rows) if "ID" in row and "Kernel Name" in row]
     if len(header_positions) != 1:
         raise ValueError("NCU CSV requires exactly one raw table header")
@@ -49,18 +52,36 @@ def parse_csv(text):
     header = rows[offset]
     if len(header) != len(set(header)):
         raise ValueError("duplicate CSV columns")
-    data = [row for row in rows[offset + 1:] if row and len(row) == len(header)]
+    data = []
+    footer = False
+    for number, row in enumerate(rows[offset + 1:], start=offset + 2):
+        if not row or (len(row) == 1 and not row[0].strip()):
+            continue
+        if len(row) == 1 and row[0].startswith("==PROF=="):
+            footer = True
+            continue
+        if footer:
+            raise ValueError(f"NCU CSV structural error at record {number}: data after footer")
+        if len(row) != len(header):
+            raise ValueError(f"NCU CSV structural error at record {number}: expected {len(header)} columns, got {len(row)}")
+        data.append(row)
     units = {}
     records = []
+    identity_keys = ("ID", "Process ID", "Kernel Name", "Context", "Stream", "Device")
     if "Metric Name" in header:
+        if not {"Metric Name", "Metric Value", "Metric Unit"} <= set(header):
+            raise ValueError("NCU long CSV metric columns missing")
         for row in data:
             records.append(dict(zip(header, row)))
     else:
         if not data or data[0][header.index("ID")] != "":
             raise ValueError("NCU wide CSV unit row missing")
         units = dict(zip(header, data[0]))
+        if any(units.get(k, "") for k in identity_keys):
+            raise ValueError("NCU wide CSV unit row has nonempty launch identity")
         records = [dict(zip(header, row)) for row in data[1:]]
-    identity_keys = ("ID", "Process ID", "Kernel Name", "Context", "Stream", "Device")
+    if any(not r.get("ID", "").isdigit() or not r.get("Kernel Name") or ("Metric Name" in header and not r.get("Metric Name")) for r in records):
+        raise ValueError("NCU CSV structural error: missing or invalid launch/metric identity")
     launches = {tuple(record.get(k, "") for k in identity_keys) for record in records}
     if len(launches) != 1:
         raise ValueError(f"expected one kernel launch, found {len(launches)}")
@@ -91,6 +112,8 @@ def import_csv(path, request, *, provenance=None, available=None):
         number, status, reason = normalize(value, unit, spec.unit)
         if spec.name not in raw and available is not None and spec.name not in available:
             status, reason = "unsupported", "not advertised by queried NCU/device version"
+        elif spec.name not in raw and request.get("metric_keys") is not None and spec.key not in request["metric_keys"]:
+            status, reason = "missing", "not requested by explicit metric_keys selection"
         metrics[spec.key] = {**spec.payload(), "value": number, "status": status,
                              "reason": reason, "raw_value": value or None, "raw_unit": unit or None,
                              "scope": "kernel_launch", "origin": str(Path(path).resolve())}

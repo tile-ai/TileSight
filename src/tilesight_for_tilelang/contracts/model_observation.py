@@ -44,6 +44,33 @@ class ObservedExecution:
 
 
 @dataclass(frozen=True)
+class ObservedCacheCounts:
+    """LSU global-load L1 sector counts, not a replacement L1.5 hit rate."""
+
+    observation_id: str
+    hit_sectors: float
+    total_sectors: float
+    hit_metric_name: str
+    total_metric_name: str
+    scope: str = "kernel_launch/l1tex/lsu/global/read"
+    unit: str = "sector"
+
+    def __post_init__(self):
+        if self.scope != "kernel_launch/l1tex/lsu/global/read" or self.unit != "sector":
+            raise ValueError("unsupported cache count scope/unit")
+        if any(type(v) not in {int, float} or not math.isfinite(v) for v in (self.hit_sectors, self.total_sectors)) or not 0 <= self.hit_sectors <= self.total_sectors or self.total_sectors <= 0:
+            raise ValueError("invalid cache count numerator/denominator")
+
+    @property
+    def bytes(self):
+        return (self.total_sectors - self.hit_sectors) * 32
+
+    resource = "l2"
+    direction = "read"
+    path = "lsu_global"
+
+
+@dataclass(frozen=True)
 class ObservedModelInputs:
     source_digest: str
     context_digest: str
@@ -51,10 +78,13 @@ class ObservedModelInputs:
     execution: ObservedExecution | None = None
     traffic: tuple[ObservedTraffic, ...] = ()
     schema_version: str = "tilesight-observed-model-inputs/v1"
+    cache_counts: tuple[ObservedCacheCounts, ...] = ()
 
     def __post_init__(self):
         owners = [(x.resource, x.direction, x.path) for x in self.traffic]
         if len(owners) != len(set(owners)):
             raise ValueError("each resource/direction/path requires one observation owner")
+        if len(self.cache_counts) > 1 or (self.cache_counts and any(t.resource == "l2" and t.direction == "read" for t in self.traffic)):
+            raise ValueError("L2 read direct/derived scope requires one observation owner")
         if not self.source_digest or not self.context_digest or not self.observation_digest:
             raise ValueError("observed inputs require source, context and observation digests")

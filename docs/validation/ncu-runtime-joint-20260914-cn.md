@@ -1,5 +1,9 @@
 # NCU runtime 独立报告与联合模型验证
 
+本页记录首轮历史验证。随后复核发现报告缺数值规则、无命中反馈、比较永久隐藏及CSV吞残行，
+已另行修订；当前能力/审阅结论以[四项补充验证](ncu-runtime-amendment-20260914-cn.md)为准。
+不能把本页前次PASS或六问题表头理解为上述能力当时已完成。
+
 2026-09-14。基线 `474b45b1c8c027c8d722ebcc00cb7722a6d95fed`；独立分支
 `feat/ncu-runtime-joint-20260914`。主工作树未提交修改、Perfetto分支均未修改或合并。
 设计与实现分别经独立 session 审阅通过，见 [设计审阅](../design/ncu-runtime-joint-review-20260914-cn.md)

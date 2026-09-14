@@ -9,7 +9,7 @@ def metric(observation, key):
 
 
 def select_inputs(observation, manifest, *, model_source_digest, model_context_digest, persistent=False):
-    from tilesight_for_tilelang.contracts.model_observation import ObservedExecution, ObservedModelInputs, ObservedTraffic
+    from tilesight_for_tilelang.contracts.model_observation import ObservedCacheCounts, ObservedExecution, ObservedModelInputs, ObservedTraffic
     validate_observation(observation)
     request = observation["request"]
     captured_manifest = request.get("source_manifest", {})
@@ -75,14 +75,32 @@ def select_inputs(observation, manifest, *, model_source_digest, model_context_d
         elif exclusions:
             reason = "local/spill/atomic traffic is nonzero or unavailable: " + ", ".join(exclusions)
         elif item.get("status") != "supported":
-            reason = item.get("reason", "metric unavailable")
+            reason = item.get("reason") or "metric unavailable"
         if reason:
             decisions.append({"metric": key, "category": "B", "status": "not_applied", "reason": reason})
         else:
             traffic.append(ObservedTraffic(key, resource, direction, "all", item["value"] * scale, item["name"], item["value"], item["unit"]))
             decisions.append({"metric": key, "category": "B", "status": "selected", "reason": "direct hierarchy traffic; allocation still requires binder scope/weight proof"})
+    cache_counts = []
+    count_keys = ("l1tex_read_hit_sectors", "global_read_sectors")
+    hit, total = (number(k) for k in count_keys)
+    count_records = [observation["metrics"].get(k, {}) for k in count_keys]
+    count_scope_ok = all(r.get("scope") == "kernel_launch" and r.get("layer") == "l1tex" and r.get("path") == "lsu" and r.get("direction") == "read" and r.get("unit") == "sector" for r in count_records)
+    if any(t.resource == "l2" and t.direction == "read" for t in traffic):
+        reason = "direct L2/read/all demand selected; overlapping derived owner is not added"
+    elif execution is None or persistent:
+        reason = "execution scope is not validated"
+    elif not count_scope_ok or hit is None or total is None or not 0 <= hit <= total or total <= 0:
+        reason = "LSU read hit/total sector counts are missing, inconsistent or not same-scope"
+    else:
+        reason = None
+        cache_counts.append(ObservedCacheCounts("l1tex_lsu_read_counts", hit, total, count_records[0]["name"], count_records[1]["name"]))
+    decisions.append({"metrics": list(count_keys), "category": "B", "status": "selected" if cache_counts else "not_applied",
+                      "reason": reason or "L1 missed LSU global-load sectors become L2 request demand; binder must prove complete LSU read ownership"})
     for key, item in observation["metrics"].items():
+        if key in count_keys:
+            continue
         if item["category"] == "B" and key not in {t.observation_id for t in traffic} and key not in {d.get("metric") for d in decisions}:
             decisions.append({"metric": key, "category": "B", "status": "report_only", "reason": "no equivalent official demand unit/path mapping; count/rate retained, no L1/TEX to L1.5 substitution"})
-    inputs = ObservedModelInputs(model_source_digest, model_context_digest, digest(observation), execution, tuple(traffic))
+    inputs = ObservedModelInputs(model_source_digest, model_context_digest, digest(observation), execution, tuple(traffic), cache_counts=tuple(cache_counts))
     return inputs, decisions

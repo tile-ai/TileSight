@@ -29,6 +29,7 @@ def write_json(path, value):
 
 
 def validate_request(request):
+    from .metrics import BY_KEY
     if request.get("schema_version") != REQUEST_SCHEMA:
         raise ValueError("expected " + REQUEST_SCHEMA)
     target = request.get("target", {})
@@ -51,6 +52,9 @@ def validate_request(request):
         raise ValueError("profile_from_start must be explicit")
     if not isinstance(request.get("command"), list) or not request["command"] or any(not isinstance(v, str) for v in request["command"]):
         raise ValueError("command must be an argv list")
+    keys = request.get("metric_keys")
+    if keys is not None and (not isinstance(keys, list) or not keys or any(not isinstance(k, str) or k not in BY_KEY for k in keys) or len(keys) != len(set(keys))):
+        raise ValueError("metric_keys must be a nonempty unique list of registered keys")
     return request
 
 
