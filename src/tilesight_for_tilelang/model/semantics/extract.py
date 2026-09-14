@@ -351,6 +351,7 @@ class _SemanticExtractor:
             item: "undecided" for item in self.occurrence_ids
         }
         self.axes: list[SemanticAxisFact] = []
+        self.reducer_scopes: list[tuple[str, str]] = []
         self.buffers: list[SemanticBufferFact] = []
         self.buffer_ids: dict[tuple[Any, ...], str] = {}
         self.buffer_storages: list[tuple[Any, str]] = []
@@ -1997,6 +1998,14 @@ class _SemanticExtractor:
                 <= {"pure_arithmetic", "conversion", "sfu"}
             ):
                 kind = generic_surface.semantic_kind or "elementwise"
+        if name == "tirx.tvm_thread_allreduce":
+            reducer, annotation_id = (
+                self.reducer_scopes[-1] if self.reducer_scopes else ("unknown", None)
+            )
+            payload = replace(payload, arguments=(*payload.arguments, PrimitiveArgument(
+                "reducer", "reduction_kind", literal=reducer,
+                semantic_fact_ids=(() if annotation_id is None else (annotation_id,)),
+            )))
         call_fact_id = self._record_call(value, occurrence_id, payload)
         operation_id = self._new_id("operation")
         operation = SemanticOperationFact(
@@ -2320,7 +2329,16 @@ class _SemanticExtractor:
                 )
                 extractor.annotations.append(annotation)
                 extractor._own(occurrence_id, annotation_id, "decoded_region_metadata")
-                super().visit_attr_stmt_(op)
+                if key == "reduce_scope":
+                    from tilesight_for_tilelang.model.semantics.thread_collective import reducer_kind
+
+                    extractor.reducer_scopes.append((reducer_kind(op.node), annotation_id))
+                    try:
+                        super().visit_attr_stmt_(op)
+                    finally:
+                        extractor.reducer_scopes.pop()
+                else:
+                    super().visit_attr_stmt_(op)
 
             def visit_for_(self, op: Any) -> None:
                 occurrence_id = extractor._occurrence(op)

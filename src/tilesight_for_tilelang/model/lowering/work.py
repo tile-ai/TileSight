@@ -1206,6 +1206,10 @@ class TileLangSemanticInterpreter:
         )
         base_attrs = dict(result.work.attrs)
         intrinsic_thread_axes = frozenset(base_attrs.get("tl.work.intrinsic_execution_axis_ids", ()))
+        if base_attrs.get("tl.work.domain_kind") == "thread_collective":
+            # The source scalar domain is an enclosing execution loop, not the
+            # participants already counted by the collective's intrinsic Work.
+            intrinsic_axes = set(intrinsic_thread_axes)
         has_parallel = any(axis.kind == "parallel" for axis in ancestors)
         referenced_axes = set()
         if hasattr(facts, "value_index"):
@@ -1235,7 +1239,7 @@ class TileLangSemanticInterpreter:
             if is_thread:
                 if scalar_effect and axis.id in intrinsic_axes:
                     continue
-                if intrinsic_thread_axes:
+                if intrinsic_thread_axes or base_attrs.get("tl.work.domain_kind") == "thread_collective":
                     if axis.id in intrinsic_thread_axes:
                         continue
                 elif collective or has_parallel or not (scalar_effect or thread_dependent or lane_local):
@@ -1879,33 +1883,21 @@ class TileLangSemanticInterpreter:
                     buffer = facts.buffers[access.buffer_id]
                     shape = access.region_shape or buffer.shape
                     break
-        if not shape and primitive == "tirx.tvm_thread_allreduce":
-            reduction_names: set[str] = set()
-            if operation.primitive_payload is not None:
-                if hasattr(facts, "value_index"):
-                    intrinsic_execution_axes = tuple(sorted(facts.value_index.bound_axis_ids(
-                        tuple(expression_id for argument in operation.primitive_payload.arguments
-                              if argument.name == "arg4" for expression_id in argument.value_expr_ids)
-                    )))
-                reduction_names = _expression_variable_names(
-                    tuple(
-                        expression_id
-                        for argument in operation.primitive_payload.arguments
-                        if argument.name == "arg4"
-                        for expression_id in argument.value_expr_ids
-                    ),
-                    facts,
+        if primitive == "tirx.tvm_thread_allreduce":
+            from tilesight_for_tilelang.model.lowering.thread_collective import thread_reduction_axes
+
+            try:
+                intrinsic_execution_axes = thread_reduction_axes(operation, facts)
+                extents = tuple(_resolve_dimension(facts.axes[a].extent, bindings)
+                                for a in intrinsic_execution_axes)
+                if any(e is None or e <= 0 for e in extents):
+                    raise ValueError("thread reduction participant extent is unresolved")
+                shape = (prod(extents),)
+            except (ValueError, LossyLiteralProjectionError) as error:
+                return self._incomplete(
+                    operation, facts, "unsupported", "DAG_WORK_THREAD_REDUCTION_UNRESOLVED",
+                    str(error),
                 )
-            thread_axes = tuple(
-                axis.extent
-                for axis in facts.axes.values()
-                if axis.binding_tag is not None
-                and axis.binding_tag.startswith("threadIdx")
-                and (axis.id in intrinsic_execution_axes if intrinsic_execution_axes else
-                     (not reduction_names or axis.name in reduction_names))
-            )
-            if thread_axes:
-                shape = (thread_axes[0],)
         total = _shape_product(shape, bindings)
         axis = payload.get("dimension")
         if axis is None and primitive == "tl.tileop.cumsum":
@@ -1932,12 +1924,11 @@ class TileLangSemanticInterpreter:
         output_elements = total // reduced_extent
         combine_count = output_elements * max(reduced_extent - 1, 0)
         reducer = payload.get("reducer")
-        if reducer is None and primitive in {
-            "tl.tileop.cumsum",
-            "tirx.tvm_thread_allreduce",
-        }:
+        if reducer is None and primitive == "tl.tileop.cumsum":
             reducer = "sum"
-        if type(reducer) is not str or not reducer:
+        if type(reducer) is not str or not reducer or (
+            primitive == "tirx.tvm_thread_allreduce" and reducer not in {"sum", "min", "max"}
+        ):
             return self._incomplete(
                 operation,
                 facts,
@@ -1961,6 +1952,8 @@ class TileLangSemanticInterpreter:
                 "tl.work.finalize_count": output_elements,
                 "tl.work.reduction_kind": reducer,
                 "tl.work.clear": payload.get("clear"),
+                **({"tl.work.domain_kind": "thread_collective"}
+                   if primitive == "tirx.tvm_thread_allreduce" else {}),
                 **({"tl.work.intrinsic_execution_axis_ids": intrinsic_execution_axes}
                    if intrinsic_execution_axes else {}),
             },

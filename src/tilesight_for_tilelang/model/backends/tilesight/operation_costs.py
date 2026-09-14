@@ -540,6 +540,11 @@ def _phase_timing(
     all_bindings = tuple(
         binding for operation in complete for binding in operation.bindings
     )
+    if not all_bindings or any(
+        not math.isfinite(binding.per_sm_service_s) or binding.per_sm_service_s < 0
+        for binding in all_bindings
+    ):
+        raise ValueError("complete compute bindings require finite nonnegative service times")
     for binding in all_bindings:
         services_by_resource[binding.engine] += binding.per_sm_service_s
     services = tuple(
@@ -549,7 +554,7 @@ def _phase_timing(
     )
     ir_module = loaded.modules["tilesight.tilesight_new_api.ir"]
     timing = ir_module.Timing(
-        latency=max(item.service_time_s for item in services),
+        latency=max((item.service_time_s for item in services), default=0.0),
         resources=tuple(
             ir_module.ResourceTiming(item.resource, item.service_time_s, item.offset_s)
             for item in services
@@ -571,7 +576,7 @@ def _phase_timing(
     )
     if not math.isclose(
         timing.latency,
-        max(item.service_time for item in timing.resources),
+        max((item.service_time for item in timing.resources), default=0.0),
         rel_tol=1e-12,
         abs_tol=1e-18,
     ):
