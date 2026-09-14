@@ -330,6 +330,13 @@ def _access_dispositions(
             cache_owners[access_id] = current
 
     result = []
+    zero_valid = {
+        item.access_id
+        for operation in source_work.interpreted_operations
+        if operation.access.value is not None
+        for item in operation.access.value.valid_regions
+        if item.status == "exact" and item.used_bytes == 0
+    }
     for access in semantic.accesses:
         owners = tuple(dict.fromkeys(access_owners.get(access.id, ())))
         if owners:
@@ -359,6 +366,8 @@ def _access_dispositions(
             disposition = "unused_local_work"
         elif work_disposition == "structural_zero":
             disposition = "structural_zero"
+        elif scope == "global" and access.id in zero_valid:
+            disposition = "zero_valid_region"
         elif scope == "global":
             cache_owner = cache_owners.get(access.id)
             if cache_owner is None or cache_owner[0] != phase_id:
@@ -601,7 +610,24 @@ def bind_source_memory_costs(
     standalone_global = _standalone_global_cache_accesses(
         source_dag, standalone_accesses
     )
-    if cache_policy == "auto":
+    phase_access_work = _phase_access_work(source_dag, source_work)
+    global_ids = {a.id for a in source_dag.bundle.semantic.accesses
+                  if next(b for b in source_dag.bundle.semantic.buffers if b.id == a.buffer_id).scope == "global"}
+    global_counts = {a.access_id: a.bytes_per_phase_occurrence for a in phase_access_work
+                     if a.access_id in global_ids}
+    no_global_service = (not standalone_global and global_ids == set(global_counts)
+                         and all(value == 0 for value in global_counts.values()))
+    copy_assumptions = tuple(
+        item.explanation()
+        for operation in source_work.interpreted_operations
+        if operation.access.value is not None
+        for item in operation.access.value.valid_regions
+    )
+    if cache_policy not in {"auto", "no_reuse_streaming"}:
+        raise ValueError(f"unsupported cache policy {cache_policy!r}")
+    if no_global_service:
+        projection = None
+    elif cache_policy == "auto":
         request = CacheProjectionRequest(
             "tilesight-h200-source-cache-request/v1",
             source_dag.bundle,
@@ -616,7 +642,7 @@ def bind_source_memory_costs(
                 transaction_policy="payload_only",
             ),
             multiplicity=source_work.multiplicity,
-            phase_access_work=_phase_access_work(source_dag, source_work),
+            phase_access_work=phase_access_work,
         )
         projection = project_cache_problem(request)
     elif cache_policy == "no_reuse_streaming":
@@ -641,8 +667,10 @@ def bind_source_memory_costs(
         assumptions = tuple(
             dict.fromkeys(
                 (
+                    *copy_assumptions,
                     *projection_assumptions,
-                    "cache traversal unavailable; exact global footprints use no-reuse streaming",
+                    ("no global payload; cache is not needed" if no_global_service else
+                     "global footprints use no-reuse streaming; copy boundary precision is recorded separately"),
                     "each represented global byte is serviced by L1.5, L2, and DDR",
                     "shared-memory bytes come from exact semantic access footprints",
                     "memory completion is TileSight full-resource-overlap bandwidth bound",
@@ -680,7 +708,7 @@ def bind_source_memory_costs(
         return TileSightMemoryCostProjection(
             loaded.revision,
             "H200_SXM.microbench",
-            "fallback_streaming",
+            "no_global_service" if no_global_service else "fallback_streaming",
             None,
             (),
             (),
@@ -708,6 +736,7 @@ def bind_source_memory_costs(
     assumptions = tuple(
         dict.fromkeys(
             (
+                *copy_assumptions,
                 *hierarchy.assumptions,
                 "shared-memory bytes come from exact semantic access footprints",
                 "shared-memory bank conflicts are outside this source-only bound",

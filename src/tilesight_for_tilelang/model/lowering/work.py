@@ -1317,6 +1317,8 @@ class TileLangSemanticInterpreter:
                     (kind, scope, dtype, count * multiplier)
                     for kind, scope, dtype, count in value.access_footprints
                 ),
+                valid_regions=tuple(replace(item, multiplier=item.multiplier * multiplier)
+                                    for item in value.valid_regions),
             ), evidence=tuple(replace(
                 item, formula=f"({item.formula}) * {factor_formula}",
                 semantic_fact_ids=tuple(dict.fromkeys((*item.semantic_fact_ids, *(f[0] for f in factors), *participation_evidence))),
@@ -1532,6 +1534,26 @@ class TileLangSemanticInterpreter:
         )
         if pointwise_axis_ids is not None:
             formula = "sum(logical access requests over Work-owned axes)"
+        valid_regions = ()
+        if footprint is not None and pointwise_axis_ids is None and operation.kind == "copy":
+            from tilesight_for_tilelang.model.work.valid_region import project_copy_valid_regions
+            valid_regions = project_copy_valid_regions(operation, facts, bindings, {
+                access_id: record[3] for access_id, record in
+                zip(operation.access_ids, footprint[2], strict=True)
+            })
+            by_id = {item.access_id: item for item in valid_regions}
+            reads, writes, records = 0, 0, []
+            for access_id, (kind, scope, dtype, count) in zip(operation.access_ids, footprint[2], strict=True):
+                if access_id in by_id:
+                    count = by_id[access_id].used_bytes
+                records.append((kind, scope, dtype, count))
+                if kind in {"read", "read_write", "atomic"}:
+                    reads += count
+                if kind in {"write", "read_write", "atomic"}:
+                    writes += count
+            footprint = reads, writes, tuple(records)
+            if valid_regions:
+                formula = "sum(copy access payloads; local requested domains unchanged)"
         if footprint is None and diagnostic is None:
             status = "symbolic"
             formula = "access footprint or dtype is unresolved"
@@ -1547,7 +1569,8 @@ class TileLangSemanticInterpreter:
             semantic_fact_ids=self._evidence_ids(operation, facts),
             formula=formula,
             unit="bytes_per_phase_occurrence",
-            proof_kind="exact" if status == "complete" else status,
+            proof_kind=("approximate" if any(item.status == "approximate" for item in valid_regions)
+                        else "exact") if status == "complete" else status,
             parameter_bindings=tuple(sorted(bindings.items())),
         )
         if footprint is not None:
@@ -1557,6 +1580,7 @@ class TileLangSemanticInterpreter:
                 read_bytes=read_bytes,
                 write_bytes=write_bytes,
                 access_footprints=accesses,
+                valid_regions=valid_regions,
             )
         else:
             projection = AccessProjectionSet(

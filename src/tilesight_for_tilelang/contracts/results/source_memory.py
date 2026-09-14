@@ -66,6 +66,7 @@ class MemoryAccessDisposition:
         "shared_modeled",
         "local_no_service",
         "structural_zero",
+        "zero_valid_region",
         "predicate_disabled",
         "unused_local_work",
     ]

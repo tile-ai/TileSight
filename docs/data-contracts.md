@@ -59,6 +59,12 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 
 ## 修改与扩展
 
+Typed copy 的有效访问证据集中定义在 `contracts/work/valid_region.py` 的 `CopyValidRegion` 中，由 `AccessProjectionSet.valid_regions` 保存。它关联 access、operation、buffer、region 与地址表达式，区分 requested/valid/used 字节数。基础单位为单次 copy，`multiplier` 是 Work 内部倍率，实际载荷为 `used_bytes * multiplier`；grid 等外部重复不在此重复计数。
+
+`access.status=complete` 表示有可用的计数字节，而非保证边界精确。有效交集未证明时 `valid_bytes=None`、`status=approximate`，保留 requested 字节；对应 WorkEvidence 同样为 approximate，正式 memory assumptions 会携带该解释。记录可以通过 `asdict` 写出 JSON，再按 `CopyValidRegion(**record)` 读回；它不是 semantic bundle 的新节点，不增加第二条抽图路径。
+
+`MemoryAccessDisposition.zero_valid_region` 表示该访问没有有效 global 载荷，但操作和其他访问仍存在；`cache_status=no_global_service` 表示无需 global cache 建模，不能解读为整个 phase 没有计算或 shared 服务。
+
 报告结构入口 `contracts.results.validation.require_structural_report_payload` / `require_structural_report` 不解码模型图。`model.validation.profile.require_valid_report_payload` / `require_valid_report` 保留严格解码及原有错误顺序。两者共用字段规则，不互相回调。历史 `public_contracts` 命名空间在 `contracts.results.legacy` 中统一维护；旧模块只是同模块引用，不再定义第二份类型或格式。详见[报告指南](reporting.md)。
 
 1. 在对应 contracts 子域修改唯一类型定义，不在调用者、报告或工具中复制一套字段。

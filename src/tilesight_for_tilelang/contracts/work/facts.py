@@ -16,6 +16,7 @@ from typing import Any, Literal
 from .policies import ERROR_CODES, PROBE_BY_SCOPE, RESULT_AXES
 
 from ..core import Diagnostic
+from .valid_region import CopyValidRegion
 
 from .common import LoweringScope, NumericScope, ReadinessState, SemanticStatus, WorkStatus, TopologyStatus, LaunchStatus, CostStatus, ExecutionStatus, WorkFamily, JsonFields, _require_id, _require_official_id, _require_choice, _require_unique, _freeze_json, _freeze_fields, _field_keys, _STATIC_READINESS_FLAGS
 
@@ -102,7 +103,7 @@ class WorkEvidence:
     semantic_fact_ids: tuple[str, ...]
     formula: str
     unit: str
-    proof_kind: Literal["exact", "symbolic", "opaque", "unsupported"]
+    proof_kind: Literal["exact", "approximate", "symbolic", "opaque", "unsupported"]
     parameter_bindings: JsonFields = ()
 
     def __post_init__(self) -> None:
@@ -154,8 +155,8 @@ class AccessProjectionSet:
     """Auditable access facts kept separate from compute Work.
 
     ``access_scopes`` is available even when unique-address projection is
-    unresolved. Byte counts are present only when every access footprint is
-    proved exact. Scope is the single source for access-service closure; the
+    unresolved. Byte counts are resolved accounting quantities; typed-copy
+    boundary approximations are explicit in valid_regions. Scope is the single source for access-service closure; the
     convenience ``has_global_access`` property is derived from it.
     """
 
@@ -164,6 +165,7 @@ class AccessProjectionSet:
     write_bytes: int | None
     access_footprints: tuple[tuple[str, str, str, int], ...] = ()
     unproved_access_ids: tuple[str, ...] = ()
+    valid_regions: tuple[CopyValidRegion, ...] = ()
 
     def __post_init__(self) -> None:
         _require_unique("access scopes", self.access_scopes)
@@ -309,7 +311,7 @@ class WorkFacet:
                 or self.value.unproved_access_ids
             ):
                 raise ValueError(
-                    "complete access facet requires exact byte projections"
+                    "complete access facet requires resolved byte projections"
                 )
 
 
@@ -346,6 +348,9 @@ class InterpretedWork:
                     "interpreted operation must be cited by every WorkEvidence"
                 )
             expected_proof = "exact" if facet.status == "complete" else facet.status
+            if (facet.facet == "access" and facet.status == "complete"
+                    and any(item.status == "approximate" for item in facet.value.valid_regions)):
+                expected_proof = "approximate"
             if any(
                 evidence.proof_kind != expected_proof for evidence in facet.evidence
             ):
@@ -590,4 +595,3 @@ class LoweringEvidence:
             "lowering evidence record IDs",
             tuple(item.evidence_id for item in self.records),
         )
-
