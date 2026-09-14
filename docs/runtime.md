@@ -1,6 +1,10 @@
-# Runtime 预留接口与实测证据报告
+# Runtime 组件与兼容接口
 
-Runtime 执行器尚未实现。当前唯一实现 `NotImplementedRuntime` 不编译、不启动
+NCU 单 kernel 采集、独立报告及官方模型联合输入位于根目录独立包
+[runtime/](../runtime/README.md)，使用 observation v2 和单独 CLI。该实现不把 NCU
+字段写进旧 CUPTI v1 complete。以下文档保留旧 CUPTI 预留接口的兼容说明。
+
+旧 CUPTI v1 执行器尚未实现。其 `NotImplementedRuntime` 不编译、不启动
 kernel、不查询 GPU、不运行进程，也不调用模型；它只返回 `not_run` 和原因
 `runtime_not_implemented`。已有 CUPTI/NCU 实验工具仍是独立工具，不能据此宣称
 runtime 产品已完成。

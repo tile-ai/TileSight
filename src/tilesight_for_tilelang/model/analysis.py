@@ -36,6 +36,7 @@ class SourceDAG:
     census: Any
     normalization: SourceNormalizationEvidence | None = None
     quantity_context: Any | None = None
+    observed_inputs: Any | None = None
 
     @cached_property
     def observable_work(self):

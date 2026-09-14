@@ -540,12 +540,12 @@ def periodic_source_context_digest(
     source_dag, parameters=None, shapes=None, scalars=None
 ):
     """Identity of the exact source and cost context consumed by the projector."""
-    return content_digest(
-        (
+    context = (
             source_dag.bundle.semantic,
             source_dag.graph,
             parameters or {},
             shapes or {},
             scalars or {},
         )
-    )
+    observed = getattr(source_dag, "observed_inputs", None)
+    return content_digest(context if observed is None else (*context, observed))

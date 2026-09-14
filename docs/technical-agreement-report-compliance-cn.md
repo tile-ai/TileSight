@@ -1,5 +1,11 @@
 # 性能分析报告与技术开发协议的对应说明
 
+> 历史模型报告说明，不是当前 runtime 验收结论。2026-09-14 的 NCU 组件及实际验证见
+> [runtime 指南](../runtime/README.md) 与 [验证记录](validation/ncu-runtime-joint-20260914-cn.md)。
+> 下文旧稿“按总时间比例折算阶段耗时”的方案不适用于当前联合路径；当前只向正式模型
+> 反馈已匹配执行条件和访存需求，实测 kernel duration 不产生 Phase 时间。
+> 汇总 NCU 不证明协议中的真实 tile/Phase 代价、重叠时间线或精确 CTA 负载分布。
+
 > 日期：2026-09-03
 > 报告格式：`tilesight-for-tilelang-profile/1.4`
 > 范围：NVIDIA H200、单个 TileLang kernel、模型分析报告
