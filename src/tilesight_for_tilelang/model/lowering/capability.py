@@ -2324,109 +2324,8 @@ def live_payload_digest(payload: Mapping[str, Any]) -> str:
     )
 
 
-def project_official_artifact(
-    preflight: PreflightDecisionV2, artifact: Any
-) -> OfficialArtifactMetadata:
-    """Project data-only metadata from an actual official artifact container."""
-
-    from tilesight_for_tilelang.model.lowering.results import FullNativeArtifact, PeriodicArtifact
-
-    if type(artifact) not in {PeriodicArtifact, FullNativeArtifact}:
-        raise TypeError(
-            "official artifact must be PeriodicArtifact or FullNativeArtifact"
-        )
-    if (
-        artifact.producer_request_digest != preflight.request_key.digest
-        or artifact.producer_artifact_context_digest
-        != preflight.artifact_context_digest
-    ):
-        raise ValueError("official artifact producer identity differs from preflight")
-
-    if type(artifact) is PeriodicArtifact:
-        kind = "periodic"
-        payload = periodic_live_payload(
-            artifact.periodic_dags, artifact.schedules, artifact.summaries
-        )
-    elif type(artifact) is FullNativeArtifact:
-        kind = "full_native"
-        payload = full_native_live_payload(
-            kernel_ir=artifact.kernel_ir,
-            region_ir=artifact.region_ir,
-            execution_binding=artifact.execution_binding,
-            native_result=artifact.native_result,
-            static_structure_digest=artifact.static_structure_digest,
-            kernel_body_s=artifact.kernel_body_s,
-            total_s=artifact.total_s,
-            per_work_unit_s=artifact.per_work_unit_s,
-            resident_ctas_per_sm=artifact.resident_ctas_per_sm,
-            effective_resident_ctas_per_sm=(artifact.effective_resident_ctas_per_sm),
-            waves=artifact.waves,
-        )
-        binding_digest = payload["execution_binding_digest"]
-        if binding_digest != preflight.execution_binding_digest:
-            raise ValueError(
-                "official artifact execution binding differs from preflight"
-            )
-        if (
-            artifact.static_structure_digest
-            != preflight.official_static_structure_digest
-        ):
-            raise ValueError("official artifact structure differs from preflight")
-    if live_payload_digest(payload) != artifact.producer_live_payload_digest:
-        raise ValueError("official artifact differs from its producer payload witness")
-    if not preflight.official_call_allowed or kind != preflight.expected_artifact_kind:
-        raise ValueError("official artifact kind is not authorized by preflight")
-    artifact_digest = _digest(
-        {
-            "schema_version": "official-artifact/v3",
-            "request_digest": preflight.request_key.digest,
-            "preflight_digest": preflight.digest,
-            "artifact_context_digest": preflight.artifact_context_digest,
-            "artifact_kind": kind,
-            "payload": payload,
-        }
-    )
-    return OfficialArtifactMetadata(
-        artifact_kind=kind,
-        artifact_digest=artifact_digest,
-        artifact_digest_schema_version="official-artifact/v3",
-        artifact_digest_projector_id="tilelang.official-artifact",
-        artifact_digest_projector_version="3",
-        request_key=preflight.request_key,
-        artifact_context_digest=preflight.artifact_context_digest,
-        evidence_ids=(
-            "preflight:" + preflight.digest,
-            "artifact-context:" + preflight.artifact_context_digest,
-        ),
-    )
 
 
-def successful_official_outcome(
-    preflight: PreflightDecisionV2, artifact: Any
-) -> OfficialCallOutcome:
-    """Derive an outcome from an artifact bound inside its official producer."""
-
-    from tilesight_for_tilelang.model.lowering.results import FullNativeArtifact, PeriodicArtifact
-
-    if not preflight.official_call_allowed:
-        raise ValueError("official success handler requires an authorized preflight")
-    if type(artifact) not in {PeriodicArtifact, FullNativeArtifact}:
-        raise TypeError(
-            "official artifact must be PeriodicArtifact or FullNativeArtifact"
-        )
-    metadata = project_official_artifact(preflight, artifact)
-    outcome = OfficialCallOutcome(
-        request_key=preflight.request_key,
-        authorized_preflight_digest=preflight.digest,
-        performed=True,
-        status="succeeded",
-        candidate_artifact=metadata,
-        artifact_postcondition="passed",
-        primary_reason_code="OFFICIAL_CALL_SUCCEEDED",
-        error_code=None,
-        evidence_ids=("official-call:" + metadata.artifact_digest,),
-    )
-    return outcome
 
 
 @dataclass(frozen=True)
@@ -2522,107 +2421,6 @@ class ResultDecisionV2:
         )
 
 
-def finalize_result_decision(
-    preflight: PreflightDecisionV2,
-    outcome: OfficialCallOutcome,
-    *,
-    live_artifact: Any | None = None,
-) -> ResultDecisionV2:
-    if (
-        outcome.request_key != preflight.request_key
-        or outcome.authorized_preflight_digest != preflight.digest
-    ):
-        raise ValueError("official outcome belongs to another preflight")
-    if not preflight.official_call_allowed:
-        if outcome.status != "not_run" or live_artifact is not None:
-            return ResultDecisionV2(
-                preflight=preflight,
-                preflight_digest=preflight.digest,
-                outcome=outcome,
-                overall_status="failed",
-                artifact_kind="none",
-                artifact=None,
-                official_call_performed=outcome.performed,
-                primary_reason_code="OFFICIAL_CALL_FORBIDDEN",
-                error_code="INTERNAL_INVARIANT_VIOLATION",
-                strict_exit_code=3,
-            )
-        return ResultDecisionV2(
-            preflight=preflight,
-            preflight_digest=preflight.digest,
-            outcome=outcome,
-            overall_status=preflight.decision_status,
-            artifact_kind="none",
-            artifact=None,
-            official_call_performed=False,
-            primary_reason_code=preflight.primary_reason_code,
-            error_code=preflight.error_code,
-            strict_exit_code=3 if preflight.decision_status == "failed" else 2,
-        )
-    if outcome.status == "not_run":
-        return ResultDecisionV2(
-            preflight=preflight,
-            preflight_digest=preflight.digest,
-            outcome=outcome,
-            overall_status="failed",
-            artifact_kind="none",
-            artifact=None,
-            official_call_performed=False,
-            primary_reason_code="OFFICIAL_CALL_NOT_RUN",
-            error_code="INTERNAL_INVARIANT_VIOLATION",
-            strict_exit_code=3,
-        )
-    if outcome.status == "failed":
-        return ResultDecisionV2(
-            preflight=preflight,
-            preflight_digest=preflight.digest,
-            outcome=outcome,
-            overall_status="failed",
-            artifact_kind="none",
-            artifact=None,
-            official_call_performed=True,
-            primary_reason_code=outcome.primary_reason_code,
-            error_code=outcome.error_code,
-            strict_exit_code=3,
-        )
-    candidate = outcome.candidate_artifact
-    projected = None
-    if live_artifact is not None:
-        try:
-            projected = project_official_artifact(preflight, live_artifact)
-        except (ImportError, OSError, TypeError, ValueError):
-            projected = None
-    if (
-        candidate is None
-        or outcome.artifact_postcondition != "passed"
-        or candidate.artifact_kind != preflight.expected_artifact_kind
-        or candidate.artifact_context_digest != preflight.artifact_context_digest
-        or projected != candidate
-    ):
-        return ResultDecisionV2(
-            preflight=preflight,
-            preflight_digest=preflight.digest,
-            outcome=outcome,
-            overall_status="failed",
-            artifact_kind="none",
-            artifact=None,
-            official_call_performed=True,
-            primary_reason_code="ARTIFACT_POSTCONDITION_FAILED",
-            error_code="ARTIFACT_INVALID",
-            strict_exit_code=3,
-        )
-    return ResultDecisionV2(
-        preflight=preflight,
-        preflight_digest=preflight.digest,
-        outcome=outcome,
-        overall_status="complete",
-        artifact_kind=candidate.artifact_kind,
-        artifact=candidate,
-        official_call_performed=True,
-        primary_reason_code="OFFICIAL_CALL_COMPLETE",
-        error_code=None,
-        strict_exit_code=0,
-    )
 
 
 def support_disposition(
@@ -2714,11 +2512,8 @@ __all__ = [
     "canonical_request_id",
     "capability_contract_snapshot",
     "derive_preflight",
-    "finalize_result_decision",
     "not_run_outcome",
-    "project_official_artifact",
     "static_observation_digest",
-    "successful_official_outcome",
     "support_disposition",
     "validate_capability_assessment",
     "wrap_readiness_report",

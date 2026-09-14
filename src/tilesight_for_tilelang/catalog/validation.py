@@ -671,39 +671,9 @@ def validate_gate_runners(
     return CatalogValidationReport(tuple(issues))
 
 
-def validate_stage_a_baseline(registry: CatalogRegistry) -> CatalogValidationReport:
-    issues = list(validate_catalog(registry).issues)
-    minimums = (
-        ("surfaces", len(registry.surfaces()), 10),
-        ("components", len(registry.components()), 5),
-        ("rule_families", len(registry.rule_families()), 10),
-        ("rules", len(registry.rules()), 5),
-    )
-    for label, actual, minimum in minimums:
-        if actual < minimum:
-            issues.append(
-                _issue(
-                    "CATALOG_STAGE_A_BASELINE_INCOMPLETE",
-                    f"requires at least {minimum} {label}, found {actual}",
-                    label,
-                )
-            )
-    required_coverage = {"gemm", "persistent_attention"}
-    present_coverage = {item.kernel_kind for item in registry.coverages()}
-    if missing := tuple(sorted(required_coverage - present_coverage)):
-        issues.append(
-            _issue(
-                "CATALOG_STAGE_A_KERNEL_COVERAGE_MISSING",
-                f"missing coverage mappings {missing!r}",
-            )
-        )
-    return CatalogValidationReport(tuple(issues))
-
-
 __all__ = [
     "CatalogIssue",
     "CatalogValidationReport",
     "validate_catalog",
     "validate_gate_runners",
-    "validate_stage_a_baseline",
 ]

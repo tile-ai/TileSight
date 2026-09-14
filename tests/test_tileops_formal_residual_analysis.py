@@ -97,7 +97,6 @@ def test_formal_residual_audit_rejects_digest_drift() -> None:
             wave_calibration_path=wave_path,
         )
 
-
 def test_formal_residual_audit_rejects_target_mismatch() -> None:
     formal_path, formal, wave_path, wave = _inputs()
     changed = copy.deepcopy(wave)
@@ -130,31 +129,3 @@ def test_formal_residual_audit_rejects_deployable_boundary_claim() -> None:
             formal_analysis_path=formal_path,
             wave_calibration_path=wave_path,
         )
-
-
-def test_committed_residual_artifacts_recompute_exactly() -> None:
-    root = Path(__file__).resolve().parents[1]
-    formal_path, formal, wave_path, wave = _inputs()
-    artifact = analyze(
-        formal_analysis=formal,
-        wave_calibration=wave,
-        formal_analysis_path=formal_path,
-        wave_calibration_path=wave_path,
-    )
-    expected_json = json.loads(
-        (root / "docs/manifests/tileops-formal-residual-audit-v1-20260904.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    expected_csv = (
-        root / "docs/manifests/tileops-formal-residual-audit-v1-20260904.csv"
-    ).read_bytes().decode("utf-8")
-    expected_markdown = (
-        root / "docs/validation/tileops-formal-residual-audit-v1-20260904-cn.md"
-    ).read_text(encoding="utf-8")
-
-    assert artifact == expected_json
-    assert render_csv(artifact) == expected_csv
-    assert "\r\r\n" not in expected_csv
-    assert len(expected_csv.splitlines()) == 135
-    assert render_markdown(artifact) == expected_markdown

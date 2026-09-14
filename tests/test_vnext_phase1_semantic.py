@@ -198,74 +198,6 @@ class VNextPhase1SemanticTest(unittest.TestCase):
         self.assertEqual(mma_policy[0].thread_count, 128)
         self.assertEqual(mma_policy[0].status, "exact")
 
-        from tilesight_for_tilelang.legacy_projector import (
-            project_vnext_bundle_to_legacy,
-        )
-        from tilesight_for_tilelang.models import MatmulOp
-
-        legacy = project_vnext_bundle_to_legacy(bundle, provenance=_snapshot.provenance)
-        projected_matmul = next(
-            item for item in legacy.operations if isinstance(item, MatmulOp)
-        )
-        self.assertEqual(
-            (
-                projected_matmul.warp_m,
-                projected_matmul.warp_n,
-                projected_matmul.warp_k,
-            ),
-            mma_policy[0].warp_tile,
-        )
-
-        removed_policy_ids = {
-            item.id
-            for item in bundle.derived_evidence
-            if item.kind == "mma_lowering_policy"
-        }
-        unresolved_bundle = replace(
-            bundle,
-            derived_evidence=tuple(
-                item
-                for item in bundle.derived_evidence
-                if item.kind != "mma_lowering_policy"
-            ),
-            candidate_actions=tuple(
-                replace(
-                    item,
-                    evidence_ids=tuple(
-                        evidence_id
-                        for evidence_id in item.evidence_ids
-                        if evidence_id not in removed_policy_ids
-                    ),
-                )
-                for item in bundle.candidate_actions
-            ),
-        )
-        unresolved = project_vnext_bundle_to_legacy(
-            unresolved_bundle,
-            provenance=_snapshot.provenance,
-        )
-        unresolved_matmul = next(
-            item for item in unresolved.operations if isinstance(item, MatmulOp)
-        )
-        self.assertEqual(unresolved_matmul.mma_type, "unknown")
-        self.assertEqual(
-            (
-                unresolved_matmul.warp_m,
-                unresolved_matmul.warp_n,
-                unresolved_matmul.warp_k,
-            ),
-            (0, 0, 0),
-        )
-        from tilesight_for_tilelang.primitive_graph import (
-            build_primitive_schedule_plan,
-            infer_primitive_graph_options,
-        )
-
-        with self.assertRaisesRegex(ValueError, "resolved TileLang lowering-policy"):
-            build_primitive_schedule_plan(
-                unresolved,
-                infer_primitive_graph_options(unresolved),
-            )
 
     def test_same_display_buffer_objects_remain_distinct_facts(self):
         from tvm import ir, tirx
@@ -307,37 +239,6 @@ class VNextPhase1SemanticTest(unittest.TestCase):
             {item.buffer_id for item in stores}, {item.id for item in same}
         )
 
-    def test_public_legacy_projection_does_not_call_old_decoder(self):
-        from tests.test_gemm_vertical import build_kernel
-        from tilesight_for_tilelang.api import analyze_primfunc
-        from tilesight_for_tilelang.models import MatmulOp
-
-        specialization = {
-            "block_M": 128,
-            "block_N": 128,
-            "block_K": 32,
-            "num_stages": 3,
-            "thread_num": 128,
-        }
-        with patch(
-            "tilesight_for_tilelang.tilelang_decoder.decode_kernel_plan",
-            side_effect=AssertionError("old decoder must not be a production producer"),
-        ):
-            _snapshot, _census, plan = analyze_primfunc(
-                build_kernel().get_tir(**specialization),
-                kernel_id="phase1-projected-gemm",
-                target_arch="sm_80",
-                specialization=specialization,
-            )
-        matmul = next(item for item in plan.operations if isinstance(item, MatmulOp))
-        self.assertEqual(plan.launch.grid, (8, 8, 1))
-        self.assertEqual(plan.launch.block, (128, 1, 1))
-        self.assertEqual((matmul.m, matmul.n, matmul.k), (1024, 1024, 1024))
-        self.assertEqual((matmul.tile_m, matmul.tile_n, matmul.tile_k), (128, 128, 32))
-        self.assertEqual((matmul.warp_m, matmul.warp_n, matmul.warp_k), (64, 64, 32))
-        self.assertEqual(matmul.stage_num, 3)
-        self.assertEqual(matmul.mma_type, "wmma")
-        self.assertTrue(plan.coverage.semantic_complete)
 
     def test_semantic_handler_custom_missing_and_exception_paths(self):
         from tests.test_gemm_vertical import build_kernel

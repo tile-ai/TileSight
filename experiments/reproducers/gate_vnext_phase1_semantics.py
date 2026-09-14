@@ -62,7 +62,7 @@ def _record_one_kernel(op: Any, inputs: tuple[Any, ...], torch: Any) -> tuple[An
 def _single_kernel_case(case: str, torch: Any) -> tuple[Any, dict[str, Any], str]:
     from argparse import Namespace
 
-    from experiments.reproducers.scan_tileops_single_kernel import (
+    from experiments.reproducers.tileops_semantic_first_batch_fixtures import (
         _make_case,
         _specialization,
     )
@@ -114,7 +114,7 @@ def _single_kernel_case(case: str, torch: Any) -> tuple[Any, dict[str, Any], str
 def _second_batch_case(
     case: str, torch: Any, device: int
 ) -> tuple[Any, dict[str, Any], str]:
-    from experiments.reproducers.scan_tileops_second_batch import (
+    from experiments.reproducers.tileops_semantic_second_batch_fixtures import (
         _make_case,
         _specialization,
     )

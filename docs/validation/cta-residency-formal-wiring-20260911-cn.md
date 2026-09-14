@@ -1,6 +1,6 @@
 # 源层 CTA 驻留正式接线与限定验证
 
-> 后续变更：用户已批准对源层预期 WGMMA 路径采用 1 CTA/SM 假设，见 [后续策略与验证](h200-wgmma-residency-policy-20260911-cn.md)。本文数值保留为修改前历史记录，不代表当前实验分支采用值。
+> 后续变更：用户已批准对源层预期 WGMMA 路径采用 1 CTA/SM 假设，见 [后续策略与验证 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/validation/h200-wgmma-residency-policy-20260911-cn.md)。本文数值保留为修改前历史记录，不代表当前实验分支采用值。
 
 2026-09-11。实验目录 `tilesight-for-tilelang-cta-dependency-experiment`，分支 `experiment/cta-dependency-composition`，基线 `2357b769`。保留前轮已审 GELU operation-local CSE，不改主目录、refactor 副本或官方 TileSight；未 commit/push。
 

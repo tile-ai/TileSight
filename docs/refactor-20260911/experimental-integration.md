@@ -48,7 +48,7 @@
 ## 历史审阅与仍然存在的问题
 
 - [CTA接线审阅](../validation/cta-residency-formal-independent-review-20260911-cn.md)、[表达式复用审阅](../validation/cta-expression-reuse-independent-review-20260911-cn.md)保留原文，是实验实现的审阅，不冒充本轮迁移的新独立审阅。
-- [WGMMA驻留假设](../validation/h200-wgmma-residency-policy-20260911-cn.md)与[缓存抽样实验](../validation/gemm-periodic-difference-20260911-cn.md)解释数值改变的原因。
+- [WGMMA驻留假设 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/validation/h200-wgmma-residency-policy-20260911-cn.md)与[缓存抽样实验](../validation/gemm-periodic-difference-20260911-cn.md)解释数值改变的原因。
 - GQA取消抽样后预测仍低于历史CUPTI约31.3%；本轮只是迁移，不宣称已经消除误差。
 - 1 CTA/SM是当前H200建模假设，不是WGMMA硬件限制。source容量不等于实际寄存器约束下的驻留数。
 - 取消抽样会增加缓存分析时间；遍历的是模型请求，不是真实执行跟踪。

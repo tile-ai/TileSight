@@ -23,6 +23,6 @@
 
 最新功能合并见[实验功能整合记录](refactor-20260911/experimental-integration.md)：CTA驻留接线、纯表达式复用和正式DAG取消缓存抽样。
 
-历史设计、扫描与实验不作为现行用户指南：[历史索引](archive/README.md)。带固定摘要或工具引用的 `manifests/`、`validation/` 仍保留原路径和内容；[旧文档处置清单](archive/document-disposition.md)解释保留与归档安排。
+历史 compiled、自测定标执行器及其专属计划已经退出。恢复基线为 `5fe53208f260e3da1734a34519745f552832474b`，处置边界见[清理计划](design/history-cleanup-plan-20260914-cn.md)。保留的 `manifests/` 和 `validation/` 是当前共享语义或结果合同所需的固定证据，不代表仍在运行历史成本模型。
 
 正式迁移证据单独在[执行进度](refactor-20260911/progress.md)，含每阶段独立审阅。它是工程交付记录，不是全仓GPU精度报告。

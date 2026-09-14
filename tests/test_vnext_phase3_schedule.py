@@ -1633,7 +1633,7 @@ class VNextScheduleResolverTest(unittest.TestCase):
             )
 
     def test_ir_only_resolution_is_partial_complete_in_semantic_actions(self):
-        from tests.test_vnext_phase2_physical import _semantic_bundle
+        from tests.test_vnext_phase0_contracts import _valid_bundle
         from tilesight_for_tilelang.schedule_resolver import resolve_schedule
         from tilesight_for_tilelang.vnext_codec import (
             decode_analysis_plan_bundle,
@@ -1641,7 +1641,10 @@ class VNextScheduleResolverTest(unittest.TestCase):
         )
         from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
 
-        result = resolve_schedule(_semantic_bundle())
+        result = resolve_schedule(replace(
+            _valid_bundle(), physical_overlay=None, compiled_constraints=None,
+            resolved_schedule=None, realized_trace=None,
+        ))
         graph = result.resolved_schedule
         self.assertIsNotNone(graph)
         self.assertEqual(graph.coverage_state, "partial")

@@ -83,7 +83,7 @@ render_report_tables(payload, "report-tables")
 
 语义映射数据、数据格式和注册行为分开维护；模型不按 kernel family 选择专用公式。更多内容见[架构](docs/architecture.md)、[数据格式](docs/data-contracts.md)和[语义映射扩展](docs/semantic-mapping.md)。
 
-已有 `tilesight-tilelang` 编译路径和旧Python导入保留兼容引用，但不是新的source入口。结构重构之后，已单独整合CTA驻留、GELU表达式复用和取消缓存抽样，详见[整合记录](docs/refactor-20260911/experimental-integration.md)。
+模型分析仅提供 `tilesight-tilelang-source` 和 `profile_source_file` / `profile_source_primfunc`。旧 `tilesight-tilelang` 编译入口、`profile` / `profile_primfunc` / `profile_tilelang_kernel` 及自测定标成本已退出，不再随 wheel 发布。仍存在的旧模块引用只转发当前共享代码，不包含第二套模型执行器。结构重构之后整合的CTA驻留、GELU表达式复用和取消缓存抽样见[整合记录](docs/refactor-20260911/experimental-integration.md)。
 
 当前用户示例仅包含显式warp-specialized GEMM、GQA、Sum和GELU，源码与运行方式见[四个代表性示例](examples/README.md)。上述GEMM命令使用的是新的显式WS实现，不是历史普通GEMM基线。
 
@@ -91,4 +91,4 @@ render_report_tables(payload, "report-tables")
 
 从[团队开发与迁移指南](docs/development.md)开始：模块边界、针对性测试、兼容路径、版本政策及GitLab协作建议。不要用重新录制历史fixture的方式消除数值或摘要变化。
 
-当前文档见[文档导航](docs/README.md)。旧设计、覆盖数字和实验结果在[历史索引](docs/archive/README.md)，不能当作当前全仓 latency 或精度承诺。
+当前文档见[文档导航](docs/README.md)。已退出实现和实验资料可从冻结提交恢复，见[历史清理计划](docs/design/history-cleanup-plan-20260914-cn.md)，不再与当前使用说明并列发布。

@@ -1555,24 +1555,6 @@ class SymbolProjectorInventoryTest(unittest.TestCase):
             },
         )
 
-        from tilesight_for_tilelang.physical_extractors.tilelang_cuda import (
-            GeneratedCudaExtractor,
-        )
-
-        with patch.object(GeneratedCudaExtractor, "extract", None):
-            invalid_contract = DeclaredSymbolProjectorScanner().scan(_context())
-        self.assertIs(invalid_contract.run.completeness, ScanCompleteness.PARTIAL)
-        invalid_symbols = [
-            item
-            for item in invalid_contract.observations
-            if item.kind is ObservationKind.DECLARED_SYMBOL
-            and not _payload(item)["contract_valid"]
-        ]
-        self.assertEqual(
-            {_payload(item)["component_id"] for item in invalid_symbols},
-            {"PHY.EXTRACTOR.GENERATED_CUDA.V1"},
-        )
-
         with tempfile.TemporaryDirectory(
             dir=REPO_ROOT, prefix="b2_dynamic_projector_"
         ) as directory:
@@ -2107,13 +2089,6 @@ class LegacyAndUpstreamInventoryTest(unittest.TestCase):
                 "int gemm = 0;\n",
                 encoding="utf-8",
             )
-            generic = next(
-                item for item in _catalog_locators() if item.symbol == "Gemm lowering"
-            )
-            (root / generic.relative_path).write_text(
-                'const char* fake = "Gemm lowering";\nint NotGemmishAtAll = 0;\n',
-                encoding="utf-8",
-            )
             with patch(
                 "tilesight_for_tilelang.catalog.inventory.scanners.upstream_locators._checkout_revision",
                 return_value=_PINNED_TILELANG_REVISION,
@@ -2128,7 +2103,6 @@ class LegacyAndUpstreamInventoryTest(unittest.TestCase):
             'TVM_REGISTER_OP("tl.tileop.wgmma_gemm")/TLOpBuilder',
             observed_symbols,
         )
-        self.assertNotIn(generic.symbol, observed_symbols)
 
     def test_cpp_anchor_grammar_handles_adjacent_and_escaped_literals(self):
         _, description = _cpp_symbol_anchors(

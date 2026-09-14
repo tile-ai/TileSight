@@ -77,22 +77,6 @@ _FACTORIES = (
         "error",
     ),
     _DiagnosticFactorySpec(
-        "tilesight_for_tilelang.physical_extractors.tilelang_cuda._diagnostic",
-        0,
-        "code",
-        99,
-        "severity",
-        "warning",
-    ),
-    _DiagnosticFactorySpec(
-        "tilesight_for_tilelang.plan_validation._error",
-        0,
-        "code",
-        99,
-        "severity",
-        "error",
-    ),
-    _DiagnosticFactorySpec(
         "tilesight_for_tilelang.schedule_resolver._diagnostic",
         0,
         "code",

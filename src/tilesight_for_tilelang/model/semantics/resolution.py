@@ -43,7 +43,6 @@ _CALL_SEMANTIC_TEST_SYMBOLS = tuple(
     sorted(
         {
             "tests.test_call_semantics_stageb.CallSemanticRegistryStageBTests",
-            "tests.test_coverage_stageb_contracts.CoverageStageBContractTests",
         }
     )
 )

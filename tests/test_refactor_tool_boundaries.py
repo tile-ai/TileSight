@@ -60,16 +60,6 @@ def test_identity_comparison_and_statistics_definitions_unchanged():
     assert count == 19
 
 
-def test_current_producer_paths_exist_and_include_real_definitions():
-    from tilesight_for_tilelang.coverage_stagef import STAGEF_REQUIRED_PRODUCER_PATHS
-    from tools.h200_direct_store_v4_1_inventory import DEPENDENCY_PATHS
-
-    for path in (*STAGEF_REQUIRED_PRODUCER_PATHS, *DEPENDENCY_PATHS.values()):
-        assert (ROOT / path).is_file(), path
-    assert "src/tilesight_for_tilelang/model/semantics/extract.py" in STAGEF_REQUIRED_PRODUCER_PATHS
-    assert "src/tilesight_for_tilelang/contracts/schema/semantic.py" in STAGEF_REQUIRED_PRODUCER_PATHS
-    assert DEPENDENCY_PATHS["work_cost_oracle"].as_posix() == "src/tilesight_for_tilelang/model/lowering/costs.py"
-    assert DEPENDENCY_PATHS["work_contract_facts"].as_posix() == "src/tilesight_for_tilelang/contracts/work/facts.py"
 
 
 def test_fixed_ncu_files_keep_frozen_canonical_bytes():

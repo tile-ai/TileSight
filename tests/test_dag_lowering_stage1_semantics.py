@@ -413,25 +413,14 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
     def test_semantic_entry_does_not_invoke_legacy_graph_or_physical_extractors(self):
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
 
-        forbidden = AssertionError("semantic-only entry crossed a forbidden boundary")
-        with (
-            patch(
-                "tilesight_for_tilelang.physical_extractor.extract_cuda_physical_facts",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.primitive_graph.build_primitive_analysis_bundle",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.primitive_graph.infer_primitive_graph_options",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.legacy_projector.project_vnext_bundle_to_legacy",
-                side_effect=forbidden,
-            ),
-        ):
+        import sys
+        from unittest.mock import patch
+
+        forbidden_modules = {
+            "tilesight_for_tilelang." + name: None
+            for name in ("physical_extractor", "primitive_graph", "legacy_projector")
+        }
+        with patch.dict(sys.modules, forbidden_modules):
             _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
                 self._single_store_primfunc(),
                 kernel_id="stage1-semantic-boundary",

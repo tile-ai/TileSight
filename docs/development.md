@@ -42,7 +42,7 @@
 | `report_view` / `report_renderers` | 新数据调用使用 `report`；旧现场对象/严格行为继续走兼容入口 |
 | `tools/tileops_cupti_validation.py` | 身份在 `contracts.identity.workload`，解析在 `tools.compare.cupti`，数学在 `report.comparison` |
 
-旧Python模块还可导入，但不要用其文件路径作为真实producer源文件。尤其原 `contracts.py` 已变成package；新冻结清单必须覆盖拆分后的实际定义。已有扫描启动文件仍保留原路径，详见[工具指南](tools.md)。
+表中仍服务当前 source 分析或报告的旧Python模块可导入，但不要用其文件路径作为真实producer源文件。旧编译 API、自测定标 oracle 和 physical extractor 已退出。尤其原 `contracts.py` 已变成package；新冻结清单必须覆盖拆分后的实际定义。现行扫描启动文件仍保留原路径，详见[工具指南](tools.md)。
 
 不要统一替换所有旧报告调用：新 `report` 接收数据并执行结构校验，旧顶层编译报告入口保留完整模型证明。切换前确认调用方是否依赖严格校验或现场对象输入。
 
@@ -52,7 +52,7 @@
 
 同一主版本的兼容新增需要明确缺省语义；删除字段、改变单位/含义、增加必需字段或改变身份摘要算法，应升相应格式版本并提供明确适配。新runtime v1不伪装成source-profile/v1，已有workload v2/v3算法不因移动目录而变化。
 
-校准文件属于唯一distribution的安装资源；旧成本路径仍能通过默认资源查找读取它们。source官方H200能力路径与旧校准路径不同，不因为wheel包含校准文件就声称source入口使用这些数据。
+wheel 不再包含自测校准包。模型只消费固定 TileSight checkout 内的官方 H200 能力数据；历史报告保留的 calibration 字段仅供解释已有文件，不会触发旧成本模型。恢复旧实验使用冻结 Git 提交，不在当前包中维护另一套自动路由。
 
 ## 针对性验证，不扩大全仓 gate
 

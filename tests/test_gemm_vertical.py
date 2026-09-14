@@ -49,28 +49,6 @@ class GemmVerticalTest(unittest.TestCase):
         }
         self.kernel = build_kernel()
 
-    def test_kernel_plan(self):
-        from tilesight_for_tilelang.api import analyze_primfunc
-        from tilesight_for_tilelang.models import MatmulOp
-
-        prim_func = self.kernel.get_tir(**self.specialization)
-        _, census, plan = analyze_primfunc(
-            prim_func,
-            kernel_id="test_gemm",
-            target_arch="sm_80",
-            specialization=self.specialization,
-        )
-        self.assertEqual(plan.launch.grid, (8, 8, 1))
-        self.assertEqual(plan.launch.block, (128, 1, 1))
-        self.assertEqual(census.call_op_counts["tl.tileop.gemm"], 1)
-        self.assertEqual(plan.coverage.total_components, 6)
-        self.assertTrue(plan.coverage.semantic_complete)
-        matmul = next(item for item in plan.operations if isinstance(item, MatmulOp))
-        self.assertEqual((matmul.m, matmul.n, matmul.k), (1024, 1024, 1024))
-        self.assertEqual((matmul.tile_m, matmul.tile_n, matmul.tile_k), (128, 128, 32))
-        self.assertEqual((matmul.warp_m, matmul.warp_n, matmul.warp_k), (64, 64, 32))
-        self.assertEqual(matmul.stage_num, 3)
-        self.assertEqual(matmul.mma_type, "wmma")
 
     def test_semantic_handler_registry(self):
         # Importing the producer installs only the vNext built-ins.  The legacy
@@ -114,29 +92,6 @@ class GemmVerticalTest(unittest.TestCase):
         self.assertEqual(arch.ddr_wave_bytes, 8196)
         self.assertFalse(arch.apply_dram_wave_quantization)
 
-    def test_public_profile_entry_reaches_tilesight(self):
-        try:
-            import tilesight  # noqa: F401
-        except ImportError as error:
-            self.skipTest(f"TileSight is not importable: {error}")
-
-        from tilesight_for_tilelang import profile_tilelang_kernel
-        from tilesight_for_tilelang.architecture import make_tilesight_arch
-
-        report = profile_tilelang_kernel(
-            self.kernel.get_tir(**self.specialization),
-            kernel_id="test_gemm_public_entry",
-            target_arch="sm_90a",
-            specialization=self.specialization,
-            arch=make_tilesight_arch("h100_pcie", calibration="microbench"),
-        )
-        self.assertEqual(report.outcome.status, "complete")
-        self.assertEqual(
-            report.outcome.model_semantics,
-            "model_feasible_order_envelope",
-        )
-        self.assertFalse(report.outcome.physical_attainability_validated)
-        self.assertTrue(report.lowering_summary["phase_to_semantic_op_ids"])
 
 
 if __name__ == "__main__":

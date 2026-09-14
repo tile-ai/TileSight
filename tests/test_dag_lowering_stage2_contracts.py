@@ -1113,78 +1113,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         self.assertEqual(fields["tl.work.source_scope"], "global")
         self.assertEqual(fields["tl.work.target_scope"], "shared")
 
-    def test_tilesight_work_assembly_rejects_identity_drift(self):
-        from tilesight_for_tilelang.lowering.assembler import _work as assemble_work
 
-        fake_package = type(sys)("tilesight")
-        fake_api = type(sys)("tilesight.tilesight_new_api")
-
-        class FakeWork:
-            def __init__(self, **values):
-                self.values = values
-
-        fake_api.Work = FakeWork
-        binding = CostBindingDescriptor(
-            phase_id="phase:gemm",
-            component_id="component.test",
-            accepted_work_schema="tl.work/v1",
-            logical_resources=("tensor",),
-            calibration_key_fields=(
-                ("tl.work.kind", "contraction"),
-                ("tl.work.flops", self._work().flops + 1),
-                ("tl.work.bytes", 0),
-            ),
-            context_fields=(),
-        )
-        with patch.dict(
-            sys.modules,
-            {
-                "tilesight": fake_package,
-                "tilesight.tilesight_new_api": fake_api,
-            },
-        ), self.assertRaisesRegex(ValueError, "identity.*disagrees"):
-            assemble_work(self._work(), binding)
-
-    def test_tilesight_work_assembly_requires_identity_and_injects_facet_key(self):
-        from tilesight_for_tilelang.lowering.assembler import _work as assemble_work
-
-        fake_package = type(sys)("tilesight")
-        fake_api = type(sys)("tilesight.tilesight_new_api")
-
-        class FakeWork:
-            def __init__(self, **values):
-                self.values = values
-
-        fake_api.Work = FakeWork
-        incomplete = CostBindingDescriptor(
-            phase_id="phase:gemm",
-            component_id="component.test",
-            accepted_work_schema="tl.work/v1",
-            logical_resources=("tensor",),
-            calibration_key_fields=(("dtype", "float16"),),
-            context_fields=(),
-        )
-        complete = replace(
-            incomplete,
-            calibration_key_fields=(
-                ("tl.work.kind", "contraction"),
-                ("tl.work.flops", self._work().flops),
-                ("tl.work.bytes", 0),
-                ("tl.work.source_scope", "shared"),
-            ),
-        )
-        modules = {
-            "tilesight": fake_package,
-            "tilesight.tilesight_new_api": fake_api,
-        }
-        with patch.dict(
-            sys.modules,
-            modules,
-        ), self.assertRaisesRegex(ValueError, "lacks Work identity"):
-            assemble_work(self._work(), incomplete)
-        with patch.dict(sys.modules, modules):
-            assembled = assemble_work(self._work(), complete)
-        self.assertEqual(assembled.values["attrs"]["tl.work.source_scope"], "shared")
 
     def test_guarded_phase_requires_every_alternative_facet(self):
         first = self._projection().alternatives[0]

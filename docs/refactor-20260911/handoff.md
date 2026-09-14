@@ -51,6 +51,6 @@ M6离线wheel安装证据见[m6-wheel-evidence.md](m6-wheel-evidence.md)。实�
 - M3完整大图cache对照曾因耗时停止，未宣称PASS；保留的是定向Work/operation一致性证据。
 - 历史source/cache digest、Stage-F registry及P3 producer快照门槛仍按原阶段记录列出；不更新fixture或放宽校验做绿。Stage-F代表失败已在2357b769复现。
 
-七份旧指南原文已归档；42份历史专题及固定manifest/实验路径保留，和现行指南分开索引，见[文档处置清单](../archive/document-disposition.md)。原研究副本中的平台限制临时目录仍保留，未绕过清理限制。
+七份旧指南原文已归档；42份历史专题及固定manifest/实验路径保留，和现行指南分开索引，见[文档处置清单 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/archive/document-disposition.md)。原研究副本中的平台限制临时目录仍保留，未绕过清理限制。
 
 后续由团队owner选择接收/合并目标并配置GitLab。当前授权范围的交付只在独立副本和本地历史，不自动替换主工作目录或发布远端。

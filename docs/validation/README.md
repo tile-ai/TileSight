@@ -1,20 +1,12 @@
 # 数值与覆盖验证
 
-这里保存仍然支撑当前结论的实验记录。实验数值只适用于文档注明的 GPU、频率、kernel、输入大小和软件
-版本，不能直接推广到其他设备或配置。
+当前模型从 Python/高层 TIR 建图，使用 TileSight 官方 H200 成本数据。数值仅适用于各记录中的设备、频率、kernel、参数和软件版本。
 
-- [H200 GEMM 验证](h200-gemm-workload-dag-validation-cn.md)：GEMM 小工作单元的定标、依赖图分析和
-  CUPTI 对照。
-- [H200 Attention 验证](h200-attention-dual-wg-validation-cn.md)：QK、softmax、PV 之间的依赖和两个
-  consumer warpgroup 的调度实验。
-- [H200 普通访存与逐元素计算定标](h200-elementwise-global-fragment-calibration-cn.md)。
-- [H200 全仓定标覆盖检查](h200-work-calibration-closure-cn.md)：TileOps 中已经识别的工作类型是否都有
-  对应的 H200 耗时数据。
-- [TileOps 通用依赖图覆盖检查](tileops-thin-dag-coverage-cn.md)：代表性 kernel 和全仓扫描的阶段性结果。
-- [TileOps 全仓模型/CUPTI 探索性基线](tileops-model-cupti-baseline-20260903-cn.md)：锁频 H200 上
-  130 个旧版单-activity 可比候选的逐项误差与证据索引；正式验收前还需补齐 exact-symbol、resume
-  和运行期间 GPU 干扰合同。
-- [TileOps/CUPTI Stage 0 正式证据链](tileops-cupti-stage0-evidence-cn.md)：编译产物绑定、
-  CUPTI exact-symbol 筛选、GPU 干扰监控、断点续跑与产物完整性门槛。
+- [Typed copy 有效访问范围](typed-copy-valid-region-20260914-cn.md)：当前目标及 14 个配置的模型重放。
+- [无效本地工作排除](unused-local-work-20260913-cn.md)：Lerp 的值复用与工作量处理。
+- [全仓大参数扫描](tileops-large-only-final-report-20260910-cn.md)：该固定版本的覆盖与误差，不是后续修改的自动验收。
+- [历史执行器清理](history-cleanup-20260914-cn.md)：source 重放、安装/报告兼容与保留测试对照。
 
-最新汇总数字见[支持状态](../support-status-cn.md)，调用方法见[用户指南](../cli-user-guide-cn.md)。
+自测定标、旧 compiled 模型及其专属实验文档已退出当前工作树，不参与正式分析。历史结论按冻结 Git 提交恢复，不与当前支持清单混列。
+
+最新限制见[支持说明](../support-status-cn.md)，运行方式见[用户指南](../cli-user-guide-cn.md)。

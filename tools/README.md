@@ -5,6 +5,8 @@ TileOps 测例收集、Op→kernel 桥接、模型扫描、CUPTI 计时和汇总
 
 已有桥接入口：
 
+模型扫描由 `tools/scan/worker.py` 安装 source 模型回调；桥接插件单独加载不再提供旧 compiled profile。
+
 - `tileops_scan_pytest_plugin.py`：记录 `Op.get_or_build_kernel` 归属，在真实 `Kernel.__call__` 边界捕获对象与实参。
 - `tileops_cupti_pytest_plugin.py`：重放目标 kernel，核对单 JIT launch，并以 CUPTI Activity 计时。
 - `src/tilesight_for_tilelang/_tileops/entry_provider.py`：产品侧 kernel→PrimFunc 的入口解析；不是测试脚本，不随工具搬迁。

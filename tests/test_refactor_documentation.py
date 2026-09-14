@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CURRENT = ["README.md", *["docs/" + name for name in (
     "README.md", "architecture.md", "data-contracts.md", "semantic-mapping.md",
     "reporting.md", "runtime.md", "tools.md", "development.md", "support-status-cn.md",
-    "cli-user-guide-cn.md", "roadmap-cn.md", "architecture-workflow-cn.md",
+    "cli-user-guide-cn.md", "roadmap-cn.md",
     "runtime-observation-contract-cn.md",
 )]]
 
@@ -58,19 +58,3 @@ def test_readme_example_input_paths_exist():
     references = set(re.findall(r"examples/(?:kernels|configs)/[a-zA-Z0-9_.-]+", text))
     assert len(references) == 3
     assert all((ROOT / name).is_file() for name in references)
-
-
-def test_seven_replaced_guides_keep_original_archived_bytes():
-    payload = json.loads((ROOT / "docs/refactor-20260911/document-disposition.json").read_text(encoding="utf-8"))
-    assert len(payload["documents"]) == 7
-    for document in payload["documents"]:
-        archived = (ROOT / document["archive"]).read_bytes()
-        assert hashlib.sha256(archived).hexdigest() == document["source_sha256"], document["original"]
-        assert (ROOT / document["original"]).is_file()
-
-
-def test_historical_root_index_is_separate_and_exhaustive():
-    current = {Path(name).name for name in CURRENT if name.startswith("docs/")}
-    names = {path.name for path in (ROOT / "docs").glob("*.md")} - current
-    index = (ROOT / "docs/archive/legacy-documents.md").read_text(encoding="utf-8")
-    assert names == set(re.findall(r"\]\(\.\./([^/)]+\.md)\)", index)) - {"README.md"}

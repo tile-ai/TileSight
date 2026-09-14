@@ -57,42 +57,7 @@ class CatalogMetadataContractTest(unittest.TestCase):
         }
         self.assertEqual(selected, set(registered_semantic_tileop_names()))
 
-    def test_stage_a_baseline_is_closed_and_deterministic(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            validate_stage_a_baseline,
-        )
 
-        first = build_stage_a_catalog()
-        second = build_stage_a_catalog()
-        report = validate_stage_a_baseline(first)
-        self.assertTrue(report.valid, report.issues)
-        self.assertEqual(first.snapshot_digest, second.snapshot_digest)
-        self.assertEqual(first.snapshot_payload(), second.snapshot_payload())
-        self.assertGreaterEqual(len(first.surfaces()), 10)
-        self.assertGreaterEqual(len(first.components()), 5)
-        self.assertEqual(len(first.rule_families()), 10)
-        self.assertGreaterEqual(len(first.rules()), 5)
-
-    def test_checked_in_snapshot_roundtrips_and_matches_runtime_catalog(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            load_catalog_snapshot,
-        )
-
-        path = (
-            REPO_ROOT
-            / "tests"
-            / "fixtures"
-            / "catalog"
-            / ("stage-a-tilelang-v0.1.12-hopper.json")
-        )
-        snapshot = load_catalog_snapshot(path)
-        registry = build_stage_a_catalog()
-        self.assertEqual(snapshot.payload, registry.snapshot_payload())
-        self.assertEqual(snapshot.snapshot_digest, f"sha256:{registry.snapshot_digest}")
-        self.assertEqual(snapshot.source_snapshot_digest, snapshot.snapshot_digest)
-        self.assertEqual(snapshot.source_catalog_schema_version, "1.0")
 
     def test_snapshot_loader_rejects_unknown_major_and_digest_damage(self):
         from tempfile import TemporaryDirectory
@@ -188,42 +153,6 @@ class CatalogMetadataContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "after the active"):
             replace(field, added_in_catalog_schema="1.1")
 
-    def test_provider_authority_and_metadata_are_single_source(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            validate_catalog,
-        )
-
-        registry = build_stage_a_catalog()
-        surface = registry.get_surface("TL.PHY.HOPPER.TMA.V1")
-        duplicate = replace(
-            surface.selectors[1],
-            provider_symbol=surface.selectors[0].provider_symbol,
-        )
-        malformed = replace(surface, selectors=(surface.selectors[0], duplicate))
-        report = validate_catalog(_registry_with_replacement(registry, malformed))
-        self.assertIn(
-            "CATALOG_SELECTOR_PROVIDER_OWNER_DUPLICATE",
-            {item.code for item in report.issues},
-        )
-        repeated = replace(surface, selectors=(surface.selectors[0],) * 2)
-        repeated_codes = {
-            item.code
-            for item in validate_catalog(
-                _registry_with_replacement(registry, repeated)
-            ).issues
-        }
-        self.assertIn("CATALOG_SELECTOR_OWNER_DUPLICATE", repeated_codes)
-        self.assertIn("CATALOG_SELECTOR_PROVIDER_OWNER_DUPLICATE", repeated_codes)
-        mismatched = replace(
-            surface,
-            canonical_fingerprint_families=("tma.forged",),
-        )
-        report = validate_catalog(_registry_with_replacement(registry, mismatched))
-        self.assertIn(
-            "CATALOG_SELECTOR_PROVIDER_METADATA_MISMATCH",
-            {item.code for item in report.issues},
-        )
 
     @covers_catalog_rules(
         test_id="TEST.SEM.REGISTERED_SURFACES.NEGATIVE.001",
@@ -338,95 +267,9 @@ class CatalogMetadataContractTest(unittest.TestCase):
             },
         )
 
-    def test_relation_evidence_gate_must_cover_both_endpoints(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            validate_catalog,
-        )
 
-        registry = build_stage_a_catalog()
-        relation = registry.get_relation("REL.TL.TMA_COPY.TMA.HOPPER.V1")
-        malformed = replace(relation, evidence_gate_ids=("GATE.H200.GEMM.V1",))
-        report = validate_catalog(_registry_with_replacement(registry, malformed))
-        self.assertIn(
-            "CATALOG_RELATION_GATE_ENDPOINT_MISSING",
-            {item.code for item in report.issues},
-        )
 
-    def test_relation_predicate_uses_the_versioned_field_registry(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            validate_catalog,
-        )
-        from tilesight_for_tilelang.catalog.registry import CatalogBuilder
-        from tilesight_for_tilelang.catalog.types import (
-            EvidenceStage,
-            PredicateOperator,
-            RelationPredicate,
-        )
 
-        registry = build_stage_a_catalog()
-        relation = registry.get_relation("REL.TL.GEMM.WGMMA.HOPPER.V1")
-        bad_condition = RelationPredicate(
-            "FIELD.ANALYSIS.TARGET_ARCH.V1",
-            PredicateOperator.EQ,
-            90,
-            EvidenceStage.ANALYSIS_INPUT,
-        )
-        malformed = replace(relation, condition=bad_condition)
-        builder = CatalogBuilder()
-        builder.extend(
-            malformed if item.id == relation.id else item
-            for group in (
-                registry.fields(),
-                registry.components(),
-                registry.surfaces(),
-                registry.rule_families(),
-                registry.tests(),
-                registry.rules(),
-                registry.gates(),
-                registry.relations(),
-                registry.coverages(),
-            )
-            for item in group
-        )
-        report = validate_catalog(builder.freeze())
-        self.assertIn(
-            "CATALOG_RELATION_VALUE_TYPE_INVALID",
-            {item.code for item in report.issues},
-        )
-
-    def test_executable_selector_payload_is_part_of_snapshot(self):
-        from tilesight_for_tilelang.catalog import build_stage_a_catalog
-
-        payload = build_stage_a_catalog().snapshot_payload()
-        selectors = {item["id"]: item for item in payload["selector_runtime_payloads"]}
-        wgmma = selectors["SELECTOR.TL.PHY.HOPPER.WGMMA.V1"]
-        self.assertEqual(
-            wgmma["provider_object"]["object_kind"],
-            "artifact_pattern_provider",
-        )
-        self.assertIn("wgmma_", wgmma["provider_object"]["pattern"])
-        self.assertEqual(
-            wgmma["provider_object"]["surface_id"],
-            "TL.PHY.HOPPER.WGMMA.V1",
-        )
-        semantic = selectors["SELECTOR.TL.SEM.GEMM.CALL.V1"]
-        self.assertIn("tl.tileop.gemm", semantic["provider_values"])
-
-    def test_surface_impact_query_is_bidirectional(self):
-        from tilesight_for_tilelang.catalog import build_stage_a_catalog
-
-        registry = build_stage_a_catalog()
-        impact = registry.impact_for_surface("TL.SEM.GEMM.V1")
-        self.assertIn("TL.PHY.HOPPER.WGMMA.V1", impact.surface_ids)
-        self.assertIn("SEM.DECODER.GEMM.V1", impact.component_ids)
-        self.assertIn("SCH.PHASE_ORIGIN.CANONICAL.001", impact.rule_ids)
-        self.assertIn("TEST.SCH.PHASE_ORIGIN.001", impact.test_ids)
-        self.assertIn("GATE.H200.GEMM.V1", impact.gate_ids)
-        reverse = registry.impact_for_surface("TL.PHY.HOPPER.WGMMA.V1")
-        self.assertIn("TL.SEM.GEMM.V1", reverse.surface_ids)
-        self.assertIn("COVERAGE.H200.PERSISTENT_ATTENTION.V1", reverse.coverage_ids)
 
     def test_rule_test_decorator_claims_match_catalog(self):
         from tests.catalog_coverage import validate_registered_test_claims
@@ -435,41 +278,6 @@ class CatalogMetadataContractTest(unittest.TestCase):
         errors = validate_registered_test_claims(build_stage_a_catalog())
         self.assertEqual(errors, ())
 
-    def test_catalog_rejects_unknown_reference_without_hiding_known_objects(self):
-        from tilesight_for_tilelang.catalog import (
-            build_stage_a_catalog,
-            validate_catalog,
-        )
-        from tilesight_for_tilelang.catalog.registry import CatalogBuilder
-
-        registry = build_stage_a_catalog()
-        relation = registry.relations()[0]
-        malformed = replace(relation, target_ids=("TL.PHY.HOPPER.UNKNOWN.V1",))
-        builder = CatalogBuilder()
-        for group in (
-            registry.fields(),
-            registry.components(),
-            registry.surfaces(),
-            registry.rule_families(),
-            registry.tests(),
-            registry.rules(),
-            registry.gates(),
-            registry.relations(),
-            registry.coverages(),
-        ):
-            builder.extend(
-                malformed if item.id == relation.id else item for item in group
-            )
-        report = validate_catalog(builder.freeze())
-        self.assertFalse(report.valid)
-        self.assertIn(
-            "CATALOG_RELATION_ENDPOINT_UNKNOWN",
-            {item.code for item in report.issues},
-        )
-        self.assertEqual(
-            builder.freeze().get_surface("TL.SEM.GEMM.V1").id,
-            "TL.SEM.GEMM.V1",
-        )
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from .models import DeviceInfo, Diagnostic
-from .physical_extractor import PhysicalArchLimits
+from .contracts.architecture import PhysicalArchLimits
 
 
 @dataclass(frozen=True)
@@ -96,9 +96,6 @@ def _builtins() -> GPURegistry:
             PhysicalArchLimits(2048, 32, 65536, 227328),
             (9, 0),
             ("h200",),
-            "h200-sm90a-1500mhz-v3",
-            1500,
-            "locked",
         )
     )
     registry.register(

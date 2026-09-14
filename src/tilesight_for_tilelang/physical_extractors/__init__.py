@@ -1,1 +1,0 @@
-"""Versioned physical checkpoint extractors."""

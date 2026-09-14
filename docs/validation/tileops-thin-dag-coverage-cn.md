@@ -75,7 +75,7 @@ Pointwise phase 可以同时携带 CUDA/SFU compute 与 memory service，phase l
 dependency-chain slope 为 `206.082489 ns`，`R²=0.99999914`，没有复用另一 orientation 的系数冒充实测。
 
 完整实验、pack digest 与证据路径见
-[H200 calibration 闭环报告](h200-work-calibration-closure-cn.md)，机器可读结果见
+[H200 calibration 闭环报告 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/validation/h200-work-calibration-closure-cn.md)，机器可读结果见
 [tileops-calibration-closure-summary.json](../manifests/tileops-calibration-closure-summary.json)。
 
 ## 4. 剩余非 calibration 缺口

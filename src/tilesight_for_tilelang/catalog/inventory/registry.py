@@ -327,11 +327,9 @@ def default_inventory_scanner_registry() -> InventoryScannerRegistry:
     """Build the explicit Stage B built-in scanner snapshot."""
 
     from .scanners import (
-        ArtifactProviderScanner,
         DeclaredSymbolProjectorScanner,
         LegacyReferenceScanner,
         PermanentTestClaimScanner,
-        PhysicalExtractorScanner,
         ProductionDiagnosticScanner,
         SemanticHandlerScanner,
         TestDiagnosticExpectationScanner,
@@ -342,8 +340,6 @@ def default_inventory_scanner_registry() -> InventoryScannerRegistry:
     catalog.extend(
         (
             SemanticHandlerScanner(),
-            PhysicalExtractorScanner(),
-            ArtifactProviderScanner(),
             PermanentTestClaimScanner(),
             ProductionDiagnosticScanner(),
             TestDiagnosticExpectationScanner(),

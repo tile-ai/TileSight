@@ -38,6 +38,6 @@ prediction 身份另外绑定 adapter、TileSight、校准与模型请求；meas
 
 用户演示只保留[四个代表性示例](../examples/README.md)：显式WS GEMM、GQA、Sum、GELU。旧普通GEMM、softcap Attention、混合elementwise/reduction源文件及原配置已移到`tests/fixtures/source_examples/`。旧复现工具和M6的`check_fresh_source.py`仍使用冻结测例；传入的`--examples`应是`tests/fixtures/source_examples/kernels`，不能用当前的WS GEMM替代历史身份。
 
-Stage-F 和 direct-store v4.1 当前生产代码清单已指向重构后的实际定义文件，并保留必要入口引用。旧 manifest 不会自动变成新代码的确认记录：文件摘要或 registry 快照不符时仍拒绝。历史 Stage-F 快照在冻结基线本身也存在 registry drift；本轮不修改快照或放宽校验来消除这一历史问题。
+Stage-F ? direct-store v4 ????????????????? manifest ???????????????
 
 `tools/ncu_gqa_fa3_20260911/` 四个固定文件保留原路径和内容。已部署的 NCU 实验及正在执行的 adapter-scan-v3、full-cupti-v3-cont1 不属于本次本地迁移操作范围，不能覆盖或重启它们。

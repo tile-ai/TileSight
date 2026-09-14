@@ -3,11 +3,6 @@
 # ruff: noqa: PLE0604
 
 from tilesight_for_tilelang.model.lowering.actors import DefaultModelingActorAssigner, validate_actor_assignments
-from tilesight_for_tilelang.model.lowering.assembler import (
-    build_stage4_reports,
-    build_stage5_cost_reports,
-    build_stage6_lowering_results,
-)
 from tilesight_for_tilelang.model.lowering.cache import (
     AccessCacheEvidence,
     AccessCostOwnership,
@@ -24,13 +19,6 @@ from tilesight_for_tilelang.model.lowering.cache import (
     MemoryServiceCapacitySnapshot,
     MemoryTrafficEvidence,
 )
-from tilesight_for_tilelang.model.lowering.cache_cost import (
-    CacheIntegrationOutcome,
-    CachePhaseCostProvider,
-    PhaseMemoryServiceDemand,
-    SharedMemoryPhaseEvidence,
-    build_cache_phase_cost_provider,
-)
 from tilesight_for_tilelang.model.lowering.cache_projection import evaluate_cache_projection, project_cache_problem
 from tilesight_for_tilelang.model.lowering.codec import decode_lowering_contract, encode_lowering_contract
 from tilesight_for_tilelang.model.lowering.components import (
@@ -41,25 +29,6 @@ from tilesight_for_tilelang.model.lowering.components import (
 )
 from tilesight_for_tilelang.contracts.work import *
 from tilesight_for_tilelang.contracts.work import __all__ as _contract_exports
-from tilesight_for_tilelang.model.lowering.costs import (
-    CalibrationSource,
-    CostContextContract,
-    PhaseCostEvidence,
-    PhaseCostResolution,
-    ResourceCostEvidence,
-    TileLangWorkloadCostOracle,
-    WorkCalibrationModel,
-    WorkCostContext,
-    WorkCostCoverageReport,
-    WorkCostCoverageSuite,
-    WorkCostEnvironment,
-    WorkCostProfile,
-    default_work_cost_profile_path,
-    load_work_cost_profile,
-    phase_cost_evidence_from_blocking_projection,
-    phase_cost_evidence_payload,
-    phase_cost_evidence_to_tilesight_timing,
-)
 from tilesight_for_tilelang.model.lowering.protocols import (
     ModelingActorAssigner,
     ResourceOrderBinder,
@@ -73,13 +42,6 @@ from tilesight_for_tilelang.model.lowering.resource_order import (
     resolve_pipeline_releases,
     validate_pipeline_release_bindings,
     validate_resource_orders,
-)
-from tilesight_for_tilelang.model.lowering.results import (
-    FullNativeArtifact,
-    PeriodicArtifact,
-    PeriodicScheduleSummary,
-    TileSightLoweringResult,
-    TileSightLoweringSuite,
 )
 from tilesight_for_tilelang.model.lowering.transfer_contracts import (
     AccessDirection,
@@ -143,42 +105,12 @@ __all__ = [
     "MemoryTrafficEvidence",
     "evaluate_cache_projection",
     "project_cache_problem",
-    "CachePhaseCostProvider",
-    "CacheIntegrationOutcome",
-    "PhaseMemoryServiceDemand",
-    "SharedMemoryPhaseEvidence",
-    "build_cache_phase_cost_provider",
     "resolve_pipeline_releases",
     "validate_pipeline_release_bindings",
     "validate_actor_assignments",
     "build_work_multiplicity",
     "project_direct_access_streams",
     "resolve_execution_domain_fact",
-    "build_stage4_reports",
-    "build_stage5_cost_reports",
-    "build_stage6_lowering_results",
-    "CalibrationSource",
-    "CostContextContract",
-    "PhaseCostEvidence",
-    "PhaseCostResolution",
-    "ResourceCostEvidence",
-    "TileLangWorkloadCostOracle",
-    "WorkCalibrationModel",
-    "WorkCostContext",
-    "WorkCostCoverageReport",
-    "WorkCostCoverageSuite",
-    "WorkCostEnvironment",
-    "WorkCostProfile",
-    "default_work_cost_profile_path",
-    "load_work_cost_profile",
-    "phase_cost_evidence_from_blocking_projection",
-    "phase_cost_evidence_payload",
-    "phase_cost_evidence_to_tilesight_timing",
-    "FullNativeArtifact",
-    "PeriodicArtifact",
-    "PeriodicScheduleSummary",
-    "TileSightLoweringResult",
-    "TileSightLoweringSuite",
     "validate_resource_orders",
     "AccessDirection",
     "AccessStreamFact",

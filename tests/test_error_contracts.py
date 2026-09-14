@@ -9,16 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from tilesight_for_tilelang import profile
-from tilesight_for_tilelang.compiler import TileLangCompiler
-from tilesight_for_tilelang.device import query_cuda_device
 from tilesight_for_tilelang.errors import (
     ARTIFACT_INVALID,
     RESOURCE_EXHAUSTED,
     is_confirmed_resource_exhaustion,
 )
 from tilesight_for_tilelang.models import Diagnostic, StageResult
-from tilesight_for_tilelang.outcome import _nonnegative_finite, _positive_finite
 from tilesight_for_tilelang.public_contracts import (
     REPORT_SCHEMA_VERSION,
     AdapterProfileReport,
@@ -101,78 +97,10 @@ class ErrorContractTest(unittest.TestCase):
             is_confirmed_resource_exhaustion(RuntimeError("CUDA out of memory"))
         )
 
-    def test_compiler_message_does_not_control_error_code(self):
-        for message in ("nvcc not found", "编译器不存在", "completely different"):
-            fake_tilelang = SimpleNamespace(
-                __version__="0.test",
-                compile=lambda *args, _message=message, **kwargs: (
-                    _ for _ in ()
-                ).throw(RuntimeError(_message)),
-            )
-            with self.subTest(message=message), patch.dict(
-                sys.modules, {"tilelang": fake_tilelang}
-            ):
-                result = TileLangCompiler().compile(PrimFunc(), target_arch="sm_90a")
-            diagnostic = result.diagnostics[-1]
-            self.assertEqual(diagnostic.code, "COMPILATION_FAILED")
-            self.assertEqual(diagnostic.boundary, "tilelang.compile")
 
-    def test_compiler_resource_and_artifact_failures_are_distinct(self):
-        resource_tilelang = SimpleNamespace(
-            __version__="0.test",
-            compile=lambda *args, **kwargs: (_ for _ in ()).throw(MemoryError()),
-        )
-        with patch.dict(sys.modules, {"tilelang": resource_tilelang}):
-            resource = TileLangCompiler().compile(PrimFunc(), target_arch="sm_90a")
-        self.assertEqual(resource.diagnostics[-1].code, RESOURCE_EXHAUSTED)
 
-        artifact_tilelang = SimpleNamespace(
-            __version__="0.test",
-            compile=lambda *args, **kwargs: EmptyCompiled(),
-        )
-        with patch.dict(sys.modules, {"tilelang": artifact_tilelang}):
-            artifact = TileLangCompiler().compile(PrimFunc(), target_arch="sm_90a")
-        self.assertEqual(artifact.diagnostics[-1].code, ARTIFACT_INVALID)
 
-    def test_explicit_device_query_failure_is_error_evidence(self):
-        fake_torch = SimpleNamespace(
-            cuda=SimpleNamespace(is_available=lambda: False, device_count=lambda: 0)
-        )
-        with patch.dict(sys.modules, {"torch": fake_torch}):
-            device, diagnostics = query_cuda_device(0)
-        self.assertIsNone(device)
-        self.assertEqual(diagnostics[0].severity, "error")
-        self.assertEqual(diagnostics[0].boundary, "cuda.device_query")
 
-    def test_high_level_request_errors_are_reports_not_worker_failures(self):
-        report = profile(
-            file="missing.py",
-            function="build",
-            gpu="h200",
-            ir_only=True,
-            device=0,
-        )
-        self.assertEqual(report.overall_status, "failed")
-        diagnostic = report.stages[0].diagnostics[0]
-        self.assertEqual(diagnostic.code, "ENTRY_FILE_NOT_FOUND")
-        self.assertEqual(diagnostic.boundary, "tilelang.import")
-
-    def test_tilesight_numeric_postconditions(self):
-        self.assertEqual(
-            _positive_finite(1.0, label="ii", boundary="tilesight.schedule"),
-            1.0,
-        )
-        self.assertEqual(
-            _nonnegative_finite(
-                0.0, label="bound", boundary="tilesight.schedule"
-            ),
-            0.0,
-        )
-        for value in (0.0, -1.0, float("inf"), float("nan")):
-            with self.subTest(value=value), self.assertRaisesRegex(
-                ValueError, "finite and positive"
-            ):
-                _positive_finite(value, label="ii", boundary="tilesight.schedule")
 
     def test_v03_report_validation_recomputes_status_and_rejects_nonfinite(self):
         report = AdapterProfileReport(

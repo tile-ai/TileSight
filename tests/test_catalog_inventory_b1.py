@@ -34,23 +34,13 @@ from tilesight_for_tilelang.catalog.inventory import (
     default_inventory_scanner_registry,
 )
 from tilesight_for_tilelang.catalog.inventory.scanners import (
-    ArtifactProviderScanner,
     PermanentTestClaimScanner,
-    PhysicalExtractorScanner,
     SemanticHandlerScanner,
 )
 from tilesight_for_tilelang.catalog.types import (
     ArtifactInstructionSurface,
     ComponentKind,
     TileLangSurface,
-)
-from tilesight_for_tilelang.physical_extractors.tilelang_cuda import (
-    ArtifactPatternProvider,
-)
-from tilesight_for_tilelang.physical_overlay import (
-    PhysicalExtractorRegistration,
-    PhysicalExtractorRegistry,
-    default_physical_extractor_registry,
 )
 from tilesight_for_tilelang.semantic_handler_registry import (
     registered_semantic_tileop_handlers,
@@ -114,41 +104,13 @@ class RegistryInspectionTest(unittest.TestCase):
             )
         self.assertNotIn("tl.tileop.injected", registered_semantic_tileop_names())
 
-    def test_physical_inspection_is_generated_from_the_live_registry(self):
-        registrations = default_physical_extractor_registry().registrations()
-        self.assertEqual(len(registrations), 5)
-        self.assertEqual(
-            {item.checkpoint_kind for item in registrations},
-            {
-                "binary_metadata",
-                "explicit_physical",
-                "generated_cuda",
-                "lowered_tir",
-                "runtime_query",
-            },
-        )
-
-        class InjectedExtractor:
-            checkpoint_kind = "injected"
-            extractor_id = "test.injected"
-            extractor_version = "1"
-            priority = 7
-
-        registry = PhysicalExtractorRegistry()
-        registry.register(InjectedExtractor())
-        snapshot = registry.registrations()
-        self.assertEqual(len(snapshot), 1)
-        self.assertEqual(snapshot[0].extractor_id, "test.injected")
-        self.assertEndsWith(snapshot[0].implementation_symbol, ".InjectedExtractor")
 
 
 class B1ScannerTest(unittest.TestCase):
     def test_default_scanners_share_one_session_snapshot_and_are_complete(self):
         registry = default_inventory_scanner_registry()
         b1_scanner_ids = {
-            "builtin.artifact_providers",
             "builtin.permanent_test_claims",
-            "builtin.physical_extractors",
             "builtin.semantic_handlers",
         }
         self.assertTrue(
@@ -165,24 +127,7 @@ class B1ScannerTest(unittest.TestCase):
             )
         )
         self.assertEqual(len(by_id["builtin.semantic_handlers"].observations), 6)
-        self.assertEqual(len(by_id["builtin.physical_extractors"].observations), 5)
-        self.assertEqual(len(by_id["builtin.permanent_test_claims"].observations), 11)
-        artifact_counts = {
-            kind: sum(
-                item.kind is kind
-                for item in by_id["builtin.artifact_providers"].observations
-            )
-            for kind in (
-                ObservationKind.ARTIFACT_PROVIDER,
-                ObservationKind.ARTIFACT_PATTERN_CANDIDATE,
-                ObservationKind.KNOWN_FINGERPRINT,
-            )
-        }
-        self.assertEqual(artifact_counts[ObservationKind.ARTIFACT_PROVIDER], 6)
-        self.assertEqual(
-            artifact_counts[ObservationKind.ARTIFACT_PATTERN_CANDIDATE], 16
-        )
-        self.assertEqual(artifact_counts[ObservationKind.KNOWN_FINGERPRINT], 10)
+        self.assertEqual(len(by_id["builtin.permanent_test_claims"].observations), 9)
 
     def test_permanent_tests_use_context_root_not_caller_working_directory(self):
         environment = dict(os.environ)
@@ -228,7 +173,7 @@ print(json.dumps({
         self.assertEqual(completed.returncode, 0, completed.stderr)
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["completeness"], "complete")
-        self.assertEqual(payload["count"], 11)
+        self.assertEqual(payload["count"], 9)
         self.assertTrue(payload["all_discovered"])
         self.assertTrue(payload["all_passed"])
 
@@ -253,49 +198,6 @@ print(json.dumps({
             )
             self.assertEqual(len(owners), 1, observation.subject_key)
 
-        physical_components = tuple(
-            item
-            for item in catalog.components()
-            if item.kind is ComponentKind.PHYSICAL_EXTRACTOR
-        )
-        for observation in results["builtin.physical_extractors"].observations:
-            symbol = _payload(observation)["implementation_symbol"]
-            owners = tuple(
-                item
-                for item in physical_components
-                if symbol in (item.entrypoint_symbol, *item.implementation_symbols)
-            )
-            self.assertEqual(len(owners), 1, observation.subject_key)
-
-        artifact_surfaces = {
-            item.id: item
-            for item in catalog.surfaces()
-            if type(item) is ArtifactInstructionSurface
-        }
-        artifact_result = results["builtin.artifact_providers"]
-        for observation in artifact_result.observations:
-            payload = _payload(observation)
-            if observation.kind is ObservationKind.ARTIFACT_PROVIDER:
-                surface = artifact_surfaces[payload["surface_id"]]
-                owners = tuple(
-                    selector
-                    for selector in surface.selectors
-                    if selector.provider_symbol == payload["implementation_symbol"]
-                )
-                self.assertEqual(len(owners), 1, observation.subject_key)
-                self.assertEqual(
-                    payload["fingerprint_families"],
-                    surface.canonical_fingerprint_families,
-                )
-                self.assertEqual(
-                    payload["emitted_physical_kinds"],
-                    surface.emitted_physical_kinds,
-                )
-                self.assertEqual(payload["fallback_policy"], surface.fallback.value)
-            elif observation.kind is ObservationKind.KNOWN_FINGERPRINT:
-                surface = artifact_surfaces[payload["surface_id"]]
-                self.assertIn(payload["family"], surface.canonical_fingerprint_families)
-
         tests = {item.id: item for item in catalog.tests()}
         for observation in results["builtin.permanent_test_claims"].observations:
             payload = _payload(observation)
@@ -308,17 +210,6 @@ print(json.dumps({
             self.assertTrue(payload["runtime_discovered"])
             self.assertTrue(payload["runtime_passed"])
             self.assertFalse(payload["runtime_skipped"])
-
-        provider_symbols = {
-            selector.provider_symbol
-            for surface in artifact_surfaces.values()
-            for selector in surface.selectors
-        }
-        for observation in artifact_result.observations:
-            if observation.kind is ObservationKind.ARTIFACT_PATTERN_CANDIDATE:
-                self.assertNotIn(
-                    _payload(observation)["implementation_symbol"], provider_symbols
-                )
 
     def test_registry_rejects_duplicate_ids_and_authority_scopes(self):
         class FakeScanner:
@@ -429,7 +320,6 @@ print(json.dumps({
             registry.scan_all(_context())
 
     def test_scanner_evidence_failures_are_explicit_states(self):
-        import tilesight_for_tilelang.catalog.inventory.scanners.physical_extractors as physical_scanner_module
         import tilesight_for_tilelang.catalog.inventory.scanners.semantic_handlers as semantic_scanner_module
 
         original_semantic_evidence = semantic_scanner_module.symbol_evidence
@@ -452,42 +342,7 @@ print(json.dumps({
         self.assertEqual(semantic_result.run.diagnostic_codes, ("INV_SCANNER_PARTIAL",))
         self.assertGreater(len(semantic_result.observations), 0)
 
-        with patch.object(
-            physical_scanner_module,
-            "symbol_evidence",
-            side_effect=OSError("source unavailable"),
-        ):
-            physical_result = PhysicalExtractorScanner().scan(_context())
-        self.assertIs(physical_result.run.completeness, ScanCompleteness.FAILED)
-        self.assertEqual(physical_result.run.diagnostic_codes, ("INV_SCANNER_FAILED",))
-        self.assertEqual(physical_result.observations, ())
-
-        with patch.object(
-            ArtifactProviderScanner,
-            "_module_names",
-            return_value=("tilesight_for_tilelang.missing_artifact_module",),
-        ):
-            artifact_result = ArtifactProviderScanner().scan(_context())
-        self.assertIs(artifact_result.run.completeness, ScanCompleteness.FAILED)
-        self.assertEqual(artifact_result.run.diagnostic_codes, ("INV_SCANNER_FAILED",))
-        self.assertEqual(artifact_result.observations, ())
-
-        actual_modules = ArtifactProviderScanner._module_names(_context())
-        with patch.object(
-            ArtifactProviderScanner,
-            "_module_names",
-            return_value=(
-                *actual_modules,
-                "tilesight_for_tilelang.missing_artifact_module",
-            ),
-        ):
-            artifact_result = ArtifactProviderScanner().scan(_context())
-        self.assertIs(artifact_result.run.completeness, ScanCompleteness.PARTIAL)
-        self.assertEqual(artifact_result.run.diagnostic_codes, ("INV_SCANNER_PARTIAL",))
-        self.assertGreater(len(artifact_result.observations), 0)
-
     def test_source_less_live_objects_are_partial_not_escaped(self):
-        import tilesight_for_tilelang.catalog.inventory.scanners.physical_extractors as physical_scanner_module
         import tilesight_for_tilelang.semantic_handler_registry as handler_registry
 
         handlers = vars(handler_registry)["_HANDLERS"]
@@ -505,136 +360,8 @@ print(json.dumps({
             {item.subject_key for item in semantic_result.observations},
         )
 
-        real_registrations = default_physical_extractor_registry().registrations()
-        source_less_registration = PhysicalExtractorRegistration(
-            "generated_cuda",
-            "test.source_less",
-            "1.0",
-            0,
-            "builtins.len",
-        )
 
-        class RegistryWithSourceLessObject:
-            @staticmethod
-            def registrations():
-                return (*real_registrations, source_less_registration)
 
-        with patch.object(
-            physical_scanner_module,
-            "default_physical_extractor_registry",
-            return_value=RegistryWithSourceLessObject(),
-        ):
-            physical_result = PhysicalExtractorScanner().scan(_context())
-        self.assertIs(physical_result.run.completeness, ScanCompleteness.PARTIAL)
-        self.assertEqual(physical_result.run.diagnostic_codes, ("INV_SCANNER_PARTIAL",))
-        self.assertEqual(len(physical_result.observations), len(real_registrations))
-
-    def test_artifact_module_initialization_failure_is_partial(self):
-        import tilesight_for_tilelang.catalog.inventory.scanners.artifact_providers as artifact_scanner_module
-
-        with tempfile.TemporaryDirectory(
-            dir=REPO_ROOT, prefix="b1_failing_artifact_module_"
-        ) as directory:
-            module_name = "b1_failing_artifact_module"
-            source = Path(directory) / f"{module_name}.py"
-            source.write_text(
-                "raise RuntimeError('module initialization failed')\n",
-                encoding="utf-8",
-            )
-
-            class Registration:
-                implementation_symbol = f"{module_name}.InjectedExtractor"
-
-            class LiveRegistry:
-                @staticmethod
-                def registrations():
-                    return (Registration(),)
-
-            sys.path.insert(0, directory)
-            try:
-                importlib.invalidate_caches()
-                with patch.object(
-                    artifact_scanner_module,
-                    "default_physical_extractor_registry",
-                    return_value=LiveRegistry(),
-                ):
-                    result = ArtifactProviderScanner().scan(_context())
-            finally:
-                sys.path.remove(directory)
-                sys.modules.pop(module_name, None)
-                importlib.invalidate_caches()
-
-        self.assertIs(result.run.completeness, ScanCompleteness.PARTIAL)
-        self.assertEqual(result.run.diagnostic_codes, ("INV_SCANNER_PARTIAL",))
-        self.assertGreater(len(result.observations), 0)
-
-    def test_artifact_ast_parse_failure_is_explicit(self):
-        import tilesight_for_tilelang.catalog.inventory.scanners.artifact_providers as artifact_scanner_module
-
-        with patch.object(
-            artifact_scanner_module,
-            "_bare_pattern_declarations",
-            side_effect=SyntaxError("invalid source"),
-        ):
-            result = ArtifactProviderScanner().scan(_context())
-        self.assertIs(result.run.completeness, ScanCompleteness.FAILED)
-        self.assertEqual(result.run.diagnostic_codes, ("INV_SCANNER_FAILED",))
-        self.assertEqual(result.observations, ())
-
-    def test_live_extractor_module_closes_catalog_discovery_blind_spot(self):
-        import tilesight_for_tilelang.catalog.inventory.scanners.artifact_providers as artifact_scanner_module
-
-        with tempfile.TemporaryDirectory(
-            dir=REPO_ROOT, prefix="b1_live_artifact_module_"
-        ) as directory:
-            module_name = "b1_injected_artifact_module"
-            source = Path(directory) / f"{module_name}.py"
-            source.write_text(
-                "import re\n"
-                "from tilesight_for_tilelang.physical_extractors.tilelang_cuda "
-                "import ArtifactPatternProvider, _THREAD_LT_IF as IMPORTED_PATTERN\n"
-                "NEW_PROVIDER = ArtifactPatternProvider(\n"
-                "    'TL.PHY.HOPPER.NEW_MODULE.V1',\n"
-                "    'physical_unknown_partial',\n"
-                "    ('new.module.pattern',),\n"
-                "    ('physical.instruction_group',),\n"
-                "    re.compile(r'new_module_instruction'),\n"
-                ")\n"
-                "LOCAL_PATTERN = re.compile(r'local_pattern')\n",
-                encoding="utf-8",
-            )
-
-            class Registration:
-                implementation_symbol = f"{module_name}.InjectedExtractor"
-
-            class LiveRegistry:
-                @staticmethod
-                def registrations():
-                    return (Registration(),)
-
-            sys.path.insert(0, directory)
-            try:
-                importlib.invalidate_caches()
-                with patch.object(
-                    artifact_scanner_module,
-                    "default_physical_extractor_registry",
-                    return_value=LiveRegistry(),
-                ):
-                    result = ArtifactProviderScanner().scan(_context())
-            finally:
-                sys.path.remove(directory)
-                sys.modules.pop(module_name, None)
-                importlib.invalidate_caches()
-
-        self.assertIs(result.run.completeness, ScanCompleteness.COMPLETE)
-        subjects = {item.subject_key for item in result.observations}
-        self.assertIn(f"artifact_provider:{module_name}.NEW_PROVIDER", subjects)
-        self.assertIn(
-            f"artifact_pattern_candidate:{module_name}.LOCAL_PATTERN", subjects
-        )
-        self.assertNotIn(
-            f"artifact_pattern_candidate:{module_name}.IMPORTED_PATTERN", subjects
-        )
 
     def test_unregistered_handler_and_provider_are_observed_not_owned(self):
         context = _context()
@@ -664,28 +391,6 @@ print(json.dumps({
         )
         self.assertEqual(semantic_owners, ())
         self.assertEqual(injected.kind, ObservationKind.SEMANTIC_HANDLER)
-
-        import tilesight_for_tilelang.physical_extractors.tilelang_cuda as cuda_module
-
-        provider = ArtifactPatternProvider(
-            "TL.PHY.HOPPER.INJECTED.V1",
-            "physical_unknown_partial",
-            ("injected.pattern",),
-            ("physical.instruction_group",),
-            re.compile(r"injected_instruction"),
-        )
-        with patch.object(cuda_module, "_INJECTED_PROVIDER", provider, create=True):
-            observations = ArtifactProviderScanner().scan(context).observations
-        injected_provider = next(
-            item
-            for item in observations
-            if item.subject_key.endswith("._INJECTED_PROVIDER")
-            and item.kind is ObservationKind.ARTIFACT_PROVIDER
-        )
-        self.assertNotIn(
-            _payload(injected_provider)["surface_id"],
-            {surface.id for surface in catalog.surfaces()},
-        )
 
     def test_unregistered_test_claim_is_observed_and_scanner_becomes_partial(self):
         with tempfile.TemporaryDirectory(
@@ -747,9 +452,7 @@ print(json.dumps({
 
     def test_individual_scanners_expose_frozen_scope_contracts(self):
         scanners = (
-            ArtifactProviderScanner(),
             PermanentTestClaimScanner(),
-            PhysicalExtractorScanner(),
             SemanticHandlerScanner(),
         )
         for scanner in scanners:

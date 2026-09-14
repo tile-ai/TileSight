@@ -24,12 +24,6 @@ from tilesight_for_tilelang.lowering.cache import (
     MemoryResourceCostOwnership,
     MemoryServiceCapacitySnapshot,
 )
-from tilesight_for_tilelang.lowering.cache_cost import (
-    CachePhaseCostProvider,
-    PhaseMemoryServiceDemand,
-    build_cache_phase_cost_provider,
-    build_cache_phase_cost_provider_detailed,
-)
 from tilesight_for_tilelang.lowering.cache_projection import (
     evaluate_cache_projection,
     project_cache_problem,
@@ -39,7 +33,6 @@ from tilesight_for_tilelang.lowering.contracts import (
     MultiplicityLedgerEntry,
     MultiplicityMirror,
 )
-from tilesight_for_tilelang.physical_overlay import compiled_kernel_name_from_cuda
 from tilesight_for_tilelang.schedule_resolver import resolve_schedule
 from tilesight_for_tilelang.vnext_schema import (
     VNEXT_SCHEMA_VERSION,
@@ -347,81 +340,7 @@ def _model_config() -> CacheModelConfigSnapshot:
 
 
 class CacheProjectionContractTests(unittest.TestCase):
-    def test_phase_memory_services_scale_once_by_active_sms(self):
-        capacity = MemoryServiceCapacitySnapshot(
-            "c8be8db3e0230cb739effeae01fc65a5fd981561",
-            "H200_SXM.set_to_microbench",
-            "a" * 64,
-            "locked",
-            1000.0,
-            2000.0,
-            4000.0,
-            8000.0,
-            (
-                ("memory.ddr", "fixture"),
-                ("memory.l2", "fixture"),
-                ("memory.l1_5", "fixture"),
-                ("memory.smem", "fixture"),
-            ),
-        )
-        demand = PhaseMemoryServiceDemand(
-            "phase.transfer",
-            (
-                ("memory.ddr", 100.0),
-                ("memory.l2", 200.0),
-                ("memory.smem", 400.0),
-            ),
-            ("access:x",),
-            ("b" * 64,),
-            shared_memory_evidence_digests=("c" * 64,),
-        )
-        provider = CachePhaseCostProvider(capacity, (demand,))
-        full, digest, evidence_digests, shared_digests = provider.services(
-            "phase.transfer", active_physical_sms=10
-        )
-        tail, same_digest, same_evidence_digests, same_shared_digests = (
-            provider.services("phase.transfer", active_physical_sms=4)
-        )
-        self.assertEqual(
-            full,
-            {"memory.ddr": 1.0, "memory.l2": 1.0, "memory.smem": 0.5},
-        )
-        self.assertEqual(
-            tail,
-            {"memory.ddr": 0.4, "memory.l2": 0.4, "memory.smem": 0.2},
-        )
-        self.assertEqual(digest, same_digest)
-        self.assertEqual(evidence_digests, ("b" * 64,))
-        self.assertEqual(evidence_digests, same_evidence_digests)
-        self.assertEqual(shared_digests, ("c" * 64,))
-        self.assertEqual(shared_digests, same_shared_digests)
 
-    def test_unequal_demands_fail_closed_without_frequency_contract(self):
-        capacity = MemoryServiceCapacitySnapshot(
-            "c8be8db3e0230cb739effeae01fc65a5fd981561",
-            "H200_SXM.set_to_microbench",
-            "a" * 64,
-            "locked",
-            1000.0,
-            2000.0,
-            None,
-            8000.0,
-            (("memory.ddr", "fixture"),),
-        )
-        provider = CachePhaseCostProvider(
-            capacity,
-            (
-                PhaseMemoryServiceDemand(
-                    "resolved.a", (("memory.l2", 32.0),), ("access:a",), ("b" * 64,)
-                ),
-                PhaseMemoryServiceDemand(
-                    "resolved.b", (("memory.ddr", 32.0),), ("access:b",), ("c" * 64,)
-                ),
-            ),
-        )
-        mapping = {"resolved.a": "phase.guard", "resolved.b": "phase.guard"}
-        with self.assertRaisesRegex(ValueError, "frequency is not part"):
-            provider.remap_phase_ids(mapping)
 
     def test_generic_pointwise_projection_distinguishes_streaming_and_broadcast(self):
         _import_official_cache()
@@ -571,86 +490,7 @@ class CacheProjectionContractTests(unittest.TestCase):
             projected.report.diagnostics[0].message,
         )
 
-    def test_partial_region_set_disables_cache_provider_instead_of_leaking_demand(self):
-        _import_official_cache()
-        from tilesight.arch import H200_SXM
 
-        bundle = _pointwise_cache_bundle(broadcast=False)
-        regions = bundle.resolved_schedule.execution_regions
-        self.assertGreaterEqual(len(regions), 2)
-        usable = project_cache_problem(
-            CacheProjectionRequest(
-                "cache-projection-request/v1",
-                bundle,
-                regions[0].id,
-                _architecture(),
-                _model_config(),
-                CacheProjectionPolicy(
-                    sample_budget=None,
-                    transaction_policy="payload_only",
-                ),
-            )
-        )
-        self.assertIsNotNone(usable.problem)
-
-        def one_success_one_failure(request):
-            if request.modeling_region_id == regions[0].id:
-                return replace(usable, request_digest=request.request_digest)
-            access_ids = usable.report.covered_access_ids
-            owners = tuple(
-                AccessCostOwnership(
-                    access_id,
-                    "phase:unresolved",
-                    "unresolved",
-                    (access_id,),
-                )
-                for access_id in access_ids
-            )
-            return CacheProjectionResult(
-                request.request_digest,
-                None,
-                None,
-                (),
-                owners,
-                (),
-                CacheProjectionReport(
-                    "insufficient_evidence",
-                    None,
-                    (),
-                    access_ids,
-                    (),
-                    (),
-                ),
-            )
-
-        with patch(
-            "tilesight_for_tilelang.lowering.cache_cost.project_cache_problem",
-            side_effect=one_success_one_failure,
-        ):
-            provider = build_cache_phase_cost_provider(
-                bundle,
-                modeling_region_ids=(regions[0].id, regions[1].id),
-                arch=H200_SXM().set_to_microbench(),
-                tilesight_revision=_architecture().source_revision,
-            )
-        self.assertIsNone(provider)
-
-    def test_empty_modeling_region_set_is_a_typed_cache_fallback(self):
-        _import_official_cache()
-        from tilesight.arch import H200_SXM
-
-        outcome = build_cache_phase_cost_provider_detailed(
-            _pointwise_cache_bundle(broadcast=False),
-            modeling_region_ids=(),
-            arch=H200_SXM().set_to_microbench(),
-            tilesight_revision=_architecture().source_revision,
-        )
-        self.assertIsNone(outcome.provider)
-        self.assertEqual(len(outcome.blockers), 1)
-        self.assertEqual(
-            outcome.blockers[0].code,
-            "CACHE_PROJECTION_EMPTY_REGION_SET",
-        )
 
     def test_gemm_projection_rejects_fact_inconsistency_instead_of_using_shape_side_channel(
         self,
@@ -983,206 +823,9 @@ class CacheProjectionContractTests(unittest.TestCase):
             ),
         )
 
-    def test_full_bundle_entry_adds_only_available_physical_occupancy(self):
-        from tilesight_for_tilelang.lowering import build_stage4_reports
 
-        bundle = _bundle()
-        old_analysis, old_suite = build_stage4_reports(
-            bundle.semantic, case_id="equivalence", arch=object()
-        )
-        new_analysis, new_suite = build_stage4_reports(
-            bundle, case_id="equivalence", arch=object()
-        )
-        self.assertEqual(new_analysis, old_analysis)
-        self.assertEqual(set(new_suite.reports), set(old_suite.reports))
-        old_native = old_suite.reports["native.full_kernel"].request_template
-        new_native = new_suite.reports["native.full_kernel"].request_template
-        self.assertEqual(old_native.launch_binding.residency, "auto")
-        self.assertEqual(new_native.launch_binding.residency, 1)
-        self.assertEqual(new_native.native_execution.resident_ctas_per_sm, 1)
-        self.assertEqual(
-            next(
-                item
-                for item in new_native.launch_binding.provenance
-                if item.field == "launch.residency"
-            ).source_kind,
-            "physical_fact",
-        )
 
-    def test_formal_profile_entry_passes_resolved_bundle_to_stage4(self):
-        from tilesight_for_tilelang.lowering import build_stage4_reports
-        from tilesight_for_tilelang.vnext_api import profile_primfunc
 
-        unresolved = _unresolved_fixture()
-        expected = resolve_schedule(unresolved)
-        analysis, readiness = build_stage4_reports(
-            expected.semantic, case_id="formal-entry", arch=object()
-        )
-        observed: list[object] = []
-        tilelang_module = ModuleType("tilelang")
-        tilelang_module.__version__ = "test"
-        tilesight_module = ModuleType("tilesight")
-        tilesight_module.__version__ = "test"
-
-        def capture(plan, **_kwargs):
-            observed.append(plan)
-            return analysis, readiness
-
-        with (
-            patch(
-                "tilesight_for_tilelang.vnext_api.analyze_semantic_primfunc_vnext",
-                return_value=(
-                    SimpleNamespace(
-                        provenance=SimpleNamespace(structural_hash="f" * 64)
-                    ),
-                    SimpleNamespace(call_op_counts={}),
-                    unresolved,
-                ),
-            ),
-            patch("tilesight_for_tilelang.lowering.build_stage4_reports", capture),
-            patch.dict(
-                sys.modules,
-                {"tilelang": tilelang_module, "tilesight": tilesight_module},
-            ),
-        ):
-            report = profile_primfunc(
-                object(),
-                gpu="h200",
-                kernel_id="formal-entry",
-                ir_only=True,
-                calibration=None,
-                arch=object(),
-            )
-        self.assertTrue(observed)
-        self.assertIs(type(observed[0]), AnalysisPlanBundle)
-        self.assertIsNotNone(observed[0].resolved_schedule)
-        self.assertEqual(observed[0].facts_digest, expected.facts_digest)
-        self.assertIsNotNone(report.semantic_plan)
-
-    def test_formal_profile_keeps_numeric_path_when_optional_compilation_is_unavailable(
-        self,
-    ):
-        from tilesight_for_tilelang.compiler import CompilationResult
-        from tilesight_for_tilelang.lowering import build_stage4_reports
-        from tilesight_for_tilelang.lowering.contracts import (
-            TileSightReadinessSuite,
-            validate_tilesight_readiness,
-        )
-        from tilesight_for_tilelang.lowering.results import TileSightLoweringSuite
-        from tilesight_for_tilelang.models import DeviceInfo, Diagnostic
-        from tilesight_for_tilelang.vnext_api import profile_primfunc
-
-        _import_official_cache()
-        unresolved = _unresolved_fixture()
-        real_bundle = _real_gemm_bundle()
-        analysis, _readiness_all = build_stage4_reports(
-            real_bundle.semantic,
-            case_id="formal-entry",
-            arch=object(),
-        )
-        # This test exercises the profile orchestration boundary, not legacy
-        # component selection for the captured GEMM fixture.  Use the frozen
-        # ready-contract fixture so changes in semantic Work classification do
-        # not silently change what this test is proving.
-        from tests.test_dag_lowering_stage2_contracts import _ready_facts
-
-        facts = _ready_facts()
-        ready = validate_tilesight_readiness(
-            request_id=facts.request_template.request_id,
-            facts=facts,
-        )
-        readiness = TileSightReadinessSuite(
-            "formal-entry",
-            {ready.request_id: ready},
-        )
-        observed: list[object] = []
-        tilelang_module = ModuleType("tilelang")
-        tilelang_module.__version__ = "0.1.12"
-        tilesight_module = sys.modules["tilesight"]
-
-        def capture(plan, **kwargs):
-            observed.append(plan)
-            return analysis, readiness, TileSightLoweringSuite(kwargs["case_id"], {})
-
-        compile_failure = CompilationResult(
-            None,
-            diagnostics=(
-                Diagnostic(
-                    "COMPILATION_FAILED",
-                    "error",
-                    "optional physical artifact unavailable",
-                    category="compilation",
-                    stage="compilation",
-                    boundary="tilelang.compile",
-                ),
-            ),
-        )
-        with (
-            patch(
-                "tilesight_for_tilelang.vnext_api.analyze_semantic_primfunc_vnext",
-                return_value=(
-                    SimpleNamespace(
-                        provenance=SimpleNamespace(structural_hash="f" * 64),
-                        prim_func=object(),
-                    ),
-                    SimpleNamespace(call_op_counts={}),
-                    unresolved,
-                ),
-            ),
-            patch(
-                "tilesight_for_tilelang.compiler.TileLangCompiler.compile",
-                return_value=compile_failure,
-            ),
-            patch(
-                "tilesight_for_tilelang.device.query_cuda_device",
-                return_value=(
-                    DeviceInfo(0, "NVIDIA H200", (9, 0), 132, 140 * 1024**3),
-                    (),
-                ),
-            ),
-            patch(
-                "tilesight_for_tilelang.lowering.build_stage4_reports",
-                return_value=(analysis, readiness),
-            ),
-            patch(
-                "tilesight_for_tilelang.lowering.build_stage6_lowering_results",
-                side_effect=capture,
-            ),
-            patch.dict(
-                sys.modules,
-                {"tilelang": tilelang_module, "tilesight": tilesight_module},
-            ),
-        ):
-            report = profile_primfunc(
-                object(),
-                gpu="h200",
-                kernel_id="formal-entry",
-                device=0,
-                calibration="auto",
-                arch=object(),
-            )
-        self.assertTrue(observed)
-        self.assertIs(type(observed[0]), AnalysisPlanBundle)
-        self.assertIsNotNone(observed[0].resolved_schedule)
-        self.assertEqual(
-            next(item for item in report.stages if item.stage == "compilation").status,
-            "failed",
-        )
-        self.assertNotEqual(
-            next(item for item in report.stages if item.stage == "model").status,
-            "skipped",
-        )
-
-    def test_compiled_kernel_identity_has_one_product_parser(self):
-        source = (
-            'extern "C" __global__ void '
-            "__launch_bounds__(256, 1) main_kernel(float* a) { a[0] = 0; }"
-        )
-        self.assertEqual(compiled_kernel_name_from_cuda(source), "main_kernel")
-        with self.assertRaisesRegex(ValueError, "exactly one"):
-            compiled_kernel_name_from_cuda(
-                source + source.replace("main_kernel", "other")
-            )
 
     def test_request_digest_is_deterministic_and_index_is_internal(self):
         bundle = _bundle()

@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from tilesight_for_tilelang.contracts import content_digest
 from tilesight_for_tilelang.model.frontend.normalization import SourceNormalizationEvidence, normalize_source_ir
-from tilesight_for_tilelang.model.bundle_api import analyze_semantic_primfunc_vnext
+from tilesight_for_tilelang.model.frontend.semantic import analyze_semantic_primfunc_vnext
 from tilesight_for_tilelang.model.codec import encode_analysis_plan_bundle
 from tilesight_for_tilelang.vnext_schema import AnalysisPlanBundle, ResolvedScheduleGraph
 

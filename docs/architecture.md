@@ -24,7 +24,9 @@ Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。
 
 模型编排入口是 `model/api.py`；`model/analysis.py`承载现场SourceDAG，`model/queries/`只从权威事实构建查询索引。`model/graph/`生成phase/依赖/有限或周期实例，`model/values/`绑定输入数量，`model/work/`组织source工作量。`model/lowering/`包含既有工作量解释与模型输入适配；`model/backends/tilesight/`调用固定版本官方能力和调度器。图、工作量和成本保持各自职责，不通过报告数据反推模型输入。
 
-旧编译入口仍由 `model/bundle_api.py`兼容；其模型输出组装和完整artifact校验在 `model/result_adapter.py`、`model/validation/profile.py`，不是HTML渲染。未进入当前source路径的历史服务不扩充功能。原顶层与backend/lowering模块保留兼容引用，旧package目录不直接替换为新package别名，以免Python把一个子模块加载两次。
+semantic snapshot/census/extract 在 `model/frontend/semantic.py`；`model/bundle_api.py`只保留这一纯语义函数的兼容导入。旧编译和自测成本执行器已经删除。官方成本只在 `model/backends/tilesight/` 绑定：计算调用官方 Work 吞吐，访存调用官方 cache 与带宽，结果组装为 Timing 后交给官方 DAG/native 分析。`model/lowering/`保留当前 Work/cache 投影与报告解码所需纯数据合同，不再提供自测 oracle。
+
+`model/validation/profile.py`仍支持已有报告的严格校验，读取旧报告的 calibration 字段不等于运行旧定标模型。原顶层与backend/lowering的存活模块保留共享引用，避免Python把一个子模块加载两次。删除对象、恢复提交与验证见[清理计划](design/history-cleanup-plan-20260914-cn.md)。
 
 M0–M6结构迁移不修改模型数值、已有报告文案或历史错误行为。随后单独整合的功能改动见[实验功能整合记录](refactor-20260911/experimental-integration.md)，不可把两轮的数值基线混用。部分 kernel 可以形成完整语义图，但仍可能缺少数量、同步或成本模型所需证据，返回 partial/unsupported；扫描到 kernel 不能推导出它已经支持完整 latency。
 

@@ -22,4 +22,4 @@
 
 本次迁移用不可变小型输出、真实172-phase GQA图以及针对性Work/成本差异检查保持行为；后续报告/工具阶段不重复无关的大图或GPU扫描。历史快照与当前producer摘要不符的测试仍如实保留，不重录fixture。
 
-具体迁移证据见[阶段记录](refactor-20260911/progress.md)，过往覆盖和测量见[历史索引](archive/README.md)。两者都不能代替你当前输入的结果状态。
+具体迁移证据见[阶段记录](refactor-20260911/progress.md)，过往覆盖和测量见[历史索引 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/archive/README.md)。两者都不能代替你当前输入的结果状态。

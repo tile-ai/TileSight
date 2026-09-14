@@ -41,11 +41,6 @@ def test_expression_graph_has_one_contract_definition():
     assert ComputeExpressionGraph.__module__ == "tilesight_for_tilelang.contracts.work.expressions"
 
 
-def test_calibration_paths_still_locate_checkout_resources():
-    from tilesight_for_tilelang.model.lowering.costs import default_work_cost_profile_path
-    from tilesight_for_tilelang.model.lowering.direct_access_cost import default_direct_store_v4_pack_path
-    assert default_work_cost_profile_path() == ROOT / "calibration_packs/h200-sm90a-1500mhz-work-v1/manifest.json"
-    assert default_direct_store_v4_pack_path() == ROOT / "calibration_packs/h200-sm90a-1500mhz-direct-store-v4/manifest.json"
 
 
 def test_model_does_not_import_renderers_or_cli():

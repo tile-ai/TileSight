@@ -162,14 +162,10 @@ def installed_probe(run_root: Path) -> dict:
     from tilesight_for_tilelang.contracts.report import ReportViewModel
     assert vnext_schema.AnalysisPlanBundle is AnalysisPlanBundle
     assert report_view.ReportViewModel is ReportViewModel
-    from tilesight_for_tilelang.calibration_registry import default_calibration_registry
-    registry = default_calibration_registry()
     share = prefix / "share" / "tilesight-for-tilelang" / "calibration_packs"
-    manifests = list(share.glob("*/manifest.json"))
-    assert len(manifests) == metadata["calibration_manifest_count"]
-    assert registry.pack_ids()
-    calibration = {pack_id: registry.resolve(pack_id).source_path for pack_id in registry.pack_ids()}
-    assert all(_under(Path(path), share) for path in calibration.values()), calibration
+    assert not list(share.rglob("*.json"))
+    import tilesight_for_tilelang as package
+    assert not any(hasattr(package, name) for name in ("profile", "profile_primfunc", "profile_tilelang_kernel"))
     for name, module in tuple(sys.modules.items()):
         if name == "tilesight_for_tilelang" or name.startswith("tilesight_for_tilelang."):
             origin = getattr(module, "__file__", None)
@@ -182,7 +178,7 @@ def installed_probe(run_root: Path) -> dict:
         "python_prefix": sys.prefix, "canonical_origins": origins, "legacy_aliases": aliases,
         "pure_import_boundary": "pass", "backend_dependencies": "absent", "runtime_status": runtime.status,
         "html_count": len(reports), "csv_count": csv_count, "reports": reports,
-        "calibration_paths": calibration, "calibration_manifest_count": len(manifests),
+        "calibration_manifest_count": 0, "retired_public_entries_absent": True,
     }
 
 
@@ -206,7 +202,6 @@ def check_wheel(artifacts_parent: Path | None) -> dict:
                 if path.is_file():
                     shutil.copy2(path, source / path.name)
         shutil.copytree(PROJECT_ROOT / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info"))
-        shutil.copytree(PROJECT_ROOT / "calibration_packs", source / "calibration_packs")
         project = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         build_input = {
             "project_name": project["name"], "project_version": project["version"],
@@ -223,6 +218,10 @@ def check_wheel(artifacts_parent: Path | None) -> dict:
         assert len(wheel_paths) == 1, wheel_paths
         wheel = wheel_paths[0]
         with zipfile.ZipFile(wheel) as archive:
+            retired = ("/calibration_packs/", "/workload_models/", "/physical_extractors/", "/model/lowering/costs.py", "/model/lowering/assembler.py", "/cli.py")
+            assert not any(part in name for name in archive.namelist() for part in retired)
+            entries = next(name for name in archive.namelist() if name.endswith(".dist-info/entry_points.txt"))
+            assert "tilesight-tilelang =" not in archive.read(entries).decode()
             distribution_dirs = {name.split("/")[0] for name in archive.namelist() if name.split("/")[0].endswith(".dist-info")}
             assert len(distribution_dirs) == 1
             metadata_name = next(iter(distribution_dirs)) + "/METADATA"
@@ -241,7 +240,7 @@ def check_wheel(artifacts_parent: Path | None) -> dict:
             shutil.copy2(PROJECT_ROOT / "tests" / "fixtures" / "refactor" / name, probe / name)
         process = command([python, "-I", probe / "check_wheel.py", "--probe", run_root], cwd=probe, environment=environment, records=result["commands"])
         result["installed_checks"] = json.loads(process.stdout)
-        for name in ("tilesight-tilelang", "tilesight-tilelang-source"):
+        for name in ("tilesight-tilelang-source",):
             executable = scripts / (name + (".exe" if os.name == "nt" else ""))
             help_result = command([executable, "--help"], cwd=probe, environment=environment, records=result["commands"])
             assert name in help_result.stdout and "usage:" in help_result.stdout.lower()
@@ -258,7 +257,7 @@ def check_wheel(artifacts_parent: Path | None) -> dict:
         command([source_cli, str(missing_dependency) + ":kernel", "--input-values", "[]", "--output", invalid], cwd=probe, environment=environment, records=result["commands"], expected=2)
         invalid_payload = json.loads(invalid.read_text(encoding="utf-8"))
         assert invalid_payload["status"] == "failed" and invalid_payload["error"]["code"] == "SOURCE_INPUT_INVALID"
-        result["cli_checks"] = {"help": "both pass", "missing_dependency": missing_payload, "invalid_input": invalid_payload, "failure_exit_codes": [2, 2]}
+        result["cli_checks"] = {"help": "source pass", "missing_dependency": missing_payload, "invalid_input": invalid_payload, "failure_exit_codes": [2, 2]}
         assert digest_bytes((PROJECT_ROOT / "README.md").read_bytes()) == build_input["readme_sha256"], "README changed during wheel acceptance; build metadata needs a fresh run"
         result["status"] = "pass"
     except Exception as error:

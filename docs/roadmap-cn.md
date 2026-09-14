@@ -10,4 +10,4 @@
 
 代码已发布到GitLab的main。已完成的一次性迁移脚本、原型和运行输出从工作树清理，恢复方式见[仓库清理记录](internal/repository-cleanup-20260911-cn.md)。
 
-旧覆盖数字、固定实验计划及执行记录见[历史索引](archive/README.md)，不在本页推算当前支持率。
+旧覆盖数字、固定实验计划及执行记录见[历史索引 (frozen history)](https://aisw.aigcic.com/aisw/infra/kt-tilelang/kt-tilesight/-/blob/5fe53208f260e3da1734a34519745f552832474b/docs/archive/README.md)，不在本页推算当前支持率。

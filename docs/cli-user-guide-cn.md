@@ -77,4 +77,4 @@ source生产端状态为 `complete`、`semantic_incomplete` 或 `projection_unsu
 
 依赖缺失时先检查TileLang/TVM环境和固定TileSight路径；缺输入时读取结构化错误并补 `input_values`；图或成本投影不支持时保留原始结果和输入来源，不用零替代缺失时间。报告文件冲突时指定新路径或显式覆盖，不重复分析来掩盖发布错误。
 
-旧 `tilesight-tilelang` 与顶层 `profile` 仍是兼容编译入口，可能生成编译产物或查询设备，不要与source入口混用。其过往详细说明已[归档](archive/pre-refactor-20260911/cli-user-guide-cn.md)，当前参数以 `tilesight-tilelang --help` 为准。
+旧 `tilesight-tilelang` 命令与 `profile` / `profile_primfunc` / `profile_tilelang_kernel` 编译 API 已删除。文件分析改用本页的 `tilesight-tilelang-source` 或 `profile_source_file`；已有 PrimFunc 改用 `profile_source_primfunc`。这是显式入口迁移，不是同名函数自动改变分析语义。已有报告 JSON 仍可由报告入口读取，不需要恢复旧成本执行器。

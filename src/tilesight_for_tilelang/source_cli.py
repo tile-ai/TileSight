@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from .cli_contracts import atomic_write_json
+from .report.io import atomic_write_json
 from .source_profile import SOURCE_PROFILE_SCHEMA_VERSION, profile_source_file
 from .workload_values import SourceValueError
 

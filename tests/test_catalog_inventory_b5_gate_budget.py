@@ -82,8 +82,8 @@ class GateBudgetTest(unittest.TestCase):
         code = (
             "import sys\n"
             "import tilesight_for_tilelang\n"
-            "from tilesight_for_tilelang import profile\n"
-            "assert callable(profile)\n"
+            "from tilesight_for_tilelang import profile_source_file\n"
+            "assert callable(profile_source_file)\n"
             "assert not any(name.startswith("
             "'tilesight_for_tilelang.catalog.inventory') for name in sys.modules)\n"
         )

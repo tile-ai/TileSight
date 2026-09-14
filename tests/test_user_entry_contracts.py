@@ -25,27 +25,6 @@ from tilesight_for_tilelang.serialization import dumps
 
 
 class UserEntryContractsTest(unittest.TestCase):
-    def test_package_version_prefers_module_then_distribution_metadata(self):
-        from tilesight_for_tilelang.vnext_api import _package_version
-
-        with patch("tilesight_for_tilelang.vnext_api.importlib_metadata.version") as version:
-            self.assertEqual(
-                _package_version(SimpleNamespace(__version__="2.0"), "tilesight"),
-                "2.0",
-            )
-            version.assert_not_called()
-
-            version.return_value = "0.1.0"
-            self.assertEqual(
-                _package_version(SimpleNamespace(), "tilesight"),
-                "0.1.0",
-            )
-
-            version.side_effect = importlib_metadata.PackageNotFoundError("tilesight")
-            self.assertEqual(
-                _package_version(SimpleNamespace(), "tilesight"),
-                "unknown",
-            )
 
     def test_overall_status_is_derived_from_requested_stages(self):
         report = AdapterProfileReport(

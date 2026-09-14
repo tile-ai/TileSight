@@ -2,8 +2,8 @@
 from importlib import import_module as _import_module
 
 __version__ = "0.3.0"
-__all__ = ['AdapterProfileReport', 'Diagnostic', 'KernelEntry', 'NumericRequestResult', 'RequestMemoryAnalysis', 'SourceTileSightProfile', 'build_report_view_model', 'profile', 'profile_primfunc', 'profile_source_file', 'profile_source_primfunc', 'profile_tilelang_kernel', 'render_report_html', 'render_report_tables']
-_EXPORTS = {'AdapterProfileReport': 'contracts.results.profile', 'Diagnostic': 'contracts.core', 'KernelEntry': 'contracts.core', 'NumericRequestResult': 'contracts.results.profile', 'RequestMemoryAnalysis': 'contracts.results.memory', 'SourceTileSightProfile': 'api', 'build_report_view_model': 'api', 'profile': 'api', 'profile_primfunc': 'api', 'profile_source_file': 'api', 'profile_source_primfunc': 'api', 'profile_tilelang_kernel': 'api', 'render_report_html': 'api', 'render_report_tables': 'api'}
+__all__ = ['AdapterProfileReport', 'Diagnostic', 'KernelEntry', 'NumericRequestResult', 'RequestMemoryAnalysis', 'SourceTileSightProfile', 'build_report_view_model', 'profile_source_file', 'profile_source_primfunc', 'render_report_html', 'render_report_tables']
+_EXPORTS = {'AdapterProfileReport': 'contracts.results.profile', 'Diagnostic': 'contracts.core', 'KernelEntry': 'contracts.core', 'NumericRequestResult': 'contracts.results.profile', 'RequestMemoryAnalysis': 'contracts.results.memory', 'SourceTileSightProfile': 'api', 'build_report_view_model': 'api', 'profile_source_file': 'api', 'profile_source_primfunc': 'api', 'render_report_html': 'api', 'render_report_tables': 'api'}
 
 def __getattr__(name):
     if name not in _EXPORTS:
