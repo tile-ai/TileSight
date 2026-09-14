@@ -1,4 +1,4 @@
-"""Compile/run one static source-entry PrimFunc and attest its manifest to NCU.
+"""Compile/run one explicitly bound source-entry PrimFunc and attest it to NCU.
 
 Reuses the public source entry and TileLang compiler. No kernel family knowledge;
 all explicit PrimFunc buffers are allocated and passed, including output buffers.
@@ -14,33 +14,37 @@ def main():
     parser.add_argument("--entry", required=True)
     parser.add_argument("--receipt", required=True)
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--compile-options", help="JSON containing explicit pass_configs/compile_flags")
     args = parser.parse_args()
     import tilelang
     import torch
-    from tilesight_tilelang_runtime.contracts import digest, read_json, write_json
+    from tilesight_tilelang_runtime.contracts import artifact, read_json, write_json
     from tilesight_tilelang_runtime.joint import prepare_manifest
+    from tilesight_tilelang_runtime.source_identity import receipt_identity_fields
     from tilesight_for_tilelang.contracts.core import KernelEntry
     from tilesight_for_tilelang.model.frontend.entry import resolve_kernel_entry
+    from capture.source_driver_contract import input_specs, validate_compile_options
     entry = read_json(args.entry)
     manifest = prepare_manifest(entry)
     resolved = resolve_kernel_entry(KernelEntry(file=entry["file"], function=entry["function"], factory_args=entry["factory_args"],
         specialization=entry.get("specialization", {}), prim_func_name=entry.get("prim_func_name"), source_root=entry.get("source_root")))
     prim = resolved.prim_func
-    compiled = tilelang.compile(prim, out_idx=[])
+    specs = input_specs(prim, entry["factory_args"])
+    options = validate_compile_options(read_json(args.compile_options) if args.compile_options else {})
+    options_artifact = artifact(args.compile_options) if args.compile_options else None
+    dtypes = [getattr(torch, item["dtype"]) for item in specs]
+    compiled = tilelang.compile(prim, out_idx=[], **options)
     buffers = []
-    for parameter in prim.params:
-        if parameter not in prim.buffer_map:
-            raise ValueError("driver supports static buffer parameters; scalar parameters require a case-specific driver")
-        buffer = prim.buffer_map[parameter]
-        shape = tuple(int(n) for n in buffer.shape)
-        dtype = getattr(torch, str(buffer.dtype))
-        value = torch.zeros(shape, dtype=dtype, device="cuda")
-        external = entry.get("input_values", {}).get(buffer.name)
+    for spec, dtype in zip(specs, dtypes):
+        value = torch.zeros(tuple(spec["shape"]), dtype=dtype, device="cuda")
+        external = entry.get("input_values", {}).get(spec["name"])
         if external:
             if external.get("kind") != "uniform_tensor":
                 raise ValueError("driver supports only explicit uniform tensor values")
             value.fill_(external["value"])
         buffers.append(value)
+    actual_specs = [{**spec, "shape": list(tensor.shape), "dtype": str(tensor.dtype).removeprefix("torch.")}
+                    for spec, tensor in zip(specs, buffers)]
     for _ in range(args.warmup):
         compiled(*buffers)
     torch.cuda.synchronize()
@@ -50,10 +54,12 @@ def main():
         device_uuid = "GPU-" + device_uuid
     environment = subprocess.run(["nvidia-smi", "--id=" + device_uuid, "--query-gpu=name,uuid,clocks.current.sm,clocks.current.memory,driver_version", "--format=csv,noheader,nounits"],
                                  check=True, capture_output=True, text=True).stdout.strip()
-    write_json(args.receipt, {"schema_version": "tilesight-runtime-driver-receipt/v1", "manifest_digest": digest(manifest),
-        "source_identity": manifest["source_identity"], "device_uuid": device_uuid, "device_name": properties.name,
+    write_json(args.receipt, {**receipt_identity_fields(manifest),
+        "device_uuid": device_uuid, "device_name": properties.name,
         "sm_count": properties.multi_processor_count, "warmup": args.warmup, "target_calls": 1,
         "tilelang_version": tilelang.__version__, "environment": environment, "input_initialization": "zero except declared uniform_tensor values",
+        "runtime_inputs": actual_specs, "runtime_compile_options": options,
+        "compile_options_artifact": options_artifact,
         "correctness_validation": "not_run; this driver attests capture identity, not numerical accuracy"})
     torch.cuda.cudart().cudaProfilerStart()
     compiled(*buffers)

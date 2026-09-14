@@ -3,6 +3,7 @@
 import math
 
 from .associate import metric
+from .source_identity import same_workload
 
 
 def environment_comparison(observation, reference=None, *, nominal_sm_hz=None):
@@ -40,8 +41,7 @@ def environment_comparison(observation, reference=None, *, nominal_sm_hz=None):
 def numerical_comparison(observation, joint):
     captured = observation["request"].get("source_manifest", {})
     modeled = joint.get("source_manifest", {})
-    identity_keys = ("source_identity", "stable_source_digest", "stable_context_digest")
-    same_source = all(captured.get(k) is not None and captured.get(k) == modeled.get(k) for k in identity_keys)
+    same_source = same_workload(captured, modeled)
     latency = joint["baseline"]["results"]["kernel_body_latency"]
     measured_scope = {name: obj.get("timing_scope", "kernel_body") for name, obj in (
         ("observation", observation), ("request", observation["request"]), ("metric", observation.get("metrics", {}).get("duration_s", {})))}

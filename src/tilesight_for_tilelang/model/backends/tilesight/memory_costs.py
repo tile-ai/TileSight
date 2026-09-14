@@ -825,6 +825,7 @@ def bind_source_memory_costs(
     demand_deltas, observed_evidence = select_memory_demands(
         source_dag, cache_accesses, source_work, parameter_bindings,
         buffer_shape_overrides, scalar_buffer_values,
+        cache_bindings=projection.bindings,
     )
     shared = _shared_bytes_by_phase(source_work, standalone_accesses)
     source_phases = source_work.phases

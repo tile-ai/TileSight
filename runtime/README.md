@@ -88,7 +88,7 @@ prepare 只运行源 frontend/normalization/values，输出 tile 操作、Phase�
 Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两套结果。
 
 联合 capture 需要 driver receipt：request 的 `driver_receipt_path` 指向 driver 产生的 JSON，
-包含 `manifest_digest`、`source_identity`、GPU UUID/name/SM数、warmup、target_calls=1。
+新 receipt v2 包含 driver 独立取得的 `source_manifest`、其完整 `manifest_digest`、稳定投影的 `manifest_identity_digest`、`source_identity`、GPU UUID/name/SM数、warmup、target_calls=1。不能把请求摘要复制到 driver 收据来代替实际解析。
 附带的 `tools/run_ncu_source_case.py` 复用源入口并编译一个静态 PrimFunc，可作为示例 driver；
 请求 command 使用该脚本的 `--entry`、`--receipt`、`--warmup`，并用 profile_from_start=off。
 它分配全部显式 buffer（默认零，可应用 uniform_tensor 输入），不做数值正确性验证；
@@ -96,9 +96,10 @@ Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两�
 外部命令仅靠声明的源码与模型关联。
 
 跨进程 manifest 的 stable_source/context 摘要涵盖源码、入口选择、factory/specialization、
-PrimFunc、规范 IR、有效参数/输入/形状；完整 bundle/context 摘要用于本次联合执行内。
-两者分开，因为基线部分 semantic stable_id 在独立进程间并不稳定。展示索引不参与身份
-匹配，但 capture receipt 的摘要仍覆盖原始完整 manifest。
+规范化 IR、有效参数/输入/形状；完整 bundle/context 摘要用于本次联合执行内。
+prepare 默认生成 manifest v2：原 TVM structural hash 放在 `process_evidence`，不作为跨进程身份；它可能依赖进程内对象。`source_index` 也是进程内展示索引。两者仍纳入各自原始 manifest 的完整摘要，但不参加稳定投影的比较，其余配置字段仍必须相同。
+
+联合报告的 Phase 索引来自当前 joint 进程，捕获索引另存，不把不同进程的 ID 混接。旧 manifest/receipt v1 保持原严格校验与重放规则；无法匹配的旧采集不通过改写摘要升级，重新采集使用新目录。具体设计与跨进程反例见[身份修正说明](../docs/design/runtime-source-identity-v2-20260914-cn.md)。
 
 ## 反馈与报告边界
 
@@ -114,6 +115,9 @@ NCU 无法排除 local/spill/atomic 时，全路径访存反馈不采用。没�
 零权重、异质成本 context、cache request_count 未包含 finite_region/persistent/actor 次数时，
 保留源估计并报告原因。直接层级 bytes 和 hit/miss 推导流量不会双重采用。32B sector转换
 保留原始sector数，request不是bytes。跨层级分配不是整个Phase时间缩放。
+普通 periodic 次数须由缓存绑定的内外循环位置和源 multiplicity ledger 共同证明：
+循环内完整次数为 CTA 数乘轮数，循环外保持 CTA 数，已计入 Work 的轴不重复相乘。
+证据记录原缓存请求数与完整次数，二者不能混用。详见[发生次数绑定](../docs/design/runtime-occurrence-binding-20260914-cn.md)。
 派生路径要求所有可能贡献LSU read计数的源global read唯一纳入：明确LDST、直接读语义、
 exact global→private register copy可证明；只排除显式TMA。未知读、隐式global→shared、
 cp_async未证明口径或LSU/TMA合并记录使整个派生候选不采用，不能只按默认coalesced标签猜。

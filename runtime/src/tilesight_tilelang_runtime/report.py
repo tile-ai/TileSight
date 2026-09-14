@@ -28,7 +28,9 @@ def build_report(observation, joint=None, *, thresholds=None):
     return {"schema_version": "tilesight-runtime-report/v2", "mode": "joint" if joint else "runtime", "status": observation["status"],
             "observation": observation, "questions": questions, "cache_rates": rates, "comparison": comparison, "joint_result": joint,
             "diagnostic_configuration": config,
-            "source_index": observation["request"].get("source_manifest", {}).get("source_index"),
+            "source_index": (diagnosis_joint["source_manifest"] if diagnosis_joint else observation["request"].get("source_manifest", {})).get("source_index"),
+            "source_index_scope": "current_joint_process" if diagnosis_joint else "capture_process",
+            "capture_source_index": observation["request"].get("source_manifest", {}).get("source_index"),
             "timeline": [], "timeline_status": "not_observed", "accounting": "raw kernel totals have one owner; allocated sets are views of those totals"}
 
 

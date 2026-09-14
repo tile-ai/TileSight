@@ -51,3 +51,5 @@
 ## 当前进度
 
 第 1 步：完成。无冲突合并、7 项地址读取交叉测试，本地 121 passed / 27 skipped，183 安装包定向回归 147 passed / 1 skipped；四例纯模型与 GELU 联合重放通过且数值不变。独立审阅最终 PASS，见[验证记录](../validation/runtime-main-integration-20260914-cn.md)。随本次合并提交发布，随后进入第 2 步。
+
+第 2 步：完成，独立最终 PASS，见[代表性联合验证](../validation/runtime-representatives-20260914-cn.md)。GEMM/GQA/Sum 新 NCU 均取得，纯模型不变；GEMM/Sum 采用资源条件与四组访存量，GQA 仅采用资源条件，有限异步实例计数尚未传给访存绑定器。跨进程身份、显式编译/动态 shape 以及普通 periodic 发生次数问题已修复并测试。后续第 3 步要复查 GQA 这项未采用原因；owner 的 `persistent_assignment` 标签不能直接当成 kernel 分类。

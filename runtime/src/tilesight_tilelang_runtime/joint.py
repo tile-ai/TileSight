@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 from types import SimpleNamespace
 
 from .associate import select_inputs
+from .source_identity import V1, V2, identity_view
 
 
 def load_profile(entry):
@@ -42,7 +43,7 @@ def context(profile, entry):
     return parameters, shapes
 
 
-def make_manifest(profile, entry):
+def make_manifest(profile, entry, *, schema_version=V2):
     from tilesight_for_tilelang.contracts import content_digest
     from tilesight_for_tilelang.model.work.source import resolve_source_dimension
     parameters, shapes = context(profile, entry)
@@ -54,6 +55,11 @@ def make_manifest(profile, entry):
         return list(result + (1,) * (3 - len(result)))
     identity = {k: profile.entry.get(k) for k in ("source_file_hash", "factory_args_hash", "specialization_hash", "prim_func_structural_hash")}
     identity["analyzed_ir_sha256"] = profile.source_dag.normalization.analyzed_sha256
+    if schema_version not in {V1, V2}:
+        raise ValueError("unsupported source manifest version")
+    process_evidence = {}
+    if schema_version == V2:
+        process_evidence["prim_func_structural_hash"] = identity.pop("prim_func_structural_hash")
     semantic = profile.source_dag.bundle.semantic
     from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
     phase_index = PhaseFactIndex.build(profile.source_dag.bundle)
@@ -61,13 +67,18 @@ def make_manifest(profile, entry):
              "phases": [{"id": phase.id, "semantic_region_ids": list(phase.semantic_region_ids)} for phase in profile.source_dag.graph.phases],
              "dependencies": [{"source": edge.source_phase_id, "target": edge.target_phase_id} for edge in profile.source_dag.graph.dependencies],
              "buffers": [{"id": b.id, "name": b.name, "scope": b.scope, "shape": list(b.shape), "dtype": b.dtype} for b in semantic.buffers]}
-    return {"schema_version": "tilesight-runtime-source-manifest/v1", "entry": entry,
+    manifest = {"schema_version": schema_version, "entry": entry,
             "source_identity": identity, "source_index": index,
             "stable_source_digest": content_digest(identity),
             "stable_context_digest": content_digest((parameters, shapes, entry.get("input_values", {}))),
             "identity_scope": "cross-process source/normalized-IR/inputs; full model bundle/context checked within joint execution",
             "grid": dims(launch.grid), "block": dims(launch.block), "sm_count": 132,
             "official_revision": profile.native.upstream_revision, "architecture": profile.native.architecture}
+    if schema_version == V2:
+        manifest["process_evidence"] = process_evidence
+        manifest["identity_scope"] = "cross-process source/config/normalized IR; raw TVM hash and source index are process-local evidence"
+        identity_view(manifest)
+    return manifest
 
 
 def run_joint(observation, entry, *, comparison_reference=None):
@@ -76,7 +87,7 @@ def run_joint(observation, entry, *, comparison_reference=None):
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import load_official_tilesight
     from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import source_launch_residency
     profile = load_profile(entry)
-    manifest = make_manifest(profile, entry)
+    manifest = make_manifest(profile, entry, schema_version=observation["request"].get("source_manifest", {}).get("schema_version", V1))
     source = profile.source_dag
     parameters, shapes = context(profile, entry)
     from tilesight_for_tilelang.contracts import content_digest

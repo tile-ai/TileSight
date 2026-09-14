@@ -15,6 +15,7 @@
 - [数据格式](data-contracts.md)：中心定义、序列化和两层校验。
 - [语义映射](semantic-mapping.md)：callee表、上下文、descriptor与handler注册的唯一来源和扩展方式。
 - [NCU runtime 与联合分析](../runtime/README.md)：独立安装、实测采集、HTML/CSV 报告及资源和流量回灌。
+- [代表性联合验证](validation/runtime-representatives-20260914-cn.md)：GEMM/GQA/Sum 实际采用范围、数值和剩余计数接口限制。
 - [旧 CUPTI 预留接口](runtime.md)：v1 请求、结果和 not_run 占位；与已实现的 NCU observation v2 分开。
 - [工具指南](tools.md)：测例、扫描、采集和对比实现，以及保留的启动路径。
 - [团队开发与迁移](development.md)：改动边界、针对性检查、旧新接口映射与GitLab组织建议。

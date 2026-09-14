@@ -69,7 +69,7 @@ def _lsu_read_set(semantic, records, directions):
     return indices, proof, None
 
 
-def select_memory_demands(source, cache_accesses, source_work, parameters, shapes, scalars):
+def select_memory_demands(source, cache_accesses, source_work, parameters, shapes, scalars, *, cache_bindings=()):
     """Allocate a measured kernel total across same-scope source demand records.
 
     A factor scales bytes of one resource/direction set, never Phase latency.
@@ -107,6 +107,13 @@ def select_memory_demands(source, cache_accesses, source_work, parameters, shape
     if streaming and grid is None:
         return {}, ({"status": "not_applied", "reason": "streaming_grid_missing"},)
     counts = [float(prod(grid)) if a.transport.startswith("source_no_reuse") else a.request_count for a in cache_accesses]
+    occurrence_proofs = ({},) * len(counts)
+    if external_time:
+        from .observed_occurrences import periodic_occurrences
+        counts, occurrence_proofs, reason = periodic_occurrences(
+            source.bundle.semantic, cache_accesses, cache_bindings, source_work.multiplicity, grid)
+        if reason:
+            return {}, ({"status": "not_applied", "reason": reason},)
     directions = []
     for item in cache_accesses:
         modes = {accesses[k].access_kind for k in item.semantic_access_ids}
@@ -151,6 +158,7 @@ def select_memory_demands(source, cache_accesses, source_work, parameters, shape
             record["members"].append({"phase_id": item.phase_id, "access_ids": item.semantic_access_ids,
                                       "path": item.transport, "weight_bytes": weight, "weight_fraction": weight / total,
                                       "occurrences": counts[i], "source_per_occurrence_bytes": getattr(item, fields[observed.resource]),
+                                      "occurrence_proof": occurrence_proofs[i],
                                       "adopted_kernel_bytes": selected, "adopted_per_occurrence_bytes": per_occurrence})
         if not isclose(allocated, observed.bytes, rel_tol=1e-12, abs_tol=1e-6):
             raise ValueError("observed traffic allocation failed conservation")

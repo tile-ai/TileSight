@@ -1,6 +1,7 @@
 """Thin source/observation matching and input selection; no cost calculation."""
 
 from .contracts import digest, validate_observation
+from .source_identity import identity_view, verify_receipt
 
 
 def metric(observation, key):
@@ -15,16 +16,17 @@ def select_inputs(observation, manifest, *, model_source_digest, model_context_d
     captured_manifest = request.get("source_manifest", {})
     # The index is a presentation of source facts; source/IR/input identity is
     # checked independently so enriching the index cannot change workload identity.
-    identity_view = lambda value: {k: v for k, v in value.items() if k != "source_index"}
     if identity_view(captured_manifest) != identity_view(manifest):
         raise ValueError("source manifest mismatch: re-prepare and capture the matching source")
     receipt = observation.get("provenance", {}).get("driver_receipt", {})
-    if receipt.get("manifest_digest") != digest(captured_manifest):
-        raise ValueError("joint requires a matching capture driver receipt")
+    verify_receipt(receipt, captured_manifest)
     if receipt.get("device_uuid") != request["device"]["uuid"]:
         raise ValueError("driver device UUID mismatch")
     if receipt.get("source_identity") != manifest["source_identity"] or receipt.get("warmup") != request["capture"]["warmup"] or receipt.get("target_calls") != 1:
         raise ValueError("driver source or launch protocol differs from request")
+    if "driver_runtime" in request:
+        from .source_identity import verify_driver_runtime
+        verify_driver_runtime(request["driver_runtime"], receipt)
     if observation["status"] == "failed":
         raise ValueError("failed capture cannot supply model inputs")
     decisions = []
