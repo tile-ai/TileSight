@@ -4,6 +4,48 @@
 
 ## Python 用法
 
+### Perfetto 模型周期视图
+
+已有 source profile JSON 可以直接导出为 Perfetto 支持的 Chrome Trace JSON：
+
+```python
+import json
+from pathlib import Path
+from tilesight_for_tilelang.report import render_report_perfetto
+
+payload = json.loads(Path("report.json").read_text(encoding="utf-8"))
+render_report_perfetto(payload, "model-best.trace.json", scenario="best", iterations=4)
+```
+
+在 [Perfetto UI](https://ui.perfetto.dev) 的 Open trace file 中打开生成文件。
+不需要插件、GPU 或 TileSight 运行环境。也可用 `build_perfetto_trace(payload, ...)`
+取得字典；文件导出沿用 `overwrite=False` 和原子发布。首版入口位于 `report`
+包，仅接受 source profile v1 字典；runtime/编译路径报告不支持此导出器。
+
+每个文件只有一个循环及一个方案；多个循环时必须传入其 annotation ID：
+`loop_id="periodic:..."`。`scenario="worst"` 单独导出 worst 起点和 II，
+缺失时不回退到 best。`iterations` 是 1–32 的整数（默认 4），且不超过已知
+循环轮数。repeat 0 等索引表示有限稳态重复示意，并非实际首轮、收尾或完整
+grid 的每个 CTA 排程；不同循环/方案不共享时间原点。
+
+`model.phase_completion` 展示 phase 的模型完成区间，
+`model.resource_service` 展示各资源的 offset/service 窗口。它们不是 GPU
+线程或实测利用率。依赖箭头连接 k 到 k + iteration_distance；边界外端点
+不显示，计数保存在 Model scope and evidence 详情。该详情同时包含模型版本、
+假设、search_complete/search_incomplete/unknown 和覆盖范围。点击 phase 可
+查看原始秒值、completion semantics 及依赖证据；phase ID 不冒充 Tile 操作。
+
+JSON 时间单位是微秒，Perfetto 内部会量化到纳秒：极短模型 phase 可显示为
+零宽，导出器不会拉长时间。模型 kernel 总延迟仅保留在说明中，不与局部周期
+轴对齐。只有有限 phase 耗时而没有调度起点时，生成 metadata-only 文件；
+不会通过累加耗时构造流水。目前核验的 GQA、sum、GELU replay 文件属于这种
+情况。HTML/CSV 继续展示完整表格、诊断和原始证据。
+
+实现与验证边界见 [设计](design/perfetto-model-report-20260914.md) 和
+[验证记录](validation/perfetto-model-report-20260914.md)。
+
+### HTML 和 CSV
+
 ```python
 import json
 from pathlib import Path
