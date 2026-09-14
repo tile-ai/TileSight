@@ -1,6 +1,6 @@
 # TileSight for TileLang
 
-把一个明确选中的 TileLang Python kernel 转换成语义事实、phase 与依赖图，再把工作量交给固定版本的 TileSight H200 模型，输出时间估计及其依据。结果可以保存为 JSON、离线 HTML 或 CSV。
+把一个明确选中的 TileLang Python kernel 转换成语义事实、phase 与依赖图，再把工作量交给固定版本的 TileSight H200 模型，输出时间估计及其依据。结果可以保存为 JSON、离线 HTML 或 CSV；有周期调度起点的结果还可以导出到 Perfetto 查看流水。
 
 模型时间不是 GPU 实测。能够取得 TIR，也不代表该 kernel 已具备完整 latency 所需的数量、访问和同步证据。缺失条件会保留在结果中；当前边界见[支持说明](docs/support-status-cn.md)。
 
@@ -71,13 +71,37 @@ render_report_tables(payload, "report-tables")
 
 已有输出默认不覆盖；需要替换时显式传 `overwrite=True`。新 `report` 包消费数据，不重新进行模型后置证明；旧顶层报告 API 保留原来的严格校验和现场对象适配。详见[报告指南](docs/reporting.md)。
 
+### 用 Perfetto 查看模型流水
+
+Perfetto 是浏览器中的时间线查看工具，Windows 上也可使用。先从已有的模型 JSON 导出文件：
+
+```python
+import json
+from pathlib import Path
+from tilesight_for_tilelang.report import render_report_perfetto
+
+payload = json.loads(Path("gemm-report.json").read_text(encoding="utf-8"))
+render_report_perfetto(
+    payload, "gemm-best.trace.json", scenario="best", iterations=4,
+)
+```
+
+用 Chrome 或 Edge 打开 [Perfetto UI](https://ui.perfetto.dev/)，点击 **Open trace file** 选择生成的文件，或将文件拖入页面。点击时间条查看阶段和资源信息；`W`/`S` 缩放，`A`/`D` 左右移动。导出已有 JSON 不需要 GPU、TileLang、TileSight 或额外安装 Perfetto Python 包。
+
+- 展示阶段完成区间、资源服务窗口及跨轮依赖；这些是**模型预测，不是 GPU 实测时间线**。
+- 每个文件选择一个周期循环和 `best` 或 `worst` 调度方案；多个循环时指定 `loop_id`。默认展开 4 轮，最多 32 轮，不超过已知循环次数。
+- 展示的是局部稳态流水，不包含启动、收尾及完整 grid 中所有 CTA 的执行位置。
+- 没有周期起点的结果只导出说明信息，不会通过累加阶段耗时编造流水。目前验证过的 GQA、Sum、GELU 结果属于这种情况；不能仅凭 kernel 名称判断能否展示。
+
+HTML/CSV 继续用于阅读结论和表格。完整参数与数据边界见[报告指南](docs/reporting.md)。
+
 ## 代码分工
 
 | 部分 | 负责什么 |
 |---|---|
 | `contracts/` | 语义事实、phase、Work、模型/runtime结果、报告格式与纯结构校验的唯一数据定义 |
 | `model/` | Python/TIR前端、语义映射与注册、图和工作量构建、TileSight适配、完整模型校验 |
-| `report/` | 结果数据转统一表格、时间线和HTML/CSV；不执行模型或采集 |
+| `report/` | 输出 HTML/CSV 报告及 Perfetto 模型时间线；不执行模型或采集 |
 | `runtime/` | 预留协议与真实 `not_run` 占位；执行器尚未实现 |
 | 仓库 `tools/` | 测例、扫描、已有CUPTI/NCU实验与对比；不随wheel安装，不等于runtime产品 |
 
