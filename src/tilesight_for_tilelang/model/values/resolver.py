@@ -253,6 +253,7 @@ class WorkloadValueResolver:
         self.expressions = self.values.expressions
         self.parameters = dict(parameters or {})
         self.axis_values = {}
+        self.finite_state = None
         registry = external_scalar_registry(semantic)
         self.scalar_values = {
             next(iter(ids)): self.parameters[name]
@@ -305,6 +306,12 @@ class WorkloadValueResolver:
         result.axis_values = {**self.axis_values, **values}
         return result
 
+    def with_finite_state(self, view):
+        """Bind an explicit immutable before-operation view of local scalars."""
+        result = copy(self)
+        result.finite_state = view
+        return result
+
     def evaluate(
         self, expression_id: str, region_id: str, stack=frozenset()
     ) -> QuantityValue:
@@ -318,6 +325,10 @@ class WorkloadValueResolver:
         if _number(expression.literal):
             return QuantityValue.constant(expression.literal, expression_id)
         if expression.definition_id:
+            if self.finite_state is not None:
+                value = self.finite_state.definition(expression.definition_id)
+                if value is not None:
+                    return value
             definition = self.values.definition(expression.definition_id)
             return self.evaluate(definition.value_expr_id, definition.region_id, stack)
         opcode = expression.opcode.removeprefix("tirx.").removeprefix("tir.")
@@ -402,6 +413,10 @@ class WorkloadValueResolver:
         indices = tuple(
             self.evaluate(i, region_id, stack) for i in access.index_root_ids
         )
+        if self.finite_state is not None:
+            value = self.finite_state.read(access, indices)
+            if value is not None:
+                return value
         writers = []
         for other in self.semantic.accesses:
             op = self.operation_by_access.get(other.id)
@@ -557,6 +572,8 @@ class WorkloadValueResolver:
     def _operation(opcode, dtype, values):
         if not values:
             return QuantityValue(reason=f"unsupported_expression:{opcode}")
+        if opcode == "address.from_value" and len(values) == 1:
+            return values[0]
         if opcode in {"min", "max"} and len(values) == 2:
             a, b = values
             if opcode == "min":

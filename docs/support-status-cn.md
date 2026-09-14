@@ -1,6 +1,6 @@
 # 当前支持边界
 
-正式重构基于冻结提交 `2357b769` 的真实代码与输入证据，保留其模型行为。这不是新一轮全仓GPU精度验收，也没有合入独立 GELU/CTA 实验分支的算法改动。
+结构重构基于冻结提交 `2357b769`；后续已合入的模型与 runtime 功能以本文及其验证链接为准。历史冻结数值不是当前模型输出，也不是新一轮全仓 GPU 精度验收。
 
 ## 模型
 
@@ -14,15 +14,17 @@
 
 - Shuffle目前支持已明确识别的index/down/xor、32位值、完整mask及合法常量width，采用官方CUDA通用吞吐近似；不是shuffle专用通信延迟定标。未知签名仍保留不支持状态。
 - 同一线程私有存储的固定分支、直接地址读取归属及有证据的整数地址不相交已接入统一依赖查询。BMM FP8和TopK原有未定依赖已消除。
-- **待解决：BMM FP8的非均匀CTA尾部。** 固定输入中`132*w + bx < 16384`使不同CTA有效工作轮数不同；当前异步流水投影要求的统一次数条件不成立。源DAG完整，但完整时间仍为`projection_unsupported`，不能把依赖修复描述为BMM端到端延迟已支持。后续应处理执行次数/尾部组合，不按kernel名字绕过检查。
+- **非均匀 CTA 尾部已有受限支持。** 固定输入中 `132*w + bx < 16384` 经通用结构解析分成 16 个 125 轮 CTA 和 116 个 124 轮 CTA；FP8 BMM 正式 Python 文件入口已得到 8.124261060 ms 的有限候选时间。当前组合要求单波、1 CTA/SM 及可证明的跨 CTA 数据独立，不按 kernel 名称识别；不提供周期 II 或最优性承诺。非均匀类的 runtime 访存反馈仍未支持，见[验证记录](validation/nonuniform-finite-pipeline-20260914-cn.md)。
 
 具体结果、输入身份和审阅记录见[shuffle验证](validation/source-shuffle-20260914-cn.md)及[依赖修复验证](validation/source-dependency-closure-implementation-20260914-cn.md)。本轮没有进行新的CUPTI精度比较。
 
 ## 报告与 runtime
 
-已有source/兼容compiled结果可转成统一视图和HTML/CSV。新runtime结果格式也可展示显式提供的CUPTI证据，但当前runtime只有Protocol和 `NotImplementedRuntime`，不会编译、采集或运行GPU。
+source 结果可转成统一视图和 HTML/CSV，并可导出已有调度证据到 Perfetto。`runtime/` 是已实现的独立 NCU 包，支持采集/导入、独立报告及显式联合分析；不再只有占位 Protocol。旧 root 包中的兼容 runtime 类型不代表当前 NCU 产品入口。
 
-仓库里的CUPTI/NCU扫描脚本是已有实验工具，并不等于runtime产品已实现。历史扫描计数和complete数量都带有各自的版本、输入和分母，不能作为当前全仓支持率或误差承诺。
+GEMM、GQA、Sum、GELU 的真实观测已通过联合重放：已采用的执行容量、DDR/L2 读写流量与未采用项目分别记录。内核级观测按模型需求比例分配到 phase 属于建模假设，不是 NCU 测得了 phase 时长；spill 归属等不支持项仍仅报告。见[runtime 使用说明](../runtime/README.md)、[代表例验证](validation/runtime-representatives-20260914-cn.md)及[有限发生次数进展](validation/nonuniform-finite-pipeline-20260914-cn.md)。
+
+仓库里的 CUPTI 全仓扫描仍是实验工具，与 NCU 产品入口分开。历史扫描计数和 complete 数量都带有各自的版本、输入和分母，不能作为当前全仓支持率或误差承诺。
 
 ## 环境与验证范围
 

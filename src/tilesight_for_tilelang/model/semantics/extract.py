@@ -1632,7 +1632,11 @@ class _SemanticExtractor:
             kind = "fill"
             side_effect = "write"
         elif name in {"tl.tileop.gemm", "tl.tileop.wgmma_gemm"}:
-            clear_accum = bool(ir_value(built.clearAccum))
+            clear_value = ir_value(built.clearAccum)
+            clear_accum = (bool(clear_value) if type(clear_value) in {bool, int}
+                           and clear_value in (0, 1) else None)
+            clear_expressions = (() if clear_accum is not None else
+                                 (self._expression(built.clearAccum, occurrence_id),))
             lhs_id, _lhs_shape = self._region_access(
                 occurrence_id, built.a, built.aRegion.region, "read"
             )
@@ -1643,7 +1647,7 @@ class _SemanticExtractor:
                 occurrence_id,
                 built.c,
                 built.cRegion.region,
-                "write" if clear_accum else "read_write",
+                "write" if clear_accum is True else "read_write",
             )
             access_ids.extend((lhs_id, rhs_id, accumulator_id))
             m, n, k = (int(ir_value(item)) for item in (built.m, built.n, built.k))
@@ -1659,7 +1663,7 @@ class _SemanticExtractor:
                     PrimitiveArgument("rhs", "read", semantic_fact_ids=(rhs_id,)),
                     PrimitiveArgument(
                         "accumulator",
-                        "write" if clear_accum else "read_write",
+                        "write" if clear_accum is True else "read_write",
                         semantic_fact_ids=(accumulator_id,),
                     ),
                     PrimitiveArgument("m", "extent", literal=m),
@@ -1682,7 +1686,8 @@ class _SemanticExtractor:
                             else "generic"
                         ),
                     ),
-                    PrimitiveArgument("clear_accum", "control", literal=clear_accum),
+                    PrimitiveArgument("clear_accum", "control", value_expr_ids=clear_expressions,
+                                      literal=clear_accum),
                 )
             )
             kind = "contraction"

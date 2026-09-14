@@ -1,0 +1,110 @@
+"""Heterogeneous finite CTA composition has one explicit spatial scope."""
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+import pytest
+
+from tests.test_cta_execution_partition import source_fixture
+from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.model.backends.tilesight import (
+    source_pipeline_costs as costs_module,
+)
+from tilesight_for_tilelang.model.backends.tilesight import (
+    source_pipeline_grid as grid_module,
+)
+from tilesight_for_tilelang.model.backends.tilesight.native import (
+    SourceNativeLatencyProjection,
+)
+from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_classes import (
+    PartitionedPipelineCosts,
+    PartitionedPipelineSchedule,
+    model_partitioned_pipeline_grid,
+)
+from tilesight_for_tilelang.model.graph.cta_execution import (
+    partition_source_cta_execution,
+)
+
+
+@dataclass(frozen=True)
+class Proof:
+    status: str = "complete"
+
+
+def test_only_nonuniform_branch_enters_class_binder(monkeypatch):
+    from tilesight_for_tilelang.model.backends.tilesight import source_pipeline_classes
+    marker = object()
+    calls = []
+    monkeypatch.setattr(source_pipeline_classes, "bind_partitioned_pipeline_costs",
+                        lambda *a, **k: (calls.append(k), marker)[1])
+    def reject(source):
+        raise ValueError(source)
+    monkeypatch.setattr(costs_module, "_require_uniform_time_counts", reject)
+    assert costs_module.bind_official_pipeline_costs("nonuniform_cta_pipeline_branch:c", None) is marker
+    with pytest.raises(ValueError, match="quantity_context_stale"):
+        costs_module.bind_official_pipeline_costs("source_pipeline_quantity_context_stale", None)
+    with pytest.raises(ValueError, match="nonuniform_source_pipeline_quantity"):
+        costs_module.bind_official_pipeline_costs("nonuniform_source_pipeline_quantity:x", None)
+    assert len(calls) == 1
+
+
+def test_independent_single_wave_uses_max_not_class_sum_or_weighted_mean(monkeypatch):
+    source, _ = source_fixture()
+    partition = partition_source_cta_execution(source)
+    assert len(partition.groups) == 2
+    costs = PartitionedPipelineCosts(partition, Proof(), (), {"selected_ctas_per_sm": 1})
+    schedule = PartitionedPipelineSchedule(costs, tuple(zip(partition.groups, (7e-9, 11e-9))))
+    calls = []
+    def model(s, loaded, value, *args):
+        calls.append((s, value))
+        return SourceNativeLatencyProjection("official", "H200", "complete", "static_grid",
+                                            ordered_range_s=(value, value),
+                                            source_pipeline_evidence={"official_time": value})
+    monkeypatch.setattr(grid_module, "model_source_pipeline_grid", model)
+    result = model_partitioned_pipeline_grid(source, None, schedule)
+    assert result.ordered_range_s == (11e-9, 11e-9)
+    assert [s for s, _ in calls] == [source, source]
+    evidence = result.source_pipeline_evidence
+    assert evidence["composition"] == "max_independent_single_wave_cta_completion"
+    assert sum(c["member_count"] for c in evidence["classes"]) == 4
+    assert evidence["critical_class_id"] == partition.groups[1].id
+
+
+def test_class_payload_has_no_invented_ii():
+    partition = partition_source_cta_execution(source_fixture()[0])
+    costs = PartitionedPipelineCosts(partition, Proof(), (), {})
+    schedule = PartitionedPipelineSchedule(costs, ())
+    payload = schedule.payload()
+    assert payload["best_combined_ii_s"] is payload["worst_combined_ii_s"] is None
+    assert payload["search_complete"] is False
+    assert payload["schedule_kind"] == "finite_source_order_classes"
+
+
+@pytest.mark.parametrize("valid_proof", [True, False])
+def test_execution_class_uses_finite_before_folding_and_preserves_zero_body_axes(monkeypatch, valid_proof):
+    @dataclass(frozen=True)
+    class Projection:
+        synchronization_digest: str
+        instances: tuple = ()
+        edges: tuple = ()
+
+    sync = {"source": "empty_class"}
+    projection = Projection(content_digest(sync))
+    proof = SimpleNamespace(status="complete", unresolved=(),
+                            projection_digest=content_digest(projection) if valid_proof else "stale")
+    monkeypatch.setattr(costs_module, "project_source_event_phases", lambda *a: projection)
+    monkeypatch.setattr(costs_module, "complete_source_phase_instances", lambda *a: (projection, ()))
+    monkeypatch.setattr(costs_module, "prove_source_pipeline_data", lambda *a: proof)
+    monkeypatch.setattr(costs_module, "fold_source_pipeline", lambda *a: pytest.fail("class must not require a periodic template"))
+    seen = []
+    class ReachedWork(Exception):
+        pass
+    def work(source, **options):
+        seen.append(options["externally_iterated_axis_ids"])
+        raise ReachedWork()
+    monkeypatch.setattr(costs_module, "project_source_work", work)
+    with pytest.raises(ReachedWork if valid_proof else ValueError):
+        costs_module._bind_official_pipeline_costs(
+            None, None, quantity_context={}, synchronization=sync,
+            finite_execution_class=True, external_time_axes=("outer", "inner"),
+        )
+    assert seen == [("inner", "outer")] if valid_proof else seen == []

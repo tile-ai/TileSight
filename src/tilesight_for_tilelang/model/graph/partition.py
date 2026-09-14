@@ -49,6 +49,111 @@ def prove_thread_coordinates(thread_axes, condition_id, region_id, resolver):
     return tuple(members)
 
 
+def partition_thread_coordinates(semantic, partition, resolver=None, *, index=None):
+    """Intersect a partition's predicate with its enclosing thread guards.
+
+    A false leaf complements only its enclosing domain, never the whole CTA.
+    Non-thread guards remain execution conditions, not actor identities.
+    """
+    from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
+
+    index = index or SourceSemanticIndex(semantic)
+    resolver = resolver or index.quantity_resolver or WorkloadValueResolver(semantic)
+    axes = tuple(a for a in semantic.axes if a.kind == "thread_binding")
+    axis_ids = tuple(a.id for a in axes)
+    if not axes or any(type(a.extent) is not int or a.extent <= 0
+                       or type(a.source.details.get("axis_min")) is not int for a in axes):
+        return None
+    if prod(a.extent for a in axes) > 4096:
+        return None
+    domain = set(product(*(range(a.source.details["axis_min"],
+                                a.source.details["axis_min"] + a.extent) for a in axes)))
+    ancestors = index.ancestor_ids[partition.region_id]
+    selected = False
+    for control in semantic.controls:
+        if control.kind != "conditional_branch" or not control.condition_expr_id:
+            continue
+        expected = (True if control.true_region_id in ancestors else
+                    False if control.false_region_id in ancestors else None)
+        if expected is None:
+            continue
+        referenced = index.values.bound_axis_ids((control.condition_expr_id,))
+        if not referenced.intersection(axis_ids):
+            continue
+        if not referenced.issubset(axis_ids):
+            return None
+        members = prove_thread_coordinates(axes, control.condition_expr_id,
+                                            control.region_id, resolver)
+        if members is None:
+            return None
+        if expected:
+            domain.intersection_update(members)
+        else:
+            domain.difference_update(members)
+        selected |= control.id == partition.control_fact_id
+    return (axis_ids, tuple(sorted(domain))) if selected else None
+
+
+def _refine_nested_thread_partitions(semantic, index, partitions):
+    """Refine pure nested thread branches within an already proved actor.
+
+    Shared prefix/suffix work is not duplicated. If it exists, leave the parent
+    domain intact; finite execution will report a nonuniform actor branch.
+    """
+    from dataclasses import replace
+
+    regions = index.regions
+    thread_ids = {a.id for a in semantic.axes if a.kind == "thread_binding"}
+    roots = tuple(p for p in partitions if not any(
+        q.actor_key != p.actor_key and q.region_id in index.ancestor_ids[p.region_id]
+        for q in partitions))
+
+    def refine(parent):
+        subtree = set(_subtree_ids(regions, parent.region_id))
+        candidates = []
+        for control in semantic.controls:
+            if (control.kind != "conditional_branch" or not control.condition_expr_id
+                    or not control.true_region_id or not control.false_region_id
+                    or control.region_id not in subtree):
+                continue
+            references = index.values.bound_axis_ids((control.condition_expr_id,))
+            if not references or not references.issubset(thread_ids):
+                continue
+            enclosed = set(_subtree_ids(regions, control.true_region_id)) | set(
+                _subtree_ids(regions, control.false_region_id))
+            outside = subtree - enclosed - {control.region_id}
+            # Only transparent wrappers may surround the fork. A loop, data
+            # guard, actual operation or synchronization needs a join contract.
+            if any(regions[r].operation_id or regions[r].control_id
+                   or regions[r].loop_axis_id for r in outside):
+                continue
+            if any(o.region_id in outside for o in semantic.operations):
+                continue
+            if any(c.region_id in outside for c in semantic.controls):
+                continue
+            candidates.append(control)
+        if len(candidates) != 1:
+            return (parent,)
+        control = candidates[0]
+        children = tuple(replace(
+            parent, actor_key=f"source.thread_partition.{control.id}.{side}",
+            control_fact_id=control.id, region_id=region, side=side,
+            evidence_ids=tuple(dict.fromkeys((*parent.evidence_ids, control.id,
+                                             control.condition_expr_id, region))),
+        ) for side, region in (("true", control.true_region_id),
+                               ("false", control.false_region_id)))
+        whole = partition_thread_coordinates(semantic, parent, index=index)
+        domains = tuple(partition_thread_coordinates(semantic, c, index=index) for c in children)
+        if whole is None or any(d is None or not d[1] for d in domains):
+            return (parent,)
+        left, right = (set(d[1]) for d in domains)
+        if left & right or left | right != set(whole[1]):
+            return (parent,)
+        return tuple(leaf for child in children for leaf in refine(child))
+
+    return tuple(leaf for parent in roots for leaf in refine(parent))
+
+
 def _normalized_opcode(expression: Any) -> str:
     opcode = str(expression.opcode).lower()
     for prefix in ("tirx.", "tir."):
@@ -369,12 +474,15 @@ def infer_warp_specialized_partitions(
     """Prove warp-specialized regions from thread domains and cross-buffer flow."""
 
     index = SourceSemanticIndex(semantic)
-    thread_names = {
-        axis.name
+    thread_ids = {
+        axis.id
         for axis in semantic.axes
         if axis.kind == "thread_binding"
         and (axis.binding_tag or "").startswith("threadIdx")
     }
+    # Existing pre-value-schema captures identify variables by their lexical
+    # TIR labels. Preserve that compatibility; current facts use axis identity.
+    thread_names = {axis.name for axis in semantic.axes if axis.id in thread_ids}
     regions = {item.id: item for item in semantic.regions}
     accesses = {item.id: item for item in semantic.accesses}
     buffers = {item.id: item for item in semantic.buffers}
@@ -388,10 +496,13 @@ def infer_warp_specialized_partitions(
         ):
             continue
         dependencies = index.expression_dependencies(control.condition_expr_id)
+        bound_axes = index.values.bound_axis_ids((control.condition_expr_id,))
+        thread_predicate = (bound_axes.issubset(thread_ids) if bound_axes else
+                            bool(dependencies.variable_names)
+                            and set(dependencies.variable_names).issubset(thread_names))
         if (
             dependencies.depends_on_runtime_state
-            or not set(dependencies.variable_names)
-            or not set(dependencies.variable_names).issubset(thread_names)
+            or not thread_predicate
         ):
             continue
         side_regions = {
@@ -465,7 +576,9 @@ def infer_warp_specialized_partitions(
                     ),
                 )
             )
-    return (*result, *_infer_sibling_thread_partitions(semantic, index))
+    return _refine_nested_thread_partitions(
+        semantic, index, (*result, *_infer_sibling_thread_partitions(semantic, index))
+    )
 
 
 def _infer_sibling_thread_partitions(
@@ -583,4 +696,5 @@ __all__ = [
     "WarpSpecializedActorPartition",
     "infer_warp_specialized_partitions",
     "prove_parameterized_selectors",
+    "partition_thread_coordinates",
 ]

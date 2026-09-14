@@ -99,7 +99,8 @@ class SourceTileSightProfile:
                         "owner": "tilesight.periodic_schedule.schedule_periodic_dag",
                     }
                     for item in self.periodic.loops
-                ] + ([] if self.periodic._source_pipeline is None else [{
+                ] + ([] if self.periodic._source_pipeline is None
+                     or self.periodic._source_pipeline.costs.periodic is None else [{
                     "annotation_id": "source_pipeline",
                     "best_s": self.periodic._source_pipeline.best_combined_ii_s / self.periodic._source_pipeline.costs.periodic.logical_iterations_per_period,
                     "worst_s": self.periodic._source_pipeline.worst_combined_ii_s / self.periodic._source_pipeline.costs.periodic.logical_iterations_per_period,
@@ -107,7 +108,9 @@ class SourceTileSightProfile:
                     "scope": "per logical iteration; combined period and finite boundaries in source_pipeline evidence",
                 }]),
                 "kernel_body_latency": {
-                    "selection_policy": 'maximum_workload_scenario' if self.native.scenario_results else 'periodic_best_order',
+                    "selection_policy": ('maximum_workload_scenario' if self.native.scenario_results else
+                                         'finite_source_order_candidate' if self.selected_latency is not None
+                                         and self.selected_latency.ii_mode == 'finite_source_order' else 'periodic_best_order'),
                     "selected_order": 'periodic_worst_order' if self.native.scenario_results else 'periodic_best_order',
                     "selected_scenario_id": max(self.native.scenario_results, key=lambda s: s.kernel_body_s).scenario_id if self.native.scenario_results else None,
                     "seconds": (

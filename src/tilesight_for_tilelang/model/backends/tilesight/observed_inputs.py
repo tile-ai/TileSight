@@ -69,7 +69,7 @@ def _lsu_read_set(semantic, records, directions):
     return indices, proof, None
 
 
-def select_memory_demands(source, cache_accesses, source_work, parameters, shapes, scalars, *, cache_bindings=()):
+def select_memory_demands(source, cache_accesses, source_work, parameters, shapes, scalars, *, cache_bindings=(), source_occurrences=None):
     """Allocate a measured kernel total across same-scope source demand records.
 
     A factor scales bytes of one resource/direction set, never Phase latency.
@@ -98,17 +98,30 @@ def select_memory_demands(source, cache_accesses, source_work, parameters, shape
     streaming = any(a.transport.startswith("source_no_reuse") for a in cache_accesses)
     external_time = [e for e in source_work.multiplicity.entries if e.applied_multiplier_owner in {"finite_region", "periodic_iteration", "persistent_assignment", "actor_instances"}]
     uncounted_owners = [e for e in external_time if e.applied_multiplier_owner != "periodic_iteration"]
-    if uncounted_owners:
+    if uncounted_owners and source_occurrences is None:
         return {}, ({"status": "not_applied", "reason": "cache_request_count_excludes_external_occurrences",
                      "owners": sorted({e.applied_multiplier_owner for e in uncounted_owners})},)
-    if streaming and external_time:
+    if streaming and external_time and source_occurrences is None:
         return {}, ({"status": "not_applied", "reason": "streaming_external_occurrence_count_unproved"},)
     grid = getattr(inputs.execution, "grid", None)
     if streaming and grid is None:
         return {}, ({"status": "not_applied", "reason": "streaming_grid_missing"},)
     counts = [float(prod(grid)) if a.transport.startswith("source_no_reuse") else a.request_count for a in cache_accesses]
     occurrence_proofs = ({},) * len(counts)
-    if external_time:
+    if source_occurrences is not None:
+        from .observed_occurrences import finite_occurrences
+        counts, occurrence_proofs, reason = finite_occurrences(
+            cache_accesses, cache_bindings, source_work, source_occurrences, grid,
+            source_digest=inputs.source_digest, context_digest=context)
+        if reason:
+            return {}, ({"status": "not_applied", "reason": reason},)
+        if external_time and not uncounted_owners and not streaming:
+            from .observed_occurrences import periodic_occurrences
+            other, _, other_reason = periodic_occurrences(
+                source.bundle.semantic, cache_accesses, cache_bindings, source_work.multiplicity, grid)
+            if other_reason is None and other != counts:
+                return {}, ({"status": "not_applied", "reason": "finite_periodic_occurrence_conflict"},)
+    elif external_time:
         from .observed_occurrences import periodic_occurrences
         counts, occurrence_proofs, reason = periodic_occurrences(
             source.bundle.semantic, cache_accesses, cache_bindings, source_work.multiplicity, grid)

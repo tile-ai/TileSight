@@ -70,7 +70,7 @@ class SourceStructureUnsupported(ValueError):
 class FiniteOrderResult:
     """A finite result for one periodic resource-order witness."""
 
-    ii_mode: Literal["periodic_best", "periodic_worst", "not_applicable"]
+    ii_mode: Literal["periodic_best", "periodic_worst", "not_applicable", "finite_source_order"]
     periodic_ii_s: float | None
     kernel_body_s: float
     per_work_unit_s: float

@@ -200,6 +200,12 @@ def source_grid_evidence(spatial, results):
 def model_source_pipeline_grid(
     source, loaded, schedule, parameters=None, scalar_buffer_values=None, buffer_shape_overrides=None
 ):
+    from .source_pipeline_classes import PartitionedPipelineSchedule, model_partitioned_pipeline_grid
+
+    if isinstance(schedule, PartitionedPipelineSchedule):
+        return model_partitioned_pipeline_grid(
+            source, loaded, schedule, parameters, scalar_buffer_values, buffer_shape_overrides,
+        )
     from tilesight_for_tilelang.model.backends.tilesight.native import (
         FiniteOrderResult,
         PhaseTimingBinding,
@@ -274,14 +280,14 @@ def model_source_pipeline_grid(
         result = native.model_native(
             kernel.build(), regions.PhaseRegion(phase), arch, options
         )
-        ii = (
+        ii = None if costs.periodic is None else (
             schedule.best_combined_ii_s
             if candidate_name == "periodic_best"
             else schedule.worst_combined_ii_s
         )
         order = FiniteOrderResult(
             candidate_name,
-            ii / costs.periodic.logical_iterations_per_period,
+            None if ii is None else ii / costs.periodic.logical_iterations_per_period,
             float(result.kernel_body_s),
             float(result.per_work_unit_s),
             float(result.resident_group_s),
@@ -318,13 +324,15 @@ def model_source_pipeline_grid(
         min(results, key=lambda r: r.kernel_body_s),
         max(results, key=lambda r: r.kernel_body_s),
     )
-    mapped = {instance for instance, _, _ in costs.periodic.instance_mapping}
+    mapped = set() if costs.periodic is None else {
+        instance for instance, _, _ in costs.periodic.instance_mapping
+    }
     phase_evidence = {e.phase_id: e for e in costs.phase_evidence}
     bindings = tuple(
         PhaseTimingBinding(
             n.source_phase_id,
             n.id,
-            "periodic" if n.id in mapped else "cta_boundary",
+            "finite_instance" if costs.periodic is None else "periodic" if n.id in mapped else "cta_boundary",
             costs._timings[n.id].latency,
             tuple(
                 (r.resource, r.service_time, r.offset)
@@ -336,6 +344,7 @@ def model_source_pipeline_grid(
         for n in costs.projection.instances
         if n.workload_owner
     )
+    finite_identity = schedule.identity_payload() if costs.periodic is None else None
     return SourceNativeLatencyProjection(
         loaded.revision,
         "H200_SXM.microbench",
@@ -350,10 +359,17 @@ def model_source_pipeline_grid(
         _memory_cost=costs.memory_cost,
         assumptions=assumptions,
         source_pipeline_evidence={
-            "periodic_schedule_digest": content_digest(schedule.payload()),
+            **({"finite_schedule_identity": finite_identity,
+                "finite_schedule_identity_digest": content_digest(finite_identity)}
+               if finite_identity is not None else
+               {"periodic_schedule_digest": content_digest(schedule.payload())}),
             "periodic_payload_location": "tilesight_periodic.source_pipeline",
             "source_residency": spatial,
             "grid_summaries": summaries,
-            "selection_policy": "ordered by complete kernel body, retaining original periodic witness identity",
+            "selection_policy": (
+                "one source-topological finite candidate; no periodic II or optimality claim"
+                if costs.periodic is None else
+                "ordered by complete kernel body, retaining original periodic witness identity"
+            ),
         },
     )

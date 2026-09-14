@@ -20,6 +20,9 @@ from tilesight_for_tilelang.contracts import content_digest
 from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
+from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
+from tilesight_for_tilelang.contracts.source.finite_state import FiniteStatePoint
+from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 
 
 
@@ -78,9 +81,15 @@ class _Builder:
         self.max_events = max_events
         self.expansion_complete = True
         self.visited = set()
+        self.states = {}
+        self.current_state = None
+        self.state_points = []
 
     def exact(self, expr, region, coordinates):
-        value = self.resolver.at_axis_values(coordinates).evaluate(expr, region).exact
+        query = self.resolver.at_axis_values(coordinates)
+        if self.current_state is not None and self.current_state.active:
+            query = query.with_finite_state(self.current_state.view())
+        value = query.evaluate(expr, region).exact
         if type(value) not in (int, bool, str):
             raise ValueError(f"sync_value_unresolved:{expr}:{region}")
         return value
@@ -198,6 +207,7 @@ class _Builder:
                     yield from self.walk(child, actor, {**coordinates, axis.id: value})
             return
         # Spatial tile axes are workload multiplicity, not sequential event instances.
+        executed_operation = False
         for phase in self.phases_by_region[region_id]:
             if phase.actor_id != actor:
                 continue
@@ -209,40 +219,43 @@ class _Builder:
                 continue
             self.visited.add(key)
             yield phase, fact, region_id, coordinates
+            executed_operation = executed_operation or region.operation_id is not None
+        if executed_operation and self.current_state is not None:
+            self.current_state.apply(self.ops[region.operation_id], coordinates)
         for child in region.child_ids:
             yield from self.walk(child, actor, coordinates)
 
     def actor(self, partition):
-        thread_axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
-        control = self.controls[partition.control_fact_id]
-        members = prove_thread_coordinates(
-            thread_axes, control.condition_expr_id, control.region_id, self.resolver
-        )
-        if members is None:
+        from tilesight_for_tilelang.model.graph.partition import partition_thread_coordinates
+        proved = partition_thread_coordinates(self.semantic, partition, self.resolver, index=self.index)
+        if proved is None:
             raise ValueError(f"unproved_actor_participants:{partition.actor_key}")
-        if partition.side == "false":
-            from itertools import product
-
-            whole = product(
-                *(
-                    range(
-                        a.source.details["axis_min"],
-                        a.source.details["axis_min"] + a.extent,
-                    )
-                    for a in thread_axes
-                )
-            )
-            members = tuple(x for x in whole if x not in set(members))
+        axis_ids, members = proved
         if not members:
             return
         domain = ActorThreadDomain(
             partition.actor_key,
-            tuple(a.id for a in thread_axes),
+            axis_ids,
             members,
             partition.evidence_ids,
         )
         self.domains.append(domain)
         lane = dict(zip(domain.axis_ids, members[0]))
+        state = FiniteScalarState(self.resolver, domain.actor_id, domain.axis_ids, members)
+        self.states[domain.actor_id] = self.current_state = state
+        # Common entry assignments initialize each private actor state; their
+        # workload remains owned once by complete_source_phase_instances.
+        entry_regions = {
+            r for phase in self.graph.phases if phase.actor_id == "actor:generic"
+            for r in phase.semantic_region_ids
+        }
+        for op in sorted(self.semantic.operations, key=lambda op: self.resolver.preorder[op.region_id]):
+            if (op.region_id in entry_regions and not self.index.branch_conditions[op.region_id]
+                    and semantic_region_precedes(self.semantic.regions, op.region_id, partition.region_id)
+                    and not any(self.regions[r].loop_axis_id in self.index.axes
+                                and self.index.axes[self.regions[r].loop_axis_id].kind in {"serial", "unrolled"}
+                                for r in self.index.ancestor_ids[op.region_id])):
+                state.apply(op, lane)
         previous = None
         pending_groups = []
         pending_transfers = defaultdict(list)
@@ -301,6 +314,8 @@ class _Builder:
                 sorted((a, v) for a, v in coordinates.items() if a not in lane)
             )
             aid = f"sync:{content_digest((fact_id, domain.actor_id, iteration))[:24]}"
+            if state.active:
+                self.state_points.append(FiniteStatePoint(aid, domain.actor_id, state.sequence))
             action = SyncAction(
                 aid,
                 fact_id,
@@ -463,6 +478,8 @@ class _Builder:
                 "finite event proof; no latency or periodic projection",
             ),
             "incomplete" if self.unresolved else "complete",
+            state_writes=tuple(record for state in self.states.values() for record in state.writes),
+            state_points=tuple(self.state_points),
         )
         validate_synchronization_plan(result)
         return result

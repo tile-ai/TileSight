@@ -1,5 +1,7 @@
 # 显式异步流水如何从 Python/TIR 接入 TileSight
 
+> 版本说明：本文的数值表和实例数量来自 2026-09-10 的首次接入记录，不是当前性能基线。当前源层 H200 WGMMA 驻留策略为显式的 1 CTA/SM 假设，非本文历史示例中的 2；最新四例回归与 GQA 访存联合反馈见[2026-09-14 验证记录](validation/nonuniform-finite-pipeline-20260914-cn.md)。流程仍适用，但有限完整实例现可在没有周期模板时单独交给官方调度，并明确不输出 II。
+
 本说明使用官方 TileOps `GQADenseWsKernel` 展示已经接通的路径。它不是手写 Attention 模型，
 也不调用 FA3 专用完整时间替代 DAG。最终审阅见[阶段审阅](validation/gqa-stage4-cost-entry-code-review-20260910-cn.md)
 及[目标审计](validation/gqa-pipeline-final-independent-review-20260910-cn.md)。

@@ -9,22 +9,30 @@ from graphlib import TopologicalSorter
 from typing import Any
 
 from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.model.backends.tilesight.memory_costs import (
+    bind_source_memory_costs,
+)
+from tilesight_for_tilelang.model.backends.tilesight.operation_costs import (
+    bind_source_operation_costs,
+)
+from tilesight_for_tilelang.model.backends.tilesight.source_pipeline import (
+    assemble_finite_source_pipeline_dag,
+    assemble_source_pipeline_dags,
+    schedule_finite_source_order_candidate,
+    schedule_finite_source_pipeline,
+)
+from tilesight_for_tilelang.model.graph.periodic_pipeline import fold_source_pipeline
 from tilesight_for_tilelang.model.graph.pipeline import (
     complete_source_phase_instances,
     project_source_event_phases,
 )
 from tilesight_for_tilelang.model.graph.pipeline_data import prove_source_pipeline_data
-from tilesight_for_tilelang.model.graph.periodic_pipeline import fold_source_pipeline
-from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
-from tilesight_for_tilelang.model.graph.synchronization import build_source_synchronization_plan
-from tilesight_for_tilelang.model.work.source import project_source_work
-from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
-from tilesight_for_tilelang.model.backends.tilesight.memory_costs import bind_source_memory_costs
-from tilesight_for_tilelang.model.backends.tilesight.operation_costs import bind_source_operation_costs
-from tilesight_for_tilelang.model.backends.tilesight.source_pipeline import (
-    assemble_source_pipeline_dags,
-    schedule_finite_source_pipeline,
+from tilesight_for_tilelang.model.graph.synchronization import (
+    build_source_synchronization_plan,
 )
+from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
+from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
+from tilesight_for_tilelang.model.work.source import project_source_work
 
 
 @dataclass(frozen=True)
@@ -45,6 +53,9 @@ class OfficialPipelineCosts:
     _timings: dict = field(repr=False, compare=False)
     _finite_dag: Any = field(repr=False, compare=False)
     _template_dag: Any = field(repr=False, compare=False)
+    periodic_unavailable_reason: str | None = None
+    source_occurrences: Any | None = None
+    occurrence_binding_error: str | None = None
 
     def payload(self):
         return {
@@ -53,7 +64,9 @@ class OfficialPipelineCosts:
             "finite_projection": asdict(self.projection),
             "phase_coverage": [asdict(c) for c in self.coverage],
             "data_proof": asdict(self.data_proof),
-            "periodic_projection": asdict(self.periodic),
+            "periodic_projection": None if self.periodic is None else asdict(self.periodic),
+            **({"periodic_unavailable_reason": self.periodic_unavailable_reason}
+               if self.periodic is None else {}),
             "source_work": asdict(self.source_work),
             "operation_cost": self.operation_cost.payload(),
             "memory_cost": self.memory_cost.payload(),
@@ -62,6 +75,10 @@ class OfficialPipelineCosts:
             "externally_iterated_axis_ids": self.externally_iterated_axis_ids,
             "static_cost_contexts": self.static_cost_contexts,
             "quantity_context": self.quantity_context,
+            **({"source_occurrences": self.source_occurrences.payload()}
+               if self.source_occurrences is not None else {}),
+            **({"occurrence_binding_error": self.occurrence_binding_error}
+               if self.occurrence_binding_error is not None else {}),
             "temporal_cache_scope": "official static phase cache/service inputs reused at startup, repeated windows and drain; no time-varying cache trajectory proof",
             "timing_instances": [
                 {
@@ -78,8 +95,8 @@ class OfficialPipelineCosts:
 @dataclass(frozen=True)
 class OfficialPipelineSchedule:
     costs: OfficialPipelineCosts
-    best_combined_ii_s: float
-    worst_combined_ii_s: float
+    best_combined_ii_s: float | None
+    worst_combined_ii_s: float | None
     search_complete: bool
     search_config: tuple
     candidates: tuple
@@ -87,7 +104,39 @@ class OfficialPipelineSchedule:
     source_order_candidate: dict
     _envelope: Any = field(repr=False, compare=False)
 
+    def identity_payload(self):
+        """Reference verified immutable graph/cost inputs without expanding them."""
+        return {
+            "schema_version": "source-pipeline-schedule-identity/v1",
+            "finite_projection_digest": self.costs.data_proof.projection_digest,
+            "operation_cost_digest": self.costs.operation_cost.digest(),
+            "memory_cost_digest": self.costs.memory_cost.digest(),
+            "phase_evidence_digest": content_digest(self.costs.phase_evidence),
+            "candidate_digests": tuple((name, content_digest(result)) for name, result in self.candidates),
+            "periodic_unavailable_reason": self.costs.periodic_unavailable_reason,
+            "search_complete": self.search_complete,
+        }
+
     def payload(self):
+        if self.costs.periodic is None:
+            return {
+                "schema_version": "source-pipeline-official-schedule/v2",
+                "schedule_kind": "finite_source_order_candidate",
+                "costs": self.costs.payload(),
+                "best_combined_ii_s": None,
+                "worst_combined_ii_s": None,
+                "logical_iterations_per_period": None,
+                "best_logical_ii_s": None,
+                "worst_logical_ii_s": None,
+                "search_complete": False,
+                "search_config": {},
+                "finite_candidates": [
+                    {"candidate": name, "result": asdict(result)}
+                    for name, result in self.candidates
+                ],
+                "rejected_finite_candidates": self.rejected_candidates,
+                "source_order_candidate": self.source_order_candidate,
+            }
         width = self.costs.periodic.logical_iterations_per_period
         return {
             "schema_version": "source-pipeline-official-schedule/v1",
@@ -260,18 +309,67 @@ def bind_official_pipeline_costs(
     buffer_shape_overrides=None,
     scalar_buffer_values=None,
 ):
-    from tilesight_for_tilelang.model.backends.tilesight.periodic import _combine_phase_timing
+    try:
+        quantity_context = _require_uniform_time_counts(source_dag)
+    except ValueError as exc:
+        if not str(exc).startswith("nonuniform_cta_pipeline_branch:"):
+            raise
+        from .source_pipeline_classes import bind_partitioned_pipeline_costs
 
-    quantity_context = _require_uniform_time_counts(source_dag)
-    sync = build_source_synchronization_plan(source_dag)
+        return bind_partitioned_pipeline_costs(
+            source_dag, loaded, parameter_bindings=parameter_bindings,
+            buffer_shape_overrides=buffer_shape_overrides,
+            scalar_buffer_values=scalar_buffer_values,
+        )
+    return _bind_official_pipeline_costs(
+        source_dag, loaded, quantity_context=quantity_context,
+        parameter_bindings=parameter_bindings,
+        buffer_shape_overrides=buffer_shape_overrides,
+        scalar_buffer_values=scalar_buffer_values,
+    )
+
+
+def _bind_official_pipeline_costs(
+    source_dag, loaded, *, quantity_context, synchronization=None,
+    parameter_bindings=None, buffer_shape_overrides=None, scalar_buffer_values=None,
+    finite_execution_class=False,
+    external_time_axes=(),
+):
+    """Cost a validated uniform source or one proved execution-class member."""
+    from tilesight_for_tilelang.model.backends.tilesight.periodic import (
+        _combine_phase_timing,
+    )
+
+    sync = synchronization or build_source_synchronization_plan(source_dag)
     projection, coverage = complete_source_phase_instances(
         source_dag, sync, project_source_event_phases(source_dag, sync)
     )
     data = prove_source_pipeline_data(source_dag, sync, projection, coverage)
-    periodic = fold_source_pipeline(sync, projection, data)
+    # A complete finite graph does not require an aligned periodic template.
+    # Only known folding capability gaps select this explicit candidate path;
+    # bad identity, missing access proof or contradictory dependencies still fail.
+    periodic_reason = None
+    if finite_execution_class:
+        if data.status != "complete" or data.unresolved:
+            raise ValueError("finite execution class requires complete access-version proof")
+        if (data.projection_digest != content_digest(projection)
+                or projection.synchronization_digest != content_digest(sync)):
+            raise ValueError("pipeline proof input identity mismatch")
+        periodic, periodic_reason = None, "explicit_finite_execution_class"
+    else:
+        try:
+            periodic = fold_source_pipeline(sync, projection, data)
+        except ValueError as exc:
+            if str(exc) not in {
+                "nested_async_time_axes_not_aligned",
+                "nested_instance_time_coordinates_not_supported",
+            }:
+                raise
+            periodic, periodic_reason = None, str(exc)
     axes = tuple(
         sorted(
             {axis for n in projection.instances for axis, _ in n.iteration_coordinates}
+            | set(external_time_axes)
         )
     )
     work = project_source_work(
@@ -291,7 +389,27 @@ def bind_official_pipeline_costs(
         "lift_periodic_axes": False,
     }
     operation = bind_source_operation_costs(source_dag, **options)
-    memory = bind_source_memory_costs(source_dag, **options)
+    occurrences, occurrence_error = None, None
+    if source_dag.observed_inputs is not None:
+        from .source_occurrences import build_source_occurrence_projection
+        from .source_pipeline_grid import source_launch_residency
+
+        arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
+        grid, _, _, _ = source_launch_residency(
+            source_dag, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides
+        )
+        try:
+            occurrences = build_source_occurrence_projection(
+                source_dag, work, sync, projection, coverage, data, grid=grid,
+                parameter_bindings=parameter_bindings,
+                buffer_shape_overrides=buffer_shape_overrides,
+                scalar_buffer_values=scalar_buffer_values,
+            )
+        except ValueError as exc:
+            # Retain the established no-feedback calculation and its explicit
+            # not_applied decisions when this observation cannot be normalized.
+            occurrence_error = str(exc)
+    memory = bind_source_memory_costs(source_dag, **options, source_occurrences=occurrences)
     combined = {
         phase.id: _combine_phase_timing(phase.id, operation, memory, loaded)
         for phase in source_dag.graph.phases
@@ -323,22 +441,29 @@ def bind_official_pipeline_costs(
     nodes = {n.id: n for n in projection.instances}
     ops = {p.phase_id: p for p in operation.phases}
     mem = {p.phase_id: p for p in memory.phases}
-    for instance, node, _ in periodic.instance_mapping:
+    ownership_digest = content_digest(work.domain_ownership)
+    static_by_phase = {}
+    context_mapping = (periodic.instance_mapping if periodic is not None else tuple(
+        (n.id, n.source_phase_id, None) for n in projection.instances if n.workload_owner
+    ))
+    for instance, node, _ in context_mapping:
         record = nodes[instance]
         if not record.workload_owner:
             continue
         pid = record.source_phase_id
-        context = {
+        if pid not in static_by_phase:
+            static_by_phase[pid] = {
             "source_phase_id": pid,
             "work_digest": content_digest(work_by_phase[pid]),
-            "domain_ownership_digest": content_digest(work.domain_ownership),
+            "domain_ownership_digest": ownership_digest,
             "operation_evidence_digest": content_digest(ops[pid]),
             "memory_evidence_digest": content_digest(mem[pid]),
             "timing_digest": content_digest(combined[pid][1]),
             "cache_status": memory.cache_status,
             "cache_problem_digest": memory.cache_problem_digest,
             "scope": "static input identity, not proof of equal physical cache hits across iterations",
-        }
+            }
+        context = static_by_phase[pid]
         signature = content_digest(context)
         if signature_by_node.setdefault(node, signature) != signature:
             raise ValueError("nonuniform_periodic_workload_context")
@@ -346,9 +471,10 @@ def bind_official_pipeline_costs(
             node, {"periodic_node_id": node, **context, "instance_ids": []}
         )
         entry["instance_ids"].append(instance)
-    finite, template = assemble_source_pipeline_dags(
-        loaded, projection, periodic, timings
-    )
+    if periodic is None:
+        finite, template = assemble_finite_source_pipeline_dag(loaded, projection, timings), None
+    else:
+        finite, template = assemble_source_pipeline_dags(loaded, projection, periodic, timings)
     return OfficialPipelineCosts(
         sync,
         projection,
@@ -366,10 +492,35 @@ def bind_official_pipeline_costs(
         timings,
         finite,
         template,
+        periodic_reason,
+        occurrences,
+        occurrence_error,
     )
 
 
 def schedule_official_source_pipeline(costs, loaded, search_config=None):
+    from .source_pipeline_classes import (
+        PartitionedPipelineCosts,
+        schedule_partitioned_pipeline,
+    )
+
+    if isinstance(costs, PartitionedPipelineCosts):
+        return schedule_partitioned_pipeline(costs, loaded)
+    if costs.periodic is None:
+        result = schedule_finite_source_order_candidate(
+            loaded, costs._finite_dag,
+            ordered_async_relations=costs.data_proof.ordered_async_relations,
+        )
+        evidence = {
+            "source": "finite_source_topological_order",
+            "finite_projection_digest": costs.data_proof.projection_digest,
+            "resource_orders": dict(result.resource_orders),
+            "periodic_unavailable_reason": costs.periodic_unavailable_reason,
+            "scope": "one legal finite candidate; neither optimal search nor a periodic II",
+        }
+        return OfficialPipelineSchedule(
+            costs, None, None, False, (), (("finite_source_order", result),), (), evidence, None,
+        )
     scheduler = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
     config = search_config or scheduler.SearchConfig(
         strategy="beam",
@@ -406,6 +557,7 @@ def schedule_official_source_pipeline(costs, loaded, search_config=None):
                 costs.periodic,
                 witness,
                 anchors,
+                ordered_async_relations=costs.data_proof.ordered_async_relations,
             )
         except ValueError as exc:
             rejected.append((name, str(exc)))

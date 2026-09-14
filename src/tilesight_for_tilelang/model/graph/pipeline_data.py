@@ -4,20 +4,27 @@ Buffer identity, actor-local state and bound indices determine conflicts. No
 application name, instruction trace or latency is used to invent a dependency.
 """
 
-from tilesight_for_tilelang.contracts.source.access import PipelineAccessInstance, SourcePipelineDataProof
 from collections import defaultdict
-from dataclasses import dataclass
 from graphlib import TopologicalSorter
 from itertools import pairwise, product
 from math import prod
 
 from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.contracts.source.access import (
+    PipelineAccessInstance,
+    SourcePipelineDataProof,
+)
+from tilesight_for_tilelang.model.graph.access_frontier import (
+    EndpointReachability,
+    prove_access_frontier,
+)
+from tilesight_for_tilelang.model.graph.ordered_async import (
+    OrderedAsyncAccessIndex,
+    build_ordered_async_relations,
+)
+from tilesight_for_tilelang.model.queries.access_effects import instance_access_kind
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
-
-
-
-
 
 
 def _rectangular_intervals(access, operation, query, domain, cache, scope):
@@ -40,6 +47,7 @@ def _rectangular_intervals(access, operation, query, domain, cache, scope):
             expression,
             operation.region_id,
             width,
+            first.exact,
             tuple(
                 sorted((a, v) for a, v in query.axis_values.items() if a in relevant)
             ),
@@ -155,73 +163,12 @@ def _event_reachability(projection):
     return precedes
 
 
-def prove_source_pipeline_data(source_dag, synchronization, projection, coverage):
-    """Check actual access instances, including same-phase cross-iteration use.
-
-    A complete result requires ordered conflicts and a covering entry/previous
-    write for every read. It does not add stronger static completion edges.
-    """
-    semantic = source_dag.bundle.semantic
-    if (
-        projection.semantic_digest != content_digest(semantic)
-        or projection.schedule_digest != content_digest(source_dag.graph)
-        or projection.synchronization_digest != content_digest(synchronization)
-        or synchronization.semantic_digest != projection.semantic_digest
-        or synchronization.bound_schedule_digest != projection.schedule_digest
-    ):
-        raise ValueError("access proof source identity mismatch")
-    index = SourceSemanticIndex(semantic)
-    operations = {o.id: o for o in semantic.operations}
-    buffers = {b.id: b for b in semantic.buffers}
-    domains = {d.actor_id: d for d in synchronization.actor_domains}
-    resolver = (
-        index.quantity_resolver or WorkloadValueResolver(semantic)
-    ).at_axis_values(dict(synchronization.cta_coordinates))
-    result = []
-    unresolved = []
-    interval_cache = {}
-    for instance in projection.instances:
-        operation = operations.get(instance.source_fact_id)
-        if operation is None or not instance.workload_owner:
-            continue
-        coordinates = dict(instance.iteration_coordinates)
-        domain = domains.get(instance.actor_id)
-        if domain:
-            coordinates.update(
-                zip(domain.axis_ids, domain.participating_coordinates[0])
-            )
-        query = resolver.at_axis_values(coordinates)
-        for aid in operation.access_ids:
-            access = index.accesses[aid]
-            buffer = buffers[access.buffer_id]
-            if buffer.scope == "barrier":
-                continue
-            try:
-                intervals = _rectangular_intervals(
-                    access, operation, query, domain, interval_cache, buffer.scope
-                )
-            except ValueError as exc:
-                unresolved.append(
-                    f"access_interval_unresolved:{instance.id}:{aid}:{exc}"
-                )
-            else:
-                result.append(
-                    PipelineAccessInstance(
-                        instance.id,
-                        instance.source_phase_id,
-                        aid,
-                        access.buffer_id,
-                        instance.actor_id,
-                        access.access_kind,
-                        intervals,
-                        buffer.scope == "global" and buffer.role == "input",
-                    )
-                )
-    precedes = _event_reachability(projection)
+def _prove_dense_access_pairs(result, buffers, precedes):
+    """Small geometry fallback; access order never becomes global phase HB."""
     by_buffer = defaultdict(list)
     for access in result:
         by_buffer[access.buffer_id].append(access)
-    reads = []
+    reads, unresolved = [], []
     private = {"fragment", "scalar_state", "local", "register"}
     read_kinds = {"read", "read_write", "atomic"}
     write_kinds = {"write", "read_write", "atomic"}
@@ -242,7 +189,7 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                 if w.instance_id != read.instance_id
                 and same_state(w, read)
                 and _overlap(w, read)
-                and precedes(w.instance_id, read.instance_id)
+                and precedes(w, read)
             ]
             covering = [w for w in candidates if _covers(w, read)]
             # Retain partially overwritten predecessors: an old whole-tile
@@ -253,7 +200,7 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                 if not any(
                     w.instance_id != other.instance_id
                     and _covers(other, w)
-                    and precedes(w.instance_id, other.instance_id)
+                    and precedes(w, other)
                     for other in candidates
                 )
             ]
@@ -277,14 +224,136 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                     or not _overlap(a, b)
                 ):
                     continue
-                if not (
-                    precedes(a.instance_id, b.instance_id)
-                    or precedes(b.instance_id, a.instance_id)
-                ):
+                if not (precedes(a, b) or precedes(b, a)):
                     unresolved.append(
                         f"unordered_access_conflict:{a.instance_id}:{a.access_id}:"
                         f"{b.instance_id}:{b.access_id}"
                     )
+    return tuple(reads), tuple(unresolved)
+
+
+def prove_source_pipeline_data(source_dag, synchronization, projection, coverage):
+    """Check actual access instances, including same-phase cross-iteration use.
+
+    A complete result requires ordered conflicts and a covering entry/previous
+    write for every read. It does not add stronger static completion edges.
+    """
+    semantic = source_dag.bundle.semantic
+    if (
+        projection.semantic_digest != content_digest(semantic)
+        or projection.schedule_digest != content_digest(source_dag.graph)
+        or projection.synchronization_digest != content_digest(synchronization)
+        or synchronization.semantic_digest != projection.semantic_digest
+        or synchronization.bound_schedule_digest != projection.schedule_digest
+    ):
+        raise ValueError("access proof source identity mismatch")
+    index = SourceSemanticIndex(semantic)
+    operations = {o.id: o for o in semantic.operations}
+    buffers = {b.id: b for b in semantic.buffers}
+    domains = {d.actor_id: d for d in synchronization.actor_domains}
+    resolver = (
+        index.quantity_resolver or WorkloadValueResolver(semantic)
+    ).at_axis_values(dict(synchronization.cta_coordinates))
+    from tilesight_for_tilelang.model.values.finite_state import finite_state_queries
+
+    state_query = finite_state_queries(resolver, synchronization)
+    result = []
+    unresolved = []
+    interval_cache = {}
+    for instance in projection.instances:
+        operation = operations.get(instance.source_fact_id)
+        if operation is None or not instance.workload_owner:
+            continue
+        coordinates = dict(instance.iteration_coordinates)
+        domain = domains.get(instance.actor_id)
+        if domain:
+            coordinates.update(
+                zip(domain.axis_ids, domain.participating_coordinates[0])
+            )
+        query = state_query(instance.id, resolver.at_axis_values(coordinates))
+        for aid in operation.access_ids:
+            access = index.accesses[aid]
+            buffer = buffers[access.buffer_id]
+            if buffer.scope == "barrier":
+                continue
+            try:
+                access_kind = instance_access_kind(access, operation, query)
+                intervals = _rectangular_intervals(
+                    access, operation, query, domain, interval_cache, buffer.scope
+                )
+            except ValueError as exc:
+                unresolved.append(
+                    f"access_interval_unresolved:{instance.id}:{aid}:{exc}"
+                )
+            else:
+                result.append(
+                    PipelineAccessInstance(
+                        instance.id,
+                        instance.source_phase_id,
+                        aid,
+                        access.buffer_id,
+                        instance.actor_id,
+                        access_kind,
+                        intervals,
+                        buffer.scope == "global" and buffer.role == "input",
+                    )
+                )
+    relations, reads = (), []
+    try:
+        reachability = EndpointReachability(projection)
+        relations = build_ordered_async_relations(
+            semantic,
+            synchronization,
+            projection,
+            result,
+            issue_precedes=reachability.issue_precedes,
+        )
+        ordered = OrderedAsyncAccessIndex(relations)
+        by_buffer = defaultdict(list)
+        for access in result:
+            by_buffer[access.buffer_id].append(access)
+        # Partition by actual storage identity, not operation/application family.
+        # A small unsupported buffer does not force all large exact rectangles
+        # back into dense comparisons. Bound even the dense read-version work.
+        dense_budget = 20_000_000
+        for accesses in by_buffer.values():
+            dense_work = len(accesses) ** 2 * (
+                1
+                + sum(
+                    a.access_kind in {"write", "read_write", "atomic"} for a in accesses
+                )
+            )
+            frontier = prove_access_frontier(
+                projection,
+                accesses,
+                buffers,
+                access_precedes=ordered.precedes,
+                reachability=reachability,
+            )
+            if frontier.applicable:
+                reads.extend(frontier.read_versions)
+                unresolved.extend(frontier.unresolved)
+            elif (
+                len(accesses) <= 256
+                and dense_work <= dense_budget
+                and "budget" not in frontier.reason
+            ):
+
+                def access_precedes(before, after):
+                    return reachability.precedes(
+                        before.instance_id, after.instance_id
+                    ) or ordered.precedes(before, after)
+
+                versions, conflicts = _prove_dense_access_pairs(
+                    accesses, buffers, access_precedes
+                )
+                dense_budget -= dense_work
+                reads.extend(versions)
+                unresolved.extend(conflicts)
+            else:
+                unresolved.append(f"access_frontier_unsupported:{frontier.reason}")
+    except ValueError as exc:
+        unresolved.append(f"access_order_unresolved:{exc}")
     phase_dispositions = {c.phase_id: c.disposition for c in coverage}
     dispositions = []
     for edge in source_dag.graph.dependencies:
@@ -307,4 +376,5 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
         tuple(sorted(set(unresolved))),
         "incomplete" if unresolved else "complete",
         content_digest(projection),
+        ordered_async_relations=relations,
     )

@@ -21,6 +21,7 @@ from tilesight_for_tilelang.model.lowering.cache_projection import (
     project_cache_problem,
 )
 from tilesight_for_tilelang.contracts.work import AccessProjectionSet
+from tilesight_for_tilelang.contracts.source.occurrences import SourceOccurrenceProjection
 from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
 from tilesight_for_tilelang.model.graph.access_relations import AccessUseIndex
 from tilesight_for_tilelang.model.queries.values import PURE_VALUE_EFFECTS, SemanticValueIndex
@@ -664,6 +665,7 @@ def bind_source_memory_costs(
     buffer_shape_overrides: dict[str, tuple[int, ...]] | None = None,
     scalar_buffer_values: dict[str, int] | None = None,
     lift_periodic_axes: bool = True,
+    source_occurrences: SourceOccurrenceProjection | None = None,
 ) -> TileSightMemoryCostProjection:
     """Use official TileSight cache and H200 bandwidth data for every phase."""
 
@@ -764,6 +766,7 @@ def bind_source_memory_costs(
         demand_deltas, observed_evidence = select_memory_demands(
             source_dag, cache_accesses, source_work, parameter_bindings,
             buffer_shape_overrides, scalar_buffer_values,
+            source_occurrences=source_occurrences,
         )
         resolved = []
         for phase in source_phases.phases:
@@ -826,6 +829,7 @@ def bind_source_memory_costs(
         source_dag, cache_accesses, source_work, parameter_bindings,
         buffer_shape_overrides, scalar_buffer_values,
         cache_bindings=projection.bindings,
+        source_occurrences=source_occurrences,
     )
     shared = _shared_bytes_by_phase(source_work, standalone_accesses)
     source_phases = source_work.phases

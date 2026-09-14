@@ -3,6 +3,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from graphlib import CycleError, TopologicalSorter
 from types import UnionType
 from typing import get_args, get_origin
+from .finite_state import FiniteScalarWrite, FiniteStatePoint
 
 @dataclass(frozen=True)
 class BarrierContract:
@@ -106,6 +107,8 @@ class SourceSynchronizationPlan:
     assumptions: tuple[str, ...]
     synchronization_status: str
     backend_projection_status: str = "pending"
+    state_writes: tuple[FiniteScalarWrite, ...] = ()
+    state_points: tuple[FiniteStatePoint, ...] = ()
 
     def payload(self):
         from ..codec.vnext import _encode
@@ -116,6 +119,9 @@ class SourceSynchronizationPlan:
     def from_payload(cls, payload):
         from ..codec.vnext import _decode
 
+        payload = dict(payload)
+        payload.setdefault("state_writes", [])
+        payload.setdefault("state_points", [])
         classes = (
             cls,
             BarrierContract,
@@ -124,6 +130,8 @@ class SourceSynchronizationPlan:
             PipelineEvent,
             BarrierGeneration,
             CompletionConstraint,
+            FiniteScalarWrite,
+            FiniteStatePoint,
         )
         result = _decode(payload, {t.__name__: t for t in classes})
         if type(result) is not cls:
@@ -145,6 +153,20 @@ def validate_synchronization_plan(plan):
     if any(a not in events or b not in events for a, b in edges):
         raise ValueError("synchronization constraint has missing endpoint")
     domains = {d.actor_id: d for d in plan.actor_domains}
+    sequences = {}
+    for record in plan.state_writes:
+        if (record.actor_id not in domains or record.target_kind not in {"buffer", "definition"}
+                or record.sequence != sequences.get(record.actor_id, 0) + 1):
+            raise ValueError("invalid finite scalar history identity/order")
+        sequences[record.actor_id] = record.sequence
+    actions = {a.id: a for a in plan.actions}
+    point_ids = set()
+    for point in plan.state_points:
+        action = actions.get(point.action_id)
+        if (point.action_id in point_ids or action is None or action.actor_id != point.actor_id
+                or not 0 <= point.sequence <= sequences.get(point.actor_id, 0)):
+            raise ValueError("invalid finite scalar before-state point")
+        point_ids.add(point.action_id)
     release_by_instance = {
         (e.source_fact_id, e.actor_id, e.iteration_coordinates): e.event_id
         for e in plan.events

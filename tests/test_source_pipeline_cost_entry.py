@@ -58,6 +58,16 @@ def test_unknown_shared_size_is_not_treated_as_zero(official):
         source_launch_residency(source, arch)
 
 
+@pytest.mark.parametrize("dtype", ["float8_e4m3fn", "float8_e4m3fnuz", "float8_e5m2", "float8_e5m2fnuz"])
+def test_fp8_shared_storage_width_uses_encoding_width_not_suffix(official, dtype):
+    f = fixture()
+    f.buffers[0] = replace(f.buffers[0], scope="shared", dtype=dtype, shape=(32768,))
+    source = SimpleNamespace(bundle=SimpleNamespace(semantic=f.semantic()))
+    arch = official.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
+    _, _, _, spatial = source_launch_residency(source, arch)
+    assert spatial["shared_bytes"] == 32768
+
+
 def test_approved_pipeline_calls_grid_bridge_not_serial_path(monkeypatch):
     from tests.test_source_synchronization import ready_fixture
     from tilesight_for_tilelang.backends.tilesight_h200 import (
@@ -273,7 +283,7 @@ def test_cost_binding_rejects_unclosed_accounting(official, monkeypatch, failure
     )
 
     ir = official.modules["tilesight.tilesight_new_api.ir"]
-    source = SimpleNamespace(graph=SimpleNamespace(phases=(SimpleNamespace(id="p"),)))
+    source = SimpleNamespace(graph=SimpleNamespace(phases=(SimpleNamespace(id="p"),)), observed_inputs=None)
     work = SimpleNamespace(
         phases=(
             SimpleNamespace(

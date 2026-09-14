@@ -52,6 +52,9 @@ def dtype_bytes(dtype: str) -> int | float:
     text = str(dtype)
     if text == "bool":
         return 1
+    if text in {"float8_e4m3fn", "float8_e4m3fnuz", "float8_e5m2", "float8_e5m2fnuz"}:
+        # Encoding suffixes are not bit widths (e5m2 must not become 2 bits).
+        return 1
     match = re.search(r"(\d+)$", text)
     if not match:
         raise ValueError(f"Cannot determine byte width for dtype {dtype!r}")

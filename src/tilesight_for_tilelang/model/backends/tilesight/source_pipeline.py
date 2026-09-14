@@ -5,24 +5,37 @@ explicitly labelled synthetic Timing in contract tests). Finite scheduling uses
 the official helper, not an adapter copy of its numerical algorithm.
 """
 
-from tilesight_for_tilelang.contracts.results.finite_pipeline import (FinitePipelineSchedule)
 import itertools
 from collections import defaultdict
-from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from types import SimpleNamespace
 
 from tilesight_for_tilelang.contracts import content_digest
-from tilesight_for_tilelang.model.backends.tilesight.capabilities import EXPECTED_TILESIGHT_REVISION
+from tilesight_for_tilelang.contracts.results.finite_pipeline import (
+    FinitePipelineSchedule,
+)
+from tilesight_for_tilelang.model.backends.tilesight.capabilities import (
+    EXPECTED_TILESIGHT_REVISION,
+)
 
 
+def assemble_finite_source_pipeline_dag(loaded, projection, timings):
+    """Assemble actual finite instances without requiring a periodic proof.
 
-
-def assemble_source_pipeline_dags(loaded, projection, periodic, timings):
-    """One real workload per instance; synthetic sync endpoints remain zero."""
+    Coordinates (including nested axes) remain source identities. One real
+    workload belongs to each owner instance; synchronization endpoints are zero.
+    """
     scheduler = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
-    if periodic.projection_digest != content_digest(projection):
-        raise ValueError("backend periodic projection identity mismatch")
+    ids = {n.id for n in projection.instances}
+    if len(ids) != len(projection.instances):
+        raise ValueError("finite pipeline instance IDs must be unique")
+    for edge in projection.edges:
+        if edge.source_id not in ids or edge.target_id not in ids:
+            raise ValueError(
+                "finite pipeline dependency references an unknown instance"
+            )
+        if edge.source_endpoint not in {"start", "done"}:
+            raise ValueError("unsupported finite pipeline source endpoint")
     required = {n.id for n in projection.instances if n.workload_owner}
     if set(timings) != required:
         raise ValueError("pipeline Timing keys must equal all workload instances")
@@ -42,8 +55,9 @@ def assemble_source_pipeline_dags(loaded, projection, periodic, timings):
                 ),
             )
         )
-    by_id = {p.name: p for p in phases}
-    finite = scheduler.PeriodicDAG(
+    if not phases:
+        phases.append(scheduler.Phase("__source_zero_work_completion__", 0.0))
+    return scheduler.PeriodicDAG(
         tuple(phases),
         tuple(
             scheduler.Dependency(
@@ -56,6 +70,15 @@ def assemble_source_pipeline_dags(loaded, projection, periodic, timings):
             for e in projection.edges
         ),
     )
+
+
+def assemble_source_pipeline_dags(loaded, projection, periodic, timings):
+    """Share finite Work/Timing conversion with the existing periodic bridge."""
+    scheduler = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
+    if periodic.projection_digest != content_digest(projection):
+        raise ValueError("backend periodic projection identity mismatch")
+    finite = assemble_finite_source_pipeline_dag(loaded, projection, timings)
+    by_id = {p.name: p for p in finite.phases}
     folded = tuple(
         scheduler.Phase(
             n.id,
@@ -85,6 +108,54 @@ def assemble_source_pipeline_dags(loaded, projection, periodic, timings):
         ),
     )
     return finite, template
+
+
+def finite_source_resource_orders(finite_dag):
+    """Project a stable source-topological candidate onto every resource.
+
+    Ready nodes use phase declaration order as the deterministic tie breaker.
+    This chooses one legal candidate; it performs no periodic or optimal search.
+    All source dependencies remain in the DAG with their original endpoints.
+    """
+    rank = {p.name: i for i, p in enumerate(finite_dag.phases)}
+    if len(rank) != len(finite_dag.phases):
+        raise ValueError("finite pipeline phase names must be unique")
+    if finite_dag.token_buffers or any(p.iteration_offset for p in finite_dag.phases):
+        raise ValueError(
+            "finite pipeline requires actual instances, not periodic tokens or offsets"
+        )
+    predecessors = {name: set() for name in rank}
+    users = defaultdict(set)
+    for phase in finite_dag.phases:
+        for use in phase.resources:
+            users[use.resource].add(phase.name)
+    for edge in finite_dag.dependencies:
+        if edge.iteration_distance != 0:
+            raise ValueError("finite pipeline must use actual distance-zero instances")
+        if edge.source not in rank or edge.target not in rank:
+            raise ValueError(
+                "finite pipeline dependency references an unknown instance"
+            )
+        predecessors[edge.target].add(edge.source)
+    sorter = TopologicalSorter(predecessors)
+    try:
+        sorter.prepare()
+    except CycleError as exc:
+        raise ValueError(
+            "finite source dependencies have no acyclic resource candidate"
+        ) from exc
+    order, ties = [], []
+    while sorter.is_active():
+        ready = tuple(sorted(sorter.get_ready(), key=rank.__getitem__))
+        if len(ready) > 1:
+            ties.append(ready)
+        order.extend(ready)
+        sorter.done(*ready)
+    orders = tuple(
+        (resource, tuple(name for name in order if name in names))
+        for resource, names in sorted(users.items())
+    )
+    return orders, tuple(ties)
 
 
 def extend_periodic_resource_orders(finite_dag, template_dag, periodic, witness):
@@ -162,7 +233,8 @@ def extend_periodic_resource_orders(finite_dag, template_dag, periodic, witness)
 
 
 def schedule_finite_source_pipeline(
-    loaded, finite_dag, template_dag, periodic, witness, completion_anchors=()
+    loaded, finite_dag, template_dag, periodic, witness, completion_anchors=(),
+    *, ordered_async_relations=(),
 ):
     """Query full finite completion and explicit zero-work completion joins.
 
@@ -171,13 +243,110 @@ def schedule_finite_source_pipeline(
     """
     if loaded.revision != EXPECTED_TILESIGHT_REVISION:
         raise ValueError("finite helper requires the pinned TileSight contract")
-    scheduler = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
-    native = loaded.modules["tilesight.tilesight_new_api.native_executor"]
     orders, inserted, ties = extend_periodic_resource_orders(
         finite_dag, template_dag, periodic, witness
     )
     finite_witness = SimpleNamespace(resource_orders=dict(orders), ii=witness.ii)
+    return _schedule_finite_dag(
+        loaded, finite_dag, finite_witness, orders, inserted, ties, completion_anchors,
+        ordered_async_relations=ordered_async_relations,
+    )
+
+
+def schedule_finite_source_order_candidate(
+    loaded, finite_dag, completion_anchors=(), *, ordered_async_relations=(),
+):
+    """Evaluate one finite source-order candidate using the pinned official helper.
+
+    No II is supplied and no search completeness or optimality is claimed.
+    Source dependencies and chosen resource orders fully determine this result.
+    """
+    if loaded.revision != EXPECTED_TILESIGHT_REVISION:
+        raise ValueError("finite helper requires the pinned TileSight contract")
+    orders, ties = finite_source_resource_orders(finite_dag)
+    return _schedule_finite_dag(
+        loaded,
+        finite_dag,
+        SimpleNamespace(resource_orders=dict(orders)),
+        orders,
+        (),
+        ties,
+        completion_anchors,
+        scope="finite source-order candidate; II not provided; search_complete=false",
+        ordered_async_relations=ordered_async_relations,
+    )
+
+
+def validate_ordered_async_resource_orders(finite_dag, orders, relations):
+    """Consume access-only obligations in the final official Tensor order.
+
+    No source completion edge or timing is added. Different warpgroups may
+    interleave freely as long as each proved accumulator chain retains order.
+    """
+    if not relations:
+        return None
+    from tilesight_for_tilelang.model.graph.ordered_async import OrderedAsyncAccessIndex
+
+    OrderedAsyncAccessIndex(relations)  # Reject malformed, cyclic or multiply owned chains.
+    phases = {phase.name: phase for phase in finite_dag.phases}
+    resource_orders = dict(orders)
+    tensor_order = tuple(resource_orders.get("tensor", ()))
+    tensor_users = {
+        phase.name for phase in finite_dag.phases
+        if any(use.resource == "tensor" and use.service_time > 0 for use in phase.resources)
+    }
+    if len(tensor_order) != len(tensor_users) or set(tensor_order) != tensor_users:
+        raise ValueError("ordered async contract requires complete Tensor resource order")
+    rank = {name: i for i, name in enumerate(tensor_order)}
+    checks = []
+    for relation in relations:
+        before, after = relation.source_instance_id, relation.target_instance_id
+        if (before not in rank or after not in rank
+                or phases[before].iteration_offset or phases[after].iteration_offset):
+            raise ValueError("ordered async access lacks a finite Tensor resource binding")
+        if rank[before] >= rank[after]:
+            raise ValueError("finite Tensor resource order reverses ordered async access")
+        checks.append((before, relation.source_access_id, after, relation.target_access_id,
+                       "tensor", rank[before], rank[after]))
+    return {
+        "status": "consumed",
+        "relations_digest": content_digest(tuple(relations)),
+        "resource_orders_digest": content_digest(tuple(orders)),
+        "checked_count": len(checks),
+        "checked_relations_digest": content_digest(tuple(checks)),
+        "resource": "tensor",
+        "scope": "registered access order only; no completion-to-issue edge or cost added",
+    }
+
+
+def _schedule_finite_dag(
+    loaded,
+    finite_dag,
+    finite_witness,
+    orders,
+    inserted,
+    ties,
+    completion_anchors,
+    *,
+    scope=None,
+    ordered_async_relations=(),
+):
+    """Common official finite query and zero-work completion joins."""
+    scheduler = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
+    native = loaded.modules["tilesight.tilesight_new_api.native_executor"]
+    consumption = validate_ordered_async_resource_orders(
+        finite_dag, orders, ordered_async_relations)
     phases = list(finite_dag.phases)
+    if (len(phases) == 1 and phases[0].name == "__source_zero_work_completion__"
+            and phases[0].latency == 0 and not phases[0].resources):
+        scope = (scope or "finite source candidate") + "; empty proved source represented by zero-work completion boundary"
+    if not phases:
+        if finite_dag.dependencies or finite_dag.token_buffers or completion_anchors:
+            raise ValueError("empty finite pipeline has nonempty constraints")
+        # A proved empty source has no active work or synchronization. This
+        # explicit zero-work boundary is not a semantic operation.
+        phases.append(scheduler.Phase("__source_zero_work_completion__", 0.0))
+        scope = (scope or "finite source candidate") + "; empty proved source represented by zero-work completion boundary"
     edges = list(finite_dag.dependencies)
     known = {p.name for p in phases}
     anchors = []
@@ -205,4 +374,6 @@ def schedule_finite_source_pipeline(
         ties,
         result.event_count,
         result.constraint_count,
+        ordered_async_consumption=consumption,
+        **({} if scope is None else {"scope": scope}),
     )
