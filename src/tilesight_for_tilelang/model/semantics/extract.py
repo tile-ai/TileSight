@@ -14,7 +14,7 @@ from typing import Any, Literal
 from tilesight_for_tilelang.identity import stable_plan_id
 from tilesight_for_tilelang.model.frontend.ir import expr_value, ir_value
 from tilesight_for_tilelang.contracts.core import CensusReport, Diagnostic, FactSource, IRSnapshot
-from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface
+from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface, resolve_tir_call_surface
 from tilesight_for_tilelang.model.semantics.registry import (
     get_semantic_tileop_handler,
     register_semantic_tileop_handler,
@@ -901,7 +901,7 @@ class _SemanticExtractor:
                 callee_symbol = _scalar(node.args[0])
                 if isinstance(callee_symbol, str):
                     external_callee = callee_symbol
-            call_surface = resolve_call_surface(call_operator, external_callee)
+            call_surface = resolve_tir_call_surface(node)
             computational_effects = PURE_VALUE_EFFECTS
             expression_class = "compute" if call_surface is not None else "unknown"
             if call_surface is not None and call_surface.semantic_opcode is not None:
@@ -1382,7 +1382,7 @@ class _SemanticExtractor:
         if operator in _EXTERNAL_CALL_OPERATORS and call.args:
             candidate = _scalar(call.args[0])
             external_callee = candidate if type(candidate) is str else None
-        surface = resolve_call_surface(operator, external_callee)
+        surface = resolve_tir_call_surface(call)
         call_id = self._new_id("call")
         callee_identity = external_callee or operator
         argument_expr_ids = tuple(
@@ -1807,7 +1807,7 @@ class _SemanticExtractor:
         if name in _EXTERNAL_CALL_OPERATORS and value.args:
             candidate = _scalar(value.args[0])
             external_callee = candidate if type(candidate) is str else None
-        registered_surface = resolve_call_surface(name, external_callee)
+        registered_surface = resolve_tir_call_surface(value)
         registered_control = registered_surface is not None and set(
             registered_surface.effect_set
         ) <= {"control", "sync"}

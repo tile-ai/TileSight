@@ -1,6 +1,6 @@
 # 全仓剩余语义与成本入口修复计划
 
-状态：Stage A 已实施，真实输入验证与独立代码审阅均通过；Stage B/C 待细化设计与实施。基线 `5fe53208f260e3da1734a34519745f552832474b`，功能分支 `fix/source-coverage-20260914`。
+状态：Stage A 已实施、审阅通过，并随历史清理整合到 `039d86a`。Stage B 数学部分已实施，22项完整输出恢复、115项定向测试通过；shuffle部分与Stage C依赖修复尚未实施。原始计划基线 `5fe53208f260e3da1734a34519745f552832474b`；当前数学功能分支 `fix/source-coverage-math-20260914`。
 
 本工作与历史路径清理分开；后者在独立 clone 完成并审阅后，以独立提交整合功能修复，不覆盖目录。
 
@@ -36,6 +36,8 @@
 - 相关 CPU/真实 TIR 合同与独立代码审阅通过后才进入下一组。不重跑全仓 CUPTI。
 
 ### B：基础调用与 shuffle
+
+数学部分的[独立细化方案](source-coverage-math-20260914-cn.md)、[设计审阅](source-coverage-math-review-20260914-cn.md)和[实现验证](../validation/source-coverage-math-20260914-cn.md)已形成。22/22个原始数学调用测例恢复完整预测。shuffle需要跨lane取值关系，不在数学纯值规则中一并放行。
 
 清单：`__fdividef`（2）、`max_nan/min_nan`（10）、`copysign/round/fmod`（4）、`__log/log1p`（6）、`tl.shfl_down_sync/tl.shfl_sync`（2）。括号为受影响测例数。
 

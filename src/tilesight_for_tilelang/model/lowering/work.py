@@ -1087,6 +1087,8 @@ def _expression_histogram(
     roots_override: tuple[str, ...] | None = None,
     reuse_evidence: dict | None = None,
 ) -> tuple[tuple[str, str, str, int], ...] | None:
+    from tilesight_for_tilelang.model.semantics.catalog.math_calls import math_opcode_rule
+
     roots = list(operation.value_root_ids)
     roots.extend(
         facts.accesses[item].value_root_id
@@ -1128,6 +1130,7 @@ def _expression_histogram(
             return None
         seen.add(expression_id)
         stack.extend(child for child in expression.operand_ids if child in owned)
+        math_rule = math_opcode_rule(expression.opcode)
         opcode = expression.opcode.lower().replace("_", ".")
         if expression.expression_class in {"literal", "reference", "load"}:
             continue
@@ -1140,7 +1143,13 @@ def _expression_histogram(
             continue
         if expression.expression_class == "unknown":
             return None
-        if expression.expression_class == "cast" or opcode == "cast":
+        if math_rule is not None:
+            category = math_rule.category
+            if reuse_evidence is not None:
+                recorded = dict(reuse_evidence.get("tl.work.math_call_assumptions", ()))
+                recorded[math_rule.opcode] = math_rule.cost_assumptions()
+                reuse_evidence["tl.work.math_call_assumptions"] = tuple(sorted(recorded.items()))
+        elif expression.expression_class == "cast" or opcode == "cast":
             category = "conversion"
         elif opcode in _COMPARE_OPS:
             category = "compare"

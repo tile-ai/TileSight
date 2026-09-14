@@ -6,6 +6,7 @@ from tilesight_for_tilelang.contracts.schema.semantic import CallEffect
 from tilesight_for_tilelang.contracts.semantics.effects import _EFFECT_RANK
 from tilesight_for_tilelang.contracts.semantics.effects import canonical_effect_set
 from tilesight_for_tilelang.contracts.semantics.surface import CallSurface
+from .math_calls import MATH_CALL_RULES, math_call_rule
 
 
 def _surface(
@@ -263,6 +264,7 @@ _SURFACES = (
 )
 
 
+_SURFACES += tuple(rule.surface() for rule in MATH_CALL_RULES)
 _BY_KEY = {item.key: item for item in _SURFACES}
 
 
@@ -271,8 +273,29 @@ def resolve_call_surface(
     external_callee: str | None = None,
     *,
     schema_version: str = "v1",
+    result_dtype: str | None = None,
+    argument_dtypes: tuple[str, ...] | None = None,
 ) -> CallSurface | None:
+    rule = math_call_rule(operator, external_callee)
+    if rule is not None and (result_dtype is not None or argument_dtypes is not None):
+        if not rule.accepts(result_dtype, argument_dtypes):
+            return None
     return _BY_KEY.get((operator, external_callee, schema_version))
+
+
+def resolve_tir_call_surface(call) -> CallSurface | None:
+    """Apply the same exact signature check to expressions and call facts."""
+    operator = str(getattr(call.op, "name", call.op))
+    callee = None
+    args = tuple(call.args)
+    if operator in {"tir.call_extern", "tirx.call_extern", "tir.call_pure_extern", "tirx.call_pure_extern"} and args:
+        if type(args[0]).__name__ == "StringImm":
+            callee = str(args[0].value)
+            args = args[1:]
+    return resolve_call_surface(
+        operator, callee, result_dtype=str(call.dtype),
+        argument_dtypes=tuple(str(getattr(arg, "dtype", "unknown")) for arg in args),
+    )
 
 
 def call_surfaces() -> tuple[CallSurface, ...]:
