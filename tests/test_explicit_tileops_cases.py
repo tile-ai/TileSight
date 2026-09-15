@@ -37,9 +37,9 @@ class ExplicitTileOpsCases(unittest.TestCase):
     def setUpClass(cls):
         cls.suite, cls.snapshot = core.load_suite()
 
-    def test_real_snapshot_and_five_cases(self):
+    def test_real_snapshot_and_registered_cases(self):
         self.assertEqual(len(self.snapshot['files']), 317)
-        self.assertEqual(len(self.suite['cases']), 5)
+        self.assertEqual(len(self.suite['cases']), 43)
         self.assertEqual(self.snapshot['commit'], 'ec7637d9bc886aceb861a4c99782ac9b42c614cf')
         self.assertTrue(all('not_op_default' in c['selection'] for c in self.suite['cases']))
 
@@ -127,6 +127,21 @@ class ExplicitTileOpsCases(unittest.TestCase):
         case = copy.deepcopy(self.suite['cases'][0])
         case['builder']['shim'] = 'execute_forward'
         with self.assertRaisesRegex(ValueError, 'unknown fixture shim'):
+            core.validate_case(case, self.snapshot)
+
+    def test_uniform_fixture_requires_finite_value(self):
+        original = next(c for c in self.suite['cases'] if c['inputs'][0]['recipe'] == 'uniform')
+        for value in (None, True, float('nan'), float('inf')):
+            case = copy.deepcopy(original)
+            case['inputs'][0]['value'] = value
+            with self.assertRaisesRegex(ValueError, 'finite numeric'):
+                core.validate_case(case, self.snapshot)
+
+    def test_registered_body_must_be_in_source_snapshot(self):
+        case = copy.deepcopy(next(c for c in self.suite['cases']
+                                  if c['builder'].get('shim') == 'registered_unary_regcopy'))
+        case['builder']['arguments']['body_symbol'] = 'Missing.original_body'
+        with self.assertRaisesRegex(ValueError, 'original frozen source'):
             core.validate_case(case, self.snapshot)
 
     def test_profile_calls_existing_formal_api_and_passes_values(self):

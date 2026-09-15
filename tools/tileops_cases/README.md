@@ -14,7 +14,7 @@
 
 上游为 `https://github.com/tile-ai/TileOPs.git`，固定版本 `ec7637d9bc886aceb861a4c99782ac9b42c614cf`，MIT License。快照共 317 个文件，其中 315 个来自完整 `src/tileops`。不包含 Git 历史、测试输出或编译缓存。
 
-## 当前测例
+## 初始五个测例
 
 | Case | Kernel | 参数 | 选择含义 |
 |---|---|---|---|
@@ -52,7 +52,7 @@ python -m tools.tileops_cases.run model \
 
 `input_values` 原样传给既有正式接口：静态信息足够则直接分析，否则使用清单显式值，仍不足就报告失败。首批只有 GQA 需要绑定动态长度，来源是 Q/K 的 shape；工具检查二者一致。当前 fixture 仅实现连续浮点张量和 normal/ones/zeros 配方。需要其他 dtype、tensor 内容作为 workload 输入、非连续布局的后续测例，要先增加明确的共享 fixture 及一致性检查，不能静默生成不同输入。
 
-## 单 case CUPTI 对比（当前未执行）
+## 单 case CUPTI 对比
 
 这是显式的独立命令，必须先有同一份源码及参数的完整模型结果，并确认 GPU 空闲。不会自动启动全仓测试：
 

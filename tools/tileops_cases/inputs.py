@@ -22,6 +22,8 @@ def generate_inputs(case, device):
             value = torch.ones(spec['shape'], dtype=dtype)
         elif spec['recipe'] == 'zeros':
             value = torch.zeros(spec['shape'], dtype=dtype)
+        elif spec['recipe'] == 'uniform':
+            value = torch.full(spec['shape'], spec['value'], dtype=dtype)
         else:
             raise ValueError('unsupported input recipe')
         value = value.to(device)

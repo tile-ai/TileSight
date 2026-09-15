@@ -6,6 +6,7 @@ import hashlib
 import importlib
 import inspect
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -98,8 +99,13 @@ def validate_case(case, snapshot, root=ROOT):
         raise ValueError('builder arguments must be mappings')
     if builder['form'] == 'jit' and builder['arguments']:
         raise ValueError('direct JIT uses tir_arguments only')
-    if builder.get('shim') not in (None, 'gelu_regcopy'):
+    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy'):
         raise ValueError('unknown fixture shim')
+    if builder.get('shim') == 'registered_unary_regcopy':
+        body = builder['arguments']
+        body_path = inside(root / snapshot['source_root'], body['body_path'])
+        if body['body_path'] not in snapshot['files'] or not symbol_exists(body_path, body['body_symbol']):
+            raise ValueError('registered fixture body must be an original frozen source symbol')
     names = set()
     for item in case['inputs']:
         if item['name'] in names:
@@ -112,8 +118,10 @@ def validate_case(case, snapshot, root=ROOT):
             raise ValueError('invalid input strides')
         if type(item['offset']) is not int or item['offset'] < 0:
             raise ValueError('invalid storage offset')
-        if item['recipe'] not in ('normal', 'ones', 'zeros') or type(item['seed']) is not int:
+        if item['recipe'] not in ('normal', 'ones', 'zeros', 'uniform') or type(item['seed']) is not int:
             raise ValueError('unsupported deterministic input recipe')
+        if item['recipe'] == 'uniform' and (type(item.get('value')) not in (int, float) or not math.isfinite(item['value'])):
+            raise ValueError('uniform recipe requires a finite numeric value')
         if item['dtype'] not in ('float16', 'bfloat16', 'float32'):
             raise ValueError('unsupported fixture dtype')
     values = case.get('input_values', {})

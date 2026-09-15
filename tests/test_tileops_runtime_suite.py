@@ -15,10 +15,10 @@ class RuntimeSuiteTests(unittest.TestCase):
     def test_inventory_distinguishes_denominators(self):
         result = inventory.build_inventory()
         self.assertEqual(result['counts']['manifest_operations'], 183)
-        self.assertEqual(result['counts']['explicit_cases'], 5)
+        self.assertEqual(result['counts']['explicit_cases'], 43)
         self.assertGreater(result['counts']['kernel_class_declarations'], 200)
         self.assertGreater(result['counts']['op_kernel_associations'], 200)
-        self.assertEqual(result['counts']['kernel_declarations_with_case'], 5)
+        self.assertEqual(result['counts']['kernel_declarations_with_case'], 36)
         self.assertTrue(any(r['status'] == 'fixture_missing' for r in result['kernels']))
         self.assertEqual(len({r['id'] for r in result['kernels']}), len(result['kernels']))
 
