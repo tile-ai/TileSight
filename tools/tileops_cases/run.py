@@ -68,6 +68,8 @@ def model_worker(args):
 def device_conditions(torch, args, case):
     props = torch.cuda.get_device_properties(args.device)
     uuid = str(props.uuid)
+    if not uuid.startswith('GPU-'):
+        uuid = 'GPU-' + uuid
     if uuid != args.expected_uuid:
         raise ValueError(f'GPU UUID differs: {uuid} != {args.expected_uuid}')
     if props.name != case['target']['device_class'] or props.multi_processor_count != case['target']['sm_count']:
@@ -99,6 +101,7 @@ def capture_worker(args):
             raise ValueError('capture needs >=5 launches and >=1 warmup')
         case, snapshot = find_case(args.case)
         torch.cuda.set_device(args.device)
+        boundary = 'runtime.device_conditions'
         result['environment_before'] = device_conditions(torch, args, case)
         boundary = 'source.get_tir'
         jit, prim = build_source(case)
@@ -133,6 +136,7 @@ def capture_worker(args):
             torch.cuda.synchronize()
         finally:
             torch.cuda.cudart().cudaProfilerStop()
+        boundary = 'runtime.device_conditions'
         result['environment_after'] = device_conditions(torch, args, case)
         result.update(status='captured_pending_activity_validation', captures=args.captures,
                       warmup=args.warmup, cuda_events_used=False,

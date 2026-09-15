@@ -115,6 +115,10 @@ def run_case(case, args, directory, env):
     row['stages']['cupti'] = execute(command, directory / 'cupti.log', env, args.timeout)
     write_json(directory / 'case-result.json', row)
     stop_condition(row['stages']['cupti'], model)
+    if (cupti / 'capture.json').is_file():
+        capture_result = json.loads((cupti / 'capture.json').read_text())
+        if capture_result.get('error', {}).get('boundary') == 'runtime.device_conditions':
+            raise RuntimeError('CUPTI device conditions failed; batch stopped')
     if (cupti / 'process.json').is_file():
         process = json.loads((cupti / 'process.json').read_text())
         if process.get('error', {}).get('exception_type') in ('TimeoutExpired', 'PermissionError'):

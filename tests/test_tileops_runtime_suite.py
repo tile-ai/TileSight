@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.tileops_cases import batch, core, inventory, ncu, source_entry
+from tools.tileops_cases import run
 
 
 class RuntimeSuiteTests(unittest.TestCase):
@@ -83,6 +84,18 @@ class RuntimeSuiteTests(unittest.TestCase):
             (root / 'stop.json').write_text(json.dumps({'code': 'DEVICE_CONDITION_FAILED'}))
             with self.assertRaises(RuntimeError):
                 batch.stop_condition({'status': 'failed', 'returncode': 2}, root)
+
+    def test_torch_uuid_uses_same_canonical_device_as_nvidia_smi(self):
+        args = argparse.Namespace(device=0, expected_uuid='GPU-abc', expected_sm_clock=1500,
+                                  expected_mem_clock=3201)
+        props = types.SimpleNamespace(uuid='abc', name='NVIDIA H200', multi_processor_count=132)
+        torch = types.SimpleNamespace(__version__='test', cuda=types.SimpleNamespace(
+            get_device_properties=lambda _: props))
+        case = {'target': {'device_class': 'NVIDIA H200', 'sm_count': 132}}
+        with patch.object(run.subprocess, 'check_output', return_value='GPU-abc,NVIDIA H200,1500,3201,580'):
+            self.assertEqual(run.device_conditions(torch, args, case)['uuid'], 'GPU-abc')
+            props.uuid = 'GPU-abc'
+            self.assertEqual(run.device_conditions(torch, args, case)['uuid'], 'GPU-abc')
 
 
 if __name__ == '__main__':
