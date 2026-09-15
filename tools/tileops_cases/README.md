@@ -26,6 +26,10 @@
 
 这些是初始代表性测例，不是全仓覆盖证明。没有适用大输入的 kernel 不会被强制放大。多 kernel Op 后续应逐个列入清单，并独立准备输入，不能把多个 launch 合并成一个 kernel 时间。
 
+2026-09-15 已在 183 的 Linux 环境中隐藏 GPU，完成这五例的真实 `get_tir` 和正式模型分析（5/5 输出 latency），并通过独立结果审阅；19 项合同测试通过。此次未执行 CUPTI，不作精度结论。参数、预测值与证据位置见[验证记录](../../docs/validation/tileops-explicit-cases-20260915-cn.md)。
+
+随后通过仓库外实验包装复用现有 runtime，完成五例的 NCU 采集、独立报告及联合分析，详见[NCU 验证记录](../../docs/validation/tileops-explicit-cases-ncu-20260915-cn.md)。该五例记录不包含 CUPTI。现在包装已固化为下述工具入口，并补充一例 GELU 的 NCU/CUPTI 定向验证，见[工具验证记录](../../docs/validation/tileops-runtime-tools-gate-20260915-cn.md)。联合结果不保证改善误差，NCU 异常比率及反馈边界在记录中单列。
+
 ## 使用
 
 从 adapter 仓库根目录运行。`list/check` 只需要 Python 和 PyYAML，不导入 TileOps/TileLang，也不访问 GPU：
@@ -74,3 +78,34 @@ python -m tools.tileops_cases.run cupti \
 - `identity` 保存完整 case、snapshot digest、TileOps/adapter commit、工具内容 hash 与高层 TIR hash，便于确认比较的是同一实例。
 
 修改上游版本应通过 `import_snapshot.py` 从新的固定 commit 生成全新快照，并审查清单和源码差异。该工具拒绝覆盖已有 sources；不要直接修改 vendored 源码。当前所有新增代码均在 tools/tests/docs，不改变模型、解析器、cost 或 TileSight。
+
+## NCU 独立报告、联合分析与批次测试
+
+新增的 `ncu.py/source_entry.py` 固化已验证的外置包装，继续复用 `runtime/` 的正式 manifest、collector、standalone report 和 joint 接口，没有第二套 runtime 模型。
+
+```bash
+# 静态全仓来源清单：不导入 TileOps，也不执行 GPU。
+python -m tools.tileops_cases.inventory --output /tmp/tileops-inventory.json
+
+# 指定设备，依次运行源层模型、NCU、联合模型和 CUPTI。
+# 不加 --case 表示执行 cases.yaml 全部显式测例，不代表所有上游 kernel 已有测例。
+python -m tools.tileops_cases.batch \
+  --output /path/to/new-batch \
+  --tilesight-source-root /path/to/TileSight \
+  --expected-uuid GPU-REPLACE-ME \
+  --expected-sm-clock 1500 --expected-mem-clock 3201 \
+  --ncu /usr/local/cuda-13.2/bin/ncu --nsys nsys \
+  --case gelu-regcopy-bf16-67108864
+```
+
+先安装本项目和 `runtime/` 包，或将仓库根、`src`、`runtime/src` 加入 PYTHONPATH。批次为子进程设置这些路径；模型子进程隐藏 GPU，runtime 子进程限定显式 UUID。`--model-only` 只生成纯模型结果，不采集。输出目录必须不存在；TMPDIR 使用本次目录下 `tmp/`，不访问共享 `/tmp/nvidia`。
+
+NCU 默认沿用五例验证条件：application replay、cache-control=none、clock-control=none、5 次预热、一次目标采集。可显式传 `--replay-mode`、`--cache-control`，条件写入请求；改变条件不应声称沿用旧测量。CUPTI 仍是固定输入配方的独立地址副本计时，两种采集缓存条件分别记录，不宣称完全相同。
+
+底层单步入口为 `python -m tools.tileops_cases.ncu prepare|probe|capture`。prepare 可加 `--baseline` 对照已有 PrimFunc 入口结果，要求 TIR SHA 与模型 latency 一致；不提供时直接生成新的正式模型报告。probe/driver 保留原 JIT 的 out_idx、pass_configs、compile_flags，另记录实际 target/backend 和真实导出符号。actual 输入、输出和显式动态形状均核对后才出具 receipt。
+
+每个 case 保留 `model/`（source、manifest、profile、编译记录、NCU 原始文件、独立与联合报告）、`cupti/`（原始 Activity 与比较）和 `case-result.json`。批次的 `results.json/csv` 分别列 source/model/compile/NCU/joint/CUPTI 状态、预测时间、CUPTI 中位数和误差；`selection` 保留观测采用/拒绝原因，不将 102% 命中率修正后回灌。
+
+设备忙、设备/频率不符合、权限类进程失败、超时停止批次并保存此前阶段。collector 的失败若缺少结构化原因，也保守停止，不解析日志猜测权限；缺失指标导致 partial 或 joint 单独失败不妨碍独立 CUPTI。后续应在检查问题后用新输出目录显式选择剩余 case，不覆盖或自动重放旧结果。
+
+全仓 inventory 分别统计 manifest Op、源码 Kernel 继承类声明（包括基类）、Op→kernel 关联和实际 case。无显式 fixture、静态来源关系不明的条目完整保留；一个共享 factory 的 case 通过不代表所有 Op/配置都通过。`coverage.json` 的分母不会把这些缺口隐藏。新增合法 case 时更新中心表与共享 fixture，不改上游算法，不执行 Op.forward 来补入口。
