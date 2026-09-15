@@ -40,3 +40,42 @@ def registered_unary_regcopy(*, N, dtype, output_dtype, threads, num_per_thread,
     key = 'tilesight_explicit_unary:' + hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     register_op_func(key, body)
     return _make_unary_regcopy(N, dtype, key, output_dtype, threads, num_per_thread)
+
+
+def registered_body_factory(*, factory, arguments, body, op_parameter='op_name', broadcast_plan=None):
+    """Bind an original body/closure to an explicitly chosen original factory."""
+    import inspect
+    from .core import digest, resolve_symbol
+    from .fixture_values import bind_broadcast_plan, fixture_literal
+    from tileops.kernels.elementwise._op_body import register_op_func
+    from tileops.kernels.kernel_base import Kernel
+
+    if body['kind'] == 'static':
+        operation = resolve_symbol(body['source'])
+    elif body['kind'] == 'method':
+        original_class = resolve_symbol(body['source'])
+        if not inspect.isclass(original_class) or not issubclass(original_class, Kernel):
+            raise TypeError('closure owner must be an original Kernel class')
+        method = body['method']
+        if method not in ('_make_op_func', '_get_effective_op_func', '_alpha_op_func'):
+            raise ValueError('only audited original body-construction methods are supported')
+        instance = object.__new__(original_class)
+        for name, value in body.get('attributes', {}).items():
+            setattr(instance, name, fixture_literal(value))
+        operation = getattr(instance, method)()
+        if 'result_index' in body:
+            operation = operation[body['result_index']]
+    else:
+        raise ValueError('unsupported original body source')
+    if not callable(operation):
+        raise TypeError('original body builder did not return a callable')
+    for transform in body.get('transforms', ()):
+        operation = resolve_symbol(transform)(operation)
+    key = 'tilesight_explicit_body:' + digest({'body': body, 'factory': factory, 'arguments': arguments})
+    register_op_func(key, operation)
+    constructor = resolve_symbol(factory)
+    kwargs = {**bind_broadcast_plan(arguments, broadcast_plan, op_parameter), op_parameter: key}
+    if op_parameter in arguments:
+        raise ValueError('registration name must not overwrite an explicit argument')
+    inspect.signature(constructor).bind(**kwargs)
+    return constructor(**kwargs)

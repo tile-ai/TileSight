@@ -39,9 +39,9 @@ class ExplicitTileOpsCases(unittest.TestCase):
 
     def test_real_snapshot_and_registered_cases(self):
         self.assertEqual(len(self.snapshot['files']), 317)
-        self.assertEqual(len(self.suite['cases']), 43)
+        self.assertGreaterEqual(len(self.suite['cases']), 243)
         self.assertEqual(self.snapshot['commit'], 'ec7637d9bc886aceb861a4c99782ac9b42c614cf')
-        self.assertTrue(all('not_op_default' in c['selection'] for c in self.suite['cases']))
+        self.assertTrue(all(c['selection'].startswith('explicit_') for c in self.suite['cases']))
 
     def test_list_check_requires_no_tileops_import(self):
         code = "from tools.tileops_cases.core import load_suite; import sys; load_suite(); assert not any(k == 'tileops' or k.startswith('tileops.') for k in sys.modules)"

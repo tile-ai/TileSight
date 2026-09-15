@@ -15,11 +15,15 @@ class RuntimeSuiteTests(unittest.TestCase):
     def test_inventory_distinguishes_denominators(self):
         result = inventory.build_inventory()
         self.assertEqual(result['counts']['manifest_operations'], 183)
-        self.assertEqual(result['counts']['explicit_cases'], 43)
+        self.assertGreaterEqual(result['counts']['explicit_cases'], 266)
         self.assertGreater(result['counts']['kernel_class_declarations'], 200)
         self.assertGreater(result['counts']['op_kernel_associations'], 200)
-        self.assertEqual(result['counts']['kernel_declarations_with_case'], 36)
-        self.assertTrue(any(r['status'] == 'fixture_missing' for r in result['kernels']))
+        self.assertEqual(result['counts']['kernel_declarations_with_case'], 221)
+        self.assertEqual(result['counts']['not_independent_kernel_declarations'], 23)
+        self.assertTrue(all(row['status'] == 'case_available' for row in result['associations']))
+        self.assertFalse(any(r['status'] == 'fixture_missing' for r in result['kernels']))
+        excluded = [r for r in result['kernels'] if r['status'] == 'not_independent_kernel']
+        self.assertTrue(all(r['exclusion']['evidence'] and not r['case_ids'] for r in excluded))
         self.assertEqual(len({r['id'] for r in result['kernels']}), len(result['kernels']))
 
     def test_entry_returns_same_builder_prim(self):

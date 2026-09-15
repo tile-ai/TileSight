@@ -96,6 +96,7 @@ def capture_worker(args):
     try:
         import torch
         from .inputs import generate_inputs
+        from .fixture_values import launch_arguments
 
         if args.captures < 5 or args.warmup < 1:
             raise ValueError('capture needs >=5 launches and >=1 warmup')
@@ -125,8 +126,8 @@ def capture_worker(args):
         if bytes_per_call * args.captures > args.input_budget_bytes:
             raise MemoryError('requested disjoint input copies exceed capture budget')
         for _ in range(args.warmup):
-            compiled(*(t.clone() for t in base))
-        calls = [tuple(t.clone() for t in base) for _ in range(args.captures)]
+            compiled(*launch_arguments(case, prim, compiled.out_idx, (t.clone() for t in base)))
+        calls = [launch_arguments(case, prim, compiled.out_idx, (t.clone() for t in base)) for _ in range(args.captures)]
         torch.cuda.synchronize()
         boundary = 'runtime.cupti_capture'
         torch.cuda.cudart().cudaProfilerStart()

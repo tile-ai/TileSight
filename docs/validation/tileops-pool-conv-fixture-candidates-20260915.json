@@ -1,0 +1,2107 @@
+{
+  "schema_version": "tileops-fixture-candidates/v1",
+  "tileops_revision": "ec7637d9bc886aceb861a4c99782ac9b42c614cf",
+  "audit_date": "2026-09-15",
+  "scope": "25 manifest associations: pooling15/convolution10; source inspected only, no forward, get_tir, compilation or GPU executed",
+  "counts": {
+    "associations": 25,
+    "pooling": 15,
+    "convolution": 10,
+    "reusable_identical_fixture_pairs": 1
+  },
+  "candidate_contract": {
+    "target": {
+      "architecture": "sm_90a",
+      "device_class": "NVIDIA H200",
+      "sm_count": 132
+    },
+    "minimum_input_elements": 8192,
+    "selection": "explicit source specialization, not reconstructed Op dispatch",
+    "builder_form": "factory_to_jit",
+    "uniformity": "normal uses frozen seed, scratch and unused integer buffers use zeros",
+    "output_rule": "Use original JIT out_idx; do not include automatically allocated outputs among inputs",
+    "pool_window_rule": "object_arguments describes required external constructor shim; not executable under raw scalar-only table until reviewed implementation",
+    "convolution_shape_provenance": "Explicit legal specializations checked against original factory and test constraints, not all literal upstream workloads; pooling cases largely use named manifest workloads",
+    "retained_boundaries": [
+      "No success claimed before actual source/model/runtime gates",
+      "Conv2dSymmetric and Conv3dNdhwc keep original multi-domain staging",
+      "GroupConv1d/2d grouped examples do not cover separate depthwise implementations",
+      "Input recipes are standalone kernel fixtures, not full Op numerical reference executions"
+    ]
+  },
+  "candidates": [
+    {
+      "id": "conv1d_pointwise_kernel-explicit-f16",
+      "op": "Conv1dFwdOp",
+      "registration_key": "conv1d_pointwise_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "Conv1dPointwiseKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "_conv1d_pointwise_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "l_in": 8192,
+          "c_out": 128,
+          "has_bias": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 128,
+          "block_k": 128,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            8192
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            8192,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            128,
+            64
+          ],
+          "dtype": "float16",
+          "strides": [
+            64,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv1dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      }
+    },
+    {
+      "id": "conv1d_kernel-explicit-f16",
+      "op": "Conv1dFwdOp",
+      "registration_key": "conv1d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "Conv1dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "_conv1d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "l_in": 8192,
+          "c_out": 128,
+          "has_bias": false,
+          "dtype": "float16",
+          "kernel_l": 3,
+          "stride_l": 1,
+          "pad_left": 1,
+          "pad_right": 1,
+          "dilation_l": 1
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            8192
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            8192,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight_flat",
+          "shape": [
+            128,
+            192
+          ],
+          "dtype": "float16",
+          "strides": [
+            192,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv1dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      },
+      "notes": [
+        "weight_flat is original kernel ABI, not rank-3 torch Conv1d weight",
+        "candidate shape expands explicit source constraints; not claimed exact manifest workload"
+      ]
+    },
+    {
+      "id": "group_conv1d_kernel-explicit-f16",
+      "op": "Conv1dFwdOp",
+      "registration_key": "group_conv1d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "GroupConv1dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv1d.py",
+        "symbol": "_conv1d_group_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "l_in": 8192,
+          "c_out": 128,
+          "has_bias": false,
+          "dtype": "float16",
+          "kernel_l": 3,
+          "stride_l": 1,
+          "pad_left": 1,
+          "pad_right": 1,
+          "dilation_l": 1,
+          "groups": 2,
+          "c_in_g": 32,
+          "c_out_g": 64
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            8192
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            8192,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            128,
+            32,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            96,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv1dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      },
+      "notes": [
+        "covers grouped tensor-core leaf; depthwise _conv1d_direct_kernel is a different untested leaf"
+      ]
+    },
+    {
+      "id": "conv2d_kernel-explicit-f16",
+      "op": "Conv2dFwdOp",
+      "registration_key": "conv2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "Conv2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "_conv2d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "h": 128,
+          "w": 128,
+          "c_out": 128,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_h": 1,
+          "pad_w": 1,
+          "has_bias": false,
+          "dtype": "float16",
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "dilation_h": 1,
+          "dilation_w": 1
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            128,
+            128
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            16384,
+            128,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            128,
+            64,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            576,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv2dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      }
+    },
+    {
+      "id": "conv2d_1x1_kernel-explicit-f16",
+      "op": "Conv2dFwdOp",
+      "registration_key": "conv2d_1x1_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "Conv2d1x1Kernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "_conv2d_1x1_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "h": 128,
+          "w": 128,
+          "c_out": 128,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_h": 0,
+          "pad_w": 0,
+          "has_bias": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 128,
+          "block_k": 128,
+          "num_stages": 2,
+          "threads": 128,
+          "enable_rasterization": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            128,
+            128
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            16384,
+            128,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            128,
+            64
+          ],
+          "dtype": "float16",
+          "strides": [
+            64,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv2dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      }
+    },
+    {
+      "id": "conv2d_symmetric_kernel-explicit-f16",
+      "op": "Conv2dFwdOp",
+      "registration_key": "conv2d_symmetric_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "Conv2dSymmetricKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "_conv2d_symmetric_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "h": 128,
+          "w": 128,
+          "c_out": 256,
+          "kernel_size": 3,
+          "stride": 1,
+          "pad": 1,
+          "dilation": 1,
+          "has_bias": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 256,
+          "block_k": 32,
+          "num_stages": 3,
+          "threads": 256,
+          "enable_rasterization": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            128,
+            128
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            16384,
+            128,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            256,
+            64,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            576,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "x_nhwc",
+          "shape": [
+            1,
+            128,
+            128,
+            64
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            8192,
+            64,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        },
+        {
+          "name": "weight_krsc",
+          "shape": [
+            256,
+            3,
+            3,
+            64
+          ],
+          "dtype": "float16",
+          "strides": [
+            576,
+            192,
+            64,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "candidate_multi_launch_domains_require_formal_analysis",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv2dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      },
+      "notes": [
+        "original source includes operand staging T.Kernel then convolution T.Kernel; cannot remove conversion for single-kernel gate",
+        "scratch is overwritten by original staging; out_idx=[4]",
+        "128*128 spatial extent divisible by block_m64; c_in divisible by32"
+      ]
+    },
+    {
+      "id": "group_conv2d_kernel-explicit-f16",
+      "op": "Conv2dFwdOp",
+      "registration_key": "group_conv2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "GroupConv2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv2d.py",
+        "symbol": "_conv2d_group_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 64,
+          "h": 128,
+          "w": 128,
+          "c_out": 128,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_h": 1,
+          "pad_w": 1,
+          "has_bias": false,
+          "dtype": "float16",
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "groups": 2,
+          "c_in_g": 32,
+          "c_out_g": 64
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            64,
+            128,
+            128
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            16384,
+            128,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            128,
+            32,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            288,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv2dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      },
+      "notes": [
+        "covers grouped leaf; depthwise _conv2d_depthwise_kernel remains a distinct untested leaf"
+      ]
+    },
+    {
+      "id": "conv3d_kernel-explicit-f16",
+      "op": "Conv3dFwdOp",
+      "registration_key": "conv3d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "Conv3dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "_conv3d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 32,
+          "d_in": 16,
+          "h_in": 32,
+          "w_in": 32,
+          "c_out": 64,
+          "kernel_d": 3,
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "stride_d": 1,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_d": 1,
+          "pad_h": 1,
+          "pad_w": 1,
+          "dilation_d": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "has_bias": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            32,
+            16,
+            32,
+            32
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            16384,
+            1024,
+            32,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            64,
+            32,
+            3,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            864,
+            27,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv3dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      }
+    },
+    {
+      "id": "conv3d_ndhwc_kernel-explicit-f16",
+      "op": "Conv3dFwdOp",
+      "registration_key": "conv3d_ndhwc_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "Conv3dNdhwcKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "_conv3d_ndhwc_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 32,
+          "c_out": 64,
+          "kernel_d": 3,
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "stride_d": 1,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_d": 1,
+          "pad_h": 1,
+          "pad_w": 1,
+          "dilation_d": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "has_bias": false,
+          "dtype": "float16",
+          "d": 16,
+          "h": 32,
+          "w": 32
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 256,
+          "block_k": 32,
+          "num_stages": 3,
+          "threads": 256,
+          "enable_rasterization": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            32,
+            16,
+            32,
+            32
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            16384,
+            1024,
+            32,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            64,
+            32,
+            3,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            864,
+            27,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "x_ndhwc",
+          "shape": [
+            1,
+            16,
+            32,
+            32,
+            32
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            32768,
+            1024,
+            32,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        },
+        {
+          "name": "weight_kdrsc",
+          "shape": [
+            64,
+            3,
+            3,
+            3,
+            32
+          ],
+          "dtype": "float16",
+          "strides": [
+            864,
+            288,
+            96,
+            32,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        },
+        {
+          "name": "out_ndhwc",
+          "shape": [
+            1,
+            16,
+            32,
+            32,
+            64
+          ],
+          "dtype": "float16",
+          "strides": [
+            1048576,
+            65536,
+            2048,
+            64,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "candidate_multi_launch_domains_require_formal_analysis",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv3dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      },
+      "notes": [
+        "original source stages layouts, computes and converts output through multiple T.Kernel regions; no rewrite",
+        "ABI out_idx=[5]; all five preceding buffers must be supplied"
+      ]
+    },
+    {
+      "id": "group_conv3d_kernel-explicit-f16",
+      "op": "Conv3dFwdOp",
+      "registration_key": "group_conv3d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "GroupConv3dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/convolution/conv3d.py",
+        "symbol": "_conv3d_group_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 1,
+          "c_in": 32,
+          "d_in": 16,
+          "h_in": 32,
+          "w_in": 32,
+          "c_out": 64,
+          "kernel_d": 3,
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "stride_d": 1,
+          "stride_h": 1,
+          "stride_w": 1,
+          "pad_d": 1,
+          "pad_h": 1,
+          "pad_w": 1,
+          "dilation_d": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "has_bias": false,
+          "dtype": "float16",
+          "groups": 2,
+          "c_in_g": 16,
+          "c_out_g": 32
+        },
+        "tir_arguments": {
+          "block_m": 64,
+          "block_n": 64,
+          "block_k": 64,
+          "num_stages": 3,
+          "threads": 128,
+          "enable_rasterization": false
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            32,
+            16,
+            32,
+            32
+          ],
+          "dtype": "float16",
+          "strides": [
+            524288,
+            16384,
+            1024,
+            32,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "weight",
+          "shape": [
+            64,
+            16,
+            3,
+            3,
+            3
+          ],
+          "dtype": "float16",
+          "strides": [
+            432,
+            27,
+            9,
+            3,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/convolution.yaml:Conv3dFwdOp",
+        "upstream_test": "tests/ops/test_convolution.py",
+        "upstream_benchmark": "benchmarks/ops/bench_convolution.py"
+      }
+    },
+    {
+      "id": "avg_pool1d_kernel-explicit-f16",
+      "op": "AvgPool1dFwdOp",
+      "registration_key": "avg_pool1d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/avg_pool1d.py",
+        "symbol": "AvgPool1dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/avg_pool1d.py",
+        "symbol": "_avg_pool1d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "window": {
+            "rows": 512,
+            "size": [
+              4096
+            ],
+            "kernel": [
+              3
+            ],
+            "stride": [
+              2
+            ],
+            "pad": [
+              1
+            ],
+            "ceil_mode": false,
+            "count_include_pad": true,
+            "divisor_override": null
+          },
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_ol": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            512,
+            4096
+          ],
+          "dtype": "float16",
+          "strides": [
+            4096,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_namedtuple_constructor_shim",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AvgPool1dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "object_arguments": {
+        "window": {
+          "constructor": {
+            "path": "src/tileops/kernels/pool/common.py",
+            "symbol": "AvgPoolWindow"
+          },
+          "tuple_fields": [
+            "size",
+            "kernel",
+            "stride",
+            "pad"
+          ],
+          "instruction": "Construct original NamedTuple from these concrete fields; do not pass raw JSON dict to cached factory."
+        }
+      },
+      "notes": [
+        "manifest audio-downsample [4,128,4096], kernel ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "avg_pool1d_spatial_kernel-explicit-f16",
+      "op": "AvgPool1dFwdOp",
+      "registration_key": "avg_pool1d_spatial_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/avg_pool1d.py",
+        "symbol": "AvgPool1dSpatialKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/avg_pool1d.py",
+        "symbol": "_avg_pool1d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "window": {
+            "rows": 512,
+            "size": [
+              4096
+            ],
+            "kernel": [
+              3
+            ],
+            "stride": [
+              2
+            ],
+            "pad": [
+              1
+            ],
+            "ceil_mode": false,
+            "count_include_pad": true,
+            "divisor_override": null
+          },
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_ol": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            512,
+            4096
+          ],
+          "dtype": "float16",
+          "strides": [
+            4096,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_namedtuple_constructor_shim",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AvgPool1dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "object_arguments": {
+        "window": {
+          "constructor": {
+            "path": "src/tileops/kernels/pool/common.py",
+            "symbol": "AvgPoolWindow"
+          },
+          "tuple_fields": [
+            "size",
+            "kernel",
+            "stride",
+            "pad"
+          ],
+          "instruction": "Construct original NamedTuple from these concrete fields; do not pass raw JSON dict to cached factory."
+        }
+      },
+      "reuse_case_id": "avg_pool1d_kernel-explicit-f16",
+      "notes": [
+        "same original factory and exact specialization as regular wrapper; reuse source/compile/measure evidence while retaining two associations"
+      ]
+    },
+    {
+      "id": "avg_pool2d_kernel-explicit-f16",
+      "op": "AvgPool2dFwdOp",
+      "registration_key": "avg_pool2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/avg_pool2d.py",
+        "symbol": "AvgPool2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/avg_pool2d.py",
+        "symbol": "_avg_pool2d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "window": {
+            "rows": 128,
+            "size": [
+              112,
+              112
+            ],
+            "kernel": [
+              3,
+              3
+            ],
+            "stride": [
+              2,
+              2
+            ],
+            "pad": [
+              1,
+              1
+            ],
+            "ceil_mode": false,
+            "count_include_pad": true,
+            "divisor_override": null
+          },
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            128,
+            112,
+            112
+          ],
+          "dtype": "float16",
+          "strides": [
+            12544,
+            112,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_namedtuple_constructor_shim",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AvgPool2dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "object_arguments": {
+        "window": {
+          "constructor": {
+            "path": "src/tileops/kernels/pool/common.py",
+            "symbol": "AvgPoolWindow"
+          },
+          "tuple_fields": [
+            "size",
+            "kernel",
+            "stride",
+            "pad"
+          ],
+          "instruction": "Construct original NamedTuple from these concrete fields; do not pass raw JSON dict to cached factory."
+        }
+      },
+      "notes": [
+        "manifest vision-3x3-s2 [2,64,112,112]; ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "avg_pool3d_kernel-explicit-f16",
+      "op": "AvgPool3dFwdOp",
+      "registration_key": "avg_pool3d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/avg_pool3d.py",
+        "symbol": "AvgPool3dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/avg_pool3d.py",
+        "symbol": "_avg_pool3d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "window": {
+            "rows": 128,
+            "size": [
+              8,
+              28,
+              28
+            ],
+            "kernel": [
+              2,
+              3,
+              3
+            ],
+            "stride": [
+              2,
+              2,
+              2
+            ],
+            "pad": [
+              1,
+              1,
+              1
+            ],
+            "ceil_mode": true,
+            "count_include_pad": false,
+            "divisor_override": null
+          },
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            128,
+            8,
+            28,
+            28
+          ],
+          "dtype": "float16",
+          "strides": [
+            6272,
+            784,
+            28,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_namedtuple_constructor_shim",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AvgPool3dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "object_arguments": {
+        "window": {
+          "constructor": {
+            "path": "src/tileops/kernels/pool/common.py",
+            "symbol": "AvgPoolWindow"
+          },
+          "tuple_fields": [
+            "size",
+            "kernel",
+            "stride",
+            "pad"
+          ],
+          "instruction": "Construct original NamedTuple from these concrete fields; do not pass raw JSON dict to cached factory."
+        }
+      },
+      "notes": [
+        "manifest ceil-video [2,64,8,28,28]; padding/nonmatching stride rejects _wide_run, so generic factory is original selected leaf"
+      ]
+    },
+    {
+      "id": "avg_pool3d_spatial_kernel-explicit-f16",
+      "op": "AvgPool3dFwdOp",
+      "registration_key": "avg_pool3d_spatial_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/avg_pool3d.py",
+        "symbol": "AvgPool3dSpatialKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/avg_pool3d.py",
+        "symbol": "_avg_pool3d_wide_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "window": {
+            "rows": 32,
+            "size": [
+              16,
+              56,
+              56
+            ],
+            "kernel": [
+              2,
+              2,
+              2
+            ],
+            "stride": [
+              2,
+              2,
+              2
+            ],
+            "pad": [
+              0,
+              0,
+              0
+            ],
+            "ceil_mode": false,
+            "count_include_pad": true,
+            "divisor_override": null
+          },
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            32,
+            16,
+            56,
+            56
+          ],
+          "dtype": "float16",
+          "strides": [
+            50176,
+            3136,
+            56,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_namedtuple_constructor_shim",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AvgPool3dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "object_arguments": {
+        "window": {
+          "constructor": {
+            "path": "src/tileops/kernels/pool/common.py",
+            "symbol": "AvgPoolWindow"
+          },
+          "tuple_fields": [
+            "size",
+            "kernel",
+            "stride",
+            "pad"
+          ],
+          "instruction": "Construct original NamedTuple from these concrete fields; do not pass raw JSON dict to cached factory."
+        }
+      },
+      "notes": [
+        "manifest video-2x2x2 [1,32,16,56,56]; window_inside and kernel_w=stride_w yield valid _wide_run",
+        "regular AvgPool3dKernel shares this factory at these exact parameters; do not claim all wrapper scenarios covered"
+      ]
+    },
+    {
+      "id": "max_pool1d_kernel-explicit-f16",
+      "op": "MaxPool1dFwdOp",
+      "registration_key": "max_pool1d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool1d.py",
+        "symbol": "MaxPool1dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool1d.py",
+        "symbol": "_max_pool1d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 32,
+          "c_in": 80,
+          "l_in": 4096,
+          "kernel_w": 3,
+          "stride_w": 3,
+          "pad_w": 0,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_ol": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            2560,
+            4096
+          ],
+          "dtype": "float16",
+          "strides": [
+            4096,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool1dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest sincnet-speaker-local; flattened rows ABI",
+        "factory resolves original _plan internally, no Op dispatch"
+      ]
+    },
+    {
+      "id": "max_pool1d_with_indices_kernel-explicit-f16",
+      "op": "MaxPool1dIndicesFwdOp",
+      "registration_key": "max_pool1d_with_indices_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool1d.py",
+        "symbol": "MaxPool1dWithIndicesKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool1d.py",
+        "symbol": "_max_pool1d_with_indices_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 32,
+          "c_in": 80,
+          "l_in": 4096,
+          "kernel_w": 3,
+          "stride_w": 3,
+          "pad_w": 0,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_ol": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            2560,
+            4096
+          ],
+          "dtype": "float16",
+          "strides": [
+            4096,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool1dIndicesFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest sincnet-speaker-local; flattened rows ABI",
+        "factory resolves original _plan internally, no Op dispatch",
+        "int64 index output is automatically allocated, not an input"
+      ]
+    },
+    {
+      "id": "max_pool2d_kernel-explicit-f16",
+      "op": "MaxPool2dFwdOp",
+      "registration_key": "max_pool2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool2d.py",
+        "symbol": "MaxPool2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool2d.py",
+        "symbol": "_max_pool2d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 32,
+          "c_in": 64,
+          "h_in": 112,
+          "w_in": 112,
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "stride_h": 2,
+          "stride_w": 2,
+          "pad_h": 1,
+          "pad_w": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 256,
+          "threads": 256,
+          "tile_h": 4,
+          "tile_w": 2
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            2048,
+            112,
+            112
+          ],
+          "dtype": "float16",
+          "strides": [
+            12544,
+            112,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool2dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest resnet-stem; output56x56 divisible by tile_h4/tile_w2; input ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "max_pool2d_with_indices_kernel-explicit-f16",
+      "op": "MaxPool2dIndicesFwdOp",
+      "registration_key": "max_pool2d_with_indices_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool2d.py",
+        "symbol": "MaxPool2dWithIndicesKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool2d.py",
+        "symbol": "_max_pool2d_with_indices_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 32,
+          "c_in": 64,
+          "h_in": 112,
+          "w_in": 112,
+          "kernel_h": 3,
+          "kernel_w": 3,
+          "stride_h": 2,
+          "stride_w": 2,
+          "pad_h": 1,
+          "pad_w": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            2048,
+            112,
+            112
+          ],
+          "dtype": "float16",
+          "strides": [
+            12544,
+            112,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool2dIndicesFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest resnet-stem; output56x56 divisible by tile_h4/tile_w2; input ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "max_pool3d_kernel-explicit-f16",
+      "op": "MaxPool3dFwdOp",
+      "registration_key": "max_pool3d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool3d.py",
+        "symbol": "MaxPool3dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool3d.py",
+        "symbol": "_max_pool3d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 4,
+          "c_in": 128,
+          "d_in": 16,
+          "h_in": 56,
+          "w_in": 56,
+          "kernel_d": 2,
+          "kernel_h": 2,
+          "kernel_w": 2,
+          "stride_d": 2,
+          "stride_h": 2,
+          "stride_w": 2,
+          "pad_d": 0,
+          "pad_h": 0,
+          "pad_w": 0,
+          "dilation_d": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            512,
+            16,
+            56,
+            56
+          ],
+          "dtype": "float16",
+          "strides": [
+            50176,
+            3136,
+            56,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool3dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest c3d-pool2; input ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "max_pool3d_with_indices_kernel-explicit-f16",
+      "op": "MaxPool3dIndicesFwdOp",
+      "registration_key": "max_pool3d_with_indices_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/max_pool3d.py",
+        "symbol": "MaxPool3dWithIndicesKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/max_pool3d.py",
+        "symbol": "_max_pool3d_with_indices_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 4,
+          "c_in": 128,
+          "d_in": 16,
+          "h_in": 56,
+          "w_in": 56,
+          "kernel_d": 2,
+          "kernel_h": 2,
+          "kernel_w": 2,
+          "stride_d": 2,
+          "stride_h": 2,
+          "stride_w": 2,
+          "pad_d": 0,
+          "pad_h": 0,
+          "pad_w": 0,
+          "dilation_d": 1,
+          "dilation_h": 1,
+          "dilation_w": 1,
+          "ceil_mode": false,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 512,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            512,
+            16,
+            56,
+            56
+          ],
+          "dtype": "float16",
+          "strides": [
+            50176,
+            3136,
+            56,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MaxPool3dIndicesFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest c3d-pool2; input ABI flattens N*C"
+      ]
+    },
+    {
+      "id": "adaptive_avg_pool2d_kernel-explicit-f16",
+      "op": "AdaptiveAvgPool2dFwdOp",
+      "registration_key": "adaptive_avg_pool2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/adaptive_avg_pool2d.py",
+        "symbol": "AdaptiveAvgPool2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/adaptive_avg_pool2d.py",
+        "symbol": "_adaptive_avg_pool2d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 8,
+          "c_in": 2048,
+          "h_in": 7,
+          "w_in": 7,
+          "out_h": 1,
+          "out_w": 1,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "block_m": 256,
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            8,
+            2048,
+            7,
+            7
+          ],
+          "dtype": "float16",
+          "strides": [
+            100352,
+            49,
+            7,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AdaptiveAvgPool2dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest resnet-global; adaptive AVG retains rank4 ABI"
+      ]
+    },
+    {
+      "id": "adaptive_max_pool2d_kernel-explicit-f16",
+      "op": "AdaptiveMaxPool2dFwdOp",
+      "registration_key": "adaptive_max_pool2d_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/adaptive_max_pool2d.py",
+        "symbol": "AdaptiveMaxPool2dKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/adaptive_max_pool2d.py",
+        "symbol": "_adaptive_max_pool2d_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 8,
+          "c_in": 2048,
+          "h_in": 7,
+          "w_in": 7,
+          "out_h": 1,
+          "out_w": 1,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "planes": 32,
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            16384,
+            7,
+            7
+          ],
+          "dtype": "float16",
+          "strides": [
+            49,
+            7,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AdaptiveMaxPool2dFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest global-1x1; unlike adaptive AVG, MAX flattens N*C",
+        "planes32 divides16384; shared tile32*49*2=3136 bytes"
+      ]
+    },
+    {
+      "id": "adaptive_max_pool2d_with_indices_kernel-explicit-f16",
+      "op": "AdaptiveMaxPool2dIndicesFwdOp",
+      "registration_key": "adaptive_max_pool2d_with_indices_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/adaptive_max_pool2d.py",
+        "symbol": "AdaptiveMaxPool2dWithIndicesKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/adaptive_max_pool2d.py",
+        "symbol": "_adaptive_max_pool2d_with_indices_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "n": 8,
+          "c_in": 2048,
+          "h_in": 7,
+          "w_in": 7,
+          "out_h": 1,
+          "out_w": 1,
+          "dtype": "float16"
+        },
+        "tir_arguments": {
+          "planes": 32,
+          "threads": 256
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            16384,
+            7,
+            7
+          ],
+          "dtype": "float16",
+          "strides": [
+            49,
+            7,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "source_signature_candidate_not_executed",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:AdaptiveMaxPool2dIndicesFwdOp",
+        "upstream_test": "tests/ops/test_pool.py",
+        "upstream_benchmark": "benchmarks/ops/bench_pool.py"
+      },
+      "notes": [
+        "manifest global-1x1; unlike adaptive AVG, MAX flattens N*C",
+        "planes32 divides16384; shared tile32*49*2=3136 bytes"
+      ]
+    },
+    {
+      "id": "mean_pooling_fwd_kernel-explicit-f16",
+      "op": "MeanPoolingFwdOp",
+      "registration_key": "mean_pooling_fwd_kernel",
+      "kernel": {
+        "path": "src/tileops/kernels/pool/mean_pooling.py",
+        "symbol": "MeanPoolingFwdKernel"
+      },
+      "builder": {
+        "path": "src/tileops/kernels/pool/mean_pooling.py",
+        "symbol": "_mean_pooling_kernel",
+        "form": "factory_to_jit",
+        "arguments": {
+          "batch_size": 1,
+          "seq_len": 8192,
+          "heads": 64,
+          "dim": 128,
+          "chunk_size": 64,
+          "chunks_per_batch": 128,
+          "seq_num": 1,
+          "use_offsets": 0,
+          "dtype": "float16",
+          "accum_dtype": "float32"
+        },
+        "tir_arguments": {
+          "bwidth": 256,
+          "threads": 128
+        }
+      },
+      "inputs": [
+        {
+          "name": "x",
+          "shape": [
+            1,
+            8192,
+            8192
+          ],
+          "dtype": "float16",
+          "strides": [
+            67108864,
+            8192,
+            1
+          ],
+          "offset": 0,
+          "recipe": "normal",
+          "seed": 9100
+        },
+        {
+          "name": "offsets",
+          "shape": [
+            2
+          ],
+          "dtype": "int32",
+          "strides": [
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        },
+        {
+          "name": "indices",
+          "shape": [
+            128,
+            2
+          ],
+          "dtype": "int32",
+          "strides": [
+            2,
+            1
+          ],
+          "offset": 0,
+          "recipe": "zeros",
+          "seed": 9100
+        }
+      ],
+      "input_values": {},
+      "input_value_sources": {},
+      "status": "requires_int32_input_recipe",
+      "source_evidence": {
+        "manifest": "src/tileops/manifest/pool.yaml:MeanPoolingFwdOp",
+        "upstream_test": "tests/ops/test_mean_pooling.py",
+        "upstream_benchmark": "benchmarks/ops/bench_mean_pooling.py"
+      },
+      "notes": [
+        "manifest uniform-8k; whole chunks use_offsets=0 means offsets/indices not read but remain ABI inputs",
+        "do not silently omit declared integer buffers; original out_idx=[1]"
+      ]
+    }
+  ]
+}

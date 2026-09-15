@@ -24,6 +24,15 @@ def generate_inputs(case, device):
             value = torch.zeros(spec['shape'], dtype=dtype)
         elif spec['recipe'] == 'uniform':
             value = torch.full(spec['shape'], spec['value'], dtype=dtype)
+        elif spec['recipe'] == 'values':
+            value = torch.tensor(spec['values'], dtype=dtype).reshape(spec['shape'])
+        elif spec['recipe'] == 'arange':
+            import math
+            value = torch.arange(math.prod(spec['shape']), dtype=torch.int64)
+            value = value * spec.get('step', 1) + spec.get('start', 0)
+            if spec.get('modulo') is not None:
+                value = value.remainder(spec['modulo'])
+            value = value.reshape(spec['shape']).to(dtype)
         else:
             raise ValueError('unsupported input recipe')
         value = value.to(device)

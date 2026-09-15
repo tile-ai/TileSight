@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from .fixture_values import finite, original_record, recipe_values, validate_fixture
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -82,6 +84,10 @@ def contiguous_strides(shape):
     return list(reversed(result))
 
 
+def case_coverage(case):
+    return [{'op_id': case['op'], 'kernel': case['kernel']}, *case.get('coverage', ())]
+
+
 def validate_case(case, snapshot, root=ROOT):
     if not isinstance(case.get('id'), str) or not case['id'] or '/' in case['id'] or '\\' in case['id']:
         raise ValueError('case requires a nonempty stable id without separators')
@@ -92,6 +98,11 @@ def validate_case(case, snapshot, root=ROOT):
         path = inside(root / snapshot['source_root'], spec['path'])
         if spec['path'] not in snapshot['files'] or not symbol_exists(path, spec['symbol']):
             raise ValueError(f'unknown source symbol: {spec}')
+    for association in case.get('coverage', ()):
+        spec = association['kernel']
+        path = inside(root / snapshot['source_root'], spec['path'])
+        if not association.get('op_id') or spec['path'] not in snapshot['files'] or not symbol_exists(path, spec['symbol']):
+            raise ValueError('case coverage must reference an original kernel declaration')
     builder = case['builder']
     if builder['form'] not in ('jit', 'factory_to_jit'):
         raise ValueError('unsupported source form')
@@ -99,13 +110,28 @@ def validate_case(case, snapshot, root=ROOT):
         raise ValueError('builder arguments must be mappings')
     if builder['form'] == 'jit' and builder['arguments']:
         raise ValueError('direct JIT uses tir_arguments only')
-    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy'):
+    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy', 'registered_body_factory'):
         raise ValueError('unknown fixture shim')
     if builder.get('shim') == 'registered_unary_regcopy':
         body = builder['arguments']
         body_path = inside(root / snapshot['source_root'], body['body_path'])
         if body['body_path'] not in snapshot['files'] or not symbol_exists(body_path, body['body_symbol']):
             raise ValueError('registered fixture body must be an original frozen source symbol')
+    if builder.get('shim') == 'registered_body_factory':
+        args = builder['arguments']
+        refs = [args['factory'], args['body']['source'], *args['body'].get('transforms', ())]
+        if args.get('broadcast_plan') is not None:
+            refs.append(args['broadcast_plan'])
+        for reference in refs:
+            path = inside(root / snapshot['source_root'], reference['path'])
+            if reference['path'] not in snapshot['files'] or not symbol_exists(path, reference['symbol']):
+                raise ValueError('fixture body/factory must be an original frozen source symbol')
+    for key, record in builder.get('record_arguments', {}).items():
+        if key in builder['arguments']:
+            raise ValueError('record argument must not overwrite a plain argument')
+        path = inside(root / snapshot['source_root'], record['path'])
+        if record['path'] not in snapshot['files'] or not symbol_exists(path, record['symbol']):
+            raise ValueError('record type must be from original frozen source')
     names = set()
     for item in case['inputs']:
         if item['name'] in names:
@@ -118,12 +144,24 @@ def validate_case(case, snapshot, root=ROOT):
             raise ValueError('invalid input strides')
         if type(item['offset']) is not int or item['offset'] < 0:
             raise ValueError('invalid storage offset')
-        if item['recipe'] not in ('normal', 'ones', 'zeros', 'uniform') or type(item['seed']) is not int:
+        if type(item['seed']) is not int:
             raise ValueError('unsupported deterministic input recipe')
-        if item['recipe'] == 'uniform' and (type(item.get('value')) not in (int, float) or not math.isfinite(item['value'])):
+        if item['recipe'] == 'uniform' and (type(item.get('value')) not in (int, float, bool) or not finite(item['value']) or type(item['value']) is bool and item['dtype'] != 'bool'):
             raise ValueError('uniform recipe requires a finite numeric value')
-        if item['dtype'] not in ('float16', 'bfloat16', 'float32'):
-            raise ValueError('unsupported fixture dtype')
+        validate_fixture(item)
+    scalars = case.get('runtime_scalars', {})
+    reset = case.get('requires_reset_before_each_launch', False)
+    mutated = case.get('mutated_inputs', [])
+    if type(reset) is not bool or not isinstance(mutated, list) or any(name not in names for name in mutated):
+        raise ValueError('input reset policy must name explicit input buffers')
+    if reset != bool(mutated) or len(set(mutated)) != len(mutated):
+        raise ValueError('in-place fixtures need an explicit nonempty unique mutated-input list')
+    if reset and any(item.get('alias_of') for item in case['inputs']):
+        raise ValueError('reset fixture cannot preserve an alias contract by independent copies')
+    if any(type(index) is not int or index < 0 for index in builder.get('result_path', [])):
+        raise ValueError('factory result path must contain nonnegative indices')
+    if not isinstance(scalars, dict) or any(not finite(v) for v in scalars.values()):
+        raise ValueError('runtime_scalars must contain finite explicit values')
     values = case.get('input_values', {})
     sources = case.get('input_value_sources', {})
     if set(values) != set(sources):
@@ -131,10 +169,24 @@ def validate_case(case, snapshot, root=ROOT):
     by_name = {i['name']: i for i in case['inputs']}
     for name, value in values.items():
         origin = sources[name]
-        if origin.get('kind') != 'shape':
-            raise ValueError('this suite currently binds explicit shape values only')
-        actual = by_name[origin['input']]['shape'][origin['axis']]
-        if type(value) is not int or actual != value:
+        if origin.get('kind') == 'shape':
+            actual = by_name[origin['input']]['shape'][origin['axis']]
+            agrees = type(value) is int and actual == value
+        elif origin.get('kind') == 'scalar':
+            agrees = name in scalars and scalars[name] == value
+        elif origin.get('kind') == 'tensor_recipe':
+            item = by_name[origin['input']]
+            agrees = isinstance(value, dict) and value.get('shape') == item['shape']
+            if agrees and value.get('kind') == 'uniform_tensor':
+                agrees = item['recipe'] in ('uniform', 'ones', 'zeros') and next(recipe_values(item)) == value.get('value')
+            elif agrees and value.get('kind') == 'tensor':
+                supplied = value.get('values', [])
+                agrees = isinstance(supplied, list) and len(supplied) == math.prod(item['shape']) and all(a == b for a, b in zip(supplied, recipe_values(item), strict=True))
+            else:
+                agrees = False
+        else:
+            raise ValueError('unsupported explicit input value source')
+        if not agrees:
             raise ValueError(f'input_values and runtime recipe disagree: {name}')
     digest(case)  # Reject non-JSON/non-finite parameters before importing source.
 
@@ -144,12 +196,35 @@ def load_suite(root=ROOT):
     suite = load_yaml(root / 'cases.yaml')
     if suite.get('schema_version') != 'tileops-explicit-cases/v1' or suite['snapshot'] != snapshot['id']:
         raise ValueError('case/snapshot schema or identity mismatch')
+    resolution_keys = set()
+    for resolution in suite.get('manifest_resolutions', ()):
+        key = (resolution['op_id'], resolution['registration_key'])
+        definition = resolution['definition']
+        if key in resolution_keys or not resolution.get('evidence'):
+            raise ValueError('source resolution needs unique identity and evidence')
+        resolution_keys.add(key)
+        path = inside(root / snapshot['source_root'], definition['path'])
+        if definition['path'] not in snapshot['files'] or not symbol_exists(path, definition['symbol']):
+            raise ValueError('source resolution must name an original source definition')
     ids = set()
     for case in suite['cases']:
         if case['id'] in ids:
             raise ValueError('duplicate case id')
         ids.add(case['id'])
         validate_case(case, snapshot, root)
+    covered = {(ref['kernel']['path'], ref['kernel']['symbol'])
+               for case in suite['cases'] for ref in case_coverage(case)}
+    exclusions = set()
+    for exclusion in suite.get('declaration_exclusions', ()):
+        key = (exclusion['path'], exclusion['symbol'])
+        if key in exclusions or key in covered:
+            raise ValueError('excluded declaration is duplicated or has a case')
+        exclusions.add(key)
+        if exclusion.get('kind') not in ('abstract_abc', 'incomplete_protocol_base') or not exclusion.get('reason') or not exclusion.get('evidence'):
+            raise ValueError('non-independent declaration requires audited classification and evidence')
+        path = inside(root / snapshot['source_root'], exclusion['path'])
+        if exclusion['path'] not in snapshot['files'] or not symbol_exists(path, exclusion['symbol']):
+            raise ValueError('excluded declaration must name an original source definition')
     return suite, snapshot
 
 
@@ -204,8 +279,12 @@ def build_source(case, root=ROOT):
             pass
         else:
             raise TypeError('factory_to_jit must not call a JIT as an ordinary factory')
-        inspect.signature(source).bind(**spec['arguments'])
-        source = source(**spec['arguments'])
+        arguments = dict(spec['arguments'])
+        arguments.update({name: original_record(record) for name, record in spec.get('record_arguments', {}).items()})
+        inspect.signature(source).bind(**arguments)
+        source = source(**arguments)
+        from .fixture_values import select_factory_result
+        source = select_factory_result(source, spec.get('result_path', ()))
     jit = find_jit(source)
     signature = getattr(jit, 'signature', None)
     if signature is None:

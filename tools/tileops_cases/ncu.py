@@ -78,6 +78,7 @@ def runtime_state(directory, warmup):
     from tools.tileops_cases.core import build_source
     from tools.tileops_cases.run import find_case
     from tools.tileops_cases.inputs import generate_inputs
+    from tools.tileops_cases.fixture_values import launch_arguments, launch_buffer_copy
     from tilesight_for_tilelang.model.work.source import resolve_source_dimension
     entry = read(directory / 'entry.json')
     case, _ = find_case(entry['factory_args']['case_id'])
@@ -95,10 +96,12 @@ def runtime_state(directory, warmup):
                      if fn.attrs is not None and 'global_symbol' in fn.attrs)
     if len(symbols) != 1:
         raise ValueError(f'need exactly one exported device symbol, got {symbols}')
-    inputs = generate_inputs(case, torch.device('cuda', 0))
+    buffers = generate_inputs(case, torch.device('cuda', 0))
     returned = None
     for _ in range(max(1, warmup)):
+        inputs = launch_arguments(case, prim, compiled.out_idx, launch_buffer_copy(case, buffers))
         returned = compiled(*inputs)
+    inputs = launch_arguments(case, prim, compiled.out_idx, launch_buffer_copy(case, buffers))
     torch.cuda.synchronize()
     outputs = list(returned) if isinstance(returned, (tuple, list)) else [returned]
     output_positions = list(compiled.out_idx)
@@ -106,15 +109,18 @@ def runtime_state(directory, warmup):
         raise ValueError('compiled output count differs from out_idx')
     by_position = dict(zip(output_positions, outputs))
     iterator = iter(inputs)
-    bindings = {**entry['factory_args'], **case['input_values']}
+    bindings = {**entry['factory_args'], **case['input_values'], **case.get('runtime_scalars', {})}
     specs = []
     for index, parameter in enumerate(prim.params):
         if parameter not in prim.buffer_map:
             name = str(parameter.name)
             if name not in bindings:
                 raise ValueError('unresolved scalar ABI parameter: ' + name)
+            actual = next(iterator)
+            if actual != bindings[name]:
+                raise ValueError('actual scalar differs from recorded binding: ' + name)
             specs.append({'parameter_index': index, 'name': name, 'kind': 'scalar',
-                          'value': bindings[name], 'origin': 'explicit shape binding'})
+                          'value': actual, 'origin': 'explicit runtime scalar'})
             continue
         buffer = prim.buffer_map[parameter]
         tensor = by_position[index] if index in by_position else next(iterator)
@@ -136,7 +142,11 @@ def runtime_state(directory, warmup):
         '--format=csv,noheader,nounits'], text=True).strip()
     runtime = {'target_symbol': symbols[0], 'inputs': specs, 'compile_options': options,
                'resolved_compile_options': resolved_options,
-               'case_input_recipe': case['inputs'], 'input_values': case['input_values'],
+        'case_input_recipe': case['inputs'], 'input_values': case['input_values'],
+        'runtime_scalars': case.get('runtime_scalars', {}),
+        'input_reset_policy': {'reset_each_launch': case.get('requires_reset_before_each_launch', False),
+                               'mutated_inputs': case.get('mutated_inputs', []),
+                               'capture_copies_prepared_before_profiler_start': True},
                'device_uuid': uuid, 'device_name': props.name, 'sm_count': props.multi_processor_count,
                'environment': environment}
     return compiled, inputs, runtime
@@ -164,7 +174,7 @@ def driver(args):
     compiled, inputs, state = runtime_state(directory, args.warmup)
     expected = read(directory / 'runtime.json')
     for field in ('target_symbol', 'inputs', 'compile_options', 'case_input_recipe',
-                  'input_values', 'device_uuid', 'device_name', 'sm_count', 'resolved_compile_options'):
+                  'input_values', 'runtime_scalars', 'input_reset_policy', 'device_uuid', 'device_name', 'sm_count', 'resolved_compile_options'):
         if state[field] != expected[field]:
             raise ValueError('driver runtime identity changed: ' + field)
     write_json(args.receipt, {**receipt_identity_fields(manifest),
@@ -175,6 +185,7 @@ def driver(args):
         'resolved_compile_options': state['resolved_compile_options'],
         'compile_options_artifact': artifact(directory / 'compile-options.json'),
         'case_input_recipe': state['case_input_recipe'], 'input_values': state['input_values'],
+        'runtime_scalars': state['runtime_scalars'], 'input_reset_policy': state['input_reset_policy'],
         'correctness_validation': 'not_run; original deterministic fixture, not a numerical accuracy gate'})
     torch.cuda.cudart().cudaProfilerStart()
     try:
@@ -207,6 +218,8 @@ def capture(args):
     from tilesight_tilelang_runtime.joint import run_joint
     from tilesight_tilelang_runtime.report import build_report, export_report
     state = read(args.output / 'runtime.json')
+    if state.get('input_reset_policy', {}).get('reset_each_launch') and args.replay_mode != 'application':
+        raise ValueError('in-place fixtures require application replay with pristine inputs each launch')
     if state['device_uuid'] != args.expected_uuid:
         raise ValueError('probe UUID differs from capture request')
     receipt = args.output.resolve() / 'receipt.json'
