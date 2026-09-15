@@ -1,0 +1,2 @@
+# Snapshot bytes must survive Windows checkout without line-ending conversion.
+sources/** -text

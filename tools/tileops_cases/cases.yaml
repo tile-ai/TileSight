@@ -1,0 +1,110 @@
+schema_version: tileops-explicit-cases/v1
+snapshot: tileops-ec7637d9
+cases:
+  - id: gemm-ws-f16-8192
+    op: GemmFwdOp
+    kernel: {path: src/tileops/kernels/gemm/dense.py, symbol: GemmKernel}
+    builder:
+      path: src/tileops/kernels/gemm/dense.py
+      symbol: _gemm_kernel
+      form: factory_to_jit
+      arguments: {m: 8192, n: 8192, k: 8192, trans_a: false, trans_b: true,
+                  dtype: float16, sm_count: 132, traced: false}
+      tir_arguments: {block_m: 128, block_n: 128, block_k: 64, num_stages: 4, panel_size: 16}
+    selection: explicit_test_configuration_not_op_default
+    applicability: [H200, fp16, dense_contiguous, innermost_bytes_aligned_16]
+    target: {architecture: sm_90a, device_class: NVIDIA H200, sm_count: 132}
+    input_values: {}
+    input_value_sources: {}
+    inputs:
+      - {name: a, shape: [8192, 8192], dtype: float16, strides: [8192, 1], offset: 0,
+         recipe: normal, seed: 1001}
+      - {name: b, shape: [8192, 8192], dtype: float16, strides: [8192, 1], offset: 0,
+         recipe: normal, seed: 1002}
+
+  - id: gqa-ws-f16-s8192-h16-kv4-d128
+    op: GroupedQueryAttentionDenseFwdOp
+    kernel: {path: src/tileops/kernels/attention/gqa_dense.py, symbol: GQADenseWsKernel}
+    builder:
+      path: src/tileops/kernels/attention/gqa_dense.py
+      symbol: _gqa_dense_ws_kernel
+      form: jit
+      arguments: {}
+      tir_arguments: {B: 1, H: 16, Hkv: 4, D: 128, is_causal: false,
+                      sm_scale: null, softcap: 0.0, dtype: float16,
+                      block_M: 128, block_N: 128, nsK: 2, nsV: 2, threads: 384}
+    selection: explicit_test_configuration_not_op_default
+    applicability: [H200, dense_BSHD, noncausal, no_rope, no_softcap]
+    target: {architecture: sm_90a, device_class: NVIDIA H200, sm_count: 132}
+    input_values: {seq_len_q: 8192, seq_len_kv: 8192}
+    input_value_sources:
+      seq_len_q: {input: Q, kind: shape, axis: 1}
+      seq_len_kv: {input: K, kind: shape, axis: 1}
+    inputs:
+      - {name: Q, shape: [1, 8192, 16, 128], dtype: float16, strides: [16777216, 2048, 128, 1], offset: 0,
+         recipe: normal, seed: 2001}
+      - {name: K, shape: [1, 8192, 4, 128], dtype: float16, strides: [4194304, 512, 128, 1], offset: 0,
+         recipe: normal, seed: 2002}
+      - {name: V, shape: [1, 8192, 4, 128], dtype: float16, strides: [4194304, 512, 128, 1], offset: 0,
+         recipe: normal, seed: 2003}
+
+  - id: sum-simple-f16-8192x8192
+    op: SumFwdOp
+    kernel: {path: src/tileops/kernels/reduction/reduce.py, symbol: ReduceKernel}
+    builder:
+      path: src/tileops/kernels/reduction/reduce.py
+      symbol: ReduceKernel._simple_reduce_kernel
+      form: factory_to_jit
+      arguments: {M: 8192, N: 8192, op_kind: sum, dtype: float16}
+      tir_arguments: {block_m: 1, threads: 256}
+    selection: explicit_simple_leaf_not_op_default
+    applicability: [H200, contiguous_rows, reduce_last_axis]
+    target: {architecture: sm_90a, device_class: NVIDIA H200, sm_count: 132}
+    input_values: {}
+    input_value_sources: {}
+    inputs:
+      - {name: x, shape: [8192, 8192], dtype: float16, strides: [8192, 1], offset: 0,
+         recipe: normal, seed: 3001}
+
+  - id: gelu-regcopy-bf16-67108864
+    op: GeluFwdOp
+    kernel: {path: src/tileops/kernels/elementwise/activations.py, symbol: GeluFwdKernel}
+    builder:
+      path: src/tileops/kernels/elementwise/_builders.py
+      symbol: _make_unary_regcopy
+      form: factory_to_jit
+      shim: gelu_regcopy
+      arguments: {N: 67108864, dtype: bfloat16, output_dtype: bfloat16,
+                  threads: 128, num_per_thread: 16}
+      tir_arguments: {threads_arg: 128, npt_arg: 16}
+    selection: explicit_regcopy_leaf_not_op_default
+    applicability: [H200, approximate_none, contiguous_bfloat16, full_tiles]
+    target: {architecture: sm_90a, device_class: NVIDIA H200, sm_count: 132}
+    input_values: {}
+    input_value_sources: {}
+    inputs:
+      - {name: x, shape: [67108864], dtype: bfloat16, strides: [1], offset: 0,
+         recipe: normal, seed: 4001}
+
+  - id: groupnorm-affine-f16-m8192-d256
+    op: GroupNormFwdOp
+    kernel: {path: src/tileops/kernels/norm/group_norm.py, symbol: GroupNormKernel}
+    builder:
+      path: src/tileops/kernels/norm/group_norm.py
+      symbol: _group_norm_kernel
+      form: factory_to_jit
+      arguments: {M: 8192, D: 256, eps: 0.00001, dtype: float16,
+                  num_groups: 8, channels_per_group: 4}
+      tir_arguments: {block_m: 1, threads: 128}
+    selection: explicit_affine_leaf_not_op_default
+    applicability: [H200, original_N1024_C32_spatial64, contiguous_reshaped_rows, affine]
+    target: {architecture: sm_90a, device_class: NVIDIA H200, sm_count: 132}
+    input_values: {}
+    input_value_sources: {}
+    inputs:
+      - {name: x, shape: [8192, 256], dtype: float16, strides: [256, 1], offset: 0,
+         recipe: normal, seed: 5001}
+      - {name: weight, shape: [32], dtype: float16, strides: [1], offset: 0,
+         recipe: ones, seed: 5002}
+      - {name: bias, shape: [32], dtype: float16, strides: [1], offset: 0,
+         recipe: zeros, seed: 5003}
