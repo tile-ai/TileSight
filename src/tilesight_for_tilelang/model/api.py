@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
+from tilesight_for_tilelang.contracts import canonical_json
 from tilesight_for_tilelang.model.backends.tilesight import (
     CompositeContractEvidence,
     CompositeLatencyEvidence,
@@ -31,6 +32,16 @@ from tilesight_for_tilelang.model.graph.regions import (
 )
 
 from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, SourceProfileStatus
+
+
+def _model_json_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Copy entry data into the plain JSON representation used by model contracts.
+
+    A shallow dict copy retains KernelEntry's nested frozen mappings. Keep the
+    entry immutable, and normalize once at the boundary rather than weakening
+    WorkEvidence validation or stringifying unsupported values in reports.
+    """
+    return json.loads(canonical_json(dict(values)))
 
 
 @dataclass(frozen=True)
@@ -163,6 +174,8 @@ def profile_source_primfunc(
 ) -> SourceTileSightProfile:
     """Profile one PrimFunc without compiling or querying a CUDA device."""
 
+    model_parameters = _model_json_parameters(model_parameters)
+    specialization = _model_json_parameters(specialization or {})
     source = build_source_dag(
         prim_func,
         kernel_id=kernel_id,
@@ -314,11 +327,13 @@ def profile_source_file(
         source_root=None if source_root is None else str(source_root),
     )
     resolved = resolve_kernel_entry(entry)
+    model_parameters = _model_json_parameters(entry.factory_args)
+    model_specialization = _model_json_parameters(entry.specialization)
     profile = profile_source_primfunc(
         resolved.prim_func,
         kernel_id=kernel_id or function,
-        model_parameters=entry.factory_args,
-        specialization=entry.specialization,
+        model_parameters=model_parameters,
+        specialization=model_specialization,
         source_ref=resolved.artifact.canonical_file,
         tilesight_source_root=tilesight_source_root,
         input_values=input_values,
@@ -327,8 +342,8 @@ def profile_source_file(
         status=profile.status,
         entry={
             **asdict(resolved.artifact),
-            "factory_args": dict(entry.factory_args),
-            "specialization": dict(entry.specialization),
+            "factory_args": model_parameters,
+            "specialization": model_specialization,
             **({"source_root": str(Path(source_root).expanduser().resolve())} if source_root is not None else {}),
         },
         source_dag=profile.source_dag,
