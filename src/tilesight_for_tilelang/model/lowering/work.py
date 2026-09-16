@@ -73,15 +73,9 @@ def _scalar_participation(operation, facts, thread_axes, bindings):
     if not conditions:
         return total, total, "exact", evidence
 
-    from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver, parse_input_values
+    from tilesight_for_tilelang.model.values.resolver import replay_workload_resolver
 
-    root = regions[semantic.root_region_id]
-    parameters = dict(root.source.details.get("workload_parameters", {}))
-    parameters.update(bindings)
-    parameters, tensors, _ = parse_input_values(
-        semantic, parameters, root.source.details.get("workload_input_values", {})
-    )
-    resolver = WorkloadValueResolver(semantic, parameters, tensors)
+    resolver = replay_workload_resolver(semantic, bindings)
     # Flatten only logically conjunctive constraints. This keeps a known lane
     # guard usable even when another conjunct depends on unavailable data.
     terms = []

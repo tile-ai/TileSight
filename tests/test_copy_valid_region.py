@@ -108,7 +108,7 @@ def test_explicit_predicate_is_not_silently_ignored(monkeypatch, predicate, expe
     facts.buffers['a'].scope = 'global'
     facts.semantic = object()
     facts.accesses['read'].predicate_expr_id = 'predicate'
-    monkeypatch.setattr(valid_region, 'WorkloadValueResolver', lambda *args: NS(
+    monkeypatch.setattr(valid_region, 'replay_workload_resolver', lambda *args: NS(
         evaluate=lambda *args: NS(exact=predicate)))
     proof, = valid_region.project_copy_valid_regions(op, facts, {}, {'read': 128, 'write': 64})
     assert (proof.status, proof.used_bytes) == (expected_status, expected_bytes)

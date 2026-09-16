@@ -52,6 +52,25 @@ tilesight-tilelang-source tools/fixtures/workload-values-20260910/quantity_kerne
 不能直接填写内部 workspace 的计数器。重复名称、形状冲突、类型冲突或非法值报 `SOURCE_INPUT_INVALID`。
 输入描述会复制为独立记录；调用后修改原列表不会改变已经分析的输入快照。
 
+如果 Python 名称与 TIR 名称不同，或几个标量参数在 TIR 中同名，可以显式指定参数位置：
+
+```python
+input_values = {
+    "alpha_pre": {"kind": "scalar", "parameter_index": 5,
+                  "dtype": "float32", "value": 0.1},
+    "alpha_post": {"kind": "scalar", "parameter_index": 6,
+                   "dtype": "float32", "value": 0.2},
+}
+```
+
+`parameter_index` 是当前 **PrimFunc.params 从 0 开始的位置**，包括 buffer 和输出参数占据的位置；
+不是 Python wrapper 的参数位置，也不是过滤输出后的调用位置。外层 `alpha_pre` 等只作记录标签，
+不会额外绑定同名的 TIR 参数。描述中的四个字段必须齐全，位置必须指向标量，dtype 必须与 TIR 相同。
+无歧义的旧名称输入仍可使用。名称输入、位置输入和运行参数若指向同一身份，数值必须一致，否则报错。
+
+报告 `value_analysis.inputs` 保留标签、参数位置、TIR 名称、dtype、值及原始描述，后续工作量和访存查询
+使用相同身份重建。位置不保证跨源码版本稳定：更新 kernel 后应核对签名；固定测例同时记录上游版本和 TIR 摘要。
+
 `runtime_arguments` 是 `profile_source_primfunc()` 的已有可选接口，位置必须与 **PrimFunc 参数顺序**一致。
 它提供 tensor 元数据以及实际标量；不是任意 Python wrapper 的 `forward()` 参数列表。
 wrapper 可能插入输出、重排参数。没有明确映射时，扫描工具保存 wrapper 参数用于审计，但不将它们直接冒充 PrimFunc 参数。

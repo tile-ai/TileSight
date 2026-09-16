@@ -173,7 +173,8 @@ def validate_case(case, snapshot, root=ROOT):
             actual = by_name[origin['input']]['shape'][origin['axis']]
             agrees = type(value) is int and actual == value
         elif origin.get('kind') == 'scalar':
-            agrees = name in scalars and scalars[name] == value
+            declared = value.get('value') if isinstance(value, dict) and value.get('kind') == 'scalar' else value
+            agrees = name in scalars and scalars[name] == declared
         elif origin.get('kind') == 'tensor_recipe':
             item = by_name[origin['input']]
             agrees = isinstance(value, dict) and value.get('shape') == item['shape']

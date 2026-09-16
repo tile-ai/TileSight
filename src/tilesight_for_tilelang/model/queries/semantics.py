@@ -359,10 +359,8 @@ class SourceSemanticIndex:
         details = getattr(getattr(root, 'source', None), 'details', {})
         if details.get('workload_value_schema') != '1':
             return None  # Historical frozen bundles predate parameter identities.
-        from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver, parse_input_values
-        parameters, tensors, _ = parse_input_values(self.semantic,
-            details.get('workload_parameters', {}), details.get('workload_input_values', {}))
-        return WorkloadValueResolver(self.semantic, parameters, tensors)
+        from tilesight_for_tilelang.model.values.resolver import replay_workload_resolver
+        return replay_workload_resolver(self.semantic)
 
     def branch_side(self, region_id: str, control: object) -> str | None:
         if control.true_region_id and self.descendant(

@@ -12,6 +12,7 @@ from tilesight_for_tilelang.contracts.source.regions import SourceBinding, Buffe
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
+from tilesight_for_tilelang.contracts.source.regions import PositionalScalarBinding
 
 from tilesight_for_tilelang.model.graph.partition import (
     ParameterizedSelectorProof,
@@ -93,8 +94,16 @@ def build_source_binding_context(
         for key, value in sorted((scalar_parameters or {}).items())
         if type(value) in {int, float, bool, str}
     }
+    positional_scalars = []
     if prim_func is not None:
+        from tilesight_for_tilelang.model.values.resolver import external_scalar_registry
+        scalar_registry = external_scalar_registry(source_dag.bundle.semantic)
         buffer_map = prim_func.buffer_map
+        scalar_name_counts = {}
+        for param in prim_func.params:
+            if param not in buffer_map:
+                name = str(getattr(param, "name", param))
+                scalar_name_counts[name] = scalar_name_counts.get(name, 0) + 1
         runtime_by_name: dict[str, list[tuple[int, int | float | bool]]] = {}
         for index, (param, argument) in enumerate(
             zip(prim_func.params, runtime_arguments)
@@ -105,14 +114,15 @@ def build_source_binding_context(
             if value is None:
                 continue
             name = str(getattr(param, "name", param))
+            positional_scalars.append(PositionalScalarBinding(
+                index, name, str(param.dtype), value, (f"runtime_scalar_argument:{index}",)
+            ))
             runtime_by_name.setdefault(name, []).append((index, value))
         for name, candidates in runtime_by_name.items():
-            distinct = {value for _index, value in candidates}
-            if len(distinct) != 1:
-                # TIR may reuse a display name for distinct SSA scalar params.
-                # A name-only binding is then not a valid identity proof.
-                continue
             index, value = candidates[0]
+            if scalar_name_counts[name] != 1 or scalar_registry.get(name) != {("parameter", index)}:
+                # Equal values do not make distinct parameter identities equal.
+                continue
             existing = scalar_by_name.get(name)
             if existing is not None and existing.value != value:
                 raise ValueError(
@@ -184,7 +194,7 @@ def build_source_binding_context(
     evidence = tuple(
         dict.fromkeys(
             evidence_id
-            for item in (*scalar, *buffers, *scalar_buffer_values)
+            for item in (*scalar, *buffers, *scalar_buffer_values, *positional_scalars)
             for evidence_id in item.evidence_ids
         )
     )
@@ -193,6 +203,7 @@ def build_source_binding_context(
         buffers,
         scalar_buffer_values,
         evidence_ids=evidence,
+        positional_scalars=tuple(positional_scalars),
     )
 
 

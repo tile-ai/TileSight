@@ -1,5 +1,7 @@
 # TileOps 未完成模型 latency 清单（2026-09-16）
 
+后续进展：[参数身份绑定验证](scalar-parameter-identity-binding-20260916-cn.md)新增 MHC Pre、MHA Decode 不分片两项完整输出，累计变为 **238/272**，剩余 **34** 项。MHA 分片版的绑定已修复，后续卡在工作量求值。下文保留修复前的 236/272 统计快照，不混写为一次新全仓扫描。GatedDeltaNet 六项按用户要求暂缓，等待其 refactor。
+
 ## 统计口径
 
 修复已推送到 GitLab main：`379f90f`（输入比较）、`f724270`（模型 API JSON 边界）。固定 TileOps 源码为 `ec7637d9bc886aceb861a4c99782ac9b42c614cf`。

@@ -39,7 +39,7 @@ def _number(value: Any) -> bool:
 
 
 def external_scalar_id(details):
-    """Canonical identity; names are only the unambiguous public lookup key."""
+    """Canonical identity; display names need not be unique."""
     if "parameter_index" in details:
         return ("parameter", details["parameter_index"])
     if "shape_parameter_index" in details and "shape_dimension" in details:
@@ -60,10 +60,49 @@ def external_scalar_registry(semantic):
     return registry
 
 
+def validate_scalar_descriptor(specs, label, descriptor):
+    """Resolve an explicit input against this PrimFunc's scalar parameter table.
+
+    Shared by source analysis and the test runner's runtime argument assembly.
+    The caller's label is provenance, never an alias for a TIR display name.
+    """
+    if not isinstance(descriptor, Mapping) or set(descriptor) != {
+        "kind", "parameter_index", "dtype", "value"
+    } or descriptor.get("kind") != "scalar":
+        raise SourceValueError("SOURCE_INPUT_INVALID", "invalid scalar descriptor", input=label)
+    index = descriptor["parameter_index"]
+    candidates = [s for s in specs if s["index"] == index]
+    if type(index) is not int or index < 0 or len(candidates) != 1:
+        raise SourceValueError("SOURCE_INPUT_INVALID", "unknown scalar parameter index",
+                               input=label, parameter_index=index)
+    spec = candidates[0]
+    if descriptor["dtype"] != spec["dtype"]:
+        raise SourceValueError("SOURCE_INPUT_INVALID", "scalar dtype conflicts with TIR",
+                               input=label, parameter_index=index, expected_dtype=spec["dtype"])
+    _validate_scalar_value(descriptor["value"], spec["dtype"], label)
+    return spec
+
+
+def _validate_scalar_value(value, dtype, label):
+    if not _number(value):
+        raise SourceValueError("SOURCE_INPUT_INVALID", "scalar requires a finite number", input=label)
+    if dtype.startswith(("int", "uint", "bool")):
+        if type(value) not in (int, bool):
+            raise SourceValueError("SOURCE_INPUT_INVALID", "integer scalar requires an integer value", input=label)
+        if dtype == "bool":
+            low, high = 0, 1
+        else:
+            bits = int(dtype.removeprefix("uint").removeprefix("int"))
+            low, high = ((0, (1 << bits) - 1) if dtype.startswith("uint")
+                         else (-(1 << (bits - 1)), (1 << (bits - 1)) - 1))
+        if not low <= value <= high:
+            raise SourceValueError("SOURCE_INPUT_INVALID", "scalar value is out of dtype range", input=label)
+
+
 def parse_input_values(
     semantic, parameters: Mapping[str, Any], supplied: Mapping[str, Any] | None
 ):
-    """Bind public names once to explicit external identities; never workspace."""
+    """Bind names or scalar descriptors to external identities; never workspace."""
     if supplied is not None and not isinstance(supplied, Mapping):
         raise SourceValueError("SOURCE_INPUT_INVALID", "input_values must be an object")
     external = {}
@@ -71,20 +110,41 @@ def parse_input_values(
         details = dict(buffer.source.details)
         if "parameter_index" in details:
             external.setdefault(buffer.name, []).append(buffer)
-    scalar_specs = dict(semantic.regions[0].source.details).get("scalar_parameters", ())
+    root = next(r for r in semantic.regions if r.id == semantic.root_region_id)
+    scalar_specs = root.source.details.get("scalar_parameters", ())
     scalar_names = {}
     for item in scalar_specs:
         scalar_names.setdefault(item["name"], []).append(item)
     registry = external_scalar_registry(semantic)
-    for name in parameters:
-        if name in registry and len(registry[name]) != 1:
+    for name, value in parameters.items():
+        if _number(value) and name in registry and len(registry[name]) != 1:
             raise SourceValueError(
                 "SOURCE_INPUT_INVALID", "ambiguous external scalar binding", input=name
             )
     scalars = dict(parameters)
     tensors = {}
     records = []
+    identity_values = {
+        next(iter(identities)): parameters[name]
+        for name, identities in registry.items()
+        if len(identities) == 1 and name in parameters and _number(parameters[name])
+    }
+
+    def bind_identity(identity, value, label):
+        if identity in identity_values and identity_values[identity] != value:
+            raise SourceValueError("SOURCE_INPUT_INVALID", "conflicting scalar identity input",
+                                   input=label, external_identity=identity)
+        identity_values[identity] = value
+
     for name, value in sorted((supplied or {}).items()):
+        if isinstance(value, Mapping) and value.get("kind") == "scalar":
+            spec = validate_scalar_descriptor(scalar_specs, name, value)
+            identity = ("parameter", spec["index"])
+            bind_identity(identity, value["value"], name)
+            records.append(dict(name=name, parameter_index=spec["index"],
+                                external_identity=identity, tir_name=spec["name"],
+                                dtype=spec["dtype"], value=value["value"], description=dict(value)))
+            continue
         identities = registry.get(name, set())
         if len(identities) > 1:
             raise SourceValueError(
@@ -109,6 +169,7 @@ def parse_input_values(
                         "SOURCE_INPUT_INVALID", "conflicting shape input", input=name
                     )
                 scalars[name] = value
+                bind_identity(identity, value, name)
                 records.append(dict(name=name, external_identity=identity, value=value))
                 continue
         if not candidates and name in scalar_names and _number(value):
@@ -119,20 +180,13 @@ def parse_input_values(
                     input=name,
                 )
             dtype = scalar_names[name][0].get("dtype", "")
-            if dtype.startswith(("int", "uint", "bool")) and type(value) not in (
-                int,
-                bool,
-            ):
-                raise SourceValueError(
-                    "SOURCE_INPUT_INVALID",
-                    "integer scalar requires an integer value",
-                    input=name,
-                )
+            _validate_scalar_value(value, dtype, name)
             if name in scalars and scalars[name] != value:
                 raise SourceValueError(
                     "SOURCE_INPUT_INVALID", "conflicting scalar input", input=name
                 )
             scalars[name] = value
+            bind_identity(("parameter", scalar_names[name][0]["index"]), value, name)
             records.append(
                 dict(
                     name=name,
@@ -244,10 +298,25 @@ def parse_input_values(
     return scalars, tensors, tuple(records)
 
 
+def replay_workload_resolver(semantic, parameters=None):
+    """Restore entry identities for downstream work, predicates and addresses."""
+    root = next(r for r in semantic.regions if r.id == semantic.root_region_id)
+    stored = dict(root.source.details.get("workload_parameters", {}))
+    registry = external_scalar_registry(semantic)
+    for key, value in (parameters or {}).items():
+        if key in registry and key in stored and stored[key] != value:
+            raise SourceValueError("SOURCE_INPUT_INVALID", "conflicting replay scalar binding", input=key)
+        stored[key] = value
+    parameters, tensors, records = parse_input_values(
+        semantic, stored, root.source.details.get("workload_input_values", {})
+    )
+    return WorkloadValueResolver(semantic, parameters, tensors, scalar_bindings=records)
+
+
 class WorkloadValueResolver:
     """Read-only, use-site scoped queries; no name-to-buffer-content inference."""
 
-    def __init__(self, semantic, parameters=None, tensors=None):
+    def __init__(self, semantic, parameters=None, tensors=None, *, scalar_bindings=()):
         self.semantic = semantic
         self.values = SemanticValueIndex(semantic)
         self.expressions = self.values.expressions
@@ -258,11 +327,26 @@ class WorkloadValueResolver:
         self.scalar_values = {
             next(iter(ids)): self.parameters[name]
             for name, ids in registry.items()
-            if len(ids) == 1 and name in self.parameters
+            if len(ids) == 1 and name in self.parameters and _number(self.parameters[name])
         }
         self.ambiguous_scalar_names = {
             name for name, ids in registry.items() if len(ids) != 1
         }
+        self.scalar_input_labels = {
+            next(iter(ids)): name for name, ids in registry.items()
+            if len(ids) == 1 and name in self.parameters and _number(self.parameters[name])
+        }
+        for record in scalar_bindings:
+            if "buffer_fact_id" in record:
+                continue
+            identity = (tuple(record["external_identity"]) if "external_identity" in record
+                        else ("parameter", record["parameter_index"]))
+            value = record["value"]
+            if identity in self.scalar_values and self.scalar_values[identity] != value:
+                raise SourceValueError("SOURCE_INPUT_INVALID", "conflicting scalar identity input",
+                                       input=record["name"], external_identity=identity)
+            self.scalar_values[identity] = value
+            self.scalar_input_labels.setdefault(identity, record["name"])
         self.tensors = dict(tensors or {})
         self.axes = {x.id: x for x in semantic.axes}
         self.buffers = {x.id: x for x in semantic.buffers}
@@ -348,7 +432,7 @@ class WorkloadValueResolver:
                 )
             external_name = details.get("external_symbol_name")
             if external_name is not None:
-                if external_name in self.ambiguous_scalar_names:
+                if external_name in self.ambiguous_scalar_names and _number(self.parameters.get(external_name)):
                     raise SourceValueError(
                         "SOURCE_INPUT_INVALID",
                         "ambiguous external scalar name",
@@ -362,7 +446,8 @@ class WorkloadValueResolver:
                 value = self.scalar_values.get(identity)
                 if _number(value):
                     return QuantityValue(
-                        value, value, (expression_id,), (external_name,)
+                        value, value, (expression_id,),
+                        (self.scalar_input_labels.get(identity, external_name),)
                     )
                 return QuantityValue(
                     facts=(expression_id,),

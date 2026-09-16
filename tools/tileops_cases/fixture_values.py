@@ -140,6 +140,25 @@ def launch_arguments(case, prim, output_positions, tensors):
     """Match TileLang's explicit PrimFunc ABI; free shape Vars add no arguments."""
     scalars = case.get('runtime_scalars', {})
     remaining = set(scalars)
+    specs = [dict(index=i, name=str(p.name), dtype=str(getattr(p, 'dtype', '')))
+             for i, p in enumerate(prim.params) if p not in prim.buffer_map]
+    by_position = {}
+    descriptor_labels = set()
+    for label, descriptor in case.get('input_values', {}).items():
+        if not isinstance(descriptor, dict) or descriptor.get('kind') != 'scalar':
+            continue
+        from tilesight_for_tilelang.model.values.resolver import validate_scalar_descriptor
+        spec = validate_scalar_descriptor(specs, label, descriptor)
+        descriptor_labels.add(label)
+        if label not in scalars or scalars[label] != descriptor['value']:
+            raise ValueError('model and runtime scalar differ: ' + label)
+        index = spec['index']
+        if index in output_positions:
+            raise ValueError('scalar binding cannot target an automatic output')
+        prior = by_position.setdefault(index, (descriptor['value'], []))
+        if prior[0] != descriptor['value']:
+            raise ValueError('conflicting runtime scalar identity')
+        prior[1].append(label)
     iterator = iter(tensors)
     result = []
     for index, parameter in enumerate(prim.params):
@@ -149,8 +168,20 @@ def launch_arguments(case, prim, output_positions, tensors):
             result.append(next(iterator))
         else:
             name = str(parameter.name)
-            if name not in scalars:
+            if index in by_position:
+                value, labels = by_position[index]
+                # A separately supplied unambiguous name must agree as well.
+                if name in remaining and name not in descriptor_labels and sum(s['name'] == name for s in specs) == 1:
+                    if scalars[name] != value:
+                        raise ValueError('conflicting runtime scalar identity')
+                    remaining.remove(name)
+                result.append(value)
+                remaining.difference_update(labels)
+                continue
+            if name not in scalars or name in descriptor_labels:
                 raise ValueError('missing explicit runtime scalar: ' + name)
+            if sum(s['name'] == name for s in specs) != 1:
+                raise ValueError('ambiguous runtime scalar name: ' + name)
             result.append(scalars[name])
             remaining.remove(name)
     if remaining or next(iterator, None) is not None:

@@ -2,7 +2,7 @@
 from math import prod
 
 from tilesight_for_tilelang.contracts.work.valid_region import CopyValidRegion
-from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
+from tilesight_for_tilelang.model.values.resolver import replay_workload_resolver
 
 
 def uniform_intersection(lower, upper, extent, size):
@@ -26,7 +26,7 @@ def project_copy_valid_regions(operation, facts, bindings, requested_bytes):
     if operation.kind != "copy":
         return ()
     semantic = getattr(facts, "semantic", None)
-    resolver = WorkloadValueResolver(semantic, bindings) if semantic is not None else None
+    resolver = replay_workload_resolver(semantic, bindings) if semantic is not None else None
     result = []
     for access_id in operation.access_ids:
         access = facts.accesses[access_id]

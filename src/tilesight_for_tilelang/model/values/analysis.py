@@ -23,7 +23,7 @@ def prepare_source_values(source, parameters: Mapping[str, Any], input_values=No
 
     original = source.bundle.semantic
     parameters, tensors, inputs = parse_input_values(original, parameters, input_values)
-    resolver = WorkloadValueResolver(original, parameters, tensors)
+    resolver = WorkloadValueResolver(original, parameters, tensors, scalar_bindings=inputs)
     resolutions = []
     assumptions = []
     known_conditions = {}

@@ -14,6 +14,17 @@ class SourceBinding:
 
 
 @dataclass(frozen=True)
+class PositionalScalarBinding:
+    """One scalar runtime argument, indexed in the original PrimFunc ABI."""
+
+    parameter_index: int
+    name: str
+    dtype: str
+    value: int | float | bool
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class BufferShapeBinding:
     buffer_fact_id: str
     shape: tuple[int, ...]
@@ -47,6 +58,7 @@ class SourceBindingContext:
     loop_variables: tuple[SourceBinding, ...] = ()
     branch_decisions: tuple[BranchDecision, ...] = ()
     evidence_ids: tuple[str, ...] = ()
+    positional_scalars: tuple[PositionalScalarBinding, ...] = ()
 
     @property
     def scalar_values(self) -> dict[str, int | float | bool | str]:

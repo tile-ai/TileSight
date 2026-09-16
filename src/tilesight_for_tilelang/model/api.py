@@ -216,6 +216,14 @@ def profile_source_primfunc(
                 raise SourceValueError('SOURCE_INPUT_INVALID', 'runtime shape conflicts with scalar binding', input=name)
             bound_parameters[name] = value
     effective_values = dict(input_values or {})
+    for binding in binding_context.positional_scalars:
+        label = f"runtime_argument:{binding.parameter_index}"
+        while label in effective_values:
+            label = "runtime:" + label
+        effective_values[label] = {
+            "kind": "scalar", "parameter_index": binding.parameter_index,
+            "dtype": binding.dtype, "value": binding.value,
+        }
     for binding in binding_context.scalar_buffer_values:
         buffer = buffers[binding.buffer_fact_id]
         value = {'kind': 'uniform_tensor', 'shape': list(buffer.shape), 'value': binding.value}
