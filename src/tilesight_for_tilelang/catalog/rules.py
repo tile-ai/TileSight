@@ -175,6 +175,8 @@ STAGE_A_RULES = (
             "SEM.DECODER.GEMM.V1",
             "SEM.DECODER.WGMMA_GEMM.V1",
             "SEM.DECODER.REDUCE.V1",
+            "SEM.DECODER.ATOMICADD.V1",
+            "SEM.DECODER.ASYNC_COPY.V1",
         ),
         (),
         ("CONTRACT.VALIDATOR.CATALOG.V1",),
@@ -187,6 +189,8 @@ STAGE_A_RULES = (
             "TL.SEM.GEMM.V1",
             "TL.SEM.WGMMA_GEMM.V1",
             "TL.SEM.REDUCE.V1",
+            "TL.SEM.ATOMICADD.V1",
+            "TL.SEM.ASYNC_COPY.V1",
         ),
         test_ids=(
             "TEST.SEM.REGISTERED_SURFACES.001",

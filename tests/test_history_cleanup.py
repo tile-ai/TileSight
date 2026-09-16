@@ -56,7 +56,11 @@ def test_source_catalog_is_closed_and_has_no_artifact_executors():
 
     registry = build_stage_a_catalog()
     assert validate_catalog(registry).valid
-    assert len(registry.surfaces()) == 6
+    assert {s.id for s in registry.surfaces()} == {
+        "TL.SEM.ASYNC_COPY.V1", "TL.SEM.ATOMICADD.V1", "TL.SEM.COPY.V1",
+        "TL.SEM.FILL.V1", "TL.SEM.GEMM.V1", "TL.SEM.REDUCE.V1",
+        "TL.SEM.TMA_COPY.V1", "TL.SEM.WGMMA_GEMM.V1",
+    }
     assert all(isinstance(s, TileLangSurface) for s in registry.surfaces())
     assert all(c.kind != ComponentKind.PHYSICAL_EXTRACTOR for c in registry.components())
     for component in registry.components():

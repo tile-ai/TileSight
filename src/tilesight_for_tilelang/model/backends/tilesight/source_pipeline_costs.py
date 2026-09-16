@@ -426,13 +426,21 @@ def _bind_official_pipeline_costs(
     # Only known folding capability gaps select this explicit candidate path;
     # bad identity, missing access proof or contradictory dependencies still fail.
     periodic_reason = None
-    if finite_execution_class:
+    explicit_cta_copies = (
+        len(sync.actor_domains) == 1
+        and sync.actor_domains[0].actor_id == "actor:generic"
+        and any(a.kind == "cp_async_submit_group" for a in sync.actions)
+    )
+    if finite_execution_class or explicit_cta_copies:
         if data.status != "complete" or data.unresolved:
             raise ValueError("finite execution class requires complete access-version proof")
         if (data.projection_digest != content_digest(projection)
                 or projection.synchronization_digest != content_digest(sync)):
             raise ValueError("pipeline proof input identity mismatch")
-        periodic, periodic_reason = None, "explicit_finite_execution_class"
+        periodic, periodic_reason = None, (
+            "explicit_full_cta_copy_wait_finite_graph" if explicit_cta_copies
+            else "explicit_finite_execution_class"
+        )
     else:
         try:
             periodic = fold_source_pipeline(sync, projection, data)

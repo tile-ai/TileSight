@@ -95,6 +95,9 @@ SHUFFLE_CALL_RULES = (
         "xor",
         "source intrinsic XOR lane selection with width boundary semantics",
     ),
+    ShuffleCallRule(
+        "tl.shfl_up_sync", "up", "lane - delta within subgroup, otherwise own lane"
+    ),
 )
 _BY_CALL = {rule.operator: rule for rule in SHUFFLE_CALL_RULES}
 _BY_OPCODE = {rule.opcode: rule for rule in SHUFFLE_CALL_RULES}

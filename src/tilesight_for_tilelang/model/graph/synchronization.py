@@ -7,6 +7,8 @@ All identities below refer to the bound semantic bundle, never kernel names.
 
 from tilesight_for_tilelang.contracts.source.synchronization import BarrierContract, ActorThreadDomain, SyncAction, PipelineEvent, BarrierGeneration, CompletionConstraint, SourceSynchronizationPlan, validate_synchronization_plan, _validate_record_types, _has_cycle
 from collections import defaultdict
+from itertools import product
+from math import prod
 from dataclasses import dataclass, fields, is_dataclass
 from graphlib import CycleError, TopologicalSorter
 from types import UnionType
@@ -231,13 +233,32 @@ class _Builder:
         if proved is None:
             raise ValueError(f"unproved_actor_participants:{partition.actor_key}")
         axis_ids, members = proved
+        self.execute_actor(partition.actor_key, partition.region_id, partition.evidence_ids,
+                           axis_ids, members)
+
+    def full_cta(self):
+        """One uniform source thread domain, not a fabricated warp partition."""
+        axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
+        if (not axes or any(type(a.extent) is not int or a.extent <= 0
+                            or type(a.source.details.get("axis_min")) is not int for a in axes)
+                or prod(a.extent for a in axes) > 4096):
+            raise ValueError("full_cta_thread_domain_unresolved")
+        if self.graph.periodic_annotations or any(loop.pipeline_stages is not None
+                                                  for loop in self.semantic.loops):
+            raise ValueError("cp_async_pipeline_managed_commit_unsupported")
+        members = tuple(product(*(range(a.source.details["axis_min"],
+                                        a.source.details["axis_min"] + a.extent) for a in axes)))
+        self.execute_actor("actor:generic", self.semantic.root_region_id,
+                           tuple(a.id for a in axes), tuple(a.id for a in axes), members)
+
+    def execute_actor(self, actor_id, root_region_id, evidence_ids, axis_ids, members):
         if not members:
             return
         domain = ActorThreadDomain(
-            partition.actor_key,
+            actor_id,
             axis_ids,
             members,
-            partition.evidence_ids,
+            evidence_ids,
         )
         self.domains.append(domain)
         lane = dict(zip(domain.axis_ids, members[0]))
@@ -251,18 +272,20 @@ class _Builder:
         }
         for op in sorted(self.semantic.operations, key=lambda op: self.resolver.preorder[op.region_id]):
             if (op.region_id in entry_regions and not self.index.branch_conditions[op.region_id]
-                    and semantic_region_precedes(self.semantic.regions, op.region_id, partition.region_id)
+                    and semantic_region_precedes(self.semantic.regions, op.region_id, root_region_id)
                     and not any(self.regions[r].loop_axis_id in self.index.axes
                                 and self.index.axes[self.regions[r].loop_axis_id].kind in {"serial", "unrolled"}
                                 for r in self.index.ancestor_ids[op.region_id])):
                 state.apply(op, lane)
         previous = None
         pending_groups = []
+        pending_copies = []
+        unpublished_buffers = set()
         pending_transfers = defaultdict(list)
         arrivals = defaultdict(int)
         waits = {}
         for phase, fact_id, region, coordinates in self.walk(
-            partition.region_id, domain.actor_id, lane
+            root_region_id, domain.actor_id, lane
         ):
             op = self.ops.get(fact_id)
             control = self.controls.get(fact_id)
@@ -272,6 +295,10 @@ class _Builder:
             tokens = control.token_expr_ids if control else ()
             barrier, slot, parity, expected, limit = None, None, None, None, None
             contribution = 0
+            if op and protocol != "cp_async_submit_group":
+                touched = {self.index.accesses[aid].buffer_id for aid in op.access_ids}
+                if touched & unpublished_buffers:
+                    raise ValueError(f"cp_async_shared_access_before_cta_barrier:{fact_id}")
             if protocol in {"mbarrier_arrive", "mbarrier_wait"}:
                 barrier, slot = self.barrier_handle(tokens[0], region, coordinates)
                 expected = self.expected(barrier, slot)
@@ -283,14 +310,35 @@ class _Builder:
                     contribution = len(members)
             elif protocol in {"named_arrive", "storage_sync"}:
                 named_tokens = tokens[1:] if protocol == "storage_sync" else tokens
-                if len(named_tokens) != 2:
+                if (protocol == "storage_sync" and len(tokens) == 1
+                        and domain.actor_id == "actor:generic"
+                        and self.index.expressions[tokens[0]].literal == "shared"):
+                    if pending_copies:
+                        raise ValueError(f"cp_async_cta_barrier_without_wait:{fact_id}")
+                    barrier, slot, expected, contribution = "cta:shared", 0, len(members), len(members)
+                    unpublished_buffers.clear()
+                elif len(named_tokens) != 2:
                     raise ValueError(f"unsupported_storage_sync_contract:{fact_id}")
-                bid, expected = (
-                    self.exact(t, region, coordinates) for t in named_tokens
-                )
-                if type(bid) is not int or type(expected) is not int or expected <= 0:
-                    raise ValueError("invalid_named_barrier_contract")
-                barrier, slot, contribution = f"named:{bid}", 0, len(members)
+                else:
+                    bid, expected = (
+                        self.exact(t, region, coordinates) for t in named_tokens
+                    )
+                    if type(bid) is not int or type(expected) is not int or expected <= 0:
+                        raise ValueError("invalid_named_barrier_contract")
+                    barrier, slot, contribution = f"named:{bid}", 0, len(members)
+            elif protocol == "cp_async_wait_group":
+                if (domain.actor_id != "actor:generic" or len(tokens) != 1
+                        or self.exact(tokens[0], region, coordinates) != 0):
+                    raise ValueError(f"unsupported_cp_async_wait_scope_or_limit:{fact_id}")
+                limit = 0
+            elif protocol == "cp_async_submit_group":
+                if domain.actor_id != "actor:generic":
+                    raise ValueError("cp_async_partitioned_thread_domain_unsupported")
+                written = {self.index.accesses[aid].buffer_id for aid in op.access_ids
+                           if self.index.accesses[aid].access_kind != "read"}
+                if written & unpublished_buffers:
+                    raise ValueError(f"cp_async_shared_reuse_before_cta_barrier:{fact_id}")
+                unpublished_buffers.update(written)
             elif protocol == "wgmma_wait_group":
                 limit = self.exact(tokens[0], region, coordinates)
                 if type(limit) is not int or limit < 0:
@@ -334,7 +382,7 @@ class _Builder:
             )
             self.actions.append(action)
             self.dispositions[fact_id] = "event_instances"
-            waiting = protocol in {"mbarrier_wait", "storage_sync", "wgmma_wait_group"}
+            waiting = protocol in {"mbarrier_wait", "storage_sync", "wgmma_wait_group", "cp_async_wait_group"}
             start = self.event(action, "wait_entry" if waiting else "issue")
             done = self.event(action, "release" if waiting else "completion")
             self.edge(previous, start, "actor_local_advance", (fact_id,))
@@ -345,10 +393,17 @@ class _Builder:
                 "tma_submit",
                 "named_arrive",
                 "mbarrier_arrive",
+                "cp_async_submit_group",
             }:
                 previous = start
             if protocol == "wgmma_submit_group":
                 pending_groups.append(done)
+            elif protocol == "cp_async_submit_group":
+                pending_copies.append(done)
+            elif protocol == "cp_async_wait_group":
+                for completion in pending_copies:
+                    self.edge(completion, done, "cp_async_thread_group_wait", (fact_id,))
+                pending_copies.clear()
             elif protocol == "wgmma_wait_group":
                 completed = max(0, len(pending_groups) - limit)
                 for completion in pending_groups[:completed]:
@@ -381,6 +436,8 @@ class _Builder:
                     group["bootstrap"].append(contract.source_annotation_id)
         if pending_groups:
             self.unresolved.append(f"unwaited_async_groups:{domain.actor_id}")
+        if pending_copies or unpublished_buffers:
+            self.unresolved.append(f"uncompleted_or_unpublished_cp_async:{domain.actor_id}")
         if pending_transfers:
             self.unresolved.append(f"unarrived_tma_transactions:{domain.actor_id}")
 
@@ -476,6 +533,10 @@ class _Builder:
                 "allocated mbarriers begin at phase zero",
                 "TileLang 0.1.12 explicit WGMMA tile-op commits one asynchronous group",
                 "finite event proof; no latency or periodic projection",
+                *((
+                    "TileLang 0.1.12 non-managed explicit tile async_copy commits one cp.async group per participating thread",
+                    "wait_group(0) completes only each participating thread's prior groups; shared publication requires a separate full CTA barrier",
+                ) if any(a.kind == "cp_async_submit_group" for a in self.actions) else ()),
             ),
             "incomplete" if self.unresolved else "complete",
             state_writes=tuple(record for state in self.states.values() for record in state.writes),
@@ -499,7 +560,10 @@ def build_source_synchronization_plan(
         builder.collect_contracts()
         partitions = infer_warp_specialized_partitions(builder.semantic)
         if not partitions:
-            builder.unresolved.append("explicit_thread_partitions_not_proved")
+            if any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations):
+                builder.full_cta()
+            else:
+                builder.unresolved.append("explicit_thread_partitions_not_proved")
         for partition in partitions:
             builder.actor(partition)
     except ValueError as exc:
@@ -521,6 +585,7 @@ def asynchronous_source_requirements(source_dag):
         if surface and surface.synchronization_protocol in {
             "tma_submit",
             "wgmma_submit_group",
+            "cp_async_submit_group",
         }:
             operations.append(op)
     if not operations:

@@ -278,6 +278,7 @@ def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
     "failure", ["metadata_work", "metadata_service", "cost_missing", "duplicate_owner"]
 )
 def test_cost_binding_rejects_unclosed_accounting(official, monkeypatch, failure):
+    from tests.source_sync_fixture import empty_source_synchronization
     from tilesight_for_tilelang.backends.tilesight_h200 import (
         source_pipeline_costs as module,
     )
@@ -310,7 +311,8 @@ def test_cost_binding_rejects_unclosed_accounting(official, monkeypatch, failure
         timing_for=lambda _: cuda if failure == "duplicate_owner" else None,
     )
     monkeypatch.setattr(module, "_require_uniform_time_counts", lambda _: None)
-    monkeypatch.setattr(module, "build_source_synchronization_plan", lambda _: None)
+    synchronization = empty_source_synchronization()
+    monkeypatch.setattr(module, "build_source_synchronization_plan", lambda _: synchronization)
     monkeypatch.setattr(module, "project_source_event_phases", lambda *a: None)
     monkeypatch.setattr(
         module,

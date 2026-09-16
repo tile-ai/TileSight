@@ -34,6 +34,30 @@ def _selector(name: str, value: str) -> SelectorRef:
 
 STAGE_A_TILELANG_SURFACES = (
     TileLangSurface(
+        "TL.SEM.ASYNC_COPY.V1",
+        TILELANG_REVISION,
+        (_selector("ASYNC_COPY", "tl.tileop.async_copy"),),
+        (
+            _source("tilelang/language/copy_op.py", "async_copy"),
+            _source("src/op/copy.cc", 'TVM_REGISTER_OP("tl.tileop.async_copy")/TLOpBuilder'),
+        ),
+        ("semantic.operation.copy", "semantic.access", "semantic.transport_intent", "semantic.logical_domain"),
+        ("SEM.DECODER.ASYNC_COPY.V1",),
+        FallbackPolicy.SEMANTIC_OPAQUE_PARTIAL,
+    ),
+    TileLangSurface(
+        "TL.SEM.ATOMICADD.V1",
+        TILELANG_REVISION,
+        (_selector("ATOMICADD", "tl.tileop.atomicadd"),),
+        (
+            _source("tilelang/language/atomic.py", "atomic_add"),
+            _source("src/op/atomic_add.cc", "TIR_REGISTER_TL_TILE_OP(AtomicAdd, atomicadd)"),
+        ),
+        ("semantic.operation", "semantic.access", "semantic.logical_domain"),
+        ("SEM.DECODER.ATOMICADD.V1",),
+        FallbackPolicy.SEMANTIC_OPAQUE_PARTIAL,
+    ),
+    TileLangSurface(
         "TL.SEM.COPY.V1",
         TILELANG_REVISION,
         (_selector("COPY", "tl.tileop.copy"),),

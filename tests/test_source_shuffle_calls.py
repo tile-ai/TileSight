@@ -366,7 +366,7 @@ def shuffle_dag(
 
 
 @pytest.mark.parametrize(
-    "mode,rows", [("index", 1), ("down", 1), ("xor", 1), ("down", 5)]
+    "mode,rows", [("index", 1), ("down", 1), ("xor", 1), ("down", 5), ("up", 1), ("up", 5)]
 )
 def test_real_tir_members_roundtrip_count_and_producer_path(mode, rows):
     from tilesight_for_tilelang.model.backends.tilesight import operation_costs as costs
@@ -535,7 +535,7 @@ def test_real_different_mask_stays_opaque_alongside_supported_call():
 
 
 @pytest.mark.parametrize(
-    "mode,dtype", [("down", "float32"), ("index", "int32"), ("xor", "uint32")]
+    "mode,dtype", [("down", "float32"), ("index", "int32"), ("xor", "uint32"), ("up", "float32")]
 )
 def test_real_official_generic_throughput_binding(mode, dtype):
     root = os.environ.get("TILESIGHT_SOURCE_ROOT")

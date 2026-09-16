@@ -38,6 +38,15 @@ def _surface(
 
 _SURFACES = (
     _surface(
+        "TL.CALL.TILEOP_ASYNC_COPY.V1", "tl.tileop.async_copy",
+        "memory_read", "memory_write",
+        synchronization_protocol="cp_async_submit_group",
+    ),
+    _surface(
+        "TIRX.CALL.PTX_WAIT_GROUP.V1", "tirx.ptx_wait_group", "control", "sync",
+        synchronization_protocol="cp_async_wait_group",
+    ),
+    _surface(
         "TL.CALL.TILEOP_COPY.V1",
         "tl.tileop.copy",
         "memory_read",
@@ -78,6 +87,16 @@ _SURFACES = (
         "memory_read",
         "memory_write",
         "atomic",
+    ),
+    _surface(
+        "TL.CALL.TILEOP_ATOMICADD.V1",
+        "tl.tileop.atomicadd",
+        "memory_read",
+        "memory_write",
+        "atomic",
+        semantic_kind="atomic",
+        work_kind="atomic",
+        operation_category="atomic",
     ),
     _surface("TL.CALL.REGION.V1", "tl.tileop.region", "pure_arithmetic"),
     _surface("TL.CALL.SET_MAX_NREG.V1", "tl.set_max_nreg", "control"),

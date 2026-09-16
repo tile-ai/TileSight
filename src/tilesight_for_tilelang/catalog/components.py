@@ -21,6 +21,21 @@ def _semantic(component_id: str, surface_id: str, *emits: str) -> ComponentDescr
 
 
 STAGE_A_COMPONENTS = (
+    _semantic(
+        "SEM.DECODER.ASYNC_COPY.V1",
+        "TL.SEM.ASYNC_COPY.V1",
+        "semantic.operation.copy",
+        "semantic.access",
+        "semantic.transport_intent",
+        "semantic.logical_domain",
+    ),
+    _semantic(
+        "SEM.DECODER.ATOMICADD.V1",
+        "TL.SEM.ATOMICADD.V1",
+        "semantic.operation",
+        "semantic.access",
+        "semantic.logical_domain",
+    ),
     ComponentDescriptor(
         "SEM.EXTRACTOR.CENSUS.V1",
         ComponentKind.SEMANTIC_EXTRACTOR,

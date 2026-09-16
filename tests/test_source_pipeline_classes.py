@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_cta_execution_partition import source_fixture
+from tests.source_sync_fixture import empty_source_synchronization
 from tilesight_for_tilelang.contracts import content_digest
 from tilesight_for_tilelang.model.backends.tilesight import (
     source_pipeline_costs as costs_module,
@@ -87,7 +88,7 @@ def test_execution_class_uses_finite_before_folding_and_preserves_zero_body_axes
         instances: tuple = ()
         edges: tuple = ()
 
-    sync = {"source": "empty_class"}
+    sync = empty_source_synchronization()
     projection = Projection(content_digest(sync))
     proof = SimpleNamespace(status="complete", unresolved=(),
                             projection_digest=content_digest(projection) if valid_proof else "stale")

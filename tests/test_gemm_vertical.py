@@ -62,6 +62,8 @@ class GemmVerticalTest(unittest.TestCase):
         self.assertEqual(
             registered_semantic_tileop_names(),
             (
+                "tl.tileop.async_copy",
+                "tl.tileop.atomicadd",
                 "tl.tileop.copy",
                 "tl.tileop.fill",
                 "tl.tileop.gemm",

@@ -1578,8 +1578,15 @@ class _SemanticExtractor:
         domain_id: str | None = None
         kind = "primitive"
         side_effect = "read_write"
-        if name in {"tl.tileop.copy", "tl.tileop.tma_copy"}:
+        if name in {"tl.tileop.copy", "tl.tileop.tma_copy", "tl.tileop.async_copy"}:
             transport = "tma" if name == "tl.tileop.tma_copy" else None
+            if name == "tl.tileop.async_copy":
+                annotation = built.annotations.get("no_implicit_async_commit_wait")
+                if annotation is not None and ir_value(annotation) != 0:
+                    raise ValueError("explicit async_copy has no implicit commit contract")
+                if str(built.src.scope()) != "global" or not str(built.dst.scope()).startswith("shared"):
+                    raise ValueError("explicit async_copy requires global-to-shared regions")
+                transport = "cp_async"
             source_id, _source_shape = self._region_access(
                 occurrence_id,
                 built.src,
@@ -1610,6 +1617,47 @@ class _SemanticExtractor:
                 )
             )
             kind = "copy"
+        elif name == "tl.tileop.atomicadd":
+            # Only ordinary relaxed tile atomics share the reviewed cost/effect
+            # contract. TMA reduction and stronger ordering need their own
+            # synchronization semantics, not a silent ordinary-atomic alias.
+            annotations = built.annotations
+            for option in ("use_tma", "memory_order"):
+                raw = annotations.get(option) if annotations is not None else None
+                if raw is not None and ir_value(raw) != 0:
+                    raise ValueError(f"unsupported tile atomic option: {option}={raw}")
+            # v0.1.12 AtomicAdd builder: src/src_value first, dst second.
+            # Python T.atomic_add(dst, value) has the opposite public order.
+            # The destination tile owns the logical domain, never block threads.
+            if built.src is not None:
+                source_id, _ = self._region_access(
+                    occurrence_id, built.src, built.src_range, "read"
+                )
+                access_ids.append(source_id)
+                arguments.append(PrimitiveArgument(
+                    "source", "read", semantic_fact_ids=(source_id,)
+                ))
+            else:
+                value_id = self._expression(built.src_value, occurrence_id)
+                arguments.append(PrimitiveArgument(
+                    "value", "value", value_expr_ids=(value_id,)
+                ))
+            target_id, target_shape = self._region_access(
+                occurrence_id, built.dst, built.dst_range, "atomic"
+            )
+            access_ids.append(target_id)
+            arguments.append(PrimitiveArgument(
+                "destination", "read_write", semantic_fact_ids=(target_id,)
+            ))
+            axes = tuple(
+                self._primitive_axis(
+                    occurrence_id, f"atomic_d{index}", extent, "spatial",
+                    extent_access_id=target_id, extent_dimension=index,
+                )
+                for index, extent in enumerate(target_shape)
+            )
+            domain_id = self._add_domain(occurrence_id, axes, target_shape)
+            kind = "atomic"
         elif name == "tl.tileop.fill":
             target_id, target_shape = self._region_access(
                 occurrence_id, built.dst, built.region, "write"
@@ -2800,7 +2848,7 @@ class _SemanticExtractor:
                     access_ids=action_access_ids,
                     requested_completion_semantics=(
                         "issue" if surface is not None and surface.synchronization_protocol
-                        in {"tma_submit", "wgmma_submit_group"} else "synchronous"
+                        in {"tma_submit", "wgmma_submit_group", "cp_async_submit_group"} else "synchronous"
                     ),
                     evidence_ids=tuple(evidence_by_input.get(operation.id, ())),
                     producer_id="tilelang.semantic_action_classifier",
@@ -2854,6 +2902,8 @@ class _SemanticExtractor:
 @register_semantic_tileop_handler("tl.tileop.gemm")
 @register_semantic_tileop_handler("tl.tileop.wgmma_gemm")
 @register_semantic_tileop_handler("tl.tileop.reduce")
+@register_semantic_tileop_handler("tl.tileop.atomicadd")
+@register_semantic_tileop_handler("tl.tileop.async_copy")
 def _decode_builtin_tileop(
     extractor: _SemanticExtractor,
     built: Any,

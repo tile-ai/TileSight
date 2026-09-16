@@ -77,10 +77,12 @@ class RegistryInspectionTest(unittest.TestCase):
             tuple(item.call_identity for item in registrations),
             registered_semantic_tileop_names(),
         )
-        self.assertEqual(len(registrations), 6)
+        self.assertEqual(len(registrations), 8)
         self.assertEqual(
             {item.call_identity for item in registrations},
             {
+                "tl.tileop.atomicadd",
+                "tl.tileop.async_copy",
                 "tl.tileop.copy",
                 "tl.tileop.fill",
                 "tl.tileop.gemm",
@@ -126,7 +128,7 @@ class B1ScannerTest(unittest.TestCase):
                 for scanner_id in b1_scanner_ids
             )
         )
-        self.assertEqual(len(by_id["builtin.semantic_handlers"].observations), 6)
+        self.assertEqual(len(by_id["builtin.semantic_handlers"].observations), 8)
         self.assertEqual(len(by_id["builtin.permanent_test_claims"].observations), 9)
 
     def test_permanent_tests_use_context_root_not_caller_working_directory(self):
