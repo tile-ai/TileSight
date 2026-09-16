@@ -102,7 +102,7 @@ def test_copy_wait_and_cta_barrier_are_distinct(copies, repeats):
         ({"wait": 1}, "unsupported_cp_async_wait_scope_or_limit"),
         ({"wait": -1}, "cp_async_cta_barrier_without_wait"),
         ({"barrier": False}, "cp_async_shared_access_before_cta_barrier"),
-        ({"divergent": True}, "nonuniform_actor_branch"),
+        ({"divergent": True}, "unsupported_partial_actor_action"),
     ],
 )
 def test_unsupported_cp_async_synchronization_is_not_silently_serialized(

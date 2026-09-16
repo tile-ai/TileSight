@@ -69,7 +69,7 @@ def project_source_event_phases(source_dag, synchronization):
             node_id = action.id
             kind = (
                 "work"
-                if action.kind in {"synchronous", "tma_submit", "wgmma_submit_group", "cp_async_submit_group"}
+                if action.kind in {"synchronous", "tma_submit", "wgmma_submit_group", "cp_async_submit_group", "cp_async_submit_mbarrier"}
                 else "arrival"
             )
             owner = kind == "work"

@@ -132,6 +132,7 @@ _SURFACES = (
         "tl.ptx_cp_async_barrier_noinc",
         "control",
         "sync",
+        synchronization_protocol="cp_async_mbarrier_arrive",
     ),
     _surface("TL.CALL.WAIT_WGMMA.V1", "tl.wait_wgmma", "control", "sync",
              synchronization_protocol="wgmma_wait_group"),

@@ -331,6 +331,25 @@ def test_named_cycle_is_not_complete_even_with_full_arrival_counts():
     assert "synchronization_event_cycle" in p.unresolved
 
 
+@pytest.mark.parametrize("bootstrap_actor", [1, 2])
+def test_named_barrier_bootstrap_must_come_from_the_other_participant(bootstrap_actor):
+    f = ready_fixture()
+    f.append(bootstrap_actor, "bootstrap", "tl.named_barrier_arrive", (f.literal(1), f.literal(256)))
+    for actor, own, peer in ((1, 1, 2), (2, 2, 1)):
+        for iteration in range(2):
+            f.append(actor, f"sync{actor}_{iteration}", "tirx.tvm_storage_sync",
+                     (f.literal("shared"), f.literal(own), f.literal(256)))
+            f.append(actor, f"notify{actor}_{iteration}", "tl.named_barrier_arrive",
+                     (f.literal(peer), f.literal(256)))
+    p = build_source_synchronization_plan(f.source_dag())
+    if bootstrap_actor == 2:
+        assert p.synchronization_status == "complete", p.unresolved
+    else:
+        assert p.synchronization_status == "incomplete"
+        assert "synchronization_event_cycle" in p.unresolved
+        assert any("barrier_generation_incomplete:named:1" in reason for reason in p.unresolved)
+
+
 def test_nonuniform_nested_actor_condition_is_not_one_lane_sample():
     f = ready_fixture()
     # A source subgroup changes participation; don't count the full actor.
@@ -382,7 +401,100 @@ def test_nonuniform_nested_actor_condition_is_not_one_lane_sample():
         )
     )
     p = build_source_synchronization_plan(f.source_dag())
-    assert any("nonuniform_actor_branch" in x for x in p.unresolved)
+    assert any("unsupported_partial_actor_action" in x for x in p.unresolved)
+
+
+def subset_notice_fixture(*, split=False, mixed_generation=False):
+    f = ProtocolFixture()
+    f.barrier(256 if split or mixed_generation else 8)
+    for actor in (1, 2):
+        zero, width = f.literal(0), f.literal(32)
+        mod = f"lane_mod_{actor}"
+        cond = f"lane_zero_{actor}"
+        f.exprs.extend((
+            ValueExpressionFact(mod, mod, f.source, f.occ, "value", "floormod", "int32", "compute", ("lane", width)),
+            ValueExpressionFact(cond, cond, f.source, f.occ, "value", "eq", "bool", "compute", (mod, zero)),
+        ))
+        branch = f"lane_branch_{actor}"
+        yes, no = f"arrive_yes_{actor}", f"arrive_no_{actor}"
+        f.append(actor, yes, "tirx.ptx_arrive_barrier", ("handle",))
+        if split:
+            f.append(actor, no, "tirx.ptx_arrive_barrier", ("handle",))
+        moved = {"r:" + yes, *(('r:' + no,) if split else ())}
+        f.regions = [replace(r, child_ids=tuple(x for x in r.child_ids if x not in moved) + (branch,))
+                     if r.id == f"side{actor}" else replace(r, parent_id=branch)
+                     if r.id in moved else r for r in f.regions]
+        f.regions.append(SemanticRegionFact(branch, branch, f.source, f.occ, "branch", f"side{actor}",
+                           control_id=branch, child_ids=tuple(sorted(moved))))
+        f.controls.append(ControlFact(branch, branch, f.source, f.occ, "conditional_branch", branch,
+                           condition_expr_id=cond, true_region_id="r:" + yes,
+                           false_region_id="r:" + no if split else None))
+        if mixed_generation:
+            f.append(actor, f"arrive_all_{actor}", "tirx.ptx_arrive_barrier", ("handle",))
+        f.append(actor, f"after_{actor}", None, operation=True)
+    f.append(0, "wait_subset", "tl.mbarrier_wait_parity", ("handle", f.literal(0)))
+    return f
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_action_participation_counts_and_mutually_exclusive_arrivals(split):
+    p = build_source_synchronization_plan(subset_notice_fixture(split=split).source_dag())
+    assert p.synchronization_status == "complete", p.unresolved
+    assert len(p.generations) == 1
+    arrivals = [a for a in p.actions if a.kind == "mbarrier_arrive"]
+    assert sorted(a.contribution_count for a in arrivals) == ([4, 4, 124, 124] if split else [4, 4])
+    assert p.generations[0].expected_arrivals == (256 if split else 8)
+    assert SourceSynchronizationPlan.from_payload(json.loads(json.dumps(p.payload()))) == p
+    events = {e.event_id: e for e in p.events}
+    edges = [(events[e.source_event_id].source_fact_id, events[e.target_event_id].source_fact_id)
+             for e in p.constraints if e.reason == "actor_local_advance"]
+    assert ("arrive_yes_1", "after_1") in edges
+    if split:
+        assert ("arrive_no_1", "after_1") in edges
+        assert ("arrive_yes_1", "arrive_no_1") not in edges
+        assert ("arrive_no_1", "arrive_yes_1") not in edges
+    malformed = replace(p, actions=tuple(replace(a, contribution_count=128)
+                        if a is arrivals[0] else a for a in p.actions))
+    with pytest.raises(ValueError, match="contribution"):
+        validate_synchronization_plan(malformed)
+
+
+def test_action_with_mixed_generation_is_not_assigned_by_representative_lane():
+    p = build_source_synchronization_plan(subset_notice_fixture(mixed_generation=True).source_dag())
+    assert any("nonuniform_barrier_generation" in x for x in p.unresolved)
+
+
+def test_legacy_synchronization_payload_without_action_subset_still_decodes():
+    p = build_source_synchronization_plan(ready_fixture().source_dag())
+    payload = p.payload()
+    for action in payload["actions"]:
+        action.pop("participating_coordinates")
+    restored = SourceSynchronizationPlan.from_payload(payload)
+    assert restored.synchronization_status == "complete"
+
+
+def test_partial_work_cannot_enter_via_serialized_contract():
+    p = build_source_synchronization_plan(subset_notice_fixture().source_dag())
+    malformed = replace(p, actions=tuple(replace(a, participating_coordinates=a.participating_coordinates[:1])
+                                        if a.source_fact_id == "after_1" else a for a in p.actions))
+    with pytest.raises(ValueError, match="partial actor action"):
+        SourceSynchronizationPlan.from_payload(malformed.payload())
+
+
+def test_one_notification_cannot_choose_lane_dependent_barrier_slot():
+    f = ready_fixture()
+    f.append(1, "varying_named_barrier", "tl.named_barrier_arrive", ("lane", f.literal(256)))
+    p = build_source_synchronization_plan(f.source_dag())
+    assert any("nonuniform_sync_arguments" in x for x in p.unresolved)
+
+
+def test_lane_zero_named_arrival_is_not_counted_like_scalar_mbarrier():
+    f = subset_notice_fixture()
+    count, number = f.literal(256), f.literal(1)
+    f.controls = [replace(c, control_identity="tl.named_barrier_arrive", token_expr_ids=(number, count))
+                  if c.id.startswith("arrive_yes") else c for c in f.controls]
+    p = build_source_synchronization_plan(f.source_dag())
+    assert any("unsupported_partial_actor_action" in x for x in p.unresolved)
 
 
 def test_event_limit_does_not_claim_unused_tail_is_safe():

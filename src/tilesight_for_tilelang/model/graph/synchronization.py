@@ -25,6 +25,7 @@ from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
 from tilesight_for_tilelang.contracts.source.finite_state import FiniteStatePoint
 from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
+from tilesight_for_tilelang.model.semantics.async_scope import async_scope_operations
 
 
 
@@ -86,6 +87,7 @@ class _Builder:
         self.states = {}
         self.current_state = None
         self.state_points = []
+        self.scoped_copies, self.unsupported_scoped_copies = async_scope_operations(self.semantic)
 
     def exact(self, expr, region, coordinates):
         query = self.resolver.at_axis_values(coordinates)
@@ -171,28 +173,36 @@ class _Builder:
                 )
             )
 
-    def walk(self, region_id, actor, coordinates):
+    def walk(self, region_id, actor, coordinates, participants=None):
         region = self.regions[region_id]
+        domain = next(d for d in self.domains if d.actor_id == actor)
+        participants = domain.participating_coordinates if participants is None else participants
+        if not participants:
+            return
         control = self.controls.get(region.control_id)
         if control and control.kind == "conditional_branch":
-            domain = next(d for d in self.domains if d.actor_id == actor)
             axes = self.index.values.bound_axis_ids((control.condition_expr_id,))
             if axes.intersection(domain.axis_ids):
-                results = {
-                    self.exact(
+                branches = defaultdict(list)
+                for lane in participants:
+                    value = self.exact(
                         control.condition_expr_id,
                         region_id,
                         {**coordinates, **dict(zip(domain.axis_ids, lane))},
                     )
-                    for lane in domain.participating_coordinates
-                }
-                if len(results) != 1:
-                    raise ValueError(f"nonuniform_actor_branch:{control.id}")
+                    branches[bool(value)].append(lane)
+                self.dispositions[control.id] = "evaluated_participant_branch"
+                for value, selected in branches.items():
+                    target = control.true_region_id if value else control.false_region_id
+                    if target:
+                        yield from self.walk(target, actor,
+                            {**coordinates, **dict(zip(domain.axis_ids, selected[0]))}, tuple(selected))
+                return
             value = self.exact(control.condition_expr_id, region_id, coordinates)
             target = control.true_region_id if value else control.false_region_id
             self.dispositions[control.id] = "evaluated_branch"
             if target:
-                yield from self.walk(target, actor, coordinates)
+                yield from self.walk(target, actor, coordinates, participants)
             return
         axis = self.index.axes.get(region.loop_axis_id)
         if axis and axis.kind in {"serial", "unrolled"}:
@@ -206,7 +216,7 @@ class _Builder:
                 axis.source.details["axis_min"] + axis.extent,
             ):
                 for child in region.child_ids:
-                    yield from self.walk(child, actor, {**coordinates, axis.id: value})
+                    yield from self.walk(child, actor, {**coordinates, axis.id: value}, participants)
             return
         # Spatial tile axes are workload multiplicity, not sequential event instances.
         executed_operation = False
@@ -220,12 +230,12 @@ class _Builder:
             if key in self.visited:
                 continue
             self.visited.add(key)
-            yield phase, fact, region_id, coordinates
+            yield phase, fact, region_id, coordinates, participants
             executed_operation = executed_operation or region.operation_id is not None
         if executed_operation and self.current_state is not None:
             self.current_state.apply(self.ops[region.operation_id], coordinates)
         for child in region.child_ids:
-            yield from self.walk(child, actor, coordinates)
+            yield from self.walk(child, actor, coordinates, participants)
 
     def actor(self, partition):
         from tilesight_for_tilelang.model.graph.partition import partition_thread_coordinates
@@ -277,14 +287,16 @@ class _Builder:
                                 and self.index.axes[self.regions[r].loop_axis_id].kind in {"serial", "unrolled"}
                                 for r in self.index.ancestor_ids[op.region_id])):
                 state.apply(op, lane)
-        previous = None
+        frontier = {}
         pending_groups = []
         pending_copies = []
+        scoped_copy_completions = []
+        unnotified_scoped_copies = False
         unpublished_buffers = set()
         pending_transfers = defaultdict(list)
         arrivals = defaultdict(int)
         waits = {}
-        for phase, fact_id, region, coordinates in self.walk(
+        for phase, fact_id, region, coordinates, participants in self.walk(
             root_region_id, domain.actor_id, lane
         ):
             op = self.ops.get(fact_id)
@@ -292,14 +304,32 @@ class _Builder:
             identity = op.call_identity if op else control.control_identity
             surface = resolve_call_surface(identity or "")
             protocol = surface.synchronization_protocol if surface else "synchronous"
+            if fact_id in self.unsupported_scoped_copies:
+                raise ValueError(f"unsupported_async_scope_operation:{fact_id}")
+            if fact_id in self.scoped_copies:
+                protocol = "cp_async_submit_mbarrier"
             tokens = control.token_expr_ids if control else ()
+            if (participants != members
+                    and protocol != "mbarrier_arrive"):
+                raise ValueError(f"unsupported_partial_actor_action:{fact_id}:{protocol}")
+            # An action must refer to one barrier contract, not the representative
+            # lane's contract when other participating lanes address another one.
+            if protocol in {"mbarrier_arrive", "named_arrive", "cp_async_mbarrier_arrive"}:
+                values = set()
+                for participant in participants:
+                    point = {**coordinates, **dict(zip(axis_ids, participant))}
+                    values.add(self.barrier_handle(tokens[0], region, point)
+                               if protocol in {"mbarrier_arrive", "cp_async_mbarrier_arrive"}
+                               else tuple(self.exact(t, region, point) for t in tokens))
+                if len(values) != 1:
+                    raise ValueError(f"nonuniform_sync_arguments:{fact_id}")
             barrier, slot, parity, expected, limit = None, None, None, None, None
             contribution = 0
             if op and protocol != "cp_async_submit_group":
                 touched = {self.index.accesses[aid].buffer_id for aid in op.access_ids}
                 if touched & unpublished_buffers:
                     raise ValueError(f"cp_async_shared_access_before_cta_barrier:{fact_id}")
-            if protocol in {"mbarrier_arrive", "mbarrier_wait"}:
+            if protocol in {"mbarrier_arrive", "mbarrier_wait", "cp_async_mbarrier_arrive"}:
                 barrier, slot = self.barrier_handle(tokens[0], region, coordinates)
                 expected = self.expected(barrier, slot)
                 if protocol == "mbarrier_wait":
@@ -307,7 +337,7 @@ class _Builder:
                     if type(parity) is not int or parity not in (0, 1):
                         raise ValueError("invalid_barrier_parity")
                 else:
-                    contribution = len(members)
+                    contribution = len(participants)
             elif protocol in {"named_arrive", "storage_sync"}:
                 named_tokens = tokens[1:] if protocol == "storage_sync" else tokens
                 if (protocol == "storage_sync" and len(tokens) == 1
@@ -325,7 +355,7 @@ class _Builder:
                     )
                     if type(bid) is not int or type(expected) is not int or expected <= 0:
                         raise ValueError("invalid_named_barrier_contract")
-                    barrier, slot, contribution = f"named:{bid}", 0, len(members)
+                    barrier, slot, contribution = f"named:{bid}", 0, len(participants)
             elif protocol == "cp_async_wait_group":
                 if (domain.actor_id != "actor:generic" or len(tokens) != 1
                         or self.exact(tokens[0], region, coordinates) != 0):
@@ -379,13 +409,15 @@ class _Builder:
                 limit,
                 iteration,
                 (fact_id, region, *(tokens or ())),
+                participants,
             )
             self.actions.append(action)
             self.dispositions[fact_id] = "event_instances"
             waiting = protocol in {"mbarrier_wait", "storage_sync", "wgmma_wait_group", "cp_async_wait_group"}
             start = self.event(action, "wait_entry" if waiting else "issue")
             done = self.event(action, "release" if waiting else "completion")
-            self.edge(previous, start, "actor_local_advance", (fact_id,))
+            for previous in dict.fromkeys(frontier.get(p) for p in participants):
+                self.edge(previous, start, "actor_local_advance", (fact_id,))
             self.edge(start, done, "action_lifecycle", (fact_id,))
             previous = done
             if protocol in {
@@ -394,12 +426,19 @@ class _Builder:
                 "named_arrive",
                 "mbarrier_arrive",
                 "cp_async_submit_group",
+                "cp_async_submit_mbarrier",
+                "cp_async_mbarrier_arrive",
             }:
                 previous = start
+            for participant in participants:
+                frontier[participant] = previous
             if protocol == "wgmma_submit_group":
                 pending_groups.append(done)
             elif protocol == "cp_async_submit_group":
                 pending_copies.append(done)
+            elif protocol == "cp_async_submit_mbarrier":
+                scoped_copy_completions.append(done)
+                unnotified_scoped_copies = True
             elif protocol == "cp_async_wait_group":
                 for completion in pending_copies:
                     self.edge(completion, done, "cp_async_thread_group_wait", (fact_id,))
@@ -411,14 +450,26 @@ class _Builder:
                 del pending_groups[:completed]
             elif protocol == "tma_submit":
                 pending_transfers[(barrier, slot)].append(done)
-            elif protocol in {"mbarrier_arrive", "named_arrive", "storage_sync"}:
+            elif protocol in {"mbarrier_arrive", "named_arrive", "storage_sync", "cp_async_mbarrier_arrive"}:
+                if protocol == "cp_async_mbarrier_arrive" and (pending_copies or unpublished_buffers):
+                    raise ValueError(f"mixed_async_scope_and_explicit_copy_protocol_unsupported:{fact_id}")
                 key = (barrier, slot)
-                number = arrivals[key]
-                arrivals[key] += 1
+                numbers = {arrivals[(key, p)] for p in participants}
+                if len(numbers) != 1:
+                    raise ValueError(f"nonuniform_barrier_generation:{fact_id}")
+                number = numbers.pop()
+                for participant in participants:
+                    arrivals[(key, participant)] += 1
                 group = self.group(barrier, slot, number, expected)
                 group["arrivals"].append(start)
                 group["domains"].append(domain.actor_id)
+                group.setdefault("participants", []).append(set(participants))
                 group["completions"].extend(pending_transfers.pop(key, ()))
+                if protocol == "cp_async_mbarrier_arrive":
+                    # noinc tracks ALL prior cp.async operations, not only those
+                    # issued since the last notification. Retain their frontier.
+                    group["completions"].extend(scoped_copy_completions)
+                    unnotified_scoped_copies = False
                 if protocol == "storage_sync":
                     group["waits"].append((start, done))
             elif protocol == "mbarrier_wait":
@@ -440,6 +491,8 @@ class _Builder:
             self.unresolved.append(f"uncompleted_or_unpublished_cp_async:{domain.actor_id}")
         if pending_transfers:
             self.unresolved.append(f"unarrived_tma_transactions:{domain.actor_id}")
+        if unnotified_scoped_copies:
+            self.unresolved.append(f"unnotified_async_scope_copies:{domain.actor_id}")
 
     def finish(self):
         generations = []
@@ -447,9 +500,7 @@ class _Builder:
         event_by_id = {e.event_id: e for e in self.events}
         for (barrier, slot, number), g in sorted(self.groups.items()):
             gid = f"generation:{content_digest((barrier, slot, number))[:24]}"
-            contributors = [
-                set(domains[a].participating_coordinates) for a in g["domains"]
-            ]
+            contributors = g.get("participants", [])
             overlap = any(
                 a & b for i, a in enumerate(contributors) for b in contributors[i + 1 :]
             )
@@ -560,7 +611,7 @@ def build_source_synchronization_plan(
         builder.collect_contracts()
         partitions = infer_warp_specialized_partitions(builder.semantic)
         if not partitions:
-            if any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations):
+            if builder.scoped_copies or any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations):
                 builder.full_cta()
             else:
                 builder.unresolved.append("explicit_thread_partitions_not_proved")
@@ -580,9 +631,10 @@ def asynchronous_source_requirements(source_dag):
     """
     semantic = source_dag.bundle.semantic
     operations = []
+    scoped, _unsupported = async_scope_operations(semantic)
     for op in semantic.operations:
         surface = resolve_call_surface(op.call_identity or "")
-        if surface and surface.synchronization_protocol in {
+        if op.id in scoped or surface and surface.synchronization_protocol in {
             "tma_submit",
             "wgmma_submit_group",
             "cp_async_submit_group",

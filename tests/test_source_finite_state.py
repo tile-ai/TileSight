@@ -166,7 +166,7 @@ def test_source_walk_runs_nested_updates_and_skips_inactive_outer_branch():
     builder.domains.append(ActorThreadDomain("actor", (), ((),), ()))
     builder.current_state = FiniteScalarState(builder.resolver, "actor")
     seen = []
-    for _, fact, region, coordinates in builder.walk("root", "actor", {}):
+    for _, fact, region, coordinates, _participants in builder.walk("root", "actor", {}):
         if fact == "op:current":
             seen.append((dict(coordinates), builder.exact("value:current", region, coordinates)))
     assert [value for _, value in seen] == list(range(8))

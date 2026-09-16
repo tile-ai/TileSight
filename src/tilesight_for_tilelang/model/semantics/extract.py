@@ -2425,6 +2425,17 @@ class _SemanticExtractor:
                         super().visit_attr_stmt_(op)
                     finally:
                         extractor.reducer_scopes.pop()
+                elif key == "async_scope":
+                    from tilesight_for_tilelang.model.semantics.async_scope import ASYNC_SCOPE_OPERATIONS
+
+                    first_operation = len(extractor.operations)
+                    super().visit_attr_stmt_(op)
+                    scoped = tuple(o.id for o in extractor.operations[first_operation:])
+                    scope_id = extractor._new_id("annotation")
+                    extractor.annotations.append(replace(annotation, id=scope_id,
+                        stable_id=extractor._stable_id("annotation", occurrence_id, (ASYNC_SCOPE_OPERATIONS, scoped)),
+                        key=ASYNC_SCOPE_OPERATIONS, target_fact_ids=scoped))
+                    extractor._own(occurrence_id, scope_id, "decoded_region_metadata")
                 else:
                     super().visit_attr_stmt_(op)
 
@@ -2828,6 +2839,8 @@ class _SemanticExtractor:
         from tilesight_for_tilelang.model.graph.access_relations import AccessUseIndex
 
         uses = AccessUseIndex(plan)
+        from tilesight_for_tilelang.model.semantics.async_scope import async_scope_operations
+        scoped_copies, unsupported_scoped = async_scope_operations(plan)
         evidence_by_input: dict[str, list[str]] = defaultdict(list)
         for item in derived:
             for fact_id in item.input_fact_ids:
@@ -2847,7 +2860,8 @@ class _SemanticExtractor:
                     operation_ids=(operation.id,),
                     access_ids=action_access_ids,
                     requested_completion_semantics=(
-                        "issue" if surface is not None and surface.synchronization_protocol
+                        "unknown" if operation.id in unsupported_scoped else
+                        "issue" if operation.id in scoped_copies or surface is not None and surface.synchronization_protocol
                         in {"tma_submit", "wgmma_submit_group", "cp_async_submit_group"} else "synchronous"
                     ),
                     evidence_ids=tuple(evidence_by_input.get(operation.id, ())),

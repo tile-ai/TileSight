@@ -25,6 +25,7 @@ class ActorThreadDomain:
     evidence_ids: tuple[str, ...]
 
 
+
 @dataclass(frozen=True)
 class SyncAction:
     """One dynamic source action and its protocol arguments."""
@@ -43,6 +44,8 @@ class SyncAction:
     pending_group_limit: int | None
     iteration_coordinates: tuple[tuple[str, int], ...]
     evidence_ids: tuple[str, ...]
+    # Empty only for legacy payloads: then the entire actor domain applies.
+    participating_coordinates: tuple[tuple[int, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -122,6 +125,9 @@ class SourceSynchronizationPlan:
         payload = dict(payload)
         payload.setdefault("state_writes", [])
         payload.setdefault("state_points", [])
+        if type(payload.get("actions")) is list:
+            payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []))
+                                  if type(a) is dict else a for a in payload["actions"]]
         classes = (
             cls,
             BarrierContract,
@@ -160,6 +166,25 @@ def validate_synchronization_plan(plan):
             raise ValueError("invalid finite scalar history identity/order")
         sequences[record.actor_id] = record.sequence
     actions = {a.id: a for a in plan.actions}
+    if len(actions) != len(plan.actions):
+        raise ValueError("duplicate synchronization action")
+    action_by_event = {}
+    for action in plan.actions:
+        domain = domains.get(action.actor_id)
+        if domain is None:
+            raise ValueError("action has unknown actor domain")
+        participants = action.participating_coordinates or domain.participating_coordinates
+        if (len(set(participants)) != len(participants)
+                or not set(participants).issubset(domain.participating_coordinates)):
+            raise ValueError("action has invalid participant subset")
+        if (set(participants) != set(domain.participating_coordinates)
+                and action.kind != "mbarrier_arrive"):
+            raise ValueError("unsupported partial actor action")
+        if action.kind in {"mbarrier_arrive", "named_arrive", "storage_sync", "cp_async_mbarrier_arrive"}:
+            if action.contribution_count != len(participants):
+                raise ValueError("action arrival contribution mismatch")
+        for endpoint in ("issue", "completion", "wait_entry", "release"):
+            action_by_event[action.id + "." + endpoint] = action
     point_ids = set()
     for point in plan.state_points:
         action = actions.get(point.action_id)
@@ -194,16 +219,20 @@ def validate_synchronization_plan(plan):
             raise ValueError("generation has missing event")
         if any(a not in domains for a in g.contributor_domain_ids):
             raise ValueError("generation has unknown participant domain")
+        arrivals = [action_by_event.get(e) for e in g.arrival_event_ids]
+        if any(a is None for a in arrivals):
+            raise ValueError("generation arrival has no action")
+        if tuple(a.actor_id for a in arrivals) != g.contributor_domain_ids:
+            raise ValueError("generation contributor identities mismatch")
+        contributors = [set(a.participating_coordinates or domains[a.actor_id].participating_coordinates)
+                        for a in arrivals]
+        overlap = any(a & b for i, a in enumerate(contributors) for b in contributors[i + 1:])
         if g.status == "complete":
             if g.release_event_id not in events:
                 raise ValueError("completed generation lacks release")
             if not g.bootstrap_source_ids:
                 if (
-                    sum(
-                        len(domains[a].participating_coordinates)
-                        for a in g.contributor_domain_ids
-                    )
-                    != g.expected_arrivals
+                    overlap or sum(map(len, contributors)) != g.expected_arrivals
                 ):
                     raise ValueError("generation arrival count mismatch")
                 if any(
