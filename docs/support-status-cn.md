@@ -1,6 +1,6 @@
 # 当前支持边界
 
-结构重构基于冻结提交 `2357b769`；后续已合入的模型与 runtime 功能以本文及其验证链接为准。历史冻结数值不是当前模型输出，也不是新一轮全仓 GPU 精度验收。
+当前说明基线为 `b15b4ac`。已合入的模型与 runtime 功能以本文及其验证链接为准。历史冻结数值不是当前模型输出，也不是新一轮全仓 GPU 精度验收。
 
 ## 模型
 
@@ -10,9 +10,19 @@
 - 现有缓存/流量、有限与周期调度能力受原实现边界限制；不承诺预测所有bank conflict、访存冲突或实现质量损失。
 - 时间是模型估计，不是实际执行测量；误差需要同身份、同计时范围和可核对环境的独立实验判断。
 
-### 2026-09-14源层覆盖更新
+### 最近的参数与同步修复
 
-- Shuffle目前支持已明确识别的index/down/xor、32位值、完整mask及合法常量width，采用官方CUDA通用吞吐近似；不是shuffle专用通信延迟定标。未知签名仍保留不支持状态。
+- 冻结容器与输入表按正式接口转换，不因 list/tuple 表示差异误判数值不一致；外部标量按 PrimFunc 参数身份绑定，不按变量名猜用途。
+  参数身份及回归范围见[验证记录](validation/scalar-parameter-identity-binding-20260916-cn.md)。
+- `mbarrier_arrive` 的实际参与线程与 actor 总人数分别保存，支持本轮明确的子集通知；不代表任意子集工作量、私有状态或集体异步操作均已支持。
+- `async_scope=1` 保留精确操作归属，支持直接同 dtype 的 global 读到 shared 写；noinc 通知关联此前复制完成，不把兄弟操作误归入作用域。
+- 这些修复不保证整个 kernel 获得 latency：相关多维地址、读取版本或后续同步仍可能不完整。未证明的 persistent 初始通知保持不支持，不通过改代次或补造依赖消除错误。
+
+最近验证与剩余问题见[依赖和控制记录](validation/source-dependency-control-closure-20260916-cn.md)。记录中的累计数不是全仓重跑结果；GatedDeltaNet 仍暂缓。
+
+### 已有的有限与周期分析能力
+
+- Shuffle目前支持已明确识别的index/down/xor/up、32位值、完整mask及合法常量width，采用官方CUDA通用吞吐近似；不是shuffle专用通信延迟定标。未知签名仍保留不支持状态。后续加入的up和tile atomic支持范围见[发布验证](validation/source-semantic-closure-release-20260916-cn.md)。
 - 同一线程私有存储的固定分支、直接地址读取归属及有证据的整数地址不相交已接入统一依赖查询。BMM FP8和TopK原有未定依赖已消除。
 - **非均匀 CTA 尾部已有受限支持。** 固定输入中 `132*w + bx < 16384` 经通用结构解析分成 16 个 125 轮 CTA 和 116 个 124 轮 CTA；FP8 BMM 正式 Python 文件入口已得到 8.124261060 ms 的有限候选时间。当前组合要求单波、1 CTA/SM 及可证明的跨 CTA 数据独立，不按 kernel 名称识别；不提供周期 II 或最优性承诺。非均匀类的 runtime 访存反馈仍未支持，见[验证记录](validation/nonuniform-finite-pipeline-20260914-cn.md)。
 

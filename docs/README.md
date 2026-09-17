@@ -1,30 +1,45 @@
 # 文档导航
 
-以下文档对应正式重构后的当前代码，以中文说明真实接口和限制。
+本仓库维护与代码版本对应的安装、使用、数据格式和开发说明。原理与对外技术报告集中在[公开文档仓库](https://github.com/superAngGao/tilelang4tilesight-doc)，不在两个仓库各维护一份正文。
 
 ## 使用
 
-1. [项目首页](../README.md)：用途、安装、最小Python与CLI示例。
-2. [用户指南](cli-user-guide-cn.md)：source入口参数、JSON输出、状态和退出码。
-3. [支持说明](support-status-cn.md)：模型支持与环境限制，为什么扫描成功不等于完整latency支持。
-4. [报告指南](reporting.md)：已有数据生成HTML/CSV，新纯数据入口与旧严格接口的区别。
+1. [项目首页](../README.md)：三种分析方式、安装及最小示例。
+2. [模型用户指南](cli-user-guide-cn.md)：Python/CLI 参数、输入值、输出、状态和退出码。
+3. [四个代表性示例](../examples/README.md)：WS GEMM、WS GQA、Sum、GELU。
+4. [NCU 与联合分析](../runtime/README.md)：独立安装、采集、导入、报告和观测反馈。
+5. [报告导出](reporting.md)：模型 JSON 转 HTML/CSV 和模型排程文件。
+6. [当前支持边界](support-status-cn.md)：适用范围、限制和验证口径。
 
-## 开发与协作
+## 开发和测试
 
-- [架构与流程](architecture.md)：contracts/model/report/runtime/tools职责与依赖方向。
-- [数据格式](data-contracts.md)：中心定义、序列化和两层校验。
-- [语义映射](semantic-mapping.md)：callee表、上下文、descriptor与handler注册的唯一来源和扩展方式。
-- [NCU runtime 与联合分析](../runtime/README.md)：独立安装、实测采集、HTML/CSV 报告及资源和流量回灌。
-- [代表性联合验证](validation/runtime-representatives-20260914-cn.md)：GEMM/GQA/Sum 实际采用范围、数值和剩余计数接口限制。
-- [旧 CUPTI 预留接口](runtime.md)：v1 请求、结果和 not_run 占位；与已实现的 NCU observation v2 分开。
-- [工具指南](tools.md)：测例、扫描、采集和对比实现，以及保留的启动路径。
-- [团队开发与迁移](development.md)：改动边界、针对性检查、旧新接口映射与GitLab组织建议。
-- [后续工作](roadmap-cn.md)：尚未完成的功能，不以历史数字推断进展。
+- [架构与目录](architecture.md)：模块职责、调用链和依赖方向。
+- [数据格式](data-contracts.md)：中心类型、身份、序列化和校验。
+- [语义映射扩展](semantic-mapping.md)：操作识别、上下文及处理规则。
+- [团队开发](development.md)：改动边界、针对性测试和协作。
+- [固定 TileOps 测例](../tools/tileops_cases/README.md)：中心表、源码版本及模型/NCU/CUPTI 批次。
+- [其他工具与旧批次复现](tools.md)：显式测例套件与旧桥接的区别。
+- [后续工作](roadmap-cn.md)：当前未完成事项。
 
-## 历史与证据
+## 技术路线与交付说明
 
-最新功能合并见[实验功能整合记录](refactor-20260911/experimental-integration.md)：CTA驻留接线、纯表达式复用和正式DAG取消缓存抽样。
+以下正文在公开仓库维护；实现仓库只保留导航：
 
-历史 compiled、自测定标执行器及其专属计划已经退出。恢复基线为 `5fe53208f260e3da1734a34519745f552832474b`，处置边界见[清理计划](design/history-cleanup-plan-20260914-cn.md)。保留的 `manifests/` 和 `validation/` 是当前共享语义或结果合同所需的固定证据，不代表仍在运行历史成本模型。
+- [模型、运行时与联合分析](https://github.com/superAngGao/tilelang4tilesight-doc/blob/main/技术路线/model-runtime-solution-cn.md)
+- [TileSight 流水接口](https://github.com/superAngGao/tilelang4tilesight-doc/blob/main/技术路线/tilesight-ir-and-pipeline-guide-cn.md)
+- [TileSight 缓存接口](https://github.com/superAngGao/tilelang4tilesight-doc/blob/main/技术路线/tilesight-cache-guide-cn.md)
+- 协议对照索引和六类问题定义：见[公开仓库导航](https://github.com/superAngGao/tilelang4tilesight-doc)。
 
-正式迁移证据单独在[执行进度](refactor-20260911/progress.md)，含每阶段独立审阅。它是工程交付记录，不是全仓GPU精度报告。
+## 验证与历史记录
+
+验证按记录中的版本、测例及条件解释，不以累计成功数代替当前全仓精度：
+
+- [源层依赖与控制验证](validation/source-dependency-control-closure-20260916-cn.md)及[主会话复核](validation/source-dependency-control-main-review-20260916-cn.md)。
+- [显式测例模型验证](validation/tileops-explicit-cases-20260915-cn.md)与[NCU/CUPTI 工具验证](validation/tileops-runtime-tools-gate-20260915-cn.md)。
+- [代表性联合分析](validation/runtime-representatives-20260914-cn.md)：按当时身份解释，不当作新输入的精度结论。
+
+`design/`、`validation/`、`manifests/` 和 `refactor-20260911/` 中的计划与证据保留其历史日期。它们不是当前使用入口，也不应由旧计划推断尚未实施。
+
+旧 CUPTI v1 预留协议见[兼容说明](runtime.md)，不等于已实现的顶层 NCU 组件。历史实现清理与恢复基线见[清理记录](design/history-cleanup-plan-20260914-cn.md)，结构迁移记录见[迁移进度](refactor-20260911/progress.md)。
+
+实现仓库旧[协议报告说明](technical-agreement-report-compliance-cn.md)保留历史用途；对外快速索引在公开文档仓库更新，不沿用旧完成状态。

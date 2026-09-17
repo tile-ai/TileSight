@@ -20,8 +20,8 @@ payload = json.loads(Path("report.json").read_text(encoding="utf-8"))
 render_report_perfetto(payload, "model-best.trace.json", scenario="best", iterations=4)
 ```
 
-在 [Perfetto UI](https://ui.perfetto.dev) 的 Open trace file 中打开生成文件。
-不需要插件、GPU 或 TileSight 运行环境。也可用 `build_perfetto_trace(payload, ...)`
+可视化工具：[Perfetto](https://ui.perfetto.dev)。本文仅说明本项目的导出接口与数据含义。
+导出已有 JSON 不需要 GPU 或 TileSight 运行环境。也可用 `build_perfetto_trace(payload, ...)`
 取得字典；文件导出沿用 `overwrite=False` 和原子发布。首版入口位于 `report`
 包，仅接受 source profile v1 字典；runtime/编译路径报告不支持此导出器。
 
@@ -45,8 +45,8 @@ source-pipeline 的新 `report_schedule` 出口可直接展示官方 witness，�
 `model.resource_service` 展示各资源的 offset/service 窗口。它们不是 GPU
 线程或实测利用率。依赖箭头连接 k 到 k + iteration_distance；边界外端点
 不显示，计数保存在 Model scope and evidence 详情。该详情同时包含模型版本、
-假设、search_complete/search_incomplete/unknown 和覆盖范围。点击 phase 可
-查看原始秒值、completion semantics 及依赖证据；phase ID 不冒充 Tile 操作。
+假设、search_complete/search_incomplete/unknown 和覆盖范围。阶段记录保留
+原始秒值、completion semantics 及依赖证据；phase ID 不冒充 Tile 操作。
 
 JSON 时间单位是微秒，Perfetto 内部会量化到纳秒：极短模型 phase 可显示为
 零宽，导出器不会拉长时间。模型 kernel 总延迟仅保留在说明中，不与局部周期

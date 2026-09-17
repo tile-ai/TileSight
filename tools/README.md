@@ -3,6 +3,14 @@
 TileOps 测例收集、Op→kernel 桥接、模型扫描、CUPTI 计时和汇总统一放在本目录。
 `experiments/` 保留特定研究实验，不再放全仓扫描基础设施。
 
+## 当前测试入口
+
+新的测试使用 [tileops_cases/](tileops_cases/README.md)：固定 TileOps 源码版本，集中维护 Op/测例/kernel 的对应，直接调用 builder，不依靠 Op.forward 捕获分派。支持模型分析及 NCU/联合/CUPTI 批次；具体命令和采集条件见该指南。
+
+## 旧桥接与批次复现
+
+以下保留旧 pytest 桥接和历史批次的使用背景，不代表新套件的入口或当前全仓覆盖结论。历史测试通过数与测量结论只适用于其记录版本。
+
 已有桥接入口：
 
 模型扫描由 `tools/scan/worker.py` 安装 source 模型回调；桥接插件单独加载不再提供旧 compiled profile。
@@ -11,7 +19,7 @@ TileOps 测例收集、Op→kernel 桥接、模型扫描、CUPTI 计时和汇总
 - `tileops_cupti_pytest_plugin.py`：重放目标 kernel，核对单 JIT launch，并以 CUPTI Activity 计时。
 - `src/tilesight_for_tilelang/_tileops/entry_provider.py`：产品侧 kernel→PrimFunc 的入口解析；不是测试脚本，不随工具搬迁。
 
-本轮整理中的工具：
+保留的旧批次工具：
 
 - `collect_large_tileops_cases.py`、`select_large_tileops_cases.py`：测试与大参数测例清单。
 - `large_tileops_scan_worker.py`、`run_large_tileops_scan.py`：单测例模型接入及批次管理。

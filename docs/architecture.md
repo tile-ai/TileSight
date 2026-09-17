@@ -2,6 +2,8 @@
 
 当前系统从 Python kernel 构造 TIR，提取语义事实、phase 与依赖，再将工作量和资源需求交给固定版本 TileSight 模型。模型推导与 GPU 实测是不同的数据来源，不能把模型结果当作已经测量的 latency。
 
+本页维护实现目录与接口边界。完整技术路线、TileSight 流水和缓存接口说明在[公开文档仓库](https://github.com/superAngGao/tilelang4tilesight-doc)维护；本仓库不复制其正文。
+
 ## 目录与依赖
 
 | 部分 | 职责与依赖 | 当前状态 |
@@ -10,11 +12,13 @@
 | model | Python/TIR、语义、phase、Work、TileSight 调用与完整模型校验；消费 contracts | 现场对象和推导行为由model拥有 |
 | report | 消费结果数据，生成统一视图、HTML 与 CSV | 可显示模型或runtime数据，不执行分析或采集 |
 | 仓库顶层 runtime | 独立 NCU 采集、导入和报告；可选回灌后重跑模型 | observation v2；独立 wheel，根包不依赖它。旧根包内 CUPTI v1 仍为 not_run 占位 |
-| tools | kernel 枚举、扫描、测例与实验编排；调用稳定入口 | 仓库脚本按cases/scan/capture/compare组织，不随wheel安装 |
+| tools | 固定 kernel 测例、扫描及实验编排；调用稳定入口 | 新测试使用 tileops_cases；cases/scan/capture/compare 保留旧批次入口，不随 wheel 安装 |
 
 模型与共享报告发布为 `tilesight-for-tilelang`；仓库顶层 `runtime/` 单独发布为 `tilesight-tilelang-runtime`。其采集、导入与报告仅依赖标准库，源信息准备和联合分析才调用根包。其余目录表示代码职责，不是独立安装包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
 
 数据流为：Python kernel → TIR → 语义事实与 phase 图 → 架构无关 Work → TileSight 输入与模型结果 → 报告视图/HTML/CSV。现有实验工具另行采集 CUPTI 等观测，必须保留 kernel 身份、输入与环境来源后才能与模型结果对比。
+
+运行时路径由独立 `runtime/` 包执行采集或导入，生成 observation 和独立报告。联合分析先匹配源身份、执行条件及统计口径，再通过 `contracts/model_observation.py` 的输入采用容量或访存需求，重新调用同一模型路径。原模型、原观测、采用记录和联合结果分别保留；duration 不作为 Phase 成本。
 
 ## 当前可用入口
 
@@ -39,6 +43,8 @@ M0–M6结构迁移不修改模型数值、已有报告文案或历史错误行�
 Typed copy 的请求 tile 与有效 global 载荷分开处理：`model/work/valid_region.py` 使用同一个语义值求解器，将请求矩形与 buffer 范围相交；能够证明各次访问的有效大小相同时，Work 使用有效字节数，cache 和 streaming 共同消费这一结果。局部补零、fragment 大小和后续计算域不缩小。未能证明的尾块或符号地址保留请求量，并公开标为近似。零 global 载荷不会删除整条 copy 或 shared 服务。当前不估算编译后 spill。
 
 显式异步流水保留源线程分区、有限本地标量前态、提交/完成端点及读取版本。源 `clear_accum` 等控制表达式按实例求值；WGMMA 有序累加访问由独立访问关系表达，并由最终 Tensor 资源顺序消费，不强行变成逐条等待。完整有限实例可以独立于周期折叠提交官方分析；没有周期证明时 II 为空，结果仅称有限源顺序候选。
+
+当前同步解释还保留子集 `mbarrier_arrive` 的实际参与坐标和每个参与者的通知代次；`async_scope` 与操作的关联供候选完成、同步及覆盖检查共享。两者都属于源层结构规则，不按 kernel 类型分派。完整同步不代替访问范围与读版本证明，详见[最近验证](validation/source-dependency-control-closure-20260916-cn.md)。
 
 不同 CTA 的源条件可形成执行分组，分组与 Work/cache 上下文复用分别证明。首版空间组合限定单 CTA/SM、单波、无 cluster 和跨 CTA 存储冲突；各组保留完整次数，共用官方名义 per-SM 成本，整体取各组完成时间的最大值，不按组成员数重新分配带宽。runtime 的有限访问次数来自真实 workload owner 实例；cache 报告展开因子不替代执行次数，单次 payload 必须与唯一 Source Work 对应。一般非均匀组的观测反馈仍未接通。设计、验证状态和接口见[有限流水方案](design/nonuniform-finite-pipeline-20260914-cn.md)。
 

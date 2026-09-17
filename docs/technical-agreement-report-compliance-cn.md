@@ -1,5 +1,8 @@
 # 性能分析报告与技术开发协议的对应说明
 
+> 对外技术路线与协议快速索引改在[公开文档仓库](https://github.com/superAngGao/tilelang4tilesight-doc)维护。
+> 本页只保留历史报告设计，不再更新为当前使用说明；下文完成状态和字段须按原日期解释。
+
 > 历史模型报告说明，不是当前 runtime 验收结论。2026-09-14 的 NCU 组件及实际验证见
 > [runtime 指南](../runtime/README.md) 与 [验证记录](validation/ncu-runtime-joint-20260914-cn.md)。
 > 下文旧稿“按总时间比例折算阶段耗时”的方案不适用于当前联合路径；当前只向正式模型

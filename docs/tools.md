@@ -2,7 +2,24 @@
 
 这些工具位于仓库 `tools/`，用于维护 kernel 清单、调用模型、记录实验和比较结果。它们与独立安装的 [NCU runtime 组件](../runtime/README.md) 分开：工具编排测例，runtime 负责单次采集、导入和报告。安装 wheel 不会安装这些仓库脚本；运行脚本需要保留完整 checkout，并按任务安装 pytest、TileOps、TileLang 等依赖。纯报告和数据合同不需要这些采集依赖。
 
-## 职责与稳定启动文件
+## 首选：固定源码与显式测例
+
+新测试从 [tools/tileops_cases/README.md](../tools/tileops_cases/README.md) 开始。`cases.yaml` 集中记录 Op、kernel 路径、builder、配置和输入，`snapshot.json` 固定 TileOps 版本及文件摘要；`sources/` 保留对应上游源码。Op 仅用于组织，不执行 Op.forward 来推断分派。
+
+```bash
+python -m tools.tileops_cases.run list
+python -m tools.tileops_cases.run check
+python -m tools.tileops_cases.run model --help
+python -m tools.tileops_cases.batch --help
+```
+
+`list/check` 不访问 GPU。`run model` 调用正式源层模型入口；`batch --model-only` 仅分析模型。正常批次可编排 NCU、联合分析及独立 CUPTI，必须显式选择设备并使用新输出目录，具体参数以套件指南为准。
+
+测试范围由清单决定：跑完清单不等于覆盖所有上游 kernel，Op 数、kernel 数和配置数分别统计。该套件不替换 runtime 产品组件，只负责测例和调用编排。
+
+## 既有 pytest 桥接与其他启动文件
+
+下列旧桥接用于复现已有批次，不作为新测例表的默认入口。它可能执行测试体、Op 构造或 forward，与上面的直接 builder 路径不同。
 
 | 工作 | 实际实现 | 保留的启动文件 |
 |---|---|---|
@@ -47,6 +64,6 @@ prediction 身份另外绑定 adapter、TileSight、校准与模型请求；meas
 
 用户演示只保留[四个代表性示例](../examples/README.md)：显式WS GEMM、GQA、Sum、GELU。旧普通GEMM、softcap Attention、混合elementwise/reduction源文件及原配置已移到`tests/fixtures/source_examples/`。旧复现工具和M6的`check_fresh_source.py`仍使用冻结测例；传入的`--examples`应是`tests/fixtures/source_examples/kernels`，不能用当前的WS GEMM替代历史身份。
 
-Stage-F ? direct-store v4 ????????????????? manifest ???????????????
+历史 direct-store v4 等自测成本不参与正式源层模型路由；相关旧实验记录只用于追溯，不作为当前成本选择或验证入口。
 
-`tools/ncu_gqa_fa3_20260911/` 四个固定文件保留原路径和内容。已部署的 NCU 实验及正在执行的 adapter-scan-v3、full-cupti-v3-cont1 不属于本次本地迁移操作范围，不能覆盖或重启它们。
+`tools/ncu_gqa_fa3_20260911/` 的固定实验文件保留原路径。已部署批次是否仍在执行，应检查实际进程；不能由历史文档判断其状态，也不要覆盖其输出。
