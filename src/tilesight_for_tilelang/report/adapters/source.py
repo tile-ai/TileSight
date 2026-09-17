@@ -1,7 +1,7 @@
-"""Presentation-only source-profile bridge to the existing HTML/CSV UI.
+"""Data-only source-profile tables with shared diagnostic policy.
 
 No cost calculation, device query, physical inference or legacy profiling.
-Missing diagnostics and traffic evidence stay missing; raw evidence is retained.
+Missing traffic and scheduling evidence stay explicit; raw evidence is retained.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from tilesight_for_tilelang.contracts.results.source import SCHEMA, validate_sou
 
 
 
-def build_source_report_view(payload: dict[str, Any]):
+def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
     """Map existing evidence into shared tables; do not invent diagnoses."""
     from ..view import ReportTable, ReportViewModel, TimelineEntry, TimelineResourceLane, _presentation_tables
 
@@ -25,6 +25,11 @@ def build_source_report_view(payload: dict[str, Any]):
         tables.append(ReportTable(name, tuple(columns), tuple(tuple(r) for r in rows)))
 
     entry = payload.get('entry', {})
+    from ..analysis import build_analysis, schedules
+    analysis = build_analysis(payload, thresholds=thresholds)
+    execution = analysis['execution']
+    residency = execution['residency']
+    grid = execution['grid']
     native = payload.get('tilesight_native_latency', {})
     kernel = entry.get('kernel_id') or entry.get('prim_func_name') or 'TileLang kernel'
     add('summary', ('field', 'value'), [
@@ -38,7 +43,9 @@ def build_source_report_view(payload: dict[str, Any]):
             'active_physical_ctas', 'effective_resident_ctas_per_sm', 'waves',
             'tail_work_units', 'tail_factor'), [(
             'native.full_kernel', best['kernel_body_s'], best['kernel_body_s'],
-            None, None, None, best.get('waves'), best.get('tail_work_units', 0), best.get('tail_factor'))])
+            execution['sm_count'],
+            grid.get('active_physical_ctas'), residency.get('modeled_ctas_per_sm'),
+            best.get('waves'), best.get('tail_work_units', 0), best.get('tail_factor'))])
         add('scale_unit_timings', ('request_id', 'scale_unit', 'modeled_latency_s', 'basis'), [
             ('native.full_kernel', scale, best[key], 'TileSight native result; launch excluded')
             for scale, key in [('work_unit', 'per_work_unit_s'), ('resident_group', 'resident_group_s'),
@@ -47,13 +54,13 @@ def build_source_report_view(payload: dict[str, Any]):
     periodic_rows = []
     for loop in payload.get('tilesight_periodic', {}).get('loops', []):
         bounds = dict(loop.get('lower_bounds_s', []))
-        ii = loop.get('best_ii_s')
+        ii = loop.get(analysis['scenario'] + '_ii_s')
         # A bound need not be tight. Missing bounds must not become zeros.
         if ii is not None and all(k in bounds for k in ('resource', 'recurrence', 'credit')):
             periodic_rows.append((loop['annotation_id'], loop['resolved_region_id'], ii,
                 loop.get('best_ii_s'), loop.get('worst_ii_s'), bounds['resource'],
                 bounds['recurrence'], bounds['credit'], '', loop.get('search_complete'), loop.get('orderings_explored')))
-        starts = dict(loop.get('best_phase_starts_s', []))
+        starts = dict(loop.get(analysis['scenario'] + '_phase_starts_s', []))
         if ii is not None and ii > 0:
             for phase in loop.get('phases', []):
                 pid = phase['phase_id']
@@ -62,6 +69,11 @@ def build_source_report_view(payload: dict[str, Any]):
                         pid, starts[pid], phase['latency_s'], ii,
                         tuple(TimelineResourceLane(r['resource'], r.get('offset_s', 0), r['service_time_s'])
                               for r in phase.get('resources', []))))
+    for schedule in schedules(payload, analysis['scenario']):
+        if schedule['region_id'] == 'source_pipeline' and schedule['ii_s'] is not None:
+            periodic_rows.append((schedule['id'], schedule['region_id'], schedule['logical_ii_s'],
+                payload['tilesight_periodic']['source_pipeline'].get('best_logical_ii_s'), (schedule['worst_ii_s'] / schedule['width'] if schedule['width'] else None),
+                None, None, None, '', schedule['search_complete'], None))
     add('periodic_regions', ('request_id', 'region_id', 'selected_ii_s', 'best_ii_s', 'worst_ii_s',
         'resource_ii_s', 'recurrence_ii_s', 'credit_ii_s', 'limiting_bound', 'search_complete', 'orderings_explored'), periodic_rows)
     phases = native.get('phase_timings', [])
@@ -73,9 +85,29 @@ def build_source_report_view(payload: dict[str, Any]):
          ' / '.join(r[0] for r in p['resources']) or p['role'], [r[0] for r in p['resources']])
         for i, p in enumerate(positive, 1)])
     add('diagnoses', ('request_id', 'kind', 'status', 'scope_kind', 'scope_id', 'summary'), [
-        ('native.full_kernel', kind, 'not_evaluated', 'kernel', kernel,
-         '当前源代码分析结果尚未提供此项诊断；不能将模型计算成功视为没有问题。')
-        for kind in ('pipeline_bottleneck', 'transfer_anomaly', 'cache_utilization', 'compute_io_overlap', 'load_imbalance', 'model_deviation')])
+        ('native.full_kernel', f['kind'], f['status'], f['scope'], f['scope'], f['summary']) for f in analysis['findings']])
+    add('diagnosis_details', ('id', 'kind', 'rule_id', 'rule_version', 'status', 'scope', 'summary', 'metrics', 'source', 'phase_ids', 'missing'),
+        [tuple(f.get(c) for c in ('id', 'kind', 'rule_id', 'rule_version', 'status', 'scope', 'summary', 'metrics', 'source', 'phase_ids', 'missing')) for f in analysis['findings']])
+    add('diagnosis_policy', ('version', 'thresholds', 'basis'),
+        [(analysis['policy']['version'], analysis['policy']['thresholds'], analysis['policy']['basis'])])
+    facts = payload.get('report_facts', {})
+    for name, records in [('tile_operations', facts.get('operations', [])),
+                          ('operation_accesses', facts.get('accesses', [])),
+                          ('operation_buffers', facts.get('buffers', [])),
+                          ('phase_definitions', facts.get('phases', [])),
+                          ('phase_dependencies', facts.get('dependencies', []))]:
+        if records:
+            columns = sorted({k for record in records for k in record})
+            add(name, columns, [tuple(record.get(c) for c in columns) for record in records])
+    memory = analysis['memory']
+    add('memory_summary', ('scope', 'metric', 'value'),
+        [('cache_problem', k, v) for k, v in memory.get('cache_traffic', {}).items()] +
+        [('cache_problem', k, v) for k, v in memory.get('cache_aggregate', {}).items()])
+    accesses = [a for p in memory.get('phases', []) for a in p.get('cache_accesses', [])]
+    if accesses:
+        columns = sorted({k for a in accesses for k in a})
+        add('phase_cache_accesses', columns, [tuple(a.get(c) for c in columns) for a in accesses])
+    add('execution_environment', ('field', 'value'), sorted(residency.items()))
     assumptions = list(native.get('assumptions', [])) + list((best or {}).get('assumptions', []))
     values = payload.get('value_analysis') or {}
     assumptions.extend(values.get('assumptions', []))
@@ -87,8 +119,9 @@ def build_source_report_view(payload: dict[str, Any]):
               json.dumps(r.get('evidence_ids', [])), json.dumps(r.get('input_ids', []))) for r in values.get('resolutions', [])])
     assumptions.extend(['阶段时间是模型值，不是运行时阶段实测；零值不代表实际执行没有成本。',
         '时间范围来自资源顺序搜索，不是误差置信区间；默认采用最短周期，不根据实测择优。',
-        '本报告不重新执行缓存分析；源报告未序列化的命中率不能从资源耗时反推。',
-        '源报告未提供完整的操作到阶段对应明细；不把 phase ID 冒充原始 Tile 操作。'])
+        '本报告不重新执行缓存分析；源报告未序列化的命中率不能从资源耗时反推。'])
+    if not facts.get('operations'):
+        assumptions.append('此输入没有操作到阶段对应明细；不把 phase ID 冒充原始 Tile 操作。')
     add('assumptions', ('index', 'description'), list(enumerate(assumptions, 1)))
     add('evidence', ('source_field', 'value'), sorted(payload.items()))
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))

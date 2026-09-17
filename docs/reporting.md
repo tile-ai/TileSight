@@ -1,9 +1,34 @@
-# 从结果数据生成报告
+# HTML 问题总览与 Perfetto 流水
+
+推荐入口为 `render_report_bundle(payload, directory)`：生成 HTML 问题总览、Perfetto trace、统一诊断 JSON 和 CSV。HTML 展示测例、时间比较及六类诊断；Perfetto 展示阶段、资源占用与依赖。模型及联合结果的阶段时间都是预测；独立 NCU 汇总观测不提供阶段时间线。
+
+```python
+from tilesight_for_tilelang.report import render_report_bundle
+
+# payload 为 source profile v1 或 joint result v1，不调用模型或 GPU。
+render_report_bundle(payload, "report", thresholds={"low_cache_hit_rate": 0.2})
+```
+
+模型命令行可加 `--report-dir report`；阈值使用 `--diagnostic-thresholds '{"low_cache_hit_rate":0.2}'`。输出目录与 `--output` JSON 分开。四个 example 默认使用报告包。
+
+报告包包含 `index.json`（文件索引，`primary=report.html`、`execution_view=perfetto`）、`*.trace.json`（流水视图）、`analysis.json`（统一诊断）、`model.json`（原始结果）、`tables/`（CSV）和 `report.html`（问题总览）。每个独立周期分别导出，不能把不同局部时间轴拼成完整 kernel 流水。有限结构没有阶段起点时，Perfetto 仍提供 Phase 成本表与诊断标记，`coverage=metadata_only`，不伪造时间线。
+
+HTML 六类问题各自成卡片：触发项红色、默认展开；证据不足灰色折叠；未触发绿色折叠；中性分析与不适用单独标识。同类多项判断保留各自状态，不以一项通过覆盖缺失证据。诊断指标、判断依据与关联操作、假设与适用范围分别展开。联合 HTML 顶部展示纯模型、NCU、联合预测和有符号差异，不重新计算或改变诊断规则。纯模型未提供实测时显示未比较。
+
+六类策略集中在 `report/analysis.py`：周期资源压力（默认 service/II ≥ 90%）、事务放大（额外事务/有效负载 > 10%）、低缓存命中率（< 20%）、低计算访存重叠（交集/较短资源窗口并集 < 10%）、网格空槽（工作单元/波次容量 < 90%）、实测差异（由 runtime 的同源比较记录提供）。这些是筛查阈值，不是硬件限制或验收标准。无周期 II 时展示有限阶段资源需求，不推断关键路径。
+
+所有结论包含规则版本、范围、原数值、来源、阶段关联、缺失原因。同一数据用于 Perfetto、CSV 和 HTML。`detected` 表示规则触发，不证明底层实现存在错误；`not_detected` 仅说明已列规则未触发。`information`、`insufficient_evidence`、`not_applicable` 分开呈现。L2 条件命中率不与 NCU 全请求命中率混用；联合报告保留的原缓存预测不冒充修正后的命中率。缓存流量保留原 cache problem 范围，不擅自称为 kernel 总流量。
+
+Perfetto 每条诊断单独一条命名轨道，避免零时刻标记互相遮挡；轨道带类别和状态，点击查看同一份诊断记录。诊断和 Phase 成本表的零时刻只是展示位置，不代表实际发生时间。运行轨道保持官方调度的起点、完成时间与依赖。联合 trace 使用重新计算的 periodic/native 结果，另附 NCU 指标、对比和采用记录；不会用实测总时间缩放模型阶段。
+
+新 source-pipeline 视图将零耗时依赖端点及明确标记为非工作量的控制节点集中到末尾的“辅助信息”分组，合并非冲突轨道，主分组保留实际工作阶段和资源。辅助分组不是额外进程或 GPU 工作，其依赖连线、端点时间及节点身份完整保留。相同时刻的不同端点仍使用不同轨道，防止导入时关联错误。
+
+Sum 等没有周期分析入口的结果，在 HTML 顶部和 Perfetto 状态轨道标注“当前没有可分析的循环流水”：不代表源码没有循环，也不代表没有阶段成本或总时间预测。已有周期结构但缺少阶段起点时，单独标注“循环流水时间线不可用：缺少阶段排程起点”，不能混称没有入口。
 
 独立 NCU observation v2 / 联合结果使用 [runtime 报告入口](../runtime/README.md)，
-其 HTML/CSV 来自同一报告对象；下述根报告入口继续服务原 source/compiled/CUPTI v1。
+其指标/诊断 trace、HTML/CSV 来自同一报告对象；联合导出还调用上述模型报告包。下述兼容入口继续读取历史格式。
 
-`tilesight_for_tilelang.report` 读取已经产生的结果数据，建立统一表格与时间线，再输出离线 HTML 或 CSV。它不构建 TIR、不调用 TileSight、不运行 GPU，也不根据展示字段重新计算 latency。
+`tilesight_for_tilelang.report` 读取已经产生的结果数据，计算诊断指标并输出报告。它不构建 TIR、不调用 TileSight、不运行 GPU，也不根据展示字段重新计算 latency。
 
 ## Python 用法
 
@@ -23,7 +48,7 @@ render_report_perfetto(payload, "model-best.trace.json", scenario="best", iterat
 可视化工具：[Perfetto](https://ui.perfetto.dev)。本文仅说明本项目的导出接口与数据含义。
 导出已有 JSON 不需要 GPU 或 TileSight 运行环境。也可用 `build_perfetto_trace(payload, ...)`
 取得字典；文件导出沿用 `overwrite=False` 和原子发布。首版入口位于 `report`
-包，仅接受 source profile v1 字典；runtime/编译路径报告不支持此导出器。
+包，接受 source profile v1 及 joint result v1 字典；独立 runtime 使用其自己的观测导出器。
 
 每个文件只有一个循环及一个方案；多个循环时必须传入其 annotation ID：
 `loop_id="periodic:..."`。`scenario="worst"` 单独导出 worst 起点和 II，
@@ -52,8 +77,7 @@ JSON 时间单位是微秒，Perfetto 内部会量化到纳秒：极短模型 ph
 零宽，导出器不会拉长时间。模型 kernel 总延迟仅保留在说明中，不与局部周期
 轴对齐。只有有限 phase 耗时而没有调度起点时，生成 metadata-only 文件；
 不会通过累加耗时构造流水。旧 GQA replay 若缺少结构化出口，可重放正式模型
-入口获得新 payload；是否可展示由排程证据决定。HTML/CSV 继续展示完整表格、
-诊断和原始证据。
+入口获得新 payload；是否可展示由排程证据决定。CSV 保留完整表格；HTML 只展示摘要和诊断，原始证据保存在单独 JSON 中。
 
 实现与验证边界见 [设计](design/perfetto-model-report-20260914.md) 和
 [验证记录](validation/perfetto-model-report-20260914.md)。
@@ -91,6 +115,6 @@ tables_path = render_report_tables(payload, "report-tables")
 
 文档 JSON 的缩进格式在 `contracts.codec.documents.canonical_document_json`；参与身份摘要的紧凑 JSON 在 `contracts.codec.json`。二者用途不同，不能互换。
 
-本次迁移不修改既有模型报告文案、表格字段和数值。扫描成功不等于 latency 已完整支持；请读取结果自身的 complete、incomplete、unsupported 或 failed 状态。
+本轮修改展示与诊断，不修改模型预测数值。扫描成功不等于 latency 已完整支持；请读取结果自身的 complete、incomplete、unsupported 或 failed 状态。
 
 M5新增 `RuntimeResult` 及其payload的独立数据适配，使用相同 `render_report_html` / `render_report_tables` 输出。runtime表格单独展示请求、原始样本、统计与来源；HTML标为“实测证据”，不使用模型预测文案。not_run不产生测量行、不填零耗时，只有持续时间样本时不伪造phase时间线。旧CUPTI v1执行器仍未实现，默认占位只返回not_run；此旧入口展示显式数据，独立NCU采集使用本页顶部链接的v2入口。详见[runtime指南](runtime.md)。

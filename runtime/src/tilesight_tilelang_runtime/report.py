@@ -38,6 +38,27 @@ def export_report(report, output):
     directory = Path(output)
     directory.mkdir(parents=True, exist_ok=False)
     write_json(directory / "report.json", report)
+    # A data-only projection of existing diagnoses, not another policy engine.
+    write_json(directory / "analysis.json", {"schema_version": "runtime-diagnosis-view/v1",
+        "mode": report['mode'], "questions": report['questions'],
+        "diagnostic_configuration": report['diagnostic_configuration'], "comparison": report['comparison']})
+    from .report_perfetto import build_runtime_trace, attach_runtime_evidence
+    write_json(directory / "runtime.trace.json", build_runtime_trace(report))
+    trace_links = ['<a href="runtime.trace.json">NCU 指标与诊断（无阶段实测时间线）</a>']
+    if report['joint_result']:
+        from tilesight_for_tilelang.report import render_report_bundle
+        from tilesight_for_tilelang.report.joint import joint_source_payload
+        # The bundle reads joint.periodic/native. It never borrows baseline starts.
+        payload = joint_source_payload(report['joint_result'])
+        payload['report_context']['comparison'] = report['comparison']
+        bundle = render_report_bundle(payload, directory / 'joint-model')
+        index = json.loads((bundle / 'index.json').read_text(encoding='utf-8'))
+        for item in index['traces']:
+            trace_path = bundle / item['file']
+            trace = json.loads(trace_path.read_text(encoding='utf-8'))
+            write_json(trace_path, attach_runtime_evidence(trace, report))
+            trace_links.append(f'<a href="joint-model/{escape(item["file"])}">联合预测流水与诊断：{escape(item["coverage"])}</a>')
+        trace_links.append('<a href="joint-model/report.html">联合模型问题分析总览</a>')
     observation = report["observation"]
     def safe(value):
         if isinstance(value, (dict, list, tuple)):
@@ -63,19 +84,7 @@ def export_report(report, output):
                     "observed_total_bytes": group.get("observation", {}).get("bytes"), "source_total_bytes": group.get("source_total_bytes"),
                     "observation": group.get("observation"), "derivation": group.get("derivation"), "path_proof": group.get("path_proof"), **member})
         write_csv("memory_allocations.csv", ["owner", "status", "reason", "observed_total_bytes", "source_total_bytes", "phase_id", "access_ids", "path", "weight_bytes", "weight_fraction", "occurrences", "source_per_occurrence_bytes", "adopted_kernel_bytes", "adopted_per_occurrence_bytes", "observation", "derivation", "path_proof"], allocations)
-    sections = []
-    labels = {"diagnostic_hint": "有诊断线索", "observed_difference": "观测到差异或额外流量", "invalid_evidence": "计数证据不一致", "not_triggered": "已检查规则未触发", "insufficient_evidence": "证据不足", "not_compared": "尚未比较", "compared": "已展示数值差异"}
-    for question in report["questions"]:
-        details = escape(json.dumps({"scope": question["scope"], "rules": question["rules"], "missing_metric_keys": question["missing_metric_keys"]}, indent=2, ensure_ascii=False))
-        sections.append(f"<section><h2>{escape(question['question'])}</h2><p>{escape(labels[question['status']])}</p><p>{escape(question['interpretation'])}</p><details><summary>数值、规则与阈值依据</summary><pre>{details}</pre></details></section>")
-    details = {"target": observation.get("launch"), "capture": observation["request"]["capture"], "provenance": observation["provenance"],
-               "cache_rates": report["cache_rates"], "comparison": report["comparison"], "source_index": report["source_index"], "diagnostic_configuration": report["diagnostic_configuration"]}
-    if report["joint_result"]:
-        details["selection"] = report["joint_result"]["selection"]
-        details["memory_allocation"] = report["joint_result"]["joint"]["memory_cost"].get("observed_demand_evidence", [])
-        details["execution"] = report["joint_result"]["joint"]["execution"]
-    html = '<!doctype html><meta charset="utf-8"><title>TileSight runtime</title><style>body{font:16px system-ui;max-width:1100px;margin:36px auto;padding:0 24px;color:#18212f}section{border-top:1px solid #bbc;padding:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f8;padding:16px}summary{cursor:pointer}</style>'
-    html += f"<h1>TileSight {escape(report['mode'])} report</h1><p>采集状态：{escape(report['status'])}。缺失不是零；筛查线索不是确定原因；汇总观测不是Phase实测时间。</p>" + "".join(sections)
-    html += "<details><summary>来源、环境与采用证据</summary><pre>" + escape(json.dumps(details, indent=2, ensure_ascii=False)) + "</pre></details>"
+    from .report_html import render_runtime_overview
+    html = render_runtime_overview(report, trace_links)
     (directory / "report.html").write_text(html, encoding="utf-8")
     return directory / "report.html"

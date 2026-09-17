@@ -31,6 +31,8 @@ class SourceProfilePayload(TypedDict):
     entry: dict[str, Any]
     semantic_summary: SemanticSummaryPayload
     source_dag: dict[str, Any]
+    report_facts: dict[str, Any]
+    work_observability: dict[str, Any]
     value_analysis: dict[str, Any] | None
     original_source_dag: dict[str, Any] | None
     source_normalization: dict[str, Any] | None
@@ -46,7 +48,7 @@ class SourceProfilePayload(TypedDict):
 class SourceProfileDocument(SourceProfilePayload, total=False):
     """CLI may add a digest without changing the underlying model payload."""
     digest: str
-    work_observability: dict[str, Any]
+    report_context: dict[str, Any]
 
 
 class SourceFailurePayload(TypedDict):

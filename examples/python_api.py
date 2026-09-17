@@ -22,24 +22,19 @@ def main() -> int:
     parser.add_argument("--tilesight-source-root")
     args = parser.parse_args()
     from tilesight_for_tilelang.model.api import profile_source_file
-    from tilesight_for_tilelang.report import render_report_html, render_report_tables
+    from tilesight_for_tilelang.report import render_report_bundle
 
     factory_name, schedule_name = CASES[args.case]
     factory = json.loads((ROOT / "configs" / factory_name).read_text(encoding="utf-8"))
     schedule = (json.loads((ROOT / "configs" / schedule_name).read_text(encoding="utf-8"))
                 if schedule_name else {})
-    args.output_dir.mkdir(parents=True, exist_ok=False)
     result = profile_source_file(
         str(ROOT / "kernels" / f"{args.case}.py"), function="build_kernel",
         factory_args=factory, specialization=schedule,
         tilesight_source_root=args.tilesight_source_root,
     )
     payload = result.payload()
-    (args.output_dir / "model.json").write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8",
-    )
-    render_report_html(payload, args.output_dir / "report.html")
-    render_report_tables(payload, args.output_dir / "tables")
+    render_report_bundle(payload, args.output_dir)
     latency = payload["results"]["kernel_body_latency"].get("seconds")
     print(json.dumps({"case": args.case, "status": result.status,
                       "predicted_us": latency * 1e6 if latency is not None else None,

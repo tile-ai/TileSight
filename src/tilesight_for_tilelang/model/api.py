@@ -67,11 +67,28 @@ class SourceTileSightProfile:
     def payload(self) -> dict[str, Any]:
         semantic = self.source_dag.bundle.semantic
         from tilesight_for_tilelang.model.queries.values import SemanticValueIndex
+        from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
+
+        index = PhaseFactIndex.build(self.source_dag.bundle)
+        memory = self.native._memory_cost
+        if memory is not None and memory.digest() != self.native.memory_cost_digest:
+            raise ValueError("report memory evidence differs from native consumed cost")
+        report_facts = {
+            "schema_version": "source-report-facts/v1",
+            "memory_cost": None if memory is None else memory.payload(),
+            "operations": [dict(asdict(op), phase_ids=list(index.direct_phase_ids_for_semantic_fact(op.id)))
+                           for op in semantic.operations],
+            "buffers": [asdict(b) for b in semantic.buffers],
+            "accesses": [asdict(a) for a in semantic.accesses],
+            "phases": [asdict(p) for p in self.source_dag.graph.phases],
+            "dependencies": [asdict(d) for d in self.source_dag.graph.dependencies],
+        }
 
         return {
             "schema_version": SOURCE_PROFILE_SCHEMA_VERSION,
             "status": self.status,
             "entry": self.entry,
+            "report_facts": _model_json_parameters(report_facts),
             "semantic_summary": {
                 "operations": len(semantic.operations),
                 "accesses": len(semantic.accesses),

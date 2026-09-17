@@ -1,0 +1,27 @@
+{
+  "capture": {
+    "cache_control": "none",
+    "clock_control": "none",
+    "replay_mode": "application",
+    "warmup": 5,
+    "profile_from_start": "off"
+  },
+  "cases": {
+    "gemm": {
+      "target_symbol": "_gemm_main_kernel",
+      "runtime_compile_options": {
+        "pass_configs": {"tl.disable_warp_specialized": true},
+        "compile_flags": ["-O3", "-DENABLE_BF16"]
+      }
+    },
+    "gqa": {
+      "target_symbol": "main_kernel",
+      "runtime_compile_options": {
+        "pass_configs": {"tl.enable_fast_math": true, "tl.disable_thread_storage_sync": true},
+        "compile_flags": ["-O3", "--use_fast_math", "-Wno-deprecated-declarations", "-U__CUDA_NO_HALF_OPERATORS__", "-U__CUDA_NO_HALF_CONVERSIONS__", "-U__CUDA_NO_HALF2_OPERATORS__", "-U__CUDA_NO_BFLOAT16_CONVERSIONS__", "--expt-relaxed-constexpr", "--expt-extended-lambda", "-DNDEBUG"]
+      }
+    },
+    "sum": {"target_symbol": "main_kernel", "runtime_compile_options": {}},
+    "gelu": {"target_symbol": "main_kernel", "runtime_compile_options": {}}
+  }
+}

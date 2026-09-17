@@ -54,6 +54,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", required=True, metavar="REPORT.json")
     parser.add_argument("--report-html", metavar="REPORT.html")
     parser.add_argument("--report-tables", metavar="DIRECTORY")
+    parser.add_argument("--report-dir", metavar="DIRECTORY", help="HTML diagnosis overview, Perfetto execution views, JSON and CSV")
+    parser.add_argument("--diagnostic-thresholds", default="{}", metavar="JSON|@FILE")
     parser.add_argument("--overwrite-report", action="store_true")
     return parser
 
@@ -66,13 +68,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     output = Path(arguments.output).expanduser().resolve()
     # Reject overlapping output targets before either analysis or publication.
     targets = [output] + [Path(p).expanduser().resolve() for p in
-        (arguments.report_html, arguments.report_tables) if p]
+        (arguments.report_html, arguments.report_tables, arguments.report_dir) if p]
     if len(set(targets)) != len(targets) or any(
         a in b.parents or b in a.parents
         for i, a in enumerate(targets) for b in targets[i + 1:]
     ):
         parser.error('JSON, HTML and table outputs must be separate, non-nested paths')
     try:
+        from .report.analysis import policy
+        thresholds = _json_object(arguments.diagnostic_thresholds, option='--diagnostic-thresholds')
+        policy(thresholds)
         file, function = _entry(arguments.entry)
         factory_args = _json_object(arguments.factory_args, option="--factory-args")
         specialization = _json_object(
@@ -114,12 +119,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Rendering failure must never overwrite a successful analysis with a
     # SOURCE_PROFILE_FAILED envelope. Preserve the JSON and report the boundary.
     try:
-        from .report_renderers import render_report_html, render_report_tables
+        from .report import render_report_html, render_report_tables, render_report_bundle
 
         if arguments.report_html:
-            render_report_html(payload, arguments.report_html, overwrite=arguments.overwrite_report)
+            render_report_html(payload, arguments.report_html, overwrite=arguments.overwrite_report, thresholds=thresholds)
         if arguments.report_tables:
-            render_report_tables(payload, arguments.report_tables, overwrite=arguments.overwrite_report)
+            render_report_tables(payload, arguments.report_tables, overwrite=arguments.overwrite_report, thresholds=thresholds)
+        if arguments.report_dir:
+            render_report_bundle(payload, arguments.report_dir, overwrite=arguments.overwrite_report, thresholds=thresholds)
     except Exception as error:
         import sys
 

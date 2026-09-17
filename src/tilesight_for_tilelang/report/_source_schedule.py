@@ -155,7 +155,7 @@ def source_schedule_events(payload, scenario, requested, metadata):
                     "verified_window_id": window, "start_s": start, "duration_s": duration,
                     "base_start_s": starts[node_id], "ii_s": ii, "scenario": scenario,
                     "source_field": metadata["witness_path"] + ".phase_starts[" + node_id + "]"}
-            event = {"ph": "X", "pid": 1, "cat": "model.phase_completion",
+            event = {"ph": "X", "pid": 1 if node['workload_owner'] else 2, "cat": "model.phase_completion",
                      "name": f"{node_id} [period {repetition}]", "ts": start * 1e6,
                      "dur": duration * 1e6, "args": args}
             slices.append(event)
@@ -177,7 +177,7 @@ def source_schedule_events(payload, scenario, requested, metadata):
         if key not in anchors:
             event = occurrences[node_id, repetition]
             seconds = event["args"]["start_s"] + (event["args"]["duration_s"] if endpoint == "done" else 0)
-            anchors[key] = {"ph": "X", "pid": 1, "cat": "model.dependency_endpoint",
+            anchors[key] = {"ph": "X", "pid": 2, "cat": "model.dependency_endpoint",
                 "name": f"{event['name']} {endpoint}", "ts": seconds * 1e6, "dur": 0,
                 "args": {"phase_id": node_id, "node_id": node_id, "repetition": repetition,
                          "source_phase_id": nodes[node_id]["source_phase_id"],
@@ -224,7 +224,7 @@ def source_schedule_events(payload, scenario, requested, metadata):
         args = {**edge, "source_repetition": repetition, "target_repetition": target_r,
                 "source_endpoint_s": source["args"]["start_s"], "target_start_s": target["args"]["start_s"]}
         for kind, endpoint in (("s", source), ("f", target)):
-            flows.append({"ph": kind, "pid": 1, "tid": endpoint["tid"], "ts": endpoint["ts"],
+            flows.append({"ph": kind, "pid": endpoint['pid'], "tid": endpoint["tid"], "ts": endpoint["ts"],
                 "cat": "model.dependency", "name": "source dependency", "id": flow_id, "args": args,
                 **({"bp": "e"} if kind == "f" else {})})
     metadata["flows"] = len(connections)

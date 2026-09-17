@@ -22,9 +22,11 @@ tilesight-tilelang-source --help
 | `--output FILE` | 必需；结果JSON路径 |
 | `--report-html FILE` | 可选；同时生成HTML |
 | `--report-tables DIRECTORY` | 可选；同时生成CSV和摘要索引 |
-| `--overwrite-report` | 明确允许替换已有HTML/CSV目标 |
+| `--report-dir DIRECTORY` | 推荐；生成 HTML 问题总览、Perfetto 流水、诊断 JSON 和 CSV |
+| `--diagnostic-thresholds JSON或@FILE` | 可选；覆盖版本化的模型诊断筛查阈值，默认空对象 |
+| `--overwrite-report` | 明确允许替换已有 HTML/CSV/报告包目标 |
 
-JSON参数必须是对象，不接受NaN/Infinity。建议用引号包住 `"@inputs.json"` 以兼容不同shell。三个输出目标必须彼此不同且不相互嵌套。`--overwrite-report` 只控制HTML/CSV，JSON `--output` 沿用原有原子写入行为，可能替换同名文件；请选择合适的新路径。
+JSON参数必须是对象，不接受NaN/Infinity。建议用引号包住 `"@inputs.json"` 以兼容不同shell。所有输出目标必须彼此不同且不相互嵌套。`--overwrite-report` 控制 HTML/CSV/报告包，JSON `--output` 沿用原有原子写入行为，可能替换同名文件；请选择合适的新路径。
 
 结果文件是数据通道。不要解析TileLang、TVM或TileSight的普通终端日志取得模型结果。
 

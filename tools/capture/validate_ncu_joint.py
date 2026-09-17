@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--ncu", required=True)
     parser.add_argument("--driver", required=True)
     parser.add_argument("--timeout", type=int, default=1800)
+    parser.add_argument("--no-joint", action="store_true", help="Capture and report only; do not run the cost model")
     args = parser.parse_args()
     from tilesight_tilelang_runtime.collect import capture
     from tilesight_tilelang_runtime.contracts import artifact, read_json, write_json
@@ -74,9 +75,13 @@ def main():
             if observation["status"] == "failed":
                 result.update(status="capture_failed", diagnostics=observation["diagnostics"])
                 stop = True
+            elif args.no_joint:
+                result.update(status=observation["status"], joint_status="not_requested")
             else:
                 joint = run_joint(observation, entry)
                 write_json(directory / "joint.json", joint)
+                from tilesight_for_tilelang.report import render_report_bundle
+                render_report_bundle(joint['baseline'], directory / 'model-report')
                 report = build_report(observation, joint)
                 export_report(report, directory / "joint-report")
                 result.update(status=joint["status"], applied_execution=joint["applied_execution"],

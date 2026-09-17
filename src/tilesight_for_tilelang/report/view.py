@@ -87,7 +87,7 @@ def _presentation_tables(
     return tuple(tables)
 
 
-def build_report_view_model(value: Any) -> ReportViewModel:
+def build_report_view_model(value: Any, *, thresholds=None) -> ReportViewModel:
     """Validate one public report and flatten it without doing new analysis."""
 
     payload = _validated_payload(value)
@@ -98,7 +98,9 @@ def build_report_view_model(value: Any) -> ReportViewModel:
     if payload['schema_version'] == 'tilesight-tilelang-source-profile/v1':
         from .adapters.source import build_source_report_view
 
-        return build_source_report_view(payload)
+        return build_source_report_view(payload, thresholds=thresholds)
+    if thresholds is not None:
+        raise ValueError('source diagnostic thresholds require a source report')
     model = payload.get("model_performance")
     tables: list[ReportTable] = []
     timeline: list[TimelineEntry] = []

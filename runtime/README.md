@@ -1,5 +1,7 @@
 # NCU runtime 与联合分析
 
+报告先看 `report.html`：顶部列出预测、实测和差异，六类问题按状态排列，指标、依据与适用范围折叠展开。`analysis.json` 保存与 HTML、Perfetto 相同的诊断记录。`report` 命令同时生成 `runtime.trace.json`（真实 NCU 指标和诊断，无阶段实测时间线）。传入 `--joint` 后还生成 `joint-model/report.html` 和 `joint-model/*.trace.json`，分别展示回灌后的模型诊断与流水；NCU 诊断与模型诊断不互相覆盖。联合报告导出需要安装根报告包，但不需要 TileLang/TileSight 或 GPU。工具链接：[Perfetto](https://ui.perfetto.dev)。
+
 `runtime/` 是独立可安装组件，H200、单个精确目标 kernel launch。采集、导入、JSON/HTML/CSV
 报告仅依赖 Python 标准库；`prepare` 与 `joint` 可选使用根包的 Python/get_tir 语义入口。
 它不实现旧 CUPTI RuntimeResult v1，NCU 时间也不是 CUPTI 统计的替代字段。

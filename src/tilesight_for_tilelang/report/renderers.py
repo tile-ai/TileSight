@@ -103,12 +103,12 @@ def _publish_directory(staging: Path, destination: Path, *, overwrite: bool) -> 
 
 
 def render_report_tables(
-    value: Any, directory: str | Path, *, overwrite: bool = False
+    value: Any, directory: str | Path, *, overwrite: bool = False, thresholds=None
 ) -> Path:
     """Write deterministic CSV tables plus canonical JSON and an index."""
 
     payload = _validated_payload(value)
-    view = build_report_view_model(payload)
+    view = build_report_view_model(payload, thresholds=thresholds)
     destination = Path(directory).expanduser().resolve()
     with _exclusive_target_lock(destination, boundary='report.tables'):
         staging = Path(
@@ -159,15 +159,20 @@ def render_report_tables(
 
 
 def render_report_html(
-    value: Any, path: str | Path, *, overwrite: bool = False
+    value: Any, path: str | Path, *, overwrite: bool = False, thresholds=None
 ) -> Path:
     """Write one escaped, offline HTML file from the shared view model."""
 
     payload = _validated_payload(value)
-    view = build_report_view_model(payload)
+    view = build_report_view_model(payload, thresholds=thresholds)
     destination = Path(path).expanduser().resolve()
     with _exclusive_target_lock(destination, boundary='report.html'):
-        html = render_html_document(view)
+        if payload['schema_version'] == 'tilesight-tilelang-source-profile/v1':
+            from .summary import render_source_summary
+            from .analysis import build_analysis
+            html = render_source_summary(payload, analysis=build_analysis(payload, thresholds=thresholds))
+        else:
+            html = render_html_document(view)
         if destination.exists() and not overwrite:
             raise ReportRenderError(
                 f'HTML report already exists: {destination}', boundary='report.html'

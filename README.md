@@ -10,10 +10,12 @@
 
 | 方式 | 输入与结果 | 入口 |
 |---|---|---|
-| 模型分析 | Python kernel、构建参数及必要输入值 → 模型 JSON、HTML、CSV | `tilesight-tilelang-source` / `profile_source_file` |
+| 模型分析 | Python kernel、构建参数及必要输入值 → Perfetto、诊断、JSON/CSV | `tilesight-tilelang-source` / `profile_source_file` |
 | 独立 NCU | 精确目标 kernel 的采集请求或已有观测 → 实测报告 | `tilesight-tilelang-runtime capture / import / report` |
 | 联合分析 | 同一 kernel 的源模型与合格观测 → 原模型、联合预测和实测对比 | `tilesight-tilelang-runtime prepare / joint` |
-| 离线模型报告 | 已有模型 JSON → HTML、CSV 或模型排程文件 | `tilesight_for_tilelang.report` |
+| 离线报告 | 已有模型／联合 JSON → HTML 问题总览、Perfetto 流水、JSON/CSV | `render_report_bundle` |
+
+报告先看 `report.html`：测例配置、预测与实测时间、六类问题结论；详细指标、依据和假设点击展开。流水与资源占用单独导出为 Perfetto 文件，工具链接：[Perfetto](https://ui.perfetto.dev)。两种展示复用同一份诊断数据，不各自计算结论。
 
 联合分析采用匹配的执行容量和访存需求，不把实测总时间倒推成 Phase 成本。无法可靠采用的观测保留在报告中。
 
@@ -52,8 +54,7 @@ tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
   --specialization "@examples/configs/gemm-h200-8192-schedule.json" \
   --tilesight-source-root /absolute/path/to/TileSight \
   --output gemm-report.json \
-  --report-html gemm-report.html \
-  --report-tables gemm-tables
+  --report-dir gemm-report
 ```
 
 以上使用 Bash 换行；PowerShell 可写成一行。Python 调用同一模型入口：
@@ -62,7 +63,7 @@ tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
 import json
 from pathlib import Path
 from tilesight_for_tilelang.model.api import profile_source_file
-from tilesight_for_tilelang.report import render_report_html
+from tilesight_for_tilelang.report import render_report_bundle
 
 shape = json.loads(Path("examples/configs/gemm-h200-8192-shape.json").read_text(encoding="utf-8"))
 schedule = json.loads(Path("examples/configs/gemm-h200-8192-schedule.json").read_text(encoding="utf-8"))
@@ -74,7 +75,7 @@ result = profile_source_file(
     tilesight_source_root="/absolute/path/to/TileSight",
 )
 print(result.status)
-render_report_html(result.payload(), "gemm-report.html")
+render_report_bundle(result.payload(), "gemm-report")
 ```
 
 已有 PrimFunc 可用 `profile_source_primfunc`。工作量需要具体输入值时，通过 `input_values` / `--input-values` 提供；仍无法解析则返回相应失败或不支持信息。参数、状态及退出码见[用户指南](docs/cli-user-guide-cn.md)。
@@ -89,6 +90,8 @@ render_report_html(result.payload(), "gemm-report.html")
 | GELU | 逐元素计算与表达式复用 |
 
 入口、固定参数和源码版本见 [examples/README.md](examples/README.md)。示例是使用演示，不是全仓支持或精度证明。
+
+四例已提供统一入口 `examples/run.py`：`--mode model` 只分析模型，`runtime` 生成 NCU 独立报告，`joint` 采集并联合重算，`all` 输出三类报告。形状参数、编译配置及采集驱动已绑定；实测时用户提供设备 UUID 和 NCU 路径，命令见示例指南。
 
 ## NCU 实测与联合分析
 

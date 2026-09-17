@@ -53,11 +53,17 @@ def _select_loop(loops: list, loop_id: str | None) -> tuple[int, dict] | None:
 def _assign_tracks(slices: list[dict]) -> list[dict]:
     """Pack non-overlapping windows; reserve distinct lanes for quantized ties."""
     tracks = []
-    groups: dict[tuple[str, str], list[dict]] = {}
+    groups: dict[tuple[int, str, str], list[dict]] = {}
     for event in slices:
-        group = (event["cat"], event["args"].get("resource", event["args"]["phase_id"]))
+        category = event['cat']
+        name = event['args'].get('resource', event['args']['phase_id'])
+        if category == 'model.dependency_endpoint':
+            name = '依赖端点（零耗时）'
+        elif event['args'].get('workload_owner') is False and category == 'model.phase_completion':
+            name = '控制节点（零工作量）'
+        group = (event.get('pid', 1), category, name)
         groups.setdefault(group, []).append(event)
-    for (category, name), events in sorted(groups.items()):
+    for (pid, category, name), events in sorted(groups.items()):
         lanes: list[tuple[int, int, int]] = []
         for event in sorted(events, key=lambda e: (e["ts"], e["name"])):
             start = event["args"].get("display_start_ns", math.floor(event["ts"] * 1000))
@@ -66,7 +72,7 @@ def _assign_tracks(slices: list[dict]) -> list[dict]:
                          if start > previous_start and start >= previous_end), len(lanes))
             if lane == len(lanes):
                 tid = len(tracks) + 2  # Track 1 contains report information only.
-                tracks.append({"ph": "M", "pid": 1, "tid": tid, "name": "thread_name",
+                tracks.append({"ph": "M", "pid": pid, "tid": tid, "name": "thread_name",
                                "args": {"name": f"{category} / {name} / lane {lane + 1}"}})
                 lanes.append((tid, start, end))
             tid = lanes[lane][0]
@@ -179,6 +185,7 @@ def _loop_slices(loop: dict, index: int, scenario: str, count: int, metadata: di
 def build_perfetto_trace(
     payload: dict[str, Any], *, loop_id: str | None = None,
     scenario: str = "best", iterations: int = 4, schedule_id: str | None = None,
+    thresholds: dict | None = None,
 ) -> dict[str, Any]:
     """Build one source-model loop/scenario trace; no model execution or GPU access.
 
@@ -187,6 +194,9 @@ def build_perfetto_trace(
     """
     if not isinstance(payload, dict):
         raise ValueError("Perfetto export requires a source-profile payload dictionary")
+    if payload.get("schema_version") == "tilesight-joint-result/v1":
+        from .joint import joint_source_payload
+        payload = joint_source_payload(payload)
     if scenario not in ("best", "worst"):
         raise ValueError("scenario must be best or worst")
     if type(iterations) is not int or not 1 <= iterations <= 32:
@@ -238,12 +248,75 @@ def build_perfetto_trace(
         "Available scheduled phases in a bounded local window" if metadata["phase_slices"]
         else "No usable periodic phase starts; native durations have no placement"
     ))
+    from .presentation import pipeline_notice
+    metadata['pipeline_notice'] = pipeline_notice(payload, has_placement=bool(metadata['phase_slices']))
+    if any(e.get('pid') == 2 for e in events):
+        events.extend([
+            {'ph': 'M', 'pid': 2, 'tid': 0, 'name': 'process_name',
+             'args': {'name': '辅助信息 / 依赖端点与控制节点（非额外工作）'}},
+            {'ph': 'M', 'pid': 2, 'tid': 0, 'name': 'process_sort_index', 'args': {'sort_index': 100}},
+        ])
     events.extend([
+        {'ph': 'M', 'pid': 1, 'tid': 1, 'name': 'process_sort_index', 'args': {'sort_index': 0}},
         {"ph": "M", "pid": 1, "tid": 1, "name": "process_name", "args": {"name": f"TileSight model / {scenario} / {metadata['coverage']}"}},
         {"ph": "M", "pid": 1, "tid": 1, "name": "thread_name", "args": {"name": "Model scope and evidence"}},
         {"ph": "i", "s": "t", "pid": 1, "tid": 1, "ts": 0, "cat": "model.report",
          "name": f"{_SCOPE} / {metadata.get('search_status', 'unknown')}", "args": metadata},
     ])
+    if metadata['pipeline_notice']['status'] != 'available':
+        events.extend([
+            {'ph': 'M', 'pid': 1, 'tid': 0, 'name': 'thread_name',
+             'args': {'name': metadata['pipeline_notice']['title']}},
+            {'ph': 'i', 's': 't', 'pid': 1, 'tid': 0, 'ts': 0, 'cat': 'report.pipeline_status',
+             'name': metadata['pipeline_notice']['title'],
+             'args': {**metadata['pipeline_notice'], 'display_anchor_only': True, 'not_execution_timestamp': True}},
+        ])
+    from .analysis import build_analysis, STATUS
+    analysis = build_analysis(payload, thresholds=thresholds, scenario=scenario)
+    metadata["analysis"] = analysis
+    metadata["report_context"] = payload.get("report_context", {"mode": "model"})
+    mode = metadata["report_context"]["mode"]
+    facts = payload.get("report_facts", {})
+    operations = facts.get("operations", [])
+    by_phase = {}
+    for operation in operations:
+        for phase_id in operation.get("phase_ids", []):
+            by_phase.setdefault(phase_id, []).append(operation)
+    for event in events:
+        if event.get("cat") in {"model.phase_completion", "model.resource_service"}:
+            args = event["args"]
+            pid = args.get("source_phase_id", args.get("phase_id"))
+            args["semantic_operations"] = by_phase.get(pid, [])
+            args["diagnosis_ids"] = [f["id"] for f in analysis["findings"] if pid in f["phase_ids"]]
+            args["report_mode"] = mode
+    tid = max((e.get("tid", 0) for e in events), default=1) + 1
+    for finding in analysis["findings"]:
+        # Separate records also avoid overlapping markers within one category.
+        events.append({"ph": "M", "pid": 1, "tid": tid, "name": "thread_name",
+                       "args": {"name": f'{mode} / 问题分析 / {finding["title"]} / {STATUS[finding["status"]]} / {finding["id"]}（非执行事件）'}})
+        events.append({"ph": "i", "s": "t", "pid": 1, "tid": tid, "ts": 0,
+                       "cat": "report.diagnosis", "name": STATUS[finding["status"]] + " / " + finding["title"],
+                       "args": {**finding, "display_anchor_only": True, "not_execution_timestamp": True}})
+        tid += 1
+    # Finite-only results expose costs without inventing their starts.
+    phase_records = {}
+    for phase in native.get('phase_timings', []):
+        phase_records.setdefault(phase['source_phase_id'], []).append(phase)
+    cost_tid = tid + 1
+    events.append({'ph': 'M', 'pid': 1, 'tid': cost_tid, 'name': 'thread_name',
+                   'args': {'name': f'{mode} / Phase 成本表（非执行事件）'}})
+    for pid, records in sorted(phase_records.items()):
+        events.append({'ph': 'i', 's': 't', 'pid': 1, 'tid': cost_tid, 'ts': 0,
+            'cat': 'report.phase_cost', 'name': pid,
+            'args': {'source_phase_id': pid, 'reported_occurrences': len(records),
+                     'latency_min_s': min(p['latency_s'] for p in records),
+                     'latency_max_s': max(p['latency_s'] for p in records),
+                     'timings': records, 'semantic_operations': by_phase.get(pid, []),
+                     'display_anchor_only': True, 'not_execution_timestamp': True,
+                     'scope': 'reported instances, not whole-grid counts or measured Phase durations'}})
+    for event in events:
+        if event.get('name') == 'process_name' and event.get('pid') == 1:
+            event['args']['name'] = f'TileSight {mode} prediction / {scenario} / {metadata["coverage"]}'
     order = {"M": 0, "i": 1, "X": 2, "s": 3, "f": 4}
     events.sort(key=lambda e: (e.get("ts", -1), order[e["ph"]], e["tid"], e.get("id", 0)))
     return {"traceEvents": events, "displayTimeUnit": "ns", "tilesight": metadata}
@@ -253,9 +326,10 @@ def render_report_perfetto(
     payload: dict[str, Any], path: str | Path, *, loop_id: str | None = None,
     scenario: str = "best", iterations: int = 4, overwrite: bool = False,
     schedule_id: str | None = None,
+    thresholds: dict | None = None,
 ) -> Path:
     """Write Chrome Trace JSON for opening in https://ui.perfetto.dev."""
-    trace = build_perfetto_trace(payload, loop_id=loop_id, scenario=scenario, iterations=iterations, schedule_id=schedule_id)
+    trace = build_perfetto_trace(payload, loop_id=loop_id, scenario=scenario, iterations=iterations, schedule_id=schedule_id, thresholds=thresholds)
     destination = Path(path).expanduser().resolve()
     with _exclusive_target_lock(destination, boundary="report.perfetto"):
         if destination.is_dir() or (destination.exists() and not overwrite):
