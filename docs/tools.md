@@ -62,6 +62,8 @@ prediction 身份另外绑定 adapter、TileSight、校准与模型请求；meas
 
 ## 历史记录与新来源清单
 
+R0/R1 一次性扫描发布与入口观测流程已退休：移除 R0 capture/validate/compare、R1 candidate 重建、观测 runner/专属插件、surface audit、observation validate 和 transition render，以及对应六份冻结发布/观测 JSON。精确清单与测试承接见[退出台账第 6 节](plans/contracts-test-triage-20260920-cn.md#61-删除范围)，原工具和发布物可从 Git 历史恢复。新工作使用[固定源码与显式测例套件](../tools/tileops_cases/README.md)；上述现行 pytest 桥接、provider 与 Stage7 共享资料继续保留。历史环境 hash、来源 label 和旧报告保留当时记录，不重新计算为新冻结结果。
+
 用户演示只保留[四个代表性示例](../examples/README.md)：显式WS GEMM、GQA、Sum、GELU。旧普通GEMM、softcap Attention、混合elementwise/reduction源文件及原配置已移到`tests/fixtures/source_examples/`。旧复现工具和M6的`check_fresh_source.py`仍使用冻结测例；传入的`--examples`应是`tests/fixtures/source_examples/kernels`，不能用当前的WS GEMM替代历史身份。
 
 历史 direct-store v4 等自测成本不参与正式源层模型路由；相关旧实验记录只用于追溯，不作为当前成本选择或验证入口。

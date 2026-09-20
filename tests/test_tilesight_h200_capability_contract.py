@@ -6,6 +6,7 @@ import math
 import os
 import tempfile
 import unittest
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -36,6 +37,35 @@ from tilesight_for_tilelang.vnext_codec import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LEDGER_PATH = REPO_ROOT / "docs/manifests/tilesight-h200-capability-ledger-v1.json"
+
+
+@contextmanager
+def _forbid_compilation_and_device_access():
+    from tilelang.jit import JITImpl
+
+    forbidden = RuntimeError("forbidden CUDA/lower-level path")
+    targets = (
+        "tilelang.lower",
+        "tilelang.engine.lower",
+        "torch.cuda.init",
+        "torch.cuda._lazy_init",
+        "torch.cuda.current_device",
+        "torch.cuda.get_device_properties",
+    )
+    with ExitStack() as stack:
+        probes = [("JITImpl.compile", stack.enter_context(
+            patch.object(JITImpl, "compile", side_effect=forbidden)
+        ))]
+        probes.extend(
+            (target, stack.enter_context(patch(target, side_effect=forbidden)))
+            for target in targets
+        )
+        yield
+        for target, probe in probes:
+            if probe.call_count:
+                raise AssertionError(
+                    f"forbidden source boundary was called: {target} ({probe.call_count} calls)"
+                )
 
 
 class TileSightH200CapabilityContractTest(unittest.TestCase):
@@ -174,40 +204,7 @@ class TileSightH200CapabilityContractTest(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("tilelang"), "TileLang is not installed")
 class SourceOnlyEntryContractTest(unittest.TestCase):
     def test_real_gemm_and_attention_stop_at_primfunc_without_lowering(self):
-        from tilelang.jit import JITImpl
-
-        forbidden = RuntimeError("forbidden CUDA/lower-level path")
-        patchers = (
-            patch.object(JITImpl, "compile", side_effect=forbidden),
-            patch(
-                "tilesight_for_tilelang.compiler.TileLangCompiler.compile",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.physical_overlay.build_physical_overlay",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.physical_extractor.extract_cuda_physical_facts",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.device.query_cuda_device",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.lowering.costs.load_work_cost_profile",
-                side_effect=forbidden,
-            ),
-        )
-        with (
-            patchers[0],
-            patchers[1],
-            patchers[2],
-            patchers[3],
-            patchers[4],
-            patchers[5],
-        ):
+        with _forbid_compilation_and_device_access():
             gemm = resolve_kernel_entry(
                 KernelEntry(
                     file=str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py"),
@@ -368,6 +365,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             ),
         )
         projections = {}
+        sources = {}
         for kernel_id, entry in cases:
             resolved = resolve_kernel_entry(entry)
             source = build_source_dag(
@@ -377,6 +375,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             )
             projection = bind_source_operation_costs(source)
             projections[kernel_id] = projection
+            sources[kernel_id] = source
             self.assertFalse(
                 [item for item in projection.phases if item.status == "unsupported"]
             )
@@ -451,8 +450,52 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                 (item.engine, item.dtype, item.issue_equivalent_flops)
                 for item in gemm_bindings
             ],
-            [("tensor", "fp16", 2 * 128 * 128 * 64)],
+            [
+                ("tensor", "fp16", 2 * 128 * 128 * 64),
+                ("cuda", "fp16", 128 * 128),
+            ],
         )
+        # The FP32 accumulator is converted once in the epilogue, not once
+        # per K iteration. Verify the source and proxy contract, not just a
+        # newly observed extra CUDA binding.
+        from tilesight_for_tilelang.contracts.work.transfer import copy_conversion
+
+        (conversion_operation,) = (
+            operation
+            for phase in projections["gemm"].phases
+            for operation in phase.operations
+            if copy_conversion(operation.source_attrs) is not None
+        )
+        conversion = copy_conversion(conversion_operation.source_attrs)
+        self.assertEqual(conversion.source_dtype, "float32")
+        self.assertEqual(conversion.destination_dtype, "float16")
+        self.assertEqual(conversion.base_elements, 128 * 128)
+        self.assertEqual(conversion.execution_multiplier, 1)
+        semantic = sources["gemm"].bundle.semantic
+        source_operation = next(
+            item for item in semantic.operations
+            if item.id == conversion_operation.semantic_operation_id
+        )
+        self.assertEqual(source_operation.kind, "copy")
+        self.assertEqual(set(conversion.source_access_ids), set(source_operation.access_ids))
+        (k_loop,) = (item for item in semantic.loops if item.loop_kind == "pipelined")
+        self.assertEqual(k_loop.trip_count, 256 // 64)
+        regions = {item.id: item for item in semantic.regions}
+        region = regions[source_operation.region_id]
+        while True:
+            # Launch/thread domains can also be represented by loop regions;
+            # only the temporal K loop must not contain this epilogue copy.
+            self.assertNotEqual(region.id, k_loop.region_id)
+            if region.parent_id is None:
+                break
+            region = regions[region.parent_id]
+        (binding,) = conversion_operation.bindings
+        self.assertEqual(binding.count, conversion.logical_elements)
+        self.assertEqual(binding.semantic_flops, 0)
+        self.assertEqual(binding.issue_equivalent_flops, conversion.logical_elements)
+        self.assertIs(dict(binding.provenance)["dedicated_conversion_calibration"], False)
+        self.assertEqual(dict(binding.provenance)["issue_dtype_policy"], "destination_dtype")
+        self.assertIn("proxy", conversion_operation.reason)
         attention_bindings = [
             binding
             for phase in projections["attention"].phases
@@ -1110,41 +1153,8 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         f"set {TILESIGHT_SOURCE_ROOT_ENV} for public source-profile verification",
     )
     def test_public_source_profile_never_calls_compiler_device_or_local_cost(self):
-        from tilelang.jit import JITImpl
-
-        forbidden = RuntimeError("forbidden CUDA/lower-level path")
-        patchers = (
-            patch.object(JITImpl, "compile", side_effect=forbidden),
-            patch(
-                "tilesight_for_tilelang.compiler.TileLangCompiler.compile",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.physical_overlay.build_physical_overlay",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.device.query_cuda_device",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.lowering.costs.load_work_cost_profile",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.source_profile.model_source_composite",
-                side_effect=forbidden,
-            ),
-        )
-        with (
-            patchers[0],
-            patchers[1],
-            patchers[2],
-            patchers[3],
-            patchers[4],
-            patchers[5],
-        ):
-            profile = profile_source_file(
+        def profile_gemm():
+            return profile_source_file(
                 REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py",
                 function="build_kernel",
                 factory_args={"m": 8192, "n": 8192, "k": 8192},
@@ -1157,6 +1167,15 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                     "enable_rasteration": False,
                 },
             )
+        with (
+            _forbid_compilation_and_device_access(),
+            patch(
+                "tilesight_for_tilelang.model.api.model_source_composite",
+                side_effect=RuntimeError("expected comparison failure"),
+            ) as comparison,
+        ):
+            profile = profile_gemm()
+        comparison.assert_called_once()
         self.assertEqual(profile.status, "complete")
         self.assertGreater(profile.periodic.loops[0].best_ii_s, 0.0)
         self.assertEqual(profile.native.status, "complete")
@@ -1171,16 +1190,52 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             profile.native.region.multiplicity_digest,
         )
         self.assertEqual(profile.composite.status, "unsupported")
+        self.assertEqual(profile.composite.latency.reason, "expected comparison failure")
+        self.assertEqual(profile.composite.latency.contract.contract_id, "comparison.unavailable")
         self.assertEqual(profile.digest(), profile.digest())
         json.dumps(profile.payload(), sort_keys=True)
+
+        # Only the optional comparison is replaced. Both runs execute the real
+        # source -> periodic/native -> result flow for the same GEMM input.
+        successful_comparison = replace(
+            profile.composite,
+            status="complete",
+            latency=replace(
+                profile.composite.latency,
+                provider_id="test.comparison",
+                status="complete",
+                contract=replace(
+                    profile.composite.latency.contract,
+                    contract_id="test.comparison", matched=True, reason=None,
+                ),
+                kernel_body_s=123.0,
+                reason=None,
+            ),
+        )
+        with (
+            _forbid_compilation_and_device_access(),
+            patch(
+                "tilesight_for_tilelang.model.api.model_source_composite",
+                return_value=successful_comparison,
+            ) as comparison,
+        ):
+            compared = profile_gemm()
+        comparison.assert_called_once()
+        self.assertEqual(compared.composite.status, "complete")
+        self.assertEqual(compared.status, profile.status)
+        self.assertEqual(compared.native.payload(), profile.native.payload())
+        self.assertEqual(compared.periodic.payload(), profile.periodic.payload())
+        self.assertEqual(compared.execution_region_plan, profile.execution_region_plan)
+        self.assertEqual(
+            compared.payload()["results"]["kernel_body_latency"],
+            profile.payload()["results"]["kernel_body_latency"],
+        )
 
     @unittest.skipUnless(
         os.environ.get(TILESIGHT_SOURCE_ROOT_ENV),
         f"set {TILESIGHT_SOURCE_ROOT_ENV} for persistent source-profile verification",
     )
     def test_persistent_attention_reaches_official_native_dag_path(self):
-        from tilelang.jit import JITImpl
-
         from experiments.reproducers.gate_dag_lowering_stage1_semantics import (
             _primfunc,
             _resolve_symbol,
@@ -1200,37 +1255,12 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             *case["factory_args"], **case["factory_kwargs"]
         )
         prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
-        forbidden = RuntimeError("forbidden CUDA/lower-level path")
-        patchers = (
-            patch.object(JITImpl, "compile", side_effect=forbidden),
-            patch(
-                "tilesight_for_tilelang.compiler.TileLangCompiler.compile",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.physical_overlay.build_physical_overlay",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.device.query_cuda_device",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.lowering.costs.load_work_cost_profile",
-                side_effect=forbidden,
-            ),
-            patch(
-                "tilesight_for_tilelang.source_profile.model_source_composite",
-                side_effect=forbidden,
-            ),
-        )
         with (
-            patchers[0],
-            patchers[1],
-            patchers[2],
-            patchers[3],
-            patchers[4],
-            patchers[5],
+            _forbid_compilation_and_device_access(),
+            patch(
+                "tilesight_for_tilelang.model.api.model_source_composite",
+                side_effect=RuntimeError("expected comparison failure"),
+            ) as comparison,
         ):
             profile = profile_source_primfunc(
                 prim_func,
@@ -1238,6 +1268,9 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
                 model_parameters=case["get_tir_kwargs"],
                 specialization=case["get_tir_kwargs"],
             )
+        comparison.assert_called_once()
+        self.assertEqual(profile.composite.status, "unsupported")
+        self.assertEqual(profile.composite.latency.reason, "expected comparison failure")
         native = profile.native
         self.assertEqual(profile.status, "complete", native.reason)
         self.assertEqual(native.status, "complete", native.reason)

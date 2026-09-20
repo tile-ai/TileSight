@@ -1,5 +1,6 @@
 """Serializable TileSight cache input and policy snapshots."""
 from __future__ import annotations
+from .shared import CacheModelAssumptionFields, CacheTraversal
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from .. import content_digest
@@ -116,15 +117,8 @@ class CacheModelConfigSnapshot:
 
 
 @dataclass(frozen=True)
-class CacheModelAssumptionSnapshot:
-    model_revision: str
-    backend: Literal["tile_reuse_distance"]
-    distance_unit: Literal["tile_allocation"]
-    reuse_unit_bytes: float
-    reuse_unit_policy: Literal["minimum_enabled_allocation"]
-    l2_associativity: int
-    l2_cacheline_bytes: int
-    field_sources: tuple[tuple[str, str], ...]
+class CacheModelAssumptionSnapshot(CacheModelAssumptionFields):
+    """Internal validation of the shared cache assumption fields."""
 
     def __post_init__(self) -> None:
         CacheModelConfigSnapshot(
@@ -165,16 +159,9 @@ class CacheProjectionPolicy:
 
 
 @dataclass(frozen=True)
-class CacheTraversalSnapshot:
-    kind: Literal["panel_row", "row_major"]
-    source: Literal[
-        "semantic_threadblock_swizzle",
-        "semantic_default_launch_order",
-        "policy_row_major_if_proved",
-    ]
-    sm_count: int
-    row_panel: int | None = None
-    wave_size: int | None = None
+class CacheTraversalSnapshot(CacheTraversal):
+    """Internal traversal extends the shared identity with explicit coordinates."""
+
     # Cache-coordinate order, not runtime CTA execution order. RowMajorTraversal
     # varies the last coordinate fastest; retain the source binding explicitly.
     coordinate_bindings: tuple[tuple[str, str], ...] = ()

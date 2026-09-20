@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import inspect
-import json
 from copy import deepcopy
 from dataclasses import replace
-from pathlib import Path
 
 from tilesight_for_tilelang._tileops.entry_provider import (
     SUPPORTED_TILEOPS_REVISION,
@@ -13,11 +11,6 @@ from tilesight_for_tilelang._tileops.entry_provider import (
     validate_encoded_entry_candidate,
     validate_entry_resolution,
 )
-from tools.build_tileops_scan_candidate_r1 import build_candidate
-from tools.tileops_scan_r0 import compare_baselines, validate_candidate_snapshot
-
-ROOT = Path(__file__).resolve().parents[1]
-MANIFESTS = ROOT / "docs" / "manifests"
 
 
 def _primfunc(name: str = "main", script: str = "@T.prim_func\ndef main(): pass"):
@@ -384,53 +377,3 @@ def test_private_provider_is_not_exported_from_public_package() -> None:
     import tilesight_for_tilelang
 
     assert not hasattr(tilesight_for_tilelang, "TileOpsEntryProviderV1")
-
-
-def test_real_r1_observation_and_transition_close_frozen_denominators() -> None:
-    observation = json.loads(
-        (MANIFESTS / "tileops-entry-provider-observation-r1.json").read_text()
-    )
-    stability = json.loads(
-        (MANIFESTS / "tileops-entry-provider-stability-r1.json").read_text()
-    )
-    transition = json.loads(
-        (MANIFESTS / "tileops-entry-transition-r1.json").read_text()
-    )
-    assert observation["record_count"] == 191
-    assert observation["unique_kernel_class_count"] == 191
-    assert observation["status_counts"] == {
-        "single": 172,
-        "multi_separable": 2,
-        "multi_inseparable": 6,
-        "opaque": 11,
-    }
-    assert stability["status"] == "passed"
-    assert stability["cross_process_identity_drift"] == []
-    assert stability["stable_specialization_id_count"] == 177
-    assert transition["status"] == "passed"
-    assert transition["legacy_unavailable_count"] == 28
-    assert transition["closed_row_count"] == 28
-    assert transition["r1_disposition_counts"] == {
-        "single": 9,
-        "multi_separable": 2,
-        "multi_inseparable": 6,
-        "opaque": 11,
-    }
-
-
-def test_r1_candidate_is_deterministic_and_split_aware() -> None:
-    baseline = json.loads((MANIFESTS / "tileops-scan-baseline-r0.json").read_text())
-    observation = json.loads(
-        (MANIFESTS / "tileops-entry-provider-observation-r1.json").read_text()
-    )
-    published = json.loads((MANIFESTS / "tileops-scan-candidate-r1.json").read_text())
-    rebuilt = build_candidate(baseline, observation, manifest_dir=MANIFESTS)
-    assert rebuilt == published
-    assert validate_candidate_snapshot(rebuilt, manifest_dir=MANIFESTS) == []
-    assert rebuilt["payload"]["row_count"] == 234
-    assert len(rebuilt["payload"]["identity_promotions"]) == 177
-    delta = compare_baselines(baseline, rebuilt)
-    assert len(delta["missing_lineage_ids"]) == 2
-    assert len(delta["added_lineage_ids"]) == 5
-    assert len(delta["added_specialization_ids"]) == 177
-    assert delta["unclassified_payload_deltas"] == []

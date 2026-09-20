@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.contracts.cache.legacy import legacy_cache_evidence_payload
 from tilesight_for_tilelang.lowering.cache import (
     AccessCacheEvidence,
     CacheModelAssumptionSnapshot,
@@ -129,7 +131,7 @@ def _usable_analysis() -> RequestMemoryAnalysis:
             wave_size=132,
         ),
     )
-    evidence_digest = content_digest(internal_evidence)
+    evidence_digest = content_digest(legacy_cache_evidence_payload(internal_evidence))
     hierarchy = CacheHierarchyReport(
         evidence_digest=evidence_digest,
         schema_version="memory-hierarchy-evidence/v1",
@@ -175,6 +177,44 @@ def _usable_analysis() -> RequestMemoryAnalysis:
 
 
 class MemoryAnalysisContractTest(unittest.TestCase):
+    def test_frozen_v1_evidence_digest_and_formatted_report_round_trip(self):
+        # Independently reproduced from HEAD 95d0ab3's original v1 projection.
+        hierarchy = _usable_analysis().hierarchy[0]
+        self.assertEqual(
+            hierarchy.evidence_digest,
+            "204f5a110df2efd7863430148ec6c0349980d1acbf3d001d545969cf5be4f5af",
+        )
+        payload = self._valid_payload()
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=repr(newline)):
+                decoded = json.loads(json.dumps(payload, indent=2).replace("\n", newline))
+                self.assertEqual(require_valid_report_payload(decoded), payload)
+
+    def test_v1_rejects_coordinate_bindings_and_unknown_schema(self):
+        for bindings in ([], [["axis.0", "block.x"]]):
+            with self.subTest(bindings=bindings):
+                payload = self._valid_payload()
+                hierarchy = payload["numeric_results"][0]["memory_analysis"]["hierarchy"][0]
+                hierarchy["traversal_provenance"]["coordinate_bindings"] = bindings
+                with self.assertRaisesRegex(Exception, "coordinate_bindings"):
+                    require_valid_report_payload(payload)
+        with self.assertRaisesRegex(ValueError, "unsupported legacy"):
+            replace(_usable_analysis().hierarchy[0], schema_version="unknown")
+
+    def test_current_coordinate_identity_is_not_projected_silently_to_v1(self):
+        traversal = CacheTraversalSnapshot(
+            "row_major", "semantic_default_launch_order", 132, wave_size=132,
+            coordinate_bindings=(("axis.0", "block.x"),),
+        )
+        self.assertEqual(asdict(traversal)["coordinate_bindings"], (("axis.0", "block.x"),))
+        self.assertNotEqual(
+            content_digest(traversal),
+            content_digest(replace(traversal, coordinate_bindings=(("axis.0", "block.y"),))),
+        )
+        # Public v1 only represents the shared base, not internal coordinates.
+        with self.assertRaises((TypeError, ValueError)):
+            replace(_usable_analysis().hierarchy[0], traversal_provenance=traversal)
+
     def test_public_report_round_trips_complete_cache_evidence(self):
         numeric = NumericRequestResult(
             "periodic.primary",

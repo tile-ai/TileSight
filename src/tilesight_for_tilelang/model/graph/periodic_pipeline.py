@@ -8,9 +8,23 @@ separate object, not a replacement for those actual instances.
 from tilesight_for_tilelang.contracts.source.periodic import (PipelineCoordinate, FoldedPipelineNode, FoldedPipelineEdge, SourcePeriodicPipeline)
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from enum import Enum
 from math import lcm
 
 from tilesight_for_tilelang.contracts import content_digest
+
+
+class PeriodicFoldingGapReason(Enum):
+    NESTED_ASYNC_TIME_AXES = "nested_async_time_axes_not_aligned"
+    NESTED_INSTANCE_TIME_COORDINATES = "nested_instance_time_coordinates_not_supported"
+
+
+class PeriodicFoldingCapabilityGap(ValueError):
+    """A supported finite pipeline whose coordinates cannot yet be folded."""
+
+    def __init__(self, reason: PeriodicFoldingGapReason):
+        self.reason = reason
+        super().__init__(reason.value)
 
 
 
@@ -28,7 +42,7 @@ def _align_coordinates(synchronization):
         if action.kind not in {"tma_submit", "wgmma_submit_group"}:
             continue
         if len(action.iteration_coordinates) > 1:
-            raise ValueError("nested_async_time_axes_not_aligned")
+            raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NESTED_ASYNC_TIME_AXES)
         if action.iteration_coordinates:
             candidates[action.actor_id].add(action.iteration_coordinates[0][0])
     if not candidates or any(len(axes) != 1 for axes in candidates.values()):
@@ -133,7 +147,7 @@ def fold_source_pipeline(synchronization, projection, data_proof):
         if not node.iteration_coordinates:
             continue
         if len(node.iteration_coordinates) != 1:
-            raise ValueError("nested_instance_time_coordinates_not_supported")
+            raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NESTED_INSTANCE_TIME_COORDINATES)
         axis, value = node.iteration_coordinates[0]
         coordinate = by_axis.get(axis)
         if coordinate is None:

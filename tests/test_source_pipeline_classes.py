@@ -24,6 +24,7 @@ from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_classes imp
 from tilesight_for_tilelang.model.graph.cta_execution import (
     partition_source_cta_execution,
 )
+from tilesight_for_tilelang.model.graph.periodic_pipeline import PeriodicFoldingGapReason
 
 
 @dataclass(frozen=True)
@@ -38,14 +39,45 @@ def test_only_nonuniform_branch_enters_class_binder(monkeypatch):
     monkeypatch.setattr(source_pipeline_classes, "bind_partitioned_pipeline_costs",
                         lambda *a, **k: (calls.append(k), marker)[1])
     def reject(source):
-        raise ValueError(source)
+        raise source
     monkeypatch.setattr(costs_module, "_require_uniform_time_counts", reject)
-    assert costs_module.bind_official_pipeline_costs("nonuniform_cta_pipeline_branch:c", None) is marker
+    branch = costs_module.NonuniformCTAPipelineBranch("c")
+    assert branch.control_id == "c"
+    # Routing is stable even if the human-readable diagnostic changes.
+    branch.args = ("different diagnostic wording",)
+    assert costs_module.bind_official_pipeline_costs(branch, None) is marker
+    with pytest.raises(ValueError, match="nonuniform_cta_pipeline_branch"):
+        costs_module.bind_official_pipeline_costs(ValueError("nonuniform_cta_pipeline_branch:c"), None)
     with pytest.raises(ValueError, match="quantity_context_stale"):
-        costs_module.bind_official_pipeline_costs("source_pipeline_quantity_context_stale", None)
+        costs_module.bind_official_pipeline_costs(ValueError("source_pipeline_quantity_context_stale"), None)
     with pytest.raises(ValueError, match="nonuniform_source_pipeline_quantity"):
-        costs_module.bind_official_pipeline_costs("nonuniform_source_pipeline_quantity:x", None)
+        costs_module.bind_official_pipeline_costs(ValueError("nonuniform_source_pipeline_quantity:x"), None)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("reason", tuple(PeriodicFoldingGapReason))
+@pytest.mark.parametrize("typed", (True, False))
+def test_only_typed_folding_gaps_allow_finite_work(monkeypatch, reason, typed):
+    sync = empty_source_synchronization()
+    projection = SimpleNamespace(instances=())
+    monkeypatch.setattr(costs_module, "project_source_event_phases", lambda *a: projection)
+    monkeypatch.setattr(costs_module, "complete_source_phase_instances", lambda *a: (projection, ()))
+    monkeypatch.setattr(costs_module, "prove_source_pipeline_data", lambda *a: None)
+    error = costs_module.PeriodicFoldingCapabilityGap(reason) if typed else ValueError(reason.value)
+    if typed:
+        error.args = ("different diagnostic wording",)
+    def reject(*args):
+        raise error
+    monkeypatch.setattr(costs_module, "fold_source_pipeline", reject)
+    class ReachedWork(Exception):
+        pass
+    def work(*args, **kwargs):
+        raise ReachedWork()
+    monkeypatch.setattr(costs_module, "project_source_work", work)
+    with pytest.raises(ReachedWork if typed else ValueError) as caught:
+        costs_module._bind_official_pipeline_costs(None, None, quantity_context={}, synchronization=sync)
+    if not typed:
+        assert caught.value is error
 
 
 def test_independent_single_wave_uses_max_not_class_sum_or_weighted_mean(monkeypatch):

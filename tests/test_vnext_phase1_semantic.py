@@ -243,7 +243,10 @@ class VNextPhase1SemanticTest(unittest.TestCase):
     def test_semantic_handler_custom_missing_and_exception_paths(self):
         from tests.test_gemm_vertical import build_kernel
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+        # Complete lazy builtin registration before taking the registry snapshot.
+        from tilesight_for_tilelang.model.semantics import extract as _builtin_handlers  # noqa: F401
         from tilesight_for_tilelang.semantic_handler_registry import _HANDLERS
+        from tilesight_for_tilelang.model.semantics.catalog import surfaces
 
         specialization = {
             "block_M": 128,
@@ -271,6 +274,31 @@ class VNextPhase1SemanticTest(unittest.TestCase):
         self.assertEqual(custom_bundle.semantic.coverage_state, "complete")
 
         with patch.dict(_HANDLERS, {"tl.tileop.gemm": None}):
+            _snapshot, _census, generic_bundle = analyze_semantic_primfunc_vnext(
+                prim_func,
+                kernel_id="phase1-generic-surface",
+                target_arch="sm_90a",
+                specialization=specialization,
+            )
+        self.assertEqual(generic_bundle.semantic.coverage_state, "complete")
+        generic = next(
+            item for item in generic_bundle.semantic.operations
+            if item.call_identity == "tl.tileop.gemm"
+        )
+        self.assertNotEqual(generic.kind, "opaque")
+        self.assertNotIn(
+            "VNEXT_TILEOP_SEMANTIC_HANDLER_MISSING",
+            {item.code for item in generic_bundle.semantic.diagnostics},
+        )
+
+        without_gemm = {
+            key: value for key, value in surfaces._BY_KEY.items()
+            if key[0] != "tl.tileop.gemm"
+        }
+        with (
+            patch.dict(_HANDLERS, {"tl.tileop.gemm": None}),
+            patch.dict(surfaces._BY_KEY, without_gemm, clear=True),
+        ):
             _snapshot, _census, missing_bundle = analyze_semantic_primfunc_vnext(
                 prim_func,
                 kernel_id="phase1-missing-handler",
@@ -419,31 +447,40 @@ class VNextPhase1SemanticTest(unittest.TestCase):
         self.assertEqual(sibling_nonfill_ids, original_nonfill_ids)
 
     def test_unproven_nested_rng_call_fails_closed(self):
-        import torch
-
-        from experiments.reproducers.gate_vnext_phase1_semantics import (
-            _second_batch_case,
-        )
+        import tilelang.language as T
+        from tvm import tirx
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
-        from tilesight_for_tilelang.semantic_extractor import (
-            _KNOWN_TYPED_EXPRESSION_CALLS,
-        )
+        # Registration during patch.dict would otherwise disappear on restoration.
+        from tilesight_for_tilelang.model.semantics import extract as _builtin_handlers  # noqa: F401
+        from tilesight_for_tilelang.model.semantics.catalog import surfaces
+        from tilesight_for_tilelang.semantic_handler_registry import _HANDLERS
 
-        prim_func, specialization, kernel_id = _second_batch_case("dropout", torch, 0)
-        without_rng_proof = frozenset(
-            item
-            for item in _KNOWN_TYPED_EXPRESSION_CALLS
-            if item not in {"tl.rng_init", "tl.rng_rand_float"}
+        output = tirx.decl_buffer((1,), "float32", name="rng_output")
+        prim_func = tirx.PrimFunc(
+            (output.data,),
+            tirx.SeqStmt((
+                tirx.Evaluate(T.rng_init(123, seq=0)),
+                tirx.BufferStore(
+                    output, T.rng_rand_float() + tirx.FloatImm("float32", 1.0),
+                    (tirx.IntImm("int32", 0),),
+                ),
+            )),
+            buffer_map={output.data: output},
         )
-        with patch(
-            "tilesight_for_tilelang.semantic_extractor._KNOWN_TYPED_EXPRESSION_CALLS",
-            without_rng_proof,
+        rng_operators = {"tl.rng_init", "tl.rng_rand_float"}
+        self.assertTrue(rng_operators <= {key[0] for key in surfaces._BY_KEY})
+        without_rng_proof = {
+            key: value for key, value in surfaces._BY_KEY.items()
+            if key[0] not in rng_operators
+        }
+        with (
+            patch.dict(surfaces._BY_KEY, without_rng_proof, clear=True),
+            patch.dict(_HANDLERS, {operator: None for operator in rng_operators}),
         ):
             _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
                 prim_func,
-                kernel_id=f"{kernel_id}.unproven-rng",
+                kernel_id="phase1-unproven-nested-rng",
                 target_arch="sm_90a",
-                specialization=specialization,
             )
         self.assertEqual(bundle.semantic.coverage_state, "partial")
         opaque_calls = {
@@ -455,6 +492,7 @@ class VNextPhase1SemanticTest(unittest.TestCase):
             {"tl.rng_init", "tl.rng_rand_float"} & opaque_calls,
             opaque_calls,
         )
+        self.assertIn("tl.rng_rand_float", opaque_calls)
         self.assertIn(
             "VNEXT_UNKNOWN_EXPRESSION_CALL_EFFECT",
             {item.code for item in bundle.semantic.diagnostics},

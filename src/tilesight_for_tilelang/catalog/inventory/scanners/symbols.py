@@ -311,6 +311,16 @@ class DeclaredSymbolProjectorScanner:
                 *component.implementation_symbols,
             )
         }
+        # Facades expose the same callable as its canonical model module. Keep
+        # both identities so direct canonical imports close the declared binding.
+        for symbol, component_id in tuple(projector_components.items()):
+            try:
+                value = resolve_python_symbol(symbol)
+                canonical_symbol = f"{value.__module__}.{value.__qualname__}"
+            except SCANNER_EVIDENCE_ERRORS:
+                failures += 1
+                continue
+            projector_components[canonical_symbol] = component_id
         for root in _PROJECTOR_ROOTS:
             root_component = projector_components.get(root.root_symbol)
             if root_component is not None:

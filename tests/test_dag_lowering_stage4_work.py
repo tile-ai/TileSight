@@ -148,7 +148,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             builtin_work_component_registry,
         )
 
-        def interpret(scope):
+        def interpret(scope, value_opcode=None):
             facts, _operation, _axis_ids = self._facts(opcode="mod", scope=scope)
             operation = SimpleNamespace(
                 id="operation:pointwise",
@@ -160,6 +160,24 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
                 call_identity=None,
                 primitive_identity=None,
             )
+            if value_opcode is not None:
+                from tests.test_vnext_phase0_contracts import _valid_bundle
+                from tilesight_for_tilelang.vnext_schema import FloatLiteralFact
+
+                literal = replace(
+                    _valid_bundle().semantic.expressions[0],
+                    id="value:literal", root_kind="value", dtype="float32",
+                    expression_class="literal", opcode="floatimm",
+                    operand_ids=(),
+                    literal=FloatLiteralFact("float32", "finite", "3f800000", "1.0"),
+                )
+                root = replace(
+                    literal, id="value:root", expression_class="compute",
+                    opcode=value_opcode, literal=None,
+                    operand_ids=(literal.id,) * (2 if value_opcode == "add" else 1),
+                )
+                facts.expressions.update({literal.id: literal, root.id: root})
+                operation.value_root_ids = (root.id,)
             # The compute interpreter now consumes the explicit definition
             # contract, even when this access-only fixture has no definitions.
             facts.semantic.expressions = tuple(facts.expressions.values())
@@ -167,6 +185,7 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             facts.semantic.operations = (operation,)
             facts.semantic.controls = ()
             facts.semantic.accesses = tuple(facts.accesses.values())
+            facts.semantic.buffers = tuple(facts.buffers.values())
             facts.semantic.calls = ()
             facts.semantic.loops = ()
             facts.semantic.annotations = ()
@@ -231,6 +250,45 @@ class PointwiseAddressProjectionContractTest(unittest.TestCase):
             ).status,
             "complete",
         )
+
+        reuse_keys = {
+            "tl.work.expression_reuse_policy",
+            "tl.work.expression_reuse_map",
+            "tl.work.expression_reuse_assumption",
+        }
+        for opcode, suffix in (("add", "cuda"), ("exp", "cuda_sfu")):
+            with self.subTest(opcode=opcode):
+                interpreted = interpret("fragment", opcode)
+                attrs = dict(interpreted.work.attrs)
+                self.assertTrue(reuse_keys <= attrs.keys())
+
+                def select_with_attrs(values):
+                    work = replace(interpreted.work, attrs=values)
+                    alternative = replace(
+                        interpreted, compute=replace(interpreted.compute, value=work)
+                    )
+                    return registry.select(
+                        projection=PhaseWorkProjection(context.phase_id, work, (alternative,)),
+                        topology_context=context,
+                    )
+
+                selected = select_with_attrs(attrs)
+                self.assertEqual(selected.status, "complete")
+                self.assertEqual(selected.binding.component_id, f"tilelang.pointwise.{suffix}.v1")
+                stripped = {key: value for key, value in attrs.items() if key not in reuse_keys}
+                changed = {
+                    **attrs,
+                    "tl.work.expression_reuse_policy": "audit-variant",
+                    "tl.work.expression_reuse_map": (),
+                    "tl.work.expression_reuse_assumption": "different audit wording",
+                }
+                for evidence_attrs in (stripped, changed):
+                    variant = select_with_attrs(evidence_attrs)
+                    self.assertEqual(variant.status, "complete")
+                    self.assertEqual(variant.binding.calibration_key_fields, selected.binding.calibration_key_fields)
+                self.assertFalse(reuse_keys & dict(selected.binding.calibration_key_fields).keys())
+                unknown = select_with_attrs({**attrs, "tl.work.unknown_attribute": True})
+                self.assertEqual(unknown.status, "unsupported")
 
     def test_atomic_is_projected_as_explicit_ideal_issue_work(self):
         from tilesight_for_tilelang.lowering import (
@@ -353,6 +411,128 @@ class WorkDomainOwnershipContractTest(unittest.TestCase):
             interpreted.diagnostics[0].code,
             "DAG_WORK_DOMAIN_SLICE_UNSUPPORTED",
         )
+
+
+class ScalarMultiplicityContractTest(unittest.TestCase):
+    @staticmethod
+    def _identity_fixture():
+        """One scalar addition has a rank-zero domain: the empty product is 1.
+
+        No loop, launch, or tile axis owns another factor. Build the Work and
+        ledger through their real producers, rather than depending on a large
+        kernel retaining an incidental scalar operation across refactors.
+        """
+        from tilesight_for_tilelang.lowering import (
+            TileLangSemanticInterpreter,
+            WorkDomainOwnership,
+        )
+        from tilesight_for_tilelang.lowering.topology import (
+            SemanticStructuralDeriver,
+            _Facts,
+        )
+        from tilesight_for_tilelang.lowering.work import build_work_multiplicity
+        from tilesight_for_tilelang.models import FactSource
+        from tilesight_for_tilelang.vnext_schema import (
+            VNEXT_SCHEMA_VERSION,
+            KernelPlan,
+            LogicalDomainFact,
+            SemanticOperationFact,
+            SemanticRegionFact,
+            ValueExpressionFact,
+        )
+
+        source = FactSource("semantic_tir", "scalar_multiplicity_fixture")
+        occurrence = ("occ:scalar",)
+        left = ValueExpressionFact(
+            "expr:x", "expr:x", source, occurrence,
+            "value", "var:x", "int32", "reference",
+        )
+        right = replace(left, id="expr:y", stable_id="expr:y", opcode="var:y")
+        addition = ValueExpressionFact(
+            "expr:add", "expr:add", source, occurrence,
+            "value", "add", "int32", "compute", (left.id, right.id),
+        )
+        domain = LogicalDomainFact(
+            "domain:scalar", "domain:scalar", source, occurrence, (), (), "identity",
+        )
+        operation = SemanticOperationFact(
+            "op:scalar", "op:scalar", source, occurrence,
+            "arithmetic", "region:scalar", domain_id=domain.id,
+            value_root_ids=(addition.id,), side_effect_status="pure",
+        )
+        region = SemanticRegionFact(
+            "region:scalar", "region:scalar", source, occurrence,
+            "operation", "region:root", operation_id=operation.id,
+        )
+        root = SemanticRegionFact(
+            "region:root", "region:root", source, occurrence,
+            "kernel", None, child_ids=(region.id,),
+        )
+        semantic = KernelPlan(
+            VNEXT_SCHEMA_VERSION, "scalar_fixture", root.id,
+            expressions=(left, right, addition), domains=(domain,),
+            operations=(operation,), regions=(root, region),
+        )
+        facts = _Facts(semantic)
+        interpreted = (TileLangSemanticInterpreter().interpret(
+            operation=operation, facts=facts, domain_ownership=WorkDomainOwnership(()),
+        ),)
+        topology = SemanticStructuralDeriver().derive(semantic=semantic)
+        ledger = build_work_multiplicity(
+            semantic=semantic, topology=topology, interpreted=interpreted,
+            base=topology.multiplicity,
+        )
+        return semantic, topology, interpreted, ledger
+
+    def test_scalar_identity_mirror_is_required_and_has_a_real_target(self):
+        from tilesight_for_tilelang.lowering import MultiplicityLedger
+        from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
+
+        semantic, topology, interpreted, ledger = self._identity_fixture()
+        self.assertEqual(interpreted[0].status, "complete")
+        self.assertEqual(interpreted[0].work.flops, 1)
+        self.assertEqual(dict(interpreted[0].work.attrs)["tl.work.logical_elements"], 1)
+        identity_entries = tuple(
+            item for item in ledger.entries
+            if any(mirror.target_path.endswith(".identity")
+                   for mirror in item.representational_mirrors)
+        )
+        self.assertEqual(len(identity_entries), 1)
+        entry = identity_entries[0]
+        mirror = entry.representational_mirrors[0]
+        self.assertEqual(entry.extent, 1)
+        self.assertEqual(mirror.value, 1)
+        self.assertTrue(mirror.target_path.endswith(".identity"))
+        self.assertEqual(entry.axis_fact_id, semantic.operations[0].id)
+        self.assertEqual(
+            mirror.source_fact_ids,
+            (semantic.operations[0].id, semantic.domains[0].id),
+        )
+
+        def validate(candidate):
+            return validate_work_multiplicity(
+                semantic=semantic, topology=topology, interpreted=interpreted,
+                ledger=candidate,
+            )
+
+        self.assertEqual(validate(ledger), ())
+        missing = f"missing multiplicity mirror {mirror.target_path}"
+        missing_identity = MultiplicityLedger(tuple(
+            item for item in ledger.entries if item is not entry
+        ))
+        self.assertIn(missing, validate(missing_identity))
+        wrong_target = "work.missing_operation.identity"
+        changed = MultiplicityLedger(tuple(
+            replace(
+                item,
+                representational_mirrors=(replace(mirror, target_path=wrong_target),),
+            )
+            if item is entry else item
+            for item in ledger.entries
+        ))
+        errors = validate(changed)
+        self.assertIn(missing, errors)
+        self.assertIn(f"multiplicity mirror {wrong_target} has no target", errors)
 
 
 @unittest.skipUnless(HAVE_TVM, "TileLang TVM is not importable")
@@ -889,33 +1069,6 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                 f"missing multiplicity mirror {target_path}",
                 errors,
             )
-
-        identity_case_id, identity_entry = next(
-            (candidate_case_id, item)
-            for candidate_case_id, candidate_ledger in self.ledgers.items()
-            for item in candidate_ledger.entries
-            if any(
-                mirror.target_path.endswith(".identity")
-                for mirror in item.representational_mirrors
-            )
-        )
-        identity_ledger = self.ledgers[identity_case_id]
-        missing_identity = MultiplicityLedger(
-            tuple(
-                item for item in identity_ledger.entries if item is not identity_entry
-            )
-        )
-        errors = validate_work_multiplicity(
-            semantic=self.bundles[identity_case_id].semantic,
-            topology=self.topologies[identity_case_id],
-            interpreted=self.interpreted[identity_case_id],
-            ledger=missing_identity,
-        )
-        self.assertIn(
-            f"missing multiplicity mirror "
-            f"{identity_entry.representational_mirrors[0].target_path}",
-            errors,
-        )
 
 
 if __name__ == "__main__":

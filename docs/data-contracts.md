@@ -1,6 +1,6 @@
 # 数据格式与校验边界
 
-本文描述当前代码的合同接口。数据格式集中维护，模型后置证明与报告结构校验分开；runtime仅有数据合同、协议和未执行占位，执行器仍待实现。
+本文描述当前代码的数据接口。数据格式集中维护，模型推导校验与报告结构校验分开。根包负责模型和报告；独立的 `runtime/` 包已实现 NCU 采集、导入、报告及联合分析。根包中旧 CUPTI v1 的未执行占位不是这条 NCU 路径。
 
 ## 类型在哪里定义
 
@@ -18,6 +18,8 @@
 | source 分区、区域、实例、同步、数量与工作量结果 | `contracts/source/` | 对应 `source_*.py`、`branch_partition.py` |
 | 模型及内存报告、操作和内存成本证据 | `contracts/results/` | `public_contracts.py`、backend 的相应证据类 |
 | cache配置/架构/策略输入与流量证据 | `contracts/cache/` | `lowering/cache.py` |
+| cache共同参数与遍历身份 | `contracts/cache/shared.py` | 内部 Snapshot 与公开旧报告复用共同字段 |
+| 周期时间估计 | `contracts/results/timing.py` | `contracts/results/profile.py`、`public_contracts.py` |
 | native/periodic/composite/有限调度的纯证据 | `contracts/results/{native,periodic,composite,finite_pipeline}.py` | 相应backend模块 |
 | 表格、时间线与报告视图记录 | `contracts/report.py` | `report_view.py` |
 | source完整结果字段及原有结构校验 | `contracts/results/source.py` | `source_profile.py`、`source_report_view.py` |
@@ -28,6 +30,33 @@
 | RuntimeRequest/RuntimeResult及原CUPTI统计字段 | `contracts/runtime/` | CUPTI统计旧工具入口引用同一类型；请求/结果为新独立版本 |
 | 既有模型/CUPTI比较结果 | `contracts/comparison.py` | `tools/tileops_cupti_validation.py` |
 | JSON 规范化、摘要、序列化和类型标签 | `contracts/codec/` | 原 `contracts.py`、`serialization.py`、`vnext_codec.py` |
+
+独立 NCU 包的请求、观测和联合反馈格式在
+`runtime/src/tilesight_tilelang_runtime/contracts.py`，指标定义在同目录 `metrics.py`。
+它们不与旧 CUPTI v1 共用一个格式版本，也不将 NCU 时间填写为 CUPTI 实测。
+
+## 当前缓存证据与旧报告的边界
+
+正式模型使用 `MemoryHierarchyEvidence`；其 `CacheTraversalSnapshot` 保存遍历方式及
+`coordinate_bindings`，完整内容参与内部证据摘要。报告不能自行省略这些事实。
+
+已支持的旧 `CacheHierarchyReport` 只保留离线读取。它的 v1 格式没有坐标绑定字段；
+`contracts/cache/legacy.py::legacy_cache_evidence_payload` 集中管理其字段别名和摘要投影。
+非空坐标不能转换为这个旧格式，解码也不接受未声明的新字段。当前模型报告不经过此转换。
+因此不要把内部证据的摘要直接填入旧报告，也不要为了读取旧报告恢复旧模型或定标路径。
+
+`CacheTraversal` 只定义双方共有的遍历身份；当前内部类型在此基础上增加坐标。
+模型参数共同字段由 `CacheModelAssumptionFields` 定义。两侧各自必要的合法值检查仍在各自入口执行，
+不因为共享字段就缩小旧报告已支持的来源值范围。
+
+## 摘要与换行
+
+`content_digest` 对解析后的规范 JSON 内容计算摘要。JSON 缩进、对象字段书写顺序、LF/CRLF
+换行不会改变它；数组顺序、字段值、字符串内部换行仍然有意义。
+因此读取报告时先解析和校验 JSON，再校验内容摘要，不对格式化报告的文件字节算另一个“内容摘要”。
+
+`byte_digest` 保持原始字节校验，`text_digest` 保持既有源码/身份用途的文本校验。
+本次整理不改变二进制产物或源码身份算法，也不为已退役的历史清单新增摘要协议。
 
 `SourceDAG`、`SourceTileSightProfile` 以及带有 `_timings` 等现场对象的 TileSight projection 仍是模型侧对象；它们不是可跨进程传递的数据合同。传递或保存时使用已有的 `payload()`，不要序列化其中的 TVM、TileSight 对象。旧编译接口数据与 vNext 数据是历史上不同的格式，不能只因为类名相同而混用。
 
@@ -74,4 +103,4 @@ Typed copy 的有效访问证据集中定义在 `contracts/work/valid_region.py`
 
 语义callee映射、上下文与处理器注册已分别迁到 `model/semantics/catalog/`、`resolution.py` 和 `registry.py`；格式定义在 `contracts/semantics/`。详见[语义映射指南](semantic-mapping.md)。JSON类型registry不是语义handler registry。
 
-runtime请求和结果合同在M5落地，使用独立版本，不能伪装成source-profile/v1；纯数据payload及关联规则见[runtime指南](runtime.md)。既有workload v2/v3身份摘要和CUPTI统计字段原样中心化。当前没有新runtime执行产品；现有CUPTI、扫描和NCU脚本是实验采集工具，并不表示runtime已实现。
+旧CUPTI请求和结果合同使用独立版本，不能伪装成source-profile/v1；纯数据payload及关联规则见[runtime兼容指南](runtime.md)。既有workload v2/v3身份摘要和CUPTI统计字段保持原样。实际NCU执行、观测导入及联合分析使用独立的[runtime包](../runtime/README.md)，不通过旧CUPTI占位执行器。

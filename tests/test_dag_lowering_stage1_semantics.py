@@ -325,7 +325,10 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
     def test_unregistered_tileop_preserves_buffer_region_arguments(self):
         from tests.test_gemm_vertical import build_kernel
         from tilesight_for_tilelang.api import analyze_semantic_primfunc_vnext
+        # Complete lazy builtin registration before taking the registry snapshot.
+        from tilesight_for_tilelang.model.semantics import extract as _builtin_handlers  # noqa: F401
         from tilesight_for_tilelang.semantic_handler_registry import _HANDLERS
+        from tilesight_for_tilelang.model.semantics.catalog import surfaces
 
         specialization = {
             "block_M": 128,
@@ -334,7 +337,14 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
             "num_stages": 3,
             "thread_num": 128,
         }
-        with patch.dict(_HANDLERS, {"tl.tileop.gemm": None}):
+        without_gemm = {
+            key: value for key, value in surfaces._BY_KEY.items()
+            if key[0] != "tl.tileop.gemm"
+        }
+        with (
+            patch.dict(_HANDLERS, {"tl.tileop.gemm": None}),
+            patch.dict(surfaces._BY_KEY, without_gemm, clear=True),
+        ):
             _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
                 build_kernel().get_tir(**specialization),
                 kernel_id="stage1-buffer-region-extern",
@@ -345,6 +355,11 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
             item
             for item in bundle.semantic.operations
             if item.kind == "opaque" and item.call_identity == "tl.tileop.gemm"
+        )
+        self.assertEqual(bundle.semantic.coverage_state, "partial")
+        self.assertIn(
+            "VNEXT_TILEOP_SEMANTIC_HANDLER_MISSING",
+            {item.code for item in bundle.semantic.diagnostics},
         )
         arguments = opaque.primitive_payload.arguments
         referenced = tuple(

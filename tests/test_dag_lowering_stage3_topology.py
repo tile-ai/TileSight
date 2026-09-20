@@ -179,9 +179,18 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
                     sorted(item.capacity for item in projection.pipeline_buffers),
                     capacities,
                 )
-        self.assertFalse(
-            self.projections["conv2d_1x1_n1_c128_h64_w64_o256_fp16"].carries
+        conv = self.projections["conv2d_1x1_n1_c128_h64_w64_o256_fp16"]
+        # An accumulator recurrence remains a semantic fact when K has one
+        # iteration. It does not introduce a second finite execution; the
+        # official finite expansion is checked in test_single_iteration_carry.
+        (carry,) = conv.carries
+        (contraction_phase,) = (
+            item.phase_id for item in conv.phases
+            if item.semantic_kind == "contraction"
         )
+        self.assertEqual(carry.source_phase_id, contraction_phase)
+        self.assertEqual(carry.target_phase_id, contraction_phase)
+        self.assertEqual(carry.iteration_distance, 1)
 
     def test_attention_preserves_all_classes_and_only_requests_steady_middle(self):
         projection = self.projections["attention_persistent_b1_h32_s2048_d128_fp16"]

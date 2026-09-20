@@ -1514,6 +1514,18 @@ class SymbolProjectorInventoryTest(unittest.TestCase):
             for component_id in rule.projector_component_ids
         }
         self.assertEqual(required_component_ids - observed_component_ids, set())
+        canonical_calls = {
+            _payload(item)["component_id"]
+            for item in references
+            if _payload(item)["reference_kind"] == "direct_call"
+            and _payload(item)["symbol"].startswith("tilesight_for_tilelang.model.graph.")
+        }
+        self.assertTrue({
+            "SCH.PROJECTOR.PHASE_ORIGIN.V1",
+            "SCH.PROJECTOR.DEPENDENCY.V1",
+            "SCH.PROJECTOR.STATE_CARRY.V1",
+            "SCH.PROJECTOR.PERIODIC.V1",
+        } <= canonical_calls)
         candidates = [
             item
             for item in result.observations

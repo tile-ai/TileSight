@@ -53,7 +53,7 @@
       "producer_version": "1"
     }
   ],
-  "facts_digest": "56754fc9072e8c02734d0abc5407c397d25d061c02caf11a183a5724b320a24f",
+  "facts_digest": "ca60038ae5ed18368fa7750bbbe2883c27495dd5453eea3dd87b1901cab894ed",
   "phase_grouping_evidence": [],
   "physical_overlay": {
     "$type": "PhysicalExecutionOverlay",
@@ -499,7 +499,7 @@
     ],
     "reductions": [],
     "register_policies": [],
-    "schema_version": "1.35",
+    "schema_version": "1.36",
     "thread_groups": [
       {
         "$type": "PhysicalThreadGroup",
@@ -685,7 +685,7 @@
     "resolver_version": "1",
     "resource_orders": [],
     "root_execution_region_id": "resolved:root",
-    "schema_version": "1.35",
+    "schema_version": "1.36",
     "semantic_root_region_id": "region:root",
     "states": [],
     "unknown_physical_group_ids": [],
@@ -889,6 +889,7 @@
       {
         "$type": "ValueExpressionFact",
         "access_leaf_id": null,
+        "definition_id": null,
         "dtype": "int32",
         "expression_class": "reference",
         "id": "expr:index",
@@ -1073,7 +1074,8 @@
       }
     ],
     "root_region_id": "region:root",
-    "schema_version": "1.35"
+    "schema_version": "1.36",
+    "variable_definitions": []
   },
   "unresolved_semantic_fact_ids": []
 }

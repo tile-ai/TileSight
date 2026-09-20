@@ -366,6 +366,10 @@ def _decode_model_assumptions(value: Any, path: str) -> CacheModelAssumptions:
 
 def _decode_hierarchy(value: Any, path: str) -> CacheHierarchyReport:
     item = _exact_object(value, CacheHierarchyReport, path)
+    _exact_object(
+        item["traversal_provenance"], CacheTraversalProvenance,
+        f"{path}.traversal_provenance",
+    )
     return CacheHierarchyReport(
         evidence_digest=_string(item["evidence_digest"], f"{path}.evidence_digest"),
         schema_version=_string(item["schema_version"], f"{path}.schema_version"),

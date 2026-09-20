@@ -67,6 +67,69 @@ def _under(path: Path, parent: Path) -> bool:
     return path.resolve().is_relative_to(parent.resolve())
 
 
+def frozen_payloads(fixtures: Path) -> dict:
+    payloads = json.loads((fixtures / "source-reports.json").read_text(encoding="utf-8"))
+    historical = json.loads((fixtures / "oracle.json").read_text(encoding="utf-8"))["reports"]
+    assert len(payloads) == 5 and set(payloads) == set(historical)
+    for name, payload in payloads.items():
+        assert digest_bytes(canonical(payload).encode()) == historical[name]["payload"], f"frozen input changed: {name}"
+    return payloads
+
+
+def render_reports(payloads: dict, output: Path) -> dict:
+    """Call the production renderers in the invoking process's checked import context."""
+    from tilesight_for_tilelang.report import build_report_view_model, render_report_html, render_report_tables
+
+    output.mkdir()
+    reports = {}
+    for name, payload in payloads.items():
+        view = build_report_view_model(payload)
+        html = render_report_html(payload, output / (name + ".html"))
+        tables = render_report_tables(payload, output / name)
+        csv_hashes = {path.stem: digest_bytes(path.read_bytes()) for path in tables.glob("*.csv")}
+        assert set(csv_hashes) == {table.name for table in view.tables}, f"rendered table set differs from view: {name}"
+        assert json.loads((tables / "report.json").read_text(encoding="utf-8")) == payload
+        reports[name] = {
+            "payload": digest_bytes(canonical(payload).encode()),
+            "view": digest_bytes(canonical(asdict(view)).encode()),
+            "html": digest_bytes(html.read_bytes()), "csv": csv_hashes,
+        }
+    return reports
+
+
+def compare_reports(actual: dict, reference: dict) -> int:
+    assert set(actual) == set(reference), "wheel report set differs from source reference"
+    for name, expected in reference.items():
+        assert set(actual[name]["csv"]) == set(expected["csv"]), f"wheel CSV table set differs from source reference: {name}"
+        assert actual[name] == expected, f"wheel report differs from source reference: {name}"
+    count = sum(len(report["csv"]) for report in actual.values())
+    assert count == sum(len(report["csv"]) for report in reference.values())
+    return count
+
+
+def source_probe(run_root: Path) -> dict:
+    """Generate the reference in a separate -I process from this build's copy."""
+    source = (run_root / "s" / "src").resolve()
+    assert "PYTHONPATH" not in os.environ and "PYTHONHOME" not in os.environ
+    assert Path.cwd().resolve() == (run_root / "probe").resolve()
+    assert not any(name == "tilesight_for_tilelang" or name.startswith("tilesight_for_tilelang.") for name in sys.modules)
+    sys.path.insert(0, str(source))
+    report_module = importlib.import_module("tilesight_for_tilelang.report")
+    assert _under(Path(report_module.__file__), source), report_module.__file__
+    reports = render_reports(frozen_payloads(run_root / "probe"), run_root / "source-reports")
+    origins = {}
+    for name, module in tuple(sys.modules.items()):
+        assert not name.startswith(("tilesight_for_tilelang.model", "tilelang", "tvm", "torch", "tilesight.")), name
+        assert name not in ("tools", "tests") and not name.startswith(("tools.", "tests.")), name
+        if name == "tilesight_for_tilelang" or name.startswith("tilesight_for_tilelang."):
+            origin = Path(module.__file__).resolve()
+            assert _under(origin, source), (name, origin)
+            origins[name] = str(origin)
+    assert "tilesight_for_tilelang.report" in origins
+    return {"source_root": str(source), "module_origins": origins, "reports": reports,
+            "html_count": len(reports), "csv_count": sum(len(report["csv"]) for report in reports.values())}
+
+
 def installed_probe(run_root: Path) -> dict:
     """This code runs from a copied script under the new venv with -I."""
     prefix = (run_root / "venv").resolve()
@@ -93,26 +156,19 @@ def installed_probe(run_root: Path) -> dict:
     from tilesight_for_tilelang.report import build_report_view_model, render_report_html, render_report_tables
     blocked = [name for name in sys.modules if name == "tilesight_for_tilelang.model" or name.startswith("tilesight_for_tilelang.model.") or name == "tools" or name.startswith("tools.")]
     assert not blocked, blocked
-    payloads = json.loads(Path("source-reports.json").read_text(encoding="utf-8"))
-    expected = json.loads(Path("oracle.json").read_text(encoding="utf-8"))["reports"]
-    assert len(payloads) == 5 and set(payloads) == set(expected)
+    report_module = importlib.import_module("tilesight_for_tilelang.report")
+    assert _under(Path(report_module.__file__), prefix), report_module.__file__
+    payloads = frozen_payloads(Path.cwd())
+    reference = json.loads((run_root / "source-reference.json").read_text(encoding="utf-8"))
     output = Path("reports")
-    output.mkdir()
-    reports = {}
-    for name, payload in payloads.items():
-        view = build_report_view_model(payload)
-        html = render_report_html(payload, output / (name + ".html"))
-        tables = render_report_tables(payload, output / name)
-        csv_hashes = {path.stem: digest_bytes(path.read_bytes()) for path in tables.glob("*.csv")}
-        actual = {
-            "payload": digest_bytes(canonical(payload).encode()),
-            "view": digest_bytes(canonical(asdict(view)).encode()),
-            "html": digest_bytes(html.read_bytes()), "csv": csv_hashes,
-        }
-        assert actual == expected[name], f"wheel report differs from frozen oracle: {name}"
-        reports[name] = actual
-    csv_count = sum(len(report["csv"]) for report in reports.values())
-    assert csv_count == 51
+    reports = render_reports(payloads, output)
+    csv_count = compare_reports(reports, reference["reports"])
+    report_origins = {}
+    for name, module in tuple(sys.modules.items()):
+        if name == "tilesight_for_tilelang" or name.startswith("tilesight_for_tilelang."):
+            origin = Path(module.__file__).resolve()
+            assert _under(origin, prefix), (name, origin)
+            report_origins[name] = str(origin)
 
     identity = build_stable_workload_identity(
         kernel_class="wheel.acceptance.Kernel", test_id="wheel.case",
@@ -178,6 +234,7 @@ def installed_probe(run_root: Path) -> dict:
         "python_prefix": sys.prefix, "canonical_origins": origins, "legacy_aliases": aliases,
         "pure_import_boundary": "pass", "backend_dependencies": "absent", "runtime_status": runtime.status,
         "html_count": len(reports), "csv_count": csv_count, "reports": reports,
+        "report_origins": report_origins, "reference_path": str(run_root / "source-reference.json"),
         "calibration_manifest_count": 0, "retired_public_entries_absent": True,
     }
 
@@ -238,6 +295,11 @@ def check_wheel(artifacts_parent: Path | None) -> dict:
         shutil.copy2(Path(__file__), probe / "check_wheel.py")
         for name in ("source-reports.json", "oracle.json"):
             shutil.copy2(PROJECT_ROOT / "tests" / "fixtures" / "refactor" / name, probe / name)
+        process = command([sys.executable, "-I", probe / "check_wheel.py", "--source-probe", run_root], cwd=probe, environment=environment, records=result["commands"])
+        reference = json.loads(process.stdout)
+        (run_root / "source-reference.json").write_text(canonical(reference) + "\n", encoding="utf-8")
+        result["source_checks"] = {key: value for key, value in reference.items() if key != "reports"}
+        result["source_reference_path"] = str(run_root / "source-reference.json")
         process = command([python, "-I", probe / "check_wheel.py", "--probe", run_root], cwd=probe, environment=environment, records=result["commands"])
         result["installed_checks"] = json.loads(process.stdout)
         for name in ("tilesight-tilelang-source",):
@@ -272,7 +334,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts-parent", type=Path, help="parent for a new unique artifact directory; defaults to the OS temp directory")
     parser.add_argument("--probe", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--source-probe", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.source_probe is not None:
+        print(canonical(source_probe(args.source_probe.resolve())))
+        return 0
     if args.probe is not None:
         print(canonical(installed_probe(args.probe.resolve())))
         return 0

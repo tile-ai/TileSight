@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import json
 import unittest
-from importlib import metadata as importlib_metadata
-from types import SimpleNamespace
-from unittest.mock import patch
 
 from tilesight_for_tilelang.contracts import (
     content_digest,
@@ -13,52 +9,12 @@ from tilesight_for_tilelang.contracts import (
 )
 from tilesight_for_tilelang.instrumentation import StageTimer
 from tilesight_for_tilelang.models import (
-    AdapterProfileReport,
-    AnalysisProvenance,
     CompilationArtifact,
     CompilationCacheKey,
-    Diagnostic,
-    EntryArtifact,
-    StageResult,
 )
-from tilesight_for_tilelang.serialization import dumps
 
 
 class UserEntryContractsTest(unittest.TestCase):
-
-    def test_overall_status_is_derived_from_requested_stages(self):
-        report = AdapterProfileReport(
-            None,
-            None,
-            None,
-            stages=(
-                StageResult("entry", "complete"),
-                StageResult("semantic", "complete"),
-                StageResult(
-                    "compilation",
-                    "failed",
-                    diagnostics=(
-                        Diagnostic(
-                            "COMPILATION_ENVIRONMENT_MISSING",
-                            "warning",
-                            "CUDA toolkit is unavailable",
-                            category="environment",
-                            stage="compilation",
-                        ),
-                    ),
-                ),
-                StageResult("physical", "skipped", requested=False),
-            ),
-        )
-        self.assertEqual(report.overall_status, "partial")
-
-        failed = AdapterProfileReport(
-            None,
-            None,
-            None,
-            stages=(StageResult("entry", "failed"),),
-        )
-        self.assertEqual(failed.overall_status, "failed")
 
     def test_artifact_contract_does_not_expose_temporary_binary(self):
         with self.assertRaisesRegex(ValueError, "temporary path"):
@@ -80,34 +36,6 @@ class UserEntryContractsTest(unittest.TestCase):
             binary_path="artifacts/binary-hash.cubin",
         )
         self.assertEqual(persistent.binary_storage, "external")
-
-    def test_report_contract_is_json_serializable(self):
-        entry = EntryArtifact(
-            canonical_file="kernels/gemm.py",
-            source_file_hash="file",
-            function_qualname="gemm",
-            factory_args_hash="args",
-            specialization_hash="schedule",
-            prim_func_name="main",
-            prim_func_structural_hash="tir",
-            selection="named",
-            module_name="_tilesight_entry_deadbeef",
-        )
-        report = AdapterProfileReport(
-            None,
-            None,
-            None,
-            stages=(StageResult("entry", "complete"),),
-            entry=entry,
-            analysis_provenance=AnalysisProvenance(
-                adapter_version="0.2.0",
-                entry_hash="entry",
-                analysis_duration_s=0.01,
-            ),
-        )
-        payload = json.loads(dumps(report))
-        self.assertEqual(payload["overall_status"], "complete")
-        self.assertEqual(payload["entry"]["prim_func_name"], "main")
 
     def test_cache_key_distinguishes_compiler_identity_not_override_source(self):
         implicit = CompilationCacheKey(

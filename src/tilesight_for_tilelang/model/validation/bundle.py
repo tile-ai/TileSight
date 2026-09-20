@@ -18,6 +18,15 @@ from tilesight_for_tilelang.model.validation.resolution import _validate_resolut
 def validate_graph_completeness(bundle: AnalysisPlanBundle) -> PostconditionReport:
     """Conserve semantic actions and physical execution groups in resolution."""
 
+    semantic_report = validate_kernel_plan_purity(bundle.semantic)
+    if not semantic_report.valid:
+        return semantic_report
+    return _validate_graph_completeness(bundle)
+
+
+def _validate_graph_completeness(bundle: AnalysisPlanBundle) -> PostconditionReport:
+    """Validate resolution only after semantic references and cycles are checked."""
+
     diagnostics: list[Diagnostic] = []
     resolved = bundle.resolved_schedule
     executable_fact_ids = {
@@ -481,14 +490,15 @@ def validate_vnext_bundle(bundle: AnalysisPlanBundle) -> PostconditionReport:
         ),
         "complete" if not invalid_identity_paths else "failed",
     )
+    semantic_report = validate_kernel_plan_purity(bundle.semantic)
     reports = (
         identity_report,
-        validate_kernel_plan_purity(bundle.semantic),
+        semantic_report,
         validate_no_topology_duplication(bundle.semantic, bundle.resolved_schedule),
         validate_domain_layout_physical_separation(
             bundle.semantic, bundle.physical_overlay
         ),
-        validate_graph_completeness(bundle),
+        *((_validate_graph_completeness(bundle),) if semantic_report.valid else ()),
     )
     embedded_diagnostics = (
         *bundle.semantic.diagnostics,

@@ -8,6 +8,7 @@ import pytest
 from tests.test_vnext_phase0_contracts import _valid_bundle
 from tests.test_workload_values import fixture
 from tilesight_for_tilelang.backends.tilesight_h200.source_pipeline_costs import (
+    NonuniformCTAPipelineBranch,
     _require_uniform_time_counts,
 )
 from tilesight_for_tilelang.contracts import content_digest
@@ -183,5 +184,6 @@ def test_cta_predicate_must_be_constant_across_grid(constant):
     if constant:
         assert _require_uniform_time_counts(source) is None
     else:
-        with pytest.raises(ValueError, match="nonuniform_cta_pipeline_branch"):
+        with pytest.raises(NonuniformCTAPipelineBranch, match="nonuniform_cta_pipeline_branch") as caught:
             _require_uniform_time_counts(source)
+        assert caught.value.control_id == branch.id

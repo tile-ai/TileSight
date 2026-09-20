@@ -10,6 +10,8 @@ from math import isfinite
 from typing import Any, Literal
 
 from .. import content_digest
+from ..cache.shared import CacheModelAssumptionFields, CacheTraversal
+from ..cache.legacy import legacy_cache_evidence_payload
 
 from ..core import (
     AnalysisProvenance,
@@ -150,15 +152,8 @@ class CacheAccessReport:
 
 
 @dataclass(frozen=True)
-class CacheModelAssumptions:
-    model_revision: str
-    backend: Literal["tile_reuse_distance"]
-    distance_unit: Literal["tile_allocation"]
-    reuse_unit_bytes: float
-    reuse_unit_policy: Literal["minimum_enabled_allocation"]
-    l2_associativity: int
-    l2_cacheline_bytes: int
-    field_sources: tuple[tuple[str, str], ...]
+class CacheModelAssumptions(CacheModelAssumptionFields):
+    """Frozen report boundary for the shared cache assumption fields."""
 
     def __post_init__(self) -> None:
         if not self.model_revision:
@@ -193,33 +188,8 @@ class CacheModelAssumptions:
             raise ValueError("cache model field sources are invalid")
 
 
-@dataclass(frozen=True)
-class CacheTraversalProvenance:
-    kind: Literal["panel_row", "row_major"]
-    source: str
-    sm_count: int
-    row_panel: int | None = None
-    wave_size: int | None = None
-
-    def __post_init__(self) -> None:
-        if not self.source or type(self.sm_count) is not int or self.sm_count <= 0:
-            raise ValueError("cache traversal provenance requires stable identity")
-        if self.kind == "panel_row":
-            if (
-                type(self.row_panel) is not int
-                or self.row_panel <= 0
-                or self.wave_size is not None
-            ):
-                raise ValueError("panel traversal provenance is invalid")
-        elif self.kind == "row_major":
-            if (
-                type(self.wave_size) is not int
-                or self.wave_size <= 0
-                or self.row_panel is not None
-            ):
-                raise ValueError("row-major traversal provenance is invalid")
-        else:
-            raise ValueError("unknown cache traversal provenance")
+# Kept as a public spelling for the single shared traversal definition.
+CacheTraversalProvenance = CacheTraversal
 
 
 @dataclass(frozen=True)
@@ -288,71 +258,7 @@ class CacheHierarchyReport:
             raise TypeError("cache hierarchy report has an invalid diagnostic")
         if self.status == "approximate" and not self.assumptions:
             raise ValueError("approximate cache report must disclose assumptions")
-        evidence_payload = {
-            "schema_version": self.schema_version,
-            "request_digest": self.request_digest,
-            "cache_problem_digest": self.cache_problem_digest,
-            "tilesight_revision": self.tilesight_revision,
-            "status": self.status,
-            "per_access": tuple(
-                {
-                    "cache_access_name": item.access_name,
-                    "semantic_access_ids": item.semantic_access_ids,
-                    "phase_id": item.resolved_phase_id,
-                    "semantic_placement": item.semantic_placement,
-                    "tilesight_placement": item.tilesight_placement,
-                    "modeled_occurrence_scope": item.modeled_occurrence_scope,
-                    "request_count": item.request_count,
-                    "l1_5_hit_rate": item.l1_5_hit_rate,
-                    "l2_served_rate": item.l2_served_rate,
-                    "l2_hit_rate_of_l1_5_misses": (item.l2_hit_rate_of_l1_5_misses),
-                    "ddr_miss_rate": item.ddr_miss_rate,
-                    "payload_read_bytes": item.traffic.payload_read_bytes,
-                    "payload_write_bytes": item.traffic.payload_write_bytes,
-                    "l1_5_request_bytes": item.traffic.l1_5_request_bytes,
-                    "l2_request_bytes": item.traffic.l2_request_bytes,
-                    "ddr_read_bytes": item.traffic.ddr_read_bytes,
-                    "ddr_write_bytes": item.traffic.ddr_write_bytes,
-                    "rfo_bytes": item.traffic.rfo_bytes,
-                    "transaction_amplification_bytes": (
-                        item.traffic.transaction_amplification_bytes
-                    ),
-                }
-                for item in self.accesses
-            ),
-            "aggregate_l1_5_hit_rate": self.aggregate_l1_5_hit_rate,
-            "aggregate_l2_hit_rate_of_l1_5_misses": (
-                self.aggregate_l2_hit_rate_of_l1_5_misses
-            ),
-            "aggregate_ddr_miss_rate": self.aggregate_ddr_miss_rate,
-            "total_traffic": {
-                name: getattr(self.traffic, name)
-                for name in (
-                    "payload_read_bytes",
-                    "payload_write_bytes",
-                    "l1_5_request_bytes",
-                    "l2_request_bytes",
-                    "ddr_read_bytes",
-                    "ddr_write_bytes",
-                    "rfo_bytes",
-                    "dirty_created_bytes",
-                    "dirty_eviction_writeback_bytes",
-                    "dirty_terminal_flush_bytes",
-                    "dirty_resident_bytes",
-                    "transaction_amplification_bytes",
-                )
-            },
-            "model_assumptions": {
-                name: getattr(self.model_assumptions, name)
-                for name in self.model_assumptions.__dataclass_fields__
-            },
-            "traversal_provenance": {
-                name: getattr(self.traversal_provenance, name)
-                for name in self.traversal_provenance.__dataclass_fields__
-            },
-            "assumptions": self.assumptions,
-            "diagnostics": self.diagnostics,
-        }
+        evidence_payload = legacy_cache_evidence_payload(self)
         if content_digest(evidence_payload) != self.evidence_digest:
             raise ValueError(
                 "cache hierarchy evidence digest disagrees with its content"

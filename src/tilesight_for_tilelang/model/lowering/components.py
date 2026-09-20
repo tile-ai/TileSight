@@ -477,7 +477,12 @@ def builtin_work_component_registry() -> WorkComponentRegistry:
                 accepted_work_schema="tl.work/v1",
                 accepted_kind="pointwise",
                 required_attrs=pointwise_attrs,
-                accepted_attrs=pointwise_attrs,
+                accepted_attrs=(
+                    *pointwise_attrs,
+                    "tl.work.expression_reuse_policy",
+                    "tl.work.expression_reuse_map",
+                    "tl.work.expression_reuse_assumption",
+                ),
                 logical_resources=resources,
                 calibration_key_attrs=(
                     "tl.work.dtype",

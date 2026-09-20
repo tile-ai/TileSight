@@ -1277,7 +1277,7 @@ class ComponentAndAuthorityContractTest(unittest.TestCase):
         access = tampered["interpreted_work"][0]["access"]
         access["status"] = "complete"
         access["diagnostics"] = []
-        with self.assertRaisesRegex(ValueError, "exact byte projections"):
+        with self.assertRaisesRegex(ValueError, "resolved byte projections"):
             decode_lowering_contract(tampered)
 
     def test_actor_assignment_has_exactly_one_owner_per_phase(self):

@@ -26,7 +26,6 @@ from tilesight_for_tilelang.report_view import (
     TimelineResourceLane,
     build_report_view_model,
 )
-from tools import tileops_scan_pytest_plugin
 
 
 def _malicious_report():
@@ -62,12 +61,6 @@ class ReportRendererTest(unittest.TestCase):
     def test_formula_protection_does_not_turn_negative_numbers_into_text(self):
         self.assertEqual(_safe_csv_cell("=SUM(A1:A2)"), "'=SUM(A1:A2)")
         self.assertEqual(_safe_csv_cell(-3.5), "-3.5")
-
-    def test_tileops_probe_exercises_both_product_renderers(self):
-        result = tileops_scan_pytest_plugin._renderer_probe(_report())
-        self.assertEqual(result["status"], "complete")
-        self.assertGreater(result["table_file_count"], 2)
-        self.assertGreater(result["html_bytes"], 0)
 
     def test_view_model_is_shared_and_deterministic(self):
         left = build_report_view_model(_report())

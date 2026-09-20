@@ -3685,50 +3685,10 @@ class Phase2Review16RegressionTest(unittest.TestCase):
         )
 
 
-class Phase0FixtureManifestTest(unittest.TestCase):
-    def test_manifest_paths_and_digests_are_immutable(self):
+class Phase0SerializedFixtureTest(unittest.TestCase):
+    def test_valid_and_invalid_bundle_contracts(self):
         from tilesight_for_tilelang.vnext_codec import decode_analysis_plan_bundle
         from tilesight_for_tilelang.vnext_schema import validate_vnext_bundle
-
-        manifest_path = (
-            REPO_ROOT / "tests" / "fixtures" / "vnext-phase0" / "manifest.json"
-        )
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["schema_version"], "1.35")
-        case_ids = {case["case_id"] for case in manifest["cases"]}
-        self.assertTrue(
-            {
-                "gemm-semantic-tir",
-                "gemm-census",
-                "gemm-current-plan",
-                "vnext-valid-minimal",
-                "vnext-invalid-purity",
-                "vnext-invalid-topology",
-                "vnext-invalid-layer-separation",
-                "vnext-invalid-dropped-action",
-                "vnext-invalid-identity",
-                "vnext-invalid-lane-axis",
-                "vnext-invalid-loop-context",
-                "vnext-invalid-padded-grouping",
-                "vnext-invalid-legacy-schema-1.22",
-                "vnext-invalid-previous-schema-1.23",
-                "vnext-invalid-immediate-previous-schema-1.24",
-                "vnext-invalid-immediate-previous-schema-1.25",
-                "vnext-invalid-immediate-previous-schema-1.26",
-                "vnext-invalid-immediate-previous-schema-1.27",
-                "vnext-invalid-immediate-previous-schema-1.28",
-                "vnext-invalid-immediate-previous-schema-1.29",
-                "vnext-invalid-immediate-previous-schema-1.30",
-                "vnext-invalid-immediate-previous-schema-1.31",
-                "vnext-invalid-immediate-previous-schema-1.32",
-                "vnext-invalid-immediate-previous-schema-1.33",
-                "vnext-invalid-immediate-previous-schema-1.34",
-            }.issubset(case_ids)
-        )
-        for case in manifest["cases"]:
-            path = REPO_ROOT / case["path"]
-            self.assertTrue(path.is_file(), case)
-            self.assertEqual(sha256(path.read_bytes()).hexdigest(), case["sha256"])
 
         generated = REPO_ROOT / "tests" / "fixtures" / "vnext-phase0" / "generated"
         valid = json.loads((generated / "vnext-valid-minimal.json").read_text())
@@ -3741,18 +3701,6 @@ class Phase0FixtureManifestTest(unittest.TestCase):
 
         decoded = decode_analysis_plan_bundle(valid)
         self.assertTrue(validate_vnext_bundle(decoded).valid)
-        previous = json.loads(
-            (generated / "vnext-invalid-previous-schema-1.23.json").read_text()
-        )
-        with self.assertRaisesRegex(ValueError, "SCHEMA_MISMATCH"):
-            decode_analysis_plan_bundle(previous)
-        immediate_previous = json.loads(
-            (
-                generated / "vnext-invalid-immediate-previous-schema-1.33.json"
-            ).read_text()
-        )
-        with self.assertRaisesRegex(ValueError, "SCHEMA_MISMATCH"):
-            decode_analysis_plan_bundle(immediate_previous)
         tampered = json.loads(json.dumps(valid))
         tampered["candidate_actions"][0]["requested_completion_semantics"] = "issue"
         with self.assertRaisesRegex(ValueError, "facts_digest"):
@@ -3780,6 +3728,21 @@ class Phase0FixtureManifestTest(unittest.TestCase):
                     for item in validate_vnext_bundle(decoded_invalid).diagnostics
                 },
             )
+
+
+    def test_unknown_bundle_versions_are_rejected(self):
+        from tilesight_for_tilelang.vnext_codec import _encode, decode_analysis_plan_bundle
+
+        valid = _valid_bundle()
+        for version in ("1.23", "1.34", "1.35", "999.0"):
+            with self.subTest(version=version):
+                # Keep the facts digest valid, so this specifically tests the
+                # version boundary rather than the independent tamper check.
+                payload = _encode(replace(
+                    valid, semantic=replace(valid.semantic, schema_version=version)
+                ))
+                with self.assertRaisesRegex(ValueError, "SCHEMA_MISMATCH"):
+                    decode_analysis_plan_bundle(payload)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Regenerate serialized vNext Phase 0 contract fixtures.
 
 This is deliberately not a test module. Run it from the repository root after an
-intentional schema change, then review and update the manifest digests.
+intentional schema change, then review the semantic fixtures and codec tests.
 """
 
 from __future__ import annotations
@@ -181,55 +181,6 @@ def main() -> int:
         valid,
         semantic=replace(valid.semantic, schema_version="1.22"),
     )
-    invalid_previous_schema = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.23"),
-    )
-    invalid_older_schema = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.24"),
-    )
-    invalid_previous_schema_125 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.25"),
-    )
-    invalid_immediate_previous_schema = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.26"),
-    )
-    invalid_immediate_previous_schema_127 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.27"),
-    )
-    invalid_immediate_previous_schema_128 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.28"),
-    )
-    invalid_immediate_previous_schema_129 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.29"),
-    )
-    invalid_immediate_previous_schema_130 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.30"),
-    )
-    invalid_immediate_previous_schema_131 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.31"),
-    )
-    invalid_immediate_previous_schema_132 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.32"),
-    )
-    invalid_immediate_previous_schema_133 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.33"),
-    )
-    invalid_immediate_previous_schema_134 = replace(
-        valid,
-        semantic=replace(valid.semantic, schema_version="1.34"),
-    )
-
     for name, bundle in (
         ("vnext-valid-minimal.json", valid),
         ("vnext-invalid-purity.json", invalid_purity),
@@ -241,51 +192,6 @@ def main() -> int:
         ("vnext-invalid-loop-context.json", invalid_loop_context),
         ("vnext-invalid-padded-grouping.json", invalid_padded_grouping),
         ("vnext-invalid-legacy-schema-1.22.json", invalid_legacy_schema),
-        ("vnext-invalid-previous-schema-1.23.json", invalid_previous_schema),
-        (
-            "vnext-invalid-immediate-previous-schema-1.24.json",
-            invalid_older_schema,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.25.json",
-            invalid_previous_schema_125,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.26.json",
-            invalid_immediate_previous_schema,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.27.json",
-            invalid_immediate_previous_schema_127,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.28.json",
-            invalid_immediate_previous_schema_128,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.29.json",
-            invalid_immediate_previous_schema_129,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.30.json",
-            invalid_immediate_previous_schema_130,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.31.json",
-            invalid_immediate_previous_schema_131,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.32.json",
-            invalid_immediate_previous_schema_132,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.33.json",
-            invalid_immediate_previous_schema_133,
-        ),
-        (
-            "vnext-invalid-immediate-previous-schema-1.34.json",
-            invalid_immediate_previous_schema_134,
-        ),
     ):
         # Negative fixtures intentionally bypass the public encoder. The public
         # boundary rejects invalid bundles before persistence.

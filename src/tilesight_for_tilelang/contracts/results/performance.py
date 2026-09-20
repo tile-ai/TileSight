@@ -10,6 +10,7 @@ from math import isfinite
 from typing import Any, Literal
 
 from .. import content_digest
+from .timing import PeriodicEstimate
 
 from ..core import (
     AnalysisProvenance,

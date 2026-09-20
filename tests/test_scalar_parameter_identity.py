@@ -1,6 +1,10 @@
 """Explicit scalar identities survive entry, projection, replay and runtime ABI."""
 import json
+import os
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -240,6 +244,28 @@ def test_public_api_passes_positional_runtime_scalars_to_shared_parser(monkeypat
 ])
 def test_pinned_tileops_parameter_identity_and_uncompiled_runtime_abi(case_id):
     pytest.importorskip('tilelang')
+    root = Path(__file__).resolve().parents[1]
+    environment = {
+        **os.environ,
+        'PYTHONPATH': os.pathsep.join(str(path) for path in (
+            root / 'src', root / 'runtime' / 'src', root,
+        )),
+    }
+    result = subprocess.run(
+        [sys.executable, '-c',
+         'import sys; from tests.test_scalar_parameter_identity import '
+         '_assert_pinned_tileops_parameter_identity_and_uncompiled_runtime_abi; '
+         '_assert_pinned_tileops_parameter_identity_and_uncompiled_runtime_abi(sys.argv[1])',
+         case_id],
+        cwd=root, env=environment, text=True, capture_output=True, timeout=300,
+    )
+    assert result.returncode == 0, (
+        f'{case_id}: isolated identity/ABI check exited {result.returncode}\n'
+        f'{result.stdout}\n{result.stderr}'
+    )
+
+
+def _assert_pinned_tileops_parameter_identity_and_uncompiled_runtime_abi(case_id):
     from tools.tileops_cases.run import find_case
     from tools.tileops_cases.core import build_source
     from tools.tileops_cases.fixture_values import launch_arguments

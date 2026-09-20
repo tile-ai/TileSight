@@ -21,7 +21,10 @@ from tilesight_for_tilelang.model.backends.tilesight.source_pipeline import (
     schedule_finite_source_order_candidate,
     schedule_finite_source_pipeline,
 )
-from tilesight_for_tilelang.model.graph.periodic_pipeline import fold_source_pipeline
+from tilesight_for_tilelang.model.graph.periodic_pipeline import (
+    PeriodicFoldingCapabilityGap,
+    fold_source_pipeline,
+)
 from tilesight_for_tilelang.model.graph.pipeline import (
     complete_source_phase_instances,
     project_source_event_phases,
@@ -33,6 +36,14 @@ from tilesight_for_tilelang.model.graph.synchronization import (
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 from tilesight_for_tilelang.model.work.source import project_source_work
+
+
+class NonuniformCTAPipelineBranch(ValueError):
+    """A CTA-dependent branch requires execution-class partitioning."""
+
+    def __init__(self, control_id: str):
+        self.control_id = control_id
+        super().__init__(f"nonuniform_cta_pipeline_branch:{control_id}")
 
 
 @dataclass(frozen=True)
@@ -374,7 +385,7 @@ def _require_uniform_time_counts(source_dag):
             index.expressions[r].source.details.get("bound_axis_fact_id") for r in refs
         }
         if block_axes & (axes | set(result.facts)) and result.exact is None:
-            raise ValueError(f"nonuniform_cta_pipeline_branch:{control.id}")
+            raise NonuniformCTAPipelineBranch(control.id)
     return None if context is None else context.payload()
 
 
@@ -388,9 +399,7 @@ def bind_official_pipeline_costs(
 ):
     try:
         quantity_context = _require_uniform_time_counts(source_dag)
-    except ValueError as exc:
-        if not str(exc).startswith("nonuniform_cta_pipeline_branch:"):
-            raise
+    except NonuniformCTAPipelineBranch:
         from .source_pipeline_classes import bind_partitioned_pipeline_costs
 
         return bind_partitioned_pipeline_costs(
@@ -444,13 +453,8 @@ def _bind_official_pipeline_costs(
     else:
         try:
             periodic = fold_source_pipeline(sync, projection, data)
-        except ValueError as exc:
-            if str(exc) not in {
-                "nested_async_time_axes_not_aligned",
-                "nested_instance_time_coordinates_not_supported",
-            }:
-                raise
-            periodic, periodic_reason = None, str(exc)
+        except PeriodicFoldingCapabilityGap as exc:
+            periodic, periodic_reason = None, exc.reason.value
     axes = tuple(
         sorted(
             {axis for n in projection.instances for axis, _ in n.iteration_coordinates}

@@ -16,6 +16,10 @@ from tilesight_for_tilelang.source_pipeline import (
 )
 from tilesight_for_tilelang.source_pipeline_data import SourcePipelineDataProof
 from tilesight_for_tilelang.source_pipeline_periodic import fold_source_pipeline
+from tilesight_for_tilelang.model.graph.periodic_pipeline import (
+    PeriodicFoldingCapabilityGap,
+    PeriodicFoldingGapReason,
+)
 from tilesight_for_tilelang.source_synchronization import (
     BarrierContract,
     BarrierGeneration,
@@ -158,3 +162,24 @@ def test_stale_access_proof_is_not_reused():
         fold_source_pipeline(
             sync, replace(projection, edges=projection.edges[:-1]), proof
         )
+
+
+@pytest.mark.parametrize("reason", tuple(PeriodicFoldingGapReason))
+def test_nested_coordinate_capability_gaps_have_structured_reasons(reason):
+    sync, projection, proof = folding_fixture()
+    if reason is PeriodicFoldingGapReason.NESTED_ASYNC_TIME_AXES:
+        action = sync.actions[0]
+        sync = replace(sync, actions=(replace(
+            action, iteration_coordinates=(*action.iteration_coordinates, ("nested", 0))
+        ), *sync.actions[1:]))
+        projection = replace(projection, synchronization_digest=content_digest(sync))
+    else:
+        instance = projection.instances[0]
+        projection = replace(projection, instances=(replace(
+            instance, iteration_coordinates=(*instance.iteration_coordinates, ("nested", 0))
+        ), *projection.instances[1:]))
+    proof = replace(proof, projection_digest=content_digest(projection))
+    with pytest.raises(PeriodicFoldingCapabilityGap) as caught:
+        fold_source_pipeline(sync, projection, proof)
+    assert caught.value.reason is reason
+    assert str(caught.value) == reason.value

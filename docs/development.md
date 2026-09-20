@@ -1,6 +1,6 @@
 # 团队开发与迁移指南
 
-一个distribution、多个职责清晰的目录。团队可以并行修改不同模块，但数据定义和语义解释各自只有一个权威来源，不能在模型、报告或工具中复制同一套字段。
+根包与独立 NCU runtime 包分别安装，目录按职责划分。团队可以并行修改不同模块，但同一格式的数据定义和语义解释各自只有一个权威来源，不能在模型、报告或工具中复制同一套字段。
 
 ## 职责与评审人
 
@@ -10,7 +10,7 @@
 | `model/frontend`、`semantics` | 前端/语义维护者 | 映射或handler行为变化需检查graph/Work消费者 |
 | `model/graph`、`work`、`lowering`、`backends` | 模型维护者 | 图、数量或成本变化必须明确预期数值变化与证据 |
 | `report/` | 报告维护者 | 新schema适配与合同维护者共同评审；不反推模型输入 |
-| `runtime/` | Runtime同事 | 当前只有协议和占位，真实执行需另交实现与采集审计 |
+| `runtime/` | 运行时维护者 | NCU 采集、观测、诊断与联合反馈；统计口径和反馈字段需同模型/报告共同评审 |
 | `tools/` | 扫描/实验维护者 | 身份、fixture定位、复用和设备控制变更需交叉评审 |
 
 这是角色分工建议，不配置真实成员或权限。GitLab项目、protected branch、runner、CI变量和发布凭据由owner统一设置；本次没有创建或推送远端，也没有提供会自动占用GPU的流水线。
@@ -50,11 +50,23 @@
 
 数据字段在[数据格式指南](data-contracts.md)列出的contracts子域定义；callee/effect权威表与注册方式见[语义映射指南](semantic-mapping.md)。注册数据schema与handler执行逻辑分开，不在schema导入时自动发现插件。
 
-同一主版本的兼容新增需要明确缺省语义；删除字段、改变单位/含义、增加必需字段或改变身份摘要算法，应升相应格式版本并提供明确适配。新runtime v1不伪装成source-profile/v1，已有workload v2/v3算法不因移动目录而变化。
+同一主版本的兼容新增需要明确缺省语义；删除字段、改变单位/含义、增加必需字段或改变身份摘要算法，应升相应格式版本并提供明确适配。NCU v2、旧 CUPTI v1 与 source-profile/v1 是不同格式，已有 workload v2/v3 算法不因移动目录而变化。
 
 wheel 不再包含自测校准包。模型只消费固定 TileSight checkout 内的官方 H200 能力数据；历史报告保留的 calibration 字段仅供解释已有文件，不会触发旧成本模型。恢复旧实验使用冻结 Git 提交，不在当前包中维护另一套自动路由。
 
 ## 针对性验证，不扩大全仓 gate
+
+测试首先应说明它监测哪项现行功能：输入与身份、语义、依赖、工作量、缓存、TileSight 转换、
+运行时观测、联合反馈、报告或安装。删除无消费者实现时，其专属测试可一并退出；仍有价值的
+场景必须有替代测试。不能只删除失败项，也不把永久比较某次重构前后的源码文本当成功能验证。
+
+验证分层进行：修改时跑受影响的合同测试；发布前跑全套、依赖环境及独立 wheel 安装；
+真实 GPU 采集另行安排，不由普通测试隐式启动。需要 Git 历史的测试必须在真实 checkout 中运行。
+独立 worktree 使用 `PYTHONPATH=src:runtime/src`（Windows 为分号）或独立安装环境，
+并核对实际导入路径，避免调用另一个 editable checkout。
+
+`test_refactor_runtime_contracts` 检查旧 CUPTI v1/not_run，不代表 NCU 或联合分析通过；
+后者使用 `test_ncu_runtime*`、`test_runtime_source_access_integration` 等相应测试。
 
 先安装开发依赖并使用当前checkout：
 
