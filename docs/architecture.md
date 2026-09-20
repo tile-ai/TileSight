@@ -28,6 +28,8 @@ Python 顶层 API 和 `tilesight-tilelang-source` 命令保持原调用约定。
 
 模型编排入口是 `model/api.py`；`model/analysis.py`承载现场SourceDAG，`model/queries/`只从权威事实构建查询索引。`model/graph/`生成phase/依赖/有限或周期实例，`model/values/`绑定输入数量，`model/work/`组织source工作量。`model/lowering/`包含既有工作量解释与模型输入适配；`model/backends/tilesight/`调用固定版本官方能力和调度器。图、工作量和成本保持各自职责，不通过报告数据反推模型输入。
 
+工作量次数的统一规则在 `model/work/accounting.py`：同一轴归属决策产生解释器 ownership 和报告 ledger；正式 Work 返回前对照源事实核验数量与 phase 归属。解释器的执行因子选择被对账共用，不另写循环求解器。旧 operation-domain multiplicity builder/validator 已退出，仍保留当前 Work 解释器。接口与边界见[数据格式](data-contracts.md#工作量次数与归属)。
+
 semantic snapshot/census/extract 在 `model/frontend/semantic.py`；`model/bundle_api.py`只保留这一纯语义函数的兼容导入。旧编译和自测成本执行器已经删除。官方成本只在 `model/backends/tilesight/` 绑定：计算调用官方 Work 吞吐，访存调用官方 cache 与带宽，结果组装为 Timing 后交给官方 DAG/native 分析。`model/lowering/`保留当前 Work/cache 投影与报告解码所需纯数据合同，不再提供自测 oracle。
 
 `model/validation/profile.py`仍支持已有报告的严格校验，读取旧报告的 calibration 字段不等于运行旧定标模型。原顶层与backend/lowering的存活模块保留共享引用，避免Python把一个子模块加载两次。删除对象、恢复提交与验证见[清理计划](design/history-cleanup-plan-20260914-cn.md)。

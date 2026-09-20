@@ -9,7 +9,7 @@ from tilesight_for_tilelang.contracts.source.synchronization import BarrierContr
 from collections import defaultdict
 from itertools import product
 from math import prod
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass, replace
 from graphlib import CycleError, TopologicalSorter
 from types import UnionType
 from typing import get_args, get_origin
@@ -24,8 +24,12 @@ from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
 from tilesight_for_tilelang.contracts.source.finite_state import FiniteStatePoint
+from tilesight_for_tilelang.contracts.source.iteration import InactiveRegionVisit, LoopVisit
+from tilesight_for_tilelang.model.values.iteration import ContextualLoopBounds
 from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 from tilesight_for_tilelang.model.semantics.async_scope import async_scope_operations
+from tilesight_for_tilelang.contracts.source.synchronization import is_named_barrier_action
+from tilesight_for_tilelang.model.graph.named_barriers import resolve_named_barriers
 
 
 
@@ -46,10 +50,17 @@ from tilesight_for_tilelang.model.semantics.async_scope import async_scope_opera
 
 
 
+
+
+class _LoopExit(Exception):
+    """Only the addressed enclosing loop may consume this control transfer."""
+
+    def __init__(self, loop_region_id, control_id):
+        self.loop_region_id, self.control_id = loop_region_id, control_id
 
 
 class _Builder:
-    def __init__(self, source, cta_coordinates, max_events):
+    def __init__(self, source, cta_coordinates, max_events, max_named_states=20000):
         self.source = source
         self.semantic = source.bundle.semantic
         self.graph = source.graph
@@ -82,11 +93,18 @@ class _Builder:
         self.dispositions = {}
         self.groups = {}
         self.max_events = max_events
+        self.max_named_states = max_named_states
         self.expansion_complete = True
         self.visited = set()
         self.states = {}
         self.current_state = None
         self.state_points = []
+        self.loop_bounds = ContextualLoopBounds(source)
+        self.loop_visits = []
+        self.iteration_steps = 0
+        self.loop_stack = []
+        self.entered_regions = set()
+        self.inactive_region_visits = []
         self.scoped_copies, self.unsupported_scoped_copies = async_scope_operations(self.semantic)
 
     def exact(self, expr, region, coordinates):
@@ -173,13 +191,50 @@ class _Builder:
                 )
             )
 
+    def skip_regions(self, region_ids, actor, coordinates, participants, reason,
+                     cause_fact_id, *, loop_visit_index=None, omitted_iteration_range=None):
+        if not self.loop_bounds.contextual or not region_ids or not participants:
+            return
+        if len(self.inactive_region_visits) >= self.max_events:
+            raise ValueError("finite_synchronization_inactive_visit_limit")
+        domain = next(d for d in self.domains if d.actor_id == actor)
+        self.inactive_region_visits.append(InactiveRegionVisit(
+            actor, tuple(sorted(self.cta.items())),
+            tuple(sorted((a, n) for a, n in coordinates.items()
+                         if a not in domain.axis_ids and a not in self.cta)),
+            0 if self.current_state is None else self.current_state.sequence,
+            tuple(region_ids), reason, cause_fact_id, tuple(participants),
+            loop_visit_index, omitted_iteration_range,
+        ))
+
+    def walk_children(self, region, actor, coordinates, participants):
+        for position, child in enumerate(region.child_ids):
+            try:
+                yield from self.walk(child, actor, coordinates, participants)
+            except _LoopExit as signal:
+                self.skip_regions(region.child_ids[position + 1:], actor, coordinates,
+                                  participants, "loop_exit", signal.control_id)
+                raise
+
     def walk(self, region_id, actor, coordinates, participants=None):
         region = self.regions[region_id]
         domain = next(d for d in self.domains if d.actor_id == actor)
         participants = domain.participating_coordinates if participants is None else participants
         if not participants:
             return
+        if self.loop_bounds.contextual:
+            self.entered_regions.add((actor, region_id))
         control = self.controls.get(region.control_id)
+        if control and control.kind == "persistent_break":
+            if control.control_identity == "tl.break_loop_if":
+                raise ValueError(f"conditional_loop_exit_protocol_unsupported:{control.id}")
+            if control.control_identity not in {"tl.break_loop", "tl.loop_break", "tl.tileop.break_loop"}:
+                raise ValueError(f"loop_exit_protocol_unsupported:{control.id}")
+            if (control.loop_region_id not in self.loop_stack
+                    or participants != domain.participating_coordinates):
+                raise ValueError(f"unproved_loop_exit_scope:{control.id}")
+            self.dispositions[control.id] = "executed_loop_exit"
+            raise _LoopExit(control.loop_region_id, control.id)
         if control and control.kind == "conditional_branch":
             axes = self.index.values.bound_axis_ids((control.condition_expr_id,))
             if axes.intersection(domain.axis_ids):
@@ -192,6 +247,11 @@ class _Builder:
                     )
                     branches[bool(value)].append(lane)
                 self.dispositions[control.id] = "evaluated_participant_branch"
+                for value, target in ((True, control.true_region_id), (False, control.false_region_id)):
+                    excluded = tuple(branches.get(not value, ()))
+                    if target and excluded:
+                        self.skip_regions((target,), actor, coordinates, excluded,
+                                          "unselected_branch", control.id)
                 for value, selected in branches.items():
                     target = control.true_region_id if value else control.false_region_id
                     if target:
@@ -200,23 +260,65 @@ class _Builder:
                 return
             value = self.exact(control.condition_expr_id, region_id, coordinates)
             target = control.true_region_id if value else control.false_region_id
+            omitted = control.false_region_id if value else control.true_region_id
+            if omitted:
+                self.skip_regions((omitted,), actor, coordinates, participants,
+                                  "unselected_branch", control.id)
             self.dispositions[control.id] = "evaluated_branch"
             if target:
                 yield from self.walk(target, actor, coordinates, participants)
             return
         axis = self.index.axes.get(region.loop_axis_id)
         if axis and axis.kind in {"serial", "unrolled"}:
-            if (
-                type(axis.extent) is not int
-                or type(axis.source.details.get("axis_min")) is not int
-            ):
-                raise ValueError(f"unresolved_time_axis:{axis.id}")
-            for value in range(
-                axis.source.details["axis_min"],
-                axis.source.details["axis_min"] + axis.extent,
-            ):
-                for child in region.child_ids:
-                    yield from self.walk(child, actor, {**coordinates, axis.id: value}, participants)
+            query = self.resolver.at_axis_values(coordinates)
+            if self.current_state is not None:
+                query = query.with_finite_state(self.current_state.view())
+            loop_id, start, count, root = self.loop_bounds.resolve(region, query)
+            checked_lanes = (participants if root and
+                             self.index.values.bound_axis_ids((root,)).intersection(domain.axis_ids)
+                             else ())
+            for lane in checked_lanes:
+                other = self.loop_bounds.resolve(
+                    region, query.at_axis_values(dict(zip(domain.axis_ids, lane))))
+                if other != (loop_id, start, count, root):
+                    raise ValueError(f"nonuniform_actor_loop_count:{axis.id}")
+            if len(self.loop_visits) >= self.max_events:
+                raise ValueError("finite_synchronization_loop_visit_limit")
+            position = len(self.loop_visits)
+            visit = LoopVisit(
+                loop_id, region_id, axis.id, actor, tuple(sorted(self.cta.items())),
+                tuple(sorted((a, n) for a, n in coordinates.items()
+                             if a not in domain.axis_ids and a not in self.cta)),
+                0 if self.current_state is None else self.current_state.sequence,
+                start, count, 0, root,
+            )
+            self.loop_visits.append(visit)
+            self.loop_stack.append(region_id)
+            if count == 0:
+                self.skip_regions(region.child_ids, actor, coordinates, participants,
+                                  "zero_trip", loop_id, loop_visit_index=position)
+            try:
+                for value in range(start, start + count):
+                    self.iteration_steps += 1
+                    if self.iteration_steps > self.max_events:
+                        raise ValueError("finite_synchronization_iteration_limit")
+                    visit = replace(visit, executed_iterations=visit.executed_iterations + 1)
+                    try:
+                        yield from self.walk_children(region, actor, {**coordinates, axis.id: value}, participants)
+                    except _LoopExit as exit_signal:
+                        if exit_signal.loop_region_id != region_id:
+                            raise
+                        visit = replace(visit, exit_control_id=exit_signal.control_id,
+                                        exit_iteration_coordinate=value)
+                        if value + 1 < start + count:
+                            self.skip_regions(region.child_ids, actor, coordinates, participants,
+                                              "loop_exit", exit_signal.control_id,
+                                              loop_visit_index=position,
+                                              omitted_iteration_range=(value + 1, start + count))
+                        break
+            finally:
+                self.loop_stack.pop()
+                self.loop_visits[position] = visit
             return
         # Spatial tile axes are workload multiplicity, not sequential event instances.
         executed_operation = False
@@ -234,8 +336,7 @@ class _Builder:
             executed_operation = executed_operation or region.operation_id is not None
         if executed_operation and self.current_state is not None:
             self.current_state.apply(self.ops[region.operation_id], coordinates)
-        for child in region.child_ids:
-            yield from self.walk(child, actor, coordinates, participants)
+        yield from self.walk_children(region, actor, coordinates, participants)
 
     def actor(self, partition):
         from tilesight_for_tilelang.model.graph.partition import partition_thread_coordinates
@@ -272,7 +373,10 @@ class _Builder:
         )
         self.domains.append(domain)
         lane = dict(zip(domain.axis_ids, members[0]))
-        state = FiniteScalarState(self.resolver, domain.actor_id, domain.axis_ids, members)
+        state = FiniteScalarState(
+            self.resolver, domain.actor_id, domain.axis_ids, members,
+            expression_roots=self.loop_bounds.expression_roots,
+        )
         self.states[domain.actor_id] = self.current_state = state
         # Common entry assignments initialize each private actor state; their
         # workload remains owned once by complete_source_phase_instances.
@@ -451,6 +555,10 @@ class _Builder:
             elif protocol == "tma_submit":
                 pending_transfers[(barrier, slot)].append(done)
             elif protocol in {"mbarrier_arrive", "named_arrive", "storage_sync", "cp_async_mbarrier_arrive"}:
+                if is_named_barrier_action(action):
+                    # Named reset follows the event protocol, not each actor's
+                    # private arrival ordinal. Resolve after non-named joins.
+                    continue
                 if protocol == "cp_async_mbarrier_arrive" and (pending_copies or unpublished_buffers):
                     raise ValueError(f"mixed_async_scope_and_explicit_copy_protocol_unsupported:{fact_id}")
                 key = (barrier, slot)
@@ -560,6 +668,21 @@ class _Builder:
                     status,
                 )
             )
+        named_stats = None
+        if any(is_named_barrier_action(action) for action in self.actions):
+            named = resolve_named_barriers(
+                actions=self.actions, events=self.events, constraints=self.constraints,
+                generations=generations, cta_scope_id=self.semantic.root_region_id,
+                finite_expansion_complete=self.expansion_complete,
+                max_states=self.max_named_states,
+            )
+            named_stats = named.stats
+            if named.reason:
+                self.unresolved.append(named.reason)
+            else:
+                generations.extend(named.generations)
+                self.events.extend(named.events)
+                self.constraints.extend(named.constraints)
         for fact in (*self.semantic.operations, *self.semantic.controls):
             self.dispositions.setdefault(
                 fact.id, "outside_expanded_actor_or_inactive_region"
@@ -584,6 +707,8 @@ class _Builder:
                 "allocated mbarriers begin at phase zero",
                 "TileLang 0.1.12 explicit WGMMA tile-op commits one asynchronous group",
                 "finite event proof; no latency or periodic projection",
+                *(("named barrier source occurrence counting; unique finite grouping and real reset-order certificate",
+                   ) if named_stats is not None else ()),
                 *((
                     "TileLang 0.1.12 non-managed explicit tile async_copy commits one cp.async group per participating thread",
                     "wait_group(0) completes only each participating thread's prior groups; shared publication requires a separate full CTA barrier",
@@ -592,13 +717,19 @@ class _Builder:
             "incomplete" if self.unresolved else "complete",
             state_writes=tuple(record for state in self.states.values() for record in state.writes),
             state_points=tuple(self.state_points),
+            loop_visits=tuple(self.loop_visits) if self.loop_bounds.contextual else (),
+            quantity_context_digest=(self.loop_bounds.quantity_context_digest
+                                     if self.loop_bounds.contextual else None),
+            named_barrier_search=named_stats,
+            entered_regions=tuple(sorted(self.entered_regions)),
+            inactive_region_visits=tuple(self.inactive_region_visits),
         )
         validate_synchronization_plan(result)
         return result
 
 
 def build_source_synchronization_plan(
-    source_dag, *, cta_coordinates=None, max_events=100000
+    source_dag, *, cta_coordinates=None, max_events=100000, max_named_states=20000
 ):
     """Interpret the bound source graph for one explicit source CTA coordinate.
 
@@ -606,7 +737,7 @@ def build_source_synchronization_plan(
     endpoints and data versions together, not union static phase dependencies.
     Unsupported value/control protocols retain an incomplete result and reason.
     """
-    builder = _Builder(source_dag, cta_coordinates, max_events)
+    builder = _Builder(source_dag, cta_coordinates, max_events, max_named_states)
     try:
         builder.collect_contracts()
         partitions = infer_warp_specialized_partitions(builder.semantic)

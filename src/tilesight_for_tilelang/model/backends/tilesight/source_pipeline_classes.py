@@ -7,6 +7,7 @@ It admits only independent single-resident, single-wave CTA launches.
 from collections import Counter
 from dataclasses import asdict, dataclass
 from math import prod
+from itertools import product
 
 from tilesight_for_tilelang.contracts import content_digest
 
@@ -136,6 +137,69 @@ def bind_partitioned_pipeline_costs(
     return PartitionedPipelineCosts(partition, independence, tuple(class_costs), spatial)
 
 
+def bind_contextual_pipeline_costs(
+    source, loaded, *, parameter_bindings=None, buffer_shape_overrides=None,
+    scalar_buffer_values=None,
+):
+    """Count every CTA's Work; construct and cost only the max-compute CTA."""
+    from tilesight_for_tilelang.model.graph.cta_memory_independence import prove_cta_memory_independence
+    from tilesight_for_tilelang.model.graph.synchronization import build_source_synchronization_plan
+    from tilesight_for_tilelang.model.work.cta_census import count_source_cta_work
+    from tilesight_for_tilelang.model.work.source import project_source_work
+    from .source_pipeline_costs import _bind_official_pipeline_costs
+    from .source_pipeline_grid import source_launch_residency
+
+    if source.observed_inputs is not None:
+        raise ValueError("contextual_pipeline_observed_inputs_not_supported")
+    arch = loaded.modules["tilesight.arch.h200_sxm"].H200_SXM().set_to_microbench()
+    grid, _, residency, spatial = source_launch_residency(
+        source, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides,
+    )
+    cluster = source.bundle.semantic.launch.cluster
+    if (residency != 1 or prod(grid) > int(arch.sm_count)
+            or (cluster is not None and any(n != 1 for n in cluster))):
+        raise ValueError("nonuniform_pipeline_requires_single_resident_single_wave_singleton_cluster")
+    domains = []
+    for axis in source.bundle.semantic.axes:
+        if axis.kind != "block_binding":
+            continue
+        start = axis.source.details.get("axis_min")
+        if type(start) is not int or type(axis.extent) is not int or axis.extent <= 0:
+            raise ValueError("contextual_pipeline_nonfinite_block_domain:" + axis.id)
+        domains.append((axis.id, start, axis.extent))
+    count = prod(n for _, _, n in domains)
+    if count != prod(grid) or count > 4096:
+        raise ValueError("contextual_pipeline_block_domain_does_not_match_launch")
+    coordinates = tuple(tuple(sorted(zip((a for a, _, _ in domains), values)))
+                        for values in product(*(range(s, s + n) for _, s, n in domains)))
+    independence = prove_cta_memory_independence(source, cta_coordinates=coordinates)
+    if independence.status != "complete":
+        raise ValueError("nonuniform_pipeline_cross_cta_access_unproved:" + repr(independence))
+    axes = tuple(sorted(a.id for a in source.bundle.semantic.axes if a.kind in {"serial", "unrolled"}))
+    work = project_source_work(
+        source, parameter_bindings=parameter_bindings, buffer_shape_overrides=buffer_shape_overrides,
+        scalar_buffer_values=scalar_buffer_values, externally_iterated_axis_ids=axes,
+        lift_periodic_axes=False,
+    )
+    census = count_source_cta_work(source, work=work)
+    if census.status != "complete" or census.unresolved:
+        raise ValueError("contextual_pipeline_work_census_incomplete:" + repr(census.unresolved))
+    sync = build_source_synchronization_plan(
+        source, cta_coordinates=dict(census.selected_coordinates), max_events=1_000_000,
+    )
+    return _bind_official_pipeline_costs(
+        source, loaded, quantity_context={
+            "cta_work_census_digest": content_digest(census),
+            "cross_cta_access_proof_digest": content_digest(independence),
+            "source_residency": spatial,
+            "selection_policy": "maximum_compute_flops_then_coordinate",
+        }, synchronization=sync, parameter_bindings=parameter_bindings,
+        buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values,
+        finite_execution_class=True, external_time_axes=axes,
+        prepared_work=work, representative_workload=census,
+    )
+
+
 def schedule_partitioned_pipeline(costs, loaded):
     from .source_pipeline_costs import schedule_official_source_pipeline
 
@@ -159,12 +223,23 @@ def model_partitioned_pipeline_grid(source, loaded, schedule, parameters=None,
         source, loaded, representative, parameters, scalar_buffer_values, buffer_shape_overrides,
     )) for group, representative in schedule.class_schedules)
     group, slowest = max(results, key=lambda item: item[1].ordered_range_s[1])
+    count = sum(g.member_count for g, _ in results)
+    mean = sum(g.member_count * r.ordered_range_s[1] for g, r in results) / count
+    maximum = slowest.ordered_range_s[1]
     evidence = {
         "execution_partition": asdict(schedule.costs.partition),
         "cross_cta_access_proof": asdict(schedule.costs.independence),
         "source_residency": schedule.costs.spatial,
         "composition": "max_independent_single_wave_cta_completion",
         "critical_class_id": group.id,
+        "cta_completion_summary": {
+            "cta_count": count,
+            "minimum_s": min(r.ordered_range_s[1] for _, r in results),
+            "maximum_s": maximum, "mean_s": mean,
+            "max_over_mean_minus_one": maximum / mean - 1 if mean else 0.,
+            "basis": "modeled full CTA completions; independent single-resident single wave",
+        },
+        "grid_summaries": (slowest.source_pipeline_evidence or {}).get("grid_summaries", []),
         "classes": [{"class_id": g.id, "member_count": g.member_count,
                      "kernel_body_s": result.ordered_range_s[1],
                      "official_grid_evidence": result.source_pipeline_evidence}

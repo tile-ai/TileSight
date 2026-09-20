@@ -359,9 +359,10 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
     for edge in source_dag.graph.dependencies:
         source = phase_dispositions[edge.source_phase_id]
         target = phase_dispositions[edge.target_phase_id]
-        if source in {"zero_trip_body", "constant_inactive"} or target in {
+        if source in {"zero_trip_body", "constant_inactive", "contextual_inactive"} or target in {
             "zero_trip_body",
             "constant_inactive",
+            "contextual_inactive",
         }:
             reason = "inactive_instance_requirement"
         elif "requires_zero_work_metadata" in {source, target}:

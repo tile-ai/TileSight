@@ -4,6 +4,7 @@ from graphlib import CycleError, TopologicalSorter
 from types import UnionType
 from typing import get_args, get_origin
 from .finite_state import FiniteScalarWrite, FiniteStatePoint
+from .iteration import InactiveRegionVisit, LoopVisit
 
 @dataclass(frozen=True)
 class BarrierContract:
@@ -92,6 +93,56 @@ class CompletionConstraint:
 
 
 @dataclass(frozen=True)
+class NamedBarrierSearchStats:
+    """Bounded finite protocol search diagnostics, not execution or cost data."""
+
+    explored_states: int
+    peak_pending_states: int
+    terminal_states: int
+    max_states: int
+
+
+def is_named_barrier_action(action):
+    """Canonical named identity AND protocol kind; never classify by kind alone."""
+    identity = action.barrier_identity
+    if action.kind not in {"named_arrive", "storage_sync"} or type(identity) is not str:
+        return False
+    if not identity.startswith("named:"):
+        return False
+    try:
+        return identity == f"named:{int(identity.removeprefix('named:'))}"
+    except ValueError:
+        return False
+
+
+def named_generation_reset_error(events, constraints, generations):
+    """Pure graph certificate: every later arrival follows the prior reset."""
+    predecessors = {e.event_id: set() for e in events}
+    for edge in constraints:
+        predecessors[edge.target_event_id].add(edge.source_event_id)
+    try:
+        order = tuple(TopologicalSorter(predecessors).static_order())
+    except CycleError:
+        return "named_barrier_generation_event_cycle"
+    releases = {g.release_event_id: 1 << i for i, g in enumerate(generations) if g.release_event_id}
+    ancestry = {}
+    for event in order:
+        value = releases.get(event, 0)
+        for previous in predecessors[event]:
+            value |= ancestry[previous]
+        ancestry[event] = value
+    by_key = {(g.barrier_identity, g.slot, g.generation_number): g for g in generations}
+    for group in generations:
+        if group.generation_number == 0:
+            continue
+        previous = by_key.get((group.barrier_identity, group.slot, group.generation_number - 1))
+        bit = 0 if previous is None else releases.get(previous.release_event_id, 0)
+        if not bit or any(not ancestry[event] & bit for event in group.arrival_event_ids):
+            return f"named_barrier_reset_order_unproved:{group.barrier_identity}:{group.slot}:{group.generation_number}"
+    return None
+
+
+@dataclass(frozen=True)
 class SourceSynchronizationPlan:
     """Synchronization proof with independent backend-readiness status."""
 
@@ -112,11 +163,26 @@ class SourceSynchronizationPlan:
     backend_projection_status: str = "pending"
     state_writes: tuple[FiniteScalarWrite, ...] = ()
     state_points: tuple[FiniteStatePoint, ...] = ()
+    loop_visits: tuple[LoopVisit, ...] = ()
+    quantity_context_digest: str | None = None
+    named_barrier_search: NamedBarrierSearchStats | None = None
+    entered_regions: tuple[tuple[str, str], ...] = ()
+    inactive_region_visits: tuple[InactiveRegionVisit, ...] = ()
 
     def payload(self):
         from ..codec.vnext import _encode
 
-        return _encode(self)
+        payload = _encode(self)
+        if not self.loop_visits and self.quantity_context_digest is None:
+            # Optional contextual proof does not change legacy fixed-loop payloads.
+            payload.pop("loop_visits")
+            payload.pop("quantity_context_digest")
+        if self.named_barrier_search is None:
+            payload.pop("named_barrier_search")
+        if not self.entered_regions and not self.inactive_region_visits:
+            payload.pop("entered_regions")
+            payload.pop("inactive_region_visits")
+        return payload
 
     @classmethod
     def from_payload(cls, payload):
@@ -125,6 +191,11 @@ class SourceSynchronizationPlan:
         payload = dict(payload)
         payload.setdefault("state_writes", [])
         payload.setdefault("state_points", [])
+        payload.setdefault("loop_visits", [])
+        payload.setdefault("quantity_context_digest", None)
+        payload.setdefault("named_barrier_search", None)
+        payload.setdefault("entered_regions", [])
+        payload.setdefault("inactive_region_visits", [])
         if type(payload.get("actions")) is list:
             payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []))
                                   if type(a) is dict else a for a in payload["actions"]]
@@ -138,6 +209,9 @@ class SourceSynchronizationPlan:
             CompletionConstraint,
             FiniteScalarWrite,
             FiniteStatePoint,
+            LoopVisit,
+            NamedBarrierSearchStats,
+            InactiveRegionVisit,
         )
         result = _decode(payload, {t.__name__: t for t in classes})
         if type(result) is not cls:
@@ -166,6 +240,38 @@ def validate_synchronization_plan(plan):
             raise ValueError("invalid finite scalar history identity/order")
         sequences[record.actor_id] = record.sequence
     actions = {a.id: a for a in plan.actions}
+    for visit in plan.loop_visits:
+        if (visit.actor_id not in domains or visit.cta_coordinates != plan.cta_coordinates
+                or not 0 <= visit.state_sequence <= sequences.get(visit.actor_id, 0)):
+            raise ValueError("invalid contextual loop visit identity/state")
+    if (len(set(plan.entered_regions)) != len(plan.entered_regions)
+            or any(actor not in domains for actor, _ in plan.entered_regions)):
+        raise ValueError("invalid entered region actor/identity")
+    for skip in plan.inactive_region_visits:
+        domain = domains.get(skip.actor_id)
+        if (domain is None or skip.cta_coordinates != plan.cta_coordinates
+                or not 0 <= skip.state_sequence <= sequences.get(skip.actor_id, 0)
+                or not skip.participant_coordinates
+                or len(set(skip.participant_coordinates)) != len(skip.participant_coordinates)
+                or not set(skip.participant_coordinates).issubset(domain.participating_coordinates)):
+            raise ValueError("invalid inactive region identity/state/participants")
+        if skip.loop_visit_index is not None:
+            if not 0 <= skip.loop_visit_index < len(plan.loop_visits):
+                raise ValueError("inactive region loop visit missing")
+            visit = plan.loop_visits[skip.loop_visit_index]
+            if visit.actor_id != skip.actor_id:
+                raise ValueError("inactive region loop actor mismatch")
+            if skip.reason == "zero_trip" and (
+                visit.trip_count != 0 or skip.cause_fact_id != visit.loop_id
+            ):
+                raise ValueError("inactive zero trip disagrees with loop visit")
+            if skip.omitted_iteration_range is not None and (
+                visit.exit_control_id != skip.cause_fact_id
+                or visit.exit_iteration_coordinate is None
+                or skip.omitted_iteration_range != (
+                    visit.exit_iteration_coordinate + 1, visit.start + visit.trip_count)
+            ):
+                raise ValueError("inactive future iterations disagree with loop exit")
     if len(actions) != len(plan.actions):
         raise ValueError("duplicate synchronization action")
     action_by_event = {}
@@ -205,6 +311,7 @@ def validate_synchronization_plan(plan):
                   for g in plan.generations]
     if len(identities) != len(set(identities)):
         raise ValueError("duplicate barrier generation identity")
+    named_owners, named_generations = {}, []
     for g in plan.generations:
         if g.parity != g.generation_number % 2 or g.expected_arrivals <= 0 or g.slot < 0:
             raise ValueError("invalid barrier generation identity/count/parity")
@@ -224,6 +331,27 @@ def validate_synchronization_plan(plan):
             raise ValueError("generation arrival has no action")
         if tuple(a.actor_id for a in arrivals) != g.contributor_domain_ids:
             raise ValueError("generation contributor identities mismatch")
+        named = bool(arrivals) and all(is_named_barrier_action(a) for a in arrivals)
+        if named:
+            named_generations.append(g)
+            if plan.synchronization_status == "complete" and g.status == "incomplete":
+                raise ValueError("complete synchronization contains an incomplete named generation")
+            if (len(set(g.arrival_event_ids)) != len(g.arrival_event_ids)
+                    or len(set(g.waiting_event_ids)) != len(g.waiting_event_ids)
+                    or g.generation_number < 0 or g.bootstrap_source_ids or g.async_completion_event_ids):
+                raise ValueError("named generation has duplicate or non-named contributions")
+            for event, action in zip(g.arrival_event_ids, arrivals):
+                expected_endpoint = ".wait_entry" if action.kind == "storage_sync" else ".issue"
+                if (event != action.id + expected_endpoint
+                        or action.barrier_identity != g.barrier_identity or action.slot != g.slot
+                        or action.expected_arrivals != g.expected_arrivals
+                        or event in named_owners):
+                    raise ValueError("named generation occurrence identity/count mismatch")
+                named_owners[event] = g.generation_id
+            if set(g.waiting_event_ids) != {a.id + ".wait_entry" for a in arrivals if a.kind == "storage_sync"}:
+                raise ValueError("named generation wait membership mismatch")
+        elif any(is_named_barrier_action(a) for a in arrivals):
+            raise ValueError("generation mixes named and non-named protocols")
         contributors = [set(a.participating_coordinates or domains[a.actor_id].participating_coordinates)
                         for a in arrivals]
         overlap = any(a & b for i, a in enumerate(contributors) for b in contributors[i + 1:])
@@ -232,7 +360,7 @@ def validate_synchronization_plan(plan):
                 raise ValueError("completed generation lacks release")
             if not g.bootstrap_source_ids:
                 if (
-                    overlap or sum(map(len, contributors)) != g.expected_arrivals
+                    (overlap and not named) or sum(map(len, contributors)) != g.expected_arrivals
                 ):
                     raise ValueError("generation arrival count mismatch")
                 if any(
@@ -255,12 +383,28 @@ def validate_synchronization_plan(plan):
                 or g.async_completion_event_ids
                 or g.release_event_id is not None
                 or not plan.finite_expansion_complete
+                or named and not 0 < sum(a.contribution_count for a in arrivals) < g.expected_arrivals
             ):
                 raise ValueError(
                     "unused partial generation is not a proved unused notification"
                 )
         elif g.status != "incomplete":
             raise ValueError("unknown barrier generation status")
+    if plan.named_barrier_search is not None:
+        stats = plan.named_barrier_search
+        if (stats.max_states < 1 or not 0 <= stats.explored_states <= stats.max_states
+                or not 0 <= stats.peak_pending_states <= stats.max_states
+                or not 0 <= stats.terminal_states <= stats.explored_states):
+            raise ValueError("invalid named barrier search statistics")
+    if plan.synchronization_status == "complete" and any(
+        a.id + (".wait_entry" if a.kind == "storage_sync" else ".issue") not in named_owners
+        for a in plan.actions if is_named_barrier_action(a)
+    ):
+        raise ValueError("complete synchronization omits a named occurrence")
+    if named_generations:
+        reset_error = named_generation_reset_error(plan.events, plan.constraints, named_generations)
+        if reset_error:
+            raise ValueError(reset_error)
     if plan.synchronization_status == "complete" and plan.unresolved:
         raise ValueError("complete synchronization contains unresolved facts")
     if plan.synchronization_status == "complete" and _has_cycle(

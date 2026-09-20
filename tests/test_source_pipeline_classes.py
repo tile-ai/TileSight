@@ -100,6 +100,11 @@ def test_independent_single_wave_uses_max_not_class_sum_or_weighted_mean(monkeyp
     assert evidence["composition"] == "max_independent_single_wave_cta_completion"
     assert sum(c["member_count"] for c in evidence["classes"]) == 4
     assert evidence["critical_class_id"] == partition.groups[1].id
+    summary = evidence["cta_completion_summary"]
+    assert [g.member_count for g in partition.groups] == [1, 3]
+    assert summary["mean_s"] == pytest.approx(10e-9)
+    assert summary["maximum_s"] == 11e-9
+    assert summary["max_over_mean_minus_one"] == pytest.approx(11 / 10 - 1)
 
 
 def test_class_payload_has_no_invented_ii():

@@ -194,6 +194,11 @@ def prepare_source_values(source, parameters: Mapping[str, Any], input_values=No
         )
         extent = quantity(axis, "extent", axis.extent, expression_id, region)
         details = dict(axis.source.details)
+        # Keep the original temporal bound after loop.trip_count_expr_id is
+        # cleared below. Contextual execution must not mistake its upper bound
+        # for a fixed count, including when its resolution record is missing.
+        if loop is not None and loop.trip_count_expr_id is not None:
+            details["extent_expr_id"] = loop.trip_count_expr_id
         start = details.get("axis_min")
         if start is not None and type(start) is not int:
             expr_id = details.get("axis_min_expr_id")

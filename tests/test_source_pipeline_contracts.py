@@ -153,6 +153,42 @@ def test_issue_order_does_not_prove_read_after_completion():
     assert any("unordered_access_conflict" in u for u in proof.unresolved)
 
 
+@pytest.mark.parametrize("slot_count", [2, 3])
+def test_actual_slot_reuse_requires_consumer_completion(slot_count):
+    """A third slot is legal; reusing any slot before its read finishes is not."""
+    slots = ("zero", "one", "two")[:slot_count]
+    f, source, sync, projection = data_fixture((*slots, "zero", "zero"))
+    read_id, reuse_id = str(slot_count), str(slot_count + 1)
+    f.accesses[:] = [replace(a, access_kind="read" if i == slot_count else "write")
+                     for i, a in enumerate(f.accesses)]
+    source.bundle.semantic = f.semantic()
+    sync = replace(sync, semantic_digest=content_digest(source.bundle.semantic))
+    # Independent slot loads can overlap. Only the actual old reader releases
+    # slot zero: an earlier write completing does not release that reader.
+    release = PipelineInstanceEdge(read_id, "done", reuse_id, "slot_release", ())
+    projection = replace(
+        projection, semantic_digest=content_digest(source.bundle.semantic),
+        synchronization_digest=content_digest(sync),
+        edges=(PipelineInstanceEdge("0", "done", read_id, "ready", ()),
+               PipelineInstanceEdge("0", "done", reuse_id, "write_order", ()),
+               release),
+    )
+    proof = prove_source_pipeline_data(source, sync, projection, ())
+    assert proof.status == "complete", proof.unresolved
+    assert proof.read_versions == ((read_id, f.accesses[slot_count].id, ("0",)),)
+    broken = prove_source_pipeline_data(
+        source, sync, replace(projection, edges=projection.edges[:-1]), ())
+    assert broken.status == "incomplete"
+    assert any("unordered_access_conflict" in item for item in broken.unresolved)
+
+
+def test_reading_an_unwritten_third_slot_is_not_a_valid_version():
+    _, source, sync, projection = data_fixture(("zero", "one", "two"))
+    proof = prove_source_pipeline_data(source, sync, projection, ())
+    assert proof.status == "incomplete"
+    assert any("read_version_unresolved" in item for item in proof.unresolved)
+
+
 @pytest.fixture(scope="module")
 def official():
     if not os.environ.get("TILESIGHT_SOURCE_ROOT"):

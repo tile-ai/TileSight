@@ -55,10 +55,8 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         cls.bundles = {}
         cls.projections = {}
         for case in manifest["cases"]:
-            builder = _resolve_symbol(case["factory_symbol"])(
-                *case["factory_args"], **case["factory_kwargs"]
-            )
-            prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
+            from tests.persistent_source_fixture import anchor_primfunc
+            prim_func, _ = anchor_primfunc(case["case_id"])
             _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
                 prim_func,
                 kernel_id=case["case_id"],
@@ -193,191 +191,90 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         self.assertEqual(carry.iteration_distance, 1)
 
     def test_attention_preserves_all_classes_and_only_requests_steady_middle(self):
-        projection = self.projections["attention_persistent_b1_h32_s2048_d128_fp16"]
-        self.assertEqual(projection.status, "complete")
-        guarded = tuple(
-            item for item in projection.phases if len(item.operation_ids) > 1
-        )
-        self.assertEqual(len(guarded), 11)
-        self.assertTrue(all(len(item.operation_ids) == 2 for item in guarded))
-        evidence = {item.evidence_id: item for item in projection.evidence.records}
-        controls = {
-            item.id: item
-            for item in self.bundles[
-                "attention_persistent_b1_h32_s2048_d128_fp16"
-            ].semantic.controls
-        }
-        expressions = {
-            item.id: item
-            for item in self.bundles[
-                "attention_persistent_b1_h32_s2048_d128_fp16"
-            ].semantic.expressions
-        }
-        for phase in guarded:
-            record = evidence[phase.grouping_evidence_ids[0]]
-            guard_ids = set(record.semantic_fact_ids).intersection(controls)
-            self.assertEqual(len(guard_ids), 1)
-            guard = controls[guard_ids.pop()]
-            self.assertEqual(expressions[guard.condition_expr_id].opcode, "eq")
-        classes = projection.persistent_work_unit_classes
-        self.assertEqual(len(classes), 16)
-        self.assertEqual(
-            sum(item.outer_assignment_multiplicity for item in classes),
-            512,
-        )
-        for index, item in enumerate(classes):
-            with self.subTest(tile_m=index):
-                self.assertEqual(item.class_index, index)
-                self.assertEqual(item.loop_range, index + 1)
-                self.assertEqual(item.first_iteration_count, 1)
-                self.assertEqual(item.steady_middle_count, max(index - 1, 0))
-                self.assertEqual(item.last_iteration_count, 0 if index == 0 else 1)
-                self.assertEqual(item.drain_finalize_count, 1)
-                self.assertIn("repeated_finalize", item.finalize_region_id)
-        descriptors = projection.periodic_descriptors
-        self.assertEqual(len(descriptors), 14)
-        self.assertEqual(
-            tuple(item.region_id for item in descriptors),
-            tuple(
-                f"schedule.persistent.class_{index}.steady_middle"
-                for index in range(2, 16)
-            ),
-        )
-        self.assertTrue(
-            all(
-                item.actor_roles == ("actor_0", "actor_1", "actor_2")
-                for item in descriptors
-            )
-        )
-        self.assertEqual(
-            {item.phase_ids for item in descriptors},
-            {descriptors[0].phase_ids},
-        )
-        middle_phases = set(descriptors[0].phase_ids)
-        self.assertEqual(
-            sorted(item.capacity for item in projection.pipeline_buffers),
-            [2, 2],
-        )
-        self.assertTrue(
-            all(
-                len(item.slot_buffer_fact_ids) == 2
-                for item in projection.pipeline_buffers
-            )
-        )
-        self.assertTrue(
-            all(
-                {
-                    item.acquire_phase_id,
-                    *item.release_candidate_phase_ids,
-                }.issubset(middle_phases)
-                for item in projection.pipeline_buffers
-            )
-        )
-        self.assertTrue(
-            all(item.release_phase_id is None for item in projection.pipeline_buffers)
-        )
-        self.assertEqual(
-            {item.release_policy for item in projection.pipeline_buffers},
-            {"deferred_common_resource_order"},
-        )
-        self.assertTrue(
-            all(
-                item.release_requirement is not None
-                for item in projection.pipeline_buffers
-            )
-        )
-        self.assertEqual(
-            {
-                item.release_requirement.required_work_family
-                for item in projection.pipeline_buffers
-            },
-            {"contraction"},
-        )
-        self.assertTrue(
-            all(
-                len(item.release_candidate_phase_ids) == 2
-                for item in projection.pipeline_buffers
-            )
-        )
-        self.assertFalse(projection.native_root_region_ids)
-        self.assertEqual(len(projection.persistent_partitions), 1)
-        partition = projection.persistent_partitions[0]
-        self.assertEqual(partition.assignment_count, 256)
-        self.assertEqual(partition.sub_work_items_per_assignment, 2)
-        self.assertEqual(partition.work_class_values, tuple(range(1, 17)))
-        self.assertEqual(partition.class_multiplicities, (32,) * 16)
-        self.assertEqual(
-            {item.operation_semantics for item in guarded},
-            {"guarded_equivalent"},
-        )
-        self.assertEqual(
-            {item.policy for item in projection.branch_resolutions},
-            {
-                "actor_partition",
-                "guarded_equivalent",
-                "iteration_boundary",
-                "persistent_scheduler",
-            },
-        )
+        # All-CTA quantities, not retired family-shaped class/region names.
+        from collections import Counter
+        from tests.persistent_source_fixture import persistent_source_analysis
+        f = persistent_source_analysis()
+        self.assertEqual(f.census.status, "complete")
+        self.assertEqual(len(f.census.ctas), 132)
+        self.assertEqual(len({r.coordinates for r in f.census.ctas}), 132)
+        self.assertEqual(Counter(r.compute_flops for r in f.census.ctas),
+                         {290154196: 124, 145077098: 8})
+        phase_for_op = {op.operation_id: p.phase_id for p in f.work.phases for op in p.operations}
+        contractions = {op.id for op in f.source.bundle.semantic.operations if op.kind == "contraction"}
+        self.assertEqual(len(contractions), 16)
+        self.assertEqual(sum(dict(row.phase_counts)[phase_for_op[op]] for row in f.census.ctas
+                             for op in contractions), 4352 * 4)
+        selected = next(r for r in f.census.ctas if r.coordinates == f.census.selected_coordinates)
+        actual = Counter(n.source_phase_id for n in f.projection.instances if n.workload_owner)
+        self.assertTrue(all(actual[p] == count for p, count in selected.phase_counts))
+        self.assertEqual(f.sync.cta_coordinates, selected.coordinates)
+        self.assertEqual(f.data.status, "complete")
+        self.assertFalse(f.data.unresolved)
+        self.assertEqual({c.phase_id for c in f.coverage}, {p.id for p in f.source.graph.phases})
+        owners = [n.id for n in f.projection.instances if n.workload_owner]
+        self.assertEqual(len(owners), len(set(owners)))
+        self.assertTrue(f.sync.generations)
+        self.assertTrue(f.projection.edges)
 
     def test_attention_first_and_last_predicates_are_concretely_specialized(self):
-        from tilesight_for_tilelang.lowering.topology import _Facts
-        from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
-
-        case_id = "attention_persistent_b1_h32_s2048_d128_fp16"
-        semantic = self.bundles[case_id].semantic
-        projection = self.projections[case_id]
-        expressions = {item.id: item for item in semantic.expressions}
-        facts = _Facts(semantic)
-        phase_by_operation = {
-            operation_id: phase.phase_id
-            for phase in projection.phases
-            for operation_id in phase.operation_ids
-        }
-
-        def expression_opcodes(root_id):
-            result = set()
-            stack = [root_id]
-            while stack:
-                item = expressions[stack.pop()]
-                result.add(item.opcode)
-                stack.extend(item.operand_ids)
-            return result
-
-        last_controls = tuple(
-            item
-            for item in semantic.controls
-            if item.kind == "conditional_branch"
-            and item.condition_expr_id
-            and any(
-                opcode.startswith("var:n_idx")
-                for opcode in expression_opcodes(item.condition_expr_id)
-            )
-            and any(
-                opcode.startswith("var:loop_range")
-                for opcode in expression_opcodes(item.condition_expr_id)
-            )
-        )
-        self.assertTrue(last_controls)
-        last_true_phase_ids = {
-            phase_by_operation[operation.id]
-            for control in last_controls
-            for operation in semantic.operations
-            if control.true_region_id
-            and control.true_region_id
-            in semantic_region_ancestors(semantic.regions, operation.region_id)
-            and facts.operation_enabled(
-                operation,
-                {"n_idx": 0, "loop_range": 1},
-                variable_prefixes=("n_idx", "loop_range"),
-            )
-        }
-        projected_regions = {item.region_id: item for item in projection.regions}
-        self.assertTrue(
-            last_true_phase_ids.issubset(
-                set(projected_regions["schedule.persistent.class_0.first"].child_ids)
-            )
-        )
+        from collections import Counter
+        from tests.persistent_source_fixture import persistent_source_analysis
+        from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
+        from tilesight_for_tilelang.model.values.finite_state import finite_state_queries
+        f = persistent_source_analysis()
+        semantic = f.source.bundle.semantic
+        index = SourceSemanticIndex(semantic)
+        query = index.quantity_resolver.at_axis_values(dict(f.sync.cta_coordinates))
+        replay = finite_state_queries(query, f.sync)
+        contractions = {o.id: o for o in semantic.operations if o.kind == "contraction"}
+        domains = {d.actor_id: d for d in f.sync.actor_domains}
+        loops = {loop.region_id: loop for loop in semantic.loops}
+        bins = Counter()
+        checked_conditions = 0
+        kv_axes, pv_actions = set(), []
+        for action in f.sync.actions:
+            if action.source_fact_id not in contractions:
+                continue
+            op = contractions[action.source_fact_id]
+            clear = next(a.literal for a in op.primitive_payload.arguments if a.name == "clear_accum")
+            if not clear:
+                pv_actions.append(action)
+                continue
+            region = index.regions[op.region_id]
+            while region.id not in loops or loops[region.id].axis_id not in dict(action.iteration_coordinates):
+                region = index.regions[region.parent_id]
+            loop = loops[region.id]
+            kv_axes.add(loop.axis_id)
+            coordinates = dict(action.iteration_coordinates)
+            visits = [v for v in f.sync.loop_visits
+                      if v.actor_id == action.actor_id and v.region_id == loop.region_id
+                      and all(coordinates.get(a) == n for a, n in v.outer_iterations)]
+            self.assertEqual(len(visits), 1)
+            visit = visits[0]
+            offset = coordinates[loop.axis_id] - visit.start
+            self.assertTrue(0 <= offset < visit.trip_count)
+            first, last = offset == 0, offset == visit.trip_count - 1
+            bins["total"] += 1
+            bins["first"] += first
+            bins["last"] += last
+            bins["both"] += first and last
+            bins["middle"] += not first and not last
+            domain = domains[action.actor_id]
+            lane = dict(zip(domain.axis_ids, action.participating_coordinates[0]))
+            local = replay(action.id, query.at_axis_values({**coordinates, **lane}))
+            for expression, expected in index.branch_conditions[op.region_id]:
+                value = local.evaluate(expression, op.region_id).exact
+                self.assertIsNotNone(value)
+                self.assertEqual(bool(value), expected)
+                checked_conditions += 1
+        # QK runs in its own KV iteration; PV(k-1) is delayed into the next
+        # iteration and the final PV is outside the loop. Do not classify that
+        # drain against the outer query loop. Two consumer halves per query.
+        self.assertEqual(bins, {"total": 68, "first": 8, "last": 8, "both": 2, "middle": 54})
+        self.assertEqual(len(pv_actions), 68)
+        self.assertEqual(sum(not kv_axes.intersection(dict(a.iteration_coordinates)) for a in pv_actions), 8)
+        self.assertGreater(checked_conditions, bins["total"])
 
     def test_clear_accum_is_typed_and_only_nonclearing_mma_forms_a_carry(self):
         from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
@@ -457,10 +354,21 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
 
     def test_attention_proofs_fail_closed_under_independent_mutations(self):
-        from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver
+        """Stale-proof identity gate, not nine fresh semantic correctness proofs.
+
+        Actual consumers are covered by the Stage C validation mapping, notably
+        test_source_pipeline_contracts (slot release), test_ordered_async_access
+        (clear/state versions), and test_contextual_migration_mutations (bounds,
+        break guards and parent-child consistency). Those tests rebuild evidence.
+        """
+        from tests.persistent_source_fixture import persistent_source_analysis
+        from tilesight_for_tilelang.model.graph.pipeline import project_source_event_phases
+        from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
         from tilesight_for_tilelang.semantic_order import semantic_region_ancestors
 
-        semantic = self.bundles["attention_persistent_b1_h32_s2048_d128_fp16"].semantic
+        f = persistent_source_analysis()
+        semantic = f.source.bundle.semantic
+        index = SourceSemanticIndex(semantic)
         regions = semantic.regions
 
         def operations_under(region_id):
@@ -494,9 +402,14 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             occurrence_ids=(),
             name="k_smem_2",
         )
-        n_loop = next(item for item in semantic.loops if item.trip_count_expr_id)
-        persistent_loop = next(item for item in semantic.loops if item.persistent)
-        exit_control_id = persistent_loop.exit_control_ids[0]
+        n_loop = next(item for item in semantic.loops
+                      if index.axes[item.axis_id].source.details.get("extent_expr_id")
+                      and not item.exit_control_ids)
+        persistent_loop = next(item for item in semantic.loops if item.exit_control_ids)
+        exit_control = index.controls[persistent_loop.exit_control_ids[0]]
+        # Mutate the condition actually guarding break, not the marker itself.
+        exit_control_id = max(index.branch_controls_by_region[exit_control.region_id],
+                              key=lambda item: len(index.ancestor_ids[index.controls[item[0]].region_id]))[0]
         zero_expression = next(
             item
             for item in semantic.expressions
@@ -559,7 +472,7 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         )
         mutations = {
             "guarded_value_or_effect": replace(semantic, operations=changed_operations),
-            "third_pipeline_slot": replace(
+            "unused_third_slot_changes_identity": replace(
                 semantic, buffers=(*semantic.buffers, extra_slot)
             ),
             "guarded_access_index": replace(
@@ -599,7 +512,7 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
             "persistent_loop_range": replace(
                 semantic,
                 loops=tuple(
-                    replace(item, trip_count_expr_id=zero_expression.id)
+                    replace(item, trip_count=None, trip_count_expr_id=zero_expression.id)
                     if item.id == n_loop.id
                     else item
                     for item in semantic.loops
@@ -617,14 +530,11 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
         }
         for name, mutated in mutations.items():
             with self.subTest(mutation=name):
-                projection = SemanticStructuralDeriver().derive(semantic=mutated)
-                self.assertEqual(projection.status, "partial")
-                self.assertFalse(projection.periodic_descriptors)
-                self.assertFalse(projection.persistent_work_unit_classes)
-                self.assertIn(
-                    "DAG_STRUCTURAL_PROOF_INCOMPLETE",
-                    {item.code for item in projection.diagnostics},
-                )
+                changed = replace(f.source, bundle=replace(f.source.bundle, semantic=mutated))
+                # A valid modification (e.g. an unused new buffer) need not be
+                # rejected forever, but cannot consume the original proof.
+                with self.assertRaisesRegex(ValueError, "source identity mismatch"):
+                    project_source_event_phases(changed, f.sync)
 
     def test_symbolic_extent_requires_binding_and_then_concretizes(self):
         from tilesight_for_tilelang.lowering.topology import SemanticStructuralDeriver

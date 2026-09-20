@@ -21,9 +21,6 @@ from tilesight_for_tilelang.contracts.work import (
     InterpretedWork,
     JsonFields,
     LogicalWorkSpec,
-    MultiplicityLedger,
-    MultiplicityLedgerEntry,
-    MultiplicityMirror,
     PhaseWorkProjection,
     WorkAxisOwnership,
     WorkDomainOwnership,
@@ -1177,6 +1174,89 @@ def _expression_histogram(
     return tuple((*key, value) for key, value in sorted(counts.items()))
 
 
+def _execution_count_factors(work, operation, facts, ownership, bindings):
+    """Select enclosing execution factors without interpreting or scaling Work.
+
+    Return ``(factors, scalar_effect, symbolic_axis_id)``. The last field names
+    the first unresolved/negative extent, preserving the interpreter's existing
+    incomplete-result boundary. Both projection and accounting use this policy.
+    """
+    semantic = getattr(facts, "semantic", None)
+    if semantic is None:
+        return (), False, None
+    regions = {item.id: item for item in getattr(semantic, "regions", ())}
+    ancestors = []
+    region_id = getattr(operation, "region_id", None)
+    while region_id in regions:
+        region = regions[region_id]
+        if region.loop_axis_id is not None:
+            ancestors.append(facts.axes[region.loop_axis_id])
+        region_id = region.parent_id
+    domain = facts.domains.get(operation.domain_id)
+    intrinsic_axes = set(() if domain is None else domain.axis_ids)
+    enclosing_ids = {axis.id for axis in ancestors}
+    collective = work.kind in {"transfer", "contraction", "reduction"} or bool(
+        intrinsic_axes - enclosing_ids
+    )
+    base_attrs = dict(work.attrs)
+    # Exchange executes once per participating source thread even when its
+    # value is uniform or held in scalar_state and source/delta is constant.
+    # Members belong to this operation's owned expression graph, so users
+    # of a separately owned definition do not repeat the exchange.
+    shuffle_members = base_attrs.get("tl.work.warp_shuffle_members", ())
+    shuffle_thread_axes = {
+        axis_id for member in shuffle_members for axis_id in dict(member)["thread_axis_ids"]
+    }
+    intrinsic_thread_axes = frozenset(base_attrs.get("tl.work.intrinsic_execution_axis_ids", ()))
+    if base_attrs.get("tl.work.domain_kind") == "thread_collective":
+        # The source scalar domain is an enclosing execution loop, not the
+        # participants already counted by the collective's intrinsic Work.
+        intrinsic_axes = set(intrinsic_thread_axes)
+    has_parallel = any(axis.kind == "parallel" for axis in ancestors)
+    referenced_axes = set()
+    if hasattr(facts, "value_index"):
+        referenced_axes = facts.value_index.bound_axis_ids(
+            facts.value_index.operation_roots(operation.id)
+        )
+    thread_dependent = any(
+        axis.id in referenced_axes and (axis.binding_tag or "").startswith("threadIdx")
+        for axis in ancestors
+    )
+    lane_local = any(
+        facts.buffers[facts.accesses[item].buffer_id].scope == "local"
+        for item in operation.access_ids
+    )
+    # Scalar read-modify-write is executed by every participating lane even
+    # when all operands are uniform. Tile/Parallel domains already own their
+    # element multiplicity and must not be multiplied by CTA threads again.
+    scalar_effect = getattr(operation, "kind", None) == "atomic" and not (
+        collective or has_parallel
+    )
+    factors = []
+    for axis in reversed(ancestors):
+        binding = axis.binding_tag or ""
+        is_thread = binding.startswith("threadIdx")
+        if binding.startswith("blockIdx"):
+            continue
+        if is_thread:
+            if scalar_effect and axis.id in intrinsic_axes:
+                continue
+            if intrinsic_thread_axes or base_attrs.get("tl.work.domain_kind") == "thread_collective":
+                if axis.id in intrinsic_thread_axes:
+                    continue
+            elif collective or has_parallel or not (
+                scalar_effect or thread_dependent or lane_local or axis.id in shuffle_thread_axes
+            ):
+                continue
+        elif axis.id in intrinsic_axes or axis.id in ownership.lifted_axis_ids:
+            continue
+        extent = _resolve_dimension(axis.extent, bindings)
+        if extent is None or extent < 0:
+            return tuple(factors), scalar_effect, axis.id
+        factors.append((axis.id, extent, "thread_scalar" if is_thread else "work_loop"))
+    return tuple(factors), scalar_effect, None
+
+
 class TileLangSemanticInterpreter:
     """Interpret one semantic operation without changing structural topology."""
 
@@ -1209,79 +1289,14 @@ class TileLangSemanticInterpreter:
         semantic = getattr(facts, "semantic", None)
         if semantic is None or result.compute.status != "complete":
             return result
-        regions = {item.id: item for item in getattr(semantic, "regions", ())}
-        ancestors = []
-        region_id = getattr(operation, "region_id", None)
-        while region_id in regions:
-            region = regions[region_id]
-            if region.loop_axis_id is not None:
-                ancestors.append(facts.axes[region.loop_axis_id])
-            region_id = region.parent_id
-        domain = facts.domains.get(operation.domain_id)
-        intrinsic_axes = set(() if domain is None else domain.axis_ids)
-        enclosing_ids = {axis.id for axis in ancestors}
-        collective = result.work.kind in {"transfer", "contraction", "reduction"} or bool(
-            intrinsic_axes - enclosing_ids
+        factors, scalar_effect, symbolic_axis_id = _execution_count_factors(
+            result.work, operation, facts, ownership, bindings
         )
-        base_attrs = dict(result.work.attrs)
-        # Exchange executes once per participating source thread even when its
-        # value is uniform or held in scalar_state and source/delta is constant.
-        # Members belong to this operation's owned expression graph, so users
-        # of a separately owned definition do not repeat the exchange.
-        shuffle_members = base_attrs.get("tl.work.warp_shuffle_members", ())
-        shuffle_thread_axes = {
-            axis_id for member in shuffle_members for axis_id in dict(member)["thread_axis_ids"]
-        }
-        intrinsic_thread_axes = frozenset(base_attrs.get("tl.work.intrinsic_execution_axis_ids", ()))
-        if base_attrs.get("tl.work.domain_kind") == "thread_collective":
-            # The source scalar domain is an enclosing execution loop, not the
-            # participants already counted by the collective's intrinsic Work.
-            intrinsic_axes = set(intrinsic_thread_axes)
-        has_parallel = any(axis.kind == "parallel" for axis in ancestors)
-        referenced_axes = set()
-        if hasattr(facts, "value_index"):
-            referenced_axes = facts.value_index.bound_axis_ids(
-                facts.value_index.operation_roots(operation.id)
+        if symbolic_axis_id is not None:
+            return self._incomplete(
+                operation, facts, "symbolic", "DAG_WORK_EXECUTION_COUNT_SYMBOLIC",
+                f"execution axis {symbolic_axis_id} has unresolved extent", access=result.access,
             )
-        thread_dependent = any(
-            axis.id in referenced_axes and (axis.binding_tag or "").startswith("threadIdx")
-            for axis in ancestors
-        )
-        lane_local = any(
-            facts.buffers[facts.accesses[item].buffer_id].scope == "local"
-            for item in operation.access_ids
-        )
-        # Scalar read-modify-write is executed by every participating lane even
-        # when all operands are uniform. Tile/Parallel domains already own their
-        # element multiplicity and must not be multiplied by CTA threads again.
-        scalar_effect = getattr(operation, "kind", None) == "atomic" and not (
-            collective or has_parallel
-        )
-        factors = []
-        for axis in reversed(ancestors):
-            binding = axis.binding_tag or ""
-            is_thread = binding.startswith("threadIdx")
-            if binding.startswith("blockIdx"):
-                continue
-            if is_thread:
-                if scalar_effect and axis.id in intrinsic_axes:
-                    continue
-                if intrinsic_thread_axes or base_attrs.get("tl.work.domain_kind") == "thread_collective":
-                    if axis.id in intrinsic_thread_axes:
-                        continue
-                elif collective or has_parallel or not (
-                    scalar_effect or thread_dependent or lane_local or axis.id in shuffle_thread_axes
-                ):
-                    continue
-            elif axis.id in intrinsic_axes or axis.id in ownership.lifted_axis_ids:
-                continue
-            extent = _resolve_dimension(axis.extent, bindings)
-            if extent is None or extent < 0:
-                return self._incomplete(
-                    operation, facts, "symbolic", "DAG_WORK_EXECUTION_COUNT_SYMBOLIC",
-                    f"execution axis {axis.id} has unresolved extent", access=result.access,
-                )
-            factors.append((axis.id, extent, "thread_scalar" if is_thread else "work_loop"))
         if not factors:
             return result
         multiplier = prod(item[1] for item in factors)
@@ -2070,611 +2085,11 @@ def project_phase_work_projections(
     return result
 
 
-def _has_multiplicity_work(work: LogicalWorkSpec) -> bool:
-    if work.kind == "pointwise":
-        return dict(work.attrs).get("tl.work.logical_elements", 0) != 0
-    return work.flops + work.bytes != 0
-
-
-def build_work_multiplicity(
-    *,
-    semantic: Any,
-    topology: Any,
-    interpreted: tuple[InterpretedWork, ...],
-    base: MultiplicityLedger,
-) -> MultiplicityLedger:
-    """Close the ledger over Work, periodic, boundary, and grid factors."""
-
-    operations = {item.id: item for item in semantic.operations}
-    axes = {item.id: item for item in semantic.axes}
-    lifted_axis_ids = build_work_domain_ownership(
-        semantic=semantic, topology=topology
-    ).lifted_axis_ids
-
-    def mirror(
-        target_path: str, value: int | str, source_fact_ids: tuple[str, ...]
-    ) -> MultiplicityMirror:
-        return MultiplicityMirror(target_path, value, source_fact_ids)
-
-    entries = list(base.entries)
-    for item in interpreted:
-        if item.status != "complete" or item.work is None:
-            continue
-        if not _has_multiplicity_work(item.work):
-            continue
-        operation = operations[item.operation_id]
-        if operation.domain_id is None:
-            continue
-        domain = next(
-            item for item in semantic.domains if item.id == operation.domain_id
-        )
-        work_factors = tuple(
-            (index, axis_id, extent)
-            for index, (axis_id, extent) in enumerate(
-                zip(domain.axis_ids, domain.shape, strict=True)
-            )
-            if axis_id not in lifted_axis_ids and extent != 0
-        )
-        for index, axis_id, extent in work_factors:
-            entries.append(
-                MultiplicityLedgerEntry(
-                    entry_id=f"work.factor.{_token(operation.id)}.{index}",
-                    axis_fact_id=axis_id,
-                    slice_spec={
-                        "operation_id": operation.id,
-                        "domain_id": domain.id,
-                        "dimension": index,
-                        "formula_factor": axes[axis_id].name,
-                    },
-                    extent=extent,
-                    applied_multiplier_owner="work",
-                    representational_mirrors=(
-                        mirror(
-                            f"work.{_token(operation.id)}.domain.{index}",
-                            extent,
-                            (operation.id, domain.id, axis_id),
-                        ),
-                    ),
-                    proof_evidence_ids=(item.evidence.evidence_id,),
-                )
-            )
-        if not work_factors and _has_multiplicity_work(item.work):
-            entries.append(
-                MultiplicityLedgerEntry(
-                    entry_id=f"work.factor.{_token(operation.id)}.identity",
-                    axis_fact_id=operation.id,
-                    slice_spec={
-                        "operation_id": operation.id,
-                        "domain_id": domain.id,
-                        "identity": True,
-                    },
-                    extent=1,
-                    applied_multiplier_owner="work",
-                    representational_mirrors=(
-                        mirror(
-                            f"work.{_token(operation.id)}.identity",
-                            1,
-                            (operation.id, domain.id),
-                        ),
-                    ),
-                    proof_evidence_ids=(item.evidence.evidence_id,),
-                )
-            )
-
-    loops = {item.id: item for item in semantic.loops}
-    if topology.persistent_work_unit_classes:
-        descriptor_by_region = {
-            item.region_id: item for item in topology.periodic_descriptors
-        }
-        for work_class in topology.persistent_work_unit_classes:
-            proof = work_class.evidence_ids
-            class_slice = {"work_class_id": work_class.class_id}
-            entries.append(
-                MultiplicityLedgerEntry(
-                    entry_id=f"persistent.class.{work_class.class_index}.work_grid",
-                    axis_fact_id=work_class.class_id,
-                    slice_spec={**class_slice, "factor": "outer_assignment"},
-                    extent=work_class.outer_assignment_multiplicity,
-                    applied_multiplier_owner="work_grid",
-                    representational_mirrors=(
-                        mirror(
-                            f"persistent.{work_class.class_id}.outer_assignment",
-                            work_class.outer_assignment_multiplicity,
-                            proof,
-                        ),
-                    ),
-                    proof_evidence_ids=proof,
-                )
-            )
-            iteration_loop_id = work_class.source_actor_loop_ids[-1]
-            iteration_axis = (
-                loops[iteration_loop_id].axis_id
-                if iteration_loop_id in loops
-                and loops[iteration_loop_id].axis_id is not None
-                else iteration_loop_id
-            )
-            for segment, count, region_id, owner in (
-                (
-                    "first",
-                    work_class.first_iteration_count,
-                    work_class.first_region_id,
-                    "predicate",
-                ),
-                (
-                    "middle",
-                    work_class.steady_middle_count,
-                    work_class.middle_region_id,
-                    "periodic_iteration",
-                ),
-                (
-                    "last",
-                    work_class.last_iteration_count,
-                    work_class.last_region_id,
-                    "predicate",
-                ),
-                (
-                    "finalize",
-                    work_class.drain_finalize_count,
-                    work_class.finalize_region_id,
-                    "predicate",
-                ),
-            ):
-                if count == 0:
-                    continue
-                mirrors = [
-                    mirror(
-                        f"persistent.{work_class.class_id}.{segment}.count",
-                        count,
-                        proof,
-                    )
-                ]
-                if segment == "middle":
-                    descriptor = descriptor_by_region[region_id]
-                    mirrors.extend(
-                        (
-                            mirror(
-                                f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
-                                descriptor.iteration_semantics,
-                                descriptor.partition_evidence_ids,
-                            ),
-                            mirror(
-                                f"tilesight.region.{descriptor.region_id}.trip_count",
-                                next(
-                                    item.trip_count
-                                    for item in topology.regions
-                                    if item.region_id == descriptor.region_id
-                                ),
-                                descriptor.boundary_evidence_ids,
-                            ),
-                        )
-                    )
-                entries.append(
-                    MultiplicityLedgerEntry(
-                        entry_id=(
-                            f"persistent.class.{work_class.class_index}.{segment}"
-                        ),
-                        axis_fact_id=iteration_axis,
-                        slice_spec={**class_slice, "segment": segment},
-                        extent=count,
-                        applied_multiplier_owner=owner,
-                        representational_mirrors=tuple(mirrors),
-                        proof_evidence_ids=proof,
-                    )
-                )
-    else:
-        periodic_region_ids = {item.region_id for item in topology.periodic_descriptors}
-        for descriptor in topology.periodic_descriptors:
-            source_loop = loops[descriptor.source_loop_ids[-1]]
-            entries.append(
-                MultiplicityLedgerEntry(
-                    entry_id=f"periodic.factor.{_token(descriptor.descriptor_id)}",
-                    axis_fact_id=source_loop.axis_id or source_loop.id,
-                    slice_spec={"periodic_descriptor_id": descriptor.descriptor_id},
-                    extent=descriptor.iteration_semantics,
-                    applied_multiplier_owner="periodic_iteration",
-                    representational_mirrors=(
-                        mirror(
-                            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
-                            descriptor.iteration_semantics,
-                            descriptor.partition_evidence_ids,
-                        ),
-                        mirror(
-                            f"tilesight.region.{descriptor.region_id}.trip_count",
-                            next(
-                                item.trip_count
-                                for item in topology.regions
-                                if item.region_id == descriptor.region_id
-                            ),
-                            descriptor.boundary_evidence_ids,
-                        ),
-                    ),
-                    proof_evidence_ids=descriptor.partition_evidence_ids,
-                )
-            )
-        for region in topology.regions:
-            if (
-                region.kind not in {"loop", "periodic_loop"}
-                or region.region_id in periodic_region_ids
-                or region.trip_count is None
-            ):
-                continue
-            entries.append(
-                MultiplicityLedgerEntry(
-                    entry_id=f"region.factor.{_token(region.region_id)}",
-                    axis_fact_id=region.source_region_ids[0],
-                    slice_spec={"region_id": region.region_id},
-                    extent=region.trip_count,
-                    applied_multiplier_owner="periodic_iteration",
-                    representational_mirrors=(
-                        mirror(
-                            f"tilesight.region.{region.region_id}.trip_count",
-                            region.trip_count,
-                            region.evidence_ids,
-                        ),
-                    ),
-                    proof_evidence_ids=region.evidence_ids,
-                )
-            )
-    return MultiplicityLedger(tuple(entries))
-
-
-def validate_work_multiplicity(
-    *,
-    semantic: Any,
-    topology: Any,
-    interpreted: tuple[InterpretedWork, ...],
-    ledger: MultiplicityLedger,
-) -> tuple[str, ...]:
-    """Return missing frozen multiplicity mirrors without guessing ownership."""
-
-    mirrors = {
-        mirror.target_path
-        for item in ledger.entries
-        for mirror in item.representational_mirrors
-    }
-    required: set[str] = set()
-    for descriptor in topology.periodic_descriptors:
-        required.add(f"tilesight.periodic.{descriptor.descriptor_id}.iterations")
-        required.add(f"tilesight.region.{descriptor.region_id}.trip_count")
-    for work_class in topology.persistent_work_unit_classes:
-        required.update(
-            {
-                f"persistent.{work_class.class_id}.outer_assignment",
-                f"persistent.{work_class.class_id}.first.count",
-                f"persistent.{work_class.class_id}.finalize.count",
-            }
-        )
-        if work_class.steady_middle_count:
-            required.add(f"persistent.{work_class.class_id}.middle.count")
-        if work_class.last_iteration_count:
-            required.add(f"persistent.{work_class.class_id}.last.count")
-    periodic_regions = {item.region_id for item in topology.periodic_descriptors}
-    if not topology.persistent_work_unit_classes:
-        required.update(
-            f"tilesight.region.{item.region_id}.trip_count"
-            for item in topology.regions
-            if item.kind in {"loop", "periodic_loop"}
-            and item.region_id not in periodic_regions
-            and item.trip_count is not None
-        )
-    actual_targets: dict[str, int | str] = {}
-    expected_bindings: dict[str, tuple[str, str, tuple[tuple[str, Any], ...]]] = {}
-
-    def target(
-        path: str,
-        value: int | str,
-        *,
-        axis_fact_id: str,
-        owner: str,
-        slice_fields: dict[str, Any],
-    ) -> None:
-        actual_targets[path] = value
-        expected_bindings[path] = (
-            axis_fact_id,
-            owner,
-            tuple(sorted(slice_fields.items())),
-        )
-
-    lifted = build_work_domain_ownership(
-        semantic=semantic, topology=topology
-    ).lifted_axis_ids
-    domains = {item.id: item for item in semantic.domains}
-    operations = {item.id: item for item in semantic.operations}
-    axes = {item.id: item for item in semantic.axes}
-    loops = {item.id: item for item in semantic.loops}
-    for item in interpreted:
-        if item.status != "complete" or item.work is None:
-            continue
-        if not _has_multiplicity_work(item.work):
-            continue
-        operation = operations[item.operation_id]
-        domain = domains.get(operation.domain_id)
-        if domain is None:
-            continue
-        factors = tuple(
-            (index, axis_id, extent)
-            for index, (axis_id, extent) in enumerate(
-                zip(domain.axis_ids, domain.shape, strict=True)
-            )
-            if axis_id not in lifted and extent != 0
-        )
-        for index, axis_id, extent in factors:
-            target(
-                f"work.{_token(operation.id)}.domain.{index}",
-                extent,
-                axis_fact_id=axis_id,
-                owner="work",
-                slice_fields={
-                    "operation_id": operation.id,
-                    "domain_id": domain.id,
-                    "dimension": index,
-                    "formula_factor": axes[axis_id].name,
-                },
-            )
-        if not factors:
-            target(
-                f"work.{_token(operation.id)}.identity",
-                1,
-                axis_fact_id=operation.id,
-                owner="work",
-                slice_fields={
-                    "operation_id": operation.id,
-                    "domain_id": domain.id,
-                    "identity": True,
-                },
-            )
-    regions = {item.region_id: item for item in topology.regions}
-    persistent_by_middle = {
-        item.middle_region_id: item
-        for item in topology.persistent_work_unit_classes
-        if item.steady_middle_count
-    }
-    for descriptor in topology.periodic_descriptors:
-        work_class = persistent_by_middle.get(descriptor.region_id)
-        if work_class is None:
-            source_loop = loops[descriptor.source_loop_ids[-1]]
-            axis_fact_id = source_loop.axis_id or source_loop.id
-            slice_fields = {"periodic_descriptor_id": descriptor.descriptor_id}
-        else:
-            iteration_loop_id = work_class.source_actor_loop_ids[-1]
-            source_loop = loops.get(iteration_loop_id)
-            axis_fact_id = (
-                source_loop.axis_id
-                if source_loop is not None and source_loop.axis_id is not None
-                else iteration_loop_id
-            )
-            slice_fields = {
-                "work_class_id": work_class.class_id,
-                "segment": "middle",
-            }
-        target(
-            f"tilesight.periodic.{descriptor.descriptor_id}.iterations",
-            descriptor.iteration_semantics,
-            axis_fact_id=axis_fact_id,
-            owner="periodic_iteration",
-            slice_fields=slice_fields,
-        )
-        target(
-            f"tilesight.region.{descriptor.region_id}.trip_count",
-            regions[descriptor.region_id].trip_count,
-            axis_fact_id=axis_fact_id,
-            owner="periodic_iteration",
-            slice_fields=slice_fields,
-        )
-    for region in topology.regions:
-        if region.trip_count is not None:
-            path = f"tilesight.region.{region.region_id}.trip_count"
-            if path not in actual_targets:
-                actual_targets[path] = region.trip_count
-            if (
-                not topology.persistent_work_unit_classes
-                and region.kind in {"loop", "periodic_loop"}
-                and region.region_id not in periodic_regions
-            ):
-                target(
-                    path,
-                    region.trip_count,
-                    axis_fact_id=region.source_region_ids[0],
-                    owner="periodic_iteration",
-                    slice_fields={"region_id": region.region_id},
-                )
-    for work_class in topology.persistent_work_unit_classes:
-        target(
-            f"persistent.{work_class.class_id}.outer_assignment",
-            work_class.outer_assignment_multiplicity,
-            axis_fact_id=work_class.class_id,
-            owner="work_grid",
-            slice_fields={
-                "work_class_id": work_class.class_id,
-                "factor": "outer_assignment",
-            },
-        )
-        iteration_loop_id = work_class.source_actor_loop_ids[-1]
-        iteration_loop = loops.get(iteration_loop_id)
-        iteration_axis = (
-            iteration_loop.axis_id
-            if iteration_loop is not None and iteration_loop.axis_id is not None
-            else iteration_loop_id
-        )
-        for segment, count in (
-            ("first", work_class.first_iteration_count),
-            ("middle", work_class.steady_middle_count),
-            ("last", work_class.last_iteration_count),
-            ("finalize", work_class.drain_finalize_count),
-        ):
-            if count:
-                target(
-                    f"persistent.{work_class.class_id}.{segment}.count",
-                    count,
-                    axis_fact_id=iteration_axis,
-                    owner=(
-                        "periodic_iteration" if segment == "middle" else "predicate"
-                    ),
-                    slice_fields={
-                        "work_class_id": work_class.class_id,
-                        "segment": segment,
-                    },
-                )
-    if semantic.launch is not None:
-        launch = semantic.launch
-        dimension = {"x": 0, "y": 1, "z": 2}
-        for axis in semantic.axes:
-            if axis.binding_tag is None:
-                continue
-            token = _token(axis.id)
-            suffix = axis.binding_tag.rsplit(".", 1)[-1]
-            if suffix not in dimension:
-                continue
-            if axis.binding_tag.startswith("blockIdx."):
-                target(
-                    f"launch.{axis.binding_tag}.{token}",
-                    launch.grid[dimension[suffix]],
-                    axis_fact_id=axis.id,
-                    owner="work_grid",
-                    slice_fields={"binding_tag": axis.binding_tag},
-                )
-            elif axis.binding_tag.startswith("threadIdx."):
-                target(
-                    f"nonwork.thread_mapping.{token}",
-                    launch.block[dimension[suffix]],
-                    axis_fact_id=axis.id,
-                    owner="non_work_mapping",
-                    slice_fields={"binding_tag": axis.binding_tag},
-                )
-    required.update(expected_bindings)
-    errors = [
-        f"missing multiplicity mirror {item}" for item in sorted(required - mirrors)
-    ]
-    externally_typed_prefixes = (
-        "work.",
-        "tilesight.periodic.",
-        "tilesight.region.",
-        "persistent.",
-        "launch.",
-        "nonwork.thread_mapping.",
-    )
-    for entry in ledger.entries:
-        for mirror in entry.representational_mirrors:
-            actual = actual_targets.get(mirror.target_path)
-            if actual is None:
-                if mirror.target_path.startswith(externally_typed_prefixes):
-                    errors.append(
-                        f"multiplicity mirror {mirror.target_path} has no target"
-                    )
-                continue
-            if mirror.value != actual or entry.extent != actual:
-                errors.append(
-                    f"multiplicity mirror {mirror.target_path} disagrees: "
-                    f"ledger={entry.extent}, witness={mirror.value}, actual={actual}"
-                )
-            expected_binding = expected_bindings.get(mirror.target_path)
-            if expected_binding is None:
-                continue
-            expected_axis, expected_owner, expected_slice = expected_binding
-            entry_slice = dict(entry.slice_spec)
-            if (
-                entry.axis_fact_id != expected_axis
-                or entry.applied_multiplier_owner != expected_owner
-                or any(entry_slice.get(key) != value for key, value in expected_slice)
-            ):
-                errors.append(
-                    f"multiplicity mirror {mirror.target_path} has wrong owner binding"
-                )
-    by_operation: dict[str, list[MultiplicityLedgerEntry]] = {}
-    for entry in ledger.entries:
-        operation_id = dict(entry.slice_spec).get("operation_id")
-        if type(operation_id) is str:
-            by_operation.setdefault(operation_id, []).append(entry)
-    for item in interpreted:
-        if item.status != "complete" or item.work is None:
-            continue
-        operation = operations[item.operation_id]
-        domain = domains.get(operation.domain_id)
-        if domain is None:
-            continue
-        expected = tuple(
-            (axis_id, extent)
-            for axis_id, extent in zip(domain.axis_ids, domain.shape, strict=True)
-            if axis_id not in lifted and extent != 0
-        )
-        observed = by_operation.get(operation.id, [])
-        if any(item.applied_multiplier_owner != "work" for item in observed):
-            errors.append(f"operation {operation.id} Work factors have wrong owner")
-            continue
-        observed_axes = tuple(
-            entry.axis_fact_id
-            for entry in observed
-            if not dict(entry.slice_spec).get("identity")
-        )
-        if observed_axes != tuple(axis_id for axis_id, _extent in expected):
-            errors.append(f"operation {operation.id} Work factors are not exhaustive")
-            continue
-        extents = tuple(
-            entry.extent for entry in observed if entry.axis_fact_id in observed_axes
-        )
-        if any(type(extent) is not int for extent in extents):
-            errors.append(f"operation {operation.id} has symbolic applied Work factors")
-            continue
-        logical_elements = prod(extents) if extents else 1
-        attrs = dict(item.work.attrs)
-        if item.work.kind == "contraction" and item.work.flops != 2 * logical_elements:
-            errors.append(
-                f"operation {operation.id} contraction factors disagree with FLOPs"
-            )
-        elif item.work.kind == "pointwise":
-            if (
-                attrs.get("tl.work.logical_elements") != logical_elements
-                or item.work.bytes != 0
-            ):
-                errors.append(f"operation {operation.id} pointwise factors disagree")
-        elif (
-            item.work.kind == "reduction"
-            and attrs.get("tl.work.reduced_elements") != logical_elements
-        ):
-            errors.append(f"operation {operation.id} reduction factors disagree")
-        elif item.work.kind == "transfer":
-            projection = item.access.value
-            if item.access.status != "complete" or not isinstance(
-                projection, AccessProjectionSet
-            ):
-                errors.append(f"operation {operation.id} transfer access is incomplete")
-                continue
-            footprints = projection.access_footprints
-            read_bytes = sum(
-                record[3]
-                for record in footprints
-                if record[0] in {"read", "read_write", "atomic"}
-            )
-            write_bytes = sum(
-                record[3]
-                for record in footprints
-                if record[0] in {"write", "read_write", "atomic"}
-            )
-            if (
-                projection.read_bytes != read_bytes
-                or projection.write_bytes != write_bytes
-                or item.work.bytes != max(read_bytes, write_bytes)
-            ):
-                errors.append(f"operation {operation.id} transfer factors disagree")
-            conversion = copy_conversion(attrs)
-            if conversion is not None:
-                src_width = _dtype_bytes(conversion.source_dtype)
-                dst_width = _dtype_bytes(conversion.destination_dtype)
-                if (src_width is None or dst_width is None
-                    or read_bytes != conversion.logical_elements * src_width
-                    or write_bytes != conversion.logical_elements * dst_width
-                    or attrs.get("tl.work.official_repetitions", 1) != 1):
-                    errors.append(f"operation {operation.id} conversion factors disagree")
-    return tuple(errors)
-
-
 __all__ = [
     "WORK_SCHEMA",
     "TileLangSemanticInterpreter",
     "build_work_domain_ownership",
-    "build_work_multiplicity",
     "project_logical_access_footprint",
     "project_phase_work",
     "project_phase_work_projections",
-    "validate_work_multiplicity",
 ]

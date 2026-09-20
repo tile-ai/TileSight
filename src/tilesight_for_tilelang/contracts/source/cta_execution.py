@@ -6,6 +6,18 @@ Coordinates = tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
+class CTAPhaseWorkProof:
+    """One reusable source phase's quantities and actual participant identity."""
+
+    phase_id: str
+    quantity_expression_ids: tuple[str, ...]
+    proof_method: str
+    quantity_signature_digest: str
+    participant_signature_digest: str
+    checked_occurrences: int
+
+
+@dataclass(frozen=True)
 class CTAControlSelection:
     control_id: str
     iteration_coordinates: Coordinates
@@ -56,3 +68,6 @@ class SourceExecutionPartition:
         "Work and static cache/service context must be proved separately"
     )
     statistics: tuple[tuple[str, int], ...] = ()
+    externally_iterated_axis_ids: tuple[str, ...] = ()
+    execution_plan_digests: tuple[tuple[Coordinates, str], ...] = ()
+    phase_work_proofs: tuple[CTAPhaseWorkProof, ...] = ()

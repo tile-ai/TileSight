@@ -7,7 +7,8 @@ from collections import defaultdict
 VERSION = "source-report-diagnosis/v1"
 DEFAULTS = {"resource_pressure": .9, "low_cache_hit_rate": .2,
             "low_overlap_fraction": .1, "low_grid_fill": .9,
-            "transaction_amplification": .1, "deviation_fraction": .1}
+            "transaction_amplification": .1, "deviation_fraction": .1,
+            "cta_imbalance_fraction": .1}
 KINDS = {"pipeline_bottleneck": "流水约束", "transfer_anomaly": "跨层搬运",
          "cache_utilization": "缓存利用", "compute_io_overlap": "计算与访存重叠",
          "load_imbalance": "网格与负载", "model_deviation": "模型与实测差异"}
@@ -220,6 +221,39 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             {"work_units": work, "wave_capacity": active, "waves": waves, "slot_fill": fill,
              "tail_work_units": grid.get("tail_work_units"), "threshold": limits["low_grid_fill"]},
             source="tilesight_native_latency.source_pipeline.grid_summaries", scope="grid")
+
+    pipeline_evidence = payload.get("tilesight_native_latency", {}).get("source_pipeline") or {}
+    workload = pipeline_evidence.get("cta_workload_summary")
+    if workload:
+        values = [workload.get(k) for k in ("minimum_flops", "mean_flops", "maximum_flops")]
+        count = workload.get("cta_count")
+        if (type(count) is int and count > 0
+                and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values)
+                and values[0] <= values[1] <= values[2]
+                and (values[1] > 0 or values[2] == 0)):
+            ratio = values[2] / values[1] - 1 if values[1] else 0.
+            add("load_imbalance", "cta_compute_work_spread",
+                "detected" if ratio > limits["cta_imbalance_fraction"] else "not_detected",
+                "按 CTA 计算工作量比较最大值与平均值；假设流水结构相同，仅为最大计算量 CTA 建图。这里不是逐 CTA 耗时或实测负载。",
+                {**workload, "max_over_mean_minus_one": ratio,
+                 "threshold": limits["cta_imbalance_fraction"]}, scope="cta",
+                source="tilesight_native_latency.source_pipeline.cta_workload_summary")
+
+    completion = pipeline_evidence.get("cta_completion_summary")
+    if completion:
+        values = [completion.get(k) for k in ("minimum_s", "mean_s", "maximum_s")]
+        count = completion.get("cta_count")
+        if (type(count) is int and count > 0
+                and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in values)
+                and values[0] <= values[1] <= values[2]
+                and (values[1] > 0 or values[2] == 0)):
+            ratio = values[2] / values[1] - 1 if values[1] else 0.
+            add("load_imbalance", "cta_completion_spread",
+                "detected" if ratio > limits["cta_imbalance_fraction"] else "not_detected",
+                "按完整 CTA 预测时间比较最大值与平均值；差异仅用于报告，不阻止分析。单波独立 CTA 的整体时间取最大值。",
+                {**completion, "max_over_mean_minus_one": ratio,
+                 "threshold": limits["cta_imbalance_fraction"]}, scope="cta",
+                source="tilesight_native_latency.source_pipeline.cta_completion_summary")
 
     if not scopes and payload.get('tilesight_native_latency', {}).get('phase_timings'):
         phases = payload['tilesight_native_latency']['phase_timings']

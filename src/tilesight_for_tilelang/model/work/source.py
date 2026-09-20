@@ -9,17 +9,13 @@ from __future__ import annotations
 
 from tilesight_for_tilelang.contracts.source.work import (SourceWorkPhase, WorkAccountingDisposition, SourceWorkProjection)
 from dataclasses import dataclass
-from typing import Literal
 
-from tilesight_for_tilelang.model.graph.partition import prove_parameterized_selectors
+from tilesight_for_tilelang.model.work.accounting import source_axis_accounting, validate_source_work_accounting
 from tilesight_for_tilelang.contracts.work import (
     AccessProjectionSet,
     InterpretedWork,
     LogicalWorkSpec,
     MultiplicityLedger,
-    MultiplicityLedgerEntry,
-    MultiplicityMirror,
-    WorkAxisOwnership,
     WorkDomainOwnership,
 )
 from tilesight_for_tilelang.model.lowering.work import (
@@ -207,161 +203,26 @@ def project_source_access_footprint(
 
 
 def build_source_work_domain_ownership(
-    source_dag: SourceDAG,
-    *,
-    externally_iterated_axis_ids: tuple[str, ...] = (),
-    finite_region_axis_ids: tuple[str, ...] = (),
-    lift_periodic_axes: bool = True,
+    source_dag: SourceDAG, *, externally_iterated_axis_ids: tuple[str, ...] = (),
+    finite_region_axis_ids: tuple[str, ...] = (), lift_periodic_axes: bool = True,
     scalar_buffer_values: dict[str, int] | None = None,
 ) -> WorkDomainOwnership:
-    """Assign multiplicity once between Work, grid, and the periodic DAG.
-
-    Parallel/vector loops remain inside the operation Work domain.  Only
-    launch bindings and loops selected by the canonical periodic annotation
-    are removed from a single phase occurrence.
-    """
-
-    semantic = source_dag.bundle.semantic
-    periodic_loop_ids = {
-        loop_id
-        for annotation in source_dag.graph.periodic_annotations
-        for loop_id in annotation.semantic_loop_ids
-    }
-    loops = {item.id: item for item in semantic.loops}
-    periodic_axis_ids = {
-        loops[loop_id].axis_id
-        for loop_id in periodic_loop_ids
-        if loop_id in loops and loops[loop_id].axis_id is not None
-    }
-    if not lift_periodic_axes:
-        periodic_axis_ids.clear()
-    periodic_axis_ids.update(externally_iterated_axis_ids)
-    finite_axis_ids = set(finite_region_axis_ids)
-    predicate_axis_ids = {
-        item.candidate_axis_id for item in prove_parameterized_selectors(semantic)
-    }
-    ownership: list[WorkAxisOwnership] = []
-    for axis in semantic.axes:
-        binding = axis.binding_tag or ""
-        if binding.startswith("blockIdx"):
-            owner = "work_grid"
-        elif binding.startswith("threadIdx"):
-            owner = "non_work_mapping"
-        elif axis.id in finite_axis_ids:
-            owner = "finite_region"
-        elif axis.id in periodic_axis_ids:
-            owner = "periodic_iteration"
-        elif axis.id in predicate_axis_ids:
-            owner = "predicate"
-        else:
-            continue
-        extent: int | str = axis.extent
-        if type(extent) is int and extent <= 0:
-            # A statically empty finite region still owns its loop axis; it
-            # contributes zero RegionIR iterations and must not be multiplied
-            # into phase-local Work.  The ownership contract uses a symbolic
-            # mirror because its generic extent field intentionally accepts
-            # only positive integers.
-            extent = f"zero:{axis.id}"
-        ownership.append(
-            WorkAxisOwnership(
-                axis_fact_id=axis.id,
-                slice_spec={"kind": "whole_axis"},
-                extent=extent,
-                owner=owner,
-                source_fact_ids=(axis.id,),
-            )
-        )
-    return WorkDomainOwnership(
-        tuple(sorted(ownership, key=lambda item: item.axis_fact_id))
-    )
+    """Interpreter view of the shared source accounting policy."""
+    return source_axis_accounting(
+        source_dag, externally_iterated_axis_ids=externally_iterated_axis_ids,
+        finite_region_axis_ids=finite_region_axis_ids, lift_periodic_axes=lift_periodic_axes,
+    )[0]
 
 
 def build_source_multiplicity_ledger(
-    source_dag: SourceDAG,
-    *,
-    externally_iterated_axis_ids: tuple[str, ...] = (),
-    finite_region_axis_ids: tuple[str, ...] = (),
-    lift_periodic_axes: bool = True,
+    source_dag: SourceDAG, *, externally_iterated_axis_ids: tuple[str, ...] = (),
+    finite_region_axis_ids: tuple[str, ...] = (), lift_periodic_axes: bool = True,
 ) -> MultiplicityLedger:
-    """Assign every semantic axis to exactly one multiplicity consumer."""
-
-    semantic = source_dag.bundle.semantic
-    loop_by_axis = {
-        item.axis_id: item for item in semantic.loops if item.axis_id is not None
-    }
-    periodic_loop_ids = {
-        loop_id
-        for annotation in source_dag.graph.periodic_annotations
-        for loop_id in annotation.semantic_loop_ids
-    }
-    external = set(externally_iterated_axis_ids)
-    finite = set(finite_region_axis_ids)
-    predicate_axes = {
-        item.candidate_axis_id for item in prove_parameterized_selectors(semantic)
-    }
-    entries = []
-    for axis in semantic.axes:
-        loop = loop_by_axis.get(axis.id)
-        binding = axis.binding_tag or ""
-        if binding.startswith("blockIdx"):
-            owner = "work_grid"
-        elif binding.startswith("threadIdx"):
-            owner = "non_work_mapping"
-        elif axis.id in external or (loop is not None and loop.persistent):
-            owner = "persistent_assignment"
-        elif axis.id in finite:
-            owner = "finite_region"
-        elif lift_periodic_axes and loop is not None and loop.id in periodic_loop_ids:
-            owner = "periodic_iteration"
-        elif axis.id in predicate_axes:
-            owner = "predicate"
-        else:
-            owner = "work"
-        if type(axis.extent) is int and axis.extent <= 0:
-            extent: int | str = f"zero:{axis.id}"
-        else:
-            extent = axis.extent
-        target = {
-            "work": "source.work",
-            "work_grid": "source.grid",
-            "non_work_mapping": "source.nonwork",
-            "persistent_assignment": "source.persistent",
-            "finite_region": "source.region",
-            "periodic_iteration": "source.periodic",
-            "predicate": "source.predicate",
-        }[owner]
-        entries.append(
-            MultiplicityLedgerEntry(
-                entry_id=f"source.multiplicity.{axis.id.replace(':', '.')}",
-                axis_fact_id=axis.id,
-                slice_spec={"kind": "whole_axis"},
-                extent=extent,
-                applied_multiplier_owner=owner,  # type: ignore[arg-type]
-                representational_mirrors=(
-                    MultiplicityMirror(
-                        target_path=f"{target}.{axis.id.replace(':', '.')}",
-                        value=extent,
-                        source_fact_ids=(axis.id,),
-                    ),
-                ),
-                proof_evidence_ids=(axis.id,),
-            )
-        )
-    if not entries:
-        root = semantic.root_region_id
-        entries.append(
-            MultiplicityLedgerEntry(
-                entry_id="source.multiplicity.root",
-                axis_fact_id=root,
-                slice_spec={"kind": "identity"},
-                extent=1,
-                applied_multiplier_owner="predicate",
-                representational_mirrors=(),
-                proof_evidence_ids=(root,),
-            )
-        )
-    return MultiplicityLedger(tuple(entries))
+    """Report view of the shared source accounting policy."""
+    return source_axis_accounting(
+        source_dag, externally_iterated_axis_ids=externally_iterated_axis_ids,
+        finite_region_axis_ids=finite_region_axis_ids, lift_periodic_axes=lift_periodic_axes,
+    )[1]
 
 
 def project_source_work(
@@ -382,13 +243,7 @@ def project_source_work(
         source_dag.bundle.semantic,
         dict(buffer_shape_overrides or {}),
     )
-    ownership = build_source_work_domain_ownership(
-        source_dag,
-        externally_iterated_axis_ids=externally_iterated_axis_ids,
-        finite_region_axis_ids=finite_region_axis_ids,
-        lift_periodic_axes=lift_periodic_axes,
-    )
-    multiplicity = build_source_multiplicity_ledger(
+    ownership, multiplicity = source_axis_accounting(
         source_dag,
         externally_iterated_axis_ids=externally_iterated_axis_ids,
         finite_region_axis_ids=finite_region_axis_ids,
@@ -499,13 +354,21 @@ def project_source_work(
         )
     if len(accounting) != len({item.semantic_operation_id for item in accounting}):
         raise ValueError("source Work accounting contains duplicate operations")
-    return SourceWorkProjection(
+    projection = SourceWorkProjection(
         ownership,
         multiplicity,
         interpreted,
         tuple(phases),
         tuple(accounting),
     )
+    errors = validate_source_work_accounting(
+        source_dag, projection, externally_iterated_axis_ids=externally_iterated_axis_ids,
+        finite_region_axis_ids=finite_region_axis_ids, lift_periodic_axes=lift_periodic_axes,
+        resolved_bindings=resolved_bindings, facts=facts,
+    )
+    if errors:
+        raise ValueError("source Work accounting failed: " + "; ".join(errors))
+    return projection
 
 
 __all__ = [
@@ -514,6 +377,7 @@ __all__ = [
     "WorkAccountingDisposition",
     "build_source_multiplicity_ledger",
     "build_source_work_domain_ownership",
+    "validate_source_work_accounting",
     "project_source_access_footprint",
     "project_source_work",
 ]

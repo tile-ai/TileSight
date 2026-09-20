@@ -82,6 +82,14 @@ payload = encode_analysis_plan_bundle(bundle)  # 写出前也完整校验
 
 旧 `tilesight_for_tilelang.vnext_codec` 导出的是同一函数。`decode_analysis_plan_bundle(payload, validate=False)` 保留原行为：只跳过最终的完整模型后置条件，不绕过 dataclass 自身校验。`contracts.codec.vnext` 中 `_encode`、`_decode`、`_type_registry` 是底层内部工具，不是替代上述严格入口的公共 API。
 
+## 工作量次数与归属
+
+`contracts/work/` 中的 `WorkDomainOwnership` 与 `MultiplicityLedger` 分别保存解释器归属和报告账本；`contracts/source/work.py` 保存正式 `SourceWorkProjection`。格式不另起一套。
+
+两种视图由 `model/work/accounting.py::source_axis_accounting` 的同一规则产生。`project_source_work` 返回前执行 `validate_source_work_accounting`，对照同次绑定的源 domain、执行因子、launch 轴和源 phase 归属，并核对实际 Work 数量。普通 Work 内折叠和循环外置计数都允许，但同一倍率不能同时由两处消费。未知量保留原状态，不填零。
+
+旧 `build_work_multiplicity` / `validate_work_multiplicity` 已经批准删除，不再公开导出。现有 Work 解释器仍保留。退出与测试迁移见[工作量账本验证](validation/work-accounting-unification-20260920-cn.md)。
+
 ## 操作内表达式复用
 
 `contracts/work/expressions.py`唯一声明`ComputeExpressionGraph`，保存操作ID、表达式出现位置到代表节点的映射和策略版本。构建逻辑在`model/work/expressions.py`，旧`compute_expression_graph`模块仅作兼容引用。它是从语义事实派生的工作量视图，不重写语义树；提交到Work中的复用策略与映射继续使用既有的证据字段，不新增第二套bundle编解码格式。

@@ -119,6 +119,43 @@ def project_source_event_phases(source_dag, synchronization):
 
 
 
+def _contextual_region_coverage(index, synchronization):
+    """Check source scopes without replaying conditions or scalar execution."""
+    entered = set(synchronization.entered_regions)
+    skips = defaultdict(list)
+    if not entered and not synchronization.inactive_region_visits:
+        return entered, skips
+    if not synchronization.finite_expansion_complete or synchronization.synchronization_status != "complete":
+        raise ValueError("contextual coverage requires complete finite execution")
+    if any(region not in index.regions for _, region in entered):
+        raise ValueError("contextual entered region missing from source")
+    for position, skip in enumerate(synchronization.inactive_region_visits):
+        if skip.reason == "zero_trip":
+            loop = index.loops.get(skip.cause_fact_id)
+            valid = (loop is not None and skip.loop_visit_index is not None
+                     and synchronization.loop_visits[skip.loop_visit_index].region_id == loop.region_id
+                     and set(skip.region_ids).issubset(index.regions[loop.region_id].child_ids))
+        else:
+            control = index.controls.get(skip.cause_fact_id)
+            if skip.reason == "unselected_branch":
+                valid = (control is not None and control.kind == "conditional_branch"
+                         and set(skip.region_ids).issubset({control.true_region_id, control.false_region_id}))
+            else:
+                valid = control is not None and control.kind == "persistent_break"
+                if valid:
+                    loop_region = control.loop_region_id
+                    valid = loop_region in index.regions and all(
+                        r in index.regions and loop_region in index.ancestor_ids[r]
+                        and (r in index.regions[loop_region].child_ids
+                             if skip.omitted_iteration_range is not None
+                             else semantic_region_precedes(index.semantic.regions, control.region_id, r))
+                        for r in skip.region_ids)
+        if not valid or any(r not in index.regions for r in skip.region_ids):
+            raise ValueError("contextual inactive region has invalid source scope")
+        skips[skip.actor_id].append((position, skip))
+    return entered, skips
+
+
 def complete_source_phase_instances(source_dag, synchronization, projection):
     """Account for inactive source branches and dominating scalar initialization.
 
@@ -126,12 +163,19 @@ def complete_source_phase_instances(source_dag, synchronization, projection):
     this is an explicit zero-work obligation to check when binding official cost.
     Missing compute inside an active actor is an error, not discarded metadata.
     """
+    if (synchronization.semantic_digest != content_digest(source_dag.bundle.semantic)
+            or synchronization.bound_schedule_digest != content_digest(source_dag.graph)
+            or projection.semantic_digest != synchronization.semantic_digest
+            or projection.schedule_digest != synchronization.bound_schedule_digest
+            or projection.synchronization_digest != content_digest(synchronization)):
+        raise ValueError("phase coverage source/projection identity mismatch")
     semantic = source_dag.bundle.semantic
     index = SourceSemanticIndex(semantic)
     resolver = (
         index.quantity_resolver or WorkloadValueResolver(semantic)
     ).at_axis_values(dict(synchronization.cta_coordinates))
     domains = {d.actor_id: d for d in synchronization.actor_domains}
+    entered, contextual_skips = _contextual_region_coverage(index, synchronization)
     by_phase = defaultdict(list)
     for instance in projection.instances:
         if instance.kind != "generation":
@@ -155,6 +199,24 @@ def complete_source_phase_instances(source_dag, synchronization, projection):
             raise ValueError(f"uncovered_multi_region_phase:{phase.id}")
         region_id = phase.semantic_region_ids[0]
         region = index.regions[region_id]
+        domain = domains.get(phase.actor_id)
+        if entered and region.operation_id and domain is not None:
+            # This check precedes every static inactive fallback. A region entered
+            # in any visit cannot be erased by a skip recorded in another visit.
+            if (phase.actor_id, region_id) in entered:
+                raise ValueError(f"active_operation_missing_events:{phase.id}")
+            ancestors = set(index.ancestor_ids[region_id]) | {region_id}
+            evidence = tuple(
+                f"inactive_region_visit:{position}"
+                for position, skip in contextual_skips[phase.actor_id]
+                if set(skip.participant_coordinates) == set(domain.participating_coordinates)
+                and ancestors.intersection(skip.region_ids)
+            )
+            if evidence:
+                coverage.append(SourcePhaseCoverage(
+                    phase.id, "contextual_inactive", (), evidence))
+                continue
+            raise ValueError(f"active_operation_missing_events:{phase.id}")
         zero_axes = tuple(
             index.regions[r].loop_axis_id
             for r in index.ancestor_ids[region_id]
@@ -167,7 +229,6 @@ def complete_source_phase_instances(source_dag, synchronization, projection):
                 SourcePhaseCoverage(phase.id, "zero_trip_body", (), zero_axes)
             )
             continue
-        domain = domains.get(phase.actor_id)
         query = (
             resolver
             if domain is None

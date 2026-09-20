@@ -4,6 +4,7 @@ One semantic workload interpretation is shared by compute and memory binders.
 This boundary does not calibrate, classify kernels, or manufacture phase costs.
 """
 
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from graphlib import TopologicalSorter
 from typing import Any
@@ -46,6 +47,15 @@ class NonuniformCTAPipelineBranch(ValueError):
         super().__init__(f"nonuniform_cta_pipeline_branch:{control_id}")
 
 
+class ContextualCTAExecutionRequired(ValueError):
+    """Temporal quantities require exact execution, never maximum replication."""
+
+    def __init__(self, reasons):
+        self.reasons = tuple(reasons)
+        super().__init__("nonuniform_source_pipeline_quantity:contextual_execution_required:"
+                         + ";".join(self.reasons))
+
+
 @dataclass(frozen=True)
 class OfficialPipelineCosts:
     synchronization: Any
@@ -67,6 +77,7 @@ class OfficialPipelineCosts:
     periodic_unavailable_reason: str | None = None
     source_occurrences: Any | None = None
     occurrence_binding_error: str | None = None
+    representative_workload: Any | None = None
 
     def payload(self):
         return {
@@ -86,6 +97,8 @@ class OfficialPipelineCosts:
             "externally_iterated_axis_ids": self.externally_iterated_axis_ids,
             "static_cost_contexts": self.static_cost_contexts,
             "quantity_context": self.quantity_context,
+            **({"representative_workload": asdict(self.representative_workload)}
+               if self.representative_workload is not None else {}),
             **({"source_occurrences": self.source_occurrences.payload()}
                if self.source_occurrences is not None else {}),
             **({"occurrence_binding_error": self.occurrence_binding_error}
@@ -313,6 +326,8 @@ def _require_uniform_time_counts(source_dag):
     query = index.quantity_resolver or WorkloadValueResolver(semantic)
     context = source_dag.quantity_context
     root = index.regions[semantic.root_region_id]
+    contextual = []
+    time_axes = {a.id for a in semantic.axes if a.kind in {"serial", "unrolled"}}
     if context is not None:
         if context.model_digest != content_digest(
             encode_analysis_plan_bundle(source_dag.bundle)
@@ -320,6 +335,9 @@ def _require_uniform_time_counts(source_dag):
             raise ValueError("source_pipeline_quantity_context_stale")
         for item in context.resolutions:
             if item.selection_policy not in {"exact", "inactive_region"}:
+                if item.fact_id in time_axes and item.field == "extent":
+                    contextual.append(f"{item.fact_id}.{item.field}")
+                    continue
                 raise ValueError(
                     f"nonuniform_source_pipeline_quantity:{item.fact_id}.{item.field}"
                 )
@@ -337,7 +355,7 @@ def _require_uniform_time_counts(source_dag):
         if loop.trip_count_expr_id:
             result = query.evaluate(loop.trip_count_expr_id, loop.region_id)
             if type(result.exact) is not int:
-                raise ValueError(f"nonuniform_cta_pipeline:{loop.id}")
+                contextual.append(loop.id)
     if context is None:
         loops = {loop.axis_id: loop for loop in semantic.loops}
         for axis in semantic.axes:
@@ -357,6 +375,9 @@ def _require_uniform_time_counts(source_dag):
                 )
             )
             if not expr or type(query.evaluate(expr, region).exact) is not int:
+                if axis.id in time_axes and expr:
+                    contextual.append(f"{axis.id}.extent")
+                    continue
                 raise ValueError(
                     f"nonuniform_source_pipeline_quantity:{axis.id}.extent"
                 )
@@ -372,6 +393,10 @@ def _require_uniform_time_counts(source_dag):
                     raise ValueError(
                         f"nonuniform_source_pipeline_quantity:{access.id}.shape[{i}]"
                     )
+
+    contextual.extend(c.id for c in semantic.controls if c.kind == "persistent_break")
+    if contextual:
+        raise ContextualCTAExecutionRequired(tuple(dict.fromkeys(contextual)))
 
     block_axes = {
         a.id for a in semantic.axes if (a.binding_tag or "").startswith("blockIdx.")
@@ -399,6 +424,14 @@ def bind_official_pipeline_costs(
 ):
     try:
         quantity_context = _require_uniform_time_counts(source_dag)
+    except ContextualCTAExecutionRequired:
+        from .source_pipeline_classes import bind_contextual_pipeline_costs
+
+        return bind_contextual_pipeline_costs(
+            source_dag, loaded, parameter_bindings=parameter_bindings,
+            buffer_shape_overrides=buffer_shape_overrides,
+            scalar_buffer_values=scalar_buffer_values,
+        )
     except NonuniformCTAPipelineBranch:
         from .source_pipeline_classes import bind_partitioned_pipeline_costs
 
@@ -415,11 +448,35 @@ def bind_official_pipeline_costs(
     )
 
 
+def _validate_representative_work(source, work, census, sync, projection, axes):
+    """Reconcile only the selected CTA with its actual workload occurrences."""
+    context = source.quantity_context
+    if (census.status != "complete" or census.unresolved
+            or census.semantic_digest != content_digest(source.bundle.semantic)
+            or census.bound_schedule_digest != content_digest(source.graph)
+            or census.work_digest != content_digest(work)
+            or census.quantity_context_digest != (None if context is None else content_digest(context.payload()))
+            or tuple(axes) != census.externally_iterated_axis_ids
+            or sync.cta_coordinates != census.selected_coordinates):
+        raise ValueError("representative_work_input_mismatch")
+    row = next((row for row in census.ctas if row.coordinates == census.selected_coordinates), None)
+    if row is None:
+        raise ValueError("representative_work_selected_cta_missing")
+    accounted = {phase.phase_id for phase in work.phases if phase.operations}
+    actual = Counter(n.source_phase_id for n in projection.instances
+                     if n.workload_owner and n.source_phase_id in accounted)
+    expected = dict(row.phase_counts)
+    if set(expected) != accounted or any(expected[p] != actual[p] for p in accounted):
+        raise ValueError("representative_work_occurrence_mismatch")
+
+
 def _bind_official_pipeline_costs(
     source_dag, loaded, *, quantity_context, synchronization=None,
     parameter_bindings=None, buffer_shape_overrides=None, scalar_buffer_values=None,
     finite_execution_class=False,
     external_time_axes=(),
+    prepared_work=None,
+    representative_workload=None,
 ):
     """Cost a validated uniform source or one proved execution-class member."""
     from tilesight_for_tilelang.model.backends.tilesight.periodic import (
@@ -461,7 +518,9 @@ def _bind_official_pipeline_costs(
             | set(external_time_axes)
         )
     )
-    work = project_source_work(
+    if (prepared_work is None) != (representative_workload is None):
+        raise ValueError("representative_work_and_census_required_together")
+    work = prepared_work if prepared_work is not None else project_source_work(
         source_dag,
         parameter_bindings=parameter_bindings,
         externally_iterated_axis_ids=axes,
@@ -469,6 +528,8 @@ def _bind_official_pipeline_costs(
         scalar_buffer_values=scalar_buffer_values,
         lift_periodic_axes=False,
     )
+    if representative_workload is not None:
+        _validate_representative_work(source_dag, work, representative_workload, sync, projection, axes)
     options = {
         "source_root": str(loaded.source_root),
         "source_work": work,
@@ -584,6 +645,7 @@ def _bind_official_pipeline_costs(
         periodic_reason,
         occurrences,
         occurrence_error,
+        representative_workload=representative_workload,
     )
 
 

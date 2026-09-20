@@ -67,7 +67,6 @@ from tilesight_for_tilelang.model.lowering.transfer_contracts import (
 )
 from tilesight_for_tilelang.model.lowering.work import (
     TileLangSemanticInterpreter,
-    build_work_multiplicity,
     project_direct_access_streams,
     resolve_execution_domain_fact,
 )
@@ -108,7 +107,6 @@ __all__ = [
     "resolve_pipeline_releases",
     "validate_pipeline_release_bindings",
     "validate_actor_assignments",
-    "build_work_multiplicity",
     "project_direct_access_streams",
     "resolve_execution_domain_fact",
     "validate_resource_orders",

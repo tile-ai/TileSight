@@ -16,6 +16,7 @@ from tilesight_for_tilelang.contracts.source.cta_execution import (
     SourceExecutionPartition,
 )
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
+from tilesight_for_tilelang.model.queries.values import SemanticValueIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 
 
@@ -24,6 +25,7 @@ class _Dependencies:
         self.resolver = resolver
         self.root_region_id = semantic.root_region_id
         self.expressions = {e.id: e for e in semantic.expressions}
+        self.values = SemanticValueIndex(semantic)
         self.accesses = {a.id: a for a in semantic.accesses}
         self.buffers = {b.id: b for b in semantic.buffers}
         self.writers = defaultdict(list)
@@ -58,7 +60,7 @@ class _Dependencies:
                 and self.resolver.evaluate(eid, self.root_region_id).exact is None
             ):
                 unresolved.add("unbound_structural_reference:" + eid)
-            pending.extend(expr.operand_ids)
+            pending.extend(self.values.children(eid))
             if not expr.access_leaf_id:
                 continue
             access = self.accesses[expr.access_leaf_id]
@@ -96,6 +98,7 @@ def partition_source_cta_execution(
     source_dag,
     *,
     resolver=None,
+    synchronization_plans=None,
     max_ctas=4096,
     max_skeleton_steps=1_000_000,
 ):
@@ -106,6 +109,11 @@ def partition_source_cta_execution(
     Unsupported state-dependent block guards or block-dependent synchronization
     values return an explicit incomplete partition, never a guessed class.
     """
+    if synchronization_plans is not None:
+        from .contextual_cta import partition_contextual_cta_execution
+
+        return partition_contextual_cta_execution(
+            source_dag, tuple(synchronization_plans), resolver=resolver, max_ctas=max_ctas)
     semantic = source_dag.bundle.semantic
     index = SourceSemanticIndex(semantic)
     resolver = resolver or index.quantity_resolver or WorkloadValueResolver(semantic)
@@ -428,3 +436,10 @@ def partition_source_cta_execution(
     if len(all_members) != cta_count or len(set(all_members)) != cta_count:
         errors.append("cta_partition_coverage_failure")
     return finish(groups)
+
+
+def check_contextual_work_preconditions(source_dag, *, resolver=None):
+    """Cheap quantity checks only; success does not prove execution invariance."""
+    from .contextual_cta import contextual_work_preconditions
+
+    return contextual_work_preconditions(source_dag, resolver=resolver)

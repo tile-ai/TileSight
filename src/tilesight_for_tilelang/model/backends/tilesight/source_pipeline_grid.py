@@ -234,6 +234,25 @@ def model_source_pipeline_grid(
         "static official phase cache/service inputs are reused at startup, steady state and drain; time-varying cache hits are not proved",
         "kernel launch and host dispatch are excluded",
     )
+    census = getattr(costs, "representative_workload", None)
+    workload_evidence = {}
+    if census is not None:
+        amounts = [row.compute_flops for row in census.ctas]
+        assumptions += census.assumptions + (
+            "single-wave completion uses the max-compute representative CTA; other CTA latencies are not evaluated",
+        )
+        workload_evidence = {
+            "representative_workload": asdict(census),
+            "cta_workload_summary": {
+                "cta_count": len(amounts), "minimum_flops": min(amounts),
+                "mean_flops": sum(amounts) / len(amounts), "maximum_flops": max(amounts),
+                "selected_coordinates": census.selected_coordinates,
+                "selection_policy": "maximum_compute_flops_then_coordinate",
+                "same_pipeline_assumption": True,
+                "logical_read_bytes_total": sum(row.logical_read_bytes for row in census.ctas),
+                "logical_write_bytes_total": sum(row.logical_write_bytes for row in census.ctas),
+            },
+        }
     results, summaries = [], []
     for candidate_name, finite in schedule.candidates:
         if any(
@@ -359,6 +378,7 @@ def model_source_pipeline_grid(
         _memory_cost=costs.memory_cost,
         assumptions=assumptions,
         source_pipeline_evidence={
+            **workload_evidence,
             **({"finite_schedule_identity": finite_identity,
                 "finite_schedule_identity_digest": content_digest(finite_identity)}
                if finite_identity is not None else

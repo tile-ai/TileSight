@@ -157,6 +157,21 @@ def test_normalized_access_upper_bound_is_not_a_fixed_tile(monkeypatch):
         _require_uniform_time_counts(bound)
 
 
+def test_temporal_deferral_does_not_bypass_later_access_shape_failure(monkeypatch):
+    from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_costs import ContextualCTAExecutionRequired
+
+    f, original = _quantity_fixture()
+    f.expr("zero", "literal", literal=0)
+    f.memory("read", f.region("read_region"), "read", "zero")
+    f.accesses[-1] = replace(f.accesses[-1], region_shape=("count",),
+        source=replace(f.source, details={"region_shape_expr_ids": ("count",)}))
+    raw = _source(replace(f.semantic(), loops=original.bundle.semantic.loops, domains=()))
+    for source in (raw, _prepare_quantities(raw, monkeypatch)[0]):
+        with pytest.raises(ValueError, match="nonuniform_source_pipeline_quantity:read") as caught:
+            _require_uniform_time_counts(source)
+        assert not isinstance(caught.value, ContextualCTAExecutionRequired)
+
+
 @pytest.mark.parametrize("constant", [False, True])
 def test_cta_predicate_must_be_constant_across_grid(constant):
     f, _ = _quantity_fixture()

@@ -1236,122 +1236,180 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         f"set {TILESIGHT_SOURCE_ROOT_ENV} for persistent source-profile verification",
     )
     def test_persistent_attention_reaches_official_native_dag_path(self):
+        from collections import Counter
+        from hashlib import sha256
+        from itertools import product
+
         from experiments.reproducers.gate_dag_lowering_stage1_semantics import (
             _primfunc,
             _resolve_symbol,
         )
+        from tilesight_for_tilelang.contracts import content_digest
+        from tilesight_for_tilelang.model.backends.tilesight import source_pipeline_costs
+        from tilesight_for_tilelang.model.graph import synchronization
 
         manifest = json.loads(
-            (
-                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json").read_text(
+                encoding="utf-8"
+            )
         )
         case = next(
-            item
-            for item in manifest["cases"]
+            item for item in manifest["cases"]
             if item["case_id"] == "attention_persistent_b1_h32_s2048_d128_fp16"
         )
-        builder = _resolve_symbol(case["factory_symbol"])(
-            *case["factory_args"], **case["factory_kwargs"]
-        )
-        prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
         with (
             _forbid_compilation_and_device_access(),
+            ExitStack() as stack,
             patch(
                 "tilesight_for_tilelang.model.api.model_source_composite",
                 side_effect=RuntimeError("expected comparison failure"),
             ) as comparison,
         ):
+            # Observe, never replace, the one representative's real execution.
+            probes = [
+                stack.enter_context(patch.object(owner, name, wraps=getattr(owner, name)))
+                for owner, name in (
+                    (synchronization, "build_source_synchronization_plan"),
+                    (source_pipeline_costs, "bind_source_operation_costs"),
+                    (source_pipeline_costs, "bind_source_memory_costs"),
+                    (source_pipeline_costs, "assemble_finite_source_pipeline_dag"),
+                    (source_pipeline_costs, "schedule_official_source_pipeline"),
+                )
+            ]
+            builder = _resolve_symbol(case["factory_symbol"])(
+                *case["factory_args"], **case["factory_kwargs"]
+            )
+            prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
+            self.assertEqual(
+                sha256(prim_func.script().encode("utf-8")).hexdigest(),
+                case["script_sha256"],
+            )
             profile = profile_source_primfunc(
                 prim_func,
                 kernel_id=case["case_id"],
                 model_parameters=case["get_tir_kwargs"],
                 specialization=case["get_tir_kwargs"],
             )
+        for probe in probes:
+            probe.assert_called_once()
         comparison.assert_called_once()
         self.assertEqual(profile.composite.status, "unsupported")
         self.assertEqual(profile.composite.latency.reason, "expected comparison failure")
         native = profile.native
         self.assertEqual(profile.status, "complete", native.reason)
         self.assertEqual(native.status, "complete", native.reason)
-        self.assertEqual(native.execution_kind, "persistent_grid")
-        self.assertEqual(native.persistent_assignment.physical_cta_count, 132)
-        self.assertEqual(native.persistent_assignment.logical_assignment_count, 256)
-        self.assertEqual(native.persistent_assignment.subworks_per_assignment, 2)
-        self.assertEqual(len(native.persistent_class_timings), 16)
-        self.assertEqual(
-            native.persistent_assignment.class_multiplicities,
-            (32,) * 16,
+        self.assertEqual(native.upstream_revision, EXPECTED_TILESIGHT_REVISION)
+        self.assertEqual(native.execution_kind, "static_grid")
+        pipeline = profile.periodic._source_pipeline
+        self.assertIsNotNone(pipeline, profile.periodic._source_pipeline_error)
+        costs = pipeline.costs
+        census = costs.representative_workload
+        self.assertIsNotNone(census)
+        self.assertEqual(census.status, "complete", census.unresolved)
+        self.assertFalse(census.unresolved)
+        semantic = profile.source_dag.bundle.semantic
+        self.assertEqual(tuple(semantic.launch.grid), (132, 1, 1))
+        block_axes = sorted(
+            (axis for axis in semantic.axes if axis.kind == "block_binding"),
+            key=lambda axis: axis.id,
         )
-        self.assertEqual(native.persistent_class_timings[-1].middle_iterations, 14)
-        short_class = next(
-            item for item in native.persistent_class_timings if item.loop_range == 2
-        )
-        repeated_short_phases = set(short_class.first_phase_ids).intersection(
-            short_class.last_phase_ids
-        )
-        self.assertTrue(repeated_short_phases)
-        for phase_id in repeated_short_phases:
-            occurrences = tuple(
-                item
-                for item in native.phase_timings
-                if item.source_phase_id == phase_id
-                and item.occurrence_id.startswith("class2.")
-            )
-            self.assertEqual({item.role for item in occurrences}, {"first", "last"})
-            self.assertEqual(len({item.occurrence_id for item in occurrences}), 2)
-        self.assertGreater(native.periodic_best_order.kernel_body_s, 0.0)
-        self.assertGreaterEqual(
-            native.periodic_worst_order.kernel_body_s,
-            native.periodic_best_order.kernel_body_s,
-        )
-        self.assertTrue(native.region.regions)
-        guarded = native.persistent_assignment.guarded_alternatives
-        self.assertEqual(len(guarded), 11)
-        excluded = {
-            phase_id for item in guarded for phase_id in item.excluded_phase_ids
+        expected_coordinates = {
+            tuple(zip((axis.id for axis in block_axes), values))
+            for values in product(*(
+                range(axis.source.details["axis_min"],
+                      axis.source.details["axis_min"] + axis.extent)
+                for axis in block_axes
+            ))
         }
-        self.assertTrue(excluded)
-        self.assertFalse(
-            excluded.intersection(item.source_phase_id for item in native.phase_timings)
-        )
+        self.assertEqual(len(census.ctas), 132)
+        self.assertEqual({row.coordinates for row in census.ctas}, expected_coordinates)
+        self.assertEqual(census.semantic_digest, content_digest(semantic))
+        self.assertEqual(census.bound_schedule_digest, content_digest(profile.source_dag.graph))
+        self.assertEqual(census.work_digest, content_digest(costs.source_work))
+        context = profile.source_dag.quantity_context
         self.assertEqual(
-            {item.scope for item in native.persistent_assignment.composition_evidence},
-            {"subwork", "assignment"},
+            census.quantity_context_digest,
+            None if context is None else content_digest(context.payload()),
         )
-        self.assertTrue(
-            all(
-                not item.source_proves_full_drain
-                for item in native.persistent_assignment.composition_evidence
+        self.assertEqual(census.externally_iterated_axis_ids, costs.externally_iterated_axis_ids)
+        for row in census.ctas:
+            self.assertTrue(math.isfinite(row.compute_flops))
+            self.assertGreaterEqual(row.compute_flops, 0)
+            self.assertGreaterEqual(row.logical_read_bytes, 0)
+            self.assertGreaterEqual(row.logical_write_bytes, 0)
+        selected = min(census.ctas, key=lambda row: (-row.compute_flops, row.coordinates))
+        self.assertEqual(census.selected_coordinates, selected.coordinates)
+        self.assertEqual(costs.synchronization.cta_coordinates, selected.coordinates)
+        self.assertTrue(costs.synchronization.finite_expansion_complete)
+        self.assertEqual(costs.synchronization.synchronization_status, "complete")
+        self.assertFalse(costs.synchronization.unresolved)
+        self.assertEqual(costs.data_proof.status, "complete", costs.data_proof.unresolved)
+        self.assertFalse(costs.data_proof.unresolved)
+
+        # Census totals are not 132 DAGs. Reconcile only the selected CTA.
+        accounted = {phase.phase_id for phase in costs.source_work.phases if phase.operations}
+        owners = tuple(node for node in costs.projection.instances if node.workload_owner)
+        actual = Counter(node.source_phase_id for node in owners)
+        self.assertEqual(dict(selected.phase_counts), {phase: actual[phase] for phase in accounted})
+        self.assertEqual(len({node.id for node in owners}), len(owners))
+        self.assertEqual(
+            {(item.occurrence_id, item.source_phase_id) for item in native.phase_timings},
+            {(node.id, node.source_phase_id) for node in owners},
+        )
+        self.assertEqual(len(native.phase_timings), len(owners))
+        self.assertEqual({item.role for item in native.phase_timings}, {"finite_instance"})
+        self.assertIsNone(costs.periodic)
+        self.assertIsNone(pipeline.best_combined_ii_s)
+        self.assertIsNone(pipeline.worst_combined_ii_s)
+        self.assertFalse(pipeline.search_complete)
+        self.assertEqual(len(pipeline.candidates), 1)
+        for latency in native.ordered_range_s:
+            self.assertTrue(math.isfinite(latency))
+            self.assertGreater(latency, 0)
+        self.assertEqual(native.periodic_best_order.ii_mode, "finite_source_order")
+        self.assertFalse(native.periodic_best_order.search_complete)
+        self.assertEqual(
+            native.periodic_best_order.official_callable,
+            "tilesight.tilesight_new_api.native_executor.model_native",
+        )
+        self.assertGreaterEqual(native.ordered_range_s[1], native.ordered_range_s[0])
+
+        evidence = native.source_pipeline_evidence
+        summary = evidence["cta_workload_summary"]
+        self.assertEqual(summary["cta_count"], 132)
+        self.assertEqual(summary["selected_coordinates"], selected.coordinates)
+        self.assertEqual(summary["selection_policy"], "maximum_compute_flops_then_coordinate")
+        self.assertTrue(summary["same_pipeline_assumption"])
+        self.assertEqual(summary["maximum_flops"], selected.compute_flops)
+        self.assertEqual(summary["minimum_flops"], min(row.compute_flops for row in census.ctas))
+        self.assertAlmostEqual(
+            summary["mean_flops"], sum(row.compute_flops for row in census.ctas) / 132
+        )
+        for direction in ("read", "write"):
+            self.assertEqual(
+                summary[f"logical_{direction}_bytes_total"],
+                sum(getattr(row, f"logical_{direction}_bytes") for row in census.ctas),
             )
+        self.assertNotIn("cta_completion_summary", evidence)
+        self.assertNotIn("classes", evidence)
+        self.assertIn(
+            "representative selected by maximum compute FLOPs; not a proof of maximum latency",
+            native.assumptions,
         )
+        self.assertIn("logical access demand is not cache-adjusted DRAM traffic", native.assumptions)
+        self.assertEqual(evidence["finite_schedule_identity"], pipeline.identity_payload())
         self.assertEqual(
-            {item.source_phase_id for item in native.phase_timings},
-            set(native.region.phase_ids),
+            evidence["finite_schedule_identity_digest"], content_digest(pipeline.identity_payload())
         )
-        self.assertTrue(
-            all(
-                item.boundary_anchor_phase_ids
-                for item in native.persistent_class_timings
-            )
-        )
-        self.assertTrue(
-            all(item.search_config for item in native.persistent_class_timings)
-        )
-        self.assertFalse(
-            [
-                assumption
-                for item in native.persistent_class_timings
-                for assumption in item.assumptions
-                if "omitted" in assumption
-            ]
-        )
-        self.assertEqual(
-            profile.payload()["results"]["kernel_body_latency"]["status"],
-            "complete",
-        )
+        payload = profile.payload()
+        result = payload["results"]["kernel_body_latency"]
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["selection_policy"], "finite_source_order_candidate")
+        self.assertTrue(math.isfinite(result["seconds"]))
+        self.assertGreater(result["seconds"], 0)
+        self.assertEqual(payload["results"]["periodic_ii"], [])
         self.assertEqual(native.digest(), native.digest())
-        json.dumps(profile.payload(), sort_keys=True)
+        json.dumps(payload, sort_keys=True)
 
     @unittest.skipUnless(
         os.environ.get(TILESIGHT_SOURCE_ROOT_ENV),

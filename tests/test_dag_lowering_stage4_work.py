@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import unittest
 from dataclasses import replace
-from math import prod
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -413,128 +412,6 @@ class WorkDomainOwnershipContractTest(unittest.TestCase):
         )
 
 
-class ScalarMultiplicityContractTest(unittest.TestCase):
-    @staticmethod
-    def _identity_fixture():
-        """One scalar addition has a rank-zero domain: the empty product is 1.
-
-        No loop, launch, or tile axis owns another factor. Build the Work and
-        ledger through their real producers, rather than depending on a large
-        kernel retaining an incidental scalar operation across refactors.
-        """
-        from tilesight_for_tilelang.lowering import (
-            TileLangSemanticInterpreter,
-            WorkDomainOwnership,
-        )
-        from tilesight_for_tilelang.lowering.topology import (
-            SemanticStructuralDeriver,
-            _Facts,
-        )
-        from tilesight_for_tilelang.lowering.work import build_work_multiplicity
-        from tilesight_for_tilelang.models import FactSource
-        from tilesight_for_tilelang.vnext_schema import (
-            VNEXT_SCHEMA_VERSION,
-            KernelPlan,
-            LogicalDomainFact,
-            SemanticOperationFact,
-            SemanticRegionFact,
-            ValueExpressionFact,
-        )
-
-        source = FactSource("semantic_tir", "scalar_multiplicity_fixture")
-        occurrence = ("occ:scalar",)
-        left = ValueExpressionFact(
-            "expr:x", "expr:x", source, occurrence,
-            "value", "var:x", "int32", "reference",
-        )
-        right = replace(left, id="expr:y", stable_id="expr:y", opcode="var:y")
-        addition = ValueExpressionFact(
-            "expr:add", "expr:add", source, occurrence,
-            "value", "add", "int32", "compute", (left.id, right.id),
-        )
-        domain = LogicalDomainFact(
-            "domain:scalar", "domain:scalar", source, occurrence, (), (), "identity",
-        )
-        operation = SemanticOperationFact(
-            "op:scalar", "op:scalar", source, occurrence,
-            "arithmetic", "region:scalar", domain_id=domain.id,
-            value_root_ids=(addition.id,), side_effect_status="pure",
-        )
-        region = SemanticRegionFact(
-            "region:scalar", "region:scalar", source, occurrence,
-            "operation", "region:root", operation_id=operation.id,
-        )
-        root = SemanticRegionFact(
-            "region:root", "region:root", source, occurrence,
-            "kernel", None, child_ids=(region.id,),
-        )
-        semantic = KernelPlan(
-            VNEXT_SCHEMA_VERSION, "scalar_fixture", root.id,
-            expressions=(left, right, addition), domains=(domain,),
-            operations=(operation,), regions=(root, region),
-        )
-        facts = _Facts(semantic)
-        interpreted = (TileLangSemanticInterpreter().interpret(
-            operation=operation, facts=facts, domain_ownership=WorkDomainOwnership(()),
-        ),)
-        topology = SemanticStructuralDeriver().derive(semantic=semantic)
-        ledger = build_work_multiplicity(
-            semantic=semantic, topology=topology, interpreted=interpreted,
-            base=topology.multiplicity,
-        )
-        return semantic, topology, interpreted, ledger
-
-    def test_scalar_identity_mirror_is_required_and_has_a_real_target(self):
-        from tilesight_for_tilelang.lowering import MultiplicityLedger
-        from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
-
-        semantic, topology, interpreted, ledger = self._identity_fixture()
-        self.assertEqual(interpreted[0].status, "complete")
-        self.assertEqual(interpreted[0].work.flops, 1)
-        self.assertEqual(dict(interpreted[0].work.attrs)["tl.work.logical_elements"], 1)
-        identity_entries = tuple(
-            item for item in ledger.entries
-            if any(mirror.target_path.endswith(".identity")
-                   for mirror in item.representational_mirrors)
-        )
-        self.assertEqual(len(identity_entries), 1)
-        entry = identity_entries[0]
-        mirror = entry.representational_mirrors[0]
-        self.assertEqual(entry.extent, 1)
-        self.assertEqual(mirror.value, 1)
-        self.assertTrue(mirror.target_path.endswith(".identity"))
-        self.assertEqual(entry.axis_fact_id, semantic.operations[0].id)
-        self.assertEqual(
-            mirror.source_fact_ids,
-            (semantic.operations[0].id, semantic.domains[0].id),
-        )
-
-        def validate(candidate):
-            return validate_work_multiplicity(
-                semantic=semantic, topology=topology, interpreted=interpreted,
-                ledger=candidate,
-            )
-
-        self.assertEqual(validate(ledger), ())
-        missing = f"missing multiplicity mirror {mirror.target_path}"
-        missing_identity = MultiplicityLedger(tuple(
-            item for item in ledger.entries if item is not entry
-        ))
-        self.assertIn(missing, validate(missing_identity))
-        wrong_target = "work.missing_operation.identity"
-        changed = MultiplicityLedger(tuple(
-            replace(
-                item,
-                representational_mirrors=(replace(mirror, target_path=wrong_target),),
-            )
-            if item is entry else item
-            for item in ledger.entries
-        ))
-        errors = validate(changed)
-        self.assertIn(missing, errors)
-        self.assertIn(f"multiplicity mirror {wrong_target} has no target", errors)
-
-
 @unittest.skipUnless(HAVE_TVM, "TileLang TVM is not importable")
 class DagLoweringStage4WorkTest(unittest.TestCase):
     @classmethod
@@ -551,9 +428,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         from tilesight_for_tilelang.lowering.work import (
             TileLangSemanticInterpreter,
             build_work_domain_ownership,
-            build_work_multiplicity,
             project_phase_work,
-            validate_work_multiplicity,
         )
 
         manifest = json.loads(
@@ -566,13 +441,18 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         cls.topologies = {}
         cls.interpreted = {}
         cls.phase_work = {}
-        cls.ledgers = {}
         interpreter = TileLangSemanticInterpreter()
         for case in manifest["cases"]:
-            builder = _resolve_symbol(case["factory_symbol"])(
-                *case["factory_args"], **case["factory_kwargs"]
-            )
-            prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
+            if case["case_id"] == "attention_persistent_b1_h32_s2048_d128_fp16":
+                from tests.persistent_source_fixture import persistent_source_analysis
+
+                cls.persistent = persistent_source_analysis()
+                prim_func = cls.persistent.prim
+            else:
+                builder = _resolve_symbol(case["factory_symbol"])(
+                    *case["factory_args"], **case["factory_kwargs"]
+                )
+                prim_func = _primfunc(builder.get_tir(**case["get_tir_kwargs"]))
             _snapshot, _census, bundle = analyze_semantic_primfunc_vnext(
                 prim_func,
                 kernel_id=case["case_id"],
@@ -594,22 +474,54 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             cls.topologies[case["case_id"]] = topology
             cls.interpreted[case["case_id"]] = interpreted
             cls.phase_work[case["case_id"]] = (phase_work, diagnostics)
-            cls.ledgers[case["case_id"]] = build_work_multiplicity(
-                semantic=bundle.semantic,
-                topology=topology,
-                interpreted=interpreted,
-                base=topology.multiplicity,
-            )
-            cls.multiplicity_errors = getattr(cls, "multiplicity_errors", {})
-            cls.multiplicity_errors[case["case_id"]] = validate_work_multiplicity(
-                semantic=bundle.semantic,
-                topology=topology,
-                interpreted=interpreted,
-                ledger=cls.ledgers[case["case_id"]],
-            )
 
     def _operation_work(self, case_id):
         return {item.operation_id: item.work for item in self.interpreted[case_id]}
+
+    def _attention_pointwise_examples(self):
+        """Locate the first consumer-2 softmax by source expression, not op ordinal."""
+        from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
+        from tilesight_for_tilelang.model.semantics.literals import float_literal_from_value
+
+        semantic = self.persistent.source.bundle.semantic
+        index = SourceSemanticIndex(semantic)
+        buffers = {b.id: b for b in semantic.buffers}
+        interpreted = {w.operation_id: w for w in self.persistent.work.interpreted_operations}
+        candidates = {key: [] for key in ("row_max", "exp_update", "score_rescale", "running_state")}
+        guard_bits = float_literal_from_value(-1e38, "float32").raw_bits_hex
+        for op in semantic.operations:
+            item = interpreted[op.id]
+            if item.work is None or item.work.kind != "pointwise":
+                continue
+            first = False
+            for condition, expected in index.branch_conditions[op.region_id]:
+                expression = index.expressions[condition]
+                first |= bool(expected and expression.opcode == "eq"
+                    and any(index.expressions[e].literal == 0 for e in expression.operand_ids)
+                    and any(index.axes[a].kind in {"serial", "unrolled"}
+                            for a in index.values.bound_axis_ids((condition,))))
+            if not first:
+                continue
+            accesses = [index.accesses[a] for a in op.access_ids]
+            reads = {buffers[a.buffer_id].name for a in accesses if a.access_kind in {"read", "read_write"}}
+            writes = {buffers[a.buffer_id].name for a in accesses if a.access_kind in {"write", "read_write"}}
+            roots = (*op.value_root_ids, *(a.value_root_id for a in accesses if a.value_root_id))
+            nodes = {e for root in roots for e in index.values.value_dependencies(root)}
+            opcodes = {index.expressions[e].opcode for e in nodes}
+            has_exp = any(code.endswith("exp2") for code in opcodes)
+            if (writes == {"sm_2"} and reads == {"sm_2"}
+                    and any(getattr(index.expressions[e].literal, "raw_bits_hex", None) == guard_bits
+                            for e in nodes)):
+                candidates["row_max"].append(item)
+            if writes == {"ss_2"} and reads == {"smp_2", "sm_2"} and has_exp:
+                candidates["exp_update"].append(item)
+            if writes == {"acc_s_2"} and reads == {"acc_s_2", "sm_2"} and has_exp:
+                candidates["score_rescale"].append(item)
+            if writes == {"ls_2"} and reads == {"ls_2", "ss_2", "ssum_2"}:
+                candidates["running_state"].append(item)
+        for label, items in candidates.items():
+            self.assertEqual(len(items), 1, (label, [item.operation_id for item in items]))
+        return {label: items[0] for label, items in candidates.items()}
 
     def test_four_supported_anchors_have_exact_operation_and_phase_work(self):
         for case_id in (
@@ -619,6 +531,15 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
         ):
             with self.subTest(case_id=case_id):
+                if case_id == "attention_persistent_b1_h32_s2048_d128_fp16":
+                    result = self.persistent
+                    self.assertTrue(all(item.status == "complete" for item in result.work.interpreted_operations))
+                    self.assertEqual({p.phase_id for p in result.work.phases}, {p.id for p in result.source.graph.phases})
+                    self.assertEqual({c.phase_id for c in result.coverage}, {p.id for p in result.source.graph.phases})
+                    self.assertEqual(result.data.status, "complete")
+                    self.assertEqual(result.census.status, "complete")
+                    self.assertEqual(len(result.census.ctas), 132)
+                    continue
                 self.assertTrue(
                     all(item.status == "complete" for item in self.interpreted[case_id])
                 )
@@ -644,7 +565,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
     def test_attention_tma_gemm_and_reduction_work_match_manual_formula(self):
         works = tuple(
             item.work
-            for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]
+            for item in self.persistent.work.interpreted_operations
             if item.work is not None
         )
         tma = [
@@ -656,6 +577,36 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
         self.assertEqual({item.bytes for item in tma}, {64 * 128 * 2, 128 * 128 * 2})
         self.assertEqual({item.flops for item in contractions}, {2 * 64 * 128 * 128})
         self.assertEqual({item.flops for item in reductions}, {64 * 127})
+        # Independent full-domain source formula, not the raw outer-loop bound:
+        # 256 valid assignments, two queries each, paired KV lengths 1..16.
+        kv_iterations = sum(m + 1 + 16 - m for _w in range(32) for m in range(8))
+        self.assertEqual(kv_iterations, 4352)
+        counts = {}
+        for row in self.persistent.census.ctas:
+            for phase, count in row.phase_counts:
+                counts[phase] = counts.get(phase, 0) + count
+        tensor_count = tensor_flops = 0
+        read_by_tensor = {"q": 0, "k": 0, "v": 0}
+        semantic = self.persistent.source.bundle.semantic
+        operations = {o.id: o for o in semantic.operations}
+        accesses = {a.id: a for a in semantic.accesses}
+        buffers = {b.id: b for b in semantic.buffers}
+        for phase in self.persistent.work.phases:
+            for item in phase.operations:
+                count = counts.get(phase.phase_id, 0)
+                if item.work.kind == "contraction":
+                    tensor_count += count
+                    tensor_flops += count * item.work.flops
+                if dict(item.work.attrs).get("tl.work.engine") == "tma":
+                    names = {buffers[accesses[a].buffer_id].name for a in operations[item.operation_id].access_ids
+                             if accesses[a].access_kind == "read" and buffers[accesses[a].buffer_id].scope == "global"}
+                    for name in names & read_by_tensor.keys():
+                        read_by_tensor[name] += count * item.work.bytes
+        self.assertEqual(tensor_count, 4 * kv_iterations)
+        self.assertEqual(tensor_flops, 4 * kv_iterations * 2 * 64 * 128 * 128)
+        self.assertEqual(read_by_tensor, {"q": 2 * 512 * 64 * 128 * 2,
+                                         "k": kv_iterations * 128 * 128 * 2,
+                                         "v": kv_iterations * 128 * 128 * 2})
 
     def test_reduce_combine_count_is_not_full_domain_size(self):
         works = self._operation_work("reduce_sum_4096x1024_fp16")
@@ -688,7 +639,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
     def test_pointwise_histogram_is_typed_and_domain_scaled(self):
         works = tuple(
             item.work
-            for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]
+            for item in self.persistent.work.interpreted_operations
             if item.work is not None and item.work.kind == "pointwise"
         )
         self.assertTrue(any(dict(item.attrs)["tl.work.has_sfu"] for item in works))
@@ -703,15 +654,8 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             )
 
     def test_attention_pointwise_bytes_use_unique_address_projection(self):
-        dtype_bytes = {
-            "bool": 1,
-            "float16": 2,
-            "bfloat16": 2,
-            "float32": 4,
-            "int32": 4,
-        }
-        proved_broadcast = False
-        for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]:
+        """Access facets carry logical requests; broadcast is not a byte discount."""
+        for item in self.persistent.work.interpreted_operations:
             work = item.work
             if work is None or work.kind != "pointwise":
                 continue
@@ -732,35 +676,34 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
             self.assertEqual(projection.read_bytes, reads)
             self.assertEqual(projection.write_bytes, writes)
             self.assertEqual(work.bytes, 0)
-            elements = attrs["tl.work.logical_elements"]
-            proved_broadcast |= any(
-                dtype in dtype_bytes and footprint < elements * dtype_bytes[dtype]
-                for _kind, _scope, dtype, footprint in footprints
-            )
-        self.assertTrue(proved_broadcast)
+        score = self._attention_pointwise_examples()["score_rescale"]
+        self.assertEqual(score.access.value.read_bytes, 2 * 64 * 128 * 4)
+        self.assertEqual(score.access.value.write_bytes, 64 * 128 * 4)
+        # The source row is only 64 fp32 values, but each of 8192 points issues
+        # its read. Unique-address/reuse information belongs to the cache layer.
+        row = next(b for b in self.persistent.source.bundle.semantic.buffers if b.name == "sm_2")
+        self.assertEqual(row.shape, (64,))
 
     def test_attention_pointwise_work_matches_independent_manual_formulas(self):
-        by_operation = {
-            item.operation_id: item
-            for item in self.interpreted["attention_persistent_b1_h32_s2048_d128_fp16"]
-        }
+        examples = self._attention_pointwise_examples()
         expected = {
             # row max: one max and one read/write float32 element per lane
-            "operation:0099": (64, 64, 64 * (4 + 4)),
+            "row_max": (64, 64, 64 * (4 + 4)),
             # exp update: two multiplies, one subtract and one exp2 per lane
-            "operation:0100": (64, 64 * 4, 64 * (4 + 4 + 4)),
+            "exp_update": (64, 64 * 4, 64 * (4 + 4 + 4)),
             # score rescale: same four operations over 64x128, with a row broadcast
-            "operation:0101": (
+            "score_rescale": (
                 64 * 128,
                 64 * 128 * 4,
-                64 * 128 * 4 + 64 * 4 + 64 * 128 * 4,
+                64 * 128 * (4 + 4 + 4),
             ),
             # running-state update: add and multiply, three reads plus one write
-            "operation:0103": (64, 64 * 2, 64 * 4 * 4),
+            "running_state": (64, 64 * 2, 64 * 4 * 4),
         }
-        for operation_id, (elements, flops, byte_count) in expected.items():
-            with self.subTest(operation_id=operation_id):
-                interpreted = by_operation[operation_id]
+        for label, (elements, flops, byte_count) in expected.items():
+            with self.subTest(expression=label):
+                interpreted = examples[label]
+                operation_id = interpreted.operation_id
                 self.assertEqual(interpreted.status, "complete")
                 self.assertEqual(interpreted.evidence.operation_ids, (operation_id,))
                 self.assertIn(operation_id, interpreted.evidence.semantic_fact_ids)
@@ -775,300 +718,27 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
                     byte_count,
                 )
 
-    def test_multiplicity_has_one_owner_per_operation_domain_factor(self):
-        for case_id, bundle in self.bundles.items():
-            with self.subTest(case_id=case_id):
-                entries = self.ledgers[case_id].entries
-                owned = {
-                    dict(item.slice_spec).get("operation_id")
-                    for item in entries
-                    if item.applied_multiplier_owner == "work"
-                }
-                expected = {
-                    item.operation_id
-                    for item in self.interpreted[case_id]
-                    if item.work is not None
-                    and (
-                        item.work.flops + item.work.bytes > 0
-                        or (
-                            item.work.kind == "pointwise"
-                            and dict(item.work.attrs)["tl.work.logical_elements"] > 0
-                        )
-                    )
-                    and next(
-                        operation
-                        for operation in bundle.semantic.operations
-                        if operation.id == item.operation_id
-                    ).domain_id
-                    is not None
-                }
-                self.assertEqual(owned, expected)
-
     def test_multiplicity_closes_periodic_and_persistent_boundaries(self):
-        supported = {
-            key: value
-            for key, value in self.multiplicity_errors.items()
-            if key != "fft_c2c_batch1024_n1024_complex64"
-        }
-        self.assertFalse(any(supported.values()), supported)
-        gemm = self.ledgers["gemm_1024_fp16"].entries
-        periodic = tuple(
-            item
-            for item in gemm
-            if item.applied_multiplier_owner == "periodic_iteration"
-        )
-        self.assertTrue(any(item.extent == 32 for item in periodic))
-        self.assertFalse(
-            any(item.applied_multiplier_owner == "actor_instances" for item in gemm)
-        )
-        contraction = next(
-            item
-            for item in self.interpreted["gemm_1024_fp16"]
-            if item.work is not None and item.work.kind == "contraction"
-        )
-        factors = tuple(
-            item.extent
-            for item in gemm
-            if dict(item.slice_spec).get("operation_id") == contraction.operation_id
-            and not dict(item.slice_spec).get("identity")
-        )
-        self.assertEqual(contraction.work.flops, 2 * prod(factors))
+        # Mirror/domain/grid/owner mutations now exercise the formal source
+        # accounting contract in test_source_accounting_legacy_migration.py.
+        # Retain this real GEMM's independent 1024/32 = 32 loop boundary.
+        descriptors = self.topologies["gemm_1024_fp16"].periodic_descriptors
+        self.assertTrue(any(item.iteration_semantics == 32 for item in descriptors))
 
-        attention = self.ledgers["attention_persistent_b1_h32_s2048_d128_fp16"].entries
-        class_grid = tuple(
-            item
-            for item in attention
-            if dict(item.slice_spec).get("factor") == "outer_assignment"
-        )
-        finalize = tuple(
-            item
-            for item in attention
-            if dict(item.slice_spec).get("segment") == "finalize"
-        )
-        middle = tuple(
-            item
-            for item in attention
-            if dict(item.slice_spec).get("segment") == "middle"
-        )
-        self.assertEqual(len(class_grid), 16)
-        self.assertEqual({item.extent for item in class_grid}, {32})
-        self.assertEqual(len(finalize), 16)
-        self.assertEqual({item.extent for item in finalize}, {1})
-        self.assertEqual(len(middle), 14)
-        self.assertEqual(sorted(item.extent for item in middle), list(range(1, 15)))
+        result = self.persistent
+        entries = result.work.multiplicity.entries
+        self.assertEqual(len(entries), len({e.axis_fact_id for e in entries}))
+        self.assertEqual({e.axis_fact_id for e in entries}, {a.id for a in result.source.bundle.semantic.axes})
+        temporal = set(result.census.externally_iterated_axis_ids)
+        self.assertEqual({e.axis_fact_id for e in entries if e.applied_multiplier_owner == "persistent_assignment"}, temporal)
+        self.assertFalse(any(e.applied_multiplier_owner == "work" and e.axis_fact_id in temporal for e in entries))
+        owners = [op for phase in result.work.phases for op in phase.operation_ids]
+        self.assertEqual(len(owners), len(set(owners)))
+        selected = next(row for row in result.census.ctas if row.coordinates == result.census.selected_coordinates)
+        actual = {phase: sum(n.workload_owner and n.source_phase_id == phase for n in result.projection.instances)
+                  for phase, _count in selected.phase_counts}
+        self.assertEqual(actual, dict(selected.phase_counts))
 
-    def test_typed_multiplicity_mirrors_reject_changed_targets(self):
-        from tilesight_for_tilelang.lowering import (
-            MultiplicityLedger,
-            MultiplicityLedgerEntry,
-        )
-        from tilesight_for_tilelang.lowering.work import validate_work_multiplicity
-
-        case_id = "gemm_1024_fp16"
-        semantic = self.bundles[case_id].semantic
-        topology = self.topologies[case_id]
-        interpreted = self.interpreted[case_id]
-        ledger = self.ledgers[case_id]
-        self.assertFalse(
-            validate_work_multiplicity(
-                semantic=semantic,
-                topology=topology,
-                interpreted=interpreted,
-                ledger=ledger,
-            )
-        )
-
-        descriptor = topology.periodic_descriptors[0]
-        changed_descriptors = replace(
-            topology,
-            periodic_descriptors=(
-                replace(
-                    descriptor,
-                    iteration_semantics=descriptor.iteration_semantics + 1,
-                ),
-                *topology.periodic_descriptors[1:],
-            ),
-        )
-        self.assertTrue(
-            validate_work_multiplicity(
-                semantic=semantic,
-                topology=changed_descriptors,
-                interpreted=interpreted,
-                ledger=ledger,
-            )
-        )
-
-        region_index = next(
-            index
-            for index, item in enumerate(topology.regions)
-            if item.region_id == descriptor.region_id
-        )
-        region = topology.regions[region_index]
-        changed_regions = replace(
-            topology,
-            regions=(
-                *topology.regions[:region_index],
-                replace(region, trip_count=region.trip_count + 1),
-                *topology.regions[region_index + 1 :],
-            ),
-        )
-        self.assertTrue(
-            validate_work_multiplicity(
-                semantic=semantic,
-                topology=changed_regions,
-                interpreted=interpreted,
-                ledger=ledger,
-            )
-        )
-
-        launch = semantic.launch
-        self.assertIsNotNone(launch)
-        changed_launch = replace(
-            semantic,
-            launch=replace(launch, grid=(launch.grid[0] + 1, *launch.grid[1:])),
-        )
-        self.assertTrue(
-            validate_work_multiplicity(
-                semantic=changed_launch,
-                topology=topology,
-                interpreted=interpreted,
-                ledger=ledger,
-            )
-        )
-
-        work_entry = next(
-            item
-            for item in ledger.entries
-            if item.applied_multiplier_owner == "work"
-            and not dict(item.slice_spec).get("identity")
-        )
-        slice_spec = dict(work_entry.slice_spec)
-        domain_index = next(
-            index
-            for index, item in enumerate(semantic.domains)
-            if item.id == slice_spec["domain_id"]
-        )
-        domain = semantic.domains[domain_index]
-        dimension = slice_spec["dimension"]
-        changed_shape = (
-            *domain.shape[:dimension],
-            domain.shape[dimension] + 1,
-            *domain.shape[dimension + 1 :],
-        )
-        changed_domain = replace(
-            semantic,
-            domains=(
-                *semantic.domains[:domain_index],
-                replace(domain, shape=changed_shape),
-                *semantic.domains[domain_index + 1 :],
-            ),
-        )
-        errors = validate_work_multiplicity(
-            semantic=changed_domain,
-            topology=topology,
-            interpreted=interpreted,
-            ledger=ledger,
-        )
-        self.assertTrue(
-            any("work." in item and "disagrees" in item for item in errors),
-            errors,
-        )
-
-        factor_without_mirror = replace(work_entry, representational_mirrors=())
-        missing_factor_mirror = MultiplicityLedger(
-            tuple(
-                factor_without_mirror if item is work_entry else item
-                for item in ledger.entries
-            )
-        )
-        errors = validate_work_multiplicity(
-            semantic=semantic,
-            topology=topology,
-            interpreted=interpreted,
-            ledger=missing_factor_mirror,
-        )
-        self.assertIn(
-            f"missing multiplicity mirror "
-            f"{work_entry.representational_mirrors[0].target_path}",
-            errors,
-        )
-
-        stolen_mirror = MultiplicityLedgerEntry(
-            entry_id="mutation.stolen.work.mirror",
-            axis_fact_id="mutation:unrelated",
-            slice_spec={"mutation": "unrelated"},
-            extent=work_entry.extent,
-            applied_multiplier_owner="predicate",
-            representational_mirrors=work_entry.representational_mirrors,
-            proof_evidence_ids=work_entry.proof_evidence_ids,
-        )
-        reparented_mirror = MultiplicityLedger(
-            (
-                *(
-                    factor_without_mirror if item is work_entry else item
-                    for item in ledger.entries
-                ),
-                stolen_mirror,
-            )
-        )
-        errors = validate_work_multiplicity(
-            semantic=semantic,
-            topology=topology,
-            interpreted=interpreted,
-            ledger=reparented_mirror,
-        )
-        self.assertIn(
-            f"multiplicity mirror "
-            f"{work_entry.representational_mirrors[0].target_path} "
-            "has wrong owner binding",
-            errors,
-        )
-
-        flipped_owner = replace(work_entry, applied_multiplier_owner="predicate")
-        owner_flip_ledger = MultiplicityLedger(
-            tuple(
-                flipped_owner if item is work_entry else item for item in ledger.entries
-            )
-        )
-        errors = validate_work_multiplicity(
-            semantic=semantic,
-            topology=topology,
-            interpreted=interpreted,
-            ledger=owner_flip_ledger,
-        )
-        self.assertTrue(
-            any("wrong owner" in item for item in errors),
-            errors,
-        )
-
-        for prefix in ("launch.", "nonwork.thread_mapping."):
-            launch_entry = next(
-                item
-                for item in ledger.entries
-                if any(
-                    mirror.target_path.startswith(prefix)
-                    for mirror in item.representational_mirrors
-                )
-            )
-            target_path = launch_entry.representational_mirrors[0].target_path
-            missing_launch_mirror = MultiplicityLedger(
-                tuple(
-                    replace(item, representational_mirrors=())
-                    if item is launch_entry
-                    else item
-                    for item in ledger.entries
-                )
-            )
-            errors = validate_work_multiplicity(
-                semantic=semantic,
-                topology=topology,
-                interpreted=interpreted,
-                ledger=missing_launch_mirror,
-            )
-            self.assertIn(
-                f"missing multiplicity mirror {target_path}",
-                errors,
-            )
 
 
 if __name__ == "__main__":

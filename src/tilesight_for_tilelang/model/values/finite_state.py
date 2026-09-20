@@ -38,11 +38,14 @@ def _state_query_roots(semantic):
     for loop in semantic.loops:
         if loop.trip_count_expr_id:
             roots.append(loop.trip_count_expr_id)
+    for axis in semantic.axes:
+        roots.extend(axis.source.details[key] for key in ("extent_expr_id", "axis_min_expr_id")
+                     if axis.source.details.get(key))
     return list(dict.fromkeys(roots))
 
 
 class FiniteScalarState:
-    def __init__(self, resolver, actor_id, axis_ids=(), participants=()):
+    def __init__(self, resolver, actor_id, axis_ids=(), participants=(), *, expression_roots=()):
         self.resolver = resolver
         self.actor_id = actor_id
         self.axis_ids = tuple(axis_ids)
@@ -60,7 +63,7 @@ class FiniteScalarState:
             and b.dtype.startswith(("int", "uint", "bool"))
             and all(type(n) is int for n in b.shape) and prod(b.shape) == 1
         }
-        roots = _state_query_roots(resolver.semantic)
+        roots = [*_state_query_roots(resolver.semantic), *expression_roots]
         self.buffer_ids, self.definition_ids = set(), set()
         visited = set()
         while roots:
@@ -163,7 +166,11 @@ def finite_state_queries(resolver, synchronization):
     """Build sparse replay indices once, then query each action's before-state."""
     states = {}
     for domain in synchronization.actor_domains:
-        state = FiniteScalarState(resolver, domain.actor_id, domain.axis_ids, domain.participating_coordinates)
+        state = FiniteScalarState(
+            resolver, domain.actor_id, domain.axis_ids, domain.participating_coordinates,
+            expression_roots=tuple(v.extent_expression_id for v in synchronization.loop_visits
+                                   if v.extent_expression_id),
+        )
         states[domain.actor_id] = state
     for record in synchronization.state_writes:
         state = states.get(record.actor_id)

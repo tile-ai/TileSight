@@ -328,11 +328,12 @@ def test_named_cycle_is_not_complete_even_with_full_arrival_counts():
             (f.literal(peer), f.literal(256)),
         )
     p = build_source_synchronization_plan(f.source_dag())
-    assert "synchronization_event_cycle" in p.unresolved
+    assert "named_barrier_protocol_blocked" in p.unresolved
+    assert p.synchronization_status == "incomplete"
 
 
 @pytest.mark.parametrize("bootstrap_actor", [1, 2])
-def test_named_barrier_bootstrap_must_come_from_the_other_participant(bootstrap_actor):
+def test_named_barrier_same_or_peer_bootstrap_has_unique_event_generations(bootstrap_actor):
     f = ready_fixture()
     f.append(bootstrap_actor, "bootstrap", "tl.named_barrier_arrive", (f.literal(1), f.literal(256)))
     for actor, own, peer in ((1, 1, 2), (2, 2, 1)):
@@ -342,12 +343,14 @@ def test_named_barrier_bootstrap_must_come_from_the_other_participant(bootstrap_
             f.append(actor, f"notify{actor}_{iteration}", "tl.named_barrier_arrive",
                      (f.literal(peer), f.literal(256)))
     p = build_source_synchronization_plan(f.source_dag())
-    if bootstrap_actor == 2:
-        assert p.synchronization_status == "complete", p.unresolved
-    else:
-        assert p.synchronization_status == "incomplete"
-        assert "synchronization_event_cycle" in p.unresolved
-        assert any("barrier_generation_incomplete:named:1" in reason for reason in p.unresolved)
+    assert p.synchronization_status == "complete", p.unresolved
+    for identity in ("named:1", "named:2"):
+        assert len([g for g in p.generations if g.barrier_identity == identity and g.status == "complete"]) == 2
+    final = next(g for g in p.generations if g.barrier_identity == "named:1" and g.status == "unused_partial")
+    assert final.generation_number == 2 and final.release_event_id is None
+    actions = {a.id: a for a in p.actions}
+    first = next(g for g in p.generations if g.barrier_identity == "named:1" and g.generation_number == 0)
+    assert {actions[e.rsplit(".", 1)[0]].source_fact_id for e in first.arrival_event_ids} == {"bootstrap", "sync1_0"}
 
 
 def test_nonuniform_nested_actor_condition_is_not_one_lane_sample():
