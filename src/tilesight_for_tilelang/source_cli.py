@@ -49,6 +49,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--specialization", default="{}", metavar="JSON|@FILE")
     parser.add_argument("--input-values", default="{}", metavar="JSON|@FILE")
     parser.add_argument("--prim-func")
+    parser.add_argument("--target", required=True, help="Explicit CUDA architecture, e.g. sm_90a")
+    parser.add_argument("--target-host")
+    parser.add_argument("--pass-configs", default="{}", metavar="JSON|@FILE")
+    parser.add_argument("--compile-flag", action="append", default=None)
     parser.add_argument("--kernel-id")
     parser.add_argument("--tilesight-source-root")
     parser.add_argument("--output", required=True, metavar="REPORT.json")
@@ -97,6 +101,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             kernel_id=arguments.kernel_id,
             tilesight_source_root=arguments.tilesight_source_root,
             input_values=input_values,
+            target={"kind": "cuda", "arch": arguments.target},
+            target_host=arguments.target_host,
+            pass_configs=_json_object(arguments.pass_configs, option="--pass-configs"),
+            compile_flags=arguments.compile_flag,
         )
         payload = profile.payload()
         payload["digest"] = profile.digest()

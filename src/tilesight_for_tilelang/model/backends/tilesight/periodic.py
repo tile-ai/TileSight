@@ -547,6 +547,9 @@ def schedule_source_dag(
 ) -> TileSightPeriodicProjection:
     """Calculate generic steady-state II from source facts and official TileSight."""
 
+    from tilesight_for_tilelang.model.frontend.device_execution import validate_device_execution
+    validate_device_execution(source_dag, parameter_bindings, buffer_shape_overrides, scalar_buffer_values)
+
     from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
 
     loaded = load_official_tilesight(source_root)

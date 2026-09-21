@@ -35,6 +35,8 @@ class ResolvedPrimFunc:
     prim_func: Any
     artifact: EntryArtifact
     entry: KernelEntry
+    builder: Any = None
+    ir_module: Any = None
 
 
 def _entry_boundary(code: str) -> str:
@@ -330,4 +332,6 @@ def resolve_kernel_entry(entry: KernelEntry) -> ResolvedPrimFunc:
         selection=selection,
         module_name=module_name,
     )
-    return ResolvedPrimFunc(prim_func=prim_func, artifact=artifact, entry=entry)
+    return ResolvedPrimFunc(prim_func=prim_func, artifact=artifact, entry=entry,
+                           builder=factory_value,
+                           ir_module=tir_value if _is_ir_module(tir_value) else None)

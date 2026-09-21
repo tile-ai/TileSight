@@ -69,11 +69,13 @@ PowerShell设置环境变量使用 `$env:TILESIGHT_SOURCE_ROOT='C:/path/to/TileS
 
 ```bash
 tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
+  --target sm_90a \
   --factory-args "@examples/configs/gemm-h200-8192-shape.json" \
   --specialization "@examples/configs/gemm-h200-8192-schedule.json" \
   --output gemm.json --report-html gemm.html --report-tables gemm-tables
 
 tilesight-tilelang-source examples/kernels/gqa.py:build_kernel \
+  --target sm_90a \
   --factory-args "@examples/configs/gqa-h200-8192.json" \
   --output gqa.json --report-html gqa.html --report-tables gqa-tables
 ```

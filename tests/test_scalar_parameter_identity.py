@@ -221,6 +221,9 @@ def test_public_api_passes_positional_runtime_scalars_to_shared_parser(monkeypat
     source = SimpleNamespace(bundle=SimpleNamespace(semantic=semantic))
     params = [Parameter('buffer'), *(Parameter('alpha') for _ in range(3))]
     prim = SimpleNamespace(params=params, buffer_map={params[0]: object()})
+    monkeypatch.setattr(api, 'capture_kernel_ir', lambda *a, **k: SimpleNamespace(
+        middle_prim_func=prim,
+        device_prim_func=SimpleNamespace(attrs={'target': SimpleNamespace(attrs={'arch': 'sm_90'})})))
     monkeypatch.setattr(api, 'build_source_dag', lambda *a, **k: source)
     class ReachedValues(Exception):
         pass

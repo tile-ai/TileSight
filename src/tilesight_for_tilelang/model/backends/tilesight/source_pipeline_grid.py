@@ -16,8 +16,8 @@ from tilesight_for_tilelang.model.work.source import resolve_source_dimension, r
 from tilesight_for_tilelang.contracts.schema import MmaLoweringPolicyEvidence
 
 SOURCE_RESIDENCY_ASSUMPTIONS = (
-    "source threads and declared shared allocation plus 1 KiB per CTA bound capacity; register limits are unknown",
-    "an exact source sm_90 WGMMA selection uses the H200 one-CTA residency assumption, not a measured register limit",
+    "selected execution environment and a separate legacy 1 KiB model margin bound capacity; register limits are unknown",
+    "WGMMA evidence uses the H200 one-CTA residency assumption, not a measured register limit",
     "multi-CTA resource_bound is nonconstructive, not an exact concurrent CTA schedule",
     "phase Timing and resource service remain per CTA at nominal per-SM capacity; no additional SM or CTA scaling",
     "nominal per-SM memory service is reused in the tail; no wave-specific throughput calibration",
@@ -59,25 +59,32 @@ def _h200_wgmma_residency_evidence(source):
 
 
 def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=None, buffer_shape_overrides=None):
+    from tilesight_for_tilelang.model.frontend.device_execution import validate_device_execution
+    compiled = validate_device_execution(source, parameters, buffer_shape_overrides, scalar_buffer_values)
     semantic = source.bundle.semantic
     if semantic.launch is None:
         raise ValueError("source pipeline requires a single static launch")
     values = resolve_source_integer_bindings(
         semantic, dict(parameters or {}), scalar_buffer_values
     )
-    grid = tuple(resolve_source_dimension(n, values) for n in semantic.launch.grid)
-    block = tuple(resolve_source_dimension(n, values) for n in semantic.launch.block)
+    grid = compiled.grid if compiled else tuple(resolve_source_dimension(n, values) for n in semantic.launch.grid)
+    block = compiled.block if compiled else tuple(resolve_source_dimension(n, values) for n in semantic.launch.block)
     if any(type(n) is not int or n <= 0 for n in (*grid, *block)):
         raise ValueError("source pipeline launch dimensions remain unknown")
     allocations = []
-    for buffer in semantic.buffers:
+    compiler_shared = compiled is not None and compiled.field_source("shared")[0] == "compiler_device_ir"
+    for buffer in (() if compiler_shared else semantic.buffers):
         if buffer.scope not in {"shared", "dynamic_shared", "barrier"}:
             continue
         shape = tuple(resolve_source_dimension(n, values) for n in buffer.shape)
         if any(type(n) is not int or n < 0 for n in shape):
             raise ValueError(f"unknown_source_shared_allocation:{buffer.id}")
         allocations.append((buffer.id, ceil(prod(shape) * dtype_bytes(buffer.dtype))))
+    if compiler_shared:
+        allocations = [(a.allocation_id, a.declared_bytes) for a in compiled.allocations]
     shared = sum(size for _, size in allocations)
+    if compiled and shared != compiled.selected_shared_bytes:
+        raise ValueError("selected shared input differs from prepared execution context")
     reserved = 1024
     allocated = shared + reserved
     threads = prod(block)
@@ -94,6 +101,10 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
     if source_capacity <= 0:
         raise ValueError("source launch exceeds configured H200 capacity")
     wgmma_evidence = _h200_wgmma_residency_evidence(source)
+    device_wgmma = compiled is not None and "cuda.wgmma" in compiled.mechanisms
+    if device_wgmma:
+        wgmma_evidence = ({"device_symbol": compiled.device_symbol, "instruction_identity": "cuda.wgmma",
+                          "target_arch": compiled.target_arch, "scope": "kernel_presence"},)
     residency = 1 if wgmma_evidence else source_capacity
     source_limiting_resources = tuple(
         k for k, v in capacities.items() if v == source_capacity
@@ -103,7 +114,13 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
         block,
         residency,
         {
-            "scope": "source capacity estimate with explicit H200 WGMMA residency policy; not measured occupancy",
+            "scope": ("compiler IR declarations with explicit model margin and H200 residency policy; not measured occupancy"
+                      if compiled else "source capacity estimate with explicit H200 WGMMA residency policy; not measured occupancy"),
+            "environment_source": ("compiler_device_ir" if compiled.status == "complete" else "compiler_and_middle_ir") if compiled else "source_estimate",
+            "device_execution": None if compiled is None else asdict(compiled),
+            "compiler_ir_shared_bytes": None if compiled is None else compiled.declared_shared_bytes,
+            "model_shared_margin_bytes": reserved,
+            "modeled_shared_capacity_bytes": allocated,
             "grid": grid,
             "block": block,
             "threads": threads,
@@ -125,7 +142,8 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
                 else "source_capacity.v1",
                 "is_hardware_limit": False,
                 "register_occupancy_estimated": False,
-                "matching_operations": wgmma_evidence,
+                "matching_operations": () if device_wgmma else wgmma_evidence,
+                "matching_device_mechanisms": wgmma_evidence if device_wgmma else (),
                 "assumption": (
                     "expected WGMMA execution is modeled at one resident CTA per SM; actual occupancy may differ"
                     if wgmma_evidence
@@ -140,8 +158,9 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
                 "fixed_reserved_bytes_per_cta": reserved,
                 "allocated_bytes_per_cta": allocated,
                 "carveout": "maximum official configurable_smem_capacity",
-                "staging": "source declarations counted once; no inferred lowering stage expansion",
-                "lifetime": "sum all declarations; no inferred lowering alias or lifetime reuse",
+                "staging": "final allocations counted once" if compiler_shared else "middle declarations counted once; no inferred lowering stage expansion",
+                "lifetime": "compiler pool reuse preserved; independent allocations added once; backend padding unknown" if compiler_shared else "sum middle declarations; no inferred lowering alias or lifetime reuse",
+                "margin_source": "legacy_model_assumption.v1; not compiler bytes or barrier storage",
             },
             "shared_capacity_bytes": int(arch.configurable_smem_capacity),
             "thread_and_block_limits_source": "existing H200 GPU registry",
@@ -154,6 +173,8 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
         from tilesight_for_tilelang.model.graph.synchronization import periodic_source_context_digest
         context = periodic_source_context_digest(replace(source, observed_inputs=None), parameters, buffer_shape_overrides, scalar_buffer_values)
         if context != inputs.context_digest:
+            if compiled:
+                raise ValueError("observed execution context conflicts with compiled workload")
             spatial = dict(result[3])
             spatial["observed_execution_decision"] = {"status": "not_applied", "reason": "execution_cost_context_mismatch", "context_digest": context}
             return grid, block, residency, spatial
@@ -175,6 +196,9 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
             residency_policy={"id": "observed_theoretical_capacity.v1", "is_hardware_limit": True,
                               "assumption": "NCU theoretical resource limits; actual submitted/supported capacity is in official grid results"},
             scope="observed theoretical launch capacity; not achieved occupancy",
+            environment_source="runtime_observation",
+            model_shared_margin_bytes=0,
+            modeled_shared_capacity_bytes=observed.allocated_smem_bytes,
             observation_digest=inputs.observation_digest,
         )
         return grid, block, actual_capacity, spatial

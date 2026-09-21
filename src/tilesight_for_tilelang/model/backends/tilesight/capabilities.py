@@ -22,7 +22,7 @@ from types import ModuleType
 from typing import Any
 
 TILESIGHT_SOURCE_ROOT_ENV = "TILESIGHT_SOURCE_ROOT"
-EXPECTED_TILESIGHT_REVISION = "48e4158459bee5df830ae4ab7dda541edaa3dc4d"
+EXPECTED_TILESIGHT_REVISION = "7dd2179f0e8f89039cd1296b184750cde759fa5d"
 CAPABILITY_SCHEMA_VERSION = "tilesight-h200-capability-ledger/v1"
 
 
@@ -381,7 +381,7 @@ def build_capability_ledger(
     return {
         "schema_version": CAPABILITY_SCHEMA_VERSION,
         "upstream": {
-            "repository": "https://github.com/tile-ai/TileSight",
+            "repository": "https://github.com/Hamerlate/TileSight",
             "revision": loaded.revision,
             "source_root_env": TILESIGHT_SOURCE_ROOT_ENV,
             "requires_clean_checkout": True,

@@ -198,11 +198,11 @@
       }
     ],
     "upstream": {
-      "repository": "https://github.com/tile-ai/TileSight",
+      "repository": "https://github.com/Hamerlate/TileSight",
       "requires_clean_checkout": true,
-      "revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+      "revision": "7dd2179f0e8f89039cd1296b184750cde759fa5d",
       "source_root_env": "TILESIGHT_SOURCE_ROOT"
     }
   },
-  "payload_sha256": "41dfb8df9e8ff2d1bf6c2cb97a71880cf2c08e78dae116865b9a1020999dd88c"
+  "payload_sha256": "2e1f0c43f36a5f40a84f5415abe0d85464d4363926caf4a7b67e275d13bca32e"
 }

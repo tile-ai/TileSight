@@ -17,6 +17,7 @@ from tilesight_for_tilelang.contracts.schema.physical import CompiledScheduleCon
 from tilesight_for_tilelang.contracts.schema.physical import PhysicalExecutionOverlay
 from tilesight_for_tilelang.contracts.schema.physical import RealizedExecutionTrace
 from tilesight_for_tilelang.contracts.schema.semantic import KernelPlan
+from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class AnalysisPlanBundle:
     compiled_constraints: CompiledScheduleConstraints | None = None
     resolved_schedule: ResolvedScheduleGraph | None = None
     realized_trace: RealizedExecutionTrace | None = None
+    device_execution: DeviceExecutionContext | None = None
     facts_digest: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -52,10 +54,18 @@ class AnalysisPlanBundle:
             "compiled_constraints",
             "resolved_schedule",
             "realized_trace",
+            "device_execution",
         ):
             object.__setattr__(self, name, _deep_immutable(getattr(self, name)))
         if type(self.semantic) is not KernelPlan:
             raise TypeError("AnalysisPlanBundle.semantic must be KernelPlan")
+        if self.device_execution is not None:
+            if type(self.device_execution) is not DeviceExecutionContext:
+                raise TypeError("device_execution must be DeviceExecutionContext")
+            if (self.device_execution.source_kernel_id != self.semantic.kernel_id
+                    or self.semantic.launch is None
+                    or self.device_execution.source_launch_id != self.semantic.launch.id):
+                raise ValueError("device environment belongs to a different source kernel/launch")
         _require_instance_tuple(
             "AnalysisPlanBundle.derived_evidence",
             self.derived_evidence,
@@ -133,6 +143,7 @@ class AnalysisPlanBundle:
                         "compiled_constraints": self.compiled_constraints,
                         "resolved_schedule": resolved,
                         "realized_trace": self.realized_trace,
+                        **({"device_execution": self.device_execution} if self.device_execution is not None else {}),
                     }
                 )
             ),

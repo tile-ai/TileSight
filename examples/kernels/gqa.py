@@ -451,7 +451,8 @@ def build_kernel(
         return main
 
 
-    return _gqa_dense_ws_kernel.get_tir(
+    from types import SimpleNamespace
+    return SimpleNamespace(prim_func=_gqa_dense_ws_kernel.get_tir(
         B=batch, H=heads, Hkv=heads_kv, D=head_dim, is_causal=is_causal,
         sm_scale=sm_scale, softcap=softcap, dtype=dtype,
-    )
+    ), pass_configs=_pc, compile_flags=_cf)

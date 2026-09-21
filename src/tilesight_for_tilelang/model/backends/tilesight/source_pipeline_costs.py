@@ -422,6 +422,8 @@ def bind_official_pipeline_costs(
     buffer_shape_overrides=None,
     scalar_buffer_values=None,
 ):
+    from tilesight_for_tilelang.model.frontend.device_execution import validate_device_execution
+    validate_device_execution(source_dag, parameter_bindings, buffer_shape_overrides, scalar_buffer_values)
     from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
 
     gaps = unproved_transfer_requests(source_dag, parameter_bindings=parameter_bindings,

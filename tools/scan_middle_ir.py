@@ -1,7 +1,8 @@
-"""Experimental pre-LowerTileOp scan of the frozen explicit TileOps suite.
+"""Official paired-IR scan of the frozen explicit TileOps suite.
 
-No Op.forward, device compilation, GPU execution, or model implementation patch.
-Each case has a separate process; unknown/error/timeout are retained as results.
+The adapter does not call device compilation or Op.forward. Builders must expose
+IR without compiling or querying GPUs themselves; this runner is not a Python
+sandbox. Each case has a process; unknown/error/timeout are retained as results.
 """
 
 import argparse
@@ -33,36 +34,6 @@ def packed(path, data):
         stream.write(data)
 
 
-def normalize_threads(func, tvm):
-    def post(node):
-        if (
-            isinstance(node, tvm.tirx.AttrStmt)
-            and str(node.attr_key) == "thread_extent"
-        ):
-            iv = node.node
-            if not isinstance(iv, tvm.tirx.IterVar) or not iv.thread_tag:
-                raise ValueError("thread_extent without a typed thread axis")
-            binding = tvm.tirx.IterVar(
-                tvm.ir.Range.from_min_extent(0, node.value),
-                iv.var,
-                tvm.tirx.IterVar.ThreadIndex,
-                iv.thread_tag,
-            )
-            return tvm.tirx.For(
-                iv.var,
-                0,
-                node.value,
-                tvm.tirx.ForKind.THREAD_BINDING,
-                node.body,
-                thread_binding=binding,
-            )
-        return node
-
-    return func.with_body(
-        tvm.tirx.stmt_functor.ir_transform(func.body, None, post, ["tirx.AttrStmt"])
-    )
-
-
 def worker(args):
     from tools.tileops_cases.core import build_source
 
@@ -75,7 +46,8 @@ def worker(args):
         status="running",
         stage="get_tir",
         seconds={},
-        boundary="before_LowerTileOp",
+        boundary="official_paired_ir_profile",
+        official_entry="model.api.prepare_source_primfunc/profile_prepared_source",
         gpu_execution=False,
     )
 
@@ -88,80 +60,28 @@ def worker(args):
     try:
         t = checkpoint("get_tir")
         jit, prim = build_source(case)
-        from tilelang import tvm
-        from tilelang.engine.lower import lower_to_host_device_ir
-
-        packed(
-            args.output / "source.json.gz",
-            tvm.ir.save_json(tvm.IRModule({"main": prim})),
-        )
         row["seconds"]["get_tir"] = time.perf_counter() - t
-        config = dict(getattr(jit, "pass_configs", None) or {})
-        flags = getattr(jit, "compile_flags", None)
-        if flags:
-            config["tl.device_compile_flags"] = flags
-        row["pass_configs"] = config
-        target = tvm.target.Target(
-            {"kind": "cuda", "arch": case["target"]["architecture"]}
-        )
-        row["target"] = str(target)
-        t = checkpoint("lower_to_checkpoint")
-        captures = []
-
-        class CheckpointReached(Exception):
-            pass
-
-        @tvm.ir.instrument.pass_instrument
-        class Capture:
-            def run_before_pass(self, mod, info):
-                if info.name.split(".")[-1] == "LowerTileOp":
-                    captures.append(tvm.ir.save_json(mod))
-                    raise CheckpointReached("intentional stop before LowerTileOp")
-
-        try:
-            with (
-                tvm.transform.PassContext(
-                    opt_level=3, config=config, instruments=[Capture()]
-                ),
-                target,
-            ):
-                lower_to_host_device_ir(prim, target=target)
-        except Exception:
-            # TVM can wrap Python callback exceptions. The capture proves that
-            # this is our deliberate stop, not a failed pass accepted as valid.
-            if len(captures) != 1:
-                raise
-        if len(captures) != 1:
-            raise ValueError("expected exactly one pre-LowerTileOp checkpoint")
-        packed(args.output / "middle.json.gz", captures[0])
-        row["middle_sha256"] = hashlib.sha256(captures[0].encode()).hexdigest()
-        mod = tvm.ir.load_json(captures[0])
-        funcs = list(mod.functions.values())
-        if len(funcs) != 1:
-            raise ValueError("checkpoint contains multiple PrimFuncs")
-        prim = normalize_threads(funcs[0], tvm)
-        row["seconds"]["lower_to_checkpoint"] = time.perf_counter() - t
-        t = checkpoint("semantic_graph")
-        from tilesight_for_tilelang.model.analysis import build_source_dag
-        from tilesight_for_tilelang.model.values.analysis import prepare_source_values
+        from tilesight_for_tilelang.model.api import prepare_source_primfunc, profile_prepared_source
         from tilesight_for_tilelang.model.work.source import project_source_work
-        from tilesight_for_tilelang.model.backends.tilesight.native import (
-            model_source_native_latency,
-        )
         from tilesight_for_tilelang.model.codec import encode_analysis_plan_bundle
-
-        source = build_source_dag(
-            prim,
-            kernel_id=case["id"],
-            target_arch=case["target"]["architecture"],
+        previous = ["prepare", time.perf_counter()]
+        def progress(stage):
+            now = time.perf_counter()
+            row["seconds"][previous[0]] = now - previous[1]
+            previous[:] = [stage, now]
+            checkpoint(stage)
+        prepared = prepare_source_primfunc(prim, builder=jit, kernel_id=case["id"], model_parameters={},
+            target={"kind": "cuda", "arch": case["target"]["architecture"]},
             source_ref=case["builder"]["path"] + ":" + case["builder"]["symbol"],
-        )
+            input_values=case.get("input_values", {}), progress=progress)
+        row["seconds"][previous[0]] = time.perf_counter() - previous[1]
+        for name, data in prepared.capture.artifacts:
+            packed(args.output / f"{name}.json.gz", data)
+        write(args.output / "capture.json", prepared.capture.payload())
+        source, bindings = prepared.source_dag, prepared.parameters
+        row["execution_environment"] = asdict(source.bundle.device_execution)
         row["assessment"] = asdict(source.assessment)
-        row["seconds"]["semantic_graph"] = time.perf_counter() - t
-        t = checkpoint("values_work")
-        source, bindings, _ = prepare_source_values(
-            source, {}, input_values=case.get("input_values", {})
-        )
+        t = checkpoint("work_report")
         packed(
             args.output / "bundle.json.gz",
             json.dumps(encode_analysis_plan_bundle(source.bundle)),
@@ -177,10 +97,12 @@ def worker(args):
                 o.access.status != "complete" for o in work.interpreted_operations
             ),
         )
-        row["seconds"]["values_work"] = time.perf_counter() - t
+        row["seconds"]["work_report"] = time.perf_counter() - t
         t = checkpoint("tilesight_native")
-        native = model_source_native_latency(source, parameter_bindings=bindings)
+        profile = profile_prepared_source(prepared)
+        native = profile.native
         payload = native.payload()
+        packed(args.output / "profile.json.gz", json.dumps(profile.payload()))
         packed(args.output / "native.json.gz", json.dumps(payload))
         row["seconds"]["tilesight_native"] = time.perf_counter() - t
         row.update(status=native.status, reason=native.reason)
@@ -240,9 +162,8 @@ def batch(args):
                     "TILELANG_DISABLE_CACHE",
                 )
             },
-            base_commit=subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], text=True
-            ).strip(),
+            base_commit=(subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo,
+                capture_output=True, text=True).stdout.strip() or None),
             file_sha256={
                 p.relative_to(repo).as_posix(): hashlib.sha256(
                     p.read_bytes()

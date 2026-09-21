@@ -38,6 +38,7 @@ class SourceProfilePayload(TypedDict):
     source_normalization: dict[str, Any] | None
     semantic_values: dict[str, Any]
     source_binding_context: dict[str, Any] | None
+    compiled_execution: dict[str, Any] | None
     execution_region_plan: dict[str, Any] | None
     tilesight_periodic: dict[str, Any]
     tilesight_native_latency: dict[str, Any]

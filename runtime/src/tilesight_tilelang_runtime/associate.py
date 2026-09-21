@@ -14,6 +14,9 @@ def select_inputs(observation, manifest, *, model_source_digest, model_context_d
     validate_observation(observation)
     request = observation["request"]
     captured_manifest = request.get("source_manifest", {})
+    if manifest.get("schema_version") == "tilesight-runtime-source-manifest/v3":
+        if request.get("target", {}).get("symbol") != manifest.get("device_kernel"):
+            raise ValueError("runtime target symbol differs from compiled device kernel")
     # The index is a presentation of source facts; source/IR/input identity is
     # checked independently so enriching the index cannot change workload identity.
     if identity_view(captured_manifest) != identity_view(manifest):
@@ -27,12 +30,18 @@ def select_inputs(observation, manifest, *, model_source_digest, model_context_d
     if "driver_runtime" in request:
         from .source_identity import verify_driver_runtime
         verify_driver_runtime(request["driver_runtime"], receipt)
+    if manifest.get("schema_version") == "tilesight-runtime-source-manifest/v3":
+        from .source_identity import verify_compiled_driver
+        verify_compiled_driver(manifest, receipt)
     if observation["status"] == "failed":
         raise ValueError("failed capture cannot supply model inputs")
     decisions = []
     execution = None
     traffic = []
     number = lambda key: metric(observation, key)
+    compiled_dynamic = manifest.get("execution_facts", {}).get("dynamic_shared_bytes")
+    if compiled_dynamic is not None and number("smem_dynamic") is not None and number("smem_dynamic") != compiled_dynamic:
+        raise ValueError("observed dynamic shared launch differs from compiled pool")
     dimensions = {kind: tuple(number(kind + "_" + axis) for axis in "xyz") for kind in ("grid", "block", "cluster")}
     if dimensions["cluster"] == (0, 0, 0) and number("cluster_size") == 0:
         dimensions["cluster"] = (1, 1, 1)

@@ -49,13 +49,13 @@ def model_worker(args):
     try:
         case, snapshot = find_case(args.case)
         boundary = 'source.get_tir'
-        _, prim = build_source(case)
+        jit, prim = build_source(case)
         script = prim.script()
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / 'kernel.tir.txt').write_text(script, encoding='utf-8')
         result['identity'] = identity(case, snapshot, script)
         boundary = 'model.profile_source_primfunc'
-        profile = profile_case(case, prim, args.tilesight_source_root)
+        profile = profile_case(case, prim, args.tilesight_source_root, builder=jit)
         write_json(args.output / 'profile.json', profile)
         result.update(status=profile['status'], latency=profile['results']['kernel_body_latency'],
                       profile_path='profile.json')

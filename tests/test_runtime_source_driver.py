@@ -26,15 +26,14 @@ def test_unresolved_or_invalid_shape_fails_before_compile(shape, bindings):
         input_specs(prim(shape), bindings)
 
 
-def test_scalar_abi_and_unresolved_compiler_attributes_are_explicit():
+def test_scalar_abi_is_explicit_and_input_specs_do_not_resolve_compile_options():
     value = prim((16,))
     value.params = ("n", "q")
     with pytest.raises(ValueError, match="scalar ABI"):
         input_specs(value, {"n": 16})
     value = prim((16,))
     value.attrs["tilelang_compile_flags"] = ["-O3"]
-    with pytest.raises(ValueError, match="compile attributes"):
-        input_specs(value, {})
+    assert input_specs(value, {})[0]["shape"] == [16]
 
 
 def test_compile_options_are_explicit_and_keep_flag_order():

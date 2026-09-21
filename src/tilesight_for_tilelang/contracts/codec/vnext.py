@@ -13,6 +13,7 @@ from tilesight_for_tilelang.contracts.schema.graph import AcceptedGraphConstruct
 from tilesight_for_tilelang.contracts.schema.graph import AccessCanonicalizationEvidence
 from tilesight_for_tilelang.contracts.schema.graph import ActorIntentEvidence
 from tilesight_for_tilelang.contracts.schema.bundle import AnalysisPlanBundle
+from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, DeviceSharedAllocation
 from tilesight_for_tilelang.contracts.schema.semantic import BufferAccessFact
 from tilesight_for_tilelang.contracts.schema.graph import CandidateScheduleAction
 from tilesight_for_tilelang.contracts.schema.physical import CompiledScheduleConstraints
@@ -83,6 +84,8 @@ MAP_TAG = "$map"
 
 def _type_registry() -> dict[str, type[Any]]:
     return {
+        "DeviceExecutionContext": DeviceExecutionContext,
+        "DeviceSharedAllocation": DeviceSharedAllocation,
         "Diagnostic": Diagnostic,
         "FactSource": FactSource,
         "AcceptedGraphConstructionHints": AcceptedGraphConstructionHints,
@@ -217,6 +220,10 @@ def _decode(value: Any, registry: Mapping[str, type[Any]]) -> Any:
     contract_fields = fields(contract)
     expected = {TYPE_TAG, *(item.name for item in contract_fields)}
     actual = set(value)
+    if type_name == "AnalysisPlanBundle" and "device_execution" not in actual:
+        # Historical source-only bundles have no compiler context to authorize.
+        value = {**value, "device_execution": None}
+        actual = set(value)
     if actual != expected:
         raise ValueError(
             f"{type_name} fields mismatch: missing={sorted(expected - actual)}, "

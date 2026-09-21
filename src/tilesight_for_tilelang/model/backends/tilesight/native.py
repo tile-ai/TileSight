@@ -753,7 +753,7 @@ def _build_static_official_ir(
         active_phase_ids=frozenset(work_phases),
         semantic_loop_ids=annotation.semantic_loop_ids,
     )
-    semantic_launch = source_dag.bundle.semantic.launch
+    semantic_launch = source_dag.bundle.device_execution or source_dag.bundle.semantic.launch
     if semantic_launch is None:
         raise ValueError("static native projection needs one semantic launch")
     if any(type(value) is not int or value <= 0 for value in semantic_launch.grid):
@@ -883,7 +883,7 @@ def _build_serial_official_ir(
 ) -> tuple[Any, Any, SourceRegionProjection, tuple[PhaseTimingBinding, ...]]:
     """Build an official finite model when no periodic proof exists."""
 
-    semantic_launch = source_dag.bundle.semantic.launch
+    semantic_launch = source_dag.bundle.device_execution or source_dag.bundle.semantic.launch
     if semantic_launch is None:
         raise ValueError("serialized official projection needs one semantic launch")
     grid = launch_grid or semantic_launch.grid
@@ -1797,7 +1797,7 @@ def _model_persistent_class(
     regions = loaded.modules["tilesight.tilesight_new_api.regions"]
     kernel = frontend.Kernel(f"persistent_source_class_{loop_range}")
     periodic = loaded.modules["tilesight.fused_op_pipeline_wave.periodic_schedule"]
-    semantic_launch = source_dag.bundle.semantic.launch
+    semantic_launch = source_dag.bundle.device_execution or source_dag.bundle.semantic.launch
     if semantic_launch is None:
         raise ValueError("persistent class needs a semantic launch")
     # This models one class work unit, not the physical persistent grid.
@@ -3184,6 +3184,9 @@ def model_source_native_latency(
     execution_region_plan: ExecutionRegionPlan | None = None,
 ) -> SourceNativeLatencyProjection:
     """Return generic finite/static-grid latency using only official costs."""
+
+    from tilesight_for_tilelang.model.frontend.device_execution import validate_device_execution
+    validate_device_execution(source_dag, parameter_bindings, buffer_shape_overrides, scalar_buffer_values)
 
     from tilesight_for_tilelang.model.graph.synchronization import (
         asynchronous_source_requirements, existing_periodic_async_coverage,

@@ -27,11 +27,13 @@ class RuntimeSuiteTests(unittest.TestCase):
         self.assertEqual(len({r['id'] for r in result['kernels']}), len(result['kernels']))
 
     def test_entry_returns_same_builder_prim(self):
-        case = {'id': 'fixed', 'input_values': {'n': 8}}
+        case = {'id': 'fixed', 'input_values': {'n': 8}, 'target': {'architecture': 'sm_90a'}}
         prim = object()
         with patch('tools.tileops_cases.run.find_case', return_value=(case, {})), \
              patch.object(core, 'build_source', return_value=(None, prim)):
-            self.assertIs(source_entry.source_case('fixed', n=8), prim)
+            selected = source_entry.source_case('fixed', n=8)
+            self.assertIs(selected.prim_func, prim)
+            self.assertIsNone(selected.target)  # explicit caller target remains a request, not fabricated builder metadata
             with self.assertRaises(ValueError):
                 source_entry.source_case('fixed', n=9)
 

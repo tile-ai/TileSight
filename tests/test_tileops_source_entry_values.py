@@ -29,7 +29,7 @@ def test_frozen_nested_values_and_reordered_mapping_use_original_builder():
     prim = object()
     with patch('tools.tileops_cases.run.find_case', return_value=(case, {})), \
          patch.object(core, 'build_source', return_value=(None, prim)) as build:
-        assert source_entry.source_case(**frozen_arguments('fixed', reordered)) is prim
+        assert source_entry.source_case(**frozen_arguments('fixed', reordered)).prim_func is prim
         build.assert_called_once_with(case)
     assert case['input_values'] == VALUES
 
@@ -90,5 +90,5 @@ def test_all_registered_cases_survive_freezing_without_building_kernels():
              patch.object(core, 'build_source', return_value=(None, prim)) as build:
             assert source_entry.source_case(**frozen_arguments(
                 case['id'], case.get('input_values', {}),
-            )) is prim, case['id']
+            )).prim_func is prim, case['id']
             build.assert_called_once_with(case)

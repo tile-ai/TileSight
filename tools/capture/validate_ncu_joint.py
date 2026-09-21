@@ -24,8 +24,8 @@ def main():
     from tilesight_tilelang_runtime.contracts import artifact, read_json, write_json
     from tilesight_tilelang_runtime.joint import prepare_manifest, run_joint
     from tilesight_tilelang_runtime.report import build_report, export_report
-    from tilesight_for_tilelang.contracts.core import KernelEntry
-    from tilesight_for_tilelang.model.frontend.entry import resolve_kernel_entry
+    from tilesight_for_tilelang.model.api import prepare_source_file
+    from tilesight_tilelang_runtime.source_identity import compiled_driver_options
     from source_driver_contract import input_specs, validate_compile_options
 
     config = read_json(args.config)
@@ -40,15 +40,20 @@ def main():
         result = {"case": case["id"], "entry": entry, "directory": str(directory)}
         stop = False
         try:
-            manifest = prepare_manifest(entry)
+            supplied_options = validate_compile_options(case.get("runtime_compile_options", {}))
+            for key, value in supplied_options.items():
+                if key in entry and entry[key] != value:
+                    raise ValueError("runtime compile option conflicts with model entry: " + key)
+                entry[key] = value
+            prepared = prepare_source_file(**entry)
+            manifest = prepare_manifest(entry, prepared=prepared)
             # The exported GPU name need not equal PrimFunc.global_symbol.
             # Require an explicit target; do not guess a compiler suffix.
             symbol = case["target_symbol"]
-            resolved = resolve_kernel_entry(KernelEntry(file=entry["file"], function=entry["function"],
-                factory_args=entry["factory_args"], specialization=entry.get("specialization", {}),
-                prim_func_name=entry.get("prim_func_name"), source_root=entry.get("source_root")))
-            specs = input_specs(resolved.prim_func, entry["factory_args"])
-            options = validate_compile_options(case.get("runtime_compile_options", {}))
+            if symbol != manifest["device_kernel"]:
+                raise ValueError("configured runtime symbol differs from captured device kernel")
+            specs = input_specs(prepared.capture.source_prim_func, entry["factory_args"])
+            options = compiled_driver_options(manifest)
             options_path = directory / "compile-options.json"
             write_json(options_path, options)
             entry_path = directory / "entry.json"

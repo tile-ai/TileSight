@@ -24,17 +24,20 @@ def write(path, value):
 
 def prepare(args):
     from tools.tileops_cases.run import find_case
-    from tilesight_tilelang_runtime.joint import prepare_manifest, load_profile
+    from tilesight_tilelang_runtime.joint import prepare_manifest
+    from tilesight_for_tilelang.model.api import prepare_source_file, profile_prepared_source
     case, _ = find_case(args.case)
     directory = args.output.resolve()
     directory.mkdir(parents=True, exist_ok=False)
     entry = {'file': str(Path(__file__).with_name('source_entry.py').resolve()), 'function': 'source_case',
              'factory_args': {'case_id': case['id'], **case['input_values']}, 'specialization': {},
              'kernel_id': case['id'], 'input_values': case['input_values'],
+             'target': {'kind': 'cuda', 'arch': case['target']['architecture']},
              'tilesight_source_root': args.tilesight_source_root}
     write(directory / 'entry.json', entry)
-    write(directory / 'manifest.json', prepare_manifest(entry))
-    profile = load_profile(entry)
+    prepared = prepare_source_file(**entry)
+    write(directory / 'manifest.json', prepare_manifest(entry, prepared=prepared))
+    profile = profile_prepared_source(prepared, tilesight_source_root=args.tilesight_source_root)
     payload = profile.payload()
     write(directory / 'profile.json', payload)
     if payload['status'] != 'complete':
@@ -48,10 +51,7 @@ def prepare(args):
         expected = read(args.baseline / 'profile.json')['results']['kernel_body_latency']['seconds']
         if actual != expected:
             raise ValueError(f'file-entry baseline differs: {actual} != {expected}')
-    from tilesight_for_tilelang.model.frontend.entry import resolve_kernel_entry
-    from tilesight_for_tilelang.contracts.core import KernelEntry
-    prim = resolve_kernel_entry(KernelEntry(file=entry['file'], function=entry['function'],
-                                          factory_args=entry['factory_args'])).prim_func
+    prim = prepared.capture.source_prim_func
     sha = hashlib.sha256(prim.script().encode()).hexdigest()
     (directory / 'kernel.tir.txt').write_text(prim.script(), encoding='utf-8')
     if args.baseline and sha != read(args.baseline / 'result.json')['identity']['primfunc_sha256']:
@@ -85,10 +85,16 @@ def runtime_state(directory, warmup):
     jit, prim = build_source(case)
     if hashlib.sha256(prim.script().encode()).hexdigest() != read(directory / 'baseline-check.json')['primfunc_sha256']:
         raise ValueError('runtime TIR changed after pure baseline check')
-    options = configuration(jit, case)
-    compiled = jit.compile(**case['builder']['tir_arguments'])
-    if hashlib.sha256(compiled.prim_func.script().encode()).hexdigest() != read(directory / 'baseline-check.json')['primfunc_sha256']:
-        raise ValueError('compiled high-level TIR differs from modeled source')
+    from tilesight_for_tilelang.model.frontend.capture import compile_identity, compiler_identity
+    from tilesight_tilelang_runtime.source_identity import compiled_driver_options
+    from tools.capture.source_driver_contract import compile_captured_source
+    manifest = read(directory / 'manifest.json')
+    options = compiled_driver_options(manifest)
+    actual, _, _ = compile_identity(prim, builder=jit, target=entry['target'])
+    if actual != manifest['compile_identity']:
+        raise ValueError('runtime builder compiler configuration changed')
+    compiled = compile_captured_source(prim, manifest, out_idx=jit.out_idx,
+                                       execution_backend=jit.execution_backend)
     resolved_options = {'target': str(compiled.target),
                         'execution_backend': compiled.execution_backend}
     functions = compiled.artifact.device_mod.functions
@@ -141,6 +147,7 @@ def runtime_state(directory, warmup):
         '--query-gpu=name,uuid,clocks.current.sm,clocks.current.memory,driver_version',
         '--format=csv,noheader,nounits'], text=True).strip()
     runtime = {'target_symbol': symbols[0], 'inputs': specs, 'compile_options': options,
+               'compiler_identity': compiler_identity(),
                'resolved_compile_options': resolved_options,
         'case_input_recipe': case['inputs'], 'input_values': case['input_values'],
         'runtime_scalars': case.get('runtime_scalars', {}),
@@ -182,6 +189,7 @@ def driver(args):
         'sm_count': state['sm_count'], 'warmup': args.warmup, 'target_calls': 1,
         'tilelang_version': tilelang.__version__, 'environment': state['environment'],
         'runtime_inputs': state['inputs'], 'runtime_compile_options': state['compile_options'],
+        'runtime_compiler_identity': state['compiler_identity'],
         'resolved_compile_options': state['resolved_compile_options'],
         'compile_options_artifact': artifact(directory / 'compile-options.json'),
         'case_input_recipe': state['case_input_recipe'], 'input_values': state['input_values'],

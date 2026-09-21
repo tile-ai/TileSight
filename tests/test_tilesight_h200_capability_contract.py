@@ -154,7 +154,7 @@ class TileSightH200CapabilityContractTest(unittest.TestCase):
     def test_source_cli_reports_input_failure_without_parsing_third_party_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "report.json"
-            exit_code = source_cli_main(["missing-colon", "--output", str(output)])
+            exit_code = source_cli_main(["missing-colon", "--target", "sm_90a", "--output", str(output)])
             payload = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(exit_code, 2)
         self.assertEqual(payload["status"], "failed")
@@ -1421,6 +1421,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
             exit_code = source_cli_main(
                 [
                     str(REPO_ROOT / "tests/fixtures/source_examples/kernels/gemm.py") + ":build_kernel",
+                    "--target", "sm_90a",
                     "--factory-args",
                     '{"m":8192,"n":8192,"k":8192}',
                     "--specialization",

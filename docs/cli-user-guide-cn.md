@@ -5,7 +5,7 @@
 ## 命令行
 
 ```bash
-tilesight-tilelang-source FILE:FUNCTION --output report.json
+tilesight-tilelang-source FILE:FUNCTION --target sm_90a --output report.json
 tilesight-tilelang-source --help
 ```
 
@@ -17,6 +17,8 @@ tilesight-tilelang-source --help
 | `--specialization JSON或@FILE` | 调度/特化参数，默认空对象 |
 | `--input-values JSON或@FILE` | 影响工作量或控制数量的显式输入值证据，默认空对象 |
 | `--prim-func NAME` | 需要明确选中时指定PrimFunc |
+| `--target sm_90a` | 必需；明确 CUDA 架构，不通过 GPU 自动推断 |
+| `--target-host`、`--pass-configs JSON或@FILE`、`--compile-flag` | 编译配置；重复 `--compile-flag` 保留顺序，与 builder/PrimFunc 配置冲突时拒绝 |
 | `--kernel-id ID` | 报告中的kernel标识；不是更改模型规则的开关 |
 | `--tilesight-source-root PATH` | 固定TileSight checkout绝对路径；否则读取 `TILESIGHT_SOURCE_ROOT` |
 | `--output FILE` | 必需；结果JSON路径 |
@@ -47,6 +49,7 @@ result = profile_source_file(
     "kernel.py",
     function="build_kernel",
     factory_args={"n": 8192},
+    target={"kind": "cuda", "arch": "sm_90a"},
     specialization={},
     input_values={},
     tilesight_source_root="/absolute/path/to/TileSight",
@@ -66,6 +69,7 @@ result = profile_source_primfunc(
     prim_func,
     kernel_id="example",
     model_parameters={"n": 8192},
+    target={"kind": "cuda", "arch": "sm_90a"},
     specialization={},
     input_values={},
 )
@@ -74,6 +78,14 @@ result = profile_source_primfunc(
 该函数另外接受 `source_ref`、`tilesight_source_root`、`runtime_arguments`。后者是模型读取必要输入证据的参数，不会启动runtime执行器。现场 `SourceTileSightProfile` 属于model；跨进程或交给新report包时传 `payload()`。字段权威位置见[数据格式](data-contracts.md)。
 
 ## 状态与排错
+
+正式入口共同调用一次 `lower_to_host_device_ir`，在 `LowerTileOp` 前保留逻辑树，并关联同次最终 host/device kernel。可靠执行字段优先用 device 事实；暂缺证据可逐字段回退本次中间层估计，报告保存来源与原因。lowering 失败、输入/配置冲突和多 launch 归属不明仍拒绝，不返回原始 `get_tir` 旧路径。编译环境部分完成不等于逻辑模型失败，R2a 的未证明 active 请求拒绝保持不变。
+
+文件入口会执行用户模块 import、factory 和 get_tir；它们必须只构造 IR，不能自行调用 JIT 编译或查询/执行 GPU。公共分析流水线本身不调用 codegen，但不是任意 Python 的隔离沙箱；隐藏 GPU 也不阻止 factory 进行离线 NVCC 编译。已知提前编译或 import 查询硬件的入口不属于本轮支持范围，须先修正入口，不能靠模型 fallback 掩盖。全仓发现的具体边界见[验证记录](validation/device-execution-context-validation-20260921-cn.md)。
+
+`prepare_source_file` / `prepare_source_primfunc` 可在不计费时取得同一准备对象；`profile_prepared_source` 与 runtime manifest 复用它。序列化执行上下文不自带可信开关：直接成本入口仅接受当前进程已核验完整 capture 的上下文；跨进程需要重新捕获或携带完整 capture 重新验证，不启用持久 capture 缓存。Python 工厂构造参数保留在身份中，不作为同名内部循环轴赋值。
+
+本分支固定 TileSight preview `7dd2179f0e8f89039cd1296b184750cde759fa5d`，仍用既有 DAG / `model_native` 接口，尚未迁移 `Program/analyze`。
 
 source生产端状态为 `complete`、`semantic_incomplete` 或 `projection_unsupported`。CLI还可能产生failed对象。complete仅说明本次请求的既有模型路径完成，不是测量准确率承诺。
 

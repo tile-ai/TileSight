@@ -874,5 +874,8 @@ def periodic_source_context_digest(
             shapes or {},
             scalars or {},
         )
+    compiled = getattr(source_dag.bundle, "device_execution", None)
+    if compiled is not None:
+        context = (*context, compiled)
     observed = getattr(source_dag, "observed_inputs", None)
     return content_digest(context if observed is None else (*context, observed))

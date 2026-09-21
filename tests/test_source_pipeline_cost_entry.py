@@ -232,6 +232,7 @@ def test_grid_bridge_uses_official_resource_bound(official, monkeypatch):
 
 
 def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
+    from dataclasses import dataclass
     from tilesight_for_tilelang import source_profile as module
     from tilesight_for_tilelang.models import EntryArtifact
 
@@ -250,14 +251,24 @@ def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
 
     def resolve(entry):
         seen["entry"] = entry
-        return SimpleNamespace(prim_func="prim", artifact=artifact)
+        return SimpleNamespace(prim_func="prim", artifact=artifact, builder="builder", ir_module=None)
 
-    def profile(prim, **kwargs):
-        seen["kwargs"] = kwargs
-        return module.SourceTileSightProfile("complete", {}, None, None, None, None)
+    @dataclass(frozen=True)
+    class Prepared:
+        entry: dict
+        file_request_json: str | None = None
+
+    def prepare(prim, **kwargs):
+        seen["prepare_kwargs"] = kwargs
+        return Prepared({})
+
+    def profile(prepared, **kwargs):
+        seen["cost_kwargs"] = kwargs
+        return module.SourceTileSightProfile("complete", prepared.entry, None, None, None, None)
 
     monkeypatch.setattr(module, "resolve_kernel_entry", resolve)
-    monkeypatch.setattr(module, "profile_source_primfunc", profile)
+    monkeypatch.setattr(module, "prepare_source_primfunc", prepare)
+    monkeypatch.setattr(module, "profile_prepared_source", profile)
     root = tmp_path / "kernel_package_root"
     backend = str(tmp_path / "official_tilesight")
     result = module.profile_source_file(
@@ -269,8 +280,9 @@ def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
         input_values={"dimension": 8192},
     )
     assert seen["entry"].source_root == str(root)
-    assert seen["kwargs"]["tilesight_source_root"] == backend
-    assert seen["kwargs"]["input_values"] == {"dimension": 8192}
+    assert seen["cost_kwargs"]["tilesight_source_root"] == backend
+    assert seen["prepare_kwargs"]["input_values"] == {"dimension": 8192}
+    assert seen["prepare_kwargs"]["builder"] == "builder"
     assert result.entry["source_root"] == str(root.resolve())
 
 

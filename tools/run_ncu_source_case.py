@@ -20,20 +20,22 @@ def main():
     import torch
     from tilesight_tilelang_runtime.contracts import artifact, read_json, write_json
     from tilesight_tilelang_runtime.joint import prepare_manifest
-    from tilesight_tilelang_runtime.source_identity import receipt_identity_fields
-    from tilesight_for_tilelang.contracts.core import KernelEntry
-    from tilesight_for_tilelang.model.frontend.entry import resolve_kernel_entry
-    from capture.source_driver_contract import input_specs, validate_compile_options
+    from tilesight_tilelang_runtime.source_identity import receipt_identity_fields, compiled_driver_options
+    from tilesight_for_tilelang.model.api import prepare_source_file
+    from tilesight_for_tilelang.model.frontend.capture import compiler_identity
+    from capture.source_driver_contract import input_specs, validate_compile_options, compile_captured_source
     entry = read_json(args.entry)
-    manifest = prepare_manifest(entry)
-    resolved = resolve_kernel_entry(KernelEntry(file=entry["file"], function=entry["function"], factory_args=entry["factory_args"],
-        specialization=entry.get("specialization", {}), prim_func_name=entry.get("prim_func_name"), source_root=entry.get("source_root")))
-    prim = resolved.prim_func
+    prepared = prepare_source_file(**entry)
+    manifest = prepare_manifest(entry, prepared=prepared)
+    prim = prepared.capture.source_prim_func
     specs = input_specs(prim, entry["factory_args"])
-    options = validate_compile_options(read_json(args.compile_options) if args.compile_options else {})
+    expected_options = compiled_driver_options(manifest)
+    options = validate_compile_options(read_json(args.compile_options) if args.compile_options else expected_options)
+    if options != expected_options:
+        raise ValueError("driver compile options differ from the prepared compiler configuration")
     options_artifact = artifact(args.compile_options) if args.compile_options else None
     dtypes = [getattr(torch, item["dtype"]) for item in specs]
-    compiled = tilelang.compile(prim, out_idx=[], **options)
+    compiled = compile_captured_source(prim, manifest, out_idx=[])
     buffers = []
     for spec, dtype in zip(specs, dtypes):
         value = torch.zeros(tuple(spec["shape"]), dtype=dtype, device="cuda")
@@ -59,6 +61,7 @@ def main():
         "sm_count": properties.multi_processor_count, "warmup": args.warmup, "target_calls": 1,
         "tilelang_version": tilelang.__version__, "environment": environment, "input_initialization": "zero except declared uniform_tensor values",
         "runtime_inputs": actual_specs, "runtime_compile_options": options,
+        "runtime_compiler_identity": compiler_identity(),
         "compile_options_artifact": options_artifact,
         "correctness_validation": "not_run; this driver attests capture identity, not numerical accuracy"})
     torch.cuda.cudart().cudaProfilerStart()

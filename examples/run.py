@@ -45,6 +45,7 @@ def entry_for(name, tilesight):
         "factory_args": read(ROOT / "configs" / factory),
         "specialization": read(ROOT / "configs" / schedule) if schedule else {},
         "tilesight_source_root": str(Path(tilesight).resolve()),
+        "target": {"kind": "cuda", "arch": "sm_90a"},
     }
 
 

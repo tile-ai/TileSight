@@ -102,7 +102,7 @@ def bind_partitioned_pipeline_costs(
     grid, _, residency, spatial = source_launch_residency(
         source, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides,
     )
-    cluster = source.bundle.semantic.launch.cluster
+    cluster = (getattr(source.bundle, "device_execution", None) or source.bundle.semantic.launch).cluster
     if (residency != 1 or prod(grid) > int(arch.sm_count)
             or prod(grid) != partition.cta_count
             or (cluster is not None and any(n != 1 for n in cluster))):
@@ -155,7 +155,7 @@ def bind_contextual_pipeline_costs(
     grid, _, residency, spatial = source_launch_residency(
         source, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides,
     )
-    cluster = source.bundle.semantic.launch.cluster
+    cluster = (getattr(source.bundle, "device_execution", None) or source.bundle.semantic.launch).cluster
     if (residency != 1 or prod(grid) > int(arch.sm_count)
             or (cluster is not None and any(n != 1 for n in cluster))):
         raise ValueError("nonuniform_pipeline_requires_single_resident_single_wave_singleton_cluster")

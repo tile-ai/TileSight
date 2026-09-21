@@ -1,6 +1,6 @@
 # TileSight for TileLang
 
-从 TileLang Python kernel 的高层 TIR 提取 tile 操作、工作量和依赖，交给 TileSight 的官方 H200 成本、缓存与流水分析，输出性能估计和报告。另有独立 NCU 组件，用于实测报告及采用合格观测后的联合预测。
+从同一次 TileLang lowering 的中间 TIR 提取 tile 操作、工作量和依赖，从最终 device IR 提取 kernel 执行环境，交给 TileSight 的 H200 成本、缓存与流水分析。模型路径不生成 CUDA/PTX、不运行 GPU。另有独立 NCU 组件，用于实测报告及采用合格观测后的联合预测。
 
 分析对象是一个明确选中的 kernel 及其输入、配置，不是整个 Op.forward。模型结果不是 GPU 实测；取得 TIR 也不等于所有工作量、访问和同步信息均已支持。当前边界见[支持说明](docs/support-status-cn.md)。
 
@@ -50,6 +50,7 @@ python -m pip install ./runtime
 
 ```bash
 tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
+  --target sm_90a \
   --factory-args "@examples/configs/gemm-h200-8192-shape.json" \
   --specialization "@examples/configs/gemm-h200-8192-schedule.json" \
   --tilesight-source-root /absolute/path/to/TileSight \
@@ -71,6 +72,7 @@ result = profile_source_file(
     "examples/kernels/gemm.py",
     function="build_kernel",
     factory_args=shape,
+    target={"kind": "cuda", "arch": "sm_90a"},
     specialization=schedule,
     tilesight_source_root="/absolute/path/to/TileSight",
 )

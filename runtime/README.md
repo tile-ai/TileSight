@@ -74,6 +74,7 @@ entry.json 是现有 `profile_source_file` 的关键字参数对象，例如：
   "file": "/absolute/repo/examples/kernels/gelu.py",
   "function": "build_kernel",
   "factory_args": {"N_total": 67108864, "threads": 128, "num_per_thread": 16, "dtype": "bfloat16"},
+  "target": {"kind": "cuda", "arch": "sm_90a"},
   "tilesight_source_root": "/absolute/TileSight"
 }
 ```
@@ -85,12 +86,12 @@ tilesight-tilelang-runtime joint --entry entry.json --observation capture-002/ob
 tilesight-tilelang-runtime report --observation capture-002/observation.json --joint joint.json --output joint-report
 ```
 
-prepare 只运行源 frontend/normalization/values，输出 tile 操作、Phase、依赖、buffer 索引；
-不查询 GPU、不调用成本模型。joint 重新生成原始纯模型结果，再运行相同正式 TileSight
+prepare 运行一次纯 IR lowering，同时取得 pre-LowerTileOp 逻辑与最终 host/device 执行环境，输出 tile 操作、Phase、依赖、buffer 索引；
+不查询 GPU、不生成 CUDA/PTX、不调用成本模型。joint 生成一次准备对象并复用于 manifest、baseline 和观测重算，再运行相同正式 TileSight
 Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两套结果。
 
 联合 capture 需要 driver receipt：request 的 `driver_receipt_path` 指向 driver 产生的 JSON，
-新 receipt v2 包含 driver 独立取得的 `source_manifest`、其完整 `manifest_digest`、稳定投影的 `manifest_identity_digest`、`source_identity`、GPU UUID/name/SM数、warmup、target_calls=1。不能把请求摘要复制到 driver 收据来代替实际解析。
+新 receipt v3 包含 driver 独立取得的 `source_manifest`、其完整 `manifest_digest`、`manifest_identity_digest`、`source_identity`、实际 compiler 构建与有效编译配置、GPU UUID/name/SM数、warmup、target_calls=1。不能把请求摘要复制到 driver 收据来代替实际解析。
 附带的 `tools/run_ncu_source_case.py` 复用源入口并编译一个静态 PrimFunc，可作为示例 driver；
 请求 command 使用该脚本的 `--entry`、`--receipt`、`--warmup`，并用 profile_from_start=off。
 它分配全部显式 buffer（默认零，可应用 uniform_tensor 输入），不做数值正确性验证；
@@ -99,9 +100,9 @@ Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两�
 
 跨进程 manifest 的 stable_source/context 摘要涵盖源码、入口选择、factory/specialization、
 规范化 IR、有效参数/输入/形状；完整 bundle/context 摘要用于本次联合执行内。
-prepare 默认生成 manifest v2：原 TVM structural hash 放在 `process_evidence`，不作为跨进程身份；它可能依赖进程内对象。`source_index` 也是进程内展示索引。两者仍纳入各自原始 manifest 的完整摘要，但不参加稳定投影的比较，其余配置字段仍必须相同。
+prepare 默认生成 manifest v3，加入精确 target/host/pass/flags/compiler 身份、同次 source/middle/normalized/host/device 完整产物摘要、device kernel 与各字段事实/回退来源。原 TVM structural hash 放在 `process_evidence`，`source_index` 是展示索引；其余配置和产物身份必须精确相同。若 fresh capture 的 IR 摘要变化，明确拒绝复用，不删除 layout 或近似匹配。持久 capture 缓存禁用。此 JSON driver/joint 路径明确拒绝 live `runtime_arguments`；应提供可核验的 JSON 输入值和形状。
 
-联合报告的 Phase 索引来自当前 joint 进程，捕获索引另存，不把不同进程的 ID 混接。旧 manifest/receipt v1 保持原严格校验与重放规则；无法匹配的旧采集不通过改写摘要升级，重新采集使用新目录。具体设计与跨进程反例见[身份修正说明](../docs/design/runtime-source-identity-v2-20260914-cn.md)。
+联合报告的 Phase 索引来自当前 joint 进程，捕获索引另存，不把不同进程的 ID 混接。旧 manifest/receipt v1/v2 仍可读取报告，但不能直接授权新的 compiled joint；本轮未提供旧观测迁移器，缺少实际编译配置的旧记录必须保留为未验收。历史身份说明见[身份修正说明](../docs/design/runtime-source-identity-v2-20260914-cn.md)。
 
 ## 反馈与报告边界
 

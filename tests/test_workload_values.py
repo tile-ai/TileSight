@@ -455,6 +455,9 @@ def test_public_profile_rejects_conflicting_runtime_metadata_before_cost():
     params = tuple(range(len(external)))
     prim = SimpleNamespace(params=params, buffer_map={p: object() for p in params})
     with (
+        patch("tilesight_for_tilelang.source_profile.capture_kernel_ir", return_value=SimpleNamespace(
+            middle_prim_func=prim,
+            device_prim_func=SimpleNamespace(attrs={'target': SimpleNamespace(attrs={'arch': 'sm_90'})}))),
         patch(
             "tilesight_for_tilelang.source_profile.build_source_dag", return_value=raw
         ),

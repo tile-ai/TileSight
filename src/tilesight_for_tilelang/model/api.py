@@ -32,6 +32,30 @@ from tilesight_for_tilelang.model.graph.regions import (
 )
 
 from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, SourceProfileStatus
+from tilesight_for_tilelang.model.frontend.capture import capture_kernel_ir
+from tilesight_for_tilelang.model.frontend.device_execution import bind_device_execution
+
+
+@dataclass(frozen=True)
+class PreparedSourceAnalysis:
+    source_dag: SourceDAG
+    original_source_dag: SourceDAG
+    binding_context: SourceBindingContext
+    value_analysis: WorkloadValueAnalysis
+    parameters: dict
+    buffer_shapes: dict
+    entry: dict
+    capture: Any
+    model_parameters: dict
+    input_values: dict
+    file_request_json: str | None = None
+    has_live_runtime_arguments: bool = False
+
+    def payload(self):
+        return {"entry": self.entry, "capture": self.capture.payload(),
+                "device_execution": asdict(self.source_dag.bundle.device_execution),
+                "parameters": self.parameters, "buffer_shapes": self.buffer_shapes,
+                "input_values": self.input_values}
 
 
 def _model_json_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -42,6 +66,35 @@ def _model_json_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
     WorkEvidence validation or stringifying unsupported values in reports.
     """
     return json.loads(canonical_json(dict(values)))
+
+
+def file_request_identity(entry):
+    """Exact reusable request, excluding progress callbacks and model installation."""
+    from tilesight_for_tilelang.model.frontend.capture import _plain
+    values = {"file": str(Path(entry["file"]).expanduser().resolve()),
+              "function": entry["function"], "factory_args": entry["factory_args"],
+              "specialization": entry.get("specialization") or {},
+              "input_values": entry.get("input_values") or {},
+              "kernel_id": entry.get("kernel_id") or entry["function"],
+              "prim_func_name": entry.get("prim_func_name"),
+              "source_root": str(Path(entry["source_root"]).expanduser().resolve()) if entry.get("source_root") else None,
+              "opt_level": entry.get("opt_level", 3)}
+    for key in ("target", "target_host", "pass_configs", "compile_flags"):
+        value = entry.get(key)
+        values[key] = _plain(value.export() if hasattr(value, "export") else value)
+    return canonical_json(values)
+
+
+def validate_prepared_source(prepared):
+    from tilesight_for_tilelang.model.frontend.device_execution import _validate_context_bindings, _register_verified_environment
+    context = _validate_context_bindings(prepared.source_dag, prepared.parameters, prepared.buffer_shapes, {})
+    if context is None or context.artifact_hashes != prepared.capture.artifact_hashes or context.compile_identity_json != prepared.capture.compile_identity_json:
+        raise ValueError("prepared capture and execution context differ")
+    prepared.capture.verify()
+    expected = bind_device_execution(prepared.capture, prepared.source_dag, prepared.parameters, prepared.buffer_shapes)
+    if expected != context:
+        raise ValueError("prepared execution fields differ from captured compiler evidence")
+    _register_verified_environment(context)
 
 
 @dataclass(frozen=True)
@@ -56,6 +109,7 @@ class SourceTileSightProfile:
     execution_region_plan: ExecutionRegionPlan | None = None
     value_analysis: WorkloadValueAnalysis | None = None
     original_source_dag: SourceDAG | None = None
+    prepared: PreparedSourceAnalysis | None = None
 
     @property
     def selected_latency(self):
@@ -88,6 +142,7 @@ class SourceTileSightProfile:
             "schema_version": SOURCE_PROFILE_SCHEMA_VERSION,
             "status": self.status,
             "entry": self.entry,
+            "compiled_execution": None if self.prepared is None else self.prepared.payload(),
             "report_facts": _model_json_parameters(report_facts),
             "semantic_summary": {
                 "operations": len(semantic.operations),
@@ -178,7 +233,7 @@ class SourceTileSightProfile:
         return hashlib.sha256(encoded).hexdigest()
 
 
-def profile_source_primfunc(
+def prepare_source_primfunc(
     prim_func: Any,
     *,
     kernel_id: str,
@@ -188,26 +243,61 @@ def profile_source_primfunc(
     tilesight_source_root: str | None = None,
     runtime_arguments: tuple[Any, ...] = (),
     input_values: Mapping[str, Any] | None = None,
-) -> SourceTileSightProfile:
-    """Profile one PrimFunc without compiling or querying a CUDA device."""
+    target: Any = None,
+    target_host: Any = None,
+    pass_configs: Mapping[str, Any] | None = None,
+    compile_flags: list[str] | None = None,
+    opt_level: int = 3,
+    builder: Any = None,
+    ir_module: Any = None,
+    prim_func_name: str | None = None,
+    construction_parameters: bool = False,
+    progress: Any = None,
+) -> PreparedSourceAnalysis:
+    """Capture once and prepare logical inputs; no GPU or cost invocation."""
 
     model_parameters = _model_json_parameters(model_parameters)
     specialization = _model_json_parameters(specialization or {})
+    capture = capture_kernel_ir(prim_func, builder=builder, ir_module=ir_module,
+        prim_func_name=prim_func_name, target=target, target_host=target_host,
+        pass_configs=pass_configs, compile_flags=compile_flags, opt_level=opt_level,
+        progress=progress)
+    prim_func = capture.middle_prim_func
+    if progress:
+        progress("semantic_graph")
     source = build_source_dag(
         prim_func,
         kernel_id=kernel_id,
+        target_arch=str(capture.device_prim_func.attrs["target"].attrs["arch"]),
         specialization=dict(specialization or {}),
         source_ref=source_ref,
     )
     original_source = source
+    axis_names = {name for axis in source.bundle.semantic.axes for name in (axis.name, axis.name.lower())}
+    binding_parameters = model_parameters
+    collisions = axis_names.intersection(model_parameters)
+    if collisions and construction_parameters:
+        from tilesight_for_tilelang.model.values.resolver import external_scalar_registry
+        external_names = set(external_scalar_registry(source.bundle.semantic))
+        if collisions.intersection(external_names):
+            raise ValueError("factory input and internal axis names have ambiguous binding identity")
+        # A Python constructor value already specialized into IR is not a
+        # scalar assignment to a coincidentally named internal loop variable.
+        binding_parameters = {k: v for k, v in model_parameters.items() if k not in collisions}
+    elif collisions:
+        raise ValueError("external model parameters cannot bind internal thread/CTA/loop axes: "
+                         + ", ".join(sorted(collisions)))
     binding_context = build_source_binding_context(
         source,
-        scalar_parameters=model_parameters,
+        scalar_parameters=binding_parameters,
         runtime_arguments=runtime_arguments,
         prim_func=prim_func,
     )
-    bound_parameters = dict(model_parameters)
-    bound_parameters.update(binding_context.scalar_values)
+    bound_parameters = dict(binding_parameters)
+    for name, value in binding_context.scalar_values.items():
+        if name in bound_parameters and bound_parameters[name] != value:
+            raise ValueError(f"runtime scalar conflicts with model parameter {name}")
+        bound_parameters[name] = value
     buffers = {b.id: b for b in source.bundle.semantic.buffers}
     shape_bindings = {b.buffer_fact_id: b.shape for b in binding_context.buffer_shapes}
     by_position = {b.source.details['parameter_index']: b for b in buffers.values() if 'parameter_index' in b.source.details}
@@ -247,11 +337,41 @@ def profile_source_primfunc(
         if buffer.name in effective_values and effective_values[buffer.name] != value:
             raise SourceValueError('SOURCE_INPUT_INVALID', 'explicit input conflicts with scalar runtime argument', input=buffer.name)
         effective_values[buffer.name] = value
+    if progress:
+        progress("values_work")
     source, bound_parameters, value_analysis = prepare_source_values(source, bound_parameters, effective_values)
     buffer_shape_overrides = {
         item.buffer_fact_id: item.shape for item in binding_context.buffer_shapes
     }
-    scalar_buffer_values = {}  # Entry values are resolved at use sites, never globally injected.
+    if axis_names.intersection(bound_parameters):
+        raise ValueError("prepared inputs cannot bind internal execution axes")
+    environment = bind_device_execution(capture, source, bound_parameters, buffer_shape_overrides)
+    from tilesight_for_tilelang.model.analysis import assess_source_dag
+    bundle = replace(source.bundle, device_execution=environment)
+    source = replace(source, bundle=bundle, assessment=assess_source_dag(bundle))
+    # The prepared logical facts have not changed; the complete bundle identity
+    # now additionally includes the same-lowering environment. Bind the already
+    # computed quantity analysis to that final bundle, without re-preparing Work.
+    value_analysis = replace(value_analysis, model_digest=source.assessment.bundle_digest)
+    source = replace(source, quantity_context=value_analysis)
+    prepared = PreparedSourceAnalysis(source, original_source, binding_context, value_analysis,
+        bound_parameters, buffer_shape_overrides,
+        {"kernel_id": kernel_id, "source_ref": source_ref, "model_parameters": model_parameters,
+         "specialization": specialization}, capture, model_parameters, _model_json_parameters(effective_values),
+         has_live_runtime_arguments=bool(runtime_arguments))
+    validate_prepared_source(prepared)
+    return prepared
+
+
+def profile_prepared_source(prepared: PreparedSourceAnalysis, *, tilesight_source_root=None, progress=None):
+    """Cost the exact prepared analysis used by manifests and joint execution."""
+    validate_prepared_source(prepared)
+    source, bound_parameters = prepared.source_dag, prepared.parameters
+    buffer_shape_overrides = prepared.buffer_shapes
+    scalar_buffer_values = {}
+    model_parameters = prepared.model_parameters
+    if progress:
+        progress("tilesight_native")
     periodic = schedule_source_dag(
         source,
         source_root=tilesight_source_root,
@@ -312,24 +432,20 @@ def profile_source_primfunc(
         status = "complete"
     return SourceTileSightProfile(
         status=status,
-        entry={
-            "kernel_id": kernel_id,
-            "source_ref": source_ref,
-            "model_parameters": dict(model_parameters),
-            "specialization": dict(specialization or {}),
-        },
+        entry=prepared.entry,
         source_dag=source,
         periodic=periodic,
         native=native,
         composite=composite,
-        binding_context=binding_context,
+        binding_context=prepared.binding_context,
         execution_region_plan=execution_region_plan,
-        value_analysis=value_analysis,
-        original_source_dag=original_source,
+        value_analysis=prepared.value_analysis,
+        original_source_dag=prepared.original_source_dag,
+        prepared=prepared,
     )
 
 
-def profile_source_file(
+def prepare_source_file(
     file: str | Path,
     *,
     function: str,
@@ -340,8 +456,15 @@ def profile_source_file(
     source_root: str | Path | None = None,
     tilesight_source_root: str | None = None,
     input_values: Mapping[str, Any] | None = None,
-) -> SourceTileSightProfile:
-    """Load ``FILE:FUNCTION``, call ``get_tir()``, and run the source-only path."""
+    target: Any = None,
+    target_host: Any = None,
+    pass_configs: Mapping[str, Any] | None = None,
+    compile_flags: list[str] | None = None,
+    opt_level: int = 3,
+    runtime_arguments: tuple[Any, ...] = (),
+    progress: Any = None,
+) -> PreparedSourceAnalysis:
+    """Resolve one builder and preserve its compile configuration for capture."""
 
     entry = KernelEntry(
         file=str(Path(file).expanduser().resolve()),
@@ -354,7 +477,7 @@ def profile_source_file(
     resolved = resolve_kernel_entry(entry)
     model_parameters = _model_json_parameters(entry.factory_args)
     model_specialization = _model_json_parameters(entry.specialization)
-    profile = profile_source_primfunc(
+    prepared = prepare_source_primfunc(
         resolved.prim_func,
         kernel_id=kernel_id or function,
         model_parameters=model_parameters,
@@ -362,24 +485,43 @@ def profile_source_file(
         source_ref=resolved.artifact.canonical_file,
         tilesight_source_root=tilesight_source_root,
         input_values=input_values,
+        runtime_arguments=runtime_arguments,
+        builder=resolved.builder, ir_module=resolved.ir_module,
+        prim_func_name=resolved.artifact.prim_func_name,
+        target=target, target_host=target_host, pass_configs=pass_configs,
+        compile_flags=compile_flags, opt_level=opt_level, construction_parameters=True, progress=progress,
     )
-    return SourceTileSightProfile(
-        status=profile.status,
+    return replace(prepared,
+        file_request_json=file_request_identity(dict(file=file, function=function, factory_args=factory_args,
+            specialization=specialization, prim_func_name=prim_func_name, kernel_id=kernel_id,
+            source_root=source_root, input_values=input_values, target=target, target_host=target_host,
+            pass_configs=pass_configs, compile_flags=compile_flags, opt_level=opt_level)),
         entry={
             **asdict(resolved.artifact),
             "factory_args": model_parameters,
             "specialization": model_specialization,
             **({"source_root": str(Path(source_root).expanduser().resolve())} if source_root is not None else {}),
         },
-        source_dag=profile.source_dag,
-        periodic=profile.periodic,
-        native=profile.native,
-        composite=profile.composite,
-        binding_context=profile.binding_context,
-        execution_region_plan=profile.execution_region_plan,
-        value_analysis=profile.value_analysis,
-        original_source_dag=profile.original_source_dag,
     )
+
+
+def profile_source_primfunc(prim_func: Any, *, kernel_id: str, model_parameters: Mapping[str, Any],
+                          tilesight_source_root=None, **kwargs) -> SourceTileSightProfile:
+    prepared = prepare_source_primfunc(prim_func, kernel_id=kernel_id, model_parameters=model_parameters, **kwargs)
+    return profile_prepared_source(prepared, tilesight_source_root=tilesight_source_root, progress=kwargs.get("progress"))
+
+
+def profile_source_file(file: str | Path, *, function: str, factory_args: Mapping[str, Any],
+                        tilesight_source_root=None, **kwargs) -> SourceTileSightProfile:
+    prepared = prepare_source_file(file, function=function, factory_args=factory_args, **kwargs)
+    return profile_prepared_source(prepared, tilesight_source_root=tilesight_source_root, progress=kwargs.get("progress"))
+
+
+# Preserve discoverable public keyword contracts while the wrappers share one
+# implementation with the preparation boundary.
+from inspect import signature as _signature
+profile_source_file.__signature__ = _signature(prepare_source_file).replace(return_annotation=SourceTileSightProfile)
+profile_source_primfunc.__signature__ = _signature(prepare_source_primfunc).replace(return_annotation=SourceTileSightProfile)
 
 
 __all__ = [
@@ -387,4 +529,8 @@ __all__ = [
     "SourceTileSightProfile",
     "profile_source_file",
     "profile_source_primfunc",
+    "prepare_source_file",
+    "prepare_source_primfunc",
+    "profile_prepared_source",
+    "PreparedSourceAnalysis",
 ]

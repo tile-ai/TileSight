@@ -41,17 +41,20 @@ def test_only_nonuniform_branch_enters_class_binder(monkeypatch):
     def reject(source):
         raise source
     monkeypatch.setattr(costs_module, "_require_uniform_time_counts", reject)
+    def bind(error):
+        error.bundle = SimpleNamespace(semantic=SimpleNamespace(operations=()))
+        return costs_module.bind_official_pipeline_costs(error, None)
     branch = costs_module.NonuniformCTAPipelineBranch("c")
     assert branch.control_id == "c"
     # Routing is stable even if the human-readable diagnostic changes.
     branch.args = ("different diagnostic wording",)
-    assert costs_module.bind_official_pipeline_costs(branch, None) is marker
+    assert bind(branch) is marker
     with pytest.raises(ValueError, match="nonuniform_cta_pipeline_branch"):
-        costs_module.bind_official_pipeline_costs(ValueError("nonuniform_cta_pipeline_branch:c"), None)
+        bind(ValueError("nonuniform_cta_pipeline_branch:c"))
     with pytest.raises(ValueError, match="quantity_context_stale"):
-        costs_module.bind_official_pipeline_costs(ValueError("source_pipeline_quantity_context_stale"), None)
+        bind(ValueError("source_pipeline_quantity_context_stale"))
     with pytest.raises(ValueError, match="nonuniform_source_pipeline_quantity"):
-        costs_module.bind_official_pipeline_costs(ValueError("nonuniform_source_pipeline_quantity:x"), None)
+        bind(ValueError("nonuniform_source_pipeline_quantity:x"))
     assert len(calls) == 1
 
 

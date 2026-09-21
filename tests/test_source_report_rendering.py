@@ -75,9 +75,10 @@ class SourceReportRenderingTests(unittest.TestCase):
         fake.digest.return_value = 'test-digest'
         with tempfile.TemporaryDirectory() as tmp, patch('tilesight_for_tilelang.source_cli.profile_source_file', return_value=fake) as run:
             dest = Path(tmp)
-            args = ['kernel.py:build', '--output', str(dest / 'report.json'), '--report-html', str(dest / 'report.html'), '--report-tables', str(dest / 'tables')]
+            args = ['kernel.py:build', '--target', 'sm_90a', '--output', str(dest / 'report.json'), '--report-html', str(dest / 'report.html'), '--report-tables', str(dest / 'tables')]
             self.assertEqual(main(args), 0)
             run.assert_called_once()
+            self.assertEqual(run.call_args.kwargs['target'], {'kind': 'cuda', 'arch': 'sm_90a'})
             self.assertTrue((dest / 'report.html').is_file())
             self.assertEqual(json.loads((dest / 'report.json').read_text()), json.loads((dest / 'tables/report.json').read_text()))
             # Existing HTML is protected, but successful model JSON is retained.
@@ -88,7 +89,7 @@ class SourceReportRenderingTests(unittest.TestCase):
     def test_cli_rejects_colliding_targets_before_analysis(self):
         with patch('tilesight_for_tilelang.source_cli.profile_source_file') as run:
             with self.assertRaises(SystemExit):
-                main(['x:y', '--output', 'same.json', '--report-html', 'same.json'])
+                main(['x:y', '--target', 'sm_90a', '--output', 'same.json', '--report-html', 'same.json'])
             run.assert_not_called()
 
     def test_cli_preserves_missing_input_error_and_passes_explicit_values(self):
@@ -97,7 +98,7 @@ class SourceReportRenderingTests(unittest.TestCase):
         error = SourceValueError('SOURCE_INPUT_REQUIRED', 'provide lengths', required_inputs=['lengths'])
         with tempfile.TemporaryDirectory() as tmp, patch('tilesight_for_tilelang.source_cli.profile_source_file', side_effect=error) as run:
             output = Path(tmp) / 'report.json'
-            self.assertEqual(main(['x:y', '--output', str(output), '--input-values', '{"n": 12}']), 2)
+            self.assertEqual(main(['x:y', '--target', 'sm_90a', '--output', str(output), '--input-values', '{"n": 12}']), 2)
             self.assertEqual(run.call_args.kwargs['input_values'], {'n': 12})
             self.assertEqual(json.loads(output.read_text())['error'], error.payload())
 
@@ -112,7 +113,7 @@ class SourceReportRenderingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / 'report.json'
             for value in ('[', '[1]', '{"n":NaN}', '@missing-input-values-file.json'):
-                self.assertEqual(main(['x:y', '--output', str(dest), '--input-values', value]), 2)
+                self.assertEqual(main(['x:y', '--target', 'sm_90a', '--output', str(dest), '--input-values', value]), 2)
                 self.assertEqual(json.loads(dest.read_text())['error']['code'], 'SOURCE_INPUT_INVALID')
 
 

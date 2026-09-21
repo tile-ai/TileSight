@@ -32,6 +32,7 @@ def main() -> int:
         str(ROOT / "kernels" / f"{args.case}.py"), function="build_kernel",
         factory_args=factory, specialization=schedule,
         tilesight_source_root=args.tilesight_source_root,
+        target={"kind": "cuda", "arch": "sm_90a"},
     )
     payload = result.payload()
     render_report_bundle(payload, args.output_dir)

@@ -48,7 +48,7 @@ def test_primfunc_entry_normalizes_before_semantic_and_binding_work(monkeypatch)
 
     def build(prim, **kwargs):
         assert type(kwargs['specialization']['config']) is dict
-        return object()
+        return SimpleNamespace(bundle=SimpleNamespace(semantic=SimpleNamespace(axes=())))
 
     def bind(source, **kwargs):
         params = kwargs['scalar_parameters']
@@ -59,6 +59,8 @@ def test_primfunc_entry_normalizes_before_semantic_and_binding_work(monkeypatch)
         raise ReachedBinding
 
     monkeypatch.setattr(api, 'build_source_dag', build)
+    monkeypatch.setattr(api, 'capture_kernel_ir', lambda *a, **k: SimpleNamespace(
+        middle_prim_func=object(), device_prim_func=SimpleNamespace(attrs={"target": SimpleNamespace(attrs={"arch": "sm_90a"})})))
     monkeypatch.setattr(api, 'build_source_binding_context', bind)
     with pytest.raises(ReachedBinding):
         api.profile_source_primfunc(object(), kernel_id='test',
@@ -73,16 +75,18 @@ def test_file_entry_keeps_freezing_but_model_and_report_receive_plain_data(monke
     def resolve(frozen):
         seen['frozen'] = frozen
         assert type(frozen.factory_args['positions']) is not dict
-        return SimpleNamespace(prim_func=object(), artifact=artifact)
+        return SimpleNamespace(prim_func=object(), artifact=artifact, builder=None, ir_module=None)
 
     def profile(prim, **kwargs):
         assert type(kwargs['model_parameters']['positions']) is dict
         assert type(kwargs['specialization']['config']) is dict
         assert canonical_json(kwargs['model_parameters']) == canonical_json(VALUES)
-        return api.SourceTileSightProfile('complete', {}, None, None, None, None)
+        return api.PreparedSourceAnalysis(None, None, None, None, {}, {}, {}, None, {}, {})
 
     monkeypatch.setattr(api, 'resolve_kernel_entry', resolve)
-    monkeypatch.setattr(api, 'profile_source_primfunc', profile)
+    monkeypatch.setattr(api, 'prepare_source_primfunc', profile)
+    monkeypatch.setattr(api, 'profile_prepared_source', lambda prepared, **kw: api.SourceTileSightProfile(
+        'complete', prepared.entry, None, None, None, None))
     result = api.profile_source_file('kernel.py', function='builder', factory_args=VALUES,
                                     specialization={'config': {'shape': [128, 64]}})
     json.dumps(result.entry, allow_nan=False)

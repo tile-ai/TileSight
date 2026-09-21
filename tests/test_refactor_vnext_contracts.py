@@ -27,14 +27,14 @@ class RefactorVNextContractTest(unittest.TestCase):
             _validate_resolution_references,
         )
 
-        self.assertEqual(len(vnext_schema.__all__), 104)
+        self.assertEqual(len(vnext_schema.__all__), 106)
         schema_types = {
             name: getattr(vnext_schema, name)
             for name in vnext_schema.__all__
             if isinstance(getattr(vnext_schema, name), type)
             and is_dataclass(getattr(vnext_schema, name))
         }
-        self.assertEqual(len(schema_types), 67)
+        self.assertEqual(len(schema_types), 69)
         registry = _type_registry()
         self.assertEqual(set(registry), {*schema_types, "Diagnostic", "FactSource"})
         for name, value_type in registry.items():
@@ -77,7 +77,7 @@ blocked = [
     if any(name == root or name.startswith(root + '.') for root in blocked_roots)
 ]
 assert not blocked, blocked
-assert len(_type_registry()) == 69
+assert len(_type_registry()) == 71
 assert vnext_schema.AnalysisPlanBundle is AnalysisPlanBundle
 """
         result = subprocess.run(

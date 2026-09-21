@@ -17,11 +17,15 @@ def test_contextual_route_is_typed_and_does_not_catch_message_strings(monkeypatc
     def reject(error):
         raise error
     monkeypatch.setattr(module, "_require_uniform_time_counts", reject)
+    def bind(error):
+        # The routing sentinel still supplies an ordinary request-free source.
+        error.bundle = NS(semantic=NS(operations=()))
+        return module.bind_official_pipeline_costs(error, None)
     error = module.ContextualCTAExecutionRequired(("loop.extent",))
     error.args = ("arbitrary readable text",)
-    assert module.bind_official_pipeline_costs(error, None) is marker
+    assert bind(error) is marker
     with pytest.raises(ValueError):
-        module.bind_official_pipeline_costs(ValueError("contextual_execution_required"), None)
+        bind(ValueError("contextual_execution_required"))
 
 
 @pytest.mark.parametrize("changed", [None, "semantic_digest", "bound_schedule_digest", "quantity_context_digest",

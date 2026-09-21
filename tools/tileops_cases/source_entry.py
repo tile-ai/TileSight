@@ -9,4 +9,10 @@ def source_case(case_id, **explicit_values):
     # retaining sequence order and scalar types, not Python container identity.
     if canonical_json(explicit_values) != canonical_json(case.get('input_values', {})):
         raise ValueError('entry scalar values differ from the fixed suite')
-    return build_source(case)[1]
+    from types import SimpleNamespace
+    jit, prim = build_source(case)
+    return SimpleNamespace(prim_func=prim,
+        pass_configs=getattr(jit, 'pass_configs', None),
+        compile_flags=getattr(jit, 'compile_flags', None),
+                           target=getattr(jit, 'target', None),
+        target_host=getattr(jit, 'target_host', None))
