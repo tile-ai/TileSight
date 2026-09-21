@@ -39,7 +39,9 @@ def _align_coordinates(synchronization):
     events = {e.event_id: e for e in synchronization.events}
     candidates = defaultdict(set)
     for action in synchronization.actions:
-        if action.kind not in {"tma_submit", "wgmma_submit_group"}:
+        # A consumer can wait for asynchronous data and then perform ordinary
+        # synchronous work. Its loop is still part of the same pipeline.
+        if action.kind not in {"tma_submit", "wgmma_submit_group", "mbarrier_wait"}:
             continue
         if len(action.iteration_coordinates) > 1:
             raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NESTED_ASYNC_TIME_AXES)
@@ -66,10 +68,20 @@ def _align_coordinates(synchronization):
         )
         if contract is None:
             continue
-        slots = len(contract.expected_arrivals_by_slot)
+        # Allocation extent is not the period of a synchronization stream: a
+        # compiler may pack data-ready and reuse-ready rings into one array.
+        # Only generations linking asynchronous completion to a waiter belong
+        # to this candidate stream. Infer an ordinal over its actual slots,
+        # then retain the exhaustive per-actor offset/coverage proof below.
+        active_slots = sorted({group.slot for group in groups})
+        if any(slot < 0 or slot >= len(contract.expected_arrivals_by_slot)
+               for slot in active_slots):
+            continue
+        slot_ordinals = {slot: ordinal for ordinal, slot in enumerate(active_slots)}
+        slots = len(active_slots)
         observations = defaultdict(list)
         for group in groups:
-            q = group.slot + slots * group.generation_number
+            q = slot_ordinals[group.slot] + slots * group.generation_number
             for eid in (*group.async_completion_event_ids, *group.waiting_event_ids):
                 event = events[eid]
                 if len(event.iteration_coordinates) != 1:

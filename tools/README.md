@@ -7,6 +7,27 @@ TileOps 测例收集、Op→kernel 桥接、模型扫描、CUPTI 计时和汇总
 
 新的测试使用 [tileops_cases/](tileops_cases/README.md)：固定 TileOps 源码版本，集中维护 Op/测例/kernel 的对应，直接调用 builder，不依靠 Op.forward 捕获分派。支持模型分析及 NCU/联合/CUPTI 批次；具体命令和采集条件见该指南。
 
+## 中间层 IR 实验扫描
+
+实验分支的 `scan_middle_ir.py` 沿用固定 `tileops_cases/cases.yaml`。直接构建 kernel，
+执行 TileLang 调度/布局变换，在 `LowerTileOp` 前主动停止，然后归一化线程轴并进入现有
+语义、工作量和 TileSight native 路径。不调用 Op.forward、CUDA codegen、NVCC 或 GPU kernel。
+这不是正式 source 入口的替换，也不是运行时精度测试。
+
+```bash
+CUDA_VISIBLE_DEVICES='' V2P_NUM_SMS=132 TILELANG_DISABLE_CACHE=1 PYTHONPATH=src \
+  python -m tools.scan_middle_ir --output /absolute/new/output --workers 4 --timeout 360
+```
+
+可用 `--case <case-id>` 选择单例。需安装匹配的 TileLang，并通过 `TILESIGHT_SOURCE_ROOT`
+指向本次验证的官方版本。输出目录必须不存在。每例一个隔离进程，超时记录为 timeout，
+不会从分母删除。`manifest.json` 保存完整参数表、上游版本、实验实现内容摘要和环境；
+`inventory.json` 保留所有声明和关联，未具备测例的条目不冒充覆盖。
+`results.json/csv` 保存逐例状态和预测值，`summary.json` 只在批次完成后生成。
+逐例目录保留原始/中间 IR、bundle、native（gzip）、阶段记录和进程日志。
+
+扫描过程中不修改模型、解析器或 kernel，缺口在完成后归类讨论。
+
 ## 旧桥接与批次复现
 
 以下保留旧 pytest 桥接和历史批次的使用背景，不代表新套件的入口或当前全仓覆盖结论。历史测试通过数与测量结论只适用于其记录版本。

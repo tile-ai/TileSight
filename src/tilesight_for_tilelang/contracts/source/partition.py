@@ -40,6 +40,7 @@ class ParameterizedSelectorProof:
 
 @dataclass(frozen=True)
 class WarpSpecializedActorPartition:
+    """One actor-owned fragment; equal actor keys share an ordered execution state."""
     actor_key: str
     control_fact_id: str
     region_id: str

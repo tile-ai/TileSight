@@ -16,6 +16,7 @@ from typing import Any
 
 from tilesight_for_tilelang.contracts.relations import semantic_region_ancestors, semantic_region_preorder
 from tilesight_for_tilelang.model.queries.values import SemanticValueIndex
+from tilesight_for_tilelang.model.values.guards import matching_guard_contexts
 
 
 
@@ -535,6 +536,12 @@ class WorkloadValueResolver:
                 if self.regions[r].kind
                 in {"branch", "loop", "pipelined_loop", "persistent_loop"}
             }
+            guard_evidence = ()
+            if not contexts.issubset(self.ancestors.get(region_id, set())):
+                matched_contexts, guard_evidence = matching_guard_contexts(
+                    self, op.region_id, region_id
+                )
+                contexts.difference_update(matched_contexts)
             for control in self.semantic.controls:
                 if (
                     control.kind == "conditional_branch"
@@ -589,7 +596,7 @@ class WorkloadValueResolver:
                 return _merged(
                     value.lower,
                     value.upper,
-                    QuantityValue(facts=(access.id, write.id, op.id)),
+                    QuantityValue(facts=(access.id, write.id, op.id, *guard_evidence)),
                     value,
                     reason=value.reason,
                 )

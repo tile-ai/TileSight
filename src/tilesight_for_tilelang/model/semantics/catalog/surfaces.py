@@ -7,7 +7,7 @@ from tilesight_for_tilelang.contracts.semantics.effects import _EFFECT_RANK
 from tilesight_for_tilelang.contracts.semantics.effects import canonical_effect_set
 from tilesight_for_tilelang.contracts.semantics.surface import CallSurface
 from .math_calls import MATH_CALL_RULES, math_call_rule
-from .shuffle_calls import SHUFFLE_CALL_RULES, shuffle_call_rule
+from .shuffle_calls import SHUFFLE_CALL_RULES, SHUFFLE_CALL_ALIASES, shuffle_call_rule
 
 
 def _surface(
@@ -37,6 +37,10 @@ def _surface(
 
 
 _SURFACES = (
+    _surface(
+        "TIRX.CALL.PTX_COMMIT_GROUP.V1", "tirx.ptx_commit_group", "control", "sync",
+        synchronization_protocol="cp_async_commit_group",
+    ),
     _surface(
         "TL.CALL.TILEOP_ASYNC_COPY.V1", "tl.tileop.async_copy",
         "memory_read", "memory_write",
@@ -280,7 +284,7 @@ _SURFACES = (
 
 
 _SURFACES += tuple(rule.surface() for rule in MATH_CALL_RULES)
-_SURFACES += tuple(rule.surface() for rule in SHUFFLE_CALL_RULES)
+_SURFACES += tuple(rule.surface() for rule in (*SHUFFLE_CALL_RULES, *SHUFFLE_CALL_ALIASES))
 _BY_KEY = {item.key: item for item in _SURFACES}
 
 

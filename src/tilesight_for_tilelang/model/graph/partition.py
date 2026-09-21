@@ -151,7 +151,13 @@ def _refine_nested_thread_partitions(semantic, index, partitions):
             return (parent,)
         return tuple(leaf for child in children for leaf in refine(child))
 
-    return tuple(leaf for parent in roots for leaf in refine(parent))
+    # Refining one fragment would give only that fragment a new actor identity,
+    # overlapping the remaining fragments' original participant domain.
+    groups = {}
+    for parent in roots:
+        groups.setdefault(parent.actor_key, []).append(parent)
+    return tuple(leaf for group in groups.values()
+                 for leaf in (tuple(group) if len(group) > 1 else refine(group[0])))
 
 
 def _normalized_opcode(expression: Any) -> str:
@@ -649,8 +655,6 @@ def _infer_sibling_thread_partitions(
         read = [a for a in local_accesses
                 if a.access_kind in {'read', 'read_write', 'atomic'}
                 and buffers[a.buffer_id].scope in shared]
-        if not (written or read):
-            continue  # e.g. a register-policy-only guard is not a data actor.
         coordinates = prove_thread_coordinates(
             thread_axes, control.condition_expr_id, control.region_id, resolver)
         if coordinates:
@@ -658,16 +662,29 @@ def _infer_sibling_thread_partitions(
                 (control, set(coordinates), written, read))
 
     result = []
-    for candidates in groups.values():
+    for fragments in groups.values():
+        # The compiler may distribute one guard across several statements.
+        # Equal participant domains are ordered fragments of one actor, not
+        # overlapping independent actors. Keep every original region intact.
+        domains = {}
+        for control, members, written, read in fragments:
+            key = tuple(sorted(members))
+            item = domains.setdefault(key, [[], members, [], []])
+            item[0].append(control)
+            item[2].extend(written)
+            item[3].extend(read)
+        candidates = [c for c in domains.values() if c[2] or c[3]]
         # Overlapping guards can execute sequentially on the same lanes; do not
         # turn them into independent actors merely because shared data flows.
         disjoint = [c for i, c in enumerate(candidates)
                     if all(i == j or c[1].isdisjoint(other[1])
                            for j, other in enumerate(candidates))]
-        for control, _members, written, read in disjoint:
+        for controls, _members, written, read in disjoint:
+            control = controls[0]
             outgoing, incoming = set(), set()
             peer_evidence = []
-            for peer, _peer_members, peer_written, peer_read in disjoint:
+            for peers, _peer_members, peer_written, peer_read in disjoint:
+                peer = peers[0]
                 if peer.id == control.id:
                     continue
                 sent = exchanged_buffers(written, peer_read)
@@ -679,15 +696,26 @@ def _infer_sibling_thread_partitions(
             if not (outgoing or incoming):
                 continue
             role = 'mixed' if outgoing and incoming else 'producer' if outgoing else 'consumer'
-            result.append(WarpSpecializedActorPartition(
-                actor_key=f'source.thread_partition.{control.id}.true',
-                control_fact_id=control.id, region_id=control.true_region_id,
-                side='true', role=role,
-                evidence_ids=tuple(dict.fromkeys((control.id, control.condition_expr_id,
-                                                 control.true_region_id, *peer_evidence,
-                                                 *sorted(outgoing | incoming)))),
-            ))
+            for fragment in controls:
+                result.append(WarpSpecializedActorPartition(
+                    actor_key=f'source.thread_partition.{control.id}.true',
+                    control_fact_id=fragment.id, region_id=fragment.true_region_id,
+                    side='true', role=role,
+                    evidence_ids=tuple(dict.fromkeys((fragment.id, fragment.condition_expr_id,
+                                                     fragment.true_region_id, *peer_evidence,
+                                                     *sorted(outgoing | incoming)))),
+                ))
     return tuple(result)
+
+
+def ordered_actor_fragments(semantic, partitions):
+    """Group actor-owned regions without flattening loops or inventing order."""
+    index = SourceSemanticIndex(semantic)
+    groups = {}
+    for partition in partitions:
+        groups.setdefault(partition.actor_key, []).append(partition)
+    return tuple(tuple(sorted(group, key=lambda p: index.preorder[p.region_id]))
+                 for group in groups.values())
 
 
 __all__ = [

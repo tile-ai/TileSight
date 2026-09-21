@@ -1546,7 +1546,11 @@ class _SemanticExtractor:
         decoded = handler(self, built, occurrence_id, name)
         surface = resolve_call_surface(name)
         if surface is not None and surface.synchronization_protocol == "tma_submit":
+            from tilesight_for_tilelang.model.semantics.catalog.tma import tma_arrival_arguments
             annotations = getattr(call, "annotations", None)
+            kind, access_ids, domain_id, payload, effect = decoded
+            decoded = (kind, access_ids, domain_id, replace(
+                payload, arguments=(*payload.arguments, *tma_arrival_arguments(annotations, ir_value))), effect)
             barrier = annotations.get("barrier") if annotations is not None else None
             if barrier is not None:
                 from tvm import tirx
@@ -1580,6 +1584,14 @@ class _SemanticExtractor:
         side_effect = "read_write"
         if name in {"tl.tileop.copy", "tl.tileop.tma_copy", "tl.tileop.async_copy"}:
             transport = "tma" if name == "tl.tileop.tma_copy" else None
+            if name == "tl.tileop.copy":
+                from tilesight_for_tilelang.model.semantics.catalog.async_copy import managed_copy_arguments
+                policy = managed_copy_arguments(built.annotations, ir_value)
+                arguments.extend(policy)
+                if policy and policy[0].literal == 1:
+                    if str(built.src.scope()) != "global" or not str(built.dst.scope()).startswith("shared"):
+                        raise ValueError("managed async copy requires global-to-shared regions")
+                    transport = "cp_async"
             if name == "tl.tileop.async_copy":
                 annotation = built.annotations.get("no_implicit_async_commit_wait")
                 if annotation is not None and ir_value(annotation) != 0:
@@ -2840,6 +2852,7 @@ class _SemanticExtractor:
 
         uses = AccessUseIndex(plan)
         from tilesight_for_tilelang.model.semantics.async_scope import async_scope_operations
+        from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
         scoped_copies, unsupported_scoped = async_scope_operations(plan)
         evidence_by_input: dict[str, list[str]] = defaultdict(list)
         for item in derived:
@@ -2861,7 +2874,7 @@ class _SemanticExtractor:
                     access_ids=action_access_ids,
                     requested_completion_semantics=(
                         "unknown" if operation.id in unsupported_scoped else
-                        "issue" if operation.id in scoped_copies or surface is not None and surface.synchronization_protocol
+                        "issue" if is_managed_async_copy(operation) or operation.id in scoped_copies or surface is not None and surface.synchronization_protocol
                         in {"tma_submit", "wgmma_submit_group", "cp_async_submit_group"} else "synchronous"
                     ),
                     evidence_ids=tuple(evidence_by_input.get(operation.id, ())),

@@ -47,6 +47,9 @@ class SyncAction:
     evidence_ids: tuple[str, ...]
     # Empty only for legacy payloads: then the entire actor domain applies.
     participating_coordinates: tuple[tuple[int, ...], ...] = ()
+    # TMA may bundle one elected-lane arrival while the tile operation belongs
+    # to the entire actor. Coordinates are a representative, not a traced lane.
+    arrival_participating_coordinates: tuple[tuple[int, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -197,7 +200,8 @@ class SourceSynchronizationPlan:
         payload.setdefault("entered_regions", [])
         payload.setdefault("inactive_region_visits", [])
         if type(payload.get("actions")) is list:
-            payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []))
+            payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []),
+                                      arrival_participating_coordinates=a.get("arrival_participating_coordinates", []))
                                   if type(a) is dict else a for a in payload["actions"]]
         classes = (
             cls,
@@ -289,6 +293,14 @@ def validate_synchronization_plan(plan):
         if action.kind in {"mbarrier_arrive", "named_arrive", "storage_sync", "cp_async_mbarrier_arrive"}:
             if action.contribution_count != len(participants):
                 raise ValueError("action arrival contribution mismatch")
+        elected = action.arrival_participating_coordinates
+        if elected:
+            if (action.kind != "tma_submit" or len(elected) != 1
+                    or action.contribution_count != 1 or action.expected_arrivals != 1
+                    or not set(elected).issubset(participants)):
+                raise ValueError("invalid elected TMA arrival contribution")
+        elif action.kind == "tma_submit" and action.contribution_count:
+            raise ValueError("TMA arrival has no elected participant evidence")
         for endpoint in ("issue", "completion", "wait_entry", "release"):
             action_by_event[action.id + "." + endpoint] = action
     point_ids = set()
@@ -352,7 +364,7 @@ def validate_synchronization_plan(plan):
                 raise ValueError("named generation wait membership mismatch")
         elif any(is_named_barrier_action(a) for a in arrivals):
             raise ValueError("generation mixes named and non-named protocols")
-        contributors = [set(a.participating_coordinates or domains[a.actor_id].participating_coordinates)
+        contributors = [set(a.arrival_participating_coordinates or a.participating_coordinates or domains[a.actor_id].participating_coordinates)
                         for a in arrivals]
         overlap = any(a & b for i, a in enumerate(contributors) for b in contributors[i + 1:])
         if g.status == "complete":

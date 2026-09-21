@@ -2911,7 +2911,8 @@ def _model_serial_official_bound(
 
     from tilesight_for_tilelang.model.graph.synchronization import asynchronous_source_requirements
 
-    if asynchronous_source_requirements(source_dag):
+    if asynchronous_source_requirements(source_dag, parameter_bindings=parameter_bindings,
+                                      scalar_buffer_values=scalar_buffer_values):
         return SourceNativeLatencyProjection(
             loaded.revision, "H200_SXM.microbench", "unsupported", "unsupported",
             reason="async_projection_pending: source-serial composition cannot consume "
@@ -3189,9 +3190,19 @@ def model_source_native_latency(
         periodic_source_context_digest,
     )
 
+    from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
+
     loaded = load_official_tilesight(source_root)
-    async_requirements = asynchronous_source_requirements(source_dag)
-    if async_requirements and existing_periodic_async_coverage(source_dag):
+    gaps = unproved_transfer_requests(source_dag, parameter_bindings=parameter_bindings,
+                                     scalar_buffer_values=scalar_buffer_values)
+    if gaps:
+        return SourceNativeLatencyProjection(loaded.revision, "H200_SXM.microbench",
+            "unsupported", "unsupported",
+            reason="; ".join(f"{reason}:{op}" for op, reason in gaps))
+    async_requirements = asynchronous_source_requirements(source_dag, parameter_bindings=parameter_bindings,
+                                                        scalar_buffer_values=scalar_buffer_values)
+    if async_requirements and existing_periodic_async_coverage(source_dag,
+            parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values):
         pipeline_projection = periodic_projection or schedule_source_dag(source_dag,
             source_root=str(loaded.source_root), parameter_bindings=parameter_bindings,
             buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values)

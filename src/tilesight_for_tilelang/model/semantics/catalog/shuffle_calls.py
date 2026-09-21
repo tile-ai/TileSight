@@ -10,10 +10,12 @@ class ShuffleCallRule:
     operator: str
     mode: str
     selection: str
+    trailing_warp_size: int | None = None
 
     @property
     def surface_id(self):
-        return "TL.CALL." + self.operator.removeprefix("tl.").upper() + ".V1"
+        namespace, name = self.operator.split(".", 1)
+        return namespace.upper() + ".CALL." + name.upper() + ".V1"
 
     @property
     def opcode(self):
@@ -32,9 +34,16 @@ class ShuffleCallRule:
     def accepts(self, result_dtype, argument_dtypes, argument_literals):
         if argument_dtypes is None or argument_literals is None:
             return False
-        if len(argument_dtypes) != 4 or len(argument_literals) != 4:
+        arity = 4 if self.trailing_warp_size is None else 5
+        if len(argument_dtypes) != arity or len(argument_literals) != arity:
             return False
-        mask, _, _, width = argument_literals
+        if self.trailing_warp_size is not None and (
+            argument_dtypes[4] not in {"int32", "uint32"}
+            or type(argument_literals[4]) is not int
+            or argument_literals[4] != self.trailing_warp_size
+        ):
+            return False
+        mask, _, _, width = argument_literals[:4]
         return (
             result_dtype in {"float32", "int32", "uint32"}
             and argument_dtypes[0] == "uint32"
@@ -99,7 +108,20 @@ SHUFFLE_CALL_RULES = (
         "tl.shfl_up_sync", "up", "lane - delta within subgroup, otherwise own lane"
     ),
 )
-_BY_CALL = {rule.operator: rule for rule in SHUFFLE_CALL_RULES}
+# TIR carries an explicit hardware warp-size argument in addition to width.
+# Keep semantic-opcode cost lookup canonical: aliases do not introduce a new
+# hardware model or change the existing TL call's cost/evidence identity.
+SHUFFLE_CALL_ALIASES = (
+    ShuffleCallRule(
+        "tirx.tvm_warp_shuffle_up",
+        "up",
+        "lane - delta within subgroup, otherwise own lane",
+        trailing_warp_size=32,
+    ),
+)
+_BY_CALL = {
+    rule.operator: rule for rule in (*SHUFFLE_CALL_RULES, *SHUFFLE_CALL_ALIASES)
+}
 _BY_OPCODE = {rule.opcode: rule for rule in SHUFFLE_CALL_RULES}
 
 

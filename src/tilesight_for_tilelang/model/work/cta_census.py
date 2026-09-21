@@ -9,7 +9,6 @@ from itertools import product
 from math import prod
 
 from tilesight_for_tilelang.contracts import content_digest
-from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 from tilesight_for_tilelang.contracts.source.cta_work import CTAWorkCount, SourceCTAWorkCensus
 from tilesight_for_tilelang.contracts.work import AccessProjectionSet, LogicalWorkSpec
 from tilesight_for_tilelang.model.graph.contextual_cta import _WorkConditions
@@ -18,6 +17,7 @@ from tilesight_for_tilelang.model.graph.partition import (
 )
 from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
 from tilesight_for_tilelang.model.values.iteration import ContextualLoopBounds
+from tilesight_for_tilelang.model.graph.actor_execution import actor_execution_steps
 
 
 class _ExitLoop(Exception):
@@ -150,19 +150,23 @@ class _Census:
         for child in region.child_ids:
             self.walk(child, coordinates, participants)
 
-    def actor_walk(self, actor, root, thread_axes, members):
+    def actor_walk(self, actor, root, thread_axes, members, fragment_roots=()):
         if not members:
             return
         self.actor, self.thread_axes, self.members = actor, thread_axes, tuple(members)
         lane = dict(zip(thread_axes, members[0]))
         self.state = FiniteScalarState(self.bound, actor, thread_axes, members,
                                       expression_roots=self.bounds.expression_roots)
-        if self.partitions:
-            for op in self.entries:
-                if semantic_region_precedes(self.semantic.regions, op.region_id, root):
-                    self.state.apply(op, lane)
         self.loop_stack = []
-        self.walk(root, lane, self.members)
+        if not self.partitions:
+            self.walk(root, lane, self.members)
+            return
+        for step in actor_execution_steps(self.semantic, self.source.graph,
+                fragment_roots or (root,), state=self.state, index=self.index):
+            if step.kind == "state_operation":
+                self.state.apply(self.operations[step.source_id], lane)
+            else:
+                self.walk(step.source_id, lane, self.members)
 
     def row(self, coordinates):
         self.bound = self.query.at_axis_values(dict(coordinates))
@@ -174,11 +178,15 @@ class _Census:
                                for r in self.index.ancestor_ids[op.region_id])):
                     raise ValueError("cta_census_nonentry_generic_work:" + op.id)
                 self.count_operation(op, {}, (), entry=True)
-            for partition in self.partitions:
+            from tilesight_for_tilelang.model.graph.partition import ordered_actor_fragments
+            for fragments in ordered_actor_fragments(self.semantic, self.partitions):
+                partition = fragments[0]
                 domain = partition_thread_coordinates(self.semantic, partition, self.bound, index=self.index)
-                if domain is None:
+                if domain is None or any(partition_thread_coordinates(
+                        self.semantic, p, self.bound, index=self.index) != domain for p in fragments):
                     raise ValueError("cta_census_actor_domain_unresolved:" + partition.actor_key)
-                self.actor_walk(partition.actor_key, partition.region_id, *domain)
+                self.actor_walk(partition.actor_key, partition.region_id, *domain,
+                                fragment_roots=tuple(p.region_id for p in fragments))
         else:
             axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
             if (not axes or any(type(a.extent) is not int or a.extent <= 0

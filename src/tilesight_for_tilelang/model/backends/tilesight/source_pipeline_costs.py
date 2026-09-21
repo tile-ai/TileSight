@@ -422,6 +422,12 @@ def bind_official_pipeline_costs(
     buffer_shape_overrides=None,
     scalar_buffer_values=None,
 ):
+    from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
+
+    gaps = unproved_transfer_requests(source_dag, parameter_bindings=parameter_bindings,
+                                     scalar_buffer_values=scalar_buffer_values)
+    if gaps:
+        raise ValueError("; ".join(f"{reason}:{op}" for op, reason in gaps))
     try:
         quantity_context = _require_uniform_time_counts(source_dag)
     except ContextualCTAExecutionRequired:
@@ -495,7 +501,7 @@ def _bind_official_pipeline_costs(
     explicit_cta_copies = (
         len(sync.actor_domains) == 1
         and sync.actor_domains[0].actor_id == "actor:generic"
-        and any(a.kind == "cp_async_submit_group" for a in sync.actions)
+        and any(a.kind in {"cp_async_submit_group", "cp_async_issue"} for a in sync.actions)
     )
     if finite_execution_class or explicit_cta_copies:
         if data.status != "complete" or data.unresolved:

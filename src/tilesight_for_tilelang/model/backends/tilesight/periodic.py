@@ -547,8 +547,17 @@ def schedule_source_dag(
 ) -> TileSightPeriodicProjection:
     """Calculate generic steady-state II from source facts and official TileSight."""
 
+    from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
+
     loaded = load_official_tilesight(source_root)
-    uncovered = existing_periodic_async_coverage(source_dag)
+    gaps = unproved_transfer_requests(source_dag, parameter_bindings=parameter_bindings,
+                                     scalar_buffer_values=scalar_buffer_values)
+    if gaps:
+        return TileSightPeriodicProjection(loaded.revision, "H200_SXM.microbench", "unsupported",
+            "not_computed", "not_computed", (),
+            _source_pipeline_error="; ".join(f"{reason}:{op}" for op, reason in gaps))
+    uncovered = existing_periodic_async_coverage(source_dag, parameter_bindings=parameter_bindings,
+                                               scalar_buffer_values=scalar_buffer_values)
     if uncovered:
         from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_costs import bind_official_pipeline_costs, schedule_official_source_pipeline
 

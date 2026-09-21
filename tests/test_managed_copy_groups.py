@@ -1,0 +1,179 @@
+"""Explicit IR commit groups do not imply completion or CTA publication."""
+
+import os
+
+import pytest
+
+from tilesight_for_tilelang.model.graph.copy_groups import CopyGroups
+
+
+def rect(slot):
+    return ("shared", ((slot, slot + 1), (0, 32)))
+
+
+def test_group_counts_not_copy_counts_and_publication_is_separate():
+    groups = CopyGroups()
+    groups.issue("a.done", (rect(0),))
+    groups.issue("b.done", (rect(1),))
+    groups.commit()
+    groups.issue("c.done", (rect(2),))
+    groups.commit()
+    assert groups.wait(1) == ("a.done", "b.done")
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(0),))
+    groups.publish()
+    groups.check_accesses((rect(0), rect(1)))
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(2),))
+    assert groups.wait(0) == ("c.done",)
+    groups.publish()
+    assert not groups.unfinished
+
+
+def test_wait_does_not_commit_and_barrier_does_not_wait():
+    groups = CopyGroups()
+    groups.issue("a.done", (rect(0),))
+    assert groups.wait(0) == ()
+    groups.publish()
+    assert groups.unfinished
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(0),))
+
+
+def test_empty_commit_has_an_ordinal():
+    groups = CopyGroups()
+    groups.issue("a.done", (rect(0),))
+    groups.commit()
+    groups.commit()
+    assert groups.wait(1) == ("a.done",)
+
+
+def test_slots_can_overlap_in_flight_but_not_alias():
+    groups = CopyGroups()
+    groups.issue("a.done", (rect(0),))
+    groups.commit()
+    groups.issue("b.done", (rect(1),))
+    with pytest.raises(ValueError, match="publication"):
+        groups.issue("overwrite.done", (rect(0),))
+
+
+@pytest.mark.parametrize("limit", [-1, 8, True, 0.5])
+def test_invalid_wait_limit(limit):
+    with pytest.raises(ValueError):
+        CopyGroups().wait(limit)
+
+
+def managed_source(*, separate_groups=False, wait=0, barrier=True, commit=True):
+    pytest.importorskip("tilelang")
+    import tilelang.language as T
+    from tilesight_for_tilelang.model.analysis import build_source_dag
+
+    @T.prim_func
+    def kernel(X: T.Tensor((32,), "float32"), Y: T.Tensor((32,), "float32")):
+        with T.Kernel(1, threads=32):
+            A = T.alloc_shared((32,), "float32")
+            B = T.alloc_shared((32,), "float32")
+            T.copy(X, A, annotations={"no_implicit_async_commit_wait": 1})
+            if separate_groups and commit:
+                T.ptx_commit_group()
+            T.copy(X, B, annotations={"no_implicit_async_commit_wait": 1})
+            if commit:
+                T.ptx_commit_group()
+            T.ptx_wait_group(wait)
+            if barrier:
+                T.sync_threads()
+            T.copy(A, Y)
+            T.ptx_wait_group(0)
+            T.sync_threads()
+            T.copy(B, Y)
+
+    return build_source_dag(kernel, kernel_id="managed-copy")
+
+
+@pytest.mark.parametrize("separate,limit", [(False, 0), (True, 1)])
+def test_managed_request_preserves_work_but_does_not_create_async_events(separate, limit):
+    from tilesight_for_tilelang.model.graph.synchronization import (
+        build_source_synchronization_plan,
+    )
+    from tilesight_for_tilelang.model.graph.pipeline import project_source_event_phases
+
+    source = managed_source(separate_groups=separate, wait=limit)
+    assert source.assessment.status == "complete", source.assessment
+    sync = build_source_synchronization_plan(source)
+    assert sync.synchronization_status == "incomplete"
+    assert any("managed_copy_actual_completion_unproved" in r for r in sync.unresolved)
+    copies = [a for a in sync.actions if a.kind == "cp_async_issue"]
+    assert not copies
+    from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
+    from tilesight_for_tilelang.model.work.source import project_source_work
+    ids = {op.id for op in source.bundle.semantic.operations if is_managed_async_copy(op)}
+    assert len(ids) == 2
+    work = project_source_work(source)
+    owners = [op for op in work.interpreted_operations if op.operation_id in ids]
+    assert len(owners) == 2
+    assert all(op.access.value.read_bytes == op.access.value.write_bytes == 128 for op in owners)
+    with pytest.raises(ValueError):
+        project_source_event_phases(source, sync)
+
+
+@pytest.mark.parametrize(
+    "options", [{"barrier": False}, {"commit": False}, {"wait": 1}]
+)
+def test_missing_protocol_step_is_not_silently_completed(options):
+    from tilesight_for_tilelang.model.graph.synchronization import (
+        build_source_synchronization_plan,
+    )
+
+    sync = build_source_synchronization_plan(managed_source(**options))
+    assert sync.synchronization_status == "incomplete"
+    assert any("managed_copy_actual_completion_unproved" in reason for reason in sync.unresolved)
+
+
+def test_unproved_managed_copy_cannot_enter_official_finite_cost_path():
+    root = os.environ.get("TILESIGHT_SOURCE_ROOT")
+    if not root:
+        pytest.skip("pinned TileSight required")
+    from tilesight_for_tilelang.model.backends.tilesight.operation_costs import (
+        load_official_tilesight,
+    )
+    from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_costs import (
+        bind_official_pipeline_costs,
+    )
+
+    with pytest.raises(ValueError, match="managed_copy_actual_completion_unproved"):
+        bind_official_pipeline_costs(managed_source(), load_official_tilesight(root))
+
+
+def test_rotating_slot_request_does_not_prove_actual_async_transport():
+    pytest.importorskip("tilelang")
+    import tilelang.language as T
+    from tilesight_for_tilelang.model.analysis import build_source_dag
+    from tilesight_for_tilelang.model.graph.synchronization import (
+        build_source_synchronization_plan,
+    )
+
+    @T.prim_func
+    def kernel(X: T.Tensor((32,), "float32"), Y: T.Tensor((32,), "float32")):
+        with T.Kernel(1, threads=32):
+            S = T.alloc_shared((2, 32), "float32")
+            T.copy(X, S[0, :], annotations={"no_implicit_async_commit_wait": 1})
+            T.ptx_commit_group()
+            for i in T.Pipelined(3, num_stages=2):
+                T.copy(
+                    X,
+                    S[(i + 1) % 2, :],
+                    annotations={"no_implicit_async_commit_wait": 1},
+                )
+                T.ptx_commit_group()
+                T.ptx_wait_group(1)
+                T.sync_threads()
+                T.copy(S[i % 2, :], Y)
+            T.ptx_wait_group(0)
+            T.sync_threads()
+            T.copy(S[1, :], Y)
+
+    source = build_source_dag(kernel, kernel_id="rotating-copy-groups")
+    sync = build_source_synchronization_plan(source)
+    assert sync.synchronization_status == "incomplete"
+    assert any("managed_copy_actual_completion_unproved" in r for r in sync.unresolved)
+    assert not any(a.kind == "cp_async_issue" for a in sync.actions)

@@ -1,6 +1,7 @@
 """Control-node kind policies; effects remain owned by the surface catalog."""
 
 _CONTROL_CALLS = {
+    "tirx.ptx_commit_group": "sync",
     "tl.set_max_nreg": "token",
     "tl.named_barrier_arrive": "barrier",
     "tl.fence_proxy_async": "fence",
