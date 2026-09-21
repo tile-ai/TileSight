@@ -13,7 +13,7 @@ from tilesight_for_tilelang.contracts.schema.graph import AcceptedGraphConstruct
 from tilesight_for_tilelang.contracts.schema.graph import AccessCanonicalizationEvidence
 from tilesight_for_tilelang.contracts.schema.graph import ActorIntentEvidence
 from tilesight_for_tilelang.contracts.schema.bundle import AnalysisPlanBundle
-from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, DeviceSharedAllocation
+from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, DeviceSharedAllocation, KernelExecutionSelection
 from tilesight_for_tilelang.contracts.schema.semantic import BufferAccessFact
 from tilesight_for_tilelang.contracts.schema.graph import CandidateScheduleAction
 from tilesight_for_tilelang.contracts.schema.physical import CompiledScheduleConstraints
@@ -84,6 +84,7 @@ MAP_TAG = "$map"
 
 def _type_registry() -> dict[str, type[Any]]:
     return {
+        "KernelExecutionSelection": KernelExecutionSelection,
         "DeviceExecutionContext": DeviceExecutionContext,
         "DeviceSharedAllocation": DeviceSharedAllocation,
         "Diagnostic": Diagnostic,
@@ -223,6 +224,10 @@ def _decode(value: Any, registry: Mapping[str, type[Any]]) -> Any:
     if type_name == "AnalysisPlanBundle" and "device_execution" not in actual:
         # Historical source-only bundles have no compiler context to authorize.
         value = {**value, "device_execution": None}
+        actual = set(value)
+    if type_name == "AnalysisPlanBundle" and "execution_selection" not in actual:
+        # Historical reports remain readable; decoding confers no live proof.
+        value = {**value, "execution_selection": None}
         actual = set(value)
     if actual != expected:
         raise ValueError(

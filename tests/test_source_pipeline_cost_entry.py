@@ -232,7 +232,7 @@ def test_grid_bridge_uses_official_resource_bound(official, monkeypatch):
 
 
 def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
-    from dataclasses import dataclass
+    from dataclasses import dataclass, replace
     from tilesight_for_tilelang import source_profile as module
     from tilesight_for_tilelang.models import EntryArtifact
 
@@ -256,7 +256,7 @@ def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
     @dataclass(frozen=True)
     class Prepared:
         entry: dict
-        file_request_json: str | None = None
+        request: object = None
 
     def prepare(prim, **kwargs):
         seen["prepare_kwargs"] = kwargs
@@ -268,6 +268,8 @@ def test_file_api_forwards_distinct_source_roots(monkeypatch, tmp_path):
 
     monkeypatch.setattr(module, "resolve_kernel_entry", resolve)
     monkeypatch.setattr(module, "prepare_source_primfunc", prepare)
+    monkeypatch.setattr(module, "_bind_prepared_request", lambda prepared, request, **kw:
+                        replace(prepared, request=request, **kw))
     monkeypatch.setattr(module, "profile_prepared_source", profile)
     root = tmp_path / "kernel_package_root"
     backend = str(tmp_path / "official_tilesight")

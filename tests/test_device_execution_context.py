@@ -10,6 +10,14 @@ import pytest
 pytestmark = pytest.mark.skipif(importlib.util.find_spec("tilelang") is None, reason="real CPU lowering requires TileLang")
 
 
+def replace_device(capture, device):
+    """Binder fault injection only; this modified capture cannot verify."""
+    from tilelang import tvm
+    functions = dict(capture.device_module.functions)
+    functions[capture.device_module.get_global_var(capture.device_selection.device_global)] = device
+    return replace(capture, device_module=tvm.IRModule(functions))
+
+
 def simple_prim():
     pytest.importorskip("tilelang")
     import tilelang.language as T
@@ -31,6 +39,31 @@ def test_real_capture_and_prepare_roundtrip():
     assert dict(prepared.capture.artifact_hashes).keys() == {"source", "middle", "normalized", "host", "device"}
     assert decode_analysis_plan_bundle(encode_analysis_plan_bundle(prepared.source_dag.bundle)).device_execution == context
     assert prepared.value_analysis.model_digest == prepared.source_dag.assessment.bundle_digest
+
+
+def test_real_prepared_external_identity_not_descriptor_label_or_channel():
+    from tilesight_for_tilelang.model.api import prepare_source_file
+    from tilesight_tilelang_runtime.joint import prepare_manifest
+    from tilesight_for_tilelang.contracts import content_digest
+    from tilesight_for_tilelang.contracts.codec.source_manifest import same_workload
+    entry = dict(file=str(Path(__file__).parent / "fixtures" / "manifest_scalar_kernel.py"),
+        function="build_scalar", factory_args={"alpha": 3, "factory_only": 9},
+        target={"kind": "cuda", "arch": "sm_90a"})
+    descriptor = {"kind": "scalar", "parameter_index": 2, "dtype": "int32", "value": 3}
+    entries = [entry, {**entry, "scalar_parameters": {"alpha": 3}},
+               {**entry, "input_values": {"label_a": descriptor}},
+               {**entry, "input_values": {"label_b": descriptor}},
+               {**entry, "input_values": {"alpha": 3}}]
+    prepared = [prepare_source_file(**item) for item in entries]
+    assert all(p.parameters == {"alpha": 3} for p in prepared)
+    manifests = [prepare_manifest(item, prepared=p) for item, p in zip(entries, prepared)]
+    assert all(same_workload(manifests[0], manifest) for manifest in manifests)
+    assert len({content_digest(m) for m in manifests}) == 5
+    with pytest.raises(ValueError, match="entry request differs"):
+        prepare_manifest(entries[1], prepared=prepared[0])
+    for value in (1.5, "three", 2**40):
+        with pytest.raises((ValueError, RuntimeError), match="scalar|integer|external parameter"):
+            prepare_source_file(**{**entry, "scalar_parameters": {"alpha": value}})
 
 
 def test_explicit_target_required():
@@ -120,6 +153,13 @@ def test_prepared_input_semantic_and_capture_mismatch(prepared_copy):
     from tilesight_for_tilelang.model.api import validate_prepared_source
     prepared = prepared_copy
     validate_prepared_source(prepared)
+    for field, value in (("input_values", {"A": {"kind": "uniform_tensor", "value": 3}}),
+                         ("binding_sources", {"forged": "scalar_parameters"}), ("request", None)):
+        with pytest.raises(ValueError, match="verified preparation"):
+            validate_prepared_source(replace(prepared, **{field: value}))
+    with pytest.raises(ValueError, match="verified preparation"):
+        validate_prepared_source(replace(prepared, value_analysis=replace(prepared.value_analysis,
+            inputs=({"external_identity": ["parameter", 0], "value": 7},))))
     with pytest.raises(ValueError, match="input mismatch"):
         validate_prepared_source(replace(prepared, parameters={"changed": 1}))
     semantic = prepared.source_dag.bundle.semantic
@@ -139,13 +179,13 @@ def test_prepared_input_semantic_and_capture_mismatch(prepared_copy):
         validate_prepared_source(replace(prepared, source_dag=source))
     from types import SimpleNamespace
     from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import source_launch_residency
-    with pytest.raises(ValueError, match="no verified same-process capture"):
+    with pytest.raises(ValueError, match="verified same-process"):
         source_launch_residency(source, SimpleNamespace(configurable_smem_capacity=228*1024), {}, {}, {})
     from tilesight_for_tilelang.model.backends.tilesight.native import model_source_native_latency
     from tilesight_for_tilelang.model.backends.tilesight.periodic import schedule_source_dag
     from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_costs import bind_official_pipeline_costs
     for consumer in (model_source_native_latency, schedule_source_dag, lambda source: bind_official_pipeline_costs(source, None)):
-        with pytest.raises(ValueError, match="no verified same-process capture"):
+        with pytest.raises(ValueError, match="verified same-process"):
             consumer(source)
 
 
@@ -173,7 +213,7 @@ def test_construction_config_is_not_an_internal_axis_assignment(prepared_copy):
 def test_missing_redundant_extent_metadata_uses_host(prepared_copy):
     from tilesight_for_tilelang.model.frontend.device_execution import bind_device_execution
     capture = prepared_copy.capture
-    capture = replace(capture, device_prim_func=capture.device_prim_func.without_attr("thread_extent"))
+    capture = replace_device(capture, capture.device_prim_func.without_attr("thread_extent"))
     context = bind_device_execution(capture, prepared_copy.source_dag, {}, {})
     assert context.block == (128, 1, 1)
     assert context.field_source("launch")[0] == "compiler_device_ir"
@@ -192,7 +232,7 @@ def test_launch_fallback_preserves_known_device_threads(prepared_copy, monkeypat
     monkeypatch.setattr(HostInputs, "integer", integer)
     source = prepared_copy.source_dag
     logical = replace(source.bundle.semantic.launch, block=(32, 1, 1))
-    source = replace(source, bundle=replace(source.bundle, device_execution=None,
+    source = replace(source, bundle=replace(source.bundle, device_execution=None, execution_selection=None,
                                           semantic=replace(source.bundle.semantic, launch=logical)))
     context = bind_device_execution(capture, source, {}, {})
     assert context.block == (128, 1, 1)
@@ -206,7 +246,7 @@ def test_thread_conflict_is_not_fallback(prepared_copy):
     capture = prepared_copy.capture
     extents = dict(capture.device_prim_func.attrs["thread_extent"])
     extents["threadIdx.x"] = tvm.tirx.IntImm("int32", 64)
-    capture = replace(capture, device_prim_func=capture.device_prim_func.with_attr("thread_extent", extents))
+    capture = replace_device(capture, capture.device_prim_func.with_attr("thread_extent", extents))
     with pytest.raises((ValueError, RuntimeError), match="DEVICE_THREAD_CONFLICT"):
         bind_device_execution(capture, prepared_copy.source_dag, {}, {})
 
@@ -227,11 +267,12 @@ def test_multifunction_module_is_explicitly_rejected():
     {"input_values": {"A": {"kind": "uniform_tensor", "value": 2}}},
     {"specialization": {"N": 3}}, {"compile_flags": ["-DNEW=1"]}, {"function": "other"}])
 def test_manifest_rejects_changed_request(prepared_copy, changed):
-    from tilesight_for_tilelang.model.api import file_request_identity
+    from tilesight_for_tilelang.model.api import normalize_analysis_request
     from tilesight_tilelang_runtime.joint import prepare_manifest
     entry = {"file": str(Path(__file__).resolve()), "function": "simple_prim", "factory_args": {},
              "target": {"kind": "cuda", "arch": "sm_90a"}}
-    prepared = replace(prepared_copy, file_request_json=file_request_identity(entry))
+    from tilesight_for_tilelang.model.preparation import _bind_prepared_request
+    prepared = _bind_prepared_request(prepared_copy, normalize_analysis_request(entry))
     with pytest.raises(ValueError, match="entry request differs"):
         prepare_manifest({**entry, **changed}, prepared=prepared)
 
@@ -258,13 +299,13 @@ def test_shared_pool_and_whole_group_fallback():
     assert context.dynamic_shared_bytes == 512
     assert len(context.allocations) == 1
     device = prepared.capture.device_prim_func
-    missing = replace(prepared.capture, device_prim_func=device.without_attr("dyn_shared_memory_buf"))
+    missing = replace_device(prepared.capture, device.without_attr("dyn_shared_memory_buf"))
     assert bind_device_execution(missing, prepared.source_dag, {}, {}).dynamic_shared_bytes == 512
-    conflicting = replace(prepared.capture, device_prim_func=device.with_attr("dyn_shared_memory_buf", tvm.tirx.IntImm("int32", 256)))
+    conflicting = replace_device(prepared.capture, device.with_attr("dyn_shared_memory_buf", tvm.tirx.IntImm("int32", 256)))
     with pytest.raises(ValueError, match="DEVICE_SHARED_CONFLICT"):
         bind_device_execution(conflicting, prepared.source_dag, {}, {})
     conditional = tvm.tirx.IfThenElse(tvm.tirx.IntImm("bool", 1), device.body, None)
-    capture = replace(prepared.capture, device_prim_func=device.with_body(conditional))
+    capture = replace_device(prepared.capture, device.with_body(conditional))
     partial = bind_device_execution(capture, prepared.source_dag, {}, {})
     assert partial.dynamic_shared_bytes == 512
     assert partial.declared_shared_bytes is None

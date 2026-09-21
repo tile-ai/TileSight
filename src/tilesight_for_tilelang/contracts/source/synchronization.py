@@ -5,6 +5,7 @@ from types import UnionType
 from typing import get_args, get_origin
 from .finite_state import FiniteScalarWrite, FiniteStatePoint
 from .iteration import InactiveRegionVisit, LoopVisit
+from .transfer_modeling import TransferModelingPlan, TransferModelingSelection
 
 @dataclass(frozen=True)
 class BarrierContract:
@@ -171,11 +172,14 @@ class SourceSynchronizationPlan:
     named_barrier_search: NamedBarrierSearchStats | None = None
     entered_regions: tuple[tuple[str, str], ...] = ()
     inactive_region_visits: tuple[InactiveRegionVisit, ...] = ()
+    transfer_modeling: TransferModelingPlan | None = None
 
     def payload(self):
         from ..codec.vnext import _encode
 
         payload = _encode(self)
+        if self.transfer_modeling is None:
+            payload.pop("transfer_modeling")
         if not self.loop_visits and self.quantity_context_digest is None:
             # Optional contextual proof does not change legacy fixed-loop payloads.
             payload.pop("loop_visits")
@@ -199,6 +203,7 @@ class SourceSynchronizationPlan:
         payload.setdefault("named_barrier_search", None)
         payload.setdefault("entered_regions", [])
         payload.setdefault("inactive_region_visits", [])
+        payload.setdefault("transfer_modeling", None)
         if type(payload.get("actions")) is list:
             payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []),
                                       arrival_participating_coordinates=a.get("arrival_participating_coordinates", []))
@@ -216,6 +221,8 @@ class SourceSynchronizationPlan:
             LoopVisit,
             NamedBarrierSearchStats,
             InactiveRegionVisit,
+            TransferModelingPlan,
+            TransferModelingSelection,
         )
         result = _decode(payload, {t.__name__: t for t in classes})
         if type(result) is not cls:
@@ -227,6 +234,14 @@ class SourceSynchronizationPlan:
 def validate_synchronization_plan(plan):
     """Validate endpoint closure and AND joins without accepting stale proof."""
     _validate_record_types(plan)
+    selections = {}
+    selection_digest = None
+    if plan.transfer_modeling is not None:
+        choice = plan.transfer_modeling
+        if choice.semantic_digest != plan.semantic_digest or choice.bound_schedule_digest != plan.bound_schedule_digest:
+            raise ValueError("synchronization transfer modeling identity mismatch")
+        selections = {s.operation_id: s for s in choice.selections}
+        selection_digest = choice.digest()
     events = {e.event_id: e for e in plan.events}
     if len(events) != len(plan.events):
         raise ValueError("duplicate synchronization event")
@@ -280,6 +295,15 @@ def validate_synchronization_plan(plan):
         raise ValueError("duplicate synchronization action")
     action_by_event = {}
     for action in plan.actions:
+        selection = selections.get(action.source_fact_id)
+        if selection is None and any(e.startswith("transfer-selection:") for e in action.evidence_ids):
+            raise ValueError("synchronization transfer selection record missing")
+        if selection is not None:
+            expected_kind = "cp_async_issue" if selection.transport == "cp_async" else "tma_submit"
+            if (selection.status != "selected" or action.kind != expected_kind
+                    or (selection.bundled_arrival != bool(action.arrival_participating_coordinates))
+                    or "transfer-selection:" + selection_digest not in action.evidence_ids):
+                raise ValueError("synchronization transfer modeling action mismatch")
         domain = domains.get(action.actor_id)
         if domain is None:
             raise ValueError("action has unknown actor domain")

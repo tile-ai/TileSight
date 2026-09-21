@@ -10,6 +10,7 @@ from typing import Any
 from tilesight_for_tilelang.contracts.core import Diagnostic
 from tilesight_for_tilelang.vnext_schema import SemanticOperationFact, ValueExpressionFact
 from tilesight_for_tilelang.model.lowering.cache_access_mapping import map_copy_operand
+from tilesight_for_tilelang.model.graph.transfer_requests import access_transport_choices
 from tilesight_for_tilelang.model.lowering.cache_read_region import ReadRegionProver, official_read_index_map
 from tilesight_for_tilelang.model.lowering.cache import (
     AccessCacheEvidence,
@@ -165,6 +166,7 @@ def _regular_contraction_projection(
 
     bundle = request.bundle
     semantic = bundle.semantic
+    transfer_choices = access_transport_choices(semantic)
     graph = bundle.resolved_schedule
     assert graph is not None
     index = request.phase_fact_index()
@@ -508,7 +510,7 @@ def _regular_contraction_projection(
             buffer_id=access.buffer_id,
             allocation_id=access.buffer_id,
             mode=mode,
-            transport=access.requested_transport or "unspecified",
+            transport=transfer_choices.get(access.id, access.requested_transport) or "unspecified",
             payload_bytes_per_request=allocation_bytes[access.id],
             semantic_placement="inner" if inner else "post_loop",
             tilesight_placement=tilesight_placement,
@@ -660,6 +662,7 @@ def _generic_access_projection(
     bundle = request.bundle
     semantic = bundle.semantic
     graph = bundle.resolved_schedule
+    transfer_choices = access_transport_choices(semantic)
     assert graph is not None
     index = request.phase_fact_index()
     selected_phases = set(_selected_phase_ids(request))
@@ -1117,7 +1120,7 @@ def _generic_access_projection(
             access.buffer_id,
             access.buffer_id,
             mode,
-            access.requested_transport or "coalesced_ldst",
+            transfer_choices.get(access.id, access.requested_transport) or "coalesced_ldst",
             payload,
             "inner" if is_inner else "post_loop",
             "tile",

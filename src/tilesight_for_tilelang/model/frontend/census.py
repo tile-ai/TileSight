@@ -6,12 +6,14 @@ from collections import Counter
 from typing import Any
 
 from tilesight_for_tilelang.model.frontend.ir import ir_value
+from tilesight_for_tilelang.model.frontend.occurrence import OccurrenceIndex
 from tilesight_for_tilelang.contracts.core import CensusReport, IRComponentOccurrence, IRSnapshot, SCHEMA_VERSION
 
 
-def census_snapshot(snapshot: IRSnapshot) -> CensusReport:
+def census_snapshot(snapshot: IRSnapshot, *, occurrence_index: OccurrenceIndex | None = None) -> CensusReport:
     from tvm import tirx
-    from tvm.tirx.stmt_functor import pre_order_visit
+
+    occurrence_index = occurrence_index or OccurrenceIndex(snapshot.prim_func.body)
 
     node_types: Counter[str] = Counter()
     call_ops: Counter[str] = Counter()
@@ -29,8 +31,7 @@ def census_snapshot(snapshot: IRSnapshot) -> CensusReport:
     for buffer in snapshot.prim_func.buffer_map.values():
         add_buffer(buffer)
 
-    def visit(node: Any) -> bool:
-        index = sum(node_types.values())
+    def visit(node: Any, source_path: str) -> None:
         node_type = type(node).__name__
         node_types[node_type] += 1
         op_name = None
@@ -62,15 +63,14 @@ def census_snapshot(snapshot: IRSnapshot) -> CensusReport:
 
         occurrences.append(
             IRComponentOccurrence(
-                source_path=f"body.preorder[{index:04d}]",
+                source_path=source_path,
                 node_type=node_type,
                 op_name=op_name,
                 field_summary=summary,
             )
         )
-        return True
-
-    pre_order_visit(snapshot.prim_func.body, visit)
+    for record in occurrence_index.records:
+        visit(record.node, record.path)
     return CensusReport(
         schema_version=SCHEMA_VERSION,
         node_type_counts=dict(sorted(node_types.items())),

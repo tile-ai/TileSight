@@ -56,7 +56,10 @@ def render_runtime_overview(report, trace_links):
              'provenance': observation['provenance'], 'cache_rates': report['cache_rates'],
              'source_index_scope': report['source_index_scope']}
     adoption = ''
-    if report['joint_result']:
+    if report['joint_result'] and report['joint_result'].get('status') == 'not_eligible':
+        adoption = detail('Joint not eligible; baseline retained without numerical comparison', {
+            key: report['joint_result'].get(key) for key in ('model_status', 'joint_status', 'reason_code', 'reason')})
+    elif report['joint_result']:
         joint = report['joint_result']
         adoption = ('<h2>联合预测：观测采用情况</h2><p>本页六类问题依据 NCU 观测；'
                     '<a href="joint-model/report.html">查看回灌后的模型诊断与流水入口</a>。两类结论分别保留，不互相覆盖。</p>' +

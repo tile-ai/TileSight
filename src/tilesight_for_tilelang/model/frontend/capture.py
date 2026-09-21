@@ -1,6 +1,6 @@
 """One official lowering, with logical and final-device checkpoints, no codegen."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from functools import lru_cache
 import hashlib
@@ -22,6 +22,14 @@ class CaptureError(ValueError):
 
 def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _retain_failure(error, artifacts, config, passes):
+    error.artifacts = artifacts
+    error.capture_diagnostic = {"schema_version": "kernel-ir-capture/v2", "status": "failed",
+        "error_code": getattr(error, "code", None), "reason": str(error), "compile_identity": config,
+        "artifact_sha256": {name: sha(data) for name, data in artifacts}, "passes": list(passes),
+        "gpu_execution": False, "codegen": False}
 
 
 def plain_text(value):
@@ -145,7 +153,7 @@ def compile_identity(prim_func, *, builder=None, target=None, target_host=None,
         config["tl.device_compile_flags"] = flags
     effective = {"target": _plain(_target_without_host(selected).export()), "target_host": _plain(host.export()),
                  "opt_level": opt_level, "pass_configs": config, "compile_flags": flags,
-                 "compiler": compiler_identity(), "capture_schema": "kernel-ir-capture/v1",
+                 "compiler": compiler_identity(), "capture_schema": "kernel-ir-capture/v2",
                  "environment": {k: v for k, v in sorted(os.environ.items())
                                  if k.startswith(("TILELANG_", "TVM_"))},
                  "option_sources": {"target": [name for name, _ in targets],
@@ -181,9 +189,13 @@ def normalize_threads(func, tvm):
 class CapturedKernelIR:
     source_prim_func: Any
     middle_prim_func: Any
-    host_prim_func: Any
-    device_prim_func: Any
-    host_launch: Any
+    source_module: Any
+    middle_module: Any
+    host_module: Any
+    device_module: Any
+    device_selection: Any
+    selection_diagnostic_json: str
+    middle_launch_path: str
     compile_identity_json: str
     artifacts: tuple[tuple[str, str], ...]
     pass_names: tuple[str, ...]
@@ -191,34 +203,63 @@ class CapturedKernelIR:
     object_snapshots: tuple[tuple[str, str], ...]
 
     @property
+    def host_prim_func(self):
+        from .capture_selection import selected_function
+        return None if self.device_selection is None else selected_function(self.host_module, self.device_selection.host_global)
+
+    @property
+    def device_prim_func(self):
+        from .capture_selection import selected_function
+        return None if self.device_selection is None else selected_function(self.device_module, self.device_selection.device_global)
+
+    @property
+    def host_launch(self):
+        from .capture_selection import selected_launch
+        return None if self.device_selection is None else selected_launch(self.host_module, self.device_selection)
+
+    @property
     def artifact_hashes(self):
         return tuple((name, sha(data)) for name, data in self.artifacts)
 
     def payload(self):
-        return {"schema_version": "kernel-ir-capture/v1", "compile_identity": json.loads(self.compile_identity_json),
+        return {"schema_version": "kernel-ir-capture/v2", "compile_identity": json.loads(self.compile_identity_json),
                 "artifact_sha256": dict(self.artifact_hashes), "passes": list(self.pass_names),
                 "seconds": dict(self.seconds), "gpu_execution": False, "codegen": False,
+                "device_selection": None if self.device_selection is None else asdict(self.device_selection),
+                "selection_diagnostic": json.loads(self.selection_diagnostic_json), "middle_launch_path": self.middle_launch_path,
                 "persistent_cache": "disabled"}
 
     def verify(self):
         """Do not permit stale checkpoint JSON to attest replaced live IR objects."""
         from tilelang import tvm
         snapshots = dict(self.object_snapshots)
-        for checkpoint, actual in (("source", self.source_prim_func),
+        for checkpoint, actual in (("source_prim_func", self.source_prim_func), ("source", self.source_module),
+                                   ("middle", self.middle_module),
                                    ("normalized", self.middle_prim_func),
-                                   ("host", self.host_prim_func), ("device", self.device_prim_func)):
+                                   ("host", self.host_module), ("device", self.device_module)):
             # Exact reserialization of the same immutable live object. Do not
             # use save/load structural_equal: layout-map free variables do not
             # roundtrip under map_free_vars=False in this compiler version.
             if tvm.ir.save_json(actual) != snapshots[checkpoint]:
                 raise CaptureError("CAPTURE_OBJECT_MISMATCH", checkpoint)
-        matching = []
-        def visit(node):
-            if isinstance(node, tvm.tirx.Call) and tvm.ir.structural_equal(node, self.host_launch, map_free_vars=True):
-                matching.append(node)
-        tvm.tirx.stmt_functor.post_order_visit(self.host_prim_func.body, visit)
-        if len(matching) != 1:
-            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "host launch does not belong to saved host")
+        from .capture_selection import middle_launch_path, optional_device_selection
+        if len(self.source_module.functions) != 1 or tvm.ir.save_json(next(iter(self.source_module.functions.values()))) != snapshots["source_prim_func"]:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "source PrimFunc differs from complete source module root")
+        artifacts = dict(self.artifacts)
+        for name in ("source", "middle", "host", "device"):
+            if artifacts[name] != snapshots[name]:
+                raise CaptureError("CAPTURE_OBJECT_MISMATCH", "artifact differs from module snapshot: " + name)
+        normalized = tvm.ir.save_json(tvm.IRModule({"main": self.middle_prim_func}))
+        if artifacts["normalized"] != normalized:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "normalized artifact differs from live IR")
+        mid = next(iter(self.middle_module.functions.values()))
+        if len(self.middle_module.functions) != 1 or tvm.ir.save_json(normalize_threads(mid, tvm)) != snapshots["normalized"]:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "normalized middle differs from raw middle root")
+        if middle_launch_path(mid) != self.middle_launch_path:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "middle launch scope changed")
+        selection, diagnostic = optional_device_selection(self.host_module, self.device_module)
+        if selection != self.device_selection or diagnostic != self.selection_diagnostic_json:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "host/device selection changed")
 
 
 def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name=None,
@@ -253,39 +294,43 @@ def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name
                     raise CaptureError("CAPTURE_CHECKPOINT_AMBIGUOUS", "multiple LowerTileOp checkpoints")
     if progress:
         progress("lowering")
-    with tvm.transform.PassContext(opt_level=opt_level, config=config["pass_configs"], instruments=[Capture()]), target_obj:
-        host, device, _, actual_target, actual_host = lower_to_host_device_ir(module, target=target_obj, target_host=host_obj)
+    try:
+        with tvm.transform.PassContext(opt_level=opt_level, config=config["pass_configs"], instruments=[Capture()]), target_obj:
+            host, device, _, actual_target, actual_host = lower_to_host_device_ir(module, target=target_obj, target_host=host_obj)
+    except Exception as error:
+        # Diagnostics only: a lowering failure is never a middle-model fallback.
+        artifacts = (("source", source_json),) + tuple(
+            ("middle" if len(snapshots) == 1 else f"middle_candidate_{i}", value)
+            for i, value in enumerate(snapshots))
+        _retain_failure(error, artifacts, config, passes)
+        raise
     lowered = time.perf_counter()
     if len(snapshots) != 1:
-        raise CaptureError("CAPTURE_CHECKPOINT_MISSING", "expected one pre-LowerTileOp checkpoint")
+        error = CaptureError("CAPTURE_CHECKPOINT_MISSING", "expected one pre-LowerTileOp checkpoint")
+        _retain_failure(error, (("source", source_json), ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device))), config, passes)
+        raise error
     middle = tvm.ir.load_json(snapshots[0])
-    if len(middle.functions) != 1 or len(device.functions) != 1 or len(host.functions) != 1:
-        raise CaptureError("DEVICE_KERNEL_AMBIGUOUS", "single source/host/device kernel association required")
-    mid = list(middle.functions.values())[0]
-    host_func = list(host.functions.values())[0]
-    device_func = list(device.functions.values())[0]
-    symbol = plain_text((device_func.attrs or {}).get("global_symbol", ""))
-    if not symbol or int((device_func.attrs or {}).get("calling_conv", -1)) != 2:
-        raise CaptureError("DEVICE_KERNEL_INVALID", "missing device launch calling convention or symbol")
-    launches = []
-    def visit(node):
-        if isinstance(node, tvm.tirx.Call) and getattr(node.op, "name", "").split(".")[-1] == "tvm_call_packed":
-            if node.args and isinstance(node.args[0], tvm.tirx.StringImm) and node.args[0].value == symbol:
-                launches.append(node)
-    tvm.tirx.stmt_functor.post_order_visit(host_func.body, visit)
-    if len(launches) != 1:
-        raise CaptureError("DEVICE_LAUNCH_AMBIGUOUS", "expected one exact-symbol host packed launch")
-    tags = tuple(map(plain_text, (device_func.attrs or {}).get("tirx.kernel_launch_params", ())))
-    if len(set(tags)) != len(tags) or len(launches[0].args) != 1 + len(device_func.params) + len(tags):
-        raise CaptureError("DEVICE_LAUNCH_ABI_CONFLICT", "packed argument count or launch tags conflict")
-    normalized = normalize_threads(mid, tvm)
+    raw_artifacts = (("source", source_json), ("middle", snapshots[0]),
+                     ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device)))
+    from .capture_selection import middle_launch_path, optional_device_selection
+    try:
+        if len(middle.functions) != 1:
+            raise CaptureError("MIDDLE_MODULE_UNSUPPORTED", "expected one selected middle PrimFunc")
+        mid = next(iter(middle.functions.values()))
+        launch_path = middle_launch_path(mid)
+        normalized = normalize_threads(mid, tvm)
+        selection, diagnostic = optional_device_selection(host, device)
+    except CaptureError as error:
+        _retain_failure(error, raw_artifacts, config, passes)
+        raise
     artifacts = (("source", source_json), ("middle", snapshots[0]),
                  ("normalized", tvm.ir.save_json(tvm.IRModule({"main": normalized}))),
                  ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device)))
     config["target"] = _plain(_target_without_host(actual_target).export())
     config["target_host"] = _plain(actual_host.export())
-    return CapturedKernelIR(prim_func, normalized, host_func, device_func, launches[0],
+    return CapturedKernelIR(prim_func, normalized, module, middle, host, device, selection, diagnostic, launch_path,
                             canonical_json(config), artifacts, tuple(passes),
                             (("lowering", lowered-start), ("capture_normalization", time.perf_counter()-lowered)),
                             tuple((name, tvm.ir.save_json(func)) for name, func in
-                                  (("source", prim_func), ("normalized", normalized), ("host", host_func), ("device", device_func))))
+                                  (("source_prim_func", prim_func), ("source", module), ("middle", middle),
+                                   ("normalized", normalized), ("host", host), ("device", device))))

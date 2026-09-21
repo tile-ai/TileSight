@@ -4,13 +4,10 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from tilesight_for_tilelang.contracts.codec.json import content_digest as digest, strict_json_loads
 
 SCHEMA = "tilesight-ncu-observation/v2"
 REQUEST_SCHEMA = "tilesight-ncu-request/v2"
-
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
 def artifact(path):
@@ -19,9 +16,7 @@ def artifact(path):
 
 
 def read_json(path):
-    def reject(value):
-        raise ValueError("non-finite JSON constant: " + value)
-    return json.loads(Path(path).read_text(encoding="utf-8-sig"), parse_constant=reject)
+    return strict_json_loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
 def write_json(path, value):

@@ -8,6 +8,44 @@ from tilesight_for_tilelang.contracts import content_digest
 
 
 @dataclass(frozen=True)
+class KernelExecutionSelection:
+    """Same-capture adoption decision, not an additional owner of launch values."""
+    schema_version: str
+    source_kernel_id: str
+    source_launch_id: str
+    middle_launch_path: str
+    status: str
+    reason_code: str
+    reason: str
+    device_selection_json: str
+    compile_identity_json: str
+    artifact_hashes: tuple[tuple[str, str], ...]
+    workload_digest: str
+    semantic_digest: str
+
+    def __post_init__(self):
+        from tilesight_for_tilelang.contracts.codec.json import strict_json_loads
+        if self.schema_version != "kernel-execution-selection/v1" or self.status not in {"adopted", "not_applied"}:
+            raise ValueError("invalid kernel execution selection version/status")
+        if any(type(v) is not str or not v for v in (self.source_kernel_id, self.source_launch_id,
+                self.middle_launch_path, self.reason_code, self.reason)):
+            raise ValueError("incomplete kernel selection evidence")
+        selection = strict_json_loads(self.device_selection_json)
+        if (selection is not None and type(selection) is not dict) or (self.status == "adopted" and not selection):
+            raise ValueError("adopted environment requires a device selection")
+        if type(strict_json_loads(self.compile_identity_json)) is not dict:
+            raise ValueError("kernel selection requires compiler identity")
+        if len(self.artifact_hashes) != 5 or set(dict(self.artifact_hashes)) != {"source", "middle", "normalized", "host", "device"}:
+            raise ValueError("kernel selection requires complete capture artifacts")
+        for value in (self.workload_digest, self.semantic_digest, *(h for _, h in self.artifact_hashes)):
+            if type(value) is not str or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+                raise ValueError("invalid kernel selection digest")
+
+    def digest(self):
+        return content_digest(self)
+
+
+@dataclass(frozen=True)
 class DeviceSharedAllocation:
     allocation_id: str
     scope: str

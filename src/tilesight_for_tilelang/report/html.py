@@ -65,6 +65,7 @@ _TABLE_TITLES = {
     'overview': '报告概览',
     'requests': '模型请求',
     'tile_operations': 'Tile 操作与元数据',
+    'transfer_modeling': 'Copy 机制与完成协议（中间层模型假设）',
     'tile_operation_accesses': 'Tile 操作的访存',
     'tile_operation_buffers': 'Tile 操作的缓冲区',
     'tile_operation_phase_bindings': 'Tile 操作与阶段的对应关系',
@@ -121,6 +122,7 @@ _AUDIT_GROUPS = (
         '程序事实与对应关系',
         (
             'tile_operation_accesses',
+            'transfer_modeling',
             'tile_operation_buffers',
             'tile_operation_phase_bindings',
             'phases',

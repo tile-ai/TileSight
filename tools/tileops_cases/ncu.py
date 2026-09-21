@@ -73,26 +73,31 @@ def configuration(jit, case):
     return json.loads(json.dumps(values))
 
 
-def runtime_state(directory, warmup):
+def runtime_state(directory, warmup, *, prepared=None, manifest=None):
     import torch
-    from tools.tileops_cases.core import build_source
+    from tilesight_for_tilelang.model.api import prepare_source_file
+    from tilesight_tilelang_runtime.joint import prepare_manifest
     from tools.tileops_cases.run import find_case
     from tools.tileops_cases.inputs import generate_inputs
     from tools.tileops_cases.fixture_values import launch_arguments, launch_buffer_copy
     from tilesight_for_tilelang.model.work.source import resolve_source_dimension
     entry = read(directory / 'entry.json')
     case, _ = find_case(entry['factory_args']['case_id'])
-    jit, prim = build_source(case)
+    prepared = prepared if prepared is not None else prepare_source_file(**entry)
+    current_manifest = prepare_manifest(entry, prepared=prepared)
+    from tilesight_tilelang_runtime.source_identity import identity_view
+    from tilesight_for_tilelang.contracts import canonical_json
+    manifest = manifest if manifest is not None else read(directory / 'manifest.json')
+    if canonical_json(identity_view(current_manifest)) != canonical_json(identity_view(manifest)):
+        raise ValueError('runtime source manifest differs from prepared source')
+    prim = prepared.capture.source_prim_func
+    jit = getattr(prepared.builder, 'runtime_builder', prepared.builder)
     if hashlib.sha256(prim.script().encode()).hexdigest() != read(directory / 'baseline-check.json')['primfunc_sha256']:
         raise ValueError('runtime TIR changed after pure baseline check')
-    from tilesight_for_tilelang.model.frontend.capture import compile_identity, compiler_identity
+    from tilesight_for_tilelang.model.frontend.capture import compiler_identity
     from tilesight_tilelang_runtime.source_identity import compiled_driver_options
     from tools.capture.source_driver_contract import compile_captured_source
-    manifest = read(directory / 'manifest.json')
     options = compiled_driver_options(manifest)
-    actual, _, _ = compile_identity(prim, builder=jit, target=entry['target'])
-    if actual != manifest['compile_identity']:
-        raise ValueError('runtime builder compiler configuration changed')
     compiled = compile_captured_source(prim, manifest, out_idx=jit.out_idx,
                                        execution_backend=jit.execution_backend)
     resolved_options = {'target': str(compiled.target),
@@ -115,15 +120,17 @@ def runtime_state(directory, warmup):
         raise ValueError('compiled output count differs from out_idx')
     by_position = dict(zip(output_positions, outputs))
     iterator = iter(inputs)
-    bindings = {**entry['factory_args'], **case['input_values'], **case.get('runtime_scalars', {})}
+    bindings = prepared.parameters
+    scalar_bindings = {row['identity'][1]: row['value'] for row in manifest['bound_inputs']['external_bindings']
+                       if row['identity'][0] == 'parameter'}
     specs = []
     for index, parameter in enumerate(prim.params):
         if parameter not in prim.buffer_map:
             name = str(parameter.name)
-            if name not in bindings:
+            if index not in scalar_bindings:
                 raise ValueError('unresolved scalar ABI parameter: ' + name)
             actual = next(iterator)
-            if actual != bindings[name]:
+            if canonical_json(actual) != canonical_json(scalar_bindings[index]):
                 raise ValueError('actual scalar differs from recorded binding: ' + name)
             specs.append({'parameter_index': index, 'name': name, 'kind': 'scalar',
                           'value': actual, 'origin': 'explicit runtime scalar'})
@@ -172,13 +179,15 @@ def driver(args):
     import tilelang
     from tilesight_tilelang_runtime.contracts import artifact, write_json
     from tilesight_tilelang_runtime.joint import prepare_manifest
+    from tilesight_for_tilelang.model.api import prepare_source_file
     from tilesight_tilelang_runtime.source_identity import receipt_identity_fields, identity_view
     directory = args.output
     entry = read(directory / 'entry.json')
-    manifest = prepare_manifest(entry)
+    prepared = prepare_source_file(**entry)
+    manifest = prepare_manifest(entry, prepared=prepared)
     if identity_view(manifest) != identity_view(read(directory / 'manifest.json')):
         raise ValueError('driver source manifest differs from prepared source')
-    compiled, inputs, state = runtime_state(directory, args.warmup)
+    compiled, inputs, state = runtime_state(directory, args.warmup, prepared=prepared, manifest=manifest)
     expected = read(directory / 'runtime.json')
     for field in ('target_symbol', 'inputs', 'compile_options', 'case_input_recipe',
                   'input_values', 'runtime_scalars', 'input_reset_policy', 'device_uuid', 'device_name', 'sm_count', 'resolved_compile_options'):

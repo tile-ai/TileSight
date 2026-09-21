@@ -195,10 +195,15 @@ def test_selection_direct_precedence_and_explicit_not_requested(tmp_path):
         "sm_count": 132, "global_read_sectors": 100, "l1tex_read_hit_sectors": 20,
         "local_read_sectors": 0, "local_write_sectors": 0, "atomic_sectors": 0, "l2_read_sectors": 100}
     obs = observation(tmp_path, values)
-    manifest = {"source_identity": {"test": "source"}, "grid": [1, 1, 1], "block": [1, 1, 1], "sm_count": 132}
+    from tests.test_manifest_contracts import manifest_v4
+    from tilesight_tilelang_runtime.source_identity import compiled_driver_options, receipt_identity_fields
+    manifest = manifest_v4()
+    manifest["block"] = [1, 1, 1]
+    obs["request"]["target"]["symbol"] = manifest["device_kernel"]
     obs["request"]["source_manifest"] = manifest
     obs["request_digest"] = digest(obs["request"])
-    obs["provenance"]["driver_receipt"] = {"manifest_digest": digest(manifest), "device_uuid": "GPU-test", "device_name": "NVIDIA H200",
+    obs["provenance"]["driver_receipt"] = {**receipt_identity_fields(manifest), "device_uuid": "GPU-test", "device_name": "NVIDIA H200",
+        "runtime_compile_options": compiled_driver_options(manifest), "runtime_compiler_identity": manifest["compile_identity"]["compiler"],
         "source_identity": manifest["source_identity"], "warmup": 5, "target_calls": 1}
     inputs, _ = select_inputs(obs, manifest, model_source_digest="s", model_context_digest="c")
     assert inputs.traffic and not inputs.cache_counts

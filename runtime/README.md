@@ -3,7 +3,7 @@
 报告先看 `report.html`：顶部列出预测、实测和差异，六类问题按状态排列，指标、依据与适用范围折叠展开。`analysis.json` 保存与 HTML、Perfetto 相同的诊断记录。`report` 命令同时生成 `runtime.trace.json`（真实 NCU 指标和诊断，无阶段实测时间线）。传入 `--joint` 后还生成 `joint-model/report.html` 和 `joint-model/*.trace.json`，分别展示回灌后的模型诊断与流水；NCU 诊断与模型诊断不互相覆盖。联合报告导出需要安装根报告包，但不需要 TileLang/TileSight 或 GPU。工具链接：[Perfetto](https://ui.perfetto.dev)。
 
 `runtime/` 是独立可安装组件，H200、单个精确目标 kernel launch。采集、导入、JSON/HTML/CSV
-报告仅依赖 Python 标准库；`prepare` 与 `joint` 可选使用根包的 Python/get_tir 语义入口。
+报告依赖 Python 标准库及根包的纯合同，不导入模型或编译器；`prepare` 与 `joint` 使用根包唯一的 paired middle/device IR 准备入口。
 它不实现旧 CUPTI RuntimeResult v1，NCU 时间也不是 CUPTI 统计的替代字段。
 
 ## 安装
@@ -13,12 +13,12 @@
 ```sh
 python -m pip wheel . ./runtime --no-deps -w /absolute/wheels
 python -m venv /absolute/runtime-only
-/absolute/runtime-only/bin/python -m pip install /absolute/wheels/tilesight_tilelang_runtime-0.3.0-py3-none-any.whl
+/absolute/runtime-only/bin/python -m pip install --no-index --find-links /absolute/wheels tilesight-tilelang-runtime==0.4.0
 ```
 
-Windows 对应可执行文件在 `Scripts/`。可选联合环境同时安装根 wheel 和 runtime wheel，
+Windows 对应可执行文件在 `Scripts/`。runtime 精确依赖根 wheel 0.4.0，根包不依赖 runtime。联合环境
 另提供可用 TileLang 及干净官方 TileSight checkout（revision
-`48e4158459bee5df830ae4ab7dda541edaa3dc4d`）。根包不依赖 runtime。
+`7dd2179f0e8f89039cd1296b184750cde759fa5d`），继续使用 DAG/model_native，不迁移 Program/analyze。
 
 ## 独立采集和离线报告
 
@@ -91,7 +91,7 @@ prepare 运行一次纯 IR lowering，同时取得 pre-LowerTileOp 逻辑与最�
 Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两套结果。
 
 联合 capture 需要 driver receipt：request 的 `driver_receipt_path` 指向 driver 产生的 JSON，
-新 receipt v3 包含 driver 独立取得的 `source_manifest`、其完整 `manifest_digest`、`manifest_identity_digest`、`source_identity`、实际 compiler 构建与有效编译配置、GPU UUID/name/SM数、warmup、target_calls=1。不能把请求摘要复制到 driver 收据来代替实际解析。
+新 receipt v4 包含 driver 独立取得的 `source_manifest`、其完整 `manifest_digest`、`manifest_identity_digest`、`source_identity`、实际 compiler 构建与有效编译配置、GPU UUID/name/SM数、warmup、target_calls=1。不能把请求摘要复制到 driver 收据来代替实际解析。
 附带的 `tools/run_ncu_source_case.py` 复用源入口并编译一个静态 PrimFunc，可作为示例 driver；
 请求 command 使用该脚本的 `--entry`、`--receipt`、`--warmup`，并用 profile_from_start=off。
 它分配全部显式 buffer（默认零，可应用 uniform_tensor 输入），不做数值正确性验证；
@@ -100,9 +100,9 @@ Work/访存需求→Timing→DAG/native 调度，保留 baseline 与 joint 两�
 
 跨进程 manifest 的 stable_source/context 摘要涵盖源码、入口选择、factory/specialization、
 规范化 IR、有效参数/输入/形状；完整 bundle/context 摘要用于本次联合执行内。
-prepare 默认生成 manifest v3，加入精确 target/host/pass/flags/compiler 身份、同次 source/middle/normalized/host/device 完整产物摘要、device kernel 与各字段事实/回退来源。原 TVM structural hash 放在 `process_evidence`，`source_index` 是展示索引；其余配置和产物身份必须精确相同。若 fresh capture 的 IR 摘要变化，明确拒绝复用，不删除 layout 或近似匹配。持久 capture 缓存禁用。此 JSON driver/joint 路径明确拒绝 live `runtime_arguments`；应提供可核验的 JSON 输入值和形状。
+prepare 默认生成 manifest v4：中央 AnalysisRequest 保存构造请求，PreparedAnalysis 拥有同次 capture 与完整逻辑结果，纯 codec 只投影、编解码和核对身份，不重新建树。有效输入以 parameter/shape identity、ABI dtype 和值为准；别名、声明渠道及编译配置来源只作为完整产物证据。精确 target/host/pass/flags/compiler、五份完整 IR 摘要、device kernel 和各字段事实/回退来源均纳入 workload 身份。原 TVM structural hash 放在 `process_evidence`，`source_index` 仅展示。IR 摘要变化时明确拒绝复用，不删除 layout 或近似匹配；持久 capture 缓存禁用。JSON driver/joint 路径拒绝 live `runtime_arguments`，应提供可核验的 JSON 输入值和形状。
 
-联合报告的 Phase 索引来自当前 joint 进程，捕获索引另存，不把不同进程的 ID 混接。旧 manifest/receipt v1/v2 仍可读取报告，但不能直接授权新的 compiled joint；本轮未提供旧观测迁移器，缺少实际编译配置的旧记录必须保留为未验收。历史身份说明见[身份修正说明](../docs/design/runtime-source-identity-v2-20260914-cn.md)。
+联合报告的 Phase 索引来自当前 joint 进程，捕获索引另存，不把不同进程的 ID 混接。旧 manifest/receipt v1/v2/v3 仍可读取报告，但不能生产新 receipt 或授权新的观测回灌/joint；本轮不提供补摘要迁移器。历史身份说明见[身份修正说明](../docs/design/runtime-source-identity-v2-20260914-cn.md)。
 
 ## 反馈与报告边界
 

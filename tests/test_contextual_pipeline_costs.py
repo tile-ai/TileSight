@@ -57,6 +57,7 @@ def test_selected_cta_reconciles_identity_and_real_work_counts(changed):
 
 def test_prepared_work_is_consumed_once_and_one_finite_graph_is_built(monkeypatch):
     from tilesight_for_tilelang.model.backends.tilesight import periodic
+    from tilesight_for_tilelang.contracts.schema import KernelPlan, VNEXT_SCHEMA_VERSION
 
     @dataclass(frozen=True)
     class Projection:
@@ -80,7 +81,10 @@ def test_prepared_work_is_consumed_once_and_one_finite_graph_is_built(monkeypatc
     monkeypatch.setattr(periodic, "_combine_phase_timing", lambda *a: pytest.fail("empty work"))
     monkeypatch.setattr(module, "assemble_finite_source_pipeline_dag", lambda *a: (
         calls.append("finite"), object())[1])
-    source = NS(observed_inputs=None, graph=NS(phases=()))
+    # The empty-work cost fixture still supplies the semantic input required
+    # by the real transfer selector; no requests and no selector bypass.
+    source = NS(observed_inputs=None, graph=NS(phases=()),
+                bundle=NS(semantic=KernelPlan(VNEXT_SCHEMA_VERSION, "empty", "root")))
     loaded = NS(source_root="official")
     options = dict(quantity_context={}, synchronization=sync, finite_execution_class=True,
                    external_time_axes=("inner", "outer"), prepared_work=NS(phases=(), domain_ownership=()),

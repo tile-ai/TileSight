@@ -1,0 +1,338 @@
+{
+  "schema_version": "optional-device-f02-classification/v1",
+  "remote_directory": "/home/ang.gao/optional-device-20260921-T35Ln9/f02-capture-v1",
+  "local_archive": "C:/Users/AG/AppData/Local/Temp/optional-device-evidence-20260921",
+  "case_and_inputs": "cases.json in the raw directory retains full frozen builder arguments and fixture inputs",
+  "scope": "14 frozen F02 cases; one official CPU lowering per case; no model cost or GPU; counts parsed from the owner's preserved error positions",
+  "total": 14,
+  "source_sync_archive_sha256": "7da98f8eb41c1759464dda3c9d9040bb18f56143c7bafecca419cbe8e22f18d7",
+  "cases_json_sha256": "4a36130c3803a5b458e22961e6bd024d3efd19677475c67a97bb6c63229932d1",
+  "code_sha256_json_sha256": "8e1959a274333ea916f4fe1fb313a2fd146f7fe819f9bc4217b9806046ed9d79",
+  "counts": {
+    "middle_multi_launch_unsupported": 14,
+    "single_middle_no_device": 0,
+    "captured": 0
+  },
+  "capture_related_sha256": {
+    "src/tilesight_for_tilelang/model/frontend/capture_selection.py": "a3226e7f61921f885b643321bf7394395cd092d3da9bb36b428e023499d56fa5",
+    "src/tilesight_for_tilelang/model/frontend/capture.py": "9a671486615f2123172a2d5736315104b8b3dc9237e53a86dc5fb34c6da62ee6",
+    "src/tilesight_for_tilelang/model/frontend/occurrence.py": "1bc0ded1a1d41084d2e439db32f83bdc63710f32c02f1814217935ed4088772a"
+  },
+  "rows": [
+    {
+      "case_id": "conv2d_symmetric_kernel-explicit-f16",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 3.433321581920609,
+      "artifact_written_utc": "2026-09-21T12:06:09.0000000Z",
+      "artifact_sha256": {
+        "source": "74e77f2c0d017297f48f57bb86fb6b0d7542249aea347561cc640b551dc17ebb",
+        "middle": "6736370325dbd3caf6f32313fca9e312c2e536e637bb95727a268f13aa6ac556",
+        "host": "b86200c8fc8834cebd7e2fa7804fc670095151702d35351a675c7d4814c02fe3",
+        "device": "a90105e862498b685bff926783700fbfc9138a5e18c6b7cf6c90f734a083bb6b"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "conv2d_symmetric_kernel-explicit-f16"
+    },
+    {
+      "case_id": "conv3d_ndhwc_kernel-explicit-f16",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 4,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]",
+        "body.stmt[0].stmt[0].stmt[2]",
+        "body.stmt[0].stmt[0].stmt[3]"
+      ],
+      "seconds": 1.1001881619449705,
+      "artifact_written_utc": "2026-09-21T12:06:10.0000000Z",
+      "artifact_sha256": {
+        "source": "9a4593ba27bbd08774a8b1e7f88f0190e0af91163dffbc0a80ce38564f5243df",
+        "middle": "654cf7887635a1984610d5dea017ff9b4dd0b0f21099bd7d00c27eea938c4497",
+        "host": "99ce30db7d548d6784dd5179c6ba03e467c9036c172637aba94b963e0e20da51",
+        "device": "a54b7576e8fe584d94fdb6fa973080e8b0a5a1b202d9018bfebcfa47bb1676fd"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "conv3d_ndhwc_kernel-explicit-f16"
+    },
+    {
+      "case_id": "engram-fwd",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 1.3434690840076655,
+      "artifact_written_utc": "2026-09-21T12:06:12.0000000Z",
+      "artifact_sha256": {
+        "source": "9b91b80ead7a5260f147c581c3ecbeac783abee3095578f7e6562ee887861baa",
+        "middle": "1991d9755238f2016f49c75436f2b45bfe3b8006c8b00bfe28db5f357c555d2b",
+        "host": "b643fe547be3a34f931c620e1962803679e307cb46595e06d4fbb802469c3046",
+        "device": "e8b0c94a3a2d821db91bf7297dd70b0e2f6ae9f7c5dfbbb2aabe486f440aa636"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "engram-fwd"
+    },
+    {
+      "case_id": "engram-bwd",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 5,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]",
+        "body.stmt[0].stmt[0].stmt[2]",
+        "body.stmt[0].stmt[0].stmt[3]",
+        "body.stmt[0].stmt[0].stmt[4]"
+      ],
+      "seconds": 2.8338219050783664,
+      "artifact_written_utc": "2026-09-21T12:06:15.0000000Z",
+      "artifact_sha256": {
+        "source": "07aa82a300f56488eb8c844c49980d76597c06c61fd1e65a64adcb29c0ff77a7",
+        "middle": "b23781481686da0aa69ba9d4b93423dc066a4ba8f2948777efe9398b88a35660",
+        "host": "d6946dbc4fab2a1c14c2dcb9c727acca7fc8f449c5b7656a80cd2917b6969083",
+        "device": "28aac6e40577e2efd6208e7e13062a7b319caa9f9aae52b57172ece5a80b02c1"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "engram-bwd"
+    },
+    {
+      "case_id": "mhc-pre",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 4,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]",
+        "body.stmt[0].stmt[0].stmt[2]",
+        "body.stmt[0].stmt[0].stmt[3]"
+      ],
+      "seconds": 2.990368966013193,
+      "artifact_written_utc": "2026-09-21T12:06:18.0000000Z",
+      "artifact_sha256": {
+        "source": "ae3e3890df228104890ba8f3f1daada77c1edcd097fb68ec7f04187070153b44",
+        "middle": "e6804b1750253cdd5a8bc2e087499d2cbe3ae2cd6f9fc8c1598648b5ccd84e39",
+        "host": "f45bd5b6141db56f00c779a95840a6f86653682dbea4df370288e8186e767c73",
+        "device": "fb0b1d337189eb56c9e5cb8d772b46e31c487997788712f8e4bab0a5fd9e3a1a"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "mhc-pre"
+    },
+    {
+      "case_id": "attention-decode-split-f16-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 2.5136680440045893,
+      "artifact_written_utc": "2026-09-21T12:06:20.0000000Z",
+      "artifact_sha256": {
+        "source": "a9dc3b1f287a76095490723ec827e5bfd4933593f35b078bc8f9dc161953f234",
+        "middle": "4f8787ce9fe613d1f00532d26cf0e783585980d35812234f7b98a244eec69c43",
+        "host": "c16a40ab84bdc654c2640f462b84d04c79eb2cb04577ce2b315dab723630bbd3",
+        "device": "3b95aa36b004f8f2eec4c6293e26ec4cac1f24d329c3b04f448461ffc3786dad"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-decode-split-f16-k8192"
+    },
+    {
+      "case_id": "attention-decode-bs1-f16-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 2.8800826580263674,
+      "artifact_written_utc": "2026-09-21T12:06:23.0000000Z",
+      "artifact_sha256": {
+        "source": "a8da5d8005e0d5870389b9a6049fabe60cb88b46025799b9c8970d1ecea4517e",
+        "middle": "1ec21c1210f23124fe1d696196b3d7ced81d7c2f7d6f63dab2c78859f445cbe0",
+        "host": "7c90926d93b942cd7348a4bdc8fd95a6196e67f692c89969f05ac16b11506754",
+        "device": "433e18b584d9d4ae72d32434d4631ca8fc60511377660d6ac7ff1ab7df7de8d6"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-decode-bs1-f16-k8192"
+    },
+    {
+      "case_id": "attention-decode-bs1-rope-f16-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 5.107442723005079,
+      "artifact_written_utc": "2026-09-21T12:06:28.0000000Z",
+      "artifact_sha256": {
+        "source": "31fd2fa46c29fc787aaef9f50632821ec7123cc6ca8aa393f5f6e46afaaa9a4a",
+        "middle": "54466da1e085397859cce7eba2f5018ba91dd9f9c2d273e3f8dd8da6b904daab",
+        "host": "545e396e03e8fab56786ba58a45df132f328ef62b71c1b27d569c1ca004672aa",
+        "device": "c5bd4ac48cb1ff05f471924a8bf35930f55ad4c3e652bc7277d10d440f9e6705"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-decode-bs1-rope-f16-k8192"
+    },
+    {
+      "case_id": "attention-paged-decode-split-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 3.0718860289780423,
+      "artifact_written_utc": "2026-09-21T12:06:31.0000000Z",
+      "artifact_sha256": {
+        "source": "8d243b2a991c9c4186d906b63210b4aaaae5960c047ff159b3dba8e88e958d77",
+        "middle": "17038335626bfd1e3ff4bf9bab78ff7d12d4500aa24c5f5f5b058dd387a9c29d",
+        "host": "2232c579f945889ea7a8238510827b812916c1deb5c058009f2ea68f0f60a8ef",
+        "device": "424eece932fbb872c5144bef9489523fceed1f0aeddff285197669b89907113d"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-paged-decode-split-k8192"
+    },
+    {
+      "case_id": "attention-paged-decode-bs1-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 2.1889597669942304,
+      "artifact_written_utc": "2026-09-21T12:06:33.0000000Z",
+      "artifact_sha256": {
+        "source": "a335d3cc3a38b3ab3242a47129b5bd653eb155dc96228c0fb6685d6b9c6ed7e2",
+        "middle": "5d61e22788fc4a07e6a5f4721be5b6d1c19d3666272df16eadbd6f695738cabb",
+        "host": "2139686795726c9f1e697677b936e7cd67eb5645a14472b8919cc7430bba6d44",
+        "device": "9f1029bed3747d05ce56aefea2bebb2809a15ea2f3aba8235e5a6fc3d6c7718c"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-paged-decode-bs1-k8192"
+    },
+    {
+      "case_id": "attention-mha-paged-decode-split-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 5.893519470002502,
+      "artifact_written_utc": "2026-09-21T12:06:39.0000000Z",
+      "artifact_sha256": {
+        "source": "03b9343330fc366f149348e6b35bed332ee6b9c9a0d98905fdaa412914c7d659",
+        "middle": "53cdd68604aebe94c9ea23c54ba6618b171e74f4366c78dca5cb686915c74efe",
+        "host": "9f00d1dc5d899425b3bd3a18381f5109ff1b43d6fa7a78c36e2e0ba4f043e3c8",
+        "device": "14ad3c029810e34ebaccc1f4e7378325ee3ff392ac102034cdde199e3d5159c5"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-mha-paged-decode-split-k8192"
+    },
+    {
+      "case_id": "attention-mla-decode-split2-k8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 8.194911709986627,
+      "artifact_written_utc": "2026-09-21T12:06:48.0000000Z",
+      "artifact_sha256": {
+        "source": "bb2627bead51cb9fb21265741a99842bf61be48405a9157b1fd5a87a0aaa1a28",
+        "middle": "91d75c88e7e559657edefdc44ea7e97327538dad4902bcd95aeb9bc5ccde69ce",
+        "host": "5eddd574d7e903cd040f7d1c5584a4ef7e0566c1194bac331d93c13faef91416",
+        "device": "aacac9efbb2a51d541f65f0eff3d5e459ade0aacf624e9d8b63db5f90cf69846"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "attention-mla-decode-split2-k8192"
+    },
+    {
+      "case_id": "unmapped-mha-decode-split-8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 5.90594150905963,
+      "artifact_written_utc": "2026-09-21T12:06:53.0000000Z",
+      "artifact_sha256": {
+        "source": "dbccf2b2685dd860e6047286aa16a0c86b9dd514ef5b75f70c44cbdca802c2a6",
+        "middle": "5ebf52ca4e686856095dfa87347146c55237cd373f9486392eb7752427b923a0",
+        "host": "5dc8b8486e8499ffb7d5f723af5706d224d04c66bb280db5f38c043f8cd4dcca",
+        "device": "a694a7a1b5d1459c7480302eb373e50fb1dd3bf2e084ec10329703563405d9d0"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "unmapped-mha-decode-split-8192"
+    },
+    {
+      "case_id": "unmapped-mha-decode-paged-ws-8192",
+      "status": "unsupported",
+      "reason_code": "MIDDLE_LAUNCH_SCOPE_UNSUPPORTED",
+      "middle_region_count": 2,
+      "middle_region_paths": [
+        "body.stmt[0].stmt[0].stmt[0]",
+        "body.stmt[0].stmt[0].stmt[1]"
+      ],
+      "seconds": 1.103669357020408,
+      "artifact_written_utc": "2026-09-21T12:06:55.0000000Z",
+      "artifact_sha256": {
+        "source": "70f31319fcaf8d070ac7e81cb5758f4134baa87023a5942aba2a3cbeee4a7d83",
+        "middle": "6f7ea169bd34046474d56cb1a9a2b67be9c36cae2358c12e8254681c4819a12a",
+        "host": "7adbcdcfe3e5622032e271b16dde62c0fcdf63e74551d59a7c8e9a82b84b5e27",
+        "device": "7d684fdf72b0642b4a2f4b139bc316a63a7ed7bf7156e528fdd36deed26d5ca9"
+      },
+      "normalized": "not_executed",
+      "device_selection": "not_attempted_after_middle_rejection",
+      "runtime_eligibility": "not_eligible",
+      "raw_directory": "unmapped-mha-decode-paged-ws-8192"
+    }
+  ]
+}

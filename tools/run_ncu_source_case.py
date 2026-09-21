@@ -28,7 +28,7 @@ def main():
     prepared = prepare_source_file(**entry)
     manifest = prepare_manifest(entry, prepared=prepared)
     prim = prepared.capture.source_prim_func
-    specs = input_specs(prim, entry["factory_args"])
+    specs = input_specs(prim, prepared.parameters)
     expected_options = compiled_driver_options(manifest)
     options = validate_compile_options(read_json(args.compile_options) if args.compile_options else expected_options)
     if options != expected_options:
@@ -39,7 +39,7 @@ def main():
     buffers = []
     for spec, dtype in zip(specs, dtypes):
         value = torch.zeros(tuple(spec["shape"]), dtype=dtype, device="cuda")
-        external = entry.get("input_values", {}).get(spec["name"])
+        external = prepared.input_values.get(spec["name"])
         if external:
             if external.get("kind") != "uniform_tensor":
                 raise ValueError("driver supports only explicit uniform tensor values")

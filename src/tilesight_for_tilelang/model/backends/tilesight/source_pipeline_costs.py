@@ -78,10 +78,12 @@ class OfficialPipelineCosts:
     source_occurrences: Any | None = None
     occurrence_binding_error: str | None = None
     representative_workload: Any | None = None
+    transfer_cost_consumption: tuple[dict, ...] = ()
 
     def payload(self):
         return {
             "schema_version": "source-pipeline-official-cost/v1",
+            **({"transfer_cost_consumption": self.transfer_cost_consumption} if self.transfer_cost_consumption else {}),
             "synchronization": self.synchronization.payload(),
             "finite_projection": asdict(self.projection),
             "phase_coverage": [asdict(c) for c in self.coverage],
@@ -478,6 +480,54 @@ def _validate_representative_work(source, work, census, sync, projection, axes):
         raise ValueError("representative_work_occurrence_mismatch")
 
 
+def _verify_transfer_cost_consumption(source, plan, sync, projection, memory, combined):
+    """Reconcile actual cache transport and timed completion owners with choice."""
+    if not plan.active:
+        return ()
+    accesses = {a.id: a for a in source.bundle.semantic.accesses}
+    buffers = {b.id: b for b in source.bundle.semantic.buffers}
+    memory_phases = {p.phase_id: p for p in memory.phases}
+    dispositions = {d.semantic_access_id: d for d in memory.access_dispositions}
+    instances = {n.id: n for n in projection.instances}
+    records = []
+    for selected in plan.active:
+        actions = [a for a in sync.actions if a.source_fact_id == selected.operation_id]
+        for phase_id in sorted({a.phase_id for a in actions}):
+            phase = memory_phases[phase_id]
+            checked_accesses = []
+            for aid in selected.access_ids:
+                access = accesses[aid]
+                if buffers[access.buffer_id].scope != "global":
+                    continue
+                matches = [a for a in phase.cache_accesses if aid in a.semantic_access_ids]
+                disposition = dispositions.get(aid)
+                if matches:
+                    if len(matches) != 1 or matches[0].transport != selected.transport:
+                        raise ValueError(f"transfer_cost_transport_mismatch:{selected.operation_id}:{aid}")
+                elif disposition is None or disposition.disposition not in {
+                    "structural_zero", "zero_valid_region", "predicate_disabled", "unused_local_work",
+                }:
+                    raise ValueError(f"transfer_cost_transport_evidence_missing:{selected.operation_id}:{aid}")
+                checked_accesses.append(aid)
+            owned = []
+            for action in (a for a in actions if a.phase_id == phase_id):
+                instance = instances.get(action.id)
+                if (instance is None or not instance.workload_owner or instance.source_fact_id != selected.operation_id
+                        or set(instance.source_event_ids) != {action.id + ".issue", action.id + ".completion"}):
+                    raise ValueError(f"transfer_cost_completion_owner_mismatch:{selected.operation_id}")
+                owned.append(instance.id)
+            records.append({
+                "operation_id": selected.operation_id, "phase_id": phase_id,
+                "selection_digest": plan.digest(), "transport": selected.transport,
+                "completion_protocol": selected.completion_protocol,
+                "global_access_ids": tuple(checked_accesses), "workload_instance_ids": tuple(owned),
+                "memory_evidence_digest": content_digest(phase),
+                "combined_timing_digest": content_digest(combined[phase_id][1]),
+                "basis": "middle_ir_assumption", "official_cost_scope": "existing_bandwidth_and_resource_Timing",
+            })
+    return tuple(records)
+
+
 def _bind_official_pipeline_costs(
     source_dag, loaded, *, quantity_context, synchronization=None,
     parameter_bindings=None, buffer_shape_overrides=None, scalar_buffer_values=None,
@@ -491,7 +541,13 @@ def _bind_official_pipeline_costs(
         _combine_phase_timing,
     )
 
-    sync = synchronization or build_source_synchronization_plan(source_dag)
+    from tilesight_for_tilelang.model.graph.transfer_requests import resolve_transfer_modeling
+    transfer_modeling = resolve_transfer_modeling(source_dag, parameter_bindings=parameter_bindings,
+                                                  scalar_buffer_values=scalar_buffer_values)
+    sync = synchronization or build_source_synchronization_plan(source_dag,
+        parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values)
+    if transfer_modeling.selections and sync.transfer_modeling != transfer_modeling:
+        raise ValueError("transfer_modeling_sync_cost_context_mismatch")
     projection, coverage = complete_source_phase_instances(
         source_dag, sync, project_source_event_phases(source_dag, sync)
     )
@@ -579,6 +635,8 @@ def _bind_official_pipeline_costs(
     ]
     if bad:
         raise ValueError("source_pipeline_cost_incomplete:" + ";".join(bad))
+    transfer_consumption = _verify_transfer_cost_consumption(
+        source_dag, transfer_modeling, sync, projection, memory, combined)
     work_by_phase = {p.phase_id: p for p in work.phases}
     zero_ids = tuple(
         c.phase_id for c in coverage if c.disposition == "requires_zero_work_metadata"
@@ -654,6 +712,7 @@ def _bind_official_pipeline_costs(
         occurrences,
         occurrence_error,
         representative_workload=representative_workload,
+        transfer_cost_consumption=transfer_consumption,
     )
 
 

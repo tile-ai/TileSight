@@ -113,6 +113,24 @@ def test_busy_gpu_rejected(monkeypatch):
         runner.check_device("GPU-example", 1500, 3201)
 
 
+def test_all_preserves_complete_model_when_runtime_not_eligible(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "check_device", lambda *a: pytest.fail("ineligible model queried GPU"))
+    def run(command, log, env, timeout):
+        assert "python_api.py" in command[1]
+        directory = Path(command[command.index("--output-dir") + 1])
+        directory.mkdir()
+        runner.write(directory / "model.json", {"compiled_execution": {
+            "runtime_eligibility": {"status": "not_eligible", "reason_code": "RUNTIME_ASSOCIATION_UNPROVED"}}})
+        return {"exit_code": 0}
+    monkeypatch.setattr(runner, "run_process", run)
+    output = tmp_path / "optional"
+    assert runner.main(["gemm", "--mode", "all", "--device-uuid", "GPU-example",
+        "--tilesight-source-root", "/tilesight", "--output-dir", str(output)]) == 0
+    record = runner.read(output / "results.json")[0]
+    assert record["status"] == record["runtime_status"] == "not_eligible"
+    assert record["model_status"] == "complete"
+
+
 def test_empty_gpu_and_frequency_checks(monkeypatch):
     outputs = iter(["GPU-example, NVIDIA H200, 1500, 3201, driver\n", ""])
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=next(outputs)))

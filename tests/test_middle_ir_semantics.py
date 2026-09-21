@@ -133,10 +133,10 @@ def elected_fixture(emit=True, count=1):
     return f
 
 
-def test_tma_bundled_arrival_request_is_not_a_compiled_arrival():
+def test_tma_bundled_arrival_without_copy_work_is_not_invented():
     plan = build_source_synchronization_plan(elected_fixture().source_dag())
     assert plan.synchronization_status == "incomplete"
-    assert "tma_bundled_arrival_unproved:copy1" in plan.unresolved
+    assert any("transfer_intent_requires_global_to_shared" in r for r in plan.unresolved)
     assert not any(a.arrival_participating_coordinates for a in plan.actions)
     assert not any(a.source_fact_id == "copy1" for a in plan.actions)
     assert (
@@ -154,7 +154,7 @@ def test_missing_or_unsupported_tma_arrival_is_not_invented():
         == "incomplete"
     )
     plan = build_source_synchronization_plan(elected_fixture(count=32).source_dag())
-    assert "tma_bundled_arrival_unproved:copy1" in plan.unresolved
+    assert any("transfer_intent_requires_global_to_shared" in r for r in plan.unresolved)
 
 
 @pytest.mark.parametrize("value", (None, 0, 1))

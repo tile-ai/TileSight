@@ -17,7 +17,7 @@ from tilesight_for_tilelang.contracts.schema.physical import CompiledScheduleCon
 from tilesight_for_tilelang.contracts.schema.physical import PhysicalExecutionOverlay
 from tilesight_for_tilelang.contracts.schema.physical import RealizedExecutionTrace
 from tilesight_for_tilelang.contracts.schema.semantic import KernelPlan
-from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext
+from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, KernelExecutionSelection
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,7 @@ class AnalysisPlanBundle:
     resolved_schedule: ResolvedScheduleGraph | None = None
     realized_trace: RealizedExecutionTrace | None = None
     device_execution: DeviceExecutionContext | None = None
+    execution_selection: KernelExecutionSelection | None = None
     facts_digest: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -55,10 +56,20 @@ class AnalysisPlanBundle:
             "resolved_schedule",
             "realized_trace",
             "device_execution",
+            "execution_selection",
         ):
             object.__setattr__(self, name, _deep_immutable(getattr(self, name)))
         if type(self.semantic) is not KernelPlan:
             raise TypeError("AnalysisPlanBundle.semantic must be KernelPlan")
+        selection = self.execution_selection
+        if selection is not None:
+            if type(selection) is not KernelExecutionSelection:
+                raise TypeError("execution_selection must be KernelExecutionSelection")
+            if (selection.source_kernel_id != self.semantic.kernel_id or self.semantic.launch is None
+                    or selection.source_launch_id != self.semantic.launch.id):
+                raise ValueError("execution selection belongs to another logical launch")
+            if (selection.status == "adopted") != (self.device_execution is not None):
+                raise ValueError("device context presence differs from execution selection")
         if self.device_execution is not None:
             if type(self.device_execution) is not DeviceExecutionContext:
                 raise TypeError("device_execution must be DeviceExecutionContext")
@@ -144,6 +155,7 @@ class AnalysisPlanBundle:
                         "resolved_schedule": resolved,
                         "realized_trace": self.realized_trace,
                         **({"device_execution": self.device_execution} if self.device_execution is not None else {}),
+                        **({"execution_selection": self.execution_selection} if self.execution_selection is not None else {}),
                     }
                 )
             ),

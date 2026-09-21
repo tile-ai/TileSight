@@ -21,13 +21,13 @@
 
 ## 安装与环境
 
-仓库包含两个独立 Python 包，当前均为 `0.3.0`，声明 Python >=3.10：
+仓库包含两个 Python 发行包，当前均为 `0.4.0`，声明 Python >=3.10。runtime 精确依赖同版本根包的纯合同；NCU 报告仍不需要 TileLang/TVM/TileSight：
 
 ```bash
 # 模型分析和模型报告
 python -m pip install .
 
-# 独立 NCU 采集、报告；联合分析需要两个包
+# 独立 NCU 采集、报告；自动要求同版本根合同包
 python -m pip install ./runtime
 ```
 

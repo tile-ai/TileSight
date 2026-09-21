@@ -119,6 +119,8 @@ class _Facts:
             ),
         )
         object.__setattr__(self, "_precedes_cache", {})
+        from tilesight_for_tilelang.model.graph.transfer_requests import access_transport_choices
+        object.__setattr__(self, "transfer_choices", access_transport_choices(self.semantic))
 
     def ancestors(self, region_id: str) -> tuple[str, ...]:
         return semantic_region_ancestors(self.semantic.regions, region_id)
@@ -1313,7 +1315,7 @@ class SemanticStructuralDeriver:
         if operation.kind == "copy":
             transport = next(
                 (
-                    item.requested_transport
+                    facts.transfer_choices.get(item.id, item.requested_transport)
                     for item in accesses
                     if item.requested_transport is not None
                 ),

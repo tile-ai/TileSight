@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Literal
 from tilesight_for_tilelang.model.frontend.census import census_snapshot
 from tilesight_for_tilelang.model.frontend.ir import structural_hash
+from tilesight_for_tilelang.model.frontend.occurrence import OccurrenceIndex
 from tilesight_for_tilelang.contracts.core import IRSnapshot, Provenance
 
 def _as_primfunc(value: Any) -> Any:
@@ -31,6 +32,7 @@ def _snapshot_and_census(
     specialization: dict[str, Any] | None = None,
     source_ref: str | None = None,
     tilelang_commit: str | None = None,
+    occurrence_index: OccurrenceIndex | None = None,
 ) -> tuple[Any, Any]:
     import tilelang
 
@@ -50,7 +52,7 @@ def _snapshot_and_census(
         ),
         script=script,
     )
-    return snapshot, census_snapshot(snapshot)
+    return snapshot, census_snapshot(snapshot, occurrence_index=occurrence_index)
 
 
 def analyze_semantic_primfunc_vnext(
@@ -67,18 +69,23 @@ def analyze_semantic_primfunc_vnext(
 
     from tilesight_for_tilelang.model.semantics.extract import extract_semantic_analysis_bundle
 
+    prim_func = _as_primfunc(prim_func)
+    occurrence_index = OccurrenceIndex(prim_func.body)
+    occurrence_index.require_bounded_expression_uses()
     snapshot, census = _snapshot_and_census(
         prim_func,
         target_arch=target_arch,
         specialization=specialization,
         source_ref=source_ref,
         tilelang_commit=tilelang_commit,
+        occurrence_index=occurrence_index,
     )
     bundle = extract_semantic_analysis_bundle(
         snapshot,
         census,
         kernel_id=kernel_id,
         extern_mode=extern_mode,
+        occurrence_index=occurrence_index,
     )
     return snapshot, census, bundle
 

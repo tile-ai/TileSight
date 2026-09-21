@@ -52,7 +52,7 @@ def main():
             symbol = case["target_symbol"]
             if symbol != manifest["device_kernel"]:
                 raise ValueError("configured runtime symbol differs from captured device kernel")
-            specs = input_specs(prepared.capture.source_prim_func, entry["factory_args"])
+            specs = input_specs(prepared.capture.source_prim_func, prepared.parameters)
             options = compiled_driver_options(manifest)
             options_path = directory / "compile-options.json"
             write_json(options_path, options)
@@ -89,13 +89,23 @@ def main():
                 render_report_bundle(joint['baseline'], directory / 'model-report')
                 report = build_report(observation, joint)
                 export_report(report, directory / "joint-report")
+                if joint["status"] == "not_eligible":
+                    result.update(status="not_eligible", joint_status="not_eligible", model_status=joint["model_status"],
+                                  reason_code=joint["reason_code"], reason=joint["reason"], applied_execution=False, applied_memory=False)
+                    results.append(result)
+                    write_json(root / "results.json", results)
+                    continue
                 result.update(status=joint["status"], applied_execution=joint["applied_execution"],
                               applied_memory=joint["applied_memory"], selection=joint["selection"],
                               demand_evidence=joint["joint"]["memory_cost"].get("observed_demand_evidence", []),
                               comparison=report["comparison"])
         except Exception as error:
-            result.update(status="failed", error_type=type(error).__name__, error=str(error))
-            stop = True
+            if getattr(error, "code", None) == "RUNTIME_ASSOCIATION_UNPROVED":
+                result.update(status="not_eligible", capture_status="not_started", joint_status="not_eligible",
+                              model_status="not_run", reason_code=error.code, error=str(error))
+            else:
+                result.update(status="failed", error_type=type(error).__name__, error=str(error))
+                stop = True
         results.append(result)
         write_json(root / "results.json", results)
         print(json.dumps({k: result[k] for k in ("case", "status", "capture_status", "error") if k in result}), flush=True)

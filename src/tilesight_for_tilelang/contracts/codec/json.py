@@ -48,6 +48,25 @@ def canonical_json(value: Any) -> str:
     )
 
 
+def strict_json_loads(text: str) -> Any:
+    """Decode without losing duplicate keys or accepting nonfinite numbers."""
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate JSON key: " + key)
+            result[key] = value
+        return result
+    def reject(value):
+        raise ValueError("non-finite JSON constant: " + value)
+    def finite_float(value):
+        result = float(value)
+        if not isfinite(result):
+            reject(value)
+        return result
+    return json.loads(text, object_pairs_hook=pairs, parse_constant=reject, parse_float=finite_float)
+
+
 def content_digest(value: Any) -> str:
     return sha256(canonical_json(value).encode("utf-8")).hexdigest()
 

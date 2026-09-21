@@ -15,6 +15,7 @@ from tilesight_for_tilelang.model.graph.synchronization import (
     existing_periodic_async_coverage, periodic_source_context_digest,
 )
 from tilesight_for_tilelang.model.work.source import resolve_source_integer_bindings
+from tilesight_for_tilelang.model.graph.transfer_requests import record_transfer_modeling
 from tilesight_for_tilelang.model.backends.tilesight.capabilities import LoadedTileSight, load_official_tilesight
 from tilesight_for_tilelang.model.backends.tilesight.memory_costs import TileSightMemoryCostProjection, bind_source_memory_costs
 from tilesight_for_tilelang.model.backends.tilesight.operation_costs import (
@@ -106,6 +107,7 @@ class TileSightPeriodicProjection:
     _source_context_digest: str | None = field(default=None, repr=False, compare=False)
     _source_pipeline: Any | None = field(default=None, repr=False, compare=False)
     _source_pipeline_error: str | None = field(default=None, repr=False, compare=False)
+    transfer_modeling: Any | None = None
 
     def payload(self) -> dict[str, Any]:
         loops = []
@@ -122,6 +124,7 @@ class TileSightPeriodicProjection:
             "operation_cost_digest": self.operation_cost_digest,
             "memory_cost_digest": self.memory_cost_digest,
             "loops": loops,
+            **({"transfer_modeling": self.transfer_modeling.payload()} if self.transfer_modeling is not None else {}),
             **({"source_pipeline": self._source_pipeline.payload()} if self._source_pipeline is not None else {}),
             **({"source_pipeline_error": self._source_pipeline_error} if self._source_pipeline_error is not None else {}),
         }
@@ -536,6 +539,7 @@ def _schedule_loop(
     )
 
 
+@record_transfer_modeling
 def schedule_source_dag(
     source_dag: SourceDAG,
     *,
@@ -559,7 +563,10 @@ def schedule_source_dag(
         return TileSightPeriodicProjection(loaded.revision, "H200_SXM.microbench", "unsupported",
             "not_computed", "not_computed", (),
             _source_pipeline_error="; ".join(f"{reason}:{op}" for op, reason in gaps))
-    uncovered = existing_periodic_async_coverage(source_dag, parameter_bindings=parameter_bindings,
+    from tilesight_for_tilelang.model.graph.transfer_requests import resolve_transfer_modeling
+    transfer_plan = resolve_transfer_modeling(source_dag, parameter_bindings=parameter_bindings,
+                                             scalar_buffer_values=scalar_buffer_values)
+    uncovered = tuple(s.operation_id for s in transfer_plan.active) or existing_periodic_async_coverage(source_dag, parameter_bindings=parameter_bindings,
                                                scalar_buffer_values=scalar_buffer_values)
     if uncovered:
         from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_costs import bind_official_pipeline_costs, schedule_official_source_pipeline

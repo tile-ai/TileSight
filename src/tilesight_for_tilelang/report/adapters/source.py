@@ -91,11 +91,13 @@ def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
     add('diagnosis_policy', ('version', 'thresholds', 'basis'),
         [(analysis['policy']['version'], analysis['policy']['thresholds'], analysis['policy']['basis'])])
     facts = payload.get('report_facts', {})
+    transfers = facts.get('transfer_modeling', {})
     for name, records in [('tile_operations', facts.get('operations', [])),
                           ('operation_accesses', facts.get('accesses', [])),
                           ('operation_buffers', facts.get('buffers', [])),
                           ('phase_definitions', facts.get('phases', [])),
-                          ('phase_dependencies', facts.get('dependencies', []))]:
+                          ('phase_dependencies', facts.get('dependencies', [])),
+                          ('transfer_modeling', transfers.get('selections', []))]:
         if records:
             columns = sorted({k for record in records for k in record})
             add(name, columns, [tuple(record.get(c) for c in columns) for record in records])
@@ -111,6 +113,7 @@ def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
     assumptions = list(native.get('assumptions', [])) + list((best or {}).get('assumptions', []))
     values = payload.get('value_analysis') or {}
     assumptions.extend(values.get('assumptions', []))
+    assumptions.extend(transfers.get('assumptions', []))
     if values:
         add('workload_values', ('fact_id', 'field', 'region_id', 'expression_id', 'original_value',
                                'selected_value', 'selection_policy', 'lower', 'upper', 'evidence_ids', 'input_ids'),

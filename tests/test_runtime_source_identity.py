@@ -6,8 +6,15 @@ import pytest
 
 from tilesight_tilelang_runtime.contracts import digest
 from tilesight_tilelang_runtime.source_identity import (
-    IDENTITY_KEYS, V1, V2, identity_view, receipt_identity_fields, same_workload, verify_receipt,
+    IDENTITY_KEYS, V1, V2, identity_view, same_workload, verify_receipt,
 )
+
+
+def receipt_identity_fields(manifest):
+    """Historical V2 fixture, not a supported new driver producer."""
+    return {"schema_version": "tilesight-runtime-driver-receipt/v2", "source_manifest": manifest,
+            "manifest_digest": digest(manifest), "manifest_identity_digest": digest(identity_view(manifest)),
+            "source_identity": manifest["source_identity"]}
 
 
 def manifest():

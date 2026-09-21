@@ -118,6 +118,8 @@ def source_launch_residency(source, arch, parameters=None, scalar_buffer_values=
                       if compiled else "source capacity estimate with explicit H200 WGMMA residency policy; not measured occupancy"),
             "environment_source": ("compiler_device_ir" if compiled.status == "complete" else "compiler_and_middle_ir") if compiled else "source_estimate",
             "device_execution": None if compiled is None else asdict(compiled),
+            "execution_selection": (None if getattr(source.bundle, "execution_selection", None) is None
+                                    else asdict(source.bundle.execution_selection)),
             "compiler_ir_shared_bytes": None if compiled is None else compiled.declared_shared_bytes,
             "model_shared_margin_bytes": reserved,
             "modeled_shared_capacity_bytes": allocated,

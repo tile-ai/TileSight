@@ -207,15 +207,16 @@ def branches(scope="local", extent=384, tag="threadIdx.x", minimum=0):
     [
         ("local", "disjoint"),
         ("fragment", "may_overlap"),
-        ("scalar_state", "may_overlap"),
+        # R3: proved local.var allocations now support branch exclusion only.
+        ("scalar_state", "disjoint"),
         ("shared", "may_overlap"),
         ("global", "may_overlap"),
     ],
 )
-def test_only_source_private_local_has_thread_partition_exclusion(scope, expected):
+def test_proved_private_allocations_have_thread_partition_exclusion(scope, expected):
     relation = AccessRelationIndex(branches(scope)).compare("yes", "no")
     assert relation.relation == expected
-    if scope == "local":
+    if scope in {"local", "scalar_state"}:
         assert relation.reason == "private_invariant_opposite_branches"
         assert not relation.left_covers_right
 

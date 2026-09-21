@@ -32,6 +32,7 @@ def render_source_summary(payload, *, analysis=None, traces=()):
     assumptions = (payload.get('tilesight_native_latency', {}).get('assumptions', []) +
                    selected.get('assumptions', []))
     assumptions = list(dict.fromkeys(assumptions))
+    assumptions.extend(payload.get('report_facts', {}).get('transfer_modeling', {}).get('assumptions', []))
     order = ('detected', 'insufficient_evidence', 'information', 'not_detected', 'not_applicable')
     groups = []
     for kind, title in KINDS.items():
@@ -101,4 +102,6 @@ def render_source_summary(payload, *, analysis=None, traces=()):
             '没有阶段起点时，只展示成本与诊断，不伪造时间线。</p>' +
             '<h2 id="configuration">测例与配置</h2>' + _details('输入、执行条件与工作规模', configuration) +
             _details('全局假设与诊断策略', {'assumptions': assumptions, 'policy': analysis['policy']}) +
+            (_details('Copy 机制与完成协议（中间层模型假设）', payload['report_facts']['transfer_modeling'])
+             if payload.get('report_facts', {}).get('transfer_modeling') else '') +
             '</body></html>')

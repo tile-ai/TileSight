@@ -118,6 +118,7 @@ def bind_partitioned_pipeline_costs(
         # No unbounded expansion or name-specific loop truncation is permitted.
         sync = build_source_synchronization_plan(
             source, cta_coordinates=dict(group.representative_coordinates), max_events=1_000_000,
+            parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values,
         )
         costs = _bind_official_pipeline_costs(
             source, loaded, quantity_context={
@@ -186,6 +187,7 @@ def bind_contextual_pipeline_costs(
         raise ValueError("contextual_pipeline_work_census_incomplete:" + repr(census.unresolved))
     sync = build_source_synchronization_plan(
         source, cta_coordinates=dict(census.selected_coordinates), max_events=1_000_000,
+        parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values,
     )
     return _bind_official_pipeline_costs(
         source, loaded, quantity_context={

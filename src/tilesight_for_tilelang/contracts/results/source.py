@@ -74,6 +74,39 @@ def validate_source_report_payload(value: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload.get(key), dict):
             raise ValueError(f'source report requires {key}')
     native = payload['tilesight_native_latency']
+    from ..source.transfer_modeling import TransferModelingPlan
+    recorded = payload.get('report_facts', {}).get('transfer_modeling')
+    consumed = [p['transfer_modeling'] for p in (native, payload['tilesight_periodic']) if 'transfer_modeling' in p]
+    if recorded is not None or consumed:
+        if recorded is None or not consumed:
+            raise ValueError('source report transfer modeling consumption missing')
+        choice = TransferModelingPlan.from_payload(recorded)
+        if any(TransferModelingPlan.from_payload(p) != choice for p in consumed):
+            raise ValueError('source report transfer modeling consumption mismatch')
+        # Inspect only the existing cost/synchronization evidence, never rerun
+        # selection or infer a missing certificate from a displayed assumption.
+        from ..source.synchronization import SourceSynchronizationPlan
+        pending = [payload['tilesight_periodic'].get('source_pipeline', {}), native.get('source_pipeline', {})]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                pending.extend(node)
+            elif isinstance(node, dict):
+                if node.get('schema_version') == 'source-pipeline-official-cost/v1':
+                    sync = SourceSynchronizationPlan.from_payload(node['synchronization'])
+                    if sync.transfer_modeling != choice:
+                        raise ValueError('source report cost synchronization choice mismatch')
+                    selected = {s.operation_id:s for s in choice.active}
+                    expected = {(a.source_fact_id,a.phase_id) for a in sync.actions if a.source_fact_id in selected}
+                    records = node.get('transfer_cost_consumption', [])
+                    if {(r['operation_id'],r['phase_id']) for r in records} != expected or len(records) != len(expected):
+                        raise ValueError('source report transfer cost consumption missing')
+                    for r in records:
+                        s = selected[r['operation_id']]
+                        if (r['selection_digest'] != choice.digest() or r['transport'] != s.transport
+                                or r['completion_protocol'] != s.completion_protocol):
+                            raise ValueError('source report transfer cost consumption mismatch')
+                pending.extend(v for k,v in node.items() if k in {'costs','classes','class_schedules','schedule'})
     selection = payload['results'].get('kernel_body_latency', {}).get('selected_order', 'periodic_best_order')
     if selection not in {'periodic_best_order', 'periodic_worst_order'}:
         raise ValueError('unknown source latency selection')

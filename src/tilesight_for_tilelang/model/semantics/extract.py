@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from tilesight_for_tilelang.identity import stable_plan_id
 from tilesight_for_tilelang.model.frontend.ir import expr_value, ir_value
+from tilesight_for_tilelang.model.frontend.occurrence import OccurrenceIndex, StatementCursor, typed_visitor
 from tilesight_for_tilelang.contracts.core import CensusReport, Diagnostic, FactSource, IRSnapshot
 from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface, resolve_tir_call_surface
 from tilesight_for_tilelang.model.semantics.catalog.shuffle_calls import shuffle_call_rule
@@ -198,12 +199,6 @@ def _plain_string(value: Any) -> str:
     return "".join(str(value))
 
 
-def _node_key(node: Any) -> int:
-    handle = getattr(node, "handle", None)
-    value = getattr(handle, "value", None)
-    return int(value) if value is not None else id(node)
-
-
 def _structural_token(node: Any) -> str:
     try:
         import tvm
@@ -304,7 +299,7 @@ def _positive_mma_warp_tile(
 
 class _SemanticExtractor:
     producer_id = "tilelang.semantic_fact_extractor"
-    producer_version = "1"
+    producer_version = "2"
 
     def __init__(
         self,
@@ -313,6 +308,7 @@ class _SemanticExtractor:
         *,
         kernel_id: str,
         extern_mode: Literal["audit", "strict"] = "audit",
+        occurrence_index: OccurrenceIndex | None = None,
     ) -> None:
         if extern_mode not in {"audit", "strict"}:
             raise ValueError("extern_mode must be 'audit' or 'strict'")
@@ -321,6 +317,10 @@ class _SemanticExtractor:
         self.kernel_id = kernel_id
         self.extern_mode = extern_mode
         self.prim_func = snapshot.prim_func
+        self.occurrence_index = occurrence_index or OccurrenceIndex(self.prim_func.body)
+        self.occurrence_index.require_bounded_expression_uses()
+        self.statement_cursor = StatementCursor()
+        self.active_statement: str | None = None
         self.external_value_symbols: dict[Any, dict[str, Any]] = {}
         for parameter_index, parameter in enumerate(self.prim_func.params):
             if parameter not in self.prim_func.buffer_map:
@@ -343,10 +343,6 @@ class _SemanticExtractor:
         self.occurrence_paths = {
             f"occ:{item.source_path}": item.source_path for item in census.occurrences
         }
-        self.node_occurrences: dict[int, list[str]] = defaultdict(list)
-        self.node_occurrence_cursors: dict[int, int] = defaultdict(int)
-        self.statement_occurrences: dict[str, list[str]] = defaultdict(list)
-        self.statement_cursors: dict[str, int] = defaultdict(int)
         self.owned: dict[str, list[str]] = {item: [] for item in self.occurrence_ids}
         self.states: dict[str, str] = {
             item: "undecided" for item in self.occurrence_ids
@@ -358,7 +354,7 @@ class _SemanticExtractor:
         self.buffer_storages: list[tuple[Any, str]] = []
         self.expressions: list[ValueExpressionFact] = []
         self.calls: list[PrimitiveCallOccurrence] = []
-        self.call_ids_by_occurrence: dict[tuple[int, str], str] = {}
+        self.call_ids_by_occurrence: dict[tuple[int, str, str], str] = {}
         self.call_id_by_result_expr: dict[str, str] = {}
         self.call_payload_by_result_expr: dict[str, PrimitiveCallPayload] = {}
         self.accesses: list[BufferAccessFact] = []
@@ -406,59 +402,31 @@ class _SemanticExtractor:
         )
 
     def _index_nodes(self) -> None:
-        from tvm import tirx
-
-        position = 0
-
-        def visit(node: Any) -> bool:
-            nonlocal position
+        records = self.occurrence_index.records
+        if tuple(f"occ:{item.path}" for item in records) != self.occurrence_ids:
+            raise ValueError("TIR occurrence index/census mismatch")
+        for record in records:
+            node = record.node
             if type(node).__name__ in {"Bind", "LetStmt", "Let"}:
                 self.local_variables.add(node.var)
-            if position >= len(self.occurrence_ids):
-                raise ValueError("TIR preorder contains more nodes than its census")
-            self.node_occurrences[_node_key(node)].append(self.occurrence_ids[position])
-            self.occurrence_nodes[self.occurrence_ids[position]] = node
-            position += 1
-            return True
-
-        tirx.stmt_functor.pre_order_visit(self.prim_func.body, visit)
-        if position != len(self.occurrence_ids):
-            raise ValueError(
-                f"TIR preorder/census mismatch: visited {position}, census has "
-                f"{len(self.occurrence_ids)}"
-            )
-
-        for occurrence_id, record in zip(
-            self.occurrence_ids, self.census.occurrences, strict=True
-        ):
-            self.statement_occurrences[record.node_type].append(occurrence_id)
+            self.occurrence_nodes[f"occ:{record.path}"] = node
 
     def _occurrence(self, node: Any) -> str:
-        # TVM FFI may create a fresh Python wrapper (and handle wrapper) between
-        # the census preorder and PyStmtExprVisitor.  Statement visitation is
-        # nevertheless deterministic preorder, so consume the census queue for
-        # the exact node type.  The source path, not wrapper identity, remains
-        # the stable identity.
-        node_type = type(node).__name__
-        cursor = self.statement_cursors[node_type]
-        occurrences = self.statement_occurrences.get(node_type, ())
-        if cursor < len(occurrences):
-            self.statement_cursors[node_type] += 1
-            occurrence_id = occurrences[cursor]
-            self._occurrence_anchor(occurrence_id)
-            return occurrence_id
-        raise ValueError(f"IR node {node_type} is absent from the remaining census")
+        path = self.statement_cursor.stack[-1]
+        occurrence_id = self.occurrence_index.statement(path, node)
+        self._occurrence_anchor(occurrence_id)
+        return occurrence_id
 
-    def _node_occurrence(self, node: Any) -> str | None:
-        """Resolve a child expression occurrence by its concrete TIR handle."""
-
-        node_key = _node_key(node)
-        candidates = self.node_occurrences.get(node_key, ())
-        cursor = self.node_occurrence_cursors[node_key]
-        if cursor >= len(candidates):
-            return None
-        self.node_occurrence_cursors[node_key] += 1
-        return candidates[cursor]
+    def _expression_source(self, node: Any, occurrence_id: str, use_path: str) -> FactSource:
+        source = self._source(occurrence_id)
+        object_path = (
+            self.occurrence_index.expression_path(node)
+            if hasattr(node, "same_as") else None
+        )
+        return replace(source, details={
+            **dict(source.details), "statement_occurrence_id": occurrence_id,
+            "expression_use": use_path, "expression_object": object_path,
+        })
 
     def _source(self, occurrence_id: str) -> FactSource:
         return FactSource(
@@ -762,8 +730,9 @@ class _SemanticExtractor:
         self.buffers.append(fact)
         self.buffer_ids[identity_key] = buffer_id
         shape_refs = tuple(None if type(x) is int else self._expression(
-            node, occurrence_id, disposition_state="decoded_region_metadata"
-        ) for x, node in zip(display[2], buffer.shape))
+            node, occurrence_id, disposition_state="decoded_region_metadata",
+            use_path=f"buffer[{buffer_id}].shape[{position}]",
+        ) for position, (x, node) in enumerate(zip(display[2], buffer.shape)))
         if any(shape_refs):
             pos = next(i for i, b in enumerate(self.buffers) if b.id == buffer_id)
             self.buffers[pos] = replace(fact, source=replace(fact.source, details={
@@ -780,6 +749,7 @@ class _SemanticExtractor:
         root_kind: str = "value",
         access_kind: str = "read",
         disposition_state: str = "decoded_operation",
+        use_path: str = "value",
     ) -> str:
         from tvm import tirx
 
@@ -791,6 +761,7 @@ class _SemanticExtractor:
                 root_kind="value",
                 access_kind=access_kind,
                 disposition_state=disposition_state,
+                use_path=use_path,
             )
             expression_id = self._new_id("expr")
             fact = ValueExpressionFact(
@@ -798,7 +769,7 @@ class _SemanticExtractor:
                 self._stable_id(
                     "expr", occurrence_id, ("address.from_value", load_id, root_kind)
                 ),
-                self._source(occurrence_id),
+                self._expression_source(node, occurrence_id, use_path),
                 (occurrence_id,),
                 root_kind,
                 "address.from_value",
@@ -827,8 +798,9 @@ class _SemanticExtractor:
                     occurrence_id,
                     root_kind="address",
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.indices[{position}]",
                 )
-                for index in node.indices
+                for position, index in enumerate(node.indices)
             )
             buffer_id = self._add_buffer(node.buffer, occurrence_id, "workspace")
             access_leaf_id = self._new_id("access")
@@ -837,7 +809,7 @@ class _SemanticExtractor:
                 self._stable_id(
                     "access", occurrence_id, (buffer_id, access_kind, index_ids)
                 ),
-                self._source(occurrence_id),
+                self._expression_source(node, occurrence_id, use_path),
                 (occurrence_id,),
                 buffer_id,
                 access_kind,
@@ -870,6 +842,7 @@ class _SemanticExtractor:
                     node.value,
                     occurrence_id,
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.value",
                 )
             )
             literal = None
@@ -880,6 +853,7 @@ class _SemanticExtractor:
                     getattr(node, field),
                     occurrence_id,
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.{field}",
                 )
                 for field in _BINARY_FIELDS[node_type]
             )
@@ -891,6 +865,7 @@ class _SemanticExtractor:
                     getattr(node, _UNARY_FIELDS[node_type]),
                     occurrence_id,
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.{_UNARY_FIELDS[node_type]}",
                 )
             )
             literal = None
@@ -911,13 +886,13 @@ class _SemanticExtractor:
                 set(call_surface.effect_set) <= computational_effects
             ):
                 effectful_call_surface = call_surface
-                opaque_call_occurrence = self._node_occurrence(node)
+                opaque_call_occurrence = occurrence_id
             elif expression_class == "unknown":
                 opaque_call_identity = call_operator
                 opaque_call_surface = call_surface
-                opaque_call_occurrence = self._node_occurrence(node)
+                opaque_call_occurrence = occurrence_id
             argument_expr_ids: list[str | None] = []
-            for item in node.args:
+            for position, item in enumerate(node.args):
                 if type(item).__name__ in {"Buffer", "BufferRegion"}:
                     argument_expr_ids.append(None)
                     continue
@@ -925,6 +900,7 @@ class _SemanticExtractor:
                     item,
                     occurrence_id,
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.args[{position}]",
                 )
                 argument_expr_ids.append(expression_id)
                 operands.append(expression_id)
@@ -937,6 +913,7 @@ class _SemanticExtractor:
                     getattr(node, field),
                     occurrence_id,
                     disposition_state=disposition_state,
+                    use_path=f"{use_path}.{field}",
                 )
                 for field in ("condition", "true_value", "false_value")
             )
@@ -957,11 +934,12 @@ class _SemanticExtractor:
                         getattr(node, field),
                         occurrence_id,
                         disposition_state=disposition_state,
+                        use_path=f"{use_path}.{field}",
                     )
                     for field in generic_fields
                 )
         expression_id = self._new_id("expr")
-        expression_source = self._source(occurrence_id)
+        expression_source = self._expression_source(node, occurrence_id, use_path)
         if node_type == "Var" and node in self.axis_variable_bindings:
             expression_source = replace(
                 expression_source,
@@ -994,16 +972,15 @@ class _SemanticExtractor:
         call_payload = None
         call_fact_id = None
         if isinstance(node, tirx.Call):
-            call_occurrence = (
-                opaque_call_occurrence or self._node_occurrence(node) or occurrence_id
-            )
+            call_occurrence = occurrence_id
             call_payload = self._call_payload(
                 node,
                 call_occurrence,
                 expression_ids=call_argument_expr_ids,
                 result_expr_ids=(expression_id,),
+                use_path=use_path,
             )
-            call_fact_id = self._record_call(node, call_occurrence, call_payload)
+            call_fact_id = self._record_call(node, call_occurrence, call_payload, use_path=use_path)
             self.call_id_by_result_expr[expression_id] = call_fact_id
             self.call_payload_by_result_expr[expression_id] = call_payload
             shuffle = shuffle_call_rule(call_payload.call_identity)
@@ -1042,7 +1019,7 @@ class _SemanticExtractor:
                         tuple(operands),
                     ),
                 ),
-                self._source(call_occurrence),
+                self._expression_source(node, call_occurrence, use_path),
                 (call_occurrence,),
                 effectful_call_surface.semantic_kind
                 or (
@@ -1072,7 +1049,7 @@ class _SemanticExtractor:
                     call_occurrence,
                     ("unknown_expression_call", opaque_call_identity, tuple(operands)),
                 ),
-                self._source(call_occurrence),
+                self._expression_source(node, call_occurrence, use_path),
                 (call_occurrence,),
                 "opaque",
                 "pending",
@@ -1177,8 +1154,8 @@ class _SemanticExtractor:
         occurrence_id = self._occurrence(store)
         value_id = self._expression(store.value, occurrence_id)
         index_ids = tuple(
-            self._expression(index, occurrence_id, root_kind="address")
-            for index in store.indices
+            self._expression(index, occurrence_id, root_kind="address", use_path=f"indices[{position}]")
+            for position, index in enumerate(store.indices)
         )
         buffer_id = self._add_buffer(store.buffer, occurrence_id, "workspace")
         access_id = self._new_id("access")
@@ -1301,6 +1278,7 @@ class _SemanticExtractor:
         *,
         expression_ids: tuple[str | None, ...] | None = None,
         result_expr_ids: tuple[str, ...] = (),
+        use_path: str = "value",
     ) -> PrimitiveCallPayload:
         name = self._call_name(call)
         is_external = name in _EXTERNAL_CALL_OPERATORS
@@ -1322,6 +1300,7 @@ class _SemanticExtractor:
                     item.buffer,
                     item.region,
                     "unknown",
+                    use_path=f"{use_path}.args[{index}].region",
                 )
                 semantic_fact_ids = (access_id,)
                 role = "buffer_region"
@@ -1337,6 +1316,7 @@ class _SemanticExtractor:
                     region.buffer,
                     region.ranges,
                     access_kind,
+                    use_path=f"{use_path}.args[{index}].region",
                 )
                 semantic_fact_ids = (access_id,)
                 role = "buffer_region"
@@ -1345,7 +1325,7 @@ class _SemanticExtractor:
                 expr_ids = (
                     existing
                     if existing is not None
-                    else self._expression(item, occurrence_id),
+                    else self._expression(item, occurrence_id, use_path=f"{use_path}.args[{index}]"),
                 )
                 role = "scalar"
             elif index == 0 and is_external:
@@ -1357,7 +1337,7 @@ class _SemanticExtractor:
                     expr_ids = (
                         existing
                         if existing is not None
-                        else self._expression(item, occurrence_id),
+                        else self._expression(item, occurrence_id, use_path=f"{use_path}.args[{index}]"),
                     )
             arguments.append(
                 PrimitiveArgument(
@@ -1382,8 +1362,10 @@ class _SemanticExtractor:
         call: Any,
         occurrence_id: str,
         payload: PrimitiveCallPayload,
+        *,
+        use_path: str = "value",
     ) -> str:
-        node_key = (_node_key(call), occurrence_id)
+        node_key = (self.occurrence_index.objects.intern(call), occurrence_id, use_path)
         existing_id = self.call_ids_by_occurrence.get(node_key)
         if existing_id is not None:
             existing_index = next(
@@ -1426,7 +1408,7 @@ class _SemanticExtractor:
                     payload.result_expr_ids,
                 ),
             ),
-            self._source(occurrence_id),
+            self._expression_source(call, occurrence_id, use_path),
             (occurrence_id,),
             None if surface is None else surface.surface_id,
             operator,
@@ -1486,12 +1468,14 @@ class _SemanticExtractor:
         access_kind: str,
         *,
         requested_transport: str | None = None,
+        use_path: str = "region",
     ) -> tuple[str, tuple[int | str, ...]]:
         buffer_id = self._add_buffer(buffer, occurrence_id, "workspace")
         range_items = tuple(ranges)
         index_ids = tuple(
-            self._expression(item.min, occurrence_id, root_kind="address")
-            for item in range_items
+            self._expression(item.min, occurrence_id, root_kind="address",
+                             use_path=f"{use_path}[{position}].min")
+            for position, item in enumerate(range_items)
         )
         shape = tuple(
             _extent(self._bound_expression(item.extent)) for item in range_items
@@ -1505,10 +1489,13 @@ class _SemanticExtractor:
                 (buffer_id, access_kind, index_ids, shape, requested_transport),
             ),
             replace(self._source(occurrence_id), details={
+                "expression_use": use_path,
+                "statement_occurrence_id": occurrence_id,
                 "region_shape_expr_ids": tuple(None if type(x) is int else self._expression(
                     self._bound_expression(item.extent), occurrence_id,
-                    disposition_state="decoded_region_metadata"
-                ) for x, item in zip(shape, range_items)),
+                    disposition_state="decoded_region_metadata",
+                    use_path=f"{use_path}[{position}].extent",
+                ) for position, (x, item) in enumerate(zip(shape, range_items))),
             }),
             (occurrence_id,),
             buffer_id,
@@ -1561,6 +1548,7 @@ class _SemanticExtractor:
                 slot_id = self._expression(
                     barrier.indices[0], occurrence_id,
                     disposition_state="decoded_region_metadata",
+                    use_path="value.annotations.barrier.indices[0]",
                 )
                 kind, accesses, domain, payload, effect = decoded
                 decoded = (kind, accesses, domain, replace(
@@ -1605,6 +1593,7 @@ class _SemanticExtractor:
                 built.src_range,
                 "read",
                 requested_transport=transport,
+                use_path="tileop.source.region",
             )
             target_id, target_shape = self._region_access(
                 occurrence_id,
@@ -1612,6 +1601,7 @@ class _SemanticExtractor:
                 built.dst_range,
                 "write",
                 requested_transport=transport,
+                use_path="tileop.destination.region",
             )
             access_ids.extend((source_id, target_id))
             axes = tuple(
@@ -1643,19 +1633,19 @@ class _SemanticExtractor:
             # The destination tile owns the logical domain, never block threads.
             if built.src is not None:
                 source_id, _ = self._region_access(
-                    occurrence_id, built.src, built.src_range, "read"
+                    occurrence_id, built.src, built.src_range, "read", use_path="tileop.source.region"
                 )
                 access_ids.append(source_id)
                 arguments.append(PrimitiveArgument(
                     "source", "read", semantic_fact_ids=(source_id,)
                 ))
             else:
-                value_id = self._expression(built.src_value, occurrence_id)
+                value_id = self._expression(built.src_value, occurrence_id, use_path="tileop.source.value")
                 arguments.append(PrimitiveArgument(
                     "value", "value", value_expr_ids=(value_id,)
                 ))
             target_id, target_shape = self._region_access(
-                occurrence_id, built.dst, built.dst_range, "atomic"
+                occurrence_id, built.dst, built.dst_range, "atomic", use_path="tileop.destination.region"
             )
             access_ids.append(target_id)
             arguments.append(PrimitiveArgument(
@@ -1672,7 +1662,7 @@ class _SemanticExtractor:
             kind = "atomic"
         elif name == "tl.tileop.fill":
             target_id, target_shape = self._region_access(
-                occurrence_id, built.dst, built.region, "write"
+                occurrence_id, built.dst, built.region, "write", use_path="tileop.destination.region"
             )
             access_ids.append(target_id)
             axes = tuple(
@@ -1696,18 +1686,19 @@ class _SemanticExtractor:
             clear_accum = (bool(clear_value) if type(clear_value) in {bool, int}
                            and clear_value in (0, 1) else None)
             clear_expressions = (() if clear_accum is not None else
-                                 (self._expression(built.clearAccum, occurrence_id),))
+                                 (self._expression(built.clearAccum, occurrence_id, use_path="tileop.clearAccum"),))
             lhs_id, _lhs_shape = self._region_access(
-                occurrence_id, built.a, built.aRegion.region, "read"
+                occurrence_id, built.a, built.aRegion.region, "read", use_path="tileop.lhs.region"
             )
             rhs_id, _rhs_shape = self._region_access(
-                occurrence_id, built.b, built.bRegion.region, "read"
+                occurrence_id, built.b, built.bRegion.region, "read", use_path="tileop.rhs.region"
             )
             accumulator_id, _accumulator_shape = self._region_access(
                 occurrence_id,
                 built.c,
                 built.cRegion.region,
                 "write" if clear_accum is True else "read_write",
+                use_path="tileop.accumulator.region",
             )
             access_ids.extend((lhs_id, rhs_id, accumulator_id))
             m, n, k = (int(ir_value(item)) for item in (built.m, built.n, built.k))
@@ -1808,7 +1799,7 @@ class _SemanticExtractor:
                 )
         else:
             source_id, source_shape = self._region_access(
-                occurrence_id, built.src, built.srcRegion.region, "read"
+                occurrence_id, built.src, built.srcRegion.region, "read", use_path="tileop.source.region"
             )
             clear = bool(ir_value(built.clear))
             target_id, _target_shape = self._region_access(
@@ -1816,6 +1807,7 @@ class _SemanticExtractor:
                 built.dst,
                 built.dstRegion.region,
                 "write" if clear else "read_write",
+                use_path="tileop.destination.region",
             )
             access_ids.extend((source_id, target_id))
             reduction_dimension = int(ir_value(built.dim))
@@ -1935,8 +1927,9 @@ class _SemanticExtractor:
                     item,
                     occurrence_id,
                     disposition_state="decoded_control",
+                    use_path=f"value.args[{position}]",
                 )
-                for item in value.args
+                for position, item in enumerate(value.args)
             )
             self._record_call(
                 value,
@@ -2267,7 +2260,6 @@ class _SemanticExtractor:
 
         extractor = self
 
-        @tirx.functor.visitor
         class Visitor(tirx.functor.PyStmtExprVisitor):
             def visit_let_stmt_(self, op: Any) -> None:
                 old_bindings = dict(extractor.bindings)
@@ -2325,7 +2317,8 @@ class _SemanticExtractor:
                     for buffer_id, counts in sorted(ordered_initializers):
                         count_ids = tuple(extractor._expression(
                             value, occurrence_id, disposition_state="decoded_region_metadata",
-                        ) for value in counts)
+                            use_path=f"annotations.barrier_init[{buffer_id}][{position}]",
+                        ) for position, value in enumerate(counts))
                         annotation_id = extractor._new_id("annotation")
                         extractor.annotations.append(SemanticAnnotationFact(
                             annotation_id,
@@ -2347,6 +2340,7 @@ class _SemanticExtractor:
                     op.condition,
                     occurrence_id,
                     root_kind="predicate",
+                    use_path="condition",
                     disposition_state="decoded_control",
                 )
                 branch_id = extractor._new_region(
@@ -2413,6 +2407,7 @@ class _SemanticExtractor:
                             op.value,
                             occurrence_id,
                             disposition_state="decoded_region_metadata",
+                            use_path="attr.value",
                         ),
                     )
                 )
@@ -2482,6 +2477,7 @@ class _SemanticExtractor:
                             "axis_min_expr_id": None if type(_extent(extractor._bound_expression(op.min))) is int else extractor._expression(
                                 extractor._bound_expression(op.min), occurrence_id,
                                 disposition_state="decoded_region_metadata",
+                                use_path="min",
                             ),
                         },
                     ),
@@ -2529,6 +2525,7 @@ class _SemanticExtractor:
                             bound_extent,
                             occurrence_id,
                             disposition_state="decoded_region_metadata",
+                            use_path="extent",
                         )
                     ),
                     stages if pipelined else None,
@@ -2574,7 +2571,20 @@ class _SemanticExtractor:
                 extractor._visit_evaluate(op)
                 super().visit_evaluate_(op)
 
-        Visitor().visit_stmt(self.prim_func.body)
+        def visit_position(visitor: Any, node: Any, recurse: Any) -> None:
+            if not isinstance(node, tirx.Stmt):
+                # Expressions are interpreted explicitly with their use path;
+                # default recursion here would only revisit the same DAG.
+                return
+            with extractor.statement_cursor.enter() as path:
+                previous = extractor.active_statement
+                extractor.active_statement = extractor.occurrence_index.statement(path, node)
+                try:
+                    recurse()
+                finally:
+                    extractor.active_statement = previous
+
+        typed_visitor(Visitor, visit_position)().visit_stmt(self.prim_func.body)
         self._finalize_undecided_occurrences()
         self.region_stack.pop()
         self._extract_observed_carries()
@@ -2948,6 +2958,7 @@ def extract_semantic_analysis_bundle(
     *,
     kernel_id: str,
     extern_mode: Literal["audit", "strict"] = "audit",
+    occurrence_index: OccurrenceIndex | None = None,
 ) -> AnalysisPlanBundle:
     """Build the Phase-1 semantic bundle from one concrete TIR/census pair."""
 
@@ -2956,6 +2967,7 @@ def extract_semantic_analysis_bundle(
         census,
         kernel_id=kernel_id,
         extern_mode=extern_mode,
+        occurrence_index=occurrence_index,
     ).extract()
     bundle = AnalysisPlanBundle(
         semantic=plan,

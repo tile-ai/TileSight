@@ -803,6 +803,22 @@ class WorkloadValueResolver:
                     a.upper // b.exact if a.upper is not None else None,
                     *values,
                 )
+            if (
+                opcode == "div"
+                and dtype in {f"{sign}int{bits}" for sign in ("", "u") for bits in (8, 16, 32, 64)}
+                and type(b.exact) is int and b.exact > 0
+                and type(a.lower) is int and type(a.upper) is int
+            ):
+                bits = int(dtype.removeprefix("uint").removeprefix("int"))
+                low, high = ((0, (1 << bits) - 1) if dtype.startswith("uint")
+                             else (-(1 << (bits - 1)), (1 << (bits - 1)) - 1))
+                if low <= a.lower <= a.upper <= high and b.exact <= high:
+                    # Positive constant division is monotone, but integer TIR
+                    # div truncates toward zero (unlike // for negatives).
+                    # Keep integer arithmetic even for values above 2**53.
+                    bounds = tuple((abs(n) // b.exact) * (-1 if n < 0 else 1)
+                                   for n in (a.lower, a.upper))
+                    return _merged(*bounds, *values)
             if opcode in {"mod", "floormod"} and b.exact is not None and b.exact > 0:
                 low = (
                     0

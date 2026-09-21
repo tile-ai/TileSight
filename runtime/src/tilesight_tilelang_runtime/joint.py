@@ -1,10 +1,9 @@
 """Optional integration: repeat the same official source-cost/native pipeline."""
 
 from dataclasses import asdict, replace
-from types import SimpleNamespace
 
 from .associate import select_inputs
-from .source_identity import V1, V2, V3, identity_view
+from .source_identity import V4
 
 
 def load_profile(entry):
@@ -12,77 +11,44 @@ def load_profile(entry):
     return profile_source_file(**entry)
 
 
-def prepare_manifest(entry, *, prepared=None):
-    """Extract the shared semantic index without calling any cost model."""
-    from tilesight_for_tilelang.model.api import prepare_source_file
+def _check_entry(prepared, entry):
+    from tilesight_for_tilelang.model.api import normalize_analysis_request, validate_prepared_source
+    if entry.get("runtime_arguments") or prepared.has_live_runtime_arguments:
+        raise ValueError("joint requires explicit JSON input metadata, not live runtime_arguments")
+    validate_prepared_source(prepared)
+    if prepared.request is None or prepared.request.canonical() != normalize_analysis_request(entry).canonical():
+        raise ValueError("joint entry request differs from prepared source")
+
+
+def manifest_from_prepared(prepared, *, official_revision=None, architecture="H200_SXM.microbench"):
+    from tilesight_for_tilelang.model.preparation import prepared_manifest_snapshot
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import EXPECTED_TILESIGHT_REVISION
-    prepared = prepared or prepare_source_file(**entry)
-    profile = SimpleNamespace(source_dag=prepared.source_dag, original_source_dag=prepared.original_source_dag,
-                              binding_context=prepared.binding_context, prepared=prepared,
-                              entry=prepared.entry, native=SimpleNamespace(upstream_revision=EXPECTED_TILESIGHT_REVISION, architecture="H200_SXM.microbench"))
-    return make_manifest(profile, entry)
+    return prepared_manifest_snapshot(prepared,
+        official_revision=official_revision or EXPECTED_TILESIGHT_REVISION, architecture=architecture)
+
+
+def prepare_manifest(entry, *, prepared=None):
+    """Compatibility orchestration: one public prepare, then a pure projection."""
+    from tilesight_for_tilelang.model.api import prepare_source_file
+    prepared = prepared if prepared is not None else prepare_source_file(**entry)
+    _check_entry(prepared, entry)
+    return manifest_from_prepared(prepared)
 
 
 def context(profile, entry):
     prepared = getattr(profile, "prepared", None)
     if prepared is None or prepared.source_dag is not profile.source_dag:
         raise ValueError("joint requires the exact prepared compiled analysis")
-    from tilesight_for_tilelang.model.api import file_request_identity, validate_prepared_source
-    validate_prepared_source(prepared)
-    if entry.get("runtime_arguments") or prepared.has_live_runtime_arguments:
-        raise ValueError("joint requires explicit JSON input metadata, not live runtime_arguments")
-    if prepared.file_request_json != file_request_identity(entry):
-        raise ValueError("joint entry request differs from prepared source")
+    _check_entry(prepared, entry)
     return prepared.parameters, prepared.buffer_shapes
 
 
-def make_manifest(profile, entry, *, schema_version=V3):
-    from tilesight_for_tilelang.contracts import content_digest
-    from tilesight_for_tilelang.model.work.source import resolve_source_dimension
-    parameters, shapes = context(profile, entry)
-    launch = profile.source_dag.bundle.device_execution
-    if schema_version != V3 or launch is None:
-        raise ValueError("compiled joint requires manifest v3; legacy observations are report-only without migration evidence")
-    def dims(values):
-        result = tuple(resolve_source_dimension(n, parameters) for n in values)
-        if any(type(n) is not int or n <= 0 for n in result):
-            raise ValueError("source launch is not statically resolved")
-        return list(result + (1,) * (3 - len(result)))
-    identity = {k: profile.entry.get(k) for k in ("source_file_hash", "factory_args_hash", "specialization_hash", "prim_func_structural_hash")}
-    identity["analyzed_ir_sha256"] = profile.source_dag.normalization.analyzed_sha256
-    process_evidence = {}
-    if schema_version == V3:
-        process_evidence["prim_func_structural_hash"] = identity.pop("prim_func_structural_hash")
-    import json
-    compiler = json.loads(launch.compile_identity_json)
-    identity["compile_identity_sha256"] = content_digest(compiler)
-    identity.update({f"{name}_ir_sha256": value for name, value in launch.artifact_hashes})
-    semantic = profile.source_dag.bundle.semantic
-    from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
-    phase_index = PhaseFactIndex.build(profile.source_dag.bundle)
-    index = {"scope": "source semantic index; no measured Phase time", "operations": [{"id": op.id, "kind": op.kind, "region_id": op.region_id, "phase_ids": list(phase_index.direct_phase_ids_for_semantic_fact(op.id)), "access_ids": list(op.access_ids), "source_ref": op.source.source_ref} for op in semantic.operations],
-             "phases": [{"id": phase.id, "semantic_region_ids": list(phase.semantic_region_ids)} for phase in profile.source_dag.graph.phases],
-             "dependencies": [{"source": edge.source_phase_id, "target": edge.target_phase_id} for edge in profile.source_dag.graph.dependencies],
-             "buffers": [{"id": b.id, "name": b.name, "scope": b.scope, "shape": list(b.shape), "dtype": b.dtype} for b in semantic.buffers]}
-    manifest = {"schema_version": schema_version, "entry": entry,
-            "source_identity": identity, "source_index": index,
-            "stable_source_digest": content_digest(identity),
-            "stable_context_digest": content_digest((parameters, shapes, entry.get("input_values", {}))),
-            "identity_scope": "cross-process source/normalized-IR/inputs; full model bundle/context checked within joint execution",
-            "grid": dims(launch.grid), "block": dims(launch.block), "sm_count": 132,
-            "device_kernel": launch.device_symbol,
-            "compile_identity": compiler,
-            "execution_facts": {"dynamic_shared_bytes": launch.dynamic_shared_bytes,
-                                "status": launch.status, "selected_shared_bytes": launch.selected_shared_bytes,
-                                "field_sources": [list(item) for item in launch.field_sources],
-                                "allocations": [asdict(a) for a in launch.allocations],
-                                "mechanisms": list(launch.mechanisms), "cluster": list(launch.cluster)},
-            "official_revision": profile.native.upstream_revision, "architecture": profile.native.architecture}
-    if schema_version == V3:
-        manifest["process_evidence"] = process_evidence
-        manifest["identity_scope"] = "exact source/compiler/config/input and complete captured IR digests; no approximate cross-process match"
-        identity_view(manifest)
-    return manifest
+def make_manifest(profile, entry, *, schema_version=V4):
+    context(profile, entry)
+    if schema_version != V4:
+        raise ValueError("compiled joint requires manifest v4; legacy observations are report-only")
+    return manifest_from_prepared(profile.prepared, official_revision=profile.native.upstream_revision,
+                                  architecture=profile.native.architecture)
 
 
 def run_joint(observation, entry, *, comparison_reference=None):
@@ -90,10 +56,20 @@ def run_joint(observation, entry, *, comparison_reference=None):
     from tilesight_for_tilelang.model.backends.tilesight.native import model_source_native_latency
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import load_official_tilesight
     from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import source_launch_residency
-    if observation["request"].get("source_manifest", {}).get("schema_version") != V3:
-        raise ValueError("legacy runtime observation lacks compiled v3 identity; report-only, re-capture matching configuration")
+    if observation["request"].get("source_manifest", {}).get("schema_version") != V4:
+        raise ValueError("legacy runtime observation lacks compiled v4 identity; report-only, re-capture matching configuration")
     profile = load_profile(entry)
-    manifest = make_manifest(profile, entry, schema_version=observation["request"].get("source_manifest", {}).get("schema_version", V1))
+    try:
+        manifest = make_manifest(profile, entry)
+    except ValueError as error:
+        if getattr(error, "code", None) != "RUNTIME_ASSOCIATION_UNPROVED":
+            raise
+        from .contracts import digest
+        return {"schema_version": "tilesight-joint-result/v1", "status": "not_eligible",
+                "observation_digest": digest(observation),
+                "baseline": profile.payload(), "model_status": profile.native.status,
+                "joint_status": "not_eligible", "reason_code": error.code, "reason": str(error),
+                "applied_execution": False, "applied_memory": False}
     source = profile.source_dag
     parameters, shapes = context(profile, entry)
     from tilesight_for_tilelang.contracts import content_digest

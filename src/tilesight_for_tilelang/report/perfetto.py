@@ -277,6 +277,11 @@ def build_perfetto_trace(
     metadata["report_context"] = payload.get("report_context", {"mode": "model"})
     mode = metadata["report_context"]["mode"]
     facts = payload.get("report_facts", {})
+    transfers = facts.get("transfer_modeling")
+    if transfers is not None:
+        metadata["transfer_modeling"] = transfers
+        metadata["assumptions"] = [*metadata["assumptions"], *transfers.get("assumptions", [])]
+    transfer_by_op = {s["operation_id"]: s for s in (transfers or {}).get("selections", [])}
     operations = facts.get("operations", [])
     by_phase = {}
     for operation in operations:
@@ -287,6 +292,8 @@ def build_perfetto_trace(
             args = event["args"]
             pid = args.get("source_phase_id", args.get("phase_id"))
             args["semantic_operations"] = by_phase.get(pid, [])
+            if transfers is not None:
+                args["transfer_modeling"] = [transfer_by_op[o["id"]] for o in by_phase.get(pid, []) if o["id"] in transfer_by_op]
             args["diagnosis_ids"] = [f["id"] for f in analysis["findings"] if pid in f["phase_ids"]]
             args["report_mode"] = mode
     tid = max((e.get("tid", 0) for e in events), default=1) + 1
@@ -312,6 +319,7 @@ def build_perfetto_trace(
                      'latency_min_s': min(p['latency_s'] for p in records),
                      'latency_max_s': max(p['latency_s'] for p in records),
                      'timings': records, 'semantic_operations': by_phase.get(pid, []),
+                     **({'transfer_modeling': [transfer_by_op[o['id']] for o in by_phase.get(pid, []) if o['id'] in transfer_by_op]} if transfers is not None else {}),
                      'display_anchor_only': True, 'not_execution_timestamp': True,
                      'scope': 'reported instances, not whole-grid counts or measured Phase durations'}})
     for event in events:

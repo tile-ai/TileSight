@@ -4,15 +4,72 @@ No CUDA text, instruction-to-operation attribution or completion semantics.
 """
 
 import json
+from dataclasses import asdict
 from math import prod
 
 from tilesight_for_tilelang.contracts import canonical_json, content_digest
-from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, DeviceSharedAllocation
+from tilesight_for_tilelang.contracts.schema.execution import DeviceExecutionContext, DeviceSharedAllocation, KernelExecutionSelection
 from .capture import CaptureError, plain_text
 
 # Process-local, evidence-derived validation cache. Never serialized, supplied by
 # users, or accepted merely because a context contains well-formed hash strings.
 _VERIFIED_ENVIRONMENTS = set()
+_VERIFIED_SOURCES = {}
+
+
+def _source_proof(source, parameters=None, shapes=None, scalars=None):
+    selection = getattr(source.bundle, "execution_selection", None)
+    context = getattr(source.bundle, "device_execution", None)
+    return content_digest((selection, context, source.bundle.semantic,
+                           parameters or {}, shapes or {}, scalars or {}))
+
+
+def register_prepared_environment(source, parameters, shapes):
+    """The live snapshot identity persists through normal dataclass replace."""
+    snapshot = source.snapshot
+    key = id(snapshot)
+    registered = _VERIFIED_SOURCES.get(key)
+    if registered is None:
+        registered = (snapshot, set())
+        _VERIFIED_SOURCES[key] = registered
+    if registered[0] is not snapshot:
+        raise ValueError("prepared snapshot identity collision")
+    registered[1].add(_source_proof(source, parameters, shapes))
+    if source.bundle.device_execution is not None:
+        _register_verified_environment(source.bundle.device_execution)
+
+
+def select_device_execution(capture, source, parameters, buffer_shapes=None):
+    """Do not turn missing association into invented device facts."""
+    context = None
+    diagnostic = json.loads(capture.selection_diagnostic_json)
+    code, reason = diagnostic["reason_code"], diagnostic["reason"]
+    if capture.device_selection is not None:
+        try:
+            context = bind_device_execution(capture, source, parameters, buffer_shapes)
+            code, reason = "DEVICE_ENVIRONMENT_ADOPTED", "verified host/device execution mapping"
+        except CaptureError as error:
+            if error.code not in {"DEVICE_LAUNCH_UNSUPPORTED", "DEVICE_EXECUTION_MAPPING_UNSUPPORTED",
+                                  "DEVICE_RELATION_UNPROVED", "HOST_VALUE_UNRESOLVED",
+                                  "HOST_INPUT_AMBIGUOUS", "HOST_BINDING_FORM_UNSUPPORTED",
+                                  "DEVICE_TARGET_UNSUPPORTED"}:
+                raise
+            code, reason = error.code, str(error)
+    selection = KernelExecutionSelection("kernel-execution-selection/v1", source.bundle.semantic.kernel_id,
+        source.bundle.semantic.launch.id, capture.middle_launch_path,
+        "adopted" if context is not None else "not_applied", code, reason,
+        canonical_json(None if capture.device_selection is None else asdict(capture.device_selection)),
+        capture.compile_identity_json, capture.artifact_hashes,
+        content_digest((parameters, buffer_shapes or {}, {})), content_digest(source.bundle.semantic))
+    return selection, context
+
+
+def _require_equal(analyzer, left, right, code, reason):
+    if analyzer.can_prove_equal(left, right):
+        return
+    if analyzer.can_prove(left != right):
+        raise CaptureError(code, reason)
+    raise CaptureError("DEVICE_RELATION_UNPROVED", reason)
 
 
 def _register_verified_environment(context):
@@ -29,6 +86,8 @@ class HostInputs:
         from tilelang import tvm
         self.tvm, self.capture = tvm, capture
         self.bindings, self.scalars, self.shapes = {}, {}, {}
+        if len(capture.host_prim_func.params) < 2:
+            raise CaptureError("HOST_BINDING_FORM_UNSUPPORTED", "packed input vector is not identified")
         self.arg_vector = capture.host_prim_func.params[1]
         self.memo = {}
         def visit(node):
@@ -118,6 +177,11 @@ def bind_device_execution(capture, source, parameters, buffer_shapes=None):
     tir = tvm.tirx
     device, launch = capture.device_prim_func, capture.host_launch
     attrs = device.attrs
+    device_target = attrs.get("target")
+    if device_target is None or not device_target.attrs.get("arch"):
+        raise CaptureError("DEVICE_TARGET_UNSUPPORTED", "device target architecture is unavailable")
+    if plain_text(device_target.attrs["arch"]) != json.loads(capture.compile_identity_json)["target"]["arch"]:
+        raise CaptureError("DEVICE_TARGET_CONFLICT", "device target differs from the lowering configuration")
     symbol = plain_text(attrs["global_symbol"])
     tags = tuple(map(plain_text, attrs["tirx.kernel_launch_params"]))
     args = list(launch.args[1:])
@@ -146,10 +210,12 @@ def bind_device_execution(capture, source, parameters, buffer_shapes=None):
     def visit(node):
         if isinstance(node, tir.AttrStmt) and str(node.attr_key) == "thread_extent":
             tag = str(node.node.thread_tag)
-            if tag not in tags or tag in extents and not analyzer.can_prove_equal(node.value, extents[tag]):
+            if tag not in tags:
                 raise CaptureError("DEVICE_THREAD_CONFLICT", tag)
-            if tag in body_extents and not analyzer.can_prove_equal(node.value, body_extents[tag]):
-                raise CaptureError("DEVICE_THREAD_CONFLICT", tag)
+            if tag in extents:
+                _require_equal(analyzer, node.value, extents[tag], "DEVICE_THREAD_CONFLICT", tag)
+            if tag in body_extents:
+                _require_equal(analyzer, node.value, body_extents[tag], "DEVICE_THREAD_CONFLICT", tag)
             body_extents[tag] = node.value
         if type(node).__name__ in {"AllocBuffer", "Allocate"}:
             buffer = getattr(node, "buffer", None)
@@ -221,8 +287,8 @@ def bind_device_execution(capture, source, parameters, buffer_shapes=None):
             raise CaptureError("DEVICE_SHARED_CONFLICT", "pool size differs from dynamic attribute")
     for tag, expr in zip(tags, launch_args):
         device_expr = attr_dynamic if tag == dynamic_tag else extents.get(tag)
-        if device_expr is not None and not analyzer.can_prove_equal(substitute(device_expr), expr):
-            raise CaptureError("DEVICE_LAUNCH_ABI_CONFLICT", f"host and device expression differ for {tag}")
+        if device_expr is not None:
+            _require_equal(analyzer, substitute(device_expr), expr, "DEVICE_LAUNCH_ABI_CONFLICT", f"host and device expression differ for {tag}")
         # Structural substitution equality above proves ABI consistency even if
         # the current host input reader cannot evaluate this expression.
     logical = source.bundle.semantic.launch
@@ -292,6 +358,16 @@ def _validate_context_bindings(source, parameters=None, shapes=None, scalars=Non
 
 
 def validate_device_execution(source, parameters=None, shapes=None, scalars=None):
+    selection = getattr(source.bundle, "execution_selection", None)
+    snapshot = getattr(source, "snapshot", None)
+    registered = _VERIFIED_SOURCES.get(id(snapshot))
+    if registered is not None and registered[0] is snapshot:
+        if _source_proof(source, parameters, shapes, scalars) not in registered[1]:
+            raise ValueError("execution selection differs from verified same-process preparation")
+    elif selection is not None:
+        raise ValueError("execution selection has no verified same-process capture")
+    if selection is not None and selection.status == "not_applied" and getattr(source, "observed_inputs", None) is not None:
+        raise ValueError("RUNTIME_ASSOCIATION_UNPROVED: cannot apply observations to an unassociated middle model")
     context = _validate_context_bindings(source, parameters, shapes, scalars)
     if context is not None and context.digest() not in _VERIFIED_ENVIRONMENTS:
         raise ValueError("compiled execution has no verified same-process capture: validate/reprepare its full capture first")

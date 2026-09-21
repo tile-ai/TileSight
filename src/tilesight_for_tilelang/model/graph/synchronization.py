@@ -32,7 +32,7 @@ from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 from tilesight_for_tilelang.model.semantics.async_scope import async_scope_operations
 from tilesight_for_tilelang.contracts.source.synchronization import is_named_barrier_action
 from tilesight_for_tilelang.model.graph.named_barriers import resolve_named_barriers
-from tilesight_for_tilelang.model.graph.transfer_requests import request_gap
+from tilesight_for_tilelang.model.graph.transfer_requests import request_gap, resolve_transfer_modeling
 from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
 from tilesight_for_tilelang.model.graph.copy_groups import CopyGroups
 
@@ -65,7 +65,8 @@ class _LoopExit(Exception):
 
 
 class _Builder:
-    def __init__(self, source, cta_coordinates, max_events, max_named_states=20000):
+    def __init__(self, source, cta_coordinates, max_events, max_named_states=20000,
+                 transfer_modeling=None):
         self.source = source
         self.semantic = source.bundle.semantic
         self.graph = source.graph
@@ -112,6 +113,44 @@ class _Builder:
         self.inactive_region_visits = []
         self.scoped_copies, self.unsupported_scoped_copies = async_scope_operations(self.semantic)
         self.managed_copies = {op.id for op in self.semantic.operations if is_managed_async_copy(op)}
+        self.transfer_modeling = transfer_modeling or resolve_transfer_modeling(source)
+        self.transfer_digest = self.transfer_modeling.digest() if self.transfer_modeling.selections else None
+        self.transfer_selections = {s.operation_id: s for s in self.transfer_modeling.selections}
+        self.elected_domains = {}
+        self.arrival_modes = {}
+
+    def elected_tma_members(self, op, selection, domain, participants, coordinates):
+        """Prove one canonical election group; never identify the actual lane."""
+        axes = [self.index.axes[a] for a in domain.axis_ids]
+        x = [i for i, a in enumerate(axes) if a.binding_tag == "threadIdx.x"]
+        if (len(x) != 1 or any(a.binding_tag not in {"threadIdx.x", "threadIdx.y", "threadIdx.z"}
+                or (a.binding_tag != "threadIdx.x" and a.extent != 1) for a in axes)):
+            raise ValueError(f"tma_election_thread_domain_unsupported:{op.id}")
+        position = x[0]
+        points = sorted(p[position] for p in participants)
+        if (not points or points != list(range(points[0], points[-1] + 1))
+                or points[0] % 32 or len(points) % 32):
+            raise ValueError(f"tma_election_thread_domain_unsupported:{op.id}")
+        scope = selection.leader_scope_threads or len(points)
+        if points[0] % scope or len(points) != scope:
+            raise ValueError(f"multiple_or_unaligned_tma_election_groups_not_modeled:{op.id}")
+        candidates = tuple(p for p in participants if p[position] < points[0] + 32)
+        roots = list(op.value_root_ids)
+        for argument in op.primitive_payload.arguments:
+            roots.extend(argument.value_expr_ids)
+        for aid in op.access_ids:
+            access = self.index.accesses[aid]
+            roots.extend(access.index_root_ids)
+            if access.predicate_expr_id is not None:
+                roots.append(access.predicate_expr_id)
+            if any(type(width) is not int or width <= 0 for width in access.region_shape):
+                raise ValueError(f"tma_election_payload_shape_unproved:{op.id}")
+        for root in dict.fromkeys(roots):
+            values = {self.exact(root, op.region_id,
+                {**coordinates, **dict(zip(domain.axis_ids, p))}) for p in candidates}
+            if len(values) != 1:
+                raise ValueError(f"tma_election_payload_not_uniform:{op.id}:{root}")
+        return (min(candidates),)
 
     def exact(self, expr, region, coordinates):
         query = self.resolver.at_axis_values(coordinates)
@@ -408,13 +447,15 @@ class _Builder:
         waits = {}
         for phase, fact_id, region, coordinates, participants in actor_actions():
             op = self.ops.get(fact_id)
-            gap = request_gap(op)
-            if gap is not None:
-                raise ValueError(f"{gap}:{fact_id}")
+            selection = self.transfer_selections.get(fact_id)
+            if selection is not None and selection.status != "selected":
+                raise ValueError(f"{selection.reason}:{fact_id}")
             control = self.controls.get(fact_id)
             identity = op.call_identity if op else control.control_identity
             surface = resolve_call_surface(identity or "")
             protocol = surface.synchronization_protocol if surface else "synchronous"
+            if selection is not None and selection.transport == "cp_async":
+                protocol = "cp_async_issue"
             if fact_id in self.unsupported_scoped_copies:
                 raise ValueError(f"unsupported_async_scope_operation:{fact_id}")
             if fact_id in self.scoped_copies:
@@ -535,6 +576,17 @@ class _Builder:
                 barrier = args[0].semantic_fact_ids[0]
                 slot = self.exact(args[0].value_expr_ids[0], region, coordinates)
                 expected = self.expected(barrier, slot)
+                if selection is not None:
+                    elected = self.elected_tma_members(op, selection, domain, participants, coordinates)
+                    key = (barrier, slot)
+                    identity = (domain.axis_ids, participants, elected)
+                    if self.elected_domains.setdefault(key, identity) != identity:
+                        raise ValueError(f"tma_election_domain_changed:{fact_id}")
+                    if selection.bundled_arrival:
+                        if expected != 1:
+                            raise ValueError(f"tma_elected_arrival_expected_count_mismatch:{fact_id}:1/{expected}")
+                        arrival_members = elected
+                        contribution = len(elected)
             iteration = tuple(
                 sorted((a, v) for a, v in coordinates.items() if a not in lane)
             )
@@ -555,7 +607,9 @@ class _Builder:
                 expected,
                 limit,
                 iteration,
-                (fact_id, region, *(tokens or ())),
+                (fact_id, region, *(tokens or ()),
+                 *(("transfer-selection:" + self.transfer_digest, *selection.evidence_ids)
+                   if selection is not None else ())),
                 participants,
                 arrival_members,
             )
@@ -615,6 +669,9 @@ class _Builder:
                     raise ValueError(f"mixed_async_scope_and_explicit_copy_protocol_unsupported:{fact_id}")
                 key = (barrier, slot)
                 contributors = arrival_members or participants
+                mode = "elected" if arrival_members else "explicit"
+                if self.arrival_modes.setdefault(key, mode) != mode:
+                    raise ValueError(f"mixed_elected_and_explicit_arrivals_unsupported:{fact_id}")
                 numbers = {arrivals[(key, p)] for p in contributors}
                 if len(numbers) != 1:
                     raise ValueError(f"nonuniform_barrier_generation:{fact_id}")
@@ -622,6 +679,8 @@ class _Builder:
                 for participant in contributors:
                     arrivals[(key, participant)] += 1
                 group = self.group(barrier, slot, number, expected)
+                if arrival_members:
+                    group["requires_tma_wait"] = True
                 group["arrivals"].append(start)
                 group["domains"].append(domain.actor_id)
                 group.setdefault("participants", []).append(set(contributors))
@@ -662,6 +721,8 @@ class _Builder:
         domains = {d.actor_id: d for d in self.domains}
         event_by_id = {e.event_id: e for e in self.events}
         for (barrier, slot, number), g in sorted(self.groups.items()):
+            if g.get("requires_tma_wait") and not g["waits"]:
+                self.unresolved.append(f"unwaited_tma_generation:{barrier}:{slot}:{number}")
             gid = f"generation:{content_digest((barrier, slot, number))[:24]}"
             contributors = g.get("participants", [])
             overlap = any(
@@ -778,13 +839,15 @@ class _Builder:
             named_barrier_search=named_stats,
             entered_regions=tuple(sorted(self.entered_regions)),
             inactive_region_visits=tuple(self.inactive_region_visits),
+            transfer_modeling=self.transfer_modeling if self.transfer_modeling.selections else None,
         )
         validate_synchronization_plan(result)
         return result
 
 
 def build_source_synchronization_plan(
-    source_dag, *, cta_coordinates=None, max_events=100000, max_named_states=20000
+    source_dag, *, cta_coordinates=None, max_events=100000, max_named_states=20000,
+    parameter_bindings=None, scalar_buffer_values=None,
 ):
     """Interpret the bound source graph for one explicit source CTA coordinate.
 
@@ -792,12 +855,17 @@ def build_source_synchronization_plan(
     endpoints and data versions together, not union static phase dependencies.
     Unsupported value/control protocols retain an incomplete result and reason.
     """
-    builder = _Builder(source_dag, cta_coordinates, max_events, max_named_states)
+    plan = resolve_transfer_modeling(source_dag, parameter_bindings=parameter_bindings,
+                                    scalar_buffer_values=scalar_buffer_values)
+    builder = _Builder(source_dag, cta_coordinates, max_events, max_named_states, plan)
     try:
+        for selection in plan.active:
+            if selection.status == "unsupported":
+                raise ValueError(f"{selection.reason}:{selection.operation_id}")
         builder.collect_contracts()
         partitions = infer_warp_specialized_partitions(builder.semantic)
         if not partitions:
-            if builder.scoped_copies or builder.managed_copies or any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations) or any(c.control_identity == "tirx.ptx_commit_group" for c in builder.semantic.controls):
+            if plan.active or builder.scoped_copies or builder.managed_copies or any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations) or any(c.control_identity == "tirx.ptx_commit_group" for c in builder.semantic.controls):
                 builder.full_cta()
             else:
                 builder.unresolved.append("explicit_thread_partitions_not_proved")
@@ -816,14 +884,13 @@ def asynchronous_source_requirements(source_dag, *, parameter_bindings=None, sca
     projector, not recognition of an application or a newly inferred pipeline.
     """
     semantic = source_dag.bundle.semantic
-    from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
-
-    active_requests = {op for op, _ in unproved_transfer_requests(source_dag,
-        parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values)}
+    plan = resolve_transfer_modeling(source_dag,
+        parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values)
+    inactive_requests = {s.operation_id for s in plan.selections if s.status == "inactive"}
     operations = []
     scoped, _unsupported = async_scope_operations(semantic)
     for op in semantic.operations:
-        if request_gap(op) is not None and op.id not in active_requests:
+        if op.id in inactive_requests:
             continue  # A proved inactive request must not select an async route.
         surface = resolve_call_surface(op.call_identity or "")
         if is_managed_async_copy(op) or op.id in scoped or surface and surface.synchronization_protocol in {
@@ -848,6 +915,10 @@ def existing_periodic_async_coverage(source_dag, *, parameter_bindings=None, sca
     Annotation validity is established by the bundle validator. Completion of a
     newly supplied periodic result alone is not coverage of the source program.
     """
+    plan = resolve_transfer_modeling(source_dag, parameter_bindings=parameter_bindings,
+                                    scalar_buffer_values=scalar_buffer_values)
+    if plan.active:
+        return tuple(s.operation_id for s in plan.active)  # finite protocol proof required
     index = SourceSemanticIndex(source_dag.bundle.semantic)
     roots = [
         index.loops[lid].region_id
@@ -875,7 +946,14 @@ def periodic_source_context_digest(
             scalars or {},
         )
     compiled = getattr(source_dag.bundle, "device_execution", None)
+    plan = resolve_transfer_modeling(source_dag, parameter_bindings=parameters,
+                                    scalar_buffer_values=scalars)
+    if plan.selections:
+        context = (*context, plan)
     if compiled is not None:
         context = (*context, compiled)
+    execution_selection = getattr(source_dag.bundle, "execution_selection", None)
+    if execution_selection is not None:
+        context = (*context, execution_selection)
     observed = getattr(source_dag, "observed_inputs", None)
     return content_digest(context if observed is None else (*context, observed))

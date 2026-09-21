@@ -12,9 +12,11 @@ from .diagnostics import diagnose
 
 def build_report(observation, joint=None, *, thresholds=None):
     validate_observation(observation)
-    if joint is not None and joint.get("observed_model_inputs", {}).get("observation_digest") != digest(observation):
+    not_eligible = joint is not None and joint.get("status") == "not_eligible"
+    association_digest = (joint.get("observation_digest") if not_eligible else joint.get("observed_model_inputs", {}).get("observation_digest")) if joint is not None else None
+    if joint is not None and association_digest != digest(observation):
         raise ValueError("joint result belongs to a different observation")
-    comparison = numerical_comparison(observation, joint) if joint is not None else None
+    comparison = numerical_comparison(observation, joint) if joint is not None and not not_eligible else None
     # An unverified/different source cannot be used for demand comparisons either.
     diagnosis_joint = joint if comparison and comparison["numerical_eligibility"]["same_source"] else None
     questions, rates, config = diagnose(observation, diagnosis_joint, thresholds)
@@ -45,7 +47,7 @@ def export_report(report, output):
     from .report_perfetto import build_runtime_trace, attach_runtime_evidence
     write_json(directory / "runtime.trace.json", build_runtime_trace(report))
     trace_links = ['<a href="runtime.trace.json">NCU 指标与诊断（无阶段实测时间线）</a>']
-    if report['joint_result']:
+    if report['joint_result'] and report['joint_result'].get('status') != 'not_eligible':
         from tilesight_for_tilelang.report import render_report_bundle
         from tilesight_for_tilelang.report.joint import joint_source_payload
         # The bundle reads joint.periodic/native. It never borrows baseline starts.
@@ -76,7 +78,7 @@ def export_report(report, output):
     if report["source_index"]:
         rows = report["source_index"]["operations"]
         write_csv("tile_operations.csv", list(rows[0]) if rows else ["id"], rows)
-    if report["joint_result"]:
+    if report["joint_result"] and report["joint_result"].get("status") != "not_eligible":
         allocations = []
         for group in report["joint_result"]["joint"]["memory_cost"].get("observed_demand_evidence", []):
             for member in group.get("members") or [{}]:

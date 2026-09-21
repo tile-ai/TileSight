@@ -33,29 +33,12 @@ from tilesight_for_tilelang.model.graph.regions import (
 
 from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, SourceProfileStatus
 from tilesight_for_tilelang.model.frontend.capture import capture_kernel_ir
-from tilesight_for_tilelang.model.frontend.device_execution import bind_device_execution
+from tilesight_for_tilelang.model.frontend.device_execution import select_device_execution
 
 
-@dataclass(frozen=True)
-class PreparedSourceAnalysis:
-    source_dag: SourceDAG
-    original_source_dag: SourceDAG
-    binding_context: SourceBindingContext
-    value_analysis: WorkloadValueAnalysis
-    parameters: dict
-    buffer_shapes: dict
-    entry: dict
-    capture: Any
-    model_parameters: dict
-    input_values: dict
-    file_request_json: str | None = None
-    has_live_runtime_arguments: bool = False
-
-    def payload(self):
-        return {"entry": self.entry, "capture": self.capture.payload(),
-                "device_execution": asdict(self.source_dag.bundle.device_execution),
-                "parameters": self.parameters, "buffer_shapes": self.buffer_shapes,
-                "input_values": self.input_values}
+from tilesight_for_tilelang.contracts.analysis import AnalysisRequest, COMPILE_REQUEST_KEYS
+from tilesight_for_tilelang.model.preparation import PreparedAnalysis, PreparedSourceAnalysis, validate_prepared_source
+from tilesight_for_tilelang.model.preparation import _bind_prepared_request
 
 
 def _model_json_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -68,33 +51,20 @@ def _model_json_parameters(values: Mapping[str, Any]) -> dict[str, Any]:
     return json.loads(canonical_json(dict(values)))
 
 
-def file_request_identity(entry):
-    """Exact reusable request, excluding progress callbacks and model installation."""
+def normalize_analysis_request(entry):
+    """Adapt supported compiler objects before the pure request boundary."""
     from tilesight_for_tilelang.model.frontend.capture import _plain
-    values = {"file": str(Path(entry["file"]).expanduser().resolve()),
-              "function": entry["function"], "factory_args": entry["factory_args"],
-              "specialization": entry.get("specialization") or {},
-              "input_values": entry.get("input_values") or {},
-              "kernel_id": entry.get("kernel_id") or entry["function"],
-              "prim_func_name": entry.get("prim_func_name"),
-              "source_root": str(Path(entry["source_root"]).expanduser().resolve()) if entry.get("source_root") else None,
-              "opt_level": entry.get("opt_level", 3)}
-    for key in ("target", "target_host", "pass_configs", "compile_flags"):
-        value = entry.get(key)
-        values[key] = _plain(value.export() if hasattr(value, "export") else value)
-    return canonical_json(values)
+    values = dict(entry)
+    for key in COMPILE_REQUEST_KEYS:
+        if key in values:
+            value = values[key]
+            values[key] = _plain(value.export() if hasattr(value, "export") else value)
+    return AnalysisRequest.from_entry(values)
 
 
-def validate_prepared_source(prepared):
-    from tilesight_for_tilelang.model.frontend.device_execution import _validate_context_bindings, _register_verified_environment
-    context = _validate_context_bindings(prepared.source_dag, prepared.parameters, prepared.buffer_shapes, {})
-    if context is None or context.artifact_hashes != prepared.capture.artifact_hashes or context.compile_identity_json != prepared.capture.compile_identity_json:
-        raise ValueError("prepared capture and execution context differ")
-    prepared.capture.verify()
-    expected = bind_device_execution(prepared.capture, prepared.source_dag, prepared.parameters, prepared.buffer_shapes)
-    if expected != context:
-        raise ValueError("prepared execution fields differ from captured compiler evidence")
-    _register_verified_environment(context)
+def file_request_identity(entry):
+    """Compatibility projection of the sole canonical request owner."""
+    return normalize_analysis_request(entry).canonical()
 
 
 @dataclass(frozen=True)
@@ -137,6 +107,10 @@ class SourceTileSightProfile:
             "phases": [asdict(p) for p in self.source_dag.graph.phases],
             "dependencies": [asdict(d) for d in self.source_dag.graph.dependencies],
         }
+        from tilesight_for_tilelang.model.graph.transfer_requests import report_transfer_modeling
+        transfer_modeling = report_transfer_modeling(self.source_dag, self.periodic, self.native)
+        if transfer_modeling is not None:
+            report_facts["transfer_modeling"] = transfer_modeling
 
         return {
             "schema_version": SOURCE_PROFILE_SCHEMA_VERSION,
@@ -252,6 +226,7 @@ def prepare_source_primfunc(
     ir_module: Any = None,
     prim_func_name: str | None = None,
     construction_parameters: bool = False,
+    scalar_parameters: Mapping[str, Any] | None = None,
     progress: Any = None,
 ) -> PreparedSourceAnalysis:
     """Capture once and prepare logical inputs; no GPU or cost invocation."""
@@ -268,7 +243,7 @@ def prepare_source_primfunc(
     source = build_source_dag(
         prim_func,
         kernel_id=kernel_id,
-        target_arch=str(capture.device_prim_func.attrs["target"].attrs["arch"]),
+        target_arch=json.loads(capture.compile_identity_json)["target"]["arch"],
         specialization=dict(specialization or {}),
         source_ref=source_ref,
     )
@@ -276,17 +251,34 @@ def prepare_source_primfunc(
     axis_names = {name for axis in source.bundle.semantic.axes for name in (axis.name, axis.name.lower())}
     binding_parameters = model_parameters
     collisions = axis_names.intersection(model_parameters)
-    if collisions and construction_parameters:
-        from tilesight_for_tilelang.model.values.resolver import external_scalar_registry
-        external_names = set(external_scalar_registry(source.bundle.semantic))
+    binding_sources = {}
+    from tilesight_for_tilelang.model.values.resolver import external_scalar_registry
+    external_names = set(external_scalar_registry(source.bundle.semantic)) if construction_parameters or scalar_parameters else set()
+    if construction_parameters:
         if collisions.intersection(external_names):
             raise ValueError("factory input and internal axis names have ambiguous binding identity")
         # A Python constructor value already specialized into IR is not a
         # scalar assignment to a coincidentally named internal loop variable.
-        binding_parameters = {k: v for k, v in model_parameters.items() if k not in collisions}
+        binding_parameters = {k: v for k, v in model_parameters.items() if k in external_names}
+        binding_sources.update({k: "factory_external_projection" for k in binding_parameters})
     elif collisions:
         raise ValueError("external model parameters cannot bind internal thread/CTA/loop axes: "
                          + ", ".join(sorted(collisions)))
+    else:
+        binding_sources.update({k: "model_parameters" for k in binding_parameters})
+    explicit = _model_json_parameters(scalar_parameters or {})
+    if set(explicit) - external_names or set(explicit).intersection(axis_names):
+        raise ValueError("scalar_parameters must identify unambiguous external IR parameters, not internal axes")
+    if explicit:
+        from tilesight_for_tilelang.model.values.resolver import parse_input_values
+        # Use the existing ABI/range validator even when this scalar is unused
+        # by the quantities demanded later by the cost model.
+        parse_input_values(source.bundle.semantic, {}, explicit)
+    for key, value in explicit.items():
+        if key in binding_parameters and canonical_json(binding_parameters[key]) != canonical_json(value):
+            raise ValueError("conflicting external scalar input: " + key)
+        binding_parameters = {**binding_parameters, key: value}
+        binding_sources[key] = "scalar_parameters"
     binding_context = build_source_binding_context(
         source,
         scalar_parameters=binding_parameters,
@@ -345,9 +337,9 @@ def prepare_source_primfunc(
     }
     if axis_names.intersection(bound_parameters):
         raise ValueError("prepared inputs cannot bind internal execution axes")
-    environment = bind_device_execution(capture, source, bound_parameters, buffer_shape_overrides)
+    selection, environment = select_device_execution(capture, source, bound_parameters, buffer_shape_overrides)
     from tilesight_for_tilelang.model.analysis import assess_source_dag
-    bundle = replace(source.bundle, device_execution=environment)
+    bundle = replace(source.bundle, device_execution=environment, execution_selection=selection)
     source = replace(source, bundle=bundle, assessment=assess_source_dag(bundle))
     # The prepared logical facts have not changed; the complete bundle identity
     # now additionally includes the same-lowering environment. Bind the already
@@ -358,9 +350,15 @@ def prepare_source_primfunc(
         bound_parameters, buffer_shape_overrides,
         {"kernel_id": kernel_id, "source_ref": source_ref, "model_parameters": model_parameters,
          "specialization": specialization}, capture, model_parameters, _model_json_parameters(effective_values),
-         has_live_runtime_arguments=bool(runtime_arguments))
-    validate_prepared_source(prepared)
-    return prepared
+         has_live_runtime_arguments=bool(runtime_arguments), binding_sources=binding_sources, builder=builder)
+    from tilesight_for_tilelang.model.frontend.capture import _plain
+    request = AnalysisRequest.for_primfunc(kernel_id=kernel_id,
+        scalar_parameters={**model_parameters, **explicit}, specialization=specialization,
+        input_values=_model_json_parameters(input_values or {}),
+        compile_request={key: _plain(value.export() if hasattr(value, "export") else value)
+            for key, value in dict(target=target, target_host=target_host, pass_configs=pass_configs,
+                                   compile_flags=compile_flags, opt_level=opt_level).items()})
+    return _bind_prepared_request(prepared, request)
 
 
 def profile_prepared_source(prepared: PreparedSourceAnalysis, *, tilesight_source_root=None, progress=None):
@@ -456,6 +454,7 @@ def prepare_source_file(
     source_root: str | Path | None = None,
     tilesight_source_root: str | None = None,
     input_values: Mapping[str, Any] | None = None,
+    scalar_parameters: Mapping[str, Any] | None = None,
     target: Any = None,
     target_host: Any = None,
     pass_configs: Mapping[str, Any] | None = None,
@@ -464,45 +463,39 @@ def prepare_source_file(
     runtime_arguments: tuple[Any, ...] = (),
     progress: Any = None,
 ) -> PreparedSourceAnalysis:
-    """Resolve one builder and preserve its compile configuration for capture."""
+    """Normalize a request, then delegate to the single preparation path."""
+    request = normalize_analysis_request(dict(file=file, function=function, factory_args=factory_args,
+        specialization=specialization, prim_func_name=prim_func_name, kernel_id=kernel_id,
+        source_root=source_root, input_values=input_values, scalar_parameters=scalar_parameters,
+        target=target, target_host=target_host, pass_configs=pass_configs,
+        compile_flags=compile_flags, opt_level=opt_level))
+    return prepare_analysis(request, runtime_arguments=runtime_arguments, progress=progress,
+                            tilesight_source_root=tilesight_source_root)
 
-    entry = KernelEntry(
-        file=str(Path(file).expanduser().resolve()),
-        function=function,
-        factory_args=dict(factory_args),
-        specialization=dict(specialization or {}),
-        prim_func_name=prim_func_name,
-        source_root=None if source_root is None else str(source_root),
-    )
+
+def prepare_analysis(request: AnalysisRequest, *, runtime_arguments=(), progress=None, tilesight_source_root=None):
+    """Execute one canonical file request; manifests never enter this body."""
+    if not isinstance(request, AnalysisRequest):
+        raise TypeError("prepare_analysis requires an AnalysisRequest")
+    values = request.file_kwargs()
+    entry = KernelEntry(**{key: values[key] for key in
+        ("file", "function", "factory_args", "specialization", "prim_func_name", "source_root")})
     resolved = resolve_kernel_entry(entry)
     model_parameters = _model_json_parameters(entry.factory_args)
     model_specialization = _model_json_parameters(entry.specialization)
     prepared = prepare_source_primfunc(
-        resolved.prim_func,
-        kernel_id=kernel_id or function,
-        model_parameters=model_parameters,
-        specialization=model_specialization,
-        source_ref=resolved.artifact.canonical_file,
-        tilesight_source_root=tilesight_source_root,
-        input_values=input_values,
-        runtime_arguments=runtime_arguments,
+        resolved.prim_func, kernel_id=values["kernel_id"], model_parameters=model_parameters,
+        specialization=model_specialization, source_ref=resolved.artifact.canonical_file,
+        tilesight_source_root=tilesight_source_root, input_values=values["input_values"],
+        scalar_parameters=values["scalar_parameters"], runtime_arguments=runtime_arguments,
         builder=resolved.builder, ir_module=resolved.ir_module,
         prim_func_name=resolved.artifact.prim_func_name,
-        target=target, target_host=target_host, pass_configs=pass_configs,
-        compile_flags=compile_flags, opt_level=opt_level, construction_parameters=True, progress=progress,
-    )
-    return replace(prepared,
-        file_request_json=file_request_identity(dict(file=file, function=function, factory_args=factory_args,
-            specialization=specialization, prim_func_name=prim_func_name, kernel_id=kernel_id,
-            source_root=source_root, input_values=input_values, target=target, target_host=target_host,
-            pass_configs=pass_configs, compile_flags=compile_flags, opt_level=opt_level)),
-        entry={
-            **asdict(resolved.artifact),
-            "factory_args": model_parameters,
-            "specialization": model_specialization,
-            **({"source_root": str(Path(source_root).expanduser().resolve())} if source_root is not None else {}),
-        },
-    )
+        **{key: values[key] for key in COMPILE_REQUEST_KEYS},
+        construction_parameters=True, progress=progress)
+    return _bind_prepared_request(prepared, request, entry={
+        **asdict(resolved.artifact), "factory_args": model_parameters, "specialization": model_specialization,
+        **({"source_root": values["source_root"]} if values["source_root"] is not None else {}),
+    })
 
 
 def profile_source_primfunc(prim_func: Any, *, kernel_id: str, model_parameters: Mapping[str, Any],
@@ -525,6 +518,7 @@ profile_source_primfunc.__signature__ = _signature(prepare_source_primfunc).repl
 
 
 __all__ = [
+    "AnalysisRequest", "PreparedAnalysis", "prepare_analysis", "normalize_analysis_request",
     "SOURCE_PROFILE_SCHEMA_VERSION",
     "SourceTileSightProfile",
     "profile_source_file",

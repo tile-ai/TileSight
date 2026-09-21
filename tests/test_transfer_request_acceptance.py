@@ -1,4 +1,4 @@
-"""Requests retain Work but cannot substitute for actual completion evidence."""
+"""Intent fallback preserves context checks and rejects missing Work contracts."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -39,16 +39,16 @@ def guard_request(f, value=None):
 
 
 @pytest.mark.parametrize("kind", ["tma", "managed"])
-def test_active_and_unknown_requests_are_rejected_with_operation_identity(kind):
+def test_incomplete_request_contracts_are_rejected_with_operation_identity(kind):
     f = request_fixture(kind)
-    expected = request_gap(f.ops[-1])
-    assert unproved_transfer_requests(f.source_dag()) == (("request", expected),)
+    expected = "transfer_intent_requires_global_to_shared"
+    assert dict(unproved_transfer_requests(f.source_dag()))["request"] == expected
     plan = build_source_synchronization_plan(f.source_dag())
-    assert f"{expected}:request" in plan.unresolved
+    assert any(expected in reason for reason in plan.unresolved)
     assert not any(a.source_fact_id == "request" for a in plan.actions)
     guard_request(f)
-    assert unproved_transfer_requests(f.source_dag()) == (("request", expected),)
-    assert unproved_transfer_requests(f.source_dag(), parameter_bindings={"enabled": 1}) == (("request", expected),)
+    assert dict(unproved_transfer_requests(f.source_dag()))["request"] == expected
+    assert dict(unproved_transfer_requests(f.source_dag(), parameter_bindings={"enabled": 1}))["request"] == expected
     assert unproved_transfer_requests(f.source_dag(), parameter_bindings={"enabled": 0}) == ()
 
 
@@ -99,8 +99,9 @@ def test_prepared_inactive_proof_cannot_be_reused_with_changed_context(new_bindi
         details={**r.source.details, "workload_value_schema": "1", "workload_parameters": {"enabled": 0}}))
         if r.id == semantic.root_region_id else r for r in semantic.regions))
     assert unproved_transfer_requests(source, parameter_bindings={"enabled": 0}) == ()
-    assert unproved_transfer_requests(source, parameter_bindings=new_bindings,
-        scalar_buffer_values=scalars) == (("request", "transfer_request_context_requires_reprepare"),)
+    gaps = dict(unproved_transfer_requests(source, parameter_bindings=new_bindings, scalar_buffer_values=scalars))
+    assert gaps["request"] == "transfer_request_context_requires_reprepare"
+    assert set(gaps.values()) == {"transfer_request_context_requires_reprepare"}
 
 
 @pytest.mark.parametrize("kind", ["tma", "managed"])
@@ -111,7 +112,7 @@ def test_periodic_annotation_and_supplied_complete_projection_cannot_bypass_poli
     monkeypatch.setattr(native, "load_official_tilesight", lambda _: SimpleNamespace(revision="test"))
     # Simulate the old fully-covered annotation route (no finite sync needed).
     monkeypatch.setattr(periodic, "existing_periodic_async_coverage", lambda _: ())
-    expected = request_gap(source.bundle.semantic.operations[-1])
+    expected = "transfer_intent_requires_global_to_shared"
     result = periodic.schedule_source_dag(source)
     assert result.status == "unsupported"
     assert f"{expected}:request" in result._source_pipeline_error
@@ -126,8 +127,9 @@ def test_external_binding_cannot_hide_other_thread_or_cta_requests(spelling):
     source = request_fixture().source_dag()
     source.bundle.semantic = replace(source.bundle.semantic, axes=tuple(
         replace(a, name="LaneX") if a.kind == "thread_binding" else a for a in source.bundle.semantic.axes))
-    assert unproved_transfer_requests(source, parameter_bindings={spelling: 999}) == (
-        ("request", "transfer_request_external_axis_binding_unsupported"),)
+    gaps = dict(unproved_transfer_requests(source, parameter_bindings={spelling: 999}))
+    assert gaps["request"] == "transfer_request_external_axis_binding_unsupported"
+    assert set(gaps.values()) == {"transfer_request_external_axis_binding_unsupported"}
 
 
 @pytest.mark.parametrize("leader", [32, 64, 128])

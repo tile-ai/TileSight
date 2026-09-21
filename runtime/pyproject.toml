@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tilesight-tilelang-runtime"
-version = "0.3.0"
+version = "0.4.0"
 description = "Independent single-kernel Nsight Compute observation and TileSight joint analysis"
 requires-python = ">=3.10"
+dependencies = ["tilesight-for-tilelang==0.4.0"]
 
 [project.optional-dependencies]
-joint = ["tilesight-for-tilelang==0.3.0"]
+joint = []
 
 [project.scripts]
 tilesight-tilelang-runtime = "tilesight_tilelang_runtime.cli:main"

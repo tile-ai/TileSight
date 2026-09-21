@@ -60,7 +60,7 @@ def test_primfunc_entry_normalizes_before_semantic_and_binding_work(monkeypatch)
 
     monkeypatch.setattr(api, 'build_source_dag', build)
     monkeypatch.setattr(api, 'capture_kernel_ir', lambda *a, **k: SimpleNamespace(
-        middle_prim_func=object(), device_prim_func=SimpleNamespace(attrs={"target": SimpleNamespace(attrs={"arch": "sm_90a"})})))
+        middle_prim_func=object(), compile_identity_json='{"target":{"arch":"sm_90a"}}'))
     monkeypatch.setattr(api, 'build_source_binding_context', bind)
     with pytest.raises(ReachedBinding):
         api.profile_source_primfunc(object(), kernel_id='test',
@@ -68,6 +68,7 @@ def test_primfunc_entry_normalizes_before_semantic_and_binding_work(monkeypatch)
 
 
 def test_file_entry_keeps_freezing_but_model_and_report_receive_plain_data(monkeypatch):
+    from dataclasses import replace
     seen = {}
     artifact = EntryArtifact('kernel.py', 'source', 'builder', 'args', 'spec',
                              'main', 'tir', 'implicit_singleton', 'package.module')
@@ -85,6 +86,9 @@ def test_file_entry_keeps_freezing_but_model_and_report_receive_plain_data(monke
 
     monkeypatch.setattr(api, 'resolve_kernel_entry', resolve)
     monkeypatch.setattr(api, 'prepare_source_primfunc', profile)
+    # This unit tests JSON transport, not the real capture attestation boundary.
+    monkeypatch.setattr(api, '_bind_prepared_request', lambda prepared, request, **kw:
+                        replace(prepared, request=request, **kw))
     monkeypatch.setattr(api, 'profile_prepared_source', lambda prepared, **kw: api.SourceTileSightProfile(
         'complete', prepared.entry, None, None, None, None))
     result = api.profile_source_file('kernel.py', function='builder', factory_args=VALUES,

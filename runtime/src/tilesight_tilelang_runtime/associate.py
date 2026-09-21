@@ -1,7 +1,8 @@
 """Thin source/observation matching and input selection; no cost calculation."""
 
 from .contracts import digest, validate_observation
-from .source_identity import identity_view, verify_receipt
+from tilesight_for_tilelang.contracts.codec.source_manifest import decode_source_manifest, validate_runtime_record
+from tilesight_for_tilelang.contracts.runtime.source import RuntimeRecord
 
 
 def metric(observation, key):
@@ -13,26 +14,9 @@ def select_inputs(observation, manifest, *, model_source_digest, model_context_d
     from tilesight_for_tilelang.contracts.model_observation import ObservedCacheCounts, ObservedExecution, ObservedModelInputs, ObservedTraffic
     validate_observation(observation)
     request = observation["request"]
-    captured_manifest = request.get("source_manifest", {})
-    if manifest.get("schema_version") == "tilesight-runtime-source-manifest/v3":
-        if request.get("target", {}).get("symbol") != manifest.get("device_kernel"):
-            raise ValueError("runtime target symbol differs from compiled device kernel")
-    # The index is a presentation of source facts; source/IR/input identity is
-    # checked independently so enriching the index cannot change workload identity.
-    if identity_view(captured_manifest) != identity_view(manifest):
-        raise ValueError("source manifest mismatch: re-prepare and capture the matching source")
+    record = RuntimeRecord(decode_source_manifest(manifest), observation)
+    validate_runtime_record(record)
     receipt = observation.get("provenance", {}).get("driver_receipt", {})
-    verify_receipt(receipt, captured_manifest)
-    if receipt.get("device_uuid") != request["device"]["uuid"]:
-        raise ValueError("driver device UUID mismatch")
-    if receipt.get("source_identity") != manifest["source_identity"] or receipt.get("warmup") != request["capture"]["warmup"] or receipt.get("target_calls") != 1:
-        raise ValueError("driver source or launch protocol differs from request")
-    if "driver_runtime" in request:
-        from .source_identity import verify_driver_runtime
-        verify_driver_runtime(request["driver_runtime"], receipt)
-    if manifest.get("schema_version") == "tilesight-runtime-source-manifest/v3":
-        from .source_identity import verify_compiled_driver
-        verify_compiled_driver(manifest, receipt)
     if observation["status"] == "failed":
         raise ValueError("failed capture cannot supply model inputs")
     decisions = []

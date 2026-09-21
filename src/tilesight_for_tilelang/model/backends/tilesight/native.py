@@ -17,6 +17,7 @@ from math import prod
 from typing import Any, Literal
 
 from tilesight_for_tilelang.model.graph.partition import infer_warp_specialized_partitions
+from tilesight_for_tilelang.model.graph.transfer_requests import record_transfer_modeling
 from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
 from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 from tilesight_for_tilelang.model.analysis import SourceDAG
@@ -134,6 +135,7 @@ class SourceNativeLatencyProjection:
     )
     source_pipeline_evidence: dict[str, Any] | None = None
     _memory_cost: TileSightMemoryCostProjection | None = field(default=None, repr=False, compare=False)
+    transfer_modeling: Any | None = None
 
     @property
     def effective_execution_region_plan(self) -> ExecutionRegionPlan | None:
@@ -175,6 +177,7 @@ class SourceNativeLatencyProjection:
             "scenario_results": [asdict(item) for item in self.scenario_results],
             "assumptions": self.assumptions,
             "reason": self.reason,
+            **({"transfer_modeling": self.transfer_modeling.payload()} if self.transfer_modeling is not None else {}),
             **({"source_pipeline": self.source_pipeline_evidence} if self.source_pipeline_evidence is not None else {}),
         }
 
@@ -3173,6 +3176,7 @@ def _model_serial_official_bound(
         )
 
 
+@record_transfer_modeling
 def model_source_native_latency(
     source_dag: SourceDAG,
     *,
@@ -3204,14 +3208,18 @@ def model_source_native_latency(
             reason="; ".join(f"{reason}:{op}" for op, reason in gaps))
     async_requirements = asynchronous_source_requirements(source_dag, parameter_bindings=parameter_bindings,
                                                         scalar_buffer_values=scalar_buffer_values)
-    if async_requirements and existing_periodic_async_coverage(source_dag,
-            parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values):
+    from tilesight_for_tilelang.model.graph.transfer_requests import resolve_transfer_modeling
+    transfer_plan = resolve_transfer_modeling(source_dag, parameter_bindings=parameter_bindings,
+                                             scalar_buffer_values=scalar_buffer_values)
+    if async_requirements and (transfer_plan.active or existing_periodic_async_coverage(source_dag,
+            parameter_bindings=parameter_bindings, scalar_buffer_values=scalar_buffer_values)):
         pipeline_projection = periodic_projection or schedule_source_dag(source_dag,
             source_root=str(loaded.source_root), parameter_bindings=parameter_bindings,
             buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values)
         expected_context = periodic_source_context_digest(source_dag, parameter_bindings,
             buffer_shape_overrides, scalar_buffer_values)
         if (pipeline_projection.status == "complete" and pipeline_projection._source_pipeline is not None
+                and (not transfer_plan.active or getattr(pipeline_projection, "transfer_modeling", None) == transfer_plan)
                 and pipeline_projection._source_context_digest == expected_context):
             from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import model_source_pipeline_grid
 

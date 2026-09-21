@@ -6,6 +6,7 @@ from math import gcd
 from tilesight_for_tilelang.contracts.relations import semantic_region_precedes
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.queries.values import PURE_VALUE_EFFECTS
+from tilesight_for_tilelang.model.values.resolver import external_scalar_id
 
 
 class SourceAccessProofs:
@@ -19,6 +20,29 @@ class SourceAccessProofs:
         return (
             buffer.scope == "local"
             and buffer.source.details.get("allocation_origin") == "local_allocation"
+        )
+
+    def _private_for_exclusion(self, buffer_id):
+        """Prove storage is thread-private; do not expand reaching-store scope.
+
+        ``scalar_state`` is the normalized TileLang ``local.var`` scope. Its
+        opposing branch arms operate on separate thread instances, provided
+        that the allocation has no other storage view with unknown semantics.
+        """
+        if self._private(buffer_id):
+            return True
+        buffer = self.buffers[buffer_id]
+        identity = buffer.source.details.get("storage_identity")
+        return (
+            buffer.scope == "scalar_state"
+            and buffer.source.details.get("allocation_origin") == "local_allocation"
+            and isinstance(identity, str)
+            and bool(identity.strip())
+            and not any(
+                other.id != buffer.id
+                and other.source.details.get("storage_identity") == identity
+                for other in self.buffers.values()
+            )
         )
 
     def _invariant(self, eid, stack=frozenset()):
@@ -79,7 +103,7 @@ class SourceAccessProofs:
         )
 
     def private_exclusion(self, left, right, lregion, rregion):
-        if left.buffer_id != right.buffer_id or not self._private(left.buffer_id):
+        if left.buffer_id != right.buffer_id or not self._private_for_exclusion(left.buffer_id):
             return ()
         rbranches = {
             cid: (eid, arm)
@@ -142,6 +166,139 @@ class SourceAccessProofs:
                 return False
         return True
 
+    def _guard_coverage(self, store_region, load_region, *, budget=1024):
+        """Prove load guards cover store guards, preserving both occurrences.
+
+        The existing identical-control path is unchanged. New matches require
+        call-free, typed, immutable scalar DAGs. Query-local integer tokens
+        intern structure without expanding shared subgraphs into trees; every
+        expression and branch consumes budget before inspection.
+        """
+        store_guards = self.index.branch_controls_by_region[store_region]
+        load_guards = self.index.branch_controls_by_region[load_region]
+        exact = set(load_guards)
+        unmatched = [guard for guard in store_guards if guard not in exact]
+        if not unmatched:
+            return ()
+        if len(store_guards) + len(load_guards) > budget:
+            return None
+        remaining = budget - len(store_guards) - len(load_guards)
+
+        arities = {
+            **{op: 2 for op in (
+                "add", "sub", "mul", "div", "mod", "floordiv", "floormod",
+                "min", "max", "lt", "le", "gt", "ge", "eq", "ne", "and", "or",
+            )},
+            "not": 1, "cast": 1,
+        }
+        tokens, nodes = {}, {}
+        definitions = self.index.values.definitions
+
+        def signature(root):
+            nonlocal remaining
+            active = set()
+            pending = [(root, False)]
+            while pending:
+                eid, finish = pending.pop()
+                if eid in nodes:
+                    continue
+                expr = self.index.expressions.get(eid)
+                if not finish:
+                    if eid in active or remaining <= 0:
+                        return None
+                    remaining -= 1
+                    if (
+                        expr is None
+                        or re.fullmatch(r"(?:bool|u?int(?:8|16|32|64))", expr.dtype) is None
+                        or expr.access_leaf_id is not None
+                        or expr.expression_class == "unknown"
+                        or eid in self.index.result_calls
+                    ):
+                        return None
+                    anchors = ()
+                    if expr.definition_id is not None:
+                        definition = definitions.get(expr.definition_id)
+                        value = (None if definition is None else
+                                 self.index.expressions.get(definition.value_expr_id))
+                        if value is None or value.dtype != expr.dtype:
+                            return None
+                        children = (definition.value_expr_id,)
+                        local = ("definition",)
+                        anchors = (definition.id,)
+                    elif expr.literal is not None:
+                        if type(expr.literal) not in {int, bool} or expr.operand_ids:
+                            return None
+                        children = ()
+                        local = ("literal", expr.dtype, type(expr.literal).__name__, expr.literal)
+                    elif expr.opcode.startswith("var:"):
+                        if expr.operand_ids:
+                            return None
+                        children = ()
+                        axis_id = expr.source.details.get("bound_axis_fact_id")
+                        if axis_id is not None:
+                            axis = self.index.axes.get(axis_id)
+                            if axis is None or not (
+                                axis.kind == "block_binding"
+                                and (axis.binding_tag or "").startswith("blockIdx.")
+                                or axis.kind == "thread_binding"
+                                and (axis.binding_tag or "").startswith("threadIdx.")
+                            ):
+                                return None
+                            local = ("axis", expr.dtype, axis.id)
+                            anchors = (axis.id,)
+                        else:
+                            external = external_scalar_id(expr.source.details)
+                            if external is None:
+                                return None
+                            local = ("input", expr.dtype, external)
+                    else:
+                        if arities.get(expr.opcode) != len(expr.operand_ids):
+                            return None
+                        children = expr.operand_ids
+                        local = ("operation", expr.dtype, expr.opcode)
+                    active.add(eid)
+                    pending.append((eid, (local, children, anchors)))
+                    pending.extend((child, False) for child in reversed(children))
+                else:
+                    local, children, anchors = finish
+                    if local == ("definition",):
+                        token = nodes[children[0]][0]
+                    else:
+                        key = (*local, tuple(nodes[child][0] for child in children))
+                        token = tokens.setdefault(key, len(tokens))
+                    nodes[eid] = (token, children, anchors)
+                    active.remove(eid)
+            return nodes[root][0]
+
+        def evidence(root):
+            seen, result, pending = set(), [], [root]
+            while pending:
+                eid = pending.pop()
+                if eid in seen:
+                    continue
+                seen.add(eid)
+                _, children, anchors = nodes[eid]
+                result.extend((eid, *anchors))
+                pending.extend(reversed(children))
+            return result
+
+        # Build only once, not once per store predicate. Extra load guards need
+        # not be supported: they only further restrict where the load executes.
+        available = {}
+        for cid, eid, arm in load_guards:
+            token = signature(eid)
+            if token is None:
+                continue
+            available.setdefault((token, arm), (cid, eid))
+        proofs = []
+        for cid, eid, arm in unmatched:
+            token = signature(eid)
+            if token is None or (token, arm) not in available:
+                return None
+            other_cid, other_eid = available[token, arm]
+            proofs.extend((cid, other_cid, *evidence(eid), *evidence(other_eid)))
+        return tuple(dict.fromkeys(proofs))
+
     def _reaching_store(self, load, region):
         if (
             not self._private(load.buffer_id)
@@ -181,11 +338,11 @@ class SourceAccessProofs:
             and self._same_element(a, load)
             and self._precedes(r, region)
             and self._contexts(r) == self._contexts(region)
-            and set(self.index.branch_controls_by_region[r]).issubset(
-                self.index.branch_controls_by_region[region]
-            )
         ]
         for candidate, where in candidates:
+            guard_evidence = self._guard_coverage(where, region)
+            if guard_evidence is None:
+                continue
             if all(
                 a.id == candidate.id
                 or self._precedes(r, where)
@@ -195,7 +352,7 @@ class SourceAccessProofs:
                 # Unknown effects must not be treated as transparent stores.
                 if not self._effects_are_described():
                     return None
-                return candidate, where
+                return candidate, where, guard_evidence
         return None
 
     def _residue(self, eid, region, stack=frozenset()):
@@ -232,14 +389,14 @@ class SourceAccessProofs:
                 self._reaching_store(access, regions[0]) if len(regions) == 1 else None
             )
             if reaching:
-                store, where = reaching
+                store, where, guard_evidence = reaching
                 value = self._residue(store.value_root_id, where, stack)
                 if value is not None:
                     modulus = min(width, value[0])
                     return (
                         modulus,
                         value[1] % modulus,
-                        (*evidence, access.id, store.id, *value[2]),
+                        (*evidence, access.id, store.id, *guard_evidence, *value[2]),
                     )
             return 1, 0, evidence
         opcode = expr.opcode.removeprefix("tirx.").removeprefix("tir.")

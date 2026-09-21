@@ -79,7 +79,9 @@ def worker(args):
             packed(args.output / f"{name}.json.gz", data)
         write(args.output / "capture.json", prepared.capture.payload())
         source, bindings = prepared.source_dag, prepared.parameters
-        row["execution_environment"] = asdict(source.bundle.device_execution)
+        row["execution_environment"] = None if source.bundle.device_execution is None else asdict(source.bundle.device_execution)
+        row["execution_selection"] = asdict(source.bundle.execution_selection)
+        row["runtime_eligibility"] = prepared.payload()["runtime_eligibility"]
         row["assessment"] = asdict(source.assessment)
         t = checkpoint("work_report")
         packed(
@@ -120,8 +122,16 @@ def worker(args):
                 reason="native result has no finite positive single kernel-body time",
             )
     except Exception as error:
+        code = getattr(error, "code", None)
+        saved = getattr(error, "artifacts", ())
+        for name, data in saved:
+            packed(args.output / f"{name}.json.gz", data)
+        if hasattr(error, "capture_diagnostic"):
+            write(args.output / "capture-failure.json", error.capture_diagnostic)
         row.update(
-            status="failed",
+            status="unsupported" if code and code.startswith("MIDDLE_") and code.endswith("_UNSUPPORTED") else "failed",
+            error_code=code,
+            capture_artifact_sha256={name: hashlib.sha256(data.encode()).hexdigest() for name, data in saved},
             error_type=type(error).__name__,
             reason=str(error),
             traceback=traceback.format_exc(),

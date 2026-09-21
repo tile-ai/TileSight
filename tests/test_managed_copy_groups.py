@@ -91,7 +91,7 @@ def managed_source(*, separate_groups=False, wait=0, barrier=True, commit=True):
 
 
 @pytest.mark.parametrize("separate,limit", [(False, 0), (True, 1)])
-def test_managed_request_preserves_work_but_does_not_create_async_events(separate, limit):
+def test_managed_intent_preserves_work_and_creates_explicit_group_events(separate, limit):
     from tilesight_for_tilelang.model.graph.synchronization import (
         build_source_synchronization_plan,
     )
@@ -100,10 +100,11 @@ def test_managed_request_preserves_work_but_does_not_create_async_events(separat
     source = managed_source(separate_groups=separate, wait=limit)
     assert source.assessment.status == "complete", source.assessment
     sync = build_source_synchronization_plan(source)
-    assert sync.synchronization_status == "incomplete"
-    assert any("managed_copy_actual_completion_unproved" in r for r in sync.unresolved)
+    assert sync.synchronization_status == "complete", sync.unresolved
     copies = [a for a in sync.actions if a.kind == "cp_async_issue"]
-    assert not copies
+    assert len(copies) == 2
+    assert sync.transfer_modeling is not None
+    assert all(s.basis == "middle_ir_assumption" for s in sync.transfer_modeling.active)
     from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
     from tilesight_for_tilelang.model.work.source import project_source_work
     ids = {op.id for op in source.bundle.semantic.operations if is_managed_async_copy(op)}
@@ -112,8 +113,9 @@ def test_managed_request_preserves_work_but_does_not_create_async_events(separat
     owners = [op for op in work.interpreted_operations if op.operation_id in ids]
     assert len(owners) == 2
     assert all(op.access.value.read_bytes == op.access.value.write_bytes == 128 for op in owners)
-    with pytest.raises(ValueError):
-        project_source_event_phases(source, sync)
+    projection = project_source_event_phases(source, sync)
+    assert sum(n.workload_owner and n.source_fact_id in ids for n in projection.instances) == 2
+    assert len([e for e in sync.constraints if e.reason == "cp_async_committed_group_wait"]) == 2
 
 
 @pytest.mark.parametrize(
@@ -126,10 +128,10 @@ def test_missing_protocol_step_is_not_silently_completed(options):
 
     sync = build_source_synchronization_plan(managed_source(**options))
     assert sync.synchronization_status == "incomplete"
-    assert any("managed_copy_actual_completion_unproved" in reason for reason in sync.unresolved)
+    assert any("cp_async_access_before_completion_and_publication" in reason for reason in sync.unresolved)
 
 
-def test_unproved_managed_copy_cannot_enter_official_finite_cost_path():
+def test_managed_intent_enters_official_finite_cost_with_same_selection(monkeypatch):
     root = os.environ.get("TILESIGHT_SOURCE_ROOT")
     if not root:
         pytest.skip("pinned TileSight required")
@@ -140,11 +142,43 @@ def test_unproved_managed_copy_cannot_enter_official_finite_cost_path():
         bind_official_pipeline_costs,
     )
 
-    with pytest.raises(ValueError, match="managed_copy_actual_completion_unproved"):
-        bind_official_pipeline_costs(managed_source(), load_official_tilesight(root))
+    source, loaded = managed_source(), load_official_tilesight(root)
+    costs = bind_official_pipeline_costs(source, loaded)
+    assert costs.synchronization.transfer_modeling is not None
+    assert costs.data_proof.status == "complete"
+    records = costs.transfer_cost_consumption
+    assert len(records) == 2
+    assert all(r['transport'] == 'cp_async' and r['workload_instance_ids'] for r in records)
+    assert all(r['selection_digest'] == costs.synchronization.transfer_modeling.digest() for r in records)
+    from tests.test_source_report_rendering import payload
+    from tilesight_for_tilelang.contracts.results.source import validate_source_report_payload
+    import json
+    data = payload()
+    plan = costs.synchronization.transfer_modeling.payload()
+    data['report_facts'] = {'transfer_modeling': plan}
+    data['tilesight_periodic']['transfer_modeling'] = plan
+    data['tilesight_periodic']['source_pipeline'] = {'costs': costs.payload()}
+    data = json.loads(json.dumps(data))
+    validate_source_report_payload(data)
+    data['tilesight_periodic']['source_pipeline']['costs']['transfer_cost_consumption'][0]['transport'] = 'tma'
+    with pytest.raises(ValueError, match='transfer cost consumption mismatch'):
+        validate_source_report_payload(data)
+
+    # Change the actual cache cost evidence, not the selector/entry decoration.
+    from dataclasses import replace
+    from tilesight_for_tilelang.model.backends.tilesight import source_pipeline_costs as module
+    original = module.bind_source_memory_costs
+    def changed_memory(*args, **kwargs):
+        memory = original(*args, **kwargs)
+        return replace(memory, phases=tuple(replace(p, cache_accesses=tuple(
+            replace(a, transport='generic') if a.transport == 'cp_async' else a for a in p.cache_accesses))
+            for p in memory.phases))
+    monkeypatch.setattr(module, 'bind_source_memory_costs', changed_memory)
+    with pytest.raises(ValueError, match='transfer_cost_transport_mismatch'):
+        bind_official_pipeline_costs(source, loaded)
 
 
-def test_rotating_slot_request_does_not_prove_actual_async_transport():
+def test_rotating_slot_request_uses_middle_intent_without_claiming_actual_transport():
     pytest.importorskip("tilelang")
     import tilelang.language as T
     from tilesight_for_tilelang.model.analysis import build_source_dag
@@ -174,6 +208,6 @@ def test_rotating_slot_request_does_not_prove_actual_async_transport():
 
     source = build_source_dag(kernel, kernel_id="rotating-copy-groups")
     sync = build_source_synchronization_plan(source)
-    assert sync.synchronization_status == "incomplete"
-    assert any("managed_copy_actual_completion_unproved" in r for r in sync.unresolved)
-    assert not any(a.kind == "cp_async_issue" for a in sync.actions)
+    assert sync.synchronization_status == "complete", sync.unresolved
+    assert len([a for a in sync.actions if a.kind == "cp_async_issue"]) == 4
+    assert all(s.device_evidence_status == "not_adopted" for s in sync.transfer_modeling.active)

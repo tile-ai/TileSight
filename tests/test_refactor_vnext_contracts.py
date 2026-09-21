@@ -19,6 +19,7 @@ class RefactorVNextContractTest(unittest.TestCase):
         from tilesight_for_tilelang.contracts import relations
         from tilesight_for_tilelang.contracts.codec.vnext import _type_registry
         from tilesight_for_tilelang.contracts.schema.common import _error
+        from tilesight_for_tilelang.contracts.schema.execution import KernelExecutionSelection
         from tilesight_for_tilelang.contracts.schema.validation import (
             physical_group_coverage_signature,
         )
@@ -36,10 +37,16 @@ class RefactorVNextContractTest(unittest.TestCase):
         }
         self.assertEqual(len(schema_types), 69)
         registry = _type_registry()
-        self.assertEqual(set(registry), {*schema_types, "Diagnostic", "FactSource"})
+        # New contracts use canonical modules, not the frozen legacy facade.
+        canonical_only = {"KernelExecutionSelection": KernelExecutionSelection}
+        self.assertEqual(set(registry), {*schema_types, "Diagnostic", "FactSource", *canonical_only})
+        self.assertFalse(hasattr(vnext_schema, "KernelExecutionSelection"))
         for name, value_type in registry.items():
             with self.subTest(contract=name):
-                self.assertIs(getattr(vnext_schema, name), value_type)
+                if name in canonical_only:
+                    self.assertIs(canonical_only[name], value_type)
+                else:
+                    self.assertIs(getattr(vnext_schema, name), value_type)
                 self.assertIs(
                     getattr(importlib.import_module(value_type.__module__), name),
                     value_type,
@@ -65,6 +72,7 @@ import sys
 sys.path.insert(0, sys.argv[1])
 from tilesight_for_tilelang.contracts.codec.vnext import _type_registry
 from tilesight_for_tilelang.contracts.schema.bundle import AnalysisPlanBundle
+from tilesight_for_tilelang.contracts.schema.execution import KernelExecutionSelection
 from tilesight_for_tilelang import vnext_schema
 blocked_roots = (
     'tilesight_for_tilelang.model',
@@ -77,7 +85,9 @@ blocked = [
     if any(name == root or name.startswith(root + '.') for root in blocked_roots)
 ]
 assert not blocked, blocked
-assert len(_type_registry()) == 71
+assert len(_type_registry()) == 72
+assert _type_registry()['KernelExecutionSelection'] is KernelExecutionSelection
+assert not hasattr(vnext_schema, 'KernelExecutionSelection')
 assert vnext_schema.AnalysisPlanBundle is AnalysisPlanBundle
 """
         result = subprocess.run(

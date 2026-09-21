@@ -11,7 +11,7 @@ def source_case(case_id, **explicit_values):
         raise ValueError('entry scalar values differ from the fixed suite')
     from types import SimpleNamespace
     jit, prim = build_source(case)
-    return SimpleNamespace(prim_func=prim,
+    return SimpleNamespace(prim_func=prim, runtime_builder=jit,
         pass_configs=getattr(jit, 'pass_configs', None),
         compile_flags=getattr(jit, 'compile_flags', None),
                            target=getattr(jit, 'target', None),

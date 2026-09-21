@@ -6,6 +6,7 @@ import pytest
 
 from tests.test_cta_execution_partition import source_fixture
 from tests.source_sync_fixture import empty_source_synchronization
+from tests.test_source_synchronization import ready_fixture
 from tilesight_for_tilelang.contracts import content_digest
 from tilesight_for_tilelang.model.backends.tilesight import (
     source_pipeline_costs as costs_module,
@@ -78,7 +79,8 @@ def test_only_typed_folding_gaps_allow_finite_work(monkeypatch, reason, typed):
         raise ReachedWork()
     monkeypatch.setattr(costs_module, "project_source_work", work)
     with pytest.raises(ReachedWork if typed else ValueError) as caught:
-        costs_module._bind_official_pipeline_costs(None, None, quantity_context={}, synchronization=sync)
+        costs_module._bind_official_pipeline_costs(ready_fixture().source_dag(), None,
+                                                  quantity_context={}, synchronization=sync)
     if not typed:
         assert caught.value is error
 
@@ -145,7 +147,8 @@ def test_execution_class_uses_finite_before_folding_and_preserves_zero_body_axes
     monkeypatch.setattr(costs_module, "project_source_work", work)
     with pytest.raises(ReachedWork if valid_proof else ValueError):
         costs_module._bind_official_pipeline_costs(
-            None, None, quantity_context={}, synchronization=sync,
+            ready_fixture().source_dag(),
+            None, quantity_context={}, synchronization=sync,
             finite_execution_class=True, external_time_axes=("outer", "inner"),
         )
     assert seen == [("inner", "outer")] if valid_proof else seen == []

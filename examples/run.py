@@ -142,8 +142,15 @@ def main(argv=None):
                            "--tilesight-source-root", args.tilesight_source_root]
                 step = run_process(command, directory / "model.log", {**env, "CUDA_VISIBLE_DEVICES": ""}, args.timeout)
                 record["steps"].append(step)
+                record["model_status"] = "failed" if step["exit_code"] else "complete"
                 if step["exit_code"]:
                     raise RuntimeError("model did not complete; see model.log and model/model.json")
+                model_path = directory / "model/model.json"
+                eligibility = (read(model_path).get("compiled_execution") or {}).get("runtime_eligibility", {}) if model_path.exists() else {}
+                if args.mode == "all" and eligibility.get("status") == "not_eligible":
+                    record.update(status="not_eligible", runtime_status="not_eligible", runtime_eligibility=eligibility)
+                    write(output / "results.json", results)
+                    continue
             if args.mode != "model":
                 device = check_device(args.device_uuid, args.expected_sm_clock, args.expected_mem_clock)
                 write(directory / "device-before.json", device)
@@ -161,7 +168,8 @@ def main(argv=None):
                 if step["exit_code"]:
                     raise RuntimeError("runtime/joint failed; inspect retained runtime results")
                 record["runtime_results"] = read(directory / "runtime/results.json")
-            record["status"] = "finished"
+                record["runtime_status"] = "not_eligible" if any(r.get("status") == "not_eligible" for r in record["runtime_results"]) else "finished"
+            record["status"] = "not_eligible" if record.get("runtime_status") == "not_eligible" else "finished"
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
             record.update(status="failed", error_type=type(error).__name__, error=str(error))
             write(output / "results.json", results)
