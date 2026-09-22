@@ -2,6 +2,20 @@
 
 当前系统从 Python kernel 构造 TIR，提取语义事实、phase 与依赖，再将工作量和资源需求交给固定版本 TileSight 模型。模型推导与 GPU 实测是不同的数据来源，不能把模型结果当作已经测量的 latency。
 
+## 本轮 IR 输入与路径选择（2026-09-22）
+
+实现基线为 `87f6ae2`，官方 TileSight 固定 `7dd2179f0e8f89039cd1296b184750cde759fa5d`。
+
+1. 默认 middle 路径以 `LowerTileOp` 前的中间 TIR 为解析主体，解释 lowering 后仍保留的 tile 操作、分支、循环、工作量及同步结构。不是解析打印文本，也不是读取 CUDA/PTX。
+2. 同次 lowering 的 device IR 能可靠关联时，补充 kernel 执行环境。可选的后续取证失败不应否定有效的中间层结果；中间层自身仍需满足语义、数量、依赖和成本输入要求。尚未实现任意操作的跨层一一映射。
+3. 新增 high 路径从 lowering 前的独立源快照分析，不借用 middle/device 证据冒充编译事实。两路径共用输入绑定、语义/工作量组件和官方后端，不恢复旧自测成本模型。
+4. `model/routing.py` 选择完整路径；`contracts/analysis_path.py` 管理策略、尝试和选择记录；`model/frontend/source_snapshot.py` 保存源快照，`model/input_preparation.py` 负责共享输入准备。
+5. 不传 `analysis_path` 保留旧请求及 middle 行为。显式路径请求尚未接入新的 manifest/runtime 编排；现有 v4 拒绝它，不能把已具备 Python 模型分析解释为联合路径也已完成。
+
+auto 只接受已登记的可回退原因，未知异常、错误输入不静默回退；选中结果必须有完整、有限且为正的 kernel latency。路径状态进入 JSON、HTML、Perfetto，未采用观测时明确展示模型基线，不声称产生了联合预测。
+
+设计和剩余接线见[路径设计](plans/ir-analysis-fallback-design-20260922-cn.md)及[支持边界](support-status-cn.md)。后文的既有功能描述不能替代新请求的专项验证。
+
 本页维护实现目录与接口边界。完整技术路线、TileSight 流水和缓存接口说明在[公开文档仓库](https://github.com/superAngGao/tilelang4tilesight-doc)维护；本仓库不复制其正文。
 
 ## 目录与依赖
@@ -14,7 +28,7 @@
 | 仓库顶层 runtime | 独立 NCU 采集、导入和报告；可选回灌后重跑模型 | observation v2；独立 wheel，根包不依赖它。旧根包内 CUPTI v1 仍为 not_run 占位 |
 | tools | 固定 kernel 测例、扫描及实验编排；调用稳定入口 | 新测试使用 tileops_cases；cases/scan/capture/compare 保留旧批次入口，不随 wheel 安装 |
 
-模型与共享报告发布为 `tilesight-for-tilelang`；仓库顶层 `runtime/` 单独发布为 `tilesight-tilelang-runtime`。其采集、导入与报告仅依赖标准库，源信息准备和联合分析才调用根包。其余目录表示代码职责，不是独立安装包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
+模型与共享报告发布为 `tilesight-for-tilelang`；仓库顶层 `runtime/` 单独发布为 `tilesight-tilelang-runtime`，精确依赖同版本根包。runtime 的观测关联和报告也使用根包的纯 contracts；只有源信息准备和联合计算需要进一步加载模型依赖。独立报告不要求 TileLang/TVM/TileSight。其余目录表示代码职责，不是独立安装包。模块不按 kernel family 分类；同一种操作、依赖或资源规则应由同一通用实现处理。
 
 数据流为：Python kernel → TIR → 语义事实与 phase 图 → 架构无关 Work → TileSight 输入与模型结果 → 报告视图/HTML/CSV。现有实验工具另行采集 CUPTI 等观测，必须保留 kernel 身份、输入与环境来源后才能与模型结果对比。
 
@@ -38,7 +52,7 @@ M0–M6结构迁移不修改模型数值、已有报告文案或历史错误行�
 
 当前正式source路径还包含三条通用规则：
 
-- CTA驻留估计由线程、warp、shared memory与硬件容量统一计算，并交给TileSight的`resource_bound`组合。H200上有明确source WGMMA策略证据时，采用1 CTA/SM的简化假设；它不是硬件定律，也不是读取寄存器编译结果。
+- CTA驻留估计由线程、warp、shared memory与硬件容量统一计算，并交给TileSight的`resource_bound`组合；middle优先使用本次已可靠关联的device执行字段，缺项按记录的中间层来源估计，high使用源层信息。H200上有明确WGMMA策略证据时，采用1 CTA/SM的简化假设；它不是硬件定律，也不是读取最终寄存器编译结果。
 - 工作量统计在单个操作内部复用完全相同的纯表达式，保留原始语义出现位置；不跨操作消除访存，不做代数变换。
 - 正式DAG访存成本调用TileSight缓存分析时使用`sample_budget=None`，遍历模型中的全部请求，避免抽样位置改变估计。缓存、成本与调度公式仍由TileSight提供；取消抽样不等于模拟真实硬件的每次访问。
 

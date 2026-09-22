@@ -2,6 +2,18 @@
 
 本文描述当前代码的数据接口。数据格式集中维护，模型推导校验与报告结构校验分开。根包负责模型和报告；独立的 `runtime/` 包已实现 NCU 采集、导入、报告及联合分析。根包中旧 CUPTI v1 的未执行占位不是这条 NCU 路径。
 
+## IR 路径与请求版本（2026-09-22）
+
+| 数据 | 权威定义 | 当前使用规则 |
+|---|---|---|
+| 分析请求 | `contracts/analysis.py` | 省略 `analysis_path` 保持 v1；显式 middle/high/auto 使用 v2，不自动改写旧请求 |
+| 路径策略、尝试及选择 | `contracts/analysis_path.py` | 保存所选层、原因、状态和 runtime 资格；审计耗时不进入稳定模型身份 |
+| 高级 IR 来源 | `contracts/source/high_ir.py` | 独立源快照及其来源，不等同编译 capture |
+| 源模型报告 | `contracts/results/source.py` | 可选路径选择记录；旧结果无该字段时仍按原格式处理 |
+| manifest 编解码 | `contracts/codec/source_manifest.py` | 当前 v4 拒绝 v2 请求；新版分析/执行身份编排待完成 |
+
+现场 `PreparedAnalysisCandidates` 由 `model/routing.py` 管理，不是可发布 manifest；只有完整路径选择后才产生对应模型结果。high 当前为 runtime `not_eligible`，不能把源层快照当作 device 编译关联。JSON、HTML、Perfetto 消费同一选择记录；CSV 路径元数据尚待补齐。
+
 ## 类型在哪里定义
 
 所有路径均相对于 `src/tilesight_for_tilelang/`。旧模块继续引用同一对象，不另行复制定义。

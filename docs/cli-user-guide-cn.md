@@ -2,6 +2,8 @@
 
 当前主要入口是 `tilesight-tilelang-source` 与 `model.api.profile_source_file`。它们从可信Python构造函数取得TIR，产生source-profile/v1数据；不会自动运行CUPTI或NCU。
 
+2026-09-22 集成版新增 **Python 接口**的 `analysis_path="middle-ir" | "high-ir" | "auto"`，尚未新增对应 CLI 参数。不传时保持旧 middle 请求与 manifest 行为。显式路径使用新版请求，当前旧 v4 manifest 会拒绝，不可直接用于新的 runtime/joint 准备；high 结果标为源层估计且不具备联合反馈资格。auto 只对已登记原因回退，不代表所有 middle 失败都能恢复。详细边界见[首页分析路径](../README.md#分析路径)。
+
 ## 命令行
 
 ```bash
@@ -79,11 +81,11 @@ result = profile_source_primfunc(
 
 ## 状态与排错
 
-正式入口共同调用一次 `lower_to_host_device_ir`，在 `LowerTileOp` 前保留逻辑树，并关联同次最终 host/device kernel。可靠执行字段优先用 device 事实；暂缺证据可逐字段回退本次中间层估计，报告保存来源与原因。lowering 失败、输入/配置冲突和多 launch 归属不明仍拒绝，不返回原始 `get_tir` 旧路径。编译环境部分完成不等于逻辑模型失败，R2a 的未证明 active 请求拒绝保持不变。
+默认 middle 入口调用 `lower_to_host_device_ir`，在 `LowerTileOp` 前保留逻辑树，并尝试关联同次最终 host/device kernel。可靠执行字段优先用 device 事实；暂缺证据可回退本次中间层估计，报告保存来源与原因。取得有效 middle 后，可选后续 lowering 或 device 归属失败不应否定它；单 middle 对应的 device 函数无法唯一确认时，保留模型结果，但不授予依赖该关联的 runtime 资格。中间层本身无法取得、输入/配置或完整性冲突、分析对象确实含不支持的多个 launch 时仍按相应错误处理。high 入口不执行这条 lowering 流程；auto 是否尝试 high 由登记原因决定，不能把任何编译错误自动当成可回退。
 
 文件入口会执行用户模块 import、factory 和 get_tir；它们必须只构造 IR，不能自行调用 JIT 编译或查询/执行 GPU。公共分析流水线本身不调用 codegen，但不是任意 Python 的隔离沙箱；隐藏 GPU 也不阻止 factory 进行离线 NVCC 编译。已知提前编译或 import 查询硬件的入口不属于本轮支持范围，须先修正入口，不能靠模型 fallback 掩盖。全仓发现的具体边界见[验证记录](validation/device-execution-context-validation-20260921-cn.md)。
 
-`prepare_source_file` / `prepare_source_primfunc` 可在不计费时取得同一准备对象；`profile_prepared_source` 与 runtime manifest 复用它。序列化执行上下文不自带可信开关：直接成本入口仅接受当前进程已核验完整 capture 的上下文；跨进程需要重新捕获或携带完整 capture 重新验证，不启用持久 capture 缓存。Python 工厂构造参数保留在身份中，不作为同名内部循环轴赋值。
+`prepare_source_file` / `prepare_source_primfunc` 可在不计算成本时取得准备对象，交给 `profile_prepared_source`。旧请求的 runtime manifest 继续复用符合资格的准备对象；显式新路径请求暂不能导出 v4 manifest，auto 候选也不是最终 manifest。序列化执行上下文不自带可信开关：device 执行上下文仍需当前进程核验；high 使用独立来源证明，不能伪装成已核验的 device 上下文。不启用持久 capture 缓存。Python 工厂构造参数保留在身份中，不作为同名内部循环轴赋值。
 
 本分支固定 TileSight preview `7dd2179f0e8f89039cd1296b184750cde759fa5d`，仍用既有 DAG / `model_native` 接口，尚未迁移 `Program/analyze`。
 

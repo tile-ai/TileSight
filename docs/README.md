@@ -34,11 +34,16 @@
 
 验证按记录中的版本、测例及条件解释，不以累计成功数代替当前全仓精度：
 
+- [2026-09-22 集成验证](validation/parallel-ir-coverage-progress-20260922-cn.md)：四例双路径、测试来源及剩余接线；固定 54 专项与 273 全仓分别统计。
+- [IR 路径选择设计](plans/ir-analysis-fallback-design-20260922-cn.md)：middle/high/auto、身份、报告与联合分析边界。
+
 - [源层依赖与控制验证](validation/source-dependency-control-closure-20260916-cn.md)及[主会话复核](validation/source-dependency-control-main-review-20260916-cn.md)。
 - [显式测例模型验证](validation/tileops-explicit-cases-20260915-cn.md)与[NCU/CUPTI 工具验证](validation/tileops-runtime-tools-gate-20260915-cn.md)。
 - [代表性联合分析](validation/runtime-representatives-20260914-cn.md)：按当时身份解释，不当作新输入的精度结论。
 
 `design/`、`validation/`、`manifests/` 和 `refactor-20260911/` 中的计划与证据保留其历史日期。它们不是当前使用入口，也不应由旧计划推断尚未实施。
+
+文档维护原则：公开仓库保留使用/开发说明、有效设计及必要的可复现验证摘要；内部验收稿、会议及会话记录、机器绝对路径清单、大批原始日志和临时产物不作为新增使用文档。客户交付报告单独编制，以版本、附件编号引用证据。既有历史材料将先核对引用和恢复需要，再单独整理，不在更新 README 时批量删除。
 
 旧 CUPTI v1 预留协议见[兼容说明](runtime.md)，不等于已实现的顶层 NCU 组件。历史实现清理与恢复基线见[清理记录](design/history-cleanup-plan-20260914-cn.md)，结构迁移记录见[迁移进度](refactor-20260911/progress.md)。
 

@@ -1,12 +1,14 @@
 # TileSight for TileLang
 
-从同一次 TileLang lowering 的中间 TIR 提取 tile 操作、工作量和依赖，从最终 device IR 提取 kernel 执行环境，交给 TileSight 的 H200 成本、缓存与流水分析。模型路径不生成 CUDA/PTX、不运行 GPU。另有独立 NCU 组件，用于实测报告及采用合格观测后的联合预测。
+默认从 TileLang lowering 的中间 TIR 提取 tile 操作、工作量和依赖；同次 lowering 的最终 device IR 能可靠关联时，补充线程数、shared-memory 分配等执行环境。结果交给 TileSight 的 H200 成本、缓存与流水分析。模型路径不生成 CUDA/PTX、不运行 GPU。另有独立 NCU 组件，用于实测报告及采用合格观测后的联合预测。
 
 分析对象是一个明确选中的 kernel 及其输入、配置，不是整个 Op.forward。模型结果不是 GPU 实测；取得 TIR 也不等于所有工作量、访问和同步信息均已支持。当前边界见[支持说明](docs/support-status-cn.md)。
 
 工具围绕流水瓶颈、跨层级搬运、缓存利用、计算与搬运重叠、负载不均、模型预测偏差六类问题组织证据。原理及问题定义集中维护在[公开技术文档仓库](https://github.com/superAngGao/tilelang4tilesight-doc)；本仓库说明实际安装、使用和开发方式。
 
 ## 选择使用方式
+
+本页对应 `87f6ae2` 集成版本。高级 IR 分析和自动选择的 Python 接口已接入，CLI、manifest 和联合路径的完整接线仍在推进，见下方“分析路径”及[当前支持边界](docs/support-status-cn.md)。
 
 | 方式 | 输入与结果 | 入口 |
 |---|---|---|
@@ -40,9 +42,9 @@ python -m pip install ./runtime
 | NCU 采集 | NVIDIA GPU、NCU、目标 kernel 的编译/执行环境和性能计数器权限 |
 | 联合分析 | 模型分析环境与 runtime 包；已有观测可离线重算，无需重新采集 |
 
-模型入口要求官方 TileSight 的干净 checkout，固定提交 `48e4158459bee5df830ae4ab7dda541edaa3dc4d`。准备上游依赖后，通过 `--tilesight-source-root`、Python 参数 `tilesight_source_root` 或环境变量 `TILESIGHT_SOURCE_ROOT` 指定其绝对路径。TileLang/TVM 和 TileSight 不由本包自动安装。
+模型入口要求官方 TileSight 的干净 checkout，固定提交 `7dd2179f0e8f89039cd1296b184750cde759fa5d`。准备上游依赖后，通过 `--tilesight-source-root`、Python 参数 `tilesight_source_root` 或环境变量 `TILESIGHT_SOURCE_ROOT` 指定其绝对路径。TileLang/TVM 和 TileSight 不由本包自动安装。当前仍使用官方 DAG 和 `model_native`，未切换到新 `Program → analyze()` 接口。
 
-模型路径调用 builder / `get_tir()`，自身不继续生成 CUDA/PTX/cubin，也不查询 GPU。但导入依赖可能需要 CUDA 相关库，用户构造函数也不是沙箱，只应运行可信代码。Python 版本声明不代表所有操作系统和依赖组合均已验证。
+默认模型路径调用 builder / `get_tir()` 后执行目标相关的 TIR lowering，读取 `LowerTileOp` 前快照及可用的后续 device 信息，但在 CUDA codegen 前停止，不调用 nvcc。但导入依赖可能需要 CUDA 相关库，用户构造函数也不是沙箱，只应运行可信代码。Python 版本声明不代表所有操作系统和依赖组合均已验证。
 
 ## 分析一个 kernel
 
@@ -81,6 +83,21 @@ render_report_bundle(result.payload(), "gemm-report")
 ```
 
 已有 PrimFunc 可用 `profile_source_primfunc`。工作量需要具体输入值时，通过 `input_values` / `--input-values` 提供；仍无法解析则返回相应失败或不支持信息。参数、状态及退出码见[用户指南](docs/cli-user-guide-cn.md)。
+
+### 分析路径
+
+当前 Python prepare/profile 接口接受 `analysis_path`；CLI 和 `examples/run.py` 暂未提供该选择参数。
+
+| 参数 | 行为 | 当前边界 |
+|---|---|---|
+| 不传 | 保留原 middle 路径与旧请求格式 | 现有 manifest/runtime 调用继续使用此方式 |
+| `"middle-ir"` | 分析 `LowerTileOp` 前中间 IR，采用可靠的 device 补充证据 | 显式参数产生新版请求，尚不能导出旧 v4 manifest |
+| `"high-ir"` | 从 lowering 前快照分析用户的计算意图 | 源层估计；不具备本轮 runtime 联合反馈资格 |
+| `"auto"` | 优先 middle，仅对已登记的可回退原因尝试 high | 不是任意异常都回退；原生分析原因码仍待补齐，不是默认模式 |
+
+例如在上面的 Python 调用中增加 `analysis_path="high-ir"`。auto 候选共享同一份固定输入和源快照，最终只选择一条完整分析路径，不混合两层的 phase 或预测值；auto 首版要求 JSON 输入，不接受非空 live `runtime_arguments`。选择和尝试记录进入 JSON、HTML、Perfetto；CSV 路径元数据仍待补齐。
+
+本轮四个 example 在两层均得到模型 latency，并生成报告。固定 **54 项是 middle IR 专项**；高级 IR 的全仓测试按中央 **273 项测例**单独统计，两者不是已支持 kernel 总数。实时任务和原始证据见[集成记录](docs/validation/parallel-ir-coverage-progress-20260922-cn.md)。
 
 ### 四个代表性示例
 
