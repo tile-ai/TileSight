@@ -2,6 +2,8 @@
 
 日期：2026-09-22。审阅者：`/root/identity_test_fixture`。
 
+当前结论：**v0.2 公共路由/身份设计限定 DESIGN PASS；R1–R3 已关闭。** 审阅者已转为高级 IR 组件实施负责人，因此本轮复审仅覆盖主会话编写的公共候选生命周期、路由分类、manifest/runtime/report 合同；不审自己的高级 IR 移植设计或实现，后者由主会话及后续另一代码审阅者负责。
+
 输入：`ir-analysis-fallback-design-20260922-cn.md`，声明基线 bd19a9e；只读核对当前 `model/api.py`、`preparation.py`、`frontend/capture.py`、`device_execution.py`、`contracts/analysis.py`、runtime source 合同/codec、`runtime/joint.py`、`associate.py` 和 `report/joint.py`。没有实施或采集。
 
 ## 结论
@@ -48,3 +50,16 @@
 - 原54项 middle 账本保持独立；自动回退成功不能更新为“middle 已修复”。同一模式选中时间线只画一次，失败尝试不能被拼成执行时间。
 
 补齐三项后再给实施结论；GEMM 独立修复不依赖此方案，也不混为同一提交。
+
+## v0.2 复审
+
+已完整阅读修订方案，重点核对 §§2.1、3.1、3.2 及 §4：
+
+- R1 关闭：显式路径保持无成本 prepare；auto 使用独立候选容器，只有正式 profile 完成后选定 prepared。manifest 拒绝未选候选，auto prepare_manifest 走一次统一 profile 或复用已选结果；joint 固定 baseline，不再路由。没有重新执行 builder、原地改写旧 prepared 或借报告层选路。
+- R2 关闭：v2 请求/v5 manifest 明确区分 execution_identity、analysis_identity、audit，列出了输入/编译/源码/device 与模型事实/版本的归属。首版保守要求两份身份同时相符，跨层观测 report-only；v1/v4 保持原 codec 与摘要。高层无capture首版 not_eligible，跨层device重关联明确为后续独立工作，不用预计能力遮掩当前边界。
+- R3 关闭：明确 CaptureError 能力白名单、assessment blocking-reason 集合及 native 新能力码生产者；未知文本拒绝和未知异常不回退。已确认矛盾、输入/容量/身份问题保持硬拒绝。正式API timeout自动回退延期，扫描器不另建输入后冒充同一次回退。
+- joint 不合格/重算失败报告现在有明确 baseline+诊断分支，不访问缺失成功字段，也不把 baseline 改标成 joint latency。
+
+批准按该首版边界实施公共接线。实现验收须覆盖“能力码伴随硬错误时不回退”“外传/冷加载manifest不给live权限”“不同requested策略但同选中分析的稳定身份不受耗时影响”“auto中间准备成功而native失败后才选高层”这些已声明规则；不要求另建通用错误平台。新native能力码必须在缺证的实际生产分支产生，不能通过匹配旧reason文本补码。
+
+本结论不构成高级IR组件 CODE PASS，也不宣称公共fallback已经完成、可用runtime回灌到高层或全54/272已经重测。默认auto切换仍受方案的最终验收门约束。

@@ -99,7 +99,7 @@ def test_stride_holes_are_not_a_covering_write(axis_kind):
     _, source, sync, projection = data_fixture(("stride", "i"), axis_kind=axis_kind)
     proof = prove_source_pipeline_data(source, sync, projection, ())
     assert proof.status == "incomplete"
-    assert any("sparse_access_image" in u for u in proof.unresolved)
+    assert any("read_version_unresolved" in u for u in proof.unresolved)
 
 
 def test_all_actor_lanes_are_in_the_access_image():

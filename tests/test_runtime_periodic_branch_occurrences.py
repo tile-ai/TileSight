@@ -8,6 +8,7 @@ from tests.test_cache_projection_contracts import _real_gemm_bundle
 from tilesight_for_tilelang.model.backends.tilesight.observed_occurrences import periodic_occurrences
 from tilesight_for_tilelang.model.graph.partition import prove_parameterized_selectors
 from tilesight_for_tilelang.model.queries.phases import PhaseFactIndex
+from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.work.source import build_source_multiplicity_ledger
 
 
@@ -17,7 +18,22 @@ def _case():
     # This committed capture predates quantity identities. Supply only the
     # captured zero origins and thread variable identity needed by the real
     # resolver; retain its expressions, branches, loops and selector state.
-    thread_axis = next(a for a in semantic.axes if a.binding_tag == "threadIdx.x")
+    # Canonical value facts require candidate identity too, not just thread
+    # identity. Bind only lexically unique references; never guess by name.
+    index = SourceSemanticIndex(semantic)
+    bindings_by_expression = {}
+    uses = [(o.region_id, index.values.operation_roots(o.id)) for o in semantic.operations]
+    uses += [(c.region_id, (*c.token_expr_ids, *((c.condition_expr_id,) if c.condition_expr_id else ())))
+             for c in semantic.controls]
+    for region, roots in uses:
+        for root in roots:
+            for eid in index.values.value_dependencies(root):
+                expression = index.expressions[eid]
+                axes = [a for a in semantic.axes if expression.opcode == "var:" + a.name
+                        and any(l.axis_id == a.id and l.region_id in index.ancestor_ids[region]
+                                for l in semantic.loops)]
+                if len(axes) == 1:
+                    assert bindings_by_expression.setdefault(eid, axes[0].id) == axes[0].id
     semantic = replace(
         semantic,
         regions=tuple(
@@ -29,8 +45,8 @@ def _case():
             **dict(a.source.details), "axis_min": 0})) for a in semantic.axes),
         expressions=tuple(
             replace(e, source=replace(e.source, details={
-                **dict(e.source.details), "bound_axis_fact_id": thread_axis.id}))
-            if e.opcode == "var:" + thread_axis.name else e for e in semantic.expressions
+                **dict(e.source.details), "bound_axis_fact_id": bindings_by_expression[e.id]}))
+            if e.id in bindings_by_expression else e for e in semantic.expressions
         ),
     )
     bundle = replace(bundle, semantic=semantic)

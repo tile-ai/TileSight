@@ -55,7 +55,7 @@ class TransferModelingSelection:
                 or any(type(ids) is not tuple or any(type(i) is not str or not i for i in ids)
                        for ids in (self.access_ids, self.evidence_ids))
                 or self.status not in {"selected", "inactive", "unsupported"}
-                or self.basis != "middle_ir_assumption" or self.device_evidence_status != "not_adopted"
+                or self.basis not in {"middle_ir_assumption", "high_level_ir_assumption"} or self.device_evidence_status != "not_adopted"
                 or self.device_evidence_reason != "no_reliable_per_op_device_evidence"
                 or type(self.bundled_arrival) is not bool):
             raise ValueError("invalid transfer modeling selection")
@@ -96,6 +96,8 @@ class TransferModelingPlan:
                 raise ValueError("transfer completion/publication policy mismatch")
         if len({s.operation_id for s in self.selections}) != len(self.selections):
             raise ValueError("duplicate transfer modeling operation")
+        if self.wait_publication_policy is not None and any(s.basis == "high_level_ir_assumption" for s in self.selections):
+            raise ValueError("high-level source cannot claim compiler wait publication")
         if self.selections and any(type(d) is not str or len(d) != 64 or any(c not in "0123456789abcdef" for c in d)
                 for d in (self.semantic_digest, self.bound_schedule_digest, self.binding_context_digest)):
             raise ValueError("invalid transfer modeling input digest")
@@ -106,6 +108,11 @@ class TransferModelingPlan:
 
     @property
     def assumptions(self):
+        if any(s.basis == "high_level_ir_assumption" for s in self.active):
+            return (
+                "Copy transport and completion use high-level IR intent together; no per-operation compiled evidence was adopted.",
+                "Modeled completion still requires explicit wait/publication and complete access-version proof; elected coordinates are abstract representatives, not observed lanes.",
+            )
         if self.active and self.wait_publication_policy is not None and self.wait_publication_policy.rule_id == PARTITION_WAIT_PUBLICATION_RULE:
             return (
                 "Copy transport and completion use middle-IR intent together; no reliable per-operation device evidence was adopted.",

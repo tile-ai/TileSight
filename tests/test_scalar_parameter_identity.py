@@ -232,7 +232,8 @@ def test_public_api_passes_positional_runtime_scalars_to_shared_parser(monkeypat
         assert [query.evaluate(f'p{i}', 'root').exact for i in (1, 2, 3)] == [3, 7, 11]
         assert {r['parameter_index'] for r in records} == {1, 2, 3}
         raise ReachedValues
-    monkeypatch.setattr(api, 'prepare_source_values', prepare)
+    from tilesight_for_tilelang.model import input_preparation
+    monkeypatch.setattr(input_preparation, 'prepare_source_values', prepare)
     monkeypatch.setattr(api, 'schedule_source_dag', lambda *a, **k: pytest.fail('unexpected cost evaluation'))
     with pytest.raises(ReachedValues):
         api.profile_source_primfunc(prim, kernel_id='identity', model_parameters={},

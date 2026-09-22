@@ -23,7 +23,10 @@ from tilesight_for_tilelang.model.graph.ordered_async import (
     build_ordered_async_relations,
 )
 from tilesight_for_tilelang.model.queries.access_effects import instance_access_kind
-from tilesight_for_tilelang.model.queries.access_images import aligned_divmod_rectangle
+from tilesight_for_tilelang.model.queries.access_images import (
+    aligned_divmod_rectangle,
+    sparse_strip_rectangles,
+)
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 
@@ -130,13 +133,27 @@ def _rectangular_intervals(access, operation, query, domain, cache, scope):
     return tuple(intervals)
 
 
+def _access_rectangles(access, operation, query, domain, cache, scope):
+    """Shared exact geometry for synchronization and source data versions."""
+    try:
+        return (_rectangular_intervals(access, operation, query, domain, cache, scope),)
+    except ValueError as exc:
+        if str(exc) != "sparse_access_image":
+            raise
+    return sparse_strip_rectangles(access, operation, query, domain, scope)
+
+
 def _overlap(a, b):
+    if a.interval_pieces or b.interval_pieces:
+        raise ValueError("sparse_access_requires_frontier")
     return len(a.intervals) == len(b.intervals) and all(
         x < v and u < y for (x, y), (u, v) in zip(a.intervals, b.intervals)
     )
 
 
 def _covers(a, b):
+    if a.interval_pieces or b.interval_pieces:
+        raise ValueError("sparse_access_requires_frontier")
     return len(a.intervals) == len(b.intervals) and all(
         x <= u and v <= y for (x, y), (u, v) in zip(a.intervals, b.intervals)
     )
@@ -282,7 +299,7 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                 continue
             try:
                 access_kind = instance_access_kind(access, operation, query)
-                intervals = _rectangular_intervals(
+                rectangles = _access_rectangles(
                     access, operation, query, domain, interval_cache, buffer.scope
                 )
             except ValueError as exc:
@@ -298,8 +315,9 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                         access.buffer_id,
                         instance.actor_id,
                         access_kind,
-                        intervals,
+                        rectangles[0] if len(rectangles) == 1 else (),
                         buffer.scope == "global" and buffer.role == "input",
+                        interval_pieces=rectangles if len(rectangles) > 1 else (),
                     )
                 )
     relations, reads = (), []
@@ -339,6 +357,7 @@ def prove_source_pipeline_data(source_dag, synchronization, projection, coverage
                 unresolved.extend(frontier.unresolved)
             elif (
                 len(accesses) <= 256
+                and not any(a.interval_pieces for a in accesses)
                 and dense_work <= dense_budget
                 and "budget" not in frontier.reason
             ):

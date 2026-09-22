@@ -11,6 +11,8 @@ from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise, product
 from math import prod
 
+from tilesight_for_tilelang.contracts.source.access import access_rectangles
+
 _PRIVATE = {"fragment", "scalar_state", "local", "register"}
 _READS = {"read", "read_write", "atomic"}
 _WRITES = {"write", "read_write", "atomic"}
@@ -242,6 +244,7 @@ def prove_access_frontier(
     if max_partition_cells < 0 or max_partition_memberships < 0:
         raise ValueError("access partition budgets must be nonnegative")
     partition_budget = [max_partition_cells, max_partition_memberships]
+    sparse_memberships = 0
 
     def result(applicable, reason="", witnesses=()):
         # Match the original proof's buffer-first, source-access-order records.
@@ -277,9 +280,16 @@ def prove_access_frontier(
             raise ValueError("access references an unknown source buffer")
         if access.access_kind not in _READS | _WRITES:
             return result(False, "unsupported_access_kind")
+        pieces = access_rectangles(access)
+        if access.interval_pieces:
+            if buffers[access.buffer_id].scope not in {"shared", "dynamic_shared"}:
+                return result(False, "sparse_access_scope_unsupported")
+            sparse_memberships += len(pieces)
+            if sparse_memberships > max_partition_memberships:
+                return result(False, "access_partition_membership_budget")
         if any(
             type(lo) is not int or type(hi) is not int or lo >= hi
-            for lo, hi in access.intervals
+            for piece in pieces for lo, hi in piece
         ):
             return result(False, "nonconcrete_access_rectangle")
         by_buffer[access.buffer_id].append((position, access))
@@ -323,7 +333,17 @@ def prove_access_frontier(
 
     try:
         for buffer_id, buffer_accesses in by_buffer.items():
+            sparse = any(a.interval_pieces for _, a in buffer_accesses)
             if not any(a.access_kind in _WRITES for _, a in buffer_accesses):
+                if sparse:
+                    pieces = [p for _, a in buffer_accesses for p in access_rectangles(a)]
+                    if len(pieces) > partition_budget[1]:
+                        raise _QueryBudgetExceeded("access_partition_membership_budget")
+                    cells = len(set(pieces))
+                    if cells > partition_budget[0]:
+                        raise _QueryBudgetExceeded("access_partition_cell_budget")
+                    partition_budget[0] -= cells
+                    partition_budget[1] -= len(pieces)
                 for position, read in buffer_accesses:
                     record_read(position, read, None)
                 continue
@@ -336,15 +356,26 @@ def prove_access_frontier(
             # domain, without duplicating generic Work or adding source edges.
             split_actor_domains = private and "actor:generic" not in actors
             domains = defaultdict(lambda: defaultdict(list))
+            memberships = 0
             for position, access in buffer_accesses:
-                domains[access.actor_id if split_actor_domains else None][
-                    access.intervals
-                ].append((position, access))
+                for piece in access_rectangles(access):
+                    memberships += 1
+                    if sparse and memberships > partition_budget[1]:
+                        raise _QueryBudgetExceeded("access_partition_membership_budget")
+                    domains[access.actor_id if split_actor_domains else None][piece].append((position, access))
             for rectangles in domains.values():
                 reason = _prove_disjoint_rectangles(tuple(rectangles), pair_budget)
                 if reason == "non_equal_overlapping_rectangles":
                     rectangles = _partition_rectangles(rectangles, partition_budget)
                     reason = None
+                elif not reason and sparse:
+                    count = sum(map(len, rectangles.values()))
+                    if len(rectangles) > partition_budget[0]:
+                        raise _QueryBudgetExceeded("access_partition_cell_budget")
+                    if count > partition_budget[1]:
+                        raise _QueryBudgetExceeded("access_partition_membership_budget")
+                    partition_budget[0] -= len(rectangles)
+                    partition_budget[1] -= count
                 if reason:
                     return result(False, reason)
                 for group in rectangles.values():

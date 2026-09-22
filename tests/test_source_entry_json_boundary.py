@@ -61,7 +61,8 @@ def test_primfunc_entry_normalizes_before_semantic_and_binding_work(monkeypatch)
     monkeypatch.setattr(api, 'build_source_dag', build)
     monkeypatch.setattr(api, 'capture_kernel_ir', lambda *a, **k: SimpleNamespace(
         middle_prim_func=object(), compile_identity_json='{"target":{"arch":"sm_90a"}}'))
-    monkeypatch.setattr(api, 'build_source_binding_context', bind)
+    from tilesight_for_tilelang.model import input_preparation
+    monkeypatch.setattr(input_preparation, 'build_source_binding_context', bind)
     with pytest.raises(ReachedBinding):
         api.profile_source_primfunc(object(), kernel_id='test',
             model_parameters=frozen.factory_args, specialization=frozen.specialization)

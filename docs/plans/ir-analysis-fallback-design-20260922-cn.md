@@ -1,6 +1,6 @@
 # 中间 IR 主路径与高级 IR 回退：入口、联合分析及报告
 
-日期：2026-09-22。状态：设计草案，待独立审阅；没有修改实现。
+日期：2026-09-22。版本：v0.3。状态：v0.2 已通过独立设计审阅，正在分批实施；本版补充公共接线代码审阅要求的输入隔离边界。
 基线：bd19a9e。用户确认增加高级IR回退，并要求一并设计报告、联合路径、入口及目录结构。
 本方案不替代54项中间IR修复；主路径能力和回退能力分别验收。
 
@@ -12,7 +12,7 @@
 |---|---|
 | middle-ir | 当前正式路径：编译流水处理后的中间IR负责语义，device证据可选增强；不回退。 |
 | high-ir | 直接以get_tir得到的高级IR构图，不要求先成功完成lowering；仍使用现有TileSight成本和DAG/native接口。 |
-| auto | 先完整尝试middle-ir；遇到允许回退的能力缺口或分析超时，再完整尝试high-ir。 |
+| auto | 先完整尝试middle-ir；遇到已登记的能力缺口，再完整尝试high-ir。首版不提供超时自动回退。 |
 
 API增加统一 `analysis_path` 参数，CLI/四examples/扫描工具统一 `--analysis-path`。
 新入口在全部验收后默认auto；实施期间保持现有默认middle-ir。旧v1请求/旧报告缺少字段，
@@ -29,7 +29,7 @@ runtime独立报告不需要IR路径；仅其附带模型manifest或joint入口�
   → 原始高级IR事实（先保留，不受后续编译器原地修改影响）
   → middle-ir prepare + profile
       → 完整成功：选中middle-ir
-      → 已分类的能力缺口/超时：high-ir prepare + profile
+      → 已登记的能力缺口：high-ir prepare + profile
       → 非法输入、明确容量超限、内部错误：保留失败，不自动换路径做成成功
   → 选中路径及全部尝试记录
   → model报告；或在同一选中路径上做runtime回灌并生成joint报告
@@ -42,13 +42,41 @@ runtime独立报告不需要IR路径；仅其附带模型manifest或joint入口�
 不可证明关联的device事实标为未采用；高级路径按源码意图估计，不能宣称代表已确认的编译执行。
 
 用结构化错误类型/原因码分类，不解析错误文本。未知异常记录为内部错误，不捕获所有Exception后吞掉。
-超时依赖有边界的可终止工作进程；复用现有扫描进程机制，但正式API同样需要明确的预算/终止行为，
-不能启动不可终止线程并在后台继续lowering。首次实施若未完成正式API超时机制，只对已返回的能力失败回退，
-报告清楚这一边界，不声称扫描工具的超时已经覆盖所有入口。
+首版正式API不实现超时自动回退。扫描器超时记录为timeout，不能重跑builder后声称是同一输入的自动回退。
+将来支持时，须由可终止工作进程消费已固定的输入快照；本轮不建立这一机制。
 
 高级IR应在lowering之前留存。当前capture已证明JSON快照适合作证据，不适合作编译输入；
 高级路径可从未经lowering的原对象或经验证可供语义遍历的快照构图，不将JSON复制品再交编译器。
 两次尝试使用相同显式输入，不能为了回退重跑一个可能有状态/随机性的builder得到另一份kernel。
+
+auto 的延迟候选只保留固定的 JSON 输入/配置，每次尝试从该记录创建独立副本；
+调用者或中间路径修改字典不能改变高级候选。首版 auto 拒绝非空 `runtime_arguments`，
+要求使用显式 `input_values` 和参数；不在后台读取 GPU tensor 内容来固定输入。
+显式 middle-ir/high-ir 保留原有运行时参数接口。prepared 中实际被消费的 parameters、
+buffer_shapes、model_parameters 同样进入内部身份校验，不能在准备后修改并重新登记为有效。
+
+### 2.1 首版允许回退的失败
+
+由产生失败的组件提供结构化代码；路由只匹配类型及代码，不扫描reason字符串。
+
+| 生产者 | 允许的代码/事实 | 首版处理 |
+|---|---|---|
+| CaptureError | MIDDLE_LAUNCH_SCOPE_UNSUPPORTED、MIDDLE_LAUNCH_CONTROL_UNSUPPORTED、MIDDLE_OUTSIDE_EXECUTION_UNSUPPORTED、MIDDLE_MODULE_UNSUPPORTED | 中间表示能力不支持，可以尝试独立高级IR；高级IR仍须通过自己的单kernel/结构验证 |
+| SourceDAGAssessment | blocking_reasons全部属于下列已知语义能力集合，且没有输入/容量/身份硬错误 | 记录 SEMANTIC_CAPABILITY_UNSUPPORTED，再尝试高级IR |
+| native明确的能力拒绝分支 | 新增 MIDDLE_TRANSFER_PROOF_UNRESOLVED，由unproved_transfer_requests的实际能力缺证分支产生 | 可以回退；同一分支若发现已知矛盾必须用不同的硬错误，不归到能力缺证 |
+| native及其他结果 | 仅有unsupported/reason文本，没有已登记的结构化失败代码 | 保留失败，首版不自动回退；禁止以所有unsupported为白名单 |
+
+语义能力集合为当前assessment的：semantic_facts_partial、unresolved_semantic_facts、
+unresolved_actions、unresolved_phase_grouping、unresolved_dependency、unresolved_periodic_loop、
+unresolved_carry、unresolved_state、unresolved_graph_hint、unknown_completion_semantics、
+ambiguous_phase_actor、unresolved_dependency_order。no_phases不在集合内。
+生产者须检查具体诊断不存在完整性/已证矛盾；不能仅看到partial就覆盖其他错误。
+
+SOURCE_INPUT_REQUIRED/INVALID、COMPILE_CONFIG_*、目标缺失/冲突、CAPTURE_OBJECT_MISMATCH、
+DEVICE_LAUNCH_ABI_CONFLICT、已确认硬件容量不足、未知异常和未登记错误不回退。
+捕获器检查点缺失/歧义、编译器内部异常也不冒称普通能力缺口。
+允许列表存于统一路由合同，扩充必须有真实失败类别和回归，不按case或kernel名称授权。
+本轮覆盖会话发现kernel本身错误则保留证据跳过，不新增合法配置或替代例。
 
 ## 3. 中央合同与已有接线缺口
 
@@ -77,11 +105,59 @@ AnalysisPathSelection:
 现有v4记录按旧规则只用于原路径；新manifest应显式版本化，不把旧middle分析摘要改写成high摘要。
 旧原始观测不删除，也不凭kernel名字自动转成新联合输入。
 
+### 3.1 prepare、profile和manifest的生命周期（R1）
+
+显式middle-ir/high-ir的prepare只准备所选路径，不调用成本，也不承诺能输出latency。
+auto的prepare返回专门的候选容器 `PreparedAnalysisCandidates`，不是已选定的PreparedAnalysis。
+它持有一次builder得到的原始输入快照、不可变请求、公共输入、middle候选或其已分类失败；
+high候选按需从同一快照建立。快照身份验证失败是硬错误；高级语义解释不成功则仅记候选失败，
+不提前阻止本可成功的middle分析。不能对外把候选容器当成source_dag或最终manifest。
+
+`profile_prepared_source`接受显式prepared或候选容器。对auto，它先完成middle的正式native分析，
+满足成功条件才选中；允许的能力失败后才分析high。成功返回的profile携带唯一selected prepared和selection。
+失败保留所有实际尝试，不生成假的selected prepared。原候选/历史profile不可原地改写。
+成功判断以native实际选用的kernel-body结果为准，数值有限且大于0，不要求所有kernel有periodic II。
+
+`prepared_manifest_snapshot`仅接受显式且通过资格检查的prepared，或profile中的最终selected prepared，
+不接受尚待选择的候选容器。`prepare_manifest(auto)`委托一次统一profile后投影；
+若调用方已有profile直接复用，不再执行builder或重新路由。两条路径共享输入准备函数，
+不复制scalar/shape/input_values绑定逻辑。旧显式middle prepare/manifest行为保留。
+
+joint得到baseline后固定其selected prepared，回灌和报告不再调用auto选择；
+其重算失败不换路径。纯数据报告解码不重建live prepared权限。
+
+### 3.2 新manifest的身份投影（R2）
+
+新路径请求用v2，新manifest用v5；v1/v4原codec、摘要和匹配规则保留，不原地升级旧记录。
+字段结构的唯一拥有者仍在contracts/runtime/source.py及其codec，不另建报告专用身份。
+
+| 投影 | 必须包含 | 用途 |
+|---|---|---|
+| execution_identity | source_file_hash、factory_args_hash、specialization_hash；固定原始source IR摘要；函数/PrimFunc及source launch选择；effective compile identity（target/target_host/options/compiler/environment）；host/device IR摘要和唯一device symbol；grid/block/cluster、动态shared；规范化实际绑定输入摘要 | 关联观测实际执行的kernel/config。缺可靠编译归属时为空并not_eligible，不用估计值冒充 |
+| analysis_identity | selected_path、原始输入快照摘要、analyzed IR摘要、semantic/bundle/graph摘要、quantity/input上下文摘要、采用的执行事实摘要、adapter/合同版本、TileSight revision、architecture/options | 绑定所选模型及回灌权重，缓存键据此区分两条路径 |
+| audit | requested_path、attempts、每步耗时、失败详情、未采用证据引用 | 追溯选路；不进入稳定执行/分析身份，另有审计摘要 |
+
+middle_ir_sha256和normalized_ir_sha256等完整编译轨迹继续保存为证据；
+分析层analyzed_ir_sha256不混入执行身份。输入绑定按现有外部参数身份和有效配置规范化，
+不是以变量名、source路径或case名称替代kernel身份。
+
+首版v5采用明确的保守匹配：观测携带的execution_identity与当前baseline完全相符，
+同时其analysis_identity与当前baseline相符，才允许反馈；不同分析路径/版本只进入独立runtime报告。
+不在本轮实现跨层观测自动重绑定；原始观测不删除。v4仍只按旧middle身份验证。
+这样不会把另一层的phase/operation索引或需求分配比例带入当前baseline。
+
+首版high独立prepare没有已关联capture，明确runtime not_eligible；模型仍可正常交付。
+后续若复用同次middle捕获的device事实，必须先证明原始source快照/配置/ABI一致，
+以high语义/输入重新生成并验证selection，不能复制middle semantic digest。
+这项跨层device采用不列为首版high覆盖的前置条件，也不声称已经实现。
+
 ## 4. 联合分析：先选路径，再回灌
 
 纯模型结果确定所选prepared/graph后，joint在这份相同事实及工作量上应用观测，再调用TileSight。
 不能baseline用middle、joint偷偷用high，然后把差异解释成runtime修正的效果。
 joint重算失败时保留baseline、原始观测和失败原因；不再暗中切路径。显式更换路径时重新生成对应baseline。
+report/joint在not_eligible或重算失败时读取baseline与诊断，不直接索引不存在的joint成功字段；
+HTML与Perfetto必须仍可输出，明确“联合结果不可用”，不能把baseline重新标成joint latency。
 
 必须区分两个身份：实际采集的是哪个编译kernel/config；所分析的是哪层IR/哪份图。
 两者都匹配才能回灌。首版保留现有可靠的编译关联要求；只有高级IR成功而缺少可靠runtime归属时，

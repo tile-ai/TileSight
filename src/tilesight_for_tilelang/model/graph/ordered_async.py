@@ -137,7 +137,8 @@ def build_ordered_async_relations(
         node = nodes[access.instance_id]
         action = actions.get(access.instance_id)
         if (
-            not node.workload_owner
+            access.interval_pieces
+            or not node.workload_owner
             or action is None
             or action.kind != "wgmma_submit_group"
             or action.source_fact_id != node.source_fact_id
@@ -250,6 +251,8 @@ class OrderedAsyncAccessIndex:
                 raise ValueError("ordered async access relation contains a cycle")
 
     def precedes(self, before, after):
+        if before.interval_pieces or after.interval_pieces:
+            return False
         left = self.positions.get((before.instance_id, before.access_id))
         right = self.positions.get((after.instance_id, after.access_id))
         if left is None or right is None:

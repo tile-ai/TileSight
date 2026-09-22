@@ -20,8 +20,10 @@ _VERIFIED_SOURCES = {}
 def _source_proof(source, parameters=None, shapes=None, scalars=None):
     selection = getattr(source.bundle, "execution_selection", None)
     context = getattr(source.bundle, "device_execution", None)
-    return content_digest((selection, context, source.bundle.semantic,
-                           parameters or {}, shapes or {}, scalars or {}))
+    facts = (selection, context, source.bundle.semantic,
+             parameters or {}, shapes or {}, scalars or {})
+    evidence = getattr(source, "source_evidence", None)
+    return content_digest(facts if evidence is None else (*facts, evidence))
 
 
 def register_prepared_environment(source, parameters, shapes):
@@ -361,6 +363,11 @@ def _validate_context_bindings(source, parameters=None, shapes=None, scalars=Non
 
 def validate_device_execution(source, parameters=None, shapes=None, scalars=None):
     selection = getattr(source.bundle, "execution_selection", None)
+    if getattr(source, "source_evidence", None) is not None:
+        if selection is not None or getattr(source.bundle, "device_execution", None) is not None:
+            raise ValueError("high-level source cannot borrow compiled execution evidence")
+        if getattr(source, "observed_inputs", None) is not None:
+            raise ValueError("RUNTIME_ASSOCIATION_UNPROVED: high-level source cannot consume runtime feedback")
     snapshot = getattr(source, "snapshot", None)
     registered = _VERIFIED_SOURCES.get(id(snapshot))
     if registered is not None and registered[0] is snapshot:

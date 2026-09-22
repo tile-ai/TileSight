@@ -153,6 +153,8 @@ def resolve_transfer_modeling(source, *, parameter_bindings=None, scalar_buffer_
     records = []
     for op in candidates:
         record = transfer_selection(semantic, op)
+        if getattr(source, "source_evidence", None) is not None:
+            record = replace(record, basis="high_level_ir_assumption")
         if op.id not in active:
             record = replace(record, status="inactive", reason="proved_inactive_in_bound_source_context")
         elif active[op.id] is not None:

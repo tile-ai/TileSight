@@ -514,7 +514,7 @@ class _Builder:
             arrival_members = ()
             copy_destinations = ()
             if op and (copy_groups.active or protocol == "cp_async_issue"):
-                from tilesight_for_tilelang.model.graph.pipeline_data import _rectangular_intervals
+                from tilesight_for_tilelang.model.graph.pipeline_data import _access_rectangles
                 query = self.resolver.at_axis_values(coordinates)
                 if state.active:
                     query = query.with_finite_state(state.view())
@@ -523,11 +523,12 @@ class _Builder:
                     access = self.index.accesses[access_id]
                     if self.resolver.buffers[access.buffer_id].scope not in {"shared", "dynamic_shared"}:
                         continue
-                    image = (access.buffer_id, _rectangular_intervals(
-                        access, op, query, domain, {}, "shared"))
-                    footprints.append(image)
+                    pieces = _access_rectangles(access, op, query, domain, {},
+                        self.resolver.buffers[access.buffer_id].scope)
+                    images = tuple((access.buffer_id, piece) for piece in pieces)
+                    footprints.extend(images)
                     if access.access_kind != "read":
-                        destinations.append(image)
+                        destinations.extend(images)
                 copy_groups.check_accesses(footprints)
                 copy_destinations = tuple(destinations)
             if op and protocol != "cp_async_submit_group":

@@ -4,7 +4,7 @@ from ..codec.json import content_digest as digest, canonical_json, strict_json_l
 from ..runtime.source import (V1, V2, V3, V4, IDENTITY_KEYS, COMPILED_IDENTITY_KEYS,
     MANIFEST_V4_FIELDS, WORKLOAD_V4_FIELDS, EFFECTIVE_COMPILE_FIELDS, EXECUTION_FACT_FIELDS,
     SELECTION_FIELDS, BOUND_INPUT_FIELDS, SourceManifest)
-from ..analysis import AnalysisRequest
+from ..analysis import AnalysisRequest, ANALYSIS_REQUEST_SCHEMA
 
 def identity_view(manifest):
     version = manifest.get("schema_version", V1)
@@ -151,6 +151,8 @@ def _v4_identity_view(manifest):
     value = strict_json_loads(canonical_json(manifest))
     _fields(value, MANIFEST_V4_FIELDS, "manifest v4")
     request = AnalysisRequest(value["analysis_request"])
+    if request.data["schema_version"] != ANALYSIS_REQUEST_SCHEMA:
+        raise ValueError("manifest v4 requires its original v1 analysis request")
     if request.data["kind"] != "file":
         raise ValueError("runtime manifest requires a reentrant file request")
     identity = value["source_identity"]

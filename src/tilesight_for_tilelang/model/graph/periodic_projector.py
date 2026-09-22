@@ -4,11 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from tilesight_for_tilelang.model.graph.partition import (
-    infer_warp_specialized_partitions,
-    prove_parameterized_selectors,
-)
 from tilesight_for_tilelang.model.graph.region_projector import project_execution_region_ownership
+from tilesight_for_tilelang.model.graph.periodic_grouping import assess_selector_groups, joint_selector_candidates
 from tilesight_for_tilelang.contracts.relations import semantic_region_ancestors
 
 
@@ -77,39 +74,13 @@ def project_periodic_regions(
         )
         return candidates[-1] if candidates else phase_ids[0] if phase_ids else None
 
-    selector_proofs = prove_parameterized_selectors(bundle.semantic)
-    warp_partitions = infer_warp_specialized_partitions(bundle.semantic)
-    partitions_by_control: dict[str, list[object]] = {}
-    for partition in warp_partitions:
-        partitions_by_control.setdefault(partition.control_fact_id, []).append(
-            partition
-        )
-
-    proof_by_partition: dict[str, list[object]] = {
-        partition.actor_key: [] for partition in warp_partitions
-    }
-    for proof in selector_proofs:
-        ancestors = set(
-            semantic_region_ancestors(bundle.semantic.regions, proof.periodic_region_id)
-        )
-        for partition in warp_partitions:
-            if partition.region_id in ancestors:
-                proof_by_partition[partition.actor_key].append(proof)
-
+    grouping = assess_selector_groups(bundle.semantic)
+    unresolved.extend(dict.fromkeys(loop_id for loop_id, _ in grouping.rejected))
+    handled_loop_ids.update(unresolved)
     controls = {item.id: item for item in bundle.semantic.controls}
-    for control_id, partitions in sorted(partitions_by_control.items()):
-        proofs = tuple(
-            proof
-            for partition in partitions
-            for proof in proof_by_partition[partition.actor_key]
-        )
-        if len(proofs) < 2:
-            continue
-        if len({(item.periodic_iterations, item.stages) for item in proofs}) != 1:
-            continue
-        if len({item.periodic_loop_id for item in proofs}) != len(proofs):
-            continue
-        control = controls[control_id]
+    for groups in joint_selector_candidates(bundle.semantic, grouping):
+        proofs = tuple(p for group in groups for p in group.members)
+        control = controls[groups[0].control_id]
         loop_regions = {proof.periodic_region_id for proof in proofs}
         phase_ids = tuple(
             phase_id
@@ -122,7 +93,7 @@ def project_periodic_regions(
         result.append(
             ProjectedPeriodicAnnotation(
                 control.region_id,
-                tuple(item.periodic_loop_id for item in proofs),
+                tuple(group.loop_id for group in groups),
                 proofs[0].periodic_iterations,
                 None,
                 proofs[0].stages,
@@ -138,7 +109,8 @@ def project_periodic_regions(
         )
         handled_loop_ids.update(item.periodic_loop_id for item in proofs)
 
-    for proof in selector_proofs:
+    for group in grouping.groups:
+        proof = group.members[0]
         if proof.periodic_loop_id in handled_loop_ids:
             continue
         phase_ids = phase_ids_by_region.get(proof.periodic_region_id, ())
@@ -150,7 +122,7 @@ def project_periodic_regions(
                 None,
                 proof.stages,
                 boundary_anchor(phase_ids),
-                proof.evidence_ids,
+                group.evidence_ids,
             )
         )
         handled_loop_ids.add(proof.periodic_loop_id)

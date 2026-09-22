@@ -14,6 +14,7 @@ from functools import cached_property
 from typing import Any, Literal
 
 from tilesight_for_tilelang.contracts import content_digest
+from tilesight_for_tilelang.contracts.source.high_ir import HighIRSourceEvidence
 from tilesight_for_tilelang.model.frontend.normalization import SourceNormalizationEvidence, normalize_source_ir
 from tilesight_for_tilelang.model.frontend.semantic import analyze_semantic_primfunc_vnext
 from tilesight_for_tilelang.model.codec import encode_analysis_plan_bundle
@@ -37,6 +38,7 @@ class SourceDAG:
     normalization: SourceNormalizationEvidence | None = None
     quantity_context: Any | None = None
     observed_inputs: Any | None = None
+    source_evidence: HighIRSourceEvidence | None = None
 
     @cached_property
     def observable_work(self):

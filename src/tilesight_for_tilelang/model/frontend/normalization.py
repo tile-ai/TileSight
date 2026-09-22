@@ -8,9 +8,9 @@ def normalize_source_ir(prim_func):
     import tvm
     from tvm import tirx
 
-    original = prim_func.script()
+    original = prim_func.script().encode("utf-8").decode("utf-8")
     normalized = tirx.transform.Simplify()(tvm.IRModule({"main": prim_func}))["main"]
-    analyzed = normalized.script()
+    analyzed = normalized.script().encode("utf-8").decode("utf-8")
     evidence = SourceNormalizationEvidence(
         "source-normalization/v1",
         "tvm.tirx.transform.Simplify",

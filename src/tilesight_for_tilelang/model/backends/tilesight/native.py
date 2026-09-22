@@ -3200,6 +3200,13 @@ def model_source_native_latency(
     from tilesight_for_tilelang.model.graph.transfer_requests import unproved_transfer_requests
 
     loaded = load_official_tilesight(source_root)
+    from tilesight_for_tilelang.model.graph.selector_authorization import authorize_joint_selectors
+    try:
+        authorize_joint_selectors(source_dag, parameter_bindings=parameter_bindings,
+            buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values)
+    except ValueError as error:
+        return SourceNativeLatencyProjection(loaded.revision, "H200_SXM.microbench",
+            "unsupported", "unsupported", reason=str(error))
     gaps = unproved_transfer_requests(source_dag, parameter_bindings=parameter_bindings,
                                      scalar_buffer_values=scalar_buffer_values)
     if gaps:

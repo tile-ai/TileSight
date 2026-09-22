@@ -50,6 +50,7 @@ class SourceProfileDocument(SourceProfilePayload, total=False):
     """CLI may add a digest without changing the underlying model payload."""
     digest: str
     report_context: dict[str, Any]
+    analysis_path: dict[str, Any]
 
 
 class SourceFailurePayload(TypedDict):
@@ -66,6 +67,17 @@ def validate_source_report_payload(value: dict[str, Any]) -> dict[str, Any]:
         raise ValueError('unsupported source report schema')
     if payload.get('status') not in {'complete', 'semantic_incomplete', 'projection_unsupported', 'failed'}:
         raise ValueError('invalid source report status')
+    if 'analysis_path' in payload:
+        from ..analysis_path import AnalysisPathSelection
+        selection = AnalysisPathSelection.from_payload(payload['analysis_path'])
+        # Joint timing is a recost of this exact baseline, not a second attempt.
+        # Baseline path selection remains provenance; it is not joint latency.
+        if payload.get('report_context', {}).get('mode') != 'joint':
+            seconds = payload.get('results', {}).get('kernel_body_latency', {}).get('seconds')
+            if selection.selected_path is not None and seconds != selection.attempts[-1].kernel_body_s:
+                raise ValueError('report latency differs from selected path result')
+            if selection.selected_path is None and payload.get('status') == 'complete':
+                raise ValueError('complete report requires a selected analysis path')
     if payload['status'] == 'failed':
         if not isinstance(payload.get('error'), dict):
             raise ValueError('failed source report requires error evidence')

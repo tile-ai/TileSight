@@ -13,6 +13,39 @@ class PipelineAccessInstance:
     access_kind: str
     intervals: tuple[tuple[int, int], ...]
     entry_version: bool
+    interval_pieces: tuple[tuple[tuple[int, int], ...], ...] = ()
+
+    def __post_init__(self):
+        if self.interval_pieces:
+            access_rectangles(self)
+
+
+def access_rectangles(access):
+    """Exact rectangles, preserving legacy rank-zero and single rectangles.
+
+    Sparse records are canonical disjoint strips in one varying dimension.
+    An empty legacy interval tuple is a scalar, never a sparse bounding box.
+    """
+    pieces = access.interval_pieces
+    if not pieces:
+        return (access.intervals,)
+    if access.intervals or len(pieces) < 2 or len(pieces) > 4096:
+        raise ValueError("invalid_sparse_access_contract")
+    rank = len(pieces[0])
+    if not rank or any(
+        len(piece) != rank or any(
+            type(lo) is not int or type(hi) is not int or lo < 0 or lo >= hi
+            for lo, hi in piece
+        ) for piece in pieces
+    ):
+        raise ValueError("invalid_sparse_access_rectangle")
+    varying = [d for d in range(rank) if any(p[d] != pieces[0][d] for p in pieces)]
+    if len(varying) != 1:
+        raise ValueError("non_strip_sparse_access")
+    d = varying[0]
+    if any(a[d][1] >= b[d][0] for a, b in zip(pieces, pieces[1:])):
+        raise ValueError("noncanonical_sparse_access")
+    return pieces
 
 
 @dataclass(frozen=True)

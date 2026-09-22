@@ -275,6 +275,13 @@ def build_perfetto_trace(
     analysis = build_analysis(payload, thresholds=thresholds, scenario=scenario)
     metadata["analysis"] = analysis
     metadata["report_context"] = payload.get("report_context", {"mode": "model"})
+    if payload.get("analysis_path") is not None:
+        metadata["analysis_path"] = payload["analysis_path"]
+    if metadata["report_context"].get("joint_latency_available") is False:
+        events.append({"ph": "i", "s": "t", "pid": 1, "tid": 1, "ts": 0,
+                       "cat": "report.joint_status", "name": "联合结果不可用：展示纯模型基线",
+                       "args": {**metadata["report_context"], "display_anchor_only": True,
+                                "not_execution_timestamp": True}})
     mode = metadata["report_context"]["mode"]
     facts = payload.get("report_facts", {})
     transfers = facts.get("transfer_modeling")

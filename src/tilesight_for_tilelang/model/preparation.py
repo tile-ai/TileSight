@@ -23,19 +23,21 @@ class PreparedAnalysis:
     has_live_runtime_arguments: bool = False
     binding_sources: dict = field(default_factory=dict)
     builder: Any = None
+    source_snapshot: Any = None
 
     @property
     def file_request_json(self):
         return self.request.canonical() if self.request is not None and self.request.data["kind"] == "file" else None
 
     def payload(self):
-        return {"entry": self.entry, "capture": self.capture.payload(),
+        return {"entry": self.entry, "capture": None if self.capture is None else self.capture.payload(),
                 "device_execution": None if self.source_dag.bundle.device_execution is None else asdict(self.source_dag.bundle.device_execution),
-                "execution_selection": asdict(self.source_dag.bundle.execution_selection),
+                "execution_selection": None if self.source_dag.bundle.execution_selection is None else asdict(self.source_dag.bundle.execution_selection),
                 "runtime_eligibility": _runtime_eligibility(self),
                 "parameters": self.parameters, "buffer_shapes": self.buffer_shapes,
                 "input_values": self.input_values,
-                "analysis_request": None if self.request is None else self.request.payload()}
+                "analysis_request": None if self.request is None else self.request.payload(),
+                **({"source_evidence": self.source_snapshot.payload()} if self.source_snapshot is not None else {})}
 
 
 PreparedSourceAnalysis = PreparedAnalysis
@@ -46,7 +48,10 @@ def _request_proof(prepared):
     return content_digest((prepared.request.data, prepared.source_dag.bundle.execution_selection,
                            prepared.source_dag.bundle.device_execution, id(prepared.source_dag.snapshot),
                            prepared.entry, prepared.has_live_runtime_arguments, prepared.input_values,
-                           prepared.value_analysis.inputs, prepared.binding_sources))
+                           prepared.parameters, prepared.buffer_shapes, prepared.model_parameters,
+                           prepared.value_analysis.inputs, prepared.binding_sources,
+                           None if prepared.source_snapshot is None else prepared.source_snapshot.digest(),
+                           getattr(prepared.source_dag, "source_evidence", None)))
 
 
 def _bind_prepared_request(prepared, request, *, entry=None):
@@ -62,16 +67,31 @@ def validate_prepared_source(prepared, *, _allow_unbound=False):
                                              select_device_execution)
     context = _validate_context_bindings(prepared.source_dag, prepared.parameters, prepared.buffer_shapes, {})
     selection = prepared.source_dag.bundle.execution_selection
-    if selection is None or selection.artifact_hashes != prepared.capture.artifact_hashes or selection.compile_identity_json != prepared.capture.compile_identity_json:
-        raise ValueError("prepared capture and execution context differ")
-    if selection.workload_digest != content_digest((prepared.parameters, prepared.buffer_shapes, {})):
-        raise ValueError("compiled execution input mismatch")
-    if selection.semantic_digest != content_digest(prepared.source_dag.bundle.semantic):
-        raise ValueError("compiled execution prepared semantic mismatch")
-    prepared.capture.verify()
-    expected_selection, expected = select_device_execution(prepared.capture, prepared.source_dag, prepared.parameters, prepared.buffer_shapes)
-    if expected != context or expected_selection != selection:
-        raise ValueError("prepared execution fields differ from captured compiler evidence")
+    if prepared.source_snapshot is not None:
+        from .frontend.high_ir import validate_high_ir_source
+        if prepared.capture is not None:
+            raise ValueError("high-level preparation cannot borrow a middle capture")
+        validate_high_ir_source(prepared.source_dag, prepared.source_snapshot)
+        if prepared.request is not None and prepared.request.analysis_path not in ("high-ir", "auto"):
+            raise ValueError("high-level facts differ from verified preparation request path")
+    else:
+        if getattr(prepared.source_dag, "source_evidence", None) is not None:
+            raise ValueError("high-level source requires its verified preparation snapshot")
+        if prepared.capture is None or selection is None or selection.artifact_hashes != prepared.capture.artifact_hashes or selection.compile_identity_json != prepared.capture.compile_identity_json:
+            raise ValueError("prepared capture and execution context differ")
+        if selection.workload_digest != content_digest((prepared.parameters, prepared.buffer_shapes, {})):
+            raise ValueError("compiled execution input mismatch")
+        if selection.semantic_digest != content_digest(prepared.source_dag.bundle.semantic):
+            raise ValueError("compiled execution prepared semantic mismatch")
+        prepared.capture.verify()
+        expected_selection, expected = select_device_execution(prepared.capture, prepared.source_dag, prepared.parameters, prepared.buffer_shapes)
+        if expected != context or expected_selection != selection:
+            raise ValueError("prepared execution fields differ from captured compiler evidence")
+        if prepared.request is not None and prepared.request.analysis_path not in ("middle-ir", "auto"):
+            raise ValueError("middle facts differ from verified preparation request path")
+    if (prepared.source_dag.quantity_context != prepared.value_analysis
+            or prepared.value_analysis.model_digest != prepared.source_dag.assessment.bundle_digest):
+        raise ValueError("quantity context differs from verified preparation")
     if prepared.request is None and not _allow_unbound:
         raise ValueError("prepared analysis is missing its verified preparation request")
     if prepared.request is not None and _request_proof(prepared) not in _VERIFIED_REQUESTS:
@@ -84,7 +104,7 @@ def _runtime_eligibility(prepared):
     eligible = selection is not None and selection.status == "adopted" and prepared.source_dag.bundle.device_execution is not None
     return {"status": "eligible" if eligible else "not_eligible",
             "reason_code": "DEVICE_ASSOCIATION_PROVED" if eligible else "RUNTIME_ASSOCIATION_UNPROVED",
-            "reason": "unique device execution mapping adopted" if eligible else "middle model has no adopted unique device execution mapping"}
+            "reason": "unique device execution mapping adopted" if eligible else "selected model has no adopted unique device execution mapping"}
 
 
 def require_runtime_eligibility(prepared):
@@ -97,6 +117,8 @@ def require_runtime_eligibility(prepared):
 
 def prepared_manifest_snapshot(prepared, *, official_revision, architecture, sm_count=132):
     """Project verified live facts; encoding and identity rules belong to contracts."""
+    if not isinstance(prepared, PreparedAnalysis):
+        raise ValueError("manifest requires selected prepared analysis, not pending candidates")
     from tilesight_for_tilelang.contracts.codec.source_manifest import effective_compile_identity, effective_bound_inputs, encode_source_manifest
     from tilesight_for_tilelang.contracts.runtime.source import V4
     from .queries.phases import PhaseFactIndex

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from time import perf_counter
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -23,12 +24,11 @@ from tilesight_for_tilelang.model.backends.tilesight import (
 from tilesight_for_tilelang.model.frontend.entry import resolve_kernel_entry
 from tilesight_for_tilelang.contracts.core import KernelEntry
 from tilesight_for_tilelang.model.analysis import SourceDAG, build_source_dag
-from tilesight_for_tilelang.model.values.analysis import WorkloadValueAnalysis, prepare_source_values
+from tilesight_for_tilelang.model.values.analysis import WorkloadValueAnalysis
 from tilesight_for_tilelang.model.graph.regions import (
     ExecutionRegionPlan,
     SourceBindingContext,
     build_execution_region_plan,
-    build_source_binding_context,
 )
 
 from tilesight_for_tilelang.contracts.results.source import SOURCE_PROFILE_SCHEMA_VERSION, SourceProfileStatus
@@ -80,6 +80,7 @@ class SourceTileSightProfile:
     value_analysis: WorkloadValueAnalysis | None = None
     original_source_dag: SourceDAG | None = None
     prepared: PreparedSourceAnalysis | None = None
+    path_selection: Any | None = None
 
     @property
     def selected_latency(self):
@@ -114,6 +115,7 @@ class SourceTileSightProfile:
 
         return {
             "schema_version": SOURCE_PROFILE_SCHEMA_VERSION,
+            **({"analysis_path": self.path_selection.payload()} if self.path_selection is not None else {}),
             "status": self.status,
             "entry": self.entry,
             "compiled_execution": None if self.prepared is None else self.prepared.payload(),
@@ -227,9 +229,29 @@ def prepare_source_primfunc(
     prim_func_name: str | None = None,
     construction_parameters: bool = False,
     scalar_parameters: Mapping[str, Any] | None = None,
+    analysis_path: str | None = None,
     progress: Any = None,
 ) -> PreparedSourceAnalysis:
     """Capture once and prepare logical inputs; no GPU or cost invocation."""
+
+    if analysis_path not in (None, "middle-ir", "high-ir", "auto"):
+        raise ValueError("invalid analysis path")
+    if analysis_path == "auto":
+        return _prepare_auto_source_primfunc(prim_func, kernel_id=kernel_id,
+            model_parameters=model_parameters, specialization=specialization, source_ref=source_ref,
+            runtime_arguments=runtime_arguments, input_values=input_values, target=target,
+            target_host=target_host, pass_configs=pass_configs, compile_flags=compile_flags,
+            opt_level=opt_level, builder=builder, ir_module=ir_module, prim_func_name=prim_func_name,
+            construction_parameters=construction_parameters, scalar_parameters=scalar_parameters,
+            progress=progress)
+    if analysis_path == "high-ir":
+        return _prepare_high_source_primfunc(prim_func, kernel_id=kernel_id,
+            model_parameters=model_parameters, specialization=specialization, source_ref=source_ref,
+            runtime_arguments=runtime_arguments, input_values=input_values, target=target,
+            target_host=target_host, pass_configs=pass_configs, compile_flags=compile_flags,
+            opt_level=opt_level, builder=builder, ir_module=ir_module, prim_func_name=prim_func_name,
+            construction_parameters=construction_parameters, scalar_parameters=scalar_parameters,
+            progress=progress)
 
     model_parameters = _model_json_parameters(model_parameters)
     specialization = _model_json_parameters(specialization or {})
@@ -247,96 +269,16 @@ def prepare_source_primfunc(
         specialization=dict(specialization or {}),
         source_ref=source_ref,
     )
-    original_source = source
-    axis_names = {name for axis in source.bundle.semantic.axes for name in (axis.name, axis.name.lower())}
-    binding_parameters = model_parameters
-    collisions = axis_names.intersection(model_parameters)
-    binding_sources = {}
-    from tilesight_for_tilelang.model.values.resolver import external_scalar_registry
-    external_names = set(external_scalar_registry(source.bundle.semantic)) if construction_parameters or scalar_parameters else set()
-    if construction_parameters:
-        if collisions.intersection(external_names):
-            raise ValueError("factory input and internal axis names have ambiguous binding identity")
-        # A Python constructor value already specialized into IR is not a
-        # scalar assignment to a coincidentally named internal loop variable.
-        binding_parameters = {k: v for k, v in model_parameters.items() if k in external_names}
-        binding_sources.update({k: "factory_external_projection" for k in binding_parameters})
-    elif collisions:
-        raise ValueError("external model parameters cannot bind internal thread/CTA/loop axes: "
-                         + ", ".join(sorted(collisions)))
-    else:
-        binding_sources.update({k: "model_parameters" for k in binding_parameters})
-    explicit = _model_json_parameters(scalar_parameters or {})
-    if set(explicit) - external_names or set(explicit).intersection(axis_names):
-        raise ValueError("scalar_parameters must identify unambiguous external IR parameters, not internal axes")
-    if explicit:
-        from tilesight_for_tilelang.model.values.resolver import parse_input_values
-        # Use the existing ABI/range validator even when this scalar is unused
-        # by the quantities demanded later by the cost model.
-        parse_input_values(source.bundle.semantic, {}, explicit)
-    for key, value in explicit.items():
-        if key in binding_parameters and canonical_json(binding_parameters[key]) != canonical_json(value):
-            raise ValueError("conflicting external scalar input: " + key)
-        binding_parameters = {**binding_parameters, key: value}
-        binding_sources[key] = "scalar_parameters"
-    binding_context = build_source_binding_context(
-        source,
-        scalar_parameters=binding_parameters,
-        runtime_arguments=runtime_arguments,
-        prim_func=prim_func,
-    )
-    bound_parameters = dict(binding_parameters)
-    for name, value in binding_context.scalar_values.items():
-        if name in bound_parameters and bound_parameters[name] != value:
-            raise ValueError(f"runtime scalar conflicts with model parameter {name}")
-        bound_parameters[name] = value
-    buffers = {b.id: b for b in source.bundle.semantic.buffers}
-    shape_bindings = {b.buffer_fact_id: b.shape for b in binding_context.buffer_shapes}
-    by_position = {b.source.details['parameter_index']: b for b in buffers.values() if 'parameter_index' in b.source.details}
-    from tilesight_for_tilelang.model.values.resolver import SourceValueError
-    if input_values is not None and not isinstance(input_values, Mapping):
-        raise SourceValueError('SOURCE_INPUT_INVALID', 'input_values must be an object')
-    for binding in binding_context.buffer_shapes:
-        buffer = buffers[binding.buffer_fact_id]
-        if (len(binding.shape) != len(buffer.shape) or binding.dtype != buffer.dtype
-            or any(type(n) is int and n != actual for n, actual in zip(buffer.shape, binding.shape))):
-            raise SourceValueError('SOURCE_INPUT_INVALID', 'runtime tensor metadata conflicts with TIR',
-                                   input=buffer.name, expected_shape=buffer.shape, actual_shape=binding.shape,
-                                   expected_dtype=buffer.dtype, actual_dtype=binding.dtype)
-    for expression in source.bundle.semantic.expressions:
-        details = expression.source.details
-        if 'shape_parameter_index' not in details or 'external_symbol_name' not in details:
-            continue
-        buffer = by_position.get(details['shape_parameter_index'])
-        if buffer is not None and buffer.id in shape_bindings:
-            name = details['external_symbol_name']
-            value = shape_bindings[buffer.id][details['shape_dimension']]
-            if name in bound_parameters and bound_parameters[name] != value:
-                raise SourceValueError('SOURCE_INPUT_INVALID', 'runtime shape conflicts with scalar binding', input=name)
-            bound_parameters[name] = value
-    effective_values = dict(input_values or {})
-    for binding in binding_context.positional_scalars:
-        label = f"runtime_argument:{binding.parameter_index}"
-        while label in effective_values:
-            label = "runtime:" + label
-        effective_values[label] = {
-            "kind": "scalar", "parameter_index": binding.parameter_index,
-            "dtype": binding.dtype, "value": binding.value,
-        }
-    for binding in binding_context.scalar_buffer_values:
-        buffer = buffers[binding.buffer_fact_id]
-        value = {'kind': 'uniform_tensor', 'shape': list(buffer.shape), 'value': binding.value}
-        if buffer.name in effective_values and effective_values[buffer.name] != value:
-            raise SourceValueError('SOURCE_INPUT_INVALID', 'explicit input conflicts with scalar runtime argument', input=buffer.name)
-        effective_values[buffer.name] = value
-    if progress:
-        progress("values_work")
-    source, bound_parameters, value_analysis = prepare_source_values(source, bound_parameters, effective_values)
-    buffer_shape_overrides = {
-        item.buffer_fact_id: item.shape for item in binding_context.buffer_shapes
-    }
-    if axis_names.intersection(bound_parameters):
-        raise ValueError("prepared inputs cannot bind internal execution axes")
+    from .input_preparation import prepare_source_inputs
+    inputs = prepare_source_inputs(source, prim_func,
+        model_parameters=model_parameters, scalar_parameters=scalar_parameters,
+        construction_parameters=construction_parameters, runtime_arguments=runtime_arguments,
+        input_values=input_values, progress=progress)
+    source, original_source = inputs.source_dag, inputs.original_source_dag
+    binding_context, value_analysis = inputs.binding_context, inputs.value_analysis
+    bound_parameters, buffer_shape_overrides = inputs.parameters, inputs.buffer_shapes
+    effective_values, binding_sources = inputs.input_values, inputs.binding_sources
+    explicit = inputs.explicit_scalar_parameters
     selection, environment = select_device_execution(capture, source, bound_parameters, buffer_shape_overrides)
     from tilesight_for_tilelang.model.analysis import assess_source_dag
     bundle = replace(source.bundle, device_execution=environment, execution_selection=selection)
@@ -355,13 +297,122 @@ def prepare_source_primfunc(
     request = AnalysisRequest.for_primfunc(kernel_id=kernel_id,
         scalar_parameters={**model_parameters, **explicit}, specialization=specialization,
         input_values=_model_json_parameters(input_values or {}),
+        analysis_path=analysis_path,
         compile_request={key: _plain(value.export() if hasattr(value, "export") else value)
             for key, value in dict(target=target, target_host=target_host, pass_configs=pass_configs,
                                    compile_flags=compile_flags, opt_level=opt_level).items()})
     return _bind_prepared_request(prepared, request)
 
 
+def _prepare_high_source_primfunc(prim_func, *, kernel_id, model_parameters,
+                                specialization=None, source_ref=None, runtime_arguments=(),
+                                input_values=None, target=None, target_host=None, pass_configs=None,
+                                compile_flags=None, opt_level=3, builder=None, ir_module=None,
+                                prim_func_name=None, construction_parameters=False,
+                                scalar_parameters=None, progress=None, source_snapshot=None):
+    """Prepare source intent only; never invoke capture or target lowering."""
+    from .frontend.source_snapshot import snapshot_source_ir
+    from .frontend.high_ir import prepare_high_ir_source
+    from .input_preparation import prepare_source_inputs
+    from .frontend.capture import _plain
+
+    if type(opt_level) is not int or opt_level != 3:
+        raise ValueError("analysis request requires opt_level=3")
+    model_parameters = _model_json_parameters(model_parameters)
+    specialization = _model_json_parameters(specialization or {})
+    # Validate JSON request data before resolving the source. No compiler is
+    # needed to describe the requested target/options or input metadata.
+    request = AnalysisRequest.for_primfunc(kernel_id=kernel_id,
+        scalar_parameters={**model_parameters, **_model_json_parameters(scalar_parameters or {})},
+        specialization=specialization, input_values=_model_json_parameters(input_values or {}),
+        analysis_path="high-ir", compile_request={key: _plain(value.export() if hasattr(value, "export") else value)
+            for key, value in dict(target=target, target_host=target_host, pass_configs=pass_configs,
+                                   compile_flags=compile_flags, opt_level=opt_level).items()})
+    snapshot = source_snapshot if source_snapshot is not None else snapshot_source_ir(
+        prim_func, target=target, builder=builder, ir_module=ir_module, prim_func_name=prim_func_name)
+    if progress:
+        progress("semantic_graph")
+    source = prepare_high_ir_source(snapshot, kernel_id=kernel_id,
+        specialization=specialization, source_ref=source_ref)
+    inputs = prepare_source_inputs(source, snapshot.source_prim_func,
+        model_parameters=model_parameters, scalar_parameters=scalar_parameters,
+        construction_parameters=construction_parameters, runtime_arguments=runtime_arguments,
+        input_values=input_values, progress=progress)
+    prepared = PreparedSourceAnalysis(inputs.source_dag, inputs.original_source_dag,
+        inputs.binding_context, inputs.value_analysis, inputs.parameters, inputs.buffer_shapes,
+        {"kernel_id": kernel_id, "source_ref": source_ref, "model_parameters": model_parameters,
+         "specialization": specialization}, None, model_parameters, inputs.input_values,
+        has_live_runtime_arguments=bool(runtime_arguments), binding_sources=inputs.binding_sources,
+        builder=builder, source_snapshot=snapshot)
+    return _bind_prepared_request(prepared, request)
+
+
+def _prepare_auto_source_primfunc(prim_func, **options):
+    """Keep an isolated source before the one middle-IR compilation attempt."""
+    from .frontend.source_snapshot import snapshot_source_ir
+    from .frontend.capture import _plain
+    from .routing import PreparedAnalysisCandidates, exception_attempt, AnalysisPathError
+    from tilesight_for_tilelang.contracts.analysis_path import AnalysisPathSelection
+
+    if options.get("runtime_arguments"):
+        raise ValueError("auto analysis requires explicit JSON input metadata, not live runtime_arguments")
+    if options.get("input_values") is not None and not isinstance(options["input_values"], Mapping):
+        from .values.resolver import SourceValueError
+        raise SourceValueError("SOURCE_INPUT_INVALID", "input_values must be an object")
+    request = AnalysisRequest.for_primfunc(kernel_id=options["kernel_id"],
+        scalar_parameters={**_model_json_parameters(options["model_parameters"]),
+                           **_model_json_parameters(options.get("scalar_parameters") or {})},
+        specialization=_model_json_parameters(options.get("specialization") or {}),
+        input_values=_model_json_parameters(options.get("input_values") or {}), analysis_path="auto",
+        compile_request={key: _plain(value.export() if hasattr(value, "export") else value)
+                         for key in COMPILE_REQUEST_KEYS for value in (options.get(key),)})
+    # Pending fallback may run after the caller has mutated its dictionaries.
+    # Preserve one input/config description, then give each attempt a separate
+    # plain JSON copy. Neither caller nor middle preparation can change high's
+    # inputs while its immutable AnalysisRequest still describes the old ones.
+    input_keys = ("model_parameters", "specialization", "scalar_parameters", "input_values")
+    frozen_inputs = canonical_json({key: _model_json_parameters(options.get(key) or {}) for key in input_keys})
+    options = {key: value for key, value in options.items() if key not in (*input_keys, *COMPILE_REQUEST_KEYS)}
+
+    def candidate_options():
+        compile_request = request.payload()
+        return {**options, **json.loads(frozen_inputs),
+                **{key: compile_request[key] for key in COMPILE_REQUEST_KEYS}}
+
+    initial_options = candidate_options()
+    snapshot = snapshot_source_ir(prim_func, target=initial_options.get("target"), builder=options.get("builder"),
+        ir_module=options.get("ir_module"), prim_func_name=options.get("prim_func_name"))
+    middle = failure = None
+    started = perf_counter()
+    try:
+        middle = prepare_source_primfunc(prim_func, **initial_options, analysis_path="middle-ir")
+        middle = _bind_prepared_request(middle, request)
+    except Exception as error:
+        failure = exception_attempt("middle-ir", "prepare", error, perf_counter() - started)
+        if not failure.permits_fallback:
+            raise AnalysisPathError(AnalysisPathSelection("auto", None, (failure,))) from error
+
+    def prepare_high():
+        snapshot.verify()
+        prepared = _prepare_high_source_primfunc(snapshot.source_prim_func,
+            **candidate_options(), source_snapshot=snapshot)
+        return _bind_prepared_request(prepared, request)
+
+    return PreparedAnalysisCandidates(request, snapshot, prepare_high, middle, failure)
+
+
 def profile_prepared_source(prepared: PreparedSourceAnalysis, *, tilesight_source_root=None, progress=None):
+    """Resolve pending selection once; explicit paths retain their prepared facts."""
+    from .routing import PreparedAnalysisCandidates, profile_candidates, record_explicit_profile
+    if isinstance(prepared, PreparedAnalysisCandidates):
+        return profile_candidates(prepared, lambda candidate: _profile_prepared_source_once(
+            candidate, tilesight_source_root=tilesight_source_root, progress=progress))
+    started = perf_counter()
+    profile = _profile_prepared_source_once(prepared, tilesight_source_root=tilesight_source_root, progress=progress)
+    return record_explicit_profile(profile, perf_counter() - started)
+
+
+def _profile_prepared_source_once(prepared: PreparedSourceAnalysis, *, tilesight_source_root=None, progress=None):
     """Cost the exact prepared analysis used by manifests and joint execution."""
     validate_prepared_source(prepared)
     source, bound_parameters = prepared.source_dag, prepared.parameters
@@ -461,6 +512,7 @@ def prepare_source_file(
     compile_flags: list[str] | None = None,
     opt_level: int = 3,
     runtime_arguments: tuple[Any, ...] = (),
+    analysis_path: str | None = None,
     progress: Any = None,
 ) -> PreparedSourceAnalysis:
     """Normalize a request, then delegate to the single preparation path."""
@@ -468,7 +520,8 @@ def prepare_source_file(
         specialization=specialization, prim_func_name=prim_func_name, kernel_id=kernel_id,
         source_root=source_root, input_values=input_values, scalar_parameters=scalar_parameters,
         target=target, target_host=target_host, pass_configs=pass_configs,
-        compile_flags=compile_flags, opt_level=opt_level))
+        compile_flags=compile_flags, opt_level=opt_level,
+        **({"analysis_path": analysis_path} if analysis_path is not None else {})))
     return prepare_analysis(request, runtime_arguments=runtime_arguments, progress=progress,
                             tilesight_source_root=tilesight_source_root)
 
@@ -491,11 +544,23 @@ def prepare_analysis(request: AnalysisRequest, *, runtime_arguments=(), progress
         builder=resolved.builder, ir_module=resolved.ir_module,
         prim_func_name=resolved.artifact.prim_func_name,
         **{key: values[key] for key in COMPILE_REQUEST_KEYS},
-        construction_parameters=True, progress=progress)
-    return _bind_prepared_request(prepared, request, entry={
+        construction_parameters=True, progress=progress,
+        **({"analysis_path": values["analysis_path"]} if "analysis_path" in values else {}))
+    entry_info = {
         **asdict(resolved.artifact), "factory_args": model_parameters, "specialization": model_specialization,
         **({"source_root": values["source_root"]} if values["source_root"] is not None else {}),
-    })
+    }
+    from .routing import PreparedAnalysisCandidates
+    if isinstance(prepared, PreparedAnalysisCandidates):
+        original_factory = prepared.prepare_high
+
+        def prepare_high():
+            return _bind_prepared_request(original_factory(), request, entry=entry_info)
+
+        middle = (None if prepared.middle_prepared is None else
+                  _bind_prepared_request(prepared.middle_prepared, request, entry=entry_info))
+        return replace(prepared, request=request, middle_prepared=middle, prepare_high=prepare_high)
+    return _bind_prepared_request(prepared, request, entry=entry_info)
 
 
 def profile_source_primfunc(prim_func: Any, *, kernel_id: str, model_parameters: Mapping[str, Any],

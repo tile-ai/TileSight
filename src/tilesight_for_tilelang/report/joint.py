@@ -7,6 +7,17 @@ from tilesight_for_tilelang.contracts.results.source import validate_source_repo
 def joint_source_payload(result):
     if result.get("schema_version") != "tilesight-joint-result/v1":
         raise ValueError("unsupported joint result")
+    if result.get("status") in {"not_eligible", "failed"}:
+        payload = deepcopy(result["baseline"])
+        payload.pop("digest", None)
+        payload["report_context"] = {**payload.get("report_context", {}),
+            "mode": "model", "requested_mode": "joint",
+            "timing_kind": "baseline_model_prediction_joint_unavailable",
+            "joint_status": result["status"], "joint_latency_available": False,
+            "reason_code": result.get("reason_code"), "reason": result.get("reason"),
+            "applied_execution": False, "applied_memory": False,
+            "limitations": result.get("limitations", [])}
+        return validate_source_report_payload(payload)
     joint = result["joint"]
     native = joint["tilesight_native_latency"]
     periodic = joint['tilesight_periodic']
@@ -37,7 +48,8 @@ def joint_source_payload(result):
         if name not in payload['report_facts'] and name in index:
             payload['report_facts'][name] = deepcopy(index[name])
     payload["report_facts"]["execution"] = deepcopy(joint.get("execution", {}))
-    payload["report_context"] = {"mode": "joint", "timing_kind": "model_prediction_after_observation_feedback",
+    payload["report_context"] = {**payload.get("report_context", {}),
+        "mode": "joint", "timing_kind": "model_prediction_after_observation_feedback",
         "not_measured_phase_timing": True, "selection": deepcopy(result.get("selection", [])),
         "applied_execution": result.get("applied_execution"), "applied_memory": result.get("applied_memory"),
         "baseline_kernel_body_s": result["baseline"].get("results", {}).get("kernel_body_latency", {}).get("seconds"),

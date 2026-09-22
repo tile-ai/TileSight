@@ -13,7 +13,7 @@ from math import prod
 from typing import Any, Literal
 
 from tilesight_for_tilelang.contracts import content_digest
-from tilesight_for_tilelang.contracts.relations import semantic_region_ancestors
+from tilesight_for_tilelang.contracts.relations import semantic_region_ancestors, semantic_region_precedes
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 
 
@@ -209,6 +209,34 @@ def _initial_and_step(
 ) -> tuple[int, int] | None:
     accesses = {item.id: item for item in semantic.accesses}
     loop = next(item for item in semantic.loops if item.id == carry.loop_id)
+    writes = [a for a in accesses.values() if a.buffer_id == carry.state_buffer_id
+              and a.access_kind in {"write", "read_write", "atomic"}]
+    owners = {a.id: tuple(o.region_id for o in semantic.operations if a.id in o.access_ids)
+              for a in writes}
+    inside = [a for a in writes if any(loop.region_id in semantic_region_ancestors(
+        semantic.regions, r) for r in owners[a.id])]
+    outside = [a for a in writes if a not in inside]
+    # One actual reaching initialization and one unconditional tail update.
+    # Equal step values do not make multiple state writes a unit recurrence.
+    if (carry.iteration_distance != 1 or len(inside) != 1 or len(outside) != 1
+            or tuple(a.id for a in inside) != tuple(carry.source_write_access_ids)
+            or any(len(owners[a.id]) != 1 for a in writes)):
+        return None
+    if not semantic_region_precedes(semantic.regions, owners[outside[0].id][0], loop.region_id):
+        return None
+    regions = {r.id: r for r in semantic.regions}
+    loop_ancestors = set(semantic_region_ancestors(semantic.regions, loop.region_id))
+    for region_id in semantic_region_ancestors(semantic.regions, owners[outside[0].id][0]):
+        if region_id in loop_ancestors:
+            break
+        if regions[region_id].control_id or regions[region_id].loop_axis_id:
+            return None
+    for region_id in semantic_region_ancestors(semantic.regions, owners[inside[0].id][0]):
+        if region_id == loop.region_id:
+            break
+        region = regions[region_id]
+        if region.control_id or region.loop_axis_id:
+            return None
     initial_values: list[int] = []
     for access in accesses.values():
         if (
@@ -242,19 +270,42 @@ def _initial_and_step(
             for child in root.operand_ids
             if (value := _literal_value(expressions, child)) is not None
         ]
-        reads_state = any(
-            _expression_contains(
-                expressions,
-                child,
-                lambda item: item.access_leaf_id in carry.target_read_access_ids,
-            )
-            for child in root.operand_ids
-        )
-        if reads_state and len(literals) == 1:
+        def is_state_read(expression_id):
+            seen = set()
+            while expression_id not in seen:
+                seen.add(expression_id)
+                item = expressions[expression_id]
+                if _normalized_opcode(item).startswith("var:") and len(item.operand_ids) == 1:
+                    expression_id = item.operand_ids[0]
+                else:
+                    return item.access_leaf_id in carry.target_read_access_ids
+            return False
+
+        reads_state = any(is_state_read(child) for child in root.operand_ids)
+        if reads_state and len(root.operand_ids) == 2 and len(literals) == 1:
             steps.append(literals[0])
     if len(set(initial_values)) != 1 or len(set(steps)) != 1:
         return None
     return initial_values[0], steps[0]
+
+
+def selector_axis_reference(index, expression_id, axis, region_id):
+    """Prefer bound identities; legacy names require an unambiguous lexical axis."""
+    nodes = index.values.value_dependencies(expression_id)
+    bound = index.values.bound_axis_ids((expression_id,))
+    if bound:
+        return axis.id in bound
+    # Quantity preparation also stamps workload_value_schema on historical
+    # captures; that flag does NOT upgrade their variable identity provenance.
+    # Only the explicit pre-identity extractor-v1 format may use lexical names.
+    root = index.regions[index.semantic.root_region_id]
+    if root.source.extractor_version != "1":
+        return False
+    ancestors = set(index.ancestor_ids[region_id])
+    visible = [a for a in index.semantic.axes if a.name == axis.name and any(
+        l.axis_id == a.id and l.region_id in ancestors for l in index.semantic.loops)]
+    return len(visible) == 1 and any(
+        _normalized_opcode(index.expressions[n]) == f"var:{axis.name.lower()}" for n in nodes)
 
 
 def prove_parameterized_selectors(
@@ -292,13 +343,7 @@ def prove_parameterized_selectors(
             and axis.extent > 1
             and (loop := loop_by_axis.get(axis.id)) is not None
             and loop.region_id in ancestors
-            and _expression_contains(
-                expressions,
-                control.condition_expr_id,
-                lambda item, name=axis.name: (
-                    _normalized_opcode(item) == f"var:{name.lower()}"
-                ),
-            )
+            and selector_axis_reference(index, control.condition_expr_id, axis, control.region_id)
         )
         if len(candidate_axes) != 1:
             continue
@@ -339,10 +384,10 @@ def prove_parameterized_selectors(
 
         operands = tuple(unwrap(item) for item in condition.operand_ids)
         if len(operands) != 2 or not any(
-            operands[index] == modulo.id
-            and _normalized_opcode(expressions[operands[1 - index]])
-            == f"var:{candidate_axis.name.lower()}"
-            for index in (0, 1)
+            operands[side] == modulo.id
+            and selector_axis_reference(index, operands[1 - side], candidate_axis, control.region_id)
+            and _normalized_opcode(expressions[operands[1 - side]]).startswith("var:")
+            for side in (0, 1)
         ):
             continue
         modulo_dependencies = index.expression_dependencies(modulo.id)
@@ -361,12 +406,19 @@ def prove_parameterized_selectors(
         if len(carries) != 1:
             continue
         carry = carries[0]
+        if expressions[unwrap(modulo.operand_ids[0])].access_leaf_id not in carry.target_read_access_ids:
+            continue
         periodic_loop = loops[carry.loop_id]
         recurrence = _initial_and_step(semantic, expressions, carry)
         if recurrence is None:
             continue
         initial, step = recurrence
         if step != 1:
+            continue
+        update_regions = tuple(o.region_id for o in semantic.operations
+            if set(o.access_ids).intersection(carry.source_write_access_ids))
+        if len(update_regions) != 1 or not semantic_region_precedes(
+                semantic.regions, control.region_id, update_regions[0]):
             continue
 
         body_regions = set(_subtree_ids(regions, control.true_region_id))
@@ -386,13 +438,7 @@ def prove_parameterized_selectors(
         invalid_candidate_use = False
         for operation in operations:
             if any(
-                _expression_contains(
-                    expressions,
-                    root_id,
-                    lambda item, name=candidate_axis.name: (
-                        _normalized_opcode(item) == f"var:{name.lower()}"
-                    ),
-                )
+                selector_axis_reference(index, root_id, candidate_axis, operation.region_id)
                 for root_id in operation.value_root_ids
             ):
                 invalid_candidate_use = True
@@ -401,13 +447,7 @@ def prove_parameterized_selectors(
             candidate_indexes = tuple(
                 root_id
                 for root_id in access.index_root_ids
-                if _expression_contains(
-                    expressions,
-                    root_id,
-                    lambda item, name=candidate_axis.name: (
-                        _normalized_opcode(item) == f"var:{name.lower()}"
-                    ),
-                )
+                if selector_axis_reference(index, root_id, candidate_axis, control.region_id)
             )
             if not candidate_indexes:
                 continue

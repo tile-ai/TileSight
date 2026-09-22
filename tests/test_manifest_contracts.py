@@ -66,6 +66,14 @@ def test_request_is_immutable_and_defaults_have_one_canonical_owner():
         AnalysisRequest.from_entry({**raw, "unregistered_input": 1})
 
 
+def test_v4_rejects_new_path_request_even_when_explicitly_middle():
+    from tilesight_for_tilelang.contracts.analysis import ANALYSIS_REQUEST_SCHEMA_V2
+    manifest = manifest_v4()
+    manifest["analysis_request"].update(schema_version=ANALYSIS_REQUEST_SCHEMA_V2, analysis_path="middle-ir")
+    with pytest.raises(ValueError, match="original v1"):
+        identity_view(manifest)
+
+
 def test_codec_roundtrip_is_data_only_and_all_public_identity_exports_are_aliases():
     from tilesight_tilelang_runtime import source_identity as compatibility
     record = decode_source_manifest(canonical_json(manifest_v4()))

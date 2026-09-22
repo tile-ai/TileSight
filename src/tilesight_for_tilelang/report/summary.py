@@ -77,6 +77,20 @@ def render_source_summary(payload, *, analysis=None, traces=()):
     notice = pipeline_notice(payload, has_placement=any(t['phase_slices'] for t in traces) if traces else None)
     notice_html = ('<section class="pipeline-notice" role="note"><strong>' + esc(notice['title']) +
                    '</strong><p>' + esc(notice['description']) + '</p></section>') if notice['status'] != 'available' else ''
+    path_html = ''
+    path = payload.get('analysis_path')
+    if path is not None:
+        labels = {'middle-ir': '中间 IR 分析', 'high-ir': '高级 IR 估计', None: '未选出完整分析路径'}
+        title = labels[path['selected_path']]
+        if path['requested_path'] == 'auto' and path['selected_path'] == 'high-ir':
+            title = '高级 IR 回退估计'
+        path_html = ('<section><strong>' + esc(title) + '</strong><p>请求路径：' +
+                     esc(path['requested_path']) + '；运行时关联资格：' + esc(path['runtime_eligibility']) +
+                     '</p>' + _details('路径尝试与依据', path) + '</section>')
+    if context.get('joint_latency_available') is False:
+        path_html += ('<section role="note"><strong>联合结果不可用，以下展示纯模型基线</strong><p>' +
+                      esc(context.get('reason') or context.get('reason_code') or '联合分析未完成') +
+                      '</p><p>这里的时间和流水不是观测回灌后的联合预测。</p></section>')
     return ('<!doctype html><html lang="zh"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>TileSight 问题分析报告</title>'
             '<style>body{font:16px system-ui;max-width:1120px;margin:32px auto;padding:0 20px;color:#18212f;background:#fafbfd}'
@@ -91,7 +105,7 @@ def render_source_summary(payload, *, analysis=None, traces=()):
             f'<h1>TileSight {esc({"model": "模型", "joint": "联合"}.get(mode, mode))}问题分析报告</h1>'
             '<nav><a href="#diagnoses">六类问题</a><a href="#execution">流水与资源占用</a><a href="#configuration">测例与配置</a></nav>'
             f'<p>kernel 主体模型时间：<strong>{time(seconds)}</strong></p><dl class="metrics">{timing_html}</dl>'
-            + notice_html +
+            + path_html + notice_html +
             '<p>预测与实测差异为（预测 − 实测）/ 实测；未提供观测时不进行比较。联合预测使用观测回灌，不是独立精度验证。</p>' +
             (_details('时间口径与比较条件', comparison) if comparison else '') +
             '<h2 id="diagnoses">六类问题分析</h2><p>红色为规则触发，绿色为已检查未触发，灰色为证据不足或未执行、不适用。'
