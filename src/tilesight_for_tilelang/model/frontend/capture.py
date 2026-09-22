@@ -1,6 +1,7 @@
 """One official lowering, with logical and final-device checkpoints, no codegen."""
 
 from dataclasses import asdict, dataclass
+from contextvars import ContextVar
 from enum import Enum
 from functools import lru_cache
 import hashlib
@@ -14,10 +15,18 @@ from typing import Any
 from tilesight_for_tilelang.contracts import canonical_json, content_digest
 
 
+_ACTIVE_CAPTURE_ERRORS = ContextVar("tilelang_capture_integrity_errors", default=None)
+
+
 class CaptureError(ValueError):
     def __init__(self, code, message):
         self.code = code
         super().__init__(f"{code}: {message}")
+        errors = _ACTIVE_CAPTURE_ERRORS.get()
+        if errors is not None:
+            # TVM FFI can reconstruct custom Python exceptions as RuntimeError.
+            # Keep typed integrity failures without parsing their rendered message.
+            errors.append(self)
 
 
 def sha(text):
@@ -201,6 +210,7 @@ class CapturedKernelIR:
     pass_names: tuple[str, ...]
     seconds: tuple[tuple[str, float], ...]
     object_snapshots: tuple[tuple[str, str], ...]
+    lowering_failure_json: str | None = None
 
     @property
     def host_prim_func(self):
@@ -222,21 +232,33 @@ class CapturedKernelIR:
         return tuple((name, sha(data)) for name, data in self.artifacts)
 
     def payload(self):
-        return {"schema_version": "kernel-ir-capture/v2", "compile_identity": json.loads(self.compile_identity_json),
+        payload = {"schema_version": "kernel-ir-capture/v2", "compile_identity": json.loads(self.compile_identity_json),
                 "artifact_sha256": dict(self.artifact_hashes), "passes": list(self.pass_names),
                 "seconds": dict(self.seconds), "gpu_execution": False, "codegen": False,
                 "device_selection": None if self.device_selection is None else asdict(self.device_selection),
                 "selection_diagnostic": json.loads(self.selection_diagnostic_json), "middle_launch_path": self.middle_launch_path,
                 "persistent_cache": "disabled"}
+        if self.lowering_failure_json is not None:
+            payload.update(schema_version="kernel-ir-capture/v3", lowering_status="failed_after_middle",
+                           model_source="middle_ir", lowering_failure=json.loads(self.lowering_failure_json))
+        return payload
 
     def verify(self):
         """Do not permit stale checkpoint JSON to attest replaced live IR objects."""
         from tilelang import tvm
         snapshots = dict(self.object_snapshots)
-        for checkpoint, actual in (("source_prim_func", self.source_prim_func), ("source", self.source_module),
+        objects = (("source_prim_func", self.source_prim_func), ("source", self.source_module),
                                    ("middle", self.middle_module),
                                    ("normalized", self.middle_prim_func),
-                                   ("host", self.host_module), ("device", self.device_module)):
+                                   ("host", self.host_module), ("device", self.device_module))
+        partial = self.lowering_failure_json is not None
+        if partial:
+            if self.host_module is not None or self.device_module is not None or self.device_selection is not None:
+                raise CaptureError("CAPTURE_OBJECT_MISMATCH", "partial capture cannot carry final device artifacts")
+            objects = objects[:-2]
+        if set(snapshots) != {name for name, _ in objects}:
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "snapshot inventory differs from capture state")
+        for checkpoint, actual in objects:
             # Exact reserialization of the same immutable live object. Do not
             # use save/load structural_equal: layout-map free variables do not
             # roundtrip under map_free_vars=False in this compiler version.
@@ -246,7 +268,10 @@ class CapturedKernelIR:
         if len(self.source_module.functions) != 1 or tvm.ir.save_json(next(iter(self.source_module.functions.values()))) != snapshots["source_prim_func"]:
             raise CaptureError("CAPTURE_OBJECT_MISMATCH", "source PrimFunc differs from complete source module root")
         artifacts = dict(self.artifacts)
-        for name in ("source", "middle", "host", "device"):
+        expected_artifacts = {"source", "middle", "normalized", "lowering_failure"} if partial else {"source", "middle", "normalized", "host", "device"}
+        if set(artifacts) != expected_artifacts or len(artifacts) != len(self.artifacts):
+            raise CaptureError("CAPTURE_OBJECT_MISMATCH", "artifact inventory differs from capture state")
+        for name in (("source", "middle") if partial else ("source", "middle", "host", "device")):
             if artifacts[name] != snapshots[name]:
                 raise CaptureError("CAPTURE_OBJECT_MISMATCH", "artifact differs from module snapshot: " + name)
         normalized = tvm.ir.save_json(tvm.IRModule({"main": self.middle_prim_func}))
@@ -257,9 +282,28 @@ class CapturedKernelIR:
             raise CaptureError("CAPTURE_OBJECT_MISMATCH", "normalized middle differs from raw middle root")
         if middle_launch_path(mid) != self.middle_launch_path:
             raise CaptureError("CAPTURE_OBJECT_MISMATCH", "middle launch scope changed")
-        selection, diagnostic = optional_device_selection(self.host_module, self.device_module)
+        if partial:
+            failure = json.loads(self.lowering_failure_json)
+            if (self.lowering_failure_json != canonical_json(failure)
+                    or artifacts["lowering_failure"] != self.lowering_failure_json
+                    or failure.get("middle_sha256") != sha(artifacts["middle"])
+                    or set(failure) != {"exception_type", "reason", "pass_name", "middle_sha256"}
+                    or any(type(failure[key]) is not str or not failure[key]
+                           for key in ("exception_type", "reason", "pass_name"))
+                    or json.loads(self.compile_identity_json).get("capture_schema") != "kernel-ir-capture/v3"):
+                raise CaptureError("CAPTURE_OBJECT_MISMATCH", "invalid partial lowering evidence")
+            selection, diagnostic = None, _partial_device_diagnostic(failure)
+        else:
+            selection, diagnostic = optional_device_selection(self.host_module, self.device_module)
         if selection != self.device_selection or diagnostic != self.selection_diagnostic_json:
             raise CaptureError("CAPTURE_OBJECT_MISMATCH", "host/device selection changed")
+
+
+def _partial_device_diagnostic(failure):
+    return canonical_json({"reason_code": "LOWERING_AFTER_MIDDLE_FAILED",
+        "reason": f"{failure['exception_type']} at {failure['pass_name']}: {failure['reason']}; "
+                  "model uses middle IR only; executable kernel and runtime association are not established",
+        "host_functions": None, "device_functions": None})
 
 
 def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name=None,
@@ -283,35 +327,59 @@ def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name
         name = prim_func_name or str((prim_func.attrs or {}).get("global_symbol", "main"))
         module = tvm.IRModule({name: prim_func})
     source_json = tvm.ir.save_json(module)
-    snapshots, passes = [], []
+    snapshots, passes, active_passes = [], [], []
     @tvm.ir.instrument.pass_instrument
     class Capture:
         def run_before_pass(self, mod, info):
             passes.append(str(info.name))
+            active_passes.append(str(info.name))
             if info.name.split(".")[-1] == "LowerTileOp":
                 snapshots.append(tvm.ir.save_json(mod))
                 if len(snapshots) > 1:
                     raise CaptureError("CAPTURE_CHECKPOINT_AMBIGUOUS", "multiple LowerTileOp checkpoints")
+        def run_after_pass(self, mod, info):
+            if active_passes and active_passes[-1] == str(info.name):
+                active_passes.pop()
     if progress:
         progress("lowering")
+    failure = None
+    host = device = None
+    integrity_errors = []
+    capture_token = _ACTIVE_CAPTURE_ERRORS.set(integrity_errors)
     try:
         with tvm.transform.PassContext(opt_level=opt_level, config=config["pass_configs"], instruments=[Capture()]), target_obj:
             host, device, _, actual_target, actual_host = lower_to_host_device_ir(module, target=target_obj, target_host=host_obj)
+        if integrity_errors:
+            raise integrity_errors[0]
     except Exception as error:
-        # Diagnostics only: a lowering failure is never a middle-model fallback.
         artifacts = (("source", source_json),) + tuple(
             ("middle" if len(snapshots) == 1 else f"middle_candidate_{i}", value)
             for i, value in enumerate(snapshots))
         _retain_failure(error, artifacts, config, passes)
-        raise
+        if integrity_errors:
+            _retain_failure(integrity_errors[0], artifacts, config, passes)
+            if integrity_errors[0] is error:
+                raise
+            raise integrity_errors[0] from error
+        # Never recover before the checkpoint or from an ambiguous/invalid capture.
+        # Only optional *later* compiler work is abandoned; model input stays middle IR.
+        if len(snapshots) != 1 or isinstance(error, CaptureError):
+            raise
+        failure = {"exception_type": type(error).__name__, "reason": str(error) or type(error).__name__,
+                   "pass_name": active_passes[-1] if active_passes else "lower_to_host_device_ir.return",
+                   "middle_sha256": sha(snapshots[0])}
+        config["capture_schema"] = "kernel-ir-capture/v3"
+    finally:
+        _ACTIVE_CAPTURE_ERRORS.reset(capture_token)
     lowered = time.perf_counter()
     if len(snapshots) != 1:
         error = CaptureError("CAPTURE_CHECKPOINT_MISSING", "expected one pre-LowerTileOp checkpoint")
         _retain_failure(error, (("source", source_json), ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device))), config, passes)
         raise error
     middle = tvm.ir.load_json(snapshots[0])
-    raw_artifacts = (("source", source_json), ("middle", snapshots[0]),
-                     ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device)))
+    final_artifacts = (("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device))) if failure is None else (
+        ("lowering_failure", canonical_json(failure)),)
+    raw_artifacts = (("source", source_json), ("middle", snapshots[0]), *final_artifacts)
     from .capture_selection import middle_launch_path, optional_device_selection
     try:
         if len(middle.functions) != 1:
@@ -319,18 +387,22 @@ def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name
         mid = next(iter(middle.functions.values()))
         launch_path = middle_launch_path(mid)
         normalized = normalize_threads(mid, tvm)
-        selection, diagnostic = optional_device_selection(host, device)
+        selection, diagnostic = optional_device_selection(host, device) if failure is None else (None, _partial_device_diagnostic(failure))
     except CaptureError as error:
         _retain_failure(error, raw_artifacts, config, passes)
         raise
     artifacts = (("source", source_json), ("middle", snapshots[0]),
                  ("normalized", tvm.ir.save_json(tvm.IRModule({"main": normalized}))),
-                 ("host", tvm.ir.save_json(host)), ("device", tvm.ir.save_json(device)))
-    config["target"] = _plain(_target_without_host(actual_target).export())
-    config["target_host"] = _plain(actual_host.export())
+                 *final_artifacts)
+    if failure is None:
+        config["target"] = _plain(_target_without_host(actual_target).export())
+        config["target_host"] = _plain(actual_host.export())
+    objects = (("source_prim_func", prim_func), ("source", module), ("middle", middle),
+               ("normalized", normalized))
+    if failure is None:
+        objects += (("host", host), ("device", device))
     return CapturedKernelIR(prim_func, normalized, module, middle, host, device, selection, diagnostic, launch_path,
                             canonical_json(config), artifacts, tuple(passes),
                             (("lowering", lowered-start), ("capture_normalization", time.perf_counter()-lowered)),
-                            tuple((name, tvm.ir.save_json(func)) for name, func in
-                                  (("source_prim_func", prim_func), ("source", module), ("middle", middle),
-                                   ("normalized", normalized), ("host", host), ("device", device))))
+                            tuple((name, tvm.ir.save_json(func)) for name, func in objects),
+                            None if failure is None else canonical_json(failure))

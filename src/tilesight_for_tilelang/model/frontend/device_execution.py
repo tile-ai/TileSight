@@ -55,7 +55,9 @@ def select_device_execution(capture, source, parameters, buffer_shapes=None):
                                   "DEVICE_TARGET_UNSUPPORTED"}:
                 raise
             code, reason = error.code, str(error)
-    selection = KernelExecutionSelection("kernel-execution-selection/v1", source.bundle.semantic.kernel_id,
+    selection = KernelExecutionSelection(
+        "kernel-execution-selection/v2" if getattr(capture, "lowering_failure_json", None) is not None else "kernel-execution-selection/v1",
+        source.bundle.semantic.kernel_id,
         source.bundle.semantic.launch.id, capture.middle_launch_path,
         "adopted" if context is not None else "not_applied", code, reason,
         canonical_json(None if capture.device_selection is None else asdict(capture.device_selection)),

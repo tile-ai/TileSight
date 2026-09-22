@@ -25,7 +25,7 @@ class KernelExecutionSelection:
 
     def __post_init__(self):
         from tilesight_for_tilelang.contracts.codec.json import strict_json_loads
-        if self.schema_version != "kernel-execution-selection/v1" or self.status not in {"adopted", "not_applied"}:
+        if self.schema_version not in {"kernel-execution-selection/v1", "kernel-execution-selection/v2"} or self.status not in {"adopted", "not_applied"}:
             raise ValueError("invalid kernel execution selection version/status")
         if any(type(v) is not str or not v for v in (self.source_kernel_id, self.source_launch_id,
                 self.middle_launch_path, self.reason_code, self.reason)):
@@ -35,7 +35,13 @@ class KernelExecutionSelection:
             raise ValueError("adopted environment requires a device selection")
         if type(strict_json_loads(self.compile_identity_json)) is not dict:
             raise ValueError("kernel selection requires compiler identity")
-        if len(self.artifact_hashes) != 5 or set(dict(self.artifact_hashes)) != {"source", "middle", "normalized", "host", "device"}:
+        partial = self.schema_version == "kernel-execution-selection/v2"
+        expected = {"source", "middle", "normalized", "lowering_failure"} if partial else {"source", "middle", "normalized", "host", "device"}
+        if partial and (self.status != "not_applied" or selection is not None
+                        or self.reason_code != "LOWERING_AFTER_MIDDLE_FAILED"
+                        or strict_json_loads(self.compile_identity_json).get("capture_schema") != "kernel-ir-capture/v3"):
+            raise ValueError("partial middle capture cannot claim a device association")
+        if len(self.artifact_hashes) != len(expected) or set(dict(self.artifact_hashes)) != expected:
             raise ValueError("kernel selection requires complete capture artifacts")
         for value in (self.workload_digest, self.semantic_digest, *(h for _, h in self.artifact_hashes)):
             if type(value) is not str or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):

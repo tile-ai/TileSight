@@ -338,8 +338,8 @@ def test_formal_file_manifest_uses_exact_prepared_once(monkeypatch):
 
 
 def test_late_lowering_failure_never_builds_old_source(monkeypatch):
-    from tilelang.engine import lower as lower_function
     import importlib
+    from tilesight_for_tilelang.model import api
     lower_module = importlib.import_module("tilelang.engine.lower")
     original = lower_module.lower_to_host_device_ir
     calls = []
@@ -348,13 +348,18 @@ def test_late_lowering_failure_never_builds_old_source(monkeypatch):
         original(*args, **kwargs)
         raise RuntimeError("intentional failure after middle checkpoint")
     monkeypatch.setattr(lower_module, "lower_to_host_device_ir", late_failure)
-    monkeypatch.setattr("tilesight_for_tilelang.model.api.build_source_dag",
-                        lambda *a, **k: pytest.fail("lowering failure reached source builder"))
-    from tilesight_for_tilelang.model.api import prepare_source_primfunc
-    with pytest.raises(RuntimeError, match="intentional failure"):
-        prepare_source_primfunc(simple_prim(), kernel_id="copy", model_parameters={},
-                               target={"kind": "cuda", "arch": "sm_90a"})
+    original_build = api.build_source_dag
+    built = []
+    def build_middle(prim, **kwargs):
+        built.append(prim)
+        return original_build(prim, **kwargs)
+    monkeypatch.setattr(api, "build_source_dag", build_middle)
+    prepared = api.prepare_source_primfunc(simple_prim(), kernel_id="copy", model_parameters={},
+                                         target={"kind": "cuda", "arch": "sm_90a"})
     assert calls == [1]
+    assert len(built) == 1 and built[0].same_as(prepared.capture.middle_prim_func)
+    assert prepared.capture.lowering_failure_json is not None
+    assert prepared.source_dag.bundle.device_execution is None
 
 
 def test_v3_synthetic_observation_selects_capacity_without_double_margin(monkeypatch):
