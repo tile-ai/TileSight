@@ -4,7 +4,7 @@ from dataclasses import replace
 from functools import wraps
 
 from tilesight_for_tilelang.contracts import content_digest
-from tilesight_for_tilelang.contracts.source.transfer_modeling import TransferModelingPlan, TransferModelingSelection
+from tilesight_for_tilelang.contracts.source.transfer_modeling import TransferModelingPlan, TransferModelingSelection, COMPILER_PUBLICATION_PROTOCOL
 
 from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
 from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call_surface
@@ -164,7 +164,14 @@ def resolve_transfer_modeling(source, *, parameter_bindings=None, scalar_buffer_
     context = SourceBindingContext(
         tuple(SourceBinding(k, v, "python_parameter", (f"python:{k}",)) for k, v in sorted(parameters.items())), (),
         tuple(ScalarBufferValueBinding(k, v, "explicit_scalar_buffer", (k,)) for k, v in sorted((scalar_buffer_values or {}).items())))
-    return TransferModelingPlan(content_digest(semantic), content_digest(source.graph), tuple(records), content_digest(context))
+    from tilesight_for_tilelang.model.semantics.catalog.wait_publication import compiler_wait_publication
+    policy = (compiler_wait_publication(source)
+              if any(s.transport == "cp_async" and s.status == "selected" for s in records) else None)
+    if policy is not None:
+        records = [replace(s, completion_protocol=COMPILER_PUBLICATION_PROTOCOL)
+                   if s.transport == "cp_async" else s for s in records]
+    return TransferModelingPlan(content_digest(semantic), content_digest(source.graph), tuple(records), content_digest(context),
+                               "source-transfer-modeling/v2" if policy else "source-transfer-modeling/v1", policy)
 
 
 def unproved_transfer_requests(source, *, parameter_bindings=None, scalar_buffer_values=None):

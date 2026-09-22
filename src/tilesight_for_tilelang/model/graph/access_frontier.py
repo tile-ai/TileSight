@@ -1,4 +1,4 @@
-"""Bounded finite access proof for equal or disjoint concrete rectangles.
+"""Bounded finite access proof for exact concrete rectangles.
 
 The frontier proves completion ordering; it never inserts scheduling edges.
 Unsupported geometry or a broken frontier explicitly requests another proof.
@@ -8,6 +8,8 @@ from bisect import bisect_left
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
+from itertools import pairwise, product
+from math import prod
 
 _PRIVATE = {"fragment", "scalar_state", "local", "register"}
 _READS = {"read", "read_write", "atomic"}
@@ -161,6 +163,38 @@ def _prove_disjoint_rectangles(rectangles, pair_budget):
     return None
 
 
+def _partition_rectangles(rectangles, budget):
+    """Cut exact rectangles into disjoint cells, retaining original accesses.
+
+    ``budget`` is shared across buffer/private domains: unique cells and
+    original-access/cell memberships. No tensor elements are enumerated.
+    """
+    rank = len(next(iter(rectangles)))
+    boundaries = [sorted({x for r in rectangles for x in r[axis]}) for axis in range(rank)]
+    prepared = []
+    memberships = 0
+    for rectangle, group in rectangles.items():
+        segments = tuple(
+            tuple(pairwise(points[bisect_left(points, low):bisect_left(points, high) + 1]))
+            for points, (low, high) in zip(boundaries, rectangle)
+        )
+        memberships += prod(map(len, segments)) * len(group)
+        if memberships > budget[1]:
+            raise _QueryBudgetExceeded("access_partition_membership_budget")
+        prepared.append((segments, group))
+    cells = {}
+    for segments, group in prepared:
+        for cell in product(*segments):
+            if cell not in cells:
+                if len(cells) >= budget[0]:
+                    raise _QueryBudgetExceeded("access_partition_cell_budget")
+                cells[cell] = []
+            cells[cell].extend(group)
+    budget[0] -= len(cells)
+    budget[1] -= memberships
+    return cells
+
+
 def prove_access_frontier(
     projection,
     accesses,
@@ -172,6 +206,8 @@ def prove_access_frontier(
     max_query_visits=20_000_000,
     max_rectangle_pairs=4096,
     max_access_order_checks=2_000_000,
+    max_partition_cells=4096,
+    max_partition_memberships=200_000,
 ):
     """Prove all conflicts and latest read versions using ordered frontiers.
 
@@ -203,12 +239,15 @@ def prove_access_frontier(
     unresolved = []
     pair_budget = [max_rectangle_pairs]
     access_order_checks = 0
+    if max_partition_cells < 0 or max_partition_memberships < 0:
+        raise ValueError("access partition budgets must be nonnegative")
+    partition_budget = [max_partition_cells, max_partition_memberships]
 
     def result(applicable, reason="", witnesses=()):
         # Match the original proof's buffer-first, source-access-order records.
         reads = (
             tuple(
-                (access.instance_id, access.access_id, versions[position])
+                (access.instance_id, access.access_id, tuple(sorted(versions[position])))
                 for group in by_buffer.values()
                 for position, access in group
                 if position in versions
@@ -226,6 +265,8 @@ def prove_access_frontier(
                 ("access_count", len(accesses)),
                 ("rectangle_pairs", max_rectangle_pairs - pair_budget[0]),
                 ("access_order_checks", access_order_checks),
+                ("partition_cells", max_partition_cells - partition_budget[0]),
+                ("partition_memberships", max_partition_memberships - partition_budget[1]),
             ),
         )
 
@@ -244,12 +285,15 @@ def prove_access_frontier(
         by_buffer[access.buffer_id].append((position, access))
 
     def record_read(position, read, previous):
+        # One read may cover cells with different latest writers. A later
+        # cell must not overwrite earlier provenance or erase an empty cell.
+        sources = versions.setdefault(position, set())
         if previous is not None:
-            versions[position] = (previous.instance_id,)
+            sources.add(previous.instance_id)
         elif read.entry_version:
-            versions[position] = ("external_entry",)
+            sources.add("external_entry")
         else:
-            versions[position] = ("unresolved",)
+            sources.add("unresolved")
             unresolved.append(
                 f"read_version_unresolved:{read.instance_id}:{read.access_id}"
             )
@@ -298,6 +342,9 @@ def prove_access_frontier(
                 ].append((position, access))
             for rectangles in domains.values():
                 reason = _prove_disjoint_rectangles(tuple(rectangles), pair_budget)
+                if reason == "non_equal_overlapping_rectangles":
+                    rectangles = _partition_rectangles(rectangles, partition_budget)
+                    reason = None
                 if reason:
                     return result(False, reason)
                 for group in rectangles.values():

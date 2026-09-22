@@ -94,7 +94,9 @@ def test_prepared_work_is_consumed_once_and_one_finite_graph_is_built(monkeypatc
     assert result.source_work is options["prepared_work"]
 
 
-def test_contextual_binder_builds_only_selected_cta(monkeypatch):
+@pytest.mark.parametrize("sms,residency", [(132, 1), (1, 1), (1, 2), (132, 2)])
+@pytest.mark.parametrize("rejection", [None, "independence", "cluster", "observed"])
+def test_contextual_binder_builds_only_selected_cta(monkeypatch, sms, residency, rejection):
     from tests.test_contextual_cta_partition import fixture
     from tests.test_cta_work_census import work_for
     from tilesight_for_tilelang.model.graph import cta_memory_independence, synchronization
@@ -104,24 +106,38 @@ def test_contextual_binder_builds_only_selected_cta(monkeypatch):
     source = fixture().source_dag()
     source.quantity_context = None
     source.observed_inputs = None
+    if rejection == "observed":
+        source.observed_inputs = object()
+    if rejection == "cluster":
+        source.bundle = NS(semantic=source.bundle.semantic, device_execution=NS(cluster=(2,)))
     work = work_for(source)
     calls = []
-    arch = NS(sm_count=132)
+    arch = NS(sm_count=sms)
     loaded = NS(modules={"tilesight.arch.h200_sxm": NS(H200_SXM=lambda: NS(set_to_microbench=lambda: arch))})
-    monkeypatch.setattr(source_pipeline_grid, "source_launch_residency", lambda *a: ((2,), (32,), 1, {}))
+    spatial = {"selected_ctas_per_sm": residency}
+    monkeypatch.setattr(source_pipeline_grid, "source_launch_residency", lambda *a: ((2,), (32,), residency, spatial))
     @dataclass(frozen=True)
     class Proof:
-        status: str = "complete"
+        status: str = "incomplete" if rejection == "independence" else "complete"
     monkeypatch.setattr(cta_memory_independence, "prove_cta_memory_independence", lambda *a, **k: Proof())
     monkeypatch.setattr(work_module, "project_source_work", lambda *a, **k: (calls.append("work"), work)[1])
     monkeypatch.setattr(synchronization, "build_source_synchronization_plan",
                         lambda *a, **k: (calls.append(k["cta_coordinates"]), "selected-sync")[1])
     monkeypatch.setattr(module, "_bind_official_pipeline_costs", lambda *a, **k: k)
+    if rejection:
+        reason = {"independence": "cross_cta_access_unproved", "cluster": "singleton_cluster",
+                  "observed": "observed_inputs_not_supported"}[rejection]
+        with pytest.raises(ValueError, match=reason):
+            classes.bind_contextual_pipeline_costs(source, loaded)
+        assert calls == []
+        return
     result = classes.bind_contextual_pipeline_costs(source, loaded)
     assert calls == ["work", {"cta": 1}]
     assert result["prepared_work"] is work
     assert result["synchronization"] == "selected-sync"
     assert len(result["representative_workload"].ctas) == 2
+    assert result["quantity_context"]["source_residency"] == spatial
+    assert "all grid work units" in result["quantity_context"]["grid_composition_assumption"]
 
 
 @pytest.mark.parametrize("times,threshold,status", [

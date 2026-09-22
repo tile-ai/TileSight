@@ -438,6 +438,22 @@ class _SemanticExtractor:
             extractor_version=self.producer_version,
         )
 
+    def _control_source(self, occurrence_id: str, value: Any, name: str) -> FactSource:
+        """Retain original direct statement form before semantic normalization."""
+        source = self._source(occurrence_id)
+        statement = self.occurrence_nodes[occurrence_id]
+        path = self.occurrence_paths[occurrence_id]
+        parent_path = path.rpartition(".stmt[")[0]
+        parent = self.occurrence_index.statements.get(parent_path)
+        if (type(statement).__name__ == "Evaluate"
+                and type(parent).__name__ == "SeqStmt"
+                and type(value).__name__ == "Call" and statement.value.same_as(value)):
+            return replace(source, details={"direct_sequence_call": {
+                "schema": "evaluate-call-in-sequence/v1", "statement_path": path,
+                "sequence_path": parent_path, "call_identity": name,
+            }})
+        return source
+
     def _new_id(self, namespace: str) -> str:
         index = self.counts[namespace]
         self.counts[namespace] += 1
@@ -1975,7 +1991,7 @@ class _SemanticExtractor:
                 self._stable_id(
                     "control", occurrence_id, (external_callee or name, token_ids)
                 ),
-                self._source(occurrence_id),
+                self._control_source(occurrence_id, value, external_callee or name),
                 (occurrence_id,),
                 kind,
                 control_region_id,

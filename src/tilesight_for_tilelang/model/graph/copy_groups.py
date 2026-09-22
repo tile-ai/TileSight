@@ -54,7 +54,7 @@ class CopyGroups:
         self.uncommitted.clear()
 
     def wait(self, limit):
-        if type(limit) is not int or not 0 <= limit <= 7:
+        if type(limit) is not int or limit < 0:
             raise ValueError("invalid_cp_async_pending_limit")
         count = max(0, len(self.pending) - limit)
         released = tuple(request for group in self.pending[:count] for request in group)

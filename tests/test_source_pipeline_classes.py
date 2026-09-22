@@ -122,6 +122,36 @@ def test_class_payload_has_no_invented_ii():
     assert payload["schedule_kind"] == "finite_source_order_classes"
 
 
+@pytest.mark.parametrize("sms,residency", [(2, 1), (132, 2)])
+@pytest.mark.parametrize("complete", [True, False])
+def test_proved_partition_routes_multiwave_to_one_representative(monkeypatch, sms, residency, complete):
+    from dataclasses import replace
+    from tilesight_for_tilelang.model.backends.tilesight import source_pipeline_classes as classes
+    from tilesight_for_tilelang.model.graph import cta_execution
+
+    source, _ = source_fixture()
+    partition = partition_source_cta_execution(source)
+    if not complete:
+        partition = replace(partition, status="incomplete")
+    monkeypatch.setattr(cta_execution, "partition_source_cta_execution", lambda *a: partition)
+    arch = SimpleNamespace(sm_count=sms)
+    loaded = SimpleNamespace(modules={"tilesight.arch.h200_sxm": SimpleNamespace(
+        H200_SXM=lambda: SimpleNamespace(set_to_microbench=lambda: arch))})
+    monkeypatch.setattr(grid_module, "source_launch_residency", lambda *a: ((4,), (32,), residency, {}))
+    calls = []
+    marker = object()
+    monkeypatch.setattr(classes, "bind_contextual_pipeline_costs",
+                        lambda *a, **k: (calls.append((a, k)), marker)[1])
+    if not complete:
+        with pytest.raises(ValueError, match="source_cta_partition_incomplete"):
+            classes.bind_partitioned_pipeline_costs(source, loaded)
+        assert calls == []
+    else:
+        assert classes.bind_partitioned_pipeline_costs(source, loaded, parameter_bindings={"n": 1}) is marker
+        assert len(calls) == 1
+        assert calls[0][1]["parameter_bindings"] == {"n": 1}
+
+
 @pytest.mark.parametrize("valid_proof", [True, False])
 def test_execution_class_uses_finite_before_folding_and_preserves_zero_body_axes(monkeypatch, valid_proof):
     @dataclass(frozen=True)

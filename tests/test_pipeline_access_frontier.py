@@ -153,7 +153,7 @@ def test_matches_existing_source_data_proof(indices, widths):
     assert result.unresolved == dense.unresolved
 
 
-def test_partial_overwrite_requests_fallback_without_losing_dense_version_semantics():
+def test_partial_overwrite_preserves_dense_version_semantics_in_frontier():
     _, source, sync, projection = data_fixture(
         ("zero", "one", "zero"), widths=(4, 1, 4)
     )
@@ -164,9 +164,9 @@ def test_partial_overwrite_requests_fallback_without_losing_dense_version_semant
         dense.accesses,
         {b.id: b for b in source.bundle.semantic.buffers},
     )
-    assert not result.applicable
-    assert result.reason == "non_equal_overlapping_rectangles"
-    assert not result.read_versions
+    assert result.applicable
+    assert not result.unresolved
+    assert result.read_versions == dense.read_versions
 
 
 @pytest.mark.parametrize(

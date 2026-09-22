@@ -24,7 +24,7 @@ from tilesight_for_tilelang.model.semantics.catalog.surfaces import resolve_call
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
-from tilesight_for_tilelang.model.graph.actor_execution import actor_execution_steps
+from tilesight_for_tilelang.model.graph.actor_execution import actor_execution_steps, generic_prelude_regions, is_metadata_control
 from tilesight_for_tilelang.contracts.source.finite_state import FiniteStatePoint
 from tilesight_for_tilelang.contracts.source.iteration import InactiveRegionVisit, LoopVisit
 from tilesight_for_tilelang.model.values.iteration import ContextualLoopBounds
@@ -35,6 +35,8 @@ from tilesight_for_tilelang.model.graph.named_barriers import resolve_named_barr
 from tilesight_for_tilelang.model.graph.transfer_requests import request_gap, resolve_transfer_modeling
 from tilesight_for_tilelang.model.semantics.catalog.async_copy import is_managed_async_copy
 from tilesight_for_tilelang.model.graph.copy_groups import CopyGroups
+from tilesight_for_tilelang.contracts.source.synchronization import is_warp_aligned_actor_domain
+from tilesight_for_tilelang.contracts.source.transfer_modeling import PARTITION_WAIT_PUBLICATION_RULE
 
 
 
@@ -118,6 +120,7 @@ class _Builder:
         self.transfer_selections = {s.operation_id: s for s in self.transfer_modeling.selections}
         self.elected_domains = {}
         self.arrival_modes = {}
+        self.compiler_publication_adopted = False
 
     def elected_tma_members(self, op, selection, domain, participants, coordinates):
         """Prove one canonical election group; never identify the actual lane."""
@@ -370,6 +373,8 @@ class _Builder:
         for phase in self.phases_by_region[region_id]:
             if phase.actor_id != actor:
                 continue
+            if actor == "actor:generic" and is_metadata_control(control):
+                continue  # Still subject to requires_zero_work_metadata coverage.
             fact = region.operation_id or region.control_id
             if fact is None:
                 continue  # Loop bound/query facts do not issue GPU operations.
@@ -383,7 +388,7 @@ class _Builder:
             self.current_state.apply(self.ops[region.operation_id], coordinates)
         yield from self.walk_children(region, actor, coordinates, participants)
 
-    def actor(self, fragments):
+    def actor(self, fragments, initial_frontier=None):
         from tilesight_for_tilelang.model.graph.partition import partition_thread_coordinates
         partition = fragments[0]
         proved = partition_thread_coordinates(self.semantic, partition, self.resolver, index=self.index)
@@ -393,9 +398,10 @@ class _Builder:
         axis_ids, members = proved
         self.execute_actor(partition.actor_key, partition.region_id,
                            tuple(dict.fromkeys(e for p in fragments for e in p.evidence_ids)),
-                           axis_ids, members, tuple(p.region_id for p in fragments))
+                           axis_ids, members, tuple(p.region_id for p in fragments),
+                           initial_frontier=initial_frontier)
 
-    def full_cta(self):
+    def full_cta(self, region_roots=()):
         """One uniform source thread domain, not a fabricated warp partition."""
         axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
         if (not axes or any(type(a.extent) is not int or a.extent <= 0
@@ -404,10 +410,12 @@ class _Builder:
             raise ValueError("full_cta_thread_domain_unresolved")
         members = tuple(product(*(range(a.source.details["axis_min"],
                                         a.source.details["axis_min"] + a.extent) for a in axes)))
-        self.execute_actor("actor:generic", self.semantic.root_region_id,
-                           tuple(a.id for a in axes), tuple(a.id for a in axes), members)
+        return self.execute_actor("actor:generic", self.semantic.root_region_id,
+                           tuple(a.id for a in axes), tuple(a.id for a in axes), members,
+                           fragment_roots=region_roots)
 
-    def execute_actor(self, actor_id, root_region_id, evidence_ids, axis_ids, members, fragment_roots=()):
+    def execute_actor(self, actor_id, root_region_id, evidence_ids, axis_ids, members,
+                      fragment_roots=(), *, initial_frontier=None):
         if not members:
             return
         domain = ActorThreadDomain(
@@ -417,6 +425,16 @@ class _Builder:
             evidence_ids,
         )
         self.domains.append(domain)
+        thread_axes = {a.id: a for a in self.semantic.axes if a.kind == "thread_binding"}
+        group_x = tuple(a for a in axis_ids if a in thread_axes and thread_axes[a].binding_tag == "threadIdx.x")
+        group_axis = group_x[0] if len(group_x) == 1 else None
+        group_domain = bool(group_axis and is_warp_aligned_actor_domain(domain, group_axis)
+            and all(a in thread_axes and (a == group_axis or
+                thread_axes[a].extent == 1 and thread_axes[a].source.details.get("axis_min") == 0)
+                for a in axis_ids))
+        publication_policy = self.transfer_modeling.wait_publication_policy
+        partition_copy_allowed = bool(group_domain and publication_policy is not None
+            and publication_policy.rule_id == PARTITION_WAIT_PUBLICATION_RULE)
         lane = dict(zip(domain.axis_ids, members[0]))
         state = FiniteScalarState(
             self.resolver, domain.actor_id, domain.axis_ids, members,
@@ -425,7 +443,8 @@ class _Builder:
         self.states[domain.actor_id] = self.current_state = state
         def actor_actions():
             if actor_id == "actor:generic":
-                yield from self.walk(root_region_id, domain.actor_id, lane)
+                for root in fragment_roots or (root_region_id,):
+                    yield from self.walk(root, domain.actor_id, lane)
                 return
             for step in actor_execution_steps(self.semantic, self.graph,
                     fragment_roots or (root_region_id,), state=state, index=self.index):
@@ -433,7 +452,12 @@ class _Builder:
                     state.apply(self.ops[step.source_id], lane)
                 else:
                     yield from self.walk(step.source_id, domain.actor_id, lane)
-        frontier = {}
+        if initial_frontier is not None:
+            prefix_domain = next(d for d in self.domains if d.actor_id == "actor:generic")
+            if prefix_domain.axis_ids != axis_ids or not set(members) <= set(prefix_domain.participating_coordinates):
+                raise ValueError("generic_prelude_thread_domain_mismatch")
+        frontier = {p: initial_frontier[p] for p in members
+                    if initial_frontier is not None and p in initial_frontier}
         pending_groups = []
         pending_copies = []
         copy_groups = CopyGroups()
@@ -539,13 +563,16 @@ class _Builder:
                         raise ValueError("invalid_named_barrier_contract")
                     barrier, slot, contribution = f"named:{bid}", 0, len(participants)
             elif protocol == "cp_async_wait_group":
-                if domain.actor_id != "actor:generic" or len(tokens) != 1:
+                if (domain.actor_id != "actor:generic" and not partition_copy_allowed) or len(tokens) != 1:
                     raise ValueError(f"unsupported_cp_async_wait_scope_or_limit:{fact_id}")
                 limit = self.exact(tokens[0], region, coordinates)
-                if type(limit) is not int or not 0 <= limit <= 7 or (implicit_copy_seen and limit != 0):
+                if type(limit) is not int or limit < 0 or (implicit_copy_seen and limit != 0):
                     raise ValueError(f"unsupported_cp_async_wait_scope_or_limit:{fact_id}")
             elif protocol in {"cp_async_issue", "cp_async_commit_group"}:
-                if domain.actor_id != "actor:generic":
+                # An empty commit belongs to these participating threads, not
+                # necessarily the whole CTA. Issues still require the actor's
+                # complete domain and the separately checked publication policy.
+                if protocol == "cp_async_issue" and domain.actor_id != "actor:generic" and not partition_copy_allowed:
                     raise ValueError("cp_async_partitioned_thread_domain_unsupported")
                 if protocol == "cp_async_commit_group" and tokens:
                     raise ValueError("cp_async_commit_requires_no_arguments")
@@ -587,6 +614,17 @@ class _Builder:
                             raise ValueError(f"tma_elected_arrival_expected_count_mismatch:{fact_id}:1/{expected}")
                         arrival_members = elected
                         contribution = len(elected)
+            group_completions = ()
+            publication_evidence = ()
+            if protocol == "cp_async_wait_group":
+                group_completions = copy_groups.wait(limit)
+                policy = self.transfer_modeling.wait_publication_policy
+                if (policy is not None and fact_id in policy.eligible_control_ids
+                        and (domain.actor_id == "actor:generic" or partition_copy_allowed) and participants == members
+                        and explicit_commit_seen and not implicit_copy_seen and copy_groups.completed):
+                    publication_evidence = (*policy.evidence_ids,
+                        *(("compiler-publication-thread-axis:" + group_axis,)
+                          if domain.actor_id != "actor:generic" else ()))
             iteration = tuple(
                 sorted((a, v) for a, v in coordinates.items() if a not in lane)
             )
@@ -607,7 +645,7 @@ class _Builder:
                 expected,
                 limit,
                 iteration,
-                (fact_id, region, *(tokens or ()),
+                (fact_id, region, *(tokens or ()), *publication_evidence,
                  *(("transfer-selection:" + self.transfer_digest, *selection.evidence_ids)
                    if selection is not None else ())),
                 participants,
@@ -651,8 +689,15 @@ class _Builder:
                 for completion in pending_copies:
                     self.edge(completion, done, "cp_async_thread_group_wait", (fact_id,))
                 pending_copies.clear()
-                for completion in copy_groups.wait(limit):
+                for completion in group_completions:
                     self.edge(completion, done, "cp_async_committed_group_wait", (fact_id,))
+                if publication_evidence:
+                    for request in copy_groups.completed:
+                        self.edge(request.completion, done,
+                                  "compiler_full_cta_wait_publication" if domain.actor_id == "actor:generic" else "compiler_actor_wait_publication",
+                                  (fact_id, *publication_evidence))
+                    copy_groups.publish()
+                    self.compiler_publication_adopted = True
             elif protocol == "wgmma_wait_group":
                 completed = max(0, len(pending_groups) - limit)
                 for completion in pending_groups[:completed]:
@@ -715,6 +760,34 @@ class _Builder:
             self.unresolved.append(f"unarrived_tma_transactions:{domain.actor_id}")
         if unnotified_scoped_copies:
             self.unresolved.append(f"unnotified_async_scope_copies:{domain.actor_id}")
+        return frontier
+
+    def validate_prelude_barrier_cut(self, prefix_actions):
+        """Do not reset a barrier generation when the execution domain changes.
+
+        Only a one-shot prefix arrival followed by generation-zero actor waits
+        is supported across this cut. Inspect resolved actions, not spellings.
+        """
+        prefix = defaultdict(list)
+        suffix = defaultdict(list)
+        for action in prefix_actions:
+            if action.barrier_identity is not None:
+                prefix[(action.barrier_identity, action.slot)].append(action)
+        for action in self.actions[len(prefix_actions):]:
+            if action.barrier_identity is not None:
+                suffix[(action.barrier_identity, action.slot)].append(action)
+        for key in prefix.keys() & suffix.keys():
+            before, after = prefix[key], suffix[key]
+            contributors = [a for a in before if a.contribution_count]
+            waits_by_actor = defaultdict(list)
+            for action in after:
+                waits_by_actor[action.actor_id].append(action)
+            if (any(a.kind not in {"tma_submit", "mbarrier_arrive"} for a in before)
+                    or not contributors
+                    or any(len(rows) != 1 or rows[0].kind != "mbarrier_wait"
+                           or rows[0].parity != 0 for rows in waits_by_actor.values())
+                    or sum(a.contribution_count for a in contributors) != before[0].expected_arrivals):
+                raise ValueError(f"generic_prelude_barrier_generation_cut_unsupported:{key[0]}:{key[1]}")
 
     def finish(self):
         generations = []
@@ -823,6 +896,10 @@ class _Builder:
                 "allocated mbarriers begin at phase zero",
                 "TileLang 0.1.12 explicit WGMMA tile-op commits one asynchronous group",
                 "finite event proof; no latency or periodic projection",
+                *(("Managed-copy waits recorded with compiler-publication-rule evidence use the registered compiler's later shared publication within the proved participating actor; no device barrier was directly observed."
+                    if self.transfer_modeling.wait_publication_policy.rule_id == PARTITION_WAIT_PUBLICATION_RULE else
+                    "Full-CTA managed-copy waits recorded with compiler-publication-rule evidence use the registered compiler's later shared publication; no device barrier was directly observed.",
+                   ) if self.compiler_publication_adopted else ()),
                 *(("named barrier source occurrence counting; unique finite grouping and real reset-order certificate",
                    ) if named_stats is not None else ()),
                 *((
@@ -864,13 +941,22 @@ def build_source_synchronization_plan(
                 raise ValueError(f"{selection.reason}:{selection.operation_id}")
         builder.collect_contracts()
         partitions = infer_warp_specialized_partitions(builder.semantic)
+        prefix_actions, initial_frontier = (), None
         if not partitions:
             if plan.active or builder.scoped_copies or builder.managed_copies or any(o.call_identity == "tl.tileop.async_copy" for o in builder.semantic.operations) or any(c.control_identity == "tirx.ptx_commit_group" for c in builder.semantic.controls):
                 builder.full_cta()
             else:
                 builder.unresolved.append("explicit_thread_partitions_not_proved")
+        else:
+            roots = generic_prelude_regions(builder.semantic, builder.graph,
+                tuple(p.region_id for p in partitions), index=builder.index)
+            if roots:
+                initial_frontier = builder.full_cta(roots)
+                prefix_actions = tuple(builder.actions)
         for fragments in ordered_actor_fragments(builder.semantic, partitions):
-            builder.actor(fragments)
+            builder.actor(fragments, initial_frontier)
+        if prefix_actions:
+            builder.validate_prelude_barrier_cut(prefix_actions)
     except ValueError as exc:
         builder.expansion_complete = False
         builder.unresolved.append(str(exc))

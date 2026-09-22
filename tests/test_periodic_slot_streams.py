@@ -20,6 +20,7 @@ def stream(slots=(0, 1, 2), allocation=6, lag=0):
                 NS(
                     event_id=f"{actor}:{i}",
                     actor_id=actor,
+                    source_fact_id=actor,
                     iteration_coordinates=coords,
                 )
             )
@@ -29,6 +30,7 @@ def stream(slots=(0, 1, 2), allocation=6, lag=0):
                 barrier_identity="storage",
                 slot=slots[i % len(slots)],
                 generation_number=i // len(slots),
+                arrival_event_ids=(),
                 async_completion_event_ids=(f"producer:{i}",),
                 waiting_event_ids=(f"consumer:{i}",),
             )

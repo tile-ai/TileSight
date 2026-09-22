@@ -17,7 +17,7 @@ from tilesight_for_tilelang.model.graph.partition import (
 )
 from tilesight_for_tilelang.model.values.finite_state import FiniteScalarState
 from tilesight_for_tilelang.model.values.iteration import ContextualLoopBounds
-from tilesight_for_tilelang.model.graph.actor_execution import actor_execution_steps
+from tilesight_for_tilelang.model.graph.actor_execution import actor_execution_steps, generic_prelude_regions
 
 
 class _ExitLoop(Exception):
@@ -63,7 +63,13 @@ class _Census:
                 self.amounts[item.operation_id] = (compute.flops, access.read_bytes, access.write_bytes)
         entry_regions = {r for phase in source.graph.phases if phase.actor_id == "actor:generic"
                          for r in phase.semantic_region_ids}
-        self.entries = tuple(sorted((op for op in self.semantic.operations if op.region_id in entry_regions),
+        self.prelude_roots = generic_prelude_regions(self.semantic, source.graph,
+            tuple(p.region_id for p in self.partitions), index=self.index)
+        covered = {op.id for op in self.semantic.operations if any(
+            root == op.region_id or root in self.index.ancestor_ids[op.region_id]
+            for root in self.prelude_roots)}
+        self.entries = tuple(sorted((op for op in self.semantic.operations
+                                     if op.region_id in entry_regions and op.id not in covered),
                                     key=lambda op: self.query.preorder[op.region_id]))
         self.budget = iteration_budget
         self.statistics = Counter()
@@ -158,8 +164,9 @@ class _Census:
         self.state = FiniteScalarState(self.bound, actor, thread_axes, members,
                                       expression_roots=self.bounds.expression_roots)
         self.loop_stack = []
-        if not self.partitions:
-            self.walk(root, lane, self.members)
+        if not self.partitions or actor == "actor:generic":
+            for rid in fragment_roots or (root,):
+                self.walk(rid, lane, self.members)
             return
         for step in actor_execution_steps(self.semantic, self.source.graph,
                 fragment_roots or (root,), state=self.state, index=self.index):
@@ -171,6 +178,16 @@ class _Census:
     def row(self, coordinates):
         self.bound = self.query.at_axis_values(dict(coordinates))
         self.counts, self.iterations = Counter(), 0
+        if not self.partitions or self.prelude_roots:
+            axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
+            if (not axes or any(type(a.extent) is not int or a.extent <= 0
+                    or type(a.source.details.get('axis_min')) is not int for a in axes)
+                    or prod(a.extent for a in axes) > 4096):
+                raise ValueError("cta_census_thread_domain_unresolved")
+            members = tuple(product(*(range(a.source.details['axis_min'], a.source.details['axis_min'] + a.extent)
+                                      for a in axes)))
+            self.actor_walk("actor:generic", self.semantic.root_region_id, tuple(a.id for a in axes), members,
+                            fragment_roots=self.prelude_roots)
         if self.partitions:
             for op in self.entries:
                 if (self.index.branch_conditions[op.region_id]
@@ -187,15 +204,6 @@ class _Census:
                     raise ValueError("cta_census_actor_domain_unresolved:" + partition.actor_key)
                 self.actor_walk(partition.actor_key, partition.region_id, *domain,
                                 fragment_roots=tuple(p.region_id for p in fragments))
-        else:
-            axes = tuple(a for a in self.semantic.axes if a.kind == "thread_binding")
-            if (not axes or any(type(a.extent) is not int or a.extent <= 0
-                    or type(a.source.details.get('axis_min')) is not int for a in axes)
-                    or prod(a.extent for a in axes) > 4096):
-                raise ValueError("cta_census_thread_domain_unresolved")
-            members = tuple(product(*(range(a.source.details['axis_min'], a.source.details['axis_min'] + a.extent)
-                                      for a in axes)))
-            self.actor_walk("actor:generic", self.semantic.root_region_id, tuple(a.id for a in axes), members)
         phase_counts = []
         for phase, operations in self.phase_operations.items():
             counts = {self.counts[op] for op in operations}

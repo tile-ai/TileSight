@@ -57,10 +57,75 @@ def test_slots_can_overlap_in_flight_but_not_alias():
         groups.issue("overwrite.done", (rect(0),))
 
 
-@pytest.mark.parametrize("limit", [-1, 8, True, 0.5])
+@pytest.mark.parametrize("limit", [-1, True, 0.5])
 def test_invalid_wait_limit(limit):
     with pytest.raises(ValueError):
         CopyGroups().wait(limit)
+
+
+@pytest.mark.parametrize("limit", [8, 9, 16, 1000000])
+def test_large_wait_count_keeps_recent_groups_pending(limit):
+    groups = CopyGroups()
+    groups.issue("first", (rect(0),))
+    groups.commit()
+    # Fewer and exactly N groups: neither wait nor publication completes first.
+    assert groups.wait(limit) == ()
+    for _ in range(min(limit - 1, 16)):
+        groups.commit()
+    assert groups.wait(limit) == ()
+    groups.publish()
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(0),))
+    if limit <= 16:
+        groups.commit()  # N+1 groups; even empty commits retain their ordinal.
+        assert groups.wait(limit) == ("first",)
+        assert groups.wait(limit) == ()
+        groups.publish()
+        groups.check_accesses((rect(0),))
+    groups.issue("not_committed", (rect(1),))
+    groups.wait(0)
+    groups.publish()
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(1),))
+
+
+@pytest.mark.parametrize("limit", [8, 9, 16])
+def test_large_wait_retains_exactly_recent_nonempty_groups(limit):
+    groups = CopyGroups()
+    for i in range(limit + 2):
+        groups.issue(str(i), (rect(i),))
+        groups.commit()
+    assert groups.wait(limit) == ("0", "1")
+    groups.publish()
+    groups.check_accesses((rect(0), rect(1)))
+    with pytest.raises(ValueError, match="publication"):
+        groups.check_accesses((rect(2),))
+    assert groups.wait(0) == tuple(str(i) for i in range(2, limit + 2))
+    groups.publish()
+    assert not groups.unfinished
+
+
+@pytest.mark.parametrize("limit", [8, 9, 16])
+def test_real_explicit_wait_accepts_large_group_count(limit):
+    pytest.importorskip("tilelang")
+    import tilelang.language as T
+    from tilesight_for_tilelang.model.analysis import build_source_dag
+    from tilesight_for_tilelang.model.graph.synchronization import build_source_synchronization_plan
+
+    @T.prim_func
+    def kernel(X: T.Tensor((32,), "float32"), Y: T.Tensor((32,), "float32")):
+        with T.Kernel(1, threads=32):
+            A = T.alloc_shared((32,), "float32")
+            T.copy(X, A, annotations={"no_implicit_async_commit_wait": 1})
+            T.ptx_commit_group()
+            for _ in T.unroll(limit):
+                T.ptx_commit_group()
+            T.ptx_wait_group(limit)
+            T.sync_threads()
+            T.copy(A, Y)
+
+    sync = build_source_synchronization_plan(build_source_dag(kernel, kernel_id="large-wait"))
+    assert sync.synchronization_status == "complete", sync.unresolved
 
 
 def managed_source(*, separate_groups=False, wait=0, barrier=True, commit=True):

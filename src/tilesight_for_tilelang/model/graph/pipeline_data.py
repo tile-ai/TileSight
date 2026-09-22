@@ -23,6 +23,7 @@ from tilesight_for_tilelang.model.graph.ordered_async import (
     build_ordered_async_relations,
 )
 from tilesight_for_tilelang.model.queries.access_effects import instance_access_kind
+from tilesight_for_tilelang.model.queries.access_images import aligned_divmod_rectangle
 from tilesight_for_tilelang.model.queries.semantics import SourceSemanticIndex
 from tilesight_for_tilelang.model.values.resolver import WorkloadValueResolver
 
@@ -36,6 +37,9 @@ def _rectangular_intervals(access, operation, query, domain, cache, scope):
     """
     if len(access.index_root_ids) != len(access.region_shape):
         raise ValueError("access_rank_mismatch")
+    fused = aligned_divmod_rectangle(access, operation, query, domain, scope)
+    if fused is not None:
+        return fused
     intervals, dimension_factors = [], []
     for expression, width in zip(access.index_root_ids, access.region_shape):
         if type(width) is not int or width <= 0:

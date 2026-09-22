@@ -298,7 +298,9 @@ def test_cost_binding_rejects_unclosed_accounting(official, monkeypatch, failure
     )
 
     ir = official.modules["tilesight.tilesight_new_api.ir"]
-    source = SimpleNamespace(graph=SimpleNamespace(phases=(SimpleNamespace(id="p"),)), observed_inputs=None)
+    from tilesight_for_tilelang.contracts.schema import KernelPlan, VNEXT_SCHEMA_VERSION
+    source = SimpleNamespace(graph=SimpleNamespace(phases=(SimpleNamespace(id="p"),)), observed_inputs=None,
+        bundle=SimpleNamespace(semantic=KernelPlan(VNEXT_SCHEMA_VERSION, "cost-test", "root")))
     work = SimpleNamespace(
         phases=(
             SimpleNamespace(
@@ -326,7 +328,7 @@ def test_cost_binding_rejects_unclosed_accounting(official, monkeypatch, failure
     )
     monkeypatch.setattr(module, "_require_uniform_time_counts", lambda _: None)
     synchronization = empty_source_synchronization()
-    monkeypatch.setattr(module, "build_source_synchronization_plan", lambda _: synchronization)
+    monkeypatch.setattr(module, "build_source_synchronization_plan", lambda *a, **k: synchronization)
     monkeypatch.setattr(module, "project_source_event_phases", lambda *a: None)
     monkeypatch.setattr(
         module,

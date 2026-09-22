@@ -61,6 +61,30 @@ def test_zero_compute_keeps_lexicographic_tie_not_largest_memory():
     assert any('zero_compute_selection' in a for a in result.assumptions)
 
 
+@pytest.mark.parametrize('role', ['synchronization', 'synchronization_attribute', 'unknown_role'])
+def test_sync_attributes_do_not_become_work_quantities_but_remain_in_identity(role):
+    from tilesight_for_tilelang.vnext_schema import PrimitiveArgument, PrimitiveCallPayload
+    f = fixture()
+    source = f.source_dag()
+    baseline = count_source_cta_work(source, work=work_for(source))
+    results = []
+    for value in (0, 1):
+        op = f.ops[0]
+        payload = op.primitive_payload or PrimitiveCallPayload('test', 'test', ())
+        f.ops[0] = replace(op, primitive_payload=replace(payload, arguments=(
+            PrimitiveArgument('opaque_sync_policy', role, literal=value),)))
+        source = f.source_dag()
+        result = count_source_cta_work(source, work=work_for(source))
+        results.append(result)
+        if role == 'unknown_role':
+            assert result.status == 'incomplete'
+            assert any('unknown_work_argument_role' in e for e in result.unresolved)
+        else:
+            assert result.status == 'complete', result.unresolved
+            assert result.ctas == baseline.ctas
+    assert results[0].semantic_digest != results[1].semantic_digest
+
+
 def test_nested_break_targets_only_inner_loop():
     f = fixture()
     wrap(f, 'time', 'inner', 4)

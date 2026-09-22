@@ -72,7 +72,7 @@ class _WorkConditions:
                     numeric = operation.kind in {"arithmetic", "elementwise"} or (
                         call is not None and set(call.effect_set) <= {"pure_arithmetic", "conversion", "sfu"})
                     for argument in operation.primitive_payload.arguments:
-                        if argument.role in {"read", "write", "read_write", "value", "synchronization",
+                        if argument.role in {"read", "write", "read_write", "value", "synchronization", "synchronization_attribute",
                                              "buffer", "buffer_region"}:
                             continue
                         if argument.role == "scalar" and numeric:

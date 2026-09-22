@@ -17,6 +17,9 @@ from tilesight_for_tilelang.contracts import content_digest
 class PeriodicFoldingGapReason(Enum):
     NESTED_ASYNC_TIME_AXES = "nested_async_time_axes_not_aligned"
     NESTED_INSTANCE_TIME_COORDINATES = "nested_instance_time_coordinates_not_supported"
+    UNALIGNED_INSTANCE_TIME_AXIS = "finite_instance_has_unaligned_time_axis"
+    NO_UNIQUE_REPEATED_ASYNC_AXIS = "one_repeated_async_time_axis_per_actor_required"
+    INSUFFICIENT_PERIODIC_WINDOWS = "insufficient_complete_periodic_windows"
 
 
 class PeriodicFoldingCapabilityGap(ValueError):
@@ -35,28 +38,11 @@ class PeriodicFoldingCapabilityGap(ValueError):
 
 
 
-def _align_coordinates(synchronization):
-    events = {e.event_id: e for e in synchronization.events}
-    candidates = defaultdict(set)
-    for action in synchronization.actions:
-        # A consumer can wait for asynchronous data and then perform ordinary
-        # synchronous work. Its loop is still part of the same pipeline.
-        if action.kind not in {"tma_submit", "wgmma_submit_group", "mbarrier_wait"}:
-            continue
-        if len(action.iteration_coordinates) > 1:
-            raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NESTED_ASYNC_TIME_AXES)
-        if action.iteration_coordinates:
-            candidates[action.actor_id].add(action.iteration_coordinates[0][0])
-    if not candidates or any(len(axes) != 1 for axes in candidates.values()):
-        raise ValueError("one_repeated_async_time_axis_per_actor_required")
-    required = {(actor, next(iter(axes))) for actor, axes in candidates.items()}
+def _proved_alignments(synchronization, events, required, streams):
+    """Validate every actual iteration; grouping never creates a handoff."""
     contracts = {c.barrier_buffer_id: c for c in synchronization.contracts}
-    generations = defaultdict(list)
-    for generation in synchronization.generations:
-        if generation.async_completion_event_ids and generation.waiting_event_ids:
-            generations[generation.barrier_identity].append(generation)
     valid = []
-    for identity, groups in sorted(generations.items()):
+    for identity, groups in streams:
         # Identity includes CTA ownership; resolve it through source annotations.
         contract = next(
             (
@@ -113,11 +99,73 @@ def _align_coordinates(synchronization):
             )
         else:
             valid.append((identity, tuple(mappings)))
+    return valid
+
+
+def _source_channels(synchronization, events):
+    """Candidate channels in a packed array, keyed by real endpoint origins.
+
+    Slot and generation numbers remain untouched. Different source identities
+    cannot donate missing generations to each other just by sharing an array.
+    """
+    def origins(ids):
+        return tuple(sorted({
+            (events[e].source_fact_id, events[e].actor_id,
+             tuple(a for a, _ in events[e].iteration_coordinates))
+            for e in ids
+        }))
+
+    channels = defaultdict(list)
+    for g in synchronization.generations:
+        key = (g.barrier_identity, origins(g.arrival_event_ids),
+               origins(g.async_completion_event_ids), origins(g.waiting_event_ids))
+        channels[key].append(g)
+    return channels
+
+
+def _coordinate_alignment(synchronization):
+    events = {e.event_id: e for e in synchronization.events}
+    candidates = defaultdict(set)
+    for action in synchronization.actions:
+        # A consumer can wait for asynchronous data and then perform ordinary
+        # synchronous work. Its loop is still part of the same pipeline.
+        if action.kind not in {"tma_submit", "wgmma_submit_group", "mbarrier_wait"}:
+            continue
+        if len(action.iteration_coordinates) > 1:
+            raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NESTED_ASYNC_TIME_AXES)
+        if action.iteration_coordinates:
+            candidates[action.actor_id].add(action.iteration_coordinates[0][0])
+    if not candidates or any(len(axes) != 1 for axes in candidates.values()):
+        raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.NO_UNIQUE_REPEATED_ASYNC_AXIS)
+    required = {(actor, next(iter(axes))) for actor, axes in candidates.items()}
+    generations = defaultdict(list)
+    for g in synchronization.generations:
+        if g.async_completion_event_ids and g.waiting_event_ids:
+            generations[g.barrier_identity].append(g)
+    valid = _proved_alignments(synchronization, events, required, sorted(generations.items()))
+    if valid:
+        return (*valid[0], None)
+
+    channels = _source_channels(synchronization, events)
+    valid = _proved_alignments(synchronization, events, required, (
+        (key[0], groups) for key, groups in sorted(channels.items())
+        if all(g.async_completion_event_ids and g.waiting_event_ids for g in groups)
+    ))
     if not valid:
         raise ValueError("no_barrier_links_all_repeated_actor_axes")
+    # Include both data-ready and reuse-ready channels in the candidate period.
+    # The exhaustive finite interior node/edge test below remains decisive.
+    period = lcm(*(len({g.slot for g in groups}) for groups in channels.values()
+                   if any(g.generation_number > 0 for g in groups)))
     # Alternatives may align another data stream (e.g. a one-step lag). Identity
     # is merely a deterministic choice among independently proved coordinates.
-    return valid[0]
+    return (*valid[0], period)
+
+
+def _align_coordinates(synchronization):
+    """Compatibility view of the proved coordinates, without period selection."""
+    identity, coordinates, _ = _coordinate_alignment(synchronization)
+    return identity, coordinates
 
 
 def fold_source_pipeline(synchronization, projection, data_proof):
@@ -128,7 +176,7 @@ def fold_source_pipeline(synchronization, projection, data_proof):
         projection
     ) or projection.synchronization_digest != content_digest(synchronization):
         raise ValueError("pipeline proof input identity mismatch")
-    anchor, coordinates = _align_coordinates(synchronization)
+    anchor, coordinates, channel_period = _coordinate_alignment(synchronization)
     by_axis = {c.axis_id: c for c in coordinates}
     if len(by_axis) != len(coordinates):
         raise ValueError("shared_axis_identity_across_actor_domains")
@@ -151,6 +199,8 @@ def fold_source_pipeline(synchronization, projection, data_proof):
             )
         )
     )
+    if channel_period is not None:
+        period = channel_period
     normalized = {}
     windows = defaultdict(list)
     axis_values = defaultdict(set)
@@ -163,7 +213,7 @@ def fold_source_pipeline(synchronization, projection, data_proof):
         axis, value = node.iteration_coordinates[0]
         coordinate = by_axis.get(axis)
         if coordinate is None:
-            raise ValueError("finite_instance_has_unaligned_time_axis")
+            raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.UNALIGNED_INSTANCE_TIME_AXIS)
         q = value + coordinate.offset
         if node.actor_id != "cta.join":
             if node.actor_id != coordinate.actor_id:
@@ -200,7 +250,7 @@ def fold_source_pipeline(synchronization, projection, data_proof):
     last -= max(0, -min(distances, default=0))
     verified = tuple(range(first, last + 1))
     if len(verified) < 2:
-        raise ValueError("insufficient_complete_periodic_windows")
+        raise PeriodicFoldingCapabilityGap(PeriodicFoldingGapReason.INSUFFICIENT_PERIODIC_WINDOWS)
     reference = verified[0]
     nodes_pattern = Counter(windows[reference])
     edges_pattern = Counter(edge_windows[reference])

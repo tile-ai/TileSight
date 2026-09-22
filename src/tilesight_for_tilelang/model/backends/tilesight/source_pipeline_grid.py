@@ -265,9 +265,10 @@ def model_source_pipeline_grid(
     if census is not None:
         amounts = [row.compute_flops for row in census.ctas]
         assumptions += census.assumptions + (
-            "single-wave completion uses the max-compute representative CTA; other CTA latencies are not evaluated",
+            "all grid work units use the max-compute representative CTA Timing; other CTA latencies are not evaluated",
         )
         workload_evidence = {
+            "grid_composition_assumption": "representative CTA Timing with original grid and residency; official resource_bound composition",
             "representative_workload": asdict(census),
             "cta_workload_summary": {
                 "cta_count": len(amounts), "minimum_flops": min(amounts),

@@ -227,7 +227,7 @@ def test_source_entry_work_is_proved_or_rejected_without_inventing_actor_state(d
     result = partition_source_cta_execution(source, synchronization_plans=plans)
     if dynamic:
         assert result.status == "incomplete"
-        assert "contextual_entry_work_requires_execution_context:phase:entry" in result.work_context_unresolved
+        assert "contextual_work_quantity_differs_from_static:entry.argument.size[0]" in result.work_context_unresolved
     else:
         assert result.status == "complete", result.work_context_unresolved
         proof = next(p for p in result.phase_work_proofs if p.phase_id == "phase:entry")

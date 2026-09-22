@@ -512,9 +512,9 @@ class WorkloadValueResolver:
                 or op is None
             ):
                 continue
-            if self.region_disabled(op.region_id, stack):
-                continue
             if self.preorder.get(op.region_id, -1) >= self.preorder.get(region_id, 0):
+                continue
+            if self.region_disabled(op.region_id, stack):
                 continue
             writers.append((op, other))
         for op, write in sorted(
@@ -612,8 +612,6 @@ class WorkloadValueResolver:
                 or other.access_kind not in {"write", "read_write", "atomic"}
             ):
                 continue
-            if self.region_disabled(op.region_id, stack):
-                continue
             shared = self.ancestors.get(op.region_id, set()) & self.ancestors.get(
                 region_id, set()
             )
@@ -621,6 +619,8 @@ class WorkloadValueResolver:
                 self.regions[r].kind in {"loop", "pipelined_loop", "persistent_loop"}
                 for r in shared
             ):
+                if self.region_disabled(op.region_id, stack):
+                    continue
                 return QuantityValue(
                     facts=(access.id, other.id), reason="loop_carried_state"
                 )

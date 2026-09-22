@@ -18,6 +18,21 @@ from tilesight_for_tilelang.vnext_schema import (
 )
 
 
+@pytest.mark.parametrize('role', ['synchronization', 'synchronization_attribute'])
+def test_block_dependent_sync_attribute_remains_a_sync_rejection(role):
+    from tilesight_for_tilelang.vnext_schema import PrimitiveArgument, PrimitiveCallPayload
+    source, _ = source_fixture()
+    op = source.bundle.semantic.operations[0]
+    payload = op.primitive_payload or PrimitiveCallPayload('test', 'test', ())
+    changed = replace(op, primitive_payload=replace(payload, arguments=(
+        PrimitiveArgument('policy', role, ('var:block',)),)))
+    source.bundle.semantic = replace(source.bundle.semantic,
+        operations=(changed, *source.bundle.semantic.operations[1:]))
+    result = partition_source_cta_execution(source)
+    assert result.status == 'incomplete'
+    assert any('block_dependent_synchronization_value' in e for e in result.unresolved)
+
+
 def source_fixture(*, grid=4, outer=3, inner=2, limit=9, parity=False, state=False):
     f = fixture()
     for name, value in (

@@ -5,7 +5,7 @@ from types import UnionType
 from typing import get_args, get_origin
 from .finite_state import FiniteScalarWrite, FiniteStatePoint
 from .iteration import InactiveRegionVisit, LoopVisit
-from .transfer_modeling import TransferModelingPlan, TransferModelingSelection
+from .transfer_modeling import TransferModelingPlan, TransferModelingSelection, WaitPublicationPolicy, PARTITION_WAIT_PUBLICATION_RULE
 
 @dataclass(frozen=True)
 class BarrierContract:
@@ -25,6 +25,20 @@ class ActorThreadDomain:
     axis_ids: tuple[str, ...]
     participating_coordinates: tuple[tuple[int, ...], ...]
     evidence_ids: tuple[str, ...]
+
+
+def is_warp_aligned_actor_domain(domain, axis_id):
+    """Check a one-dimensional contiguous warp group, not its semantic binding."""
+    if axis_id not in domain.axis_ids or len(set(domain.axis_ids)) != len(domain.axis_ids):
+        return False
+    index = domain.axis_ids.index(axis_id)
+    points = domain.participating_coordinates
+    if (not points or len(points) % 32 or len(set(points)) != len(points)
+            or any(len(p) != len(domain.axis_ids) or any(type(v) is not int for v in p)
+                   or any(v != 0 for i, v in enumerate(p) if i != index) for p in points)):
+        return False
+    values = sorted(p[index] for p in points)
+    return values[0] >= 0 and values[0] % 32 == 0 and values == list(range(values[0], values[0] + len(values)))
 
 
 
@@ -180,6 +194,8 @@ class SourceSynchronizationPlan:
         payload = _encode(self)
         if self.transfer_modeling is None:
             payload.pop("transfer_modeling")
+        elif self.transfer_modeling.schema_version == "source-transfer-modeling/v1":
+            payload["transfer_modeling"].pop("wait_publication_policy")
         if not self.loop_visits and self.quantity_context_digest is None:
             # Optional contextual proof does not change legacy fixed-loop payloads.
             payload.pop("loop_visits")
@@ -204,6 +220,9 @@ class SourceSynchronizationPlan:
         payload.setdefault("entered_regions", [])
         payload.setdefault("inactive_region_visits", [])
         payload.setdefault("transfer_modeling", None)
+        transfer = payload["transfer_modeling"]
+        if type(transfer) is dict and transfer.get("schema_version") == "source-transfer-modeling/v1":
+            payload["transfer_modeling"] = {"wait_publication_policy": None, **transfer}
         if type(payload.get("actions")) is list:
             payload["actions"] = [dict(a, participating_coordinates=a.get("participating_coordinates", []),
                                       arrival_participating_coordinates=a.get("arrival_participating_coordinates", []))
@@ -223,6 +242,7 @@ class SourceSynchronizationPlan:
             InactiveRegionVisit,
             TransferModelingPlan,
             TransferModelingSelection,
+            WaitPublicationPolicy,
         )
         result = _decode(payload, {t.__name__: t for t in classes})
         if type(result) is not cls:
@@ -328,6 +348,32 @@ def validate_synchronization_plan(plan):
         for endpoint in ("issue", "completion", "wait_entry", "release"):
             action_by_event[action.id + "." + endpoint] = action
     point_ids = set()
+    for edge in plan.constraints:
+        if edge.reason not in {"compiler_actor_wait_publication", "compiler_full_cta_wait_publication"}:
+            continue
+        origin, target = action_by_event.get(edge.source_event_id), action_by_event.get(edge.target_event_id)
+        policy = plan.transfer_modeling.wait_publication_policy if plan.transfer_modeling else None
+        if (origin is None or target is None or origin.actor_id != target.actor_id
+                or origin.kind != "cp_async_issue" or target.kind != "cp_async_wait_group"
+                or events[edge.source_event_id].endpoint != "completion"
+                or events[edge.target_event_id].endpoint != "release"
+                or policy is None
+                or target.source_fact_id not in policy.eligible_control_ids
+                or not set(policy.evidence_ids) <= set(target.evidence_ids)
+                or not set(policy.evidence_ids) <= set(edge.evidence_ids)):
+            raise ValueError("invalid compiler actor publication identity")
+        if edge.reason == "compiler_full_cta_wait_publication":
+            if target.actor_id != "actor:generic":
+                raise ValueError("compiler full CTA publication requires generic actor")
+            continue
+        if policy.rule_id != PARTITION_WAIT_PUBLICATION_RULE or target.actor_id == "actor:generic":
+            raise ValueError("compiler actor publication requires partition rule and actor")
+        axis_ids = [e.removeprefix("compiler-publication-thread-axis:") for e in target.evidence_ids
+                    if e.startswith("compiler-publication-thread-axis:")]
+        domain = domains[target.actor_id]
+        if (len(axis_ids) != 1 or target.participating_coordinates != domain.participating_coordinates
+                or not is_warp_aligned_actor_domain(domain, axis_ids[0])):
+            raise ValueError("invalid compiler actor publication domain")
     for point in plan.state_points:
         action = actions.get(point.action_id)
         if (point.action_id in point_ids or action is None or action.actor_id != point.actor_id

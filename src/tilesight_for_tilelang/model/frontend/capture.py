@@ -309,6 +309,12 @@ def _partial_device_diagnostic(failure):
 def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name=None,
                       target=None, target_host=None, pass_configs=None, compile_flags=None,
                       opt_level=3, progress=None):
+    """Lower native IR once and retain separate, read-only source evidence.
+
+    TileLang may mutate the supplied native objects. Returned source objects
+    are JSON evidence snapshots, not reusable compilation inputs or the caller's
+    objects; obtain fresh native IR from the builder for another compilation.
+    """
     from tilelang import tvm
     from tilelang.engine.lower import lower_to_host_device_ir
     start = time.perf_counter()
@@ -327,6 +333,14 @@ def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name
         name = prim_func_name or str((prim_func.attrs or {}).get("global_symbol", "main"))
         module = tvm.IRModule({name: prim_func})
     source_json = tvm.ir.save_json(module)
+    # Compile the native input: copying it through JSON destroys canonical
+    # identities used by TileLang Layout. Snapshot only the source evidence;
+    # it must never be reused as compiler input. Official passes may mutate
+    # the caller's objects, but cannot mutate this independent evidence.
+    source_module = tvm.ir.load_json(source_json)
+    source_prim_func = next(iter(source_module.functions.values()))
+    if tvm.ir.save_json(source_module) != source_json:
+        raise CaptureError("CAPTURE_OBJECT_MISMATCH", "source evidence JSON roundtrip differs")
     snapshots, passes, active_passes = [], [], []
     @tvm.ir.instrument.pass_instrument
     class Capture:
@@ -397,11 +411,13 @@ def capture_kernel_ir(prim_func, *, builder=None, ir_module=None, prim_func_name
     if failure is None:
         config["target"] = _plain(_target_without_host(actual_target).export())
         config["target_host"] = _plain(actual_host.export())
-    objects = (("source_prim_func", prim_func), ("source", module), ("middle", middle),
+    if tvm.ir.save_json(source_module) != source_json:
+        raise CaptureError("CAPTURE_OBJECT_MISMATCH", "source evidence changed during lowering")
+    objects = (("source_prim_func", source_prim_func), ("source", source_module), ("middle", middle),
                ("normalized", normalized))
     if failure is None:
         objects += (("host", host), ("device", device))
-    return CapturedKernelIR(prim_func, normalized, module, middle, host, device, selection, diagnostic, launch_path,
+    return CapturedKernelIR(source_prim_func, normalized, source_module, middle, host, device, selection, diagnostic, launch_path,
                             canonical_json(config), artifacts, tuple(passes),
                             (("lowering", lowered-start), ("capture_normalization", time.perf_counter()-lowered)),
                             tuple((name, tvm.ir.save_json(func)) for name, func in objects),

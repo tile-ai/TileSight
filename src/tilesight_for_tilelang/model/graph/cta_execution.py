@@ -259,7 +259,7 @@ def partition_source_cta_execution(
         if not operation.primitive_payload:
             continue
         for argument in operation.primitive_payload.arguments:
-            if argument.role == "synchronization":
+            if argument.role in {"synchronization", "synchronization_attribute"}:
                 for root in argument.value_expr_ids:
                     axes, states, missing = dependencies.get(root)
                     errors.extend(synchronization_errors(root, missing))

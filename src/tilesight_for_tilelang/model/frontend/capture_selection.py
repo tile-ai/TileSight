@@ -1,5 +1,6 @@
 """Position-based middle scope and optional host/device association, no cost."""
 from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 
 from tilesight_for_tilelang.contracts import canonical_json
 from .occurrence import OccurrenceIndex
@@ -9,20 +10,61 @@ def _inside(path, parent):
     return path == parent or path.startswith(parent + ".stmt[")
 
 
+def _has_effectful_references(index, path):
+    """Check expression uses, not nested executable statement positions."""
+    from tilelang import tvm
+    objects = {record.path: record.node for record in index.records}
+    seen = set()
+    pending = list(index.references[path])
+    while pending:
+        reference = pending.pop()
+        if reference in seen:
+            continue
+        seen.add(reference)
+        if isinstance(objects[reference], (tvm.tirx.Call, tvm.tirx.BufferLoad)):
+            return True
+        pending.extend(index.references[reference])
+    return False
+
+
+def _outer_block_has_effectful_metadata(block):
+    """Access-region declarations are not executed host loads.
+
+    Keep all other metadata in a same-kind probe. Original body/init statements
+    remain checked at their original positions by ``middle_launch_path``.
+    Do not subtract expression identities: a load shared with a real allocation
+    or binding must still be rejected at that use.
+    """
+    from tilelang import tvm
+    probe = tvm.tirx.SBlock(
+        block.iter_vars, [], [], block.name_hint, tvm.tirx.Evaluate(0),
+        init=None, alloc_buffers=block.alloc_buffers,
+        match_buffers=block.match_buffers, annotations=block.annotations,
+    )
+    index = OccurrenceIndex(probe)
+    index.require_bounded_expression_uses()
+    if _has_effectful_references(index, "body"):
+        return True
+    # The fixed TVM statement visitor deliberately skips annotations. Check
+    # explicit expression values in their containers, not opaque layout objects.
+    def annotation_has_effect(value):
+        if isinstance(value, tvm.ir.PrimExpr):
+            expressions = OccurrenceIndex(tvm.tirx.Evaluate(value))
+            expressions.require_bounded_expression_uses()
+            return _has_effectful_references(expressions, "body")
+        if isinstance(value, Mapping):
+            return any(annotation_has_effect(item) for item in value.values())
+        if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+            return any(annotation_has_effect(item) for item in value)
+        return False
+    return annotation_has_effect(block.annotations)
+
+
 def middle_launch_path(prim):
     from tilelang import tvm
     from .capture import CaptureError
     index = OccurrenceIndex(prim.body)
     index.require_bounded_expression_uses()
-    objects = {record.path: record.node for record in index.records}
-    def effectful_expression(path, seen):
-        if path in seen:
-            return False
-        seen.add(path)
-        node = objects[path]
-        if isinstance(node, (tvm.tirx.Call, tvm.tirx.BufferLoad)):
-            return True
-        return any(effectful_expression(child, seen) for child in index.references[path])
     markers = {"target", "thread_extent", "pipeline_exec_scope", "device_scope"}
     roots = []
     for path, node in index.statements.items():
@@ -41,7 +83,10 @@ def middle_launch_path(prim):
         if kind in {"For", "While", "IfThenElse"} and _inside(root, path):
             raise CaptureError("MIDDLE_LAUNCH_CONTROL_UNSUPPORTED", f"{kind} controls launch at {path}")
         if kind in wrappers:
-            if any(effectful_expression(child, set()) for child in index.references[path]):
+            effectful = (_outer_block_has_effectful_metadata(node)
+                         if isinstance(node, tvm.tirx.SBlock)
+                         else _has_effectful_references(index, path))
+            if effectful:
                 raise CaptureError("MIDDLE_OUTSIDE_EXECUTION_UNSUPPORTED", f"call/load in outer {kind} at {path}")
             continue
         if isinstance(node, tvm.tirx.Evaluate) and isinstance(node.value, tvm.tirx.IntImm) and node.value.value == 0:

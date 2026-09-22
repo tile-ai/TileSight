@@ -1,7 +1,8 @@
 """Finite source execution classes sharing official nominal per-SM costs.
 
 This is a bounded spatial adapter, not an application-family cost provider.
-It admits only independent single-resident, single-wave CTA launches.
+Independent multi-wave launches use a max-compute representative and official
+grid composition; exact per-class composition remains single-resident/single-wave.
 """
 
 from collections import Counter
@@ -103,10 +104,15 @@ def bind_partitioned_pipeline_costs(
         source, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides,
     )
     cluster = (getattr(source.bundle, "device_execution", None) or source.bundle.semantic.launch).cluster
-    if (residency != 1 or prod(grid) > int(arch.sm_count)
-            or prod(grid) != partition.cta_count
+    if (prod(grid) != partition.cta_count
             or (cluster is not None and any(n != 1 for n in cluster))):
-        raise ValueError("nonuniform_pipeline_requires_single_resident_single_wave_singleton_cluster")
+        raise ValueError("nonuniform_pipeline_requires_matching_grid_singleton_cluster")
+    if residency != 1 or prod(grid) > int(arch.sm_count):
+        return bind_contextual_pipeline_costs(
+            source, loaded, parameter_bindings=parameter_bindings,
+            buffer_shape_overrides=buffer_shape_overrides,
+            scalar_buffer_values=scalar_buffer_values,
+        )
     coordinates = tuple(c for group in partition.groups for c in group.member_coordinates)
     independence = prove_cta_memory_independence(source, cta_coordinates=coordinates)
     if independence.status != "complete":
@@ -157,9 +163,8 @@ def bind_contextual_pipeline_costs(
         source, arch, parameter_bindings, scalar_buffer_values, buffer_shape_overrides,
     )
     cluster = (getattr(source.bundle, "device_execution", None) or source.bundle.semantic.launch).cluster
-    if (residency != 1 or prod(grid) > int(arch.sm_count)
-            or (cluster is not None and any(n != 1 for n in cluster))):
-        raise ValueError("nonuniform_pipeline_requires_single_resident_single_wave_singleton_cluster")
+    if cluster is not None and any(n != 1 for n in cluster):
+        raise ValueError("nonuniform_pipeline_requires_singleton_cluster")
     domains = []
     for axis in source.bundle.semantic.axes:
         if axis.kind != "block_binding":
@@ -195,6 +200,7 @@ def bind_contextual_pipeline_costs(
             "cross_cta_access_proof_digest": content_digest(independence),
             "source_residency": spatial,
             "selection_policy": "maximum_compute_flops_then_coordinate",
+            "grid_composition_assumption": "all grid work units use the max-compute representative Timing; official grid and resource_bound composition",
         }, synchronization=sync, parameter_bindings=parameter_bindings,
         buffer_shape_overrides=buffer_shape_overrides, scalar_buffer_values=scalar_buffer_values,
         finite_execution_class=True, external_time_axes=axes,
