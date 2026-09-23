@@ -30,8 +30,9 @@ python examples/run.py all --mode model --analysis-path high-ir --tilesight-sour
 Replace `all` with `gemm`, `gqa`, `gelu`, or `sum` for one example. Model runs do
 not query or occupy a GPU. `middle-ir` interprets scheduled intermediate TIR;
 `high-ir` interprets builder-produced high-level TIR. Explicit selection does not
-silently fall back to the other path. `auto` is available for ordinary use, but
-is not a substitute for explicit-path verification.
+silently fall back to the other path. `auto` is available for model mode, but
+is not a substitute for explicit-path verification. Runtime, joint, and all
+modes require an explicit `middle-ir` or `high-ir` selection and reject `auto`.
 
 The Python-oriented runner accepts the same path choice:
 

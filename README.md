@@ -67,7 +67,8 @@ The two explicit paths are independent choices. Both use the same official
 TileSight backend and report components. Joint analysis retains the selected
 path's workload, dependencies, and structure; it does not substitute middle-IR
 semantics into a high-IR result. Use explicit selections for reproducible
-comparison and acceptance rather than relying on fallback.
+comparison and acceptance rather than relying on fallback. The example runner
+allows `auto` in model mode only; runtime/joint/all require an explicit IR path.
 
 Run from the repository root, using a new output directory each time:
 

@@ -13,6 +13,10 @@ Explicit acceptance runs do not use automatic fallback. A failure remains
 visible for the selected path rather than being counted as that path's success
 because another path completed.
 
+The example runner permits `auto` only for model mode. Runtime, joint, and all
+modes require an explicit path so that source preparation, measurement identity,
+and recomputation cannot resolve to different paths implicitly.
+
 ## Shared preparation and separate evidence
 
 Input identity includes source, builder parameters, specialization, target, and
