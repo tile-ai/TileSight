@@ -1,93 +1,120 @@
-# 四个代表性示例
+# Four end-to-end examples
 
-默认报告入口是 Perfetto。`model/` 下提供 `*.trace.json`、`analysis.json`、`model.json`、CSV 和轻量 `report.html`。runtime 模式提供 NCU 指标/诊断 trace；联合模式在 `joint-report/joint-model/` 中提供回灌后重新预测的流水，另保留纯模型 `model-report/`。联合流水不是实测阶段时间线。
+These examples demonstrate the profiler on four representative kernels. The
+sources are self-contained; installing TileOps is not required. Install the
+root package and, for runtime/joint modes, the runtime package. Model execution
+requires TileLang/TVM and the pinned TileSight checkout described in the
+[project README](../README.md).
 
-工具链接：[Perfetto](https://ui.perfetto.dev)。没有阶段起点的有限结构仍导出成本表和诊断，明确标成 `metadata_only`，不伪造流水。接口与诊断策略见[报告说明](../docs/reporting.md)。
-
-只展示四个kernel：显式warp-specialized GEMM、GQADenseWsKernel、Sum、GELU。源码自包含，不需要安装TileOps；需要TileLang/TVM和正式TileSight依赖。仅分析Python/TIR，不调用CUDA编译器或实测工具。
-
-| 示例 | 输入与配置 | 实现特征 |
+| Name | Source | Fixed case |
 |---|---|---|
-| [GEMM](kernels/gemm.py) | M=N=K=8192，FP16，A[M,K]、B[N,K]；tile 128×128×64，3级缓冲 | 256线程：一个producer WG、一个consumer WG，显式TMA/WGMMA与barrier |
-| [GQA](kernels/gqa.py) | B=1，Q头16、KV头4，序列长度8192，D=64，FP16；非causal、softcap=0 | GQADenseWsKernel原流水；384线程，一个producer warp、两个consumer WG |
-| [Sum](kernels/sum.py) | 8192×8192，FP16，逐行归约；block_m=2、128线程 | shared-memory加载、FP32累加、FP16输出 |
-| [GELU](kernels/gelu.py) | 8192×8192个元素展平，BF16；128线程，每线程16元素 | register-copy访存，沿用TileOps的erf多项式，不替换成tanh GELU |
+| `gemm` | [Warp-specialized GEMM](kernels/gemm.py) | FP16, M=N=K=8192, A[M,K], B[N,K], tile 128x128x64, 3 stages, 256 threads |
+| `gqa` | [GQADenseWsKernel](kernels/gqa.py) | FP16, B=1, S=8192, 16 Q heads, 4 KV heads, D=64, noncausal, softcap=0, 384 threads |
+| `gelu` | [GELU](kernels/gelu.py) | 67,108,864 BF16 elements, 128 threads, 16 elements/thread, TileOps erf polynomial |
+| `sum` | [Sum](kernels/sum.py) | 8192x8192 FP16 row reduction, block_m=2, 128 threads |
 
-GEMM是本轮测试的显式WS实现，不是先前由编译器自动生成WS的T.Pipelined示例。GQA序列长度在TIR内仍是符号，由factory参数绑定。其余形状、计算与同步均来自下面的源文件，而不是手写DAG。
+GEMM and GQA use explicit warp specialization. The profiler obtains operations
+and dependencies from their TIR rather than a handwritten example DAG.
+Shape/configuration files are in `configs/`; compilation and collection
+settings are centralized in `runtime_config.json`.
 
-## 运行
+## Model: run both paths separately
 
-结果先打开 `report.html` 看六类问题总览，再用同目录的 Perfetto trace 看流水。模型、runtime、联合三种报告分别保留，缺少实测时明确显示未比较；诊断与流水引用同一组结果，不在报告阶段重新预测。
-
-### 统一入口：模型、NCU 与联合报告
-
-在完整仓库 checkout 中安装根包及 `runtime/` 包，并准备 TileLang、固定版本 TileSight；实测还需 H200、NCU 和性能计数器权限。四个示例共用已有形状配置，编译选项、目标符号和默认采集条件集中在 `runtime_config.json`，不需要用户手写 request、manifest 或 driver。
-
-```bash
-# 只跑纯模型，不查询或占用 GPU
-python examples/run.py all --mode model --tilesight-source-root /path/to/TileSight --output-dir reports/model-new
-
-# 一个示例的模型、NCU 独立报告和联合报告
-python examples/run.py gemm --mode all --tilesight-source-root /path/to/TileSight --device-uuid GPU-REPLACE-ME --ncu /path/to/ncu --output-dir reports/gemm-new
-
-# 四个示例依次运行三条报告路径
-python examples/run.py all --mode all --tilesight-source-root /path/to/TileSight --device-uuid GPU-REPLACE-ME --ncu /path/to/ncu --output-dir reports/all-new
-```
-
-`--mode runtime` 只做源身份准备、NCU 采集及独立报告，不运行成本模型；`--mode joint` 采集并联合重算，结果中包含纯模型和联合预测。`--mode all` 另行输出纯模型 HTML/CSV。每次使用不存在的新输出目录；任一步失败就停止，保留已完成报告和日志。
-
-可用 `--expected-sm-clock 1500 --expected-mem-clock 3201` 检查预期频率；工具不锁频、不调整权限，设备被占用或条件不符就停止。未指定频率只记录，不称锁频验证。默认 application replay、5 次预热、cache/clock control 均为 none。
-
-每个示例目录内：
-
-- `model/model.json`、`model/report.html`、`model/tables/`：纯模型（model/all 模式）。
-- `runtime/case-00/capture/`：NCU 原始报告、CSV、观测和采集条件。
-- `runtime/case-00/runtime-report/report.html`：独立实测报告。
-- `runtime/case-00/joint.json`、`runtime/case-00/joint-report/report.html`：联合结果（joint/all 模式）。
-
-顶层 `run.json` 记录源码和配置摘要，`results.json` 保存各步命令、退出状态和失败信息。`finished` 仅表示流程结束；还需查看观测完整性、反馈采用/拒绝项及预测差异，不能等同于精度达标。
-
-`run.py` 只做示例绑定与编排，复用 `tools/capture/validate_ncu_joint.py`、`tools/run_ncu_source_case.py` 及正式 runtime 包，不复制模型或采集实现。因此运行需要完整 checkout，不支持只复制 `examples/` 后独立执行。
-
-采集驱动按实际 PrimFunc 分配所有显式 buffer（包含输出），默认零输入；GQA 的符号尺寸按同一配置中的序列长度绑定。编译采用本表明确保存的原示例 pass_configs/compile_flags，输出 buffer 显式传入。NCU 捕获目标符号并核对源身份、实参和编译选项；配置变更或编译器符号变化应更新并验证绑定，不能静默选择另一 kernel。当前演示不做数值正确性测试，也不采 CUPTI，不能将零输入采集直接与其他随机输入实验混为同一条件。
-
-### 原有模型入口
-
-从仓库根目录执行，先设置固定TileSight源码路径：
+From the repository root, use a new output directory for every run:
 
 ```bash
-export TILESIGHT_SOURCE_ROOT=/absolute/path/to/TileSight
-python examples/python_api.py gemm --output-dir reports/gemm
-python examples/python_api.py gqa --output-dir reports/gqa
-python examples/python_api.py sum --output-dir reports/sum
-python examples/python_api.py gelu --output-dir reports/gelu
+python examples/run.py all --mode model --analysis-path middle-ir --tilesight-source-root /path/to/TileSight --output-dir reports/middle-model
+python examples/run.py all --mode model --analysis-path high-ir --tilesight-source-root /path/to/TileSight --output-dir reports/high-model
 ```
 
-PowerShell设置环境变量使用 `$env:TILESIGHT_SOURCE_ROOT='C:/path/to/TileSight'`。每次选择新的输出目录；每个目录保存模型JSON、HTML和CSV表格。时间是模型预测，不是CUPTI实测。
+Replace `all` with `gemm`, `gqa`, `gelu`, or `sum` for one example. Model runs do
+not query or occupy a GPU. `middle-ir` interprets scheduled intermediate TIR;
+`high-ir` interprets builder-produced high-level TIR. Explicit selection does not
+silently fall back to the other path. `auto` is available for ordinary use, but
+is not a substitute for explicit-path verification.
 
-也可以直接使用正式CLI，例如：
+The Python-oriented runner accepts the same path choice:
 
 ```bash
-tilesight-tilelang-source examples/kernels/gemm.py:build_kernel \
-  --target sm_90a \
-  --factory-args "@examples/configs/gemm-h200-8192-shape.json" \
-  --specialization "@examples/configs/gemm-h200-8192-schedule.json" \
-  --output gemm.json --report-html gemm.html --report-tables gemm-tables
-
-tilesight-tilelang-source examples/kernels/gqa.py:build_kernel \
-  --target sm_90a \
-  --factory-args "@examples/configs/gqa-h200-8192.json" \
-  --output gqa.json --report-html gqa.html --report-tables gqa-tables
+python examples/python_api.py --help
 ```
 
-Sum和GELU分别使用 `kernels/sum.py`、`kernels/gelu.py` 和 `configs/sum-h200-8192.json`、`configs/gelu-h200-8192.json`，不需要specialization参数。GEMM需要两个参数文件，另外三个只需要一个。
+## NCU and joint analysis
 
-## 源码来源与保留内容
+Collection requires an available NVIDIA H200, NCU, compilation dependencies,
+and performance-counter permission. Provide the actual device UUID:
 
-四个kernel改编自TileOps，保留[MIT许可](LICENSE.TileOps)。GEMM源于提交 `95ba6cae78856ec2f610535fde3d44df198d39e8` 的 `tileops/kernels/gemm.py::_gemm_kernel`，仅去除关闭状态的trace包装与TileOps运行时依赖。GQA、Sum、GELU源于 `7435f7411ec797075a9f08c3b6d08f41feb01071`：
+```bash
+python examples/run.py gemm --mode all --analysis-path middle-ir --tilesight-source-root /path/to/TileSight --device-uuid GPU-REPLACE-ME --ncu /path/to/ncu --output-dir reports/gemm-middle-all
+python examples/run.py gemm --mode all --analysis-path high-ir --tilesight-source-root /path/to/TileSight --device-uuid GPU-REPLACE-ME --ncu /path/to/ncu --output-dir reports/gemm-high-all
+```
 
-- `attention/gqa_dense.py::_gqa_dense_ws_kernel`：保留完整双consumer流水，替换外部常量与构造入口。
-- `reduction/reduce.py::ReduceKernel._simple_reduce_kernel`：仅保留sum分支，列对齐256元素。
-- `elementwise/_builders.py::_make_unary_regcopy`、`activations.py::GeluFwdKernel.op_func`、`_erf.py`：保留原表达式和按输出类型选择的精度策略；默认配置与之前BF16测例一致。
+Use `all` in place of `gemm` to process the four examples sequentially. The modes
+are:
 
-旧的普通GEMM、softcap Attention和混合elementwise/reduction示例及配置已移入 `tests/fixtures/source_examples/`，仅供历史回归。调用旧测量/复现工具时，`--examples` 应指向 `tests/fixtures/source_examples/kernels`；不要拿新WS GEMM冒充旧测例。历史文档中的旧examples路径描述的是当时的目录，不代表当前示例。
+| Mode | Work performed |
+|---|---|
+| `model` | Selected IR model and report bundle |
+| `runtime` | Source identity preparation, NCU collection, standalone runtime report |
+| `joint` | Collection and selected-path model recomputation with eligible feedback |
+| `all` | Separately retained model, runtime, and joint reports |
+
+Collection and report infrastructure are shared, but joint analysis never
+replaces the selected path's semantics with those of the other path.
+Availability of these commands is separate from their verified release status;
+see [current results](../docs/validation/current.md).
+
+Optional `--expected-sm-clock 1500 --expected-mem-clock 3201` checks expected
+frequencies. The tool does not lock clocks, change permissions, or run sudo.
+Without these flags, observed conditions are recorded without claiming locked
+clocks. The default capture uses application replay, five warmups, and no NCU
+cache or clock control. `--timeout` bounds the run.
+
+For one case, an existing compatible observation can be reused without a GPU:
+
+```bash
+python examples/run.py gemm --mode joint --analysis-path high-ir --observation /path/to/observation.json --tilesight-source-root /path/to/TileSight --output-dir reports/gemm-high-replay
+```
+
+Observation reuse supports `runtime`, `joint`, and `all`, but not the `all` case
+selector. Do not supply device UUID or expected-clock overrides for replay;
+original collection conditions remain unchanged. Identity must match the
+selected case and path; an observation from the other IR path cannot simply be
+relabeled for reuse.
+
+## Outputs
+
+Start with the output root's `index.html`, which links model, NCU, and joint
+reports and their traces. Inside each example's output directory:
+
+| Location | Content |
+|---|---|
+| `model/` | `model.json`, `analysis.json`, `report.html`, `tables/`, and Perfetto files |
+| `runtime/case-00/capture/` | Raw NCU artifacts, observation, and collection conditions |
+| `runtime/case-00/runtime-report/` | Independent runtime report |
+| `runtime/case-00/model-report/` | Baseline model retained by the collection/joint driver |
+| `runtime/case-00/joint.json` | Joint result with baseline, feedback decisions, and recomputation |
+| `runtime/case-00/joint-report/` | Combined diagnostic overview and model report subdirectories |
+
+The recomputed model is under `joint-report/joint-model/` where available;
+the baseline `model-report/` is a sibling of `joint-report/`.
+`run.json` and `results.json` retain
+configuration, commands, status, and errors. Inspect statuses and adoption
+records; a finished process is not an accuracy guarantee.
+
+HTML presents diagnoses. Perfetto presents available modeled pipelines and
+resource intervals: [Perfetto](https://ui.perfetto.dev). Both use the same
+diagnosis records. Runtime counters are not measured Phase timelines.
+
+When Sum or GELU has no analyzable periodic pipeline, the report explicitly says
+so and provides costs/diagnoses as metadata. The existence of a trace file does
+not mean a periodic schedule was invented. See [report semantics](../docs/design/reporting.md).
+
+## Scope and provenance
+
+The example sources and fixed parameter files define the tested configuration.
+Do not substitute a similarly named TileOps case: for example, the centralized
+suite's GEMM stage count and GQA head dimension differ from these examples.
+Model values are predictions; NCU duration and CUPTI measurements have separate
+collection conditions. These examples do not claim full TileOps support or an
+error bound across unlisted configurations.

@@ -1,0 +1,69 @@
+# Validation overview
+
+This page distinguishes historical evidence from current delivery verification.
+It does not declare full TileOps coverage or universal latency accuracy.
+
+## Four examples: explicit model paths
+
+The public `examples/run.py` runner completed all eight model combinations on
+2026-09-23, generating JSON, HTML, CSV, and Perfetto artifacts:
+
+| Example | Middle IR latency (us) | High IR latency (us) |
+|---|---:|---:|
+| Warp-specialized GEMM | 2671.962441 | 2671.962441 |
+| Warp-specialized GQA | 516.897366 | 502.698637 |
+| GELU | 71.231390 | 71.231390 |
+| Sum | 36.621410 | 36.621410 |
+
+Source: baseline `6fdee71` plus delivery wiring r1; archive SHA-256
+`67e923e9f9222a6ff479e101b736c52c5b340cb08444b411c7662781da39b1b0`.
+These were CPU-side model runs, not new GPU measurements. Metadata-only trace
+output is valid when no analyzable periodic pipeline exists and is labelled.
+
+NCU joint verification for both explicit paths is still in progress. Model
+success does not imply feedback adoption or runtime acceptance. Existing
+observations must satisfy the current source/compile identity contract before
+joint reuse; their hashes are not rewritten to force eligibility.
+
+## Historical TileOps baseline
+
+The product baseline is `6fdee71` (documentation over product `87f6ae2`). A
+previously frozen high-IR scan provides this reference, not a fresh full scan of
+the final delivery commit:
+
+| Historical scope | Result |
+|---|---:|
+| Explicit cases | 273 |
+| Cases with complete model latency | 239 |
+| Named TileOps operators with at least one complete model case | 164 |
+| Kernel declarations with at least one complete model case | 191 |
+
+Operator counts exclude `source_only`. Each entry is restricted to its kernel
+and configuration. These model-output results are not claims of joint
+acceptance or measured accuracy across all entries.
+
+- TileOps: `ec7637d9bc886aceb861a4c99782ac9b42c614cf`.
+- TileSight: `7dd2179f0e8f89039cd1296b184750cde759fa5d`.
+- TileLang reference: `0.1.12`.
+- Source archive SHA-256: `091895d3a527d59fcc4b41e4d92b4d36be1192356f6ccdd96d25017bb2c13317`.
+- Ledger `high273.json` SHA-256: `a27bc96ed5fa0c496e51e6a01065fa0e4b471f1e400a70ced6dc2d1458e65bd8`.
+
+The detailed ledger is retained as delivery evidence; no public download asset
+is asserted here. Targeted retests do not overwrite these historical totals.
+
+## Capability declarations
+
+The release inventory is organized by **TileOps operator**. Kernel path, symbol,
+case ID, inputs, configuration, analysis path, version, and report references
+support each entry. The public support list contains verified successful cases;
+unlisted configurations are outside the validated scope. Internal issue tracking
+is separate, and successful listings do not imply a full-repository success rate.
+
+## Verification levels
+
+Contract tests monitor formats and interpretation. Installed-package checks
+monitor public entry points. Explicit examples verify complete model workflows.
+Eligible observations verify feedback adoption and joint reporting. Selected
+TileOps cases substantiate operator coverage. A report file alone proves none
+of semantic completeness, feedback eligibility, or accuracy: the result record
+must identify environment, source/configuration, command, outcome, and artifacts.

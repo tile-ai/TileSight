@@ -1,4 +1,4 @@
-"""Current Chinese guides agree with actual paths and public entry signatures."""
+"""Maintained delivery guides agree with paths and public entry signatures."""
 from __future__ import annotations
 
 import ast
@@ -9,12 +9,15 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-CURRENT = ["README.md", *["docs/" + name for name in (
-    "README.md", "architecture.md", "data-contracts.md", "semantic-mapping.md",
-    "reporting.md", "runtime.md", "tools.md", "development.md", "support-status-cn.md",
-    "cli-user-guide-cn.md", "roadmap-cn.md",
-    "runtime-observation-contract-cn.md",
-)]]
+CURRENT = [
+    "README.md", "CONTRIBUTING.md", "examples/README.md", "runtime/README.md",
+    "tools/README.md", "tools/tileops_cases/README.md", "experiments/README.md",
+    "docs/README.md", "docs/manifests/README.md", "docs/validation/current.md",
+    *["docs/design/" + name for name in (
+        "architecture.md", "data-contracts.md", "semantic-mapping.md",
+        "reporting.md", "analysis-paths.md", "runtime-feedback.md",
+    )],
+]
 
 
 def test_current_guide_links_resolve():
@@ -47,8 +50,9 @@ def test_source_cli_documented_flags_match_real_parser():
 
     parser = _parser()
     options = {option for action in parser._actions for option in action.option_strings}
-    text = (ROOT / "docs/cli-user-guide-cn.md").read_text(encoding="utf-8")
-    documented = set(re.findall(r"`(--[a-z-]+)(?:\s|`)", text))
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    cli_section = text.split("### Source CLI options", 1)[1].split("## Runtime", 1)[0]
+    documented = set(re.findall(r"`(--[a-z-]+)(?:\s|`)", cli_section))
     assert documented <= options
     assert options - {"-h", "--help"} <= documented
 
