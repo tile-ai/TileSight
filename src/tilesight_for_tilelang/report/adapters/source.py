@@ -35,7 +35,7 @@ def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
     add('summary', ('field', 'value'), [
         ('schema_version', SCHEMA), ('overall_status', payload['status']),
         ('analysis_mode', payload.get('report_context', {}).get('mode', 'model')),
-        ('prim_func', kernel), ('device_name', 'H200（模型目标，非本机查询）'),
+        ('prim_func', kernel), ('device_name', 'H200 (model target, not queried from this machine)'),
         ('tilesight_revision', native.get('upstream_revision')), ('source_report', True), ('entry', entry)])
     selection = payload.get('analysis_path')
     if selection is not None:
@@ -130,11 +130,11 @@ def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
             [(r.get('fact_id'), r.get('field'), r.get('region_id'), r.get('expression_id'), r.get('original_value'),
               r.get('selected_value'), r.get('selection_policy'), r.get('lower'), r.get('upper'),
               json.dumps(r.get('evidence_ids', [])), json.dumps(r.get('input_ids', []))) for r in values.get('resolutions', [])])
-    assumptions.extend(['阶段时间是模型值，不是运行时阶段实测；零值不代表实际执行没有成本。',
-        '时间范围来自资源顺序搜索，不是误差置信区间；默认采用最短周期，不根据实测择优。',
-        '本报告不重新执行缓存分析；源报告未序列化的命中率不能从资源耗时反推。'])
+    assumptions.extend(['Phase durations are modeled, not measured; a zero value does not imply zero execution cost.',
+        'Timing ranges come from resource-order search, not statistical confidence intervals. The shortest period is selected by default, not by agreement with measurements.',
+        'This report does not rerun cache analysis. Hit rates absent from the source report cannot be inferred from resource service times.'])
     if not facts.get('operations'):
-        assumptions.append('此输入没有操作到阶段对应明细；不把 phase ID 冒充原始 Tile 操作。')
+        assumptions.append('This input has no operation-to-phase mapping; phase IDs are not presented as original tile operations.')
     add('assumptions', ('index', 'description'), list(enumerate(assumptions, 1)))
     add('evidence', ('source_field', 'value'), sorted(payload.items()))
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))

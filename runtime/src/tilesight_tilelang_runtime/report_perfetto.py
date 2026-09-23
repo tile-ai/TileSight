@@ -18,7 +18,7 @@ def build_runtime_trace(report):
         marker(1, 'runtime.metric', key, metric)
     for track, question in enumerate(report['questions'], start=2):
         events.append({'ph': 'M', 'pid': 1, 'tid': track, 'name': 'thread_name',
-                       'args': {'name': 'NCU / 问题分析 / ' + question['question'] + '（非执行事件）'}})
+                       'args': {'name': 'NCU / Diagnostics / ' + question['question'] + ' (not execution events)'}})
         marker(track, 'runtime.diagnosis', question['question'], question)
     marker(1, 'runtime.report', 'Scope, comparison and provenance', {
         'mode': report['mode'], 'capture_status': report['status'], 'comparison': report['comparison'],

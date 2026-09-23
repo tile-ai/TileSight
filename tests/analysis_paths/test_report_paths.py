@@ -26,7 +26,7 @@ def test_path_in_html_and_perfetto_is_same_record(tmp_path):
     payload = high_source()
     dest = render_report_bundle(payload, tmp_path / 'report')
     html = (dest / 'report.html').read_text(encoding='utf-8')
-    assert '高级 IR 回退估计' in html
+    assert 'High-IR fallback estimate' in html
     assert 'MIDDLE_MODULE_UNSUPPORTED' in html
     trace = build_perfetto_trace(payload, iterations=1)
     assert trace['tilesight']['analysis_path'] == payload['analysis_path']
@@ -45,7 +45,7 @@ def test_joint_unavailable_exports_only_explicit_baseline(tmp_path, status):
     assert payload['report_context']['joint_latency_available'] is False
     assert payload['tilesight_native_latency'] == baseline['tilesight_native_latency']
     dest = render_report_bundle(result, tmp_path / 'report')
-    assert '联合结果不可用' in (dest / 'report.html').read_text(encoding='utf-8')
+    assert 'Joint result unavailable' in (dest / 'report.html').read_text(encoding='utf-8')
     trace = build_perfetto_trace(result)
     assert any(e.get('cat') == 'report.joint_status' for e in trace['traceEvents'])
     assert trace['tilesight']['report_context']['mode'] == 'model'

@@ -23,9 +23,9 @@ def build_report(observation, joint=None, *, thresholds=None):
     if comparison:
         compared = comparison["joint_relative_difference"] is not None or comparison["baseline_relative_difference"] is not None
         def percent(value):
-            return "未比较" if value is None else f"{value:+.2%}"
+            return "Not compared" if value is None else f"{value:+.2%}"
         questions[-1].update(status="compared" if compared else "not_compared", metric_keys=["duration_s"] if comparison["ncu_duration_s"] is not None else [],
-            interpretation=(f"纯模型差异 {percent(comparison['baseline_relative_difference'])}；联合模型差异 {percent(comparison['joint_relative_difference'])}。" + comparison["interpretation"]) if compared else "拒绝数值比较：" + "; ".join(comparison["numerical_eligibility"]["reasons"]),
+            interpretation=(f"Model-only difference {percent(comparison['baseline_relative_difference'])}; joint-model difference {percent(comparison['joint_relative_difference'])}. " + comparison["interpretation"]) if compared else "Numerical comparison rejected: " + "; ".join(comparison["numerical_eligibility"]["reasons"]),
             rules=[{"rule_id": "same_source_kernel_body_difference", **comparison}])
     return {"schema_version": "tilesight-runtime-report/v2", "mode": "joint" if joint else "runtime", "status": observation["status"],
             "observation": observation, "questions": questions, "cache_rates": rates, "comparison": comparison, "joint_result": joint,
@@ -46,7 +46,7 @@ def export_report(report, output):
         "diagnostic_configuration": report['diagnostic_configuration'], "comparison": report['comparison']})
     from .report_perfetto import build_runtime_trace, attach_runtime_evidence
     write_json(directory / "runtime.trace.json", build_runtime_trace(report))
-    trace_links = ['<a href="runtime.trace.json">NCU 指标与诊断（无阶段实测时间线）</a>']
+    trace_links = ['<a href="runtime.trace.json">NCU metrics and diagnoses (no measured phase timeline)</a>']
     if report['joint_result'] and report['joint_result'].get('status') != 'not_eligible':
         from tilesight_for_tilelang.report import render_report_bundle
         from tilesight_for_tilelang.report.joint import joint_source_payload
@@ -59,8 +59,8 @@ def export_report(report, output):
             trace_path = bundle / item['file']
             trace = json.loads(trace_path.read_text(encoding='utf-8'))
             write_json(trace_path, attach_runtime_evidence(trace, report))
-            trace_links.append(f'<a href="joint-model/{escape(item["file"])}">联合预测流水与诊断：{escape(item["coverage"])}</a>')
-        trace_links.append('<a href="joint-model/report.html">联合模型问题分析总览</a>')
+            trace_links.append(f'<a href="joint-model/{escape(item["file"])}">Joint predicted pipeline and diagnoses: {escape(item["coverage"])}</a>')
+        trace_links.append('<a href="joint-model/report.html">Joint-model diagnostic overview</a>')
     observation = report["observation"]
     def safe(value):
         if isinstance(value, (dict, list, tuple)):

@@ -58,9 +58,9 @@ def _assign_tracks(slices: list[dict]) -> list[dict]:
         category = event['cat']
         name = event['args'].get('resource', event['args']['phase_id'])
         if category == 'model.dependency_endpoint':
-            name = '依赖端点（零耗时）'
+            name = 'Dependency endpoints (zero duration)'
         elif event['args'].get('workload_owner') is False and category == 'model.phase_completion':
-            name = '控制节点（零工作量）'
+            name = 'Control nodes (zero work)'
         group = (event.get('pid', 1), category, name)
         groups.setdefault(group, []).append(event)
     for (pid, category, name), events in sorted(groups.items()):
@@ -253,7 +253,7 @@ def build_perfetto_trace(
     if any(e.get('pid') == 2 for e in events):
         events.extend([
             {'ph': 'M', 'pid': 2, 'tid': 0, 'name': 'process_name',
-             'args': {'name': '辅助信息 / 依赖端点与控制节点（非额外工作）'}},
+             'args': {'name': 'Auxiliary information / dependency endpoints and control nodes (no additional work)'}},
             {'ph': 'M', 'pid': 2, 'tid': 0, 'name': 'process_sort_index', 'args': {'sort_index': 100}},
         ])
     events.extend([
@@ -279,7 +279,7 @@ def build_perfetto_trace(
         metadata["analysis_path"] = payload["analysis_path"]
     if metadata["report_context"].get("joint_latency_available") is False:
         events.append({"ph": "i", "s": "t", "pid": 1, "tid": 1, "ts": 0,
-                       "cat": "report.joint_status", "name": "联合结果不可用：展示纯模型基线",
+                       "cat": "report.joint_status", "name": "Joint result unavailable: showing the model-only baseline",
                        "args": {**metadata["report_context"], "display_anchor_only": True,
                                 "not_execution_timestamp": True}})
     mode = metadata["report_context"]["mode"]
@@ -307,7 +307,7 @@ def build_perfetto_trace(
     for finding in analysis["findings"]:
         # Separate records also avoid overlapping markers within one category.
         events.append({"ph": "M", "pid": 1, "tid": tid, "name": "thread_name",
-                       "args": {"name": f'{mode} / 问题分析 / {finding["title"]} / {STATUS[finding["status"]]} / {finding["id"]}（非执行事件）'}})
+                       "args": {"name": f'{mode} / Diagnostics / {finding["title"]} / {STATUS[finding["status"]]} / {finding["id"]} (not execution events)'}})
         events.append({"ph": "i", "s": "t", "pid": 1, "tid": tid, "ts": 0,
                        "cat": "report.diagnosis", "name": STATUS[finding["status"]] + " / " + finding["title"],
                        "args": {**finding, "display_anchor_only": True, "not_execution_timestamp": True}})
@@ -318,7 +318,7 @@ def build_perfetto_trace(
         phase_records.setdefault(phase['source_phase_id'], []).append(phase)
     cost_tid = tid + 1
     events.append({'ph': 'M', 'pid': 1, 'tid': cost_tid, 'name': 'thread_name',
-                   'args': {'name': f'{mode} / Phase 成本表（非执行事件）'}})
+                   'args': {'name': f'{mode} / Phase cost table (not execution events)'}})
     for pid, records in sorted(phase_records.items()):
         events.append({'ph': 'i', 's': 't', 'pid': 1, 'tid': cost_tid, 'ts': 0,
             'cat': 'report.phase_cost', 'name': pid,

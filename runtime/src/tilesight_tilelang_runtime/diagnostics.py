@@ -57,25 +57,25 @@ def diagnose(observation, joint=None, overrides=None):
             "evidence": evidence or {k: metric(observation, k) for k in keys}, "interpretation": text,
             "metric_definitions": NVIDIA_GUIDE})
     for key, label in (("tensor_utilization_pct", "Tensor Core"), ("fma_utilization_pct", "CUDA FMA"), ("sfu_utilization_pct", "SFU"), ("dram_bandwidth_pct", "DRAM")):
-        check("pipeline", "high_" + key, [key], metric(observation, key), "utilization_pct", ">=", f"{label}利用较高，是资源压力线索；不能据此确定瓶颈或定位实测Phase。")
-    for key, label in (("stall_barrier_pct", "barrier等待"), ("stall_long_scoreboard_pct", "长scoreboard等待")):
-        check("pipeline", "high_" + key, [key], metric(observation, key), "stall_pct", ">=", f"{label}占比较高，建议结合源依赖检查；汇总stall不等于Phase耗时。")
+        check("pipeline", "high_" + key, [key], metric(observation, key), "utilization_pct", ">=", f"{label} utilization is high, suggesting resource pressure; this neither proves a bottleneck nor locates measured phases.")
+    for key, label in (("stall_barrier_pct", "barrier waits"), ("stall_long_scoreboard_pct", "long-scoreboard waits")):
+        check("pipeline", "high_" + key, [key], metric(observation, key), "stall_pct", ">=", f"{label} account for a large fraction; inspect source dependencies. Aggregate stalls are not phase durations.")
     for direction in ("read", "write"):
         sector_key, request_key = f"global_{direction}_sectors", f"global_{direction}_requests"
         sectors, requests = metric(observation, sector_key), metric(observation, request_key)
         check("traffic", "sectors_per_request_" + direction, [sector_key, request_key], sectors / requests if sectors is not None and requests else None,
-              "sectors_per_request", ">", "每请求sector较多，可能来自分散访问或宽向量访问；未按指令宽度归一，不能判定不合并。", scope="kernel_launch/l1tex/lsu/global/" + direction)
+              "sectors_per_request", ">", "High sectors per request may reflect scattered or wide-vector accesses. Without instruction-width normalization, this does not prove uncoalesced access.", scope="kernel_launch/l1tex/lsu/global/" + direction)
         key = "local_" + direction + "_sectors"
-        check("traffic", "local_present_" + direction, [key], metric(observation, key), None, ">", "观测到local流量；可能含spill，当前模型不解析其归属，未分给Phase或加入联合成本。", observed=True)
+        check("traffic", "local_present_" + direction, [key], metric(observation, key), None, ">", "Local-memory traffic was observed and may include spills. The current model cannot attribute it; it is not assigned to phases or added to joint costs.", observed=True)
         key = "bank_conflicts_" + direction
-        check("traffic", "bank_conflict_present_" + direction, [key], metric(observation, key), None, ">", "观测到shared bank conflict计数；不能由计数推导额外Phase时间。", observed=True)
+        check("traffic", "bank_conflict_present_" + direction, [key], metric(observation, key), None, ">", "Shared-memory bank-conflict counts were observed; these counts do not determine additional phase duration.", observed=True)
     for group in (joint or {}).get("joint", {}).get("memory_cost", {}).get("observed_demand_evidence", []):
         if group.get("status") != "applied":
             continue
         baseline = _baseline_group_bytes(joint, group)
         observed = group["observation"]["bytes"]
         check("traffic", "baseline_flow_" + group["owner"], [], observed / baseline if baseline else None, "traffic_ratio", ">",
-              "同访问集合的观测流量高于纯模型原估计；这是数值差异，尚未证明具体原因。", scope=group["scope"], observed=True,
+              "Observed traffic exceeds the model-only estimate for the same access set; this is a numerical difference with no proven cause.", scope=group["scope"], observed=True,
               evidence={"baseline_bytes": baseline, "observed_bytes": observed, "owner": group["owner"], "members": group["members"], "source": "joint.baseline_memory; exact access IDs and occurrence counts"})
     rates = []
     for layer, prefix, denominator_prefix, path in (("l1tex", "l1tex", "global", "lsu"), ("l2", "l2", "l2", "all")):
@@ -88,28 +88,28 @@ def diagnose(observation, joint=None, overrides=None):
             rates.append({"scope": scope, "numerator_metric": hit_key, "denominator_metric": total_key, "numerator": hit, "denominator": total,
                           "rate": rate, "status": "invalid_evidence" if invalid else "derived_from_counts" if rate is not None else "insufficient_evidence"})
             check("cache", "low_hit_" + layer + "_" + direction, [hit_key, total_key], None if rate is None else 100 * rate, "low_cache_hit_pct", "<",
-                  "同口径命中率较低，提示低缓存复用；流式访问也可能合理，不能单凭低命中判定异常。" if not invalid else "命中计数超过总计数，不能计算该组命中率或采用反馈。",
+                  "A low hit rate on a matching basis suggests limited cache reuse. Streaming access may be appropriate; a low hit rate alone does not prove a problem." if not invalid else "Hit counts exceed total counts; this group cannot provide a valid hit rate or feedback.",
                   scope=scope, invalid=invalid)
     keys = ["sm_active_cycles_min", "sm_active_cycles_max", "sm_active_cycles_avg"]
     lo, hi, avg = (metric(observation, k) for k in keys)
     invalid = all(v is not None for v in (lo, hi, avg)) and not lo <= avg <= hi
     check("imbalance", "sm_cycle_spread", keys, (hi - lo) / avg if all(v is not None for v in (lo, hi, avg)) and avg > 0 else None,
-          "sm_cycle_spread", ">=", "SM活动周期离散较大，提示负载差异或尾部效应；不能定位具体CTA。", invalid=invalid)
+          "sm_cycle_spread", ">=", "A large spread in SM active cycles suggests load differences or tail effects; it does not identify individual CTAs.", invalid=invalid)
     keys = ["theoretical_occupancy_pct", "achieved_occupancy_pct"]
     theoretical, achieved = (metric(observation, k) for k in keys)
     check("imbalance", "occupancy_gap", keys, theoretical - achieved if theoretical is not None and achieved is not None else None,
-          "occupancy_gap_pct_points", ">=", "平均活跃warp占比低于理论占比，提示调度或尾部损失；平均占比不是理论CTA容量。")
-    titles = {"pipeline": "Tile pipeline 瓶颈", "traffic": "跨层搬运与访问效率", "cache": "缓存利用", "overlap": "计算与 IO 重叠不足", "imbalance": "负载不均", "model_bias": "模型预测差异"}
+          "occupancy_gap_pct_points", ">=", "Average active-warp occupancy is below theoretical occupancy, suggesting scheduling or tail losses. Average occupancy is not theoretical CTA capacity.")
+    titles = {"pipeline": "Tile pipeline bottlenecks", "traffic": "Memory transfers and access efficiency", "cache": "Cache utilization", "overlap": "Limited compute–I/O overlap", "imbalance": "Load imbalance", "model_bias": "Prediction differences"}
     questions = []
     for key, rules in checks.items():
         triggered = [r for r in rules if r["status"] in {"diagnostic_hint", "observed_difference", "invalid_evidence"}]
         evaluated = any(r["value"] is not None for r in rules)
         status = "invalid_evidence" if any(r["status"] == "invalid_evidence" for r in triggered) else "observed_difference" if any(r["status"] == "observed_difference" for r in triggered) else "diagnostic_hint" if triggered else "not_triggered" if evaluated else "insufficient_evidence"
-        text = "；".join(dict.fromkeys(r["interpretation"] for r in triggered)) if triggered else "已检查的数值未触发筛查阈值，不代表没有性能问题。" if evaluated else "缺少足够的同口径数值证据，尚不能判断。"
+        text = "; ".join(dict.fromkeys(r["interpretation"] for r in triggered)) if triggered else "Checked values did not trigger screening thresholds; this does not rule out performance issues." if evaluated else "There is insufficient numerical evidence on a matching basis to draw a conclusion."
         if key == "overlap":
-            text = "单kernel汇总计数没有Phase起止时间，无法判断真实重叠比例或定位失败Phase。"
+            text = "Kernel-level aggregate counters contain no phase start or end times; actual overlap and problematic phases cannot be determined."
         if key == "model_bias":
-            status, text = "not_compared", "无同源同计时范围模型，尚未比较；缺失不表示预测准确。"
+            status, text = "not_compared", "No model with matching source and timing scope is available for comparison; missing evidence does not imply accuracy."
         questions.append({"id": key, "question": titles[key], "status": status, "scope": "kernel_launch; rule scopes listed separately",
             "metric_keys": sorted({k for r in rules for k in r["metric_keys"] if metric(observation, k) is not None}),
             "missing_metric_keys": sorted({k for r in rules for k in r["missing_metric_keys"]}), "interpretation": text, "rules": rules})

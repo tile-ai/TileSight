@@ -137,13 +137,13 @@ def test_joint_html_distinguishes_baseline_path_eligibility_from_feedback():
                           'runtime_eligibility': 'not_eligible'}
     p['report_context'] = {'mode': 'joint', 'applied_execution': True, 'applied_memory': True}
     page = render_source_summary(p, analysis=build_analysis(p))
-    assert '纯模型准备阶段的关联资格：not_eligible' in page
-    assert '本次联合分析已完成观测关联' in page
-    assert '执行环境 是；访存需求 是' in page
+    assert 'Association eligibility at model preparation: not_eligible' in page
+    assert 'Observations are associated with this joint analysis' in page
+    assert 'execution environment yes; memory demand yes' in page
     p['report_context'] = {'mode': 'model', 'joint_latency_available': False}
     page = render_source_summary(p, analysis=build_analysis(p))
-    assert '本次联合分析已完成观测关联' not in page
-    assert '联合结果不可用' in page
+    assert 'Observations are associated with this joint analysis' not in page
+    assert 'Joint result unavailable' in page
 
 
 def test_serial_boundary_selects_its_grid_without_family_classification():
@@ -213,9 +213,9 @@ def test_html_category_overview_preserves_mixed_statuses_and_folded_details(tmp_
     assert len(parser.cards) == 6
     card = next(c for c in parser.cards if c['data-kind'] == 'cache_utilization')
     assert card['class'] == 'category insufficient_evidence' and 'open' not in card
-    assert '已检查，未触发 1' in html and '缺少所需信息 1' in html
+    assert 'Checked, not triggered 1' in html and 'Insufficient evidence 1' in html
     assert '<script>unsafe</script>' not in html and '&lt;script&gt;unsafe&lt;/script&gt;' in html
-    assert '诊断指标' in html and '判断依据与关联操作' in html and '假设与适用范围' in html
+    assert 'Diagnosis metrics' in html and 'Evidence and related operations' in html and 'Assumptions and scope' in html
     assert all(('open' in c) == ('detected' == c['class'].split()[-1]) for c in parser.cards)
     output = render_report_bundle(p, tmp_path / 'overview')
     index = json.loads((output / 'index.json').read_text(encoding='utf-8'))
@@ -248,7 +248,7 @@ def test_runtime_html_json_and_trace_reuse_exact_questions(tmp_path):
         assert all(event['args'][k] == v for k, v in q.items())
     html = html_path.read_text(encoding='utf-8')
     assert html.count('data-question=') == 6
-    assert '1.000 µs' in html and '未比较' in html and '<svg' not in html
+    assert '1.000 µs' in html and 'Not compared' in html and '<svg' not in html
     assert report == before
 
 
@@ -258,8 +258,8 @@ def test_finite_report_explains_absence_without_hiding_costs(tmp_path):
     directory = render_report_bundle(p, tmp_path / 'finite')
     html = (directory / 'report.html').read_text(encoding='utf-8')
     trace = json.loads(next(directory.glob('*.trace.json')).read_text(encoding='utf-8'))
-    assert '当前没有可分析的循环流水' in html and '不代表源码没有循环' in html
-    assert 'kernel 主体模型时间' in html
+    assert 'No analyzable loop pipeline' in html and 'this does not imply that the source has no loops' in html
+    assert 'Modeled kernel-body duration' in html
     assert trace['tilesight']['pipeline_notice']['status'] == 'no_periodic_scope'
     notice = next(e for e in trace['traceEvents'] if e.get('cat') == 'report.pipeline_status')
     assert notice['ph'] == 'i' and notice['args']['not_execution_timestamp']
@@ -267,7 +267,7 @@ def test_finite_report_explains_absence_without_hiding_costs(tmp_path):
     p['tilesight_periodic']['loops'][0]['best_phase_starts_s'] = []
     trace = build_perfetto_trace(p)
     assert trace['tilesight']['pipeline_notice']['status'] == 'placement_unavailable'
-    assert '当前没有可分析的循环流水' != trace['tilesight']['pipeline_notice']['title']
+    assert 'No analyzable loop pipeline' != trace['tilesight']['pipeline_notice']['title']
 
 
 def test_auxiliary_endpoints_and_control_nodes_leave_main_pipeline():
@@ -279,4 +279,4 @@ def test_auxiliary_endpoints_and_control_nodes_leave_main_pipeline():
     assert anchors and all(e['pid'] == 2 and e['dur'] == 0 for e in anchors)
     assert all(e['pid'] == 2 for e in trace['traceEvents'] if e['ph'] in ('s', 'f'))
     auxiliary = next(e for e in trace['traceEvents'] if e['name'] == 'process_name' and e['pid'] == 2)
-    assert '辅助信息' in auxiliary['args']['name']
+    assert 'Auxiliary information' in auxiliary['args']['name']

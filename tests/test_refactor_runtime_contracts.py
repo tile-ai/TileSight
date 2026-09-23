@@ -201,9 +201,10 @@ class RuntimeContractTest(unittest.TestCase):
                     html = render_report_html(result.payload(), root.with_suffix(".html"))
                     tables = render_report_tables(result.payload(), root)
                     page = html.read_text(encoding="utf-8")
-                    self.assertIn("实测证据", page)
-                    self.assertNotIn("完整 kernel 模型时间", page)
-                    self.assertNotIn("完整kernel模型时间", page)
+                    self.assertIn("Measured evidence", page)
+                    self.assertIn("<html lang='en'>", page)
+                    self.assertNotIn("Modeled full-kernel duration", page)
+                    self.assertNotIn("Modeled full-kernel duration", page)
                     with (tables / "runtime_statistics.csv").open(encoding="utf-8-sig", newline="") as stream:
                         statistics_rows = list(csv.DictReader(stream))
                     with (tables / "runtime_samples.csv").open(encoding="utf-8-sig", newline="") as stream:
@@ -211,7 +212,7 @@ class RuntimeContractTest(unittest.TestCase):
                     if result.status == "not_run":
                         self.assertEqual(statistics_rows, [])
                         self.assertEqual(sample_rows, [])
-                        self.assertIn("空样本不表示零耗时", page)
+                        self.assertIn("empty samples do not indicate zero duration", page)
                     else:
                         self.assertEqual(float(statistics_rows[0]["mean_s"]), result.statistics.mean_s)
                         self.assertEqual(tuple(float(row["duration_s"]) for row in sample_rows), result.statistics.durations_s)

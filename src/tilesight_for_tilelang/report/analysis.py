@@ -9,12 +9,12 @@ DEFAULTS = {"resource_pressure": .9, "low_cache_hit_rate": .2,
             "low_overlap_fraction": .1, "low_grid_fill": .9,
             "transaction_amplification": .1, "deviation_fraction": .1,
             "cta_imbalance_fraction": .1}
-KINDS = {"pipeline_bottleneck": "流水约束", "transfer_anomaly": "跨层搬运",
-         "cache_utilization": "缓存利用", "compute_io_overlap": "计算与访存重叠",
-         "load_imbalance": "网格与负载", "model_deviation": "模型与实测差异"}
-STATUS = {"detected": "规则触发", "not_detected": "已检查，未触发",
-          "insufficient_evidence": "缺少所需信息", "not_applicable": "不适用",
-          "information": "分析结果"}
+KINDS = {"pipeline_bottleneck": "Pipeline constraints", "transfer_anomaly": "Memory transfers",
+         "cache_utilization": "Cache utilization", "compute_io_overlap": "Compute–memory overlap",
+         "load_imbalance": "Grid and load balance", "model_deviation": "Model–measurement difference"}
+STATUS = {"detected": "Rule triggered", "not_detected": "Checked, not triggered",
+          "insufficient_evidence": "Insufficient evidence", "not_applicable": "Not applicable",
+          "information": "Analysis result"}
 
 
 def policy(overrides=None):
@@ -157,7 +157,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             resources = sorted(k for k, v in demand.items() if math.isclose(v, largest, rel_tol=1e-9))
             ratio = largest / ii
             add("pipeline_bottleneck", "period_resource_pressure", "detected" if ratio >= limits["resource_pressure"] else "information",
-                "周期内资源服务需求接近排程周期。" if ratio >= limits["resource_pressure"] else "资源需求未达到筛查阈值；不能据此断言无依赖瓶颈。",
+                "Resource service demand approaches the scheduled initiation interval." if ratio >= limits["resource_pressure"] else "Resource demand is below the screening threshold; this does not rule out a dependency bottleneck.",
                 {"combined_ii_s": ii, "logical_ii_s": s["logical_ii_s"], "resource_service_s": dict(demand),
                  "largest_resources": resources, "service_to_ii_ratio": ratio, "threshold": limits["resource_pressure"],
                  "official_bounds_s": s["bounds"], "search_complete": s["search_complete"],
@@ -167,25 +167,25 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             maximum = max(s['bounds'].values())
             names = sorted(k for k, v in s['bounds'].items() if math.isclose(v, maximum, rel_tol=1e-9))
             add('pipeline_bottleneck', 'official_periodic_bounds', 'information',
-                '展示 TileSight 返回的资源、依赖和容量下界；最大下界未必等于最终 II。',
+                'Resource, dependency and capacity lower bounds returned by TileSight; the largest lower bound need not equal the final II.',
                 {'bounds_s': s['bounds'], 'largest_bounds': names, 'ii_s': ii,
                  'bound_to_ii_ratio': maximum / ii}, scope=s['id'], source=s['source'] + '.lower_bounds_s')
         compute, memory = _union(windows["compute"]), _union(windows["memory"])
         if absent_start:
-            add("compute_io_overlap", "period_service_overlap", "insufficient_evidence", "缺少部分资源服务起点。",
+            add("compute_io_overlap", "period_service_overlap", "insufficient_evidence", "Some resource service start times are unavailable.",
                 scope=s["id"], source=s["source"], missing=["phase_start"])
         elif compute and memory:
             overlap = sum(max(0., min(b, d) - max(a, c)) for a, b in compute for c, d in memory)
             denominator = min(sum(b-a for a,b in compute), sum(b-a for a,b in memory))
             ratio = overlap / denominator
             add("compute_io_overlap", "period_service_overlap", "detected" if ratio < limits["low_overlap_fraction"] else "not_detected",
-                "已检查模型周期内计算与访存资源窗口的交叠；不是 NCU 实测重叠。",
+                "Overlap was checked between compute and memory service windows in the modeled period; this is not NCU-measured overlap.",
                 {"overlap_s": overlap, "shorter_union_s": denominator, "overlap_fraction": ratio,
                  "threshold": limits["low_overlap_fraction"], "combined_ii_s": ii,
                  "scope_note": "periodic modulo windows; not startup, drain or grid"},
                 scope=s["id"], source=s["source"], phase_ids=[p["phase_id"] for p in s["phases"]])
         else:
-            add("compute_io_overlap", "period_service_overlap", "not_applicable", "此周期没有同时存在的计算和访存服务窗口。",
+            add("compute_io_overlap", "period_service_overlap", "not_applicable", "This period does not contain both compute and memory service windows.",
                 scope=s["id"], source=s["source"])
 
     mem = memory_evidence(payload)
@@ -195,7 +195,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
         if rate is not None:
             valid = type(rate) in (int, float) and math.isfinite(rate) and 0 <= rate <= 1
             add("cache_utilization", name, ("detected" if rate < limits["low_cache_hit_rate"] else "not_detected") if valid else "insufficient_evidence",
-                "缓存模型命中率筛查；L2 分母为 L1.5 miss，不是 NCU 的全部 L2 请求。" if valid else "缓存命中率超出有效范围，不能判断。",
+                "Cache-model hit-rate screening: the L2 denominator is L1.5 misses, not all NCU L2 requests." if valid else "The cache hit rate is outside the valid range; no conclusion is available.",
                 {"rate": rate, "threshold": limits["low_cache_hit_rate"], "cache_status": mem.get("cache_status"),
                  "estimate_scope": mem.get("cache_estimate_scope", "source cache prediction")},
                 scope="cache_problem", source="memory_cost.cache_aggregate." + name)
@@ -205,11 +205,11 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
     if extra is not None and base > 0:
         ratio = extra / base
         add("transfer_anomaly", "transaction_amplification", "detected" if ratio > limits["transaction_amplification"] else "not_detected",
-            "检查缓存模型报告的事务放大，不涵盖 spill、bank conflict 或未建模的实际搬运。",
+            "Checks transaction amplification reported by the cache model; excludes spills, bank conflicts and unmodeled transfers.",
             {"extra_bytes": extra, "payload_bytes": base, "ratio": ratio, "threshold": limits["transaction_amplification"]},
             scope="cache_problem", source="memory_cost.cache_traffic")
     elif mem and base == 0 and extra == 0:
-        add("transfer_anomaly", "transaction_amplification", "not_applicable", "当前缓存访问范围没有搬运量。", source="memory_cost.cache_traffic")
+        add("transfer_anomaly", "transaction_amplification", "not_applicable", "There is no transfer volume in the current cache-access scope.", source="memory_cost.cache_traffic")
 
     execution = execution_evidence(payload)
     grid = execution["grid"]
@@ -217,7 +217,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
     if work is not None and active and waves:
         fill = work / (active * waves)
         add("load_imbalance", "grid_slot_fill", "detected" if fill < limits["low_grid_fill"] else "not_detected",
-            "按工作单元数量检查波次空槽；不是实测 SM 利用率，也不证明 CTA 内无数据相关分歧。",
+            "Checks vacant wave slots using work-unit counts; this is not measured SM utilization and does not rule out data-dependent divergence within a CTA.",
             {"work_units": work, "wave_capacity": active, "waves": waves, "slot_fill": fill,
              "tail_work_units": grid.get("tail_work_units"), "threshold": limits["low_grid_fill"]},
             source="tilesight_native_latency.source_pipeline.grid_summaries", scope="grid")
@@ -234,7 +234,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             ratio = values[2] / values[1] - 1 if values[1] else 0.
             add("load_imbalance", "cta_compute_work_spread",
                 "detected" if ratio > limits["cta_imbalance_fraction"] else "not_detected",
-                "按 CTA 计算工作量比较最大值与平均值；假设流水结构相同，仅为最大计算量 CTA 建图。这里不是逐 CTA 耗时或实测负载。",
+                "Compares maximum and mean compute work per CTA. Assumes the same pipeline structure and builds a graph only for the CTA with the most compute work. These are not per-CTA durations or measured loads.",
                 {**workload, "max_over_mean_minus_one": ratio,
                  "threshold": limits["cta_imbalance_fraction"]}, scope="cta",
                 source="tilesight_native_latency.source_pipeline.cta_workload_summary")
@@ -250,7 +250,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             ratio = values[2] / values[1] - 1 if values[1] else 0.
             add("load_imbalance", "cta_completion_spread",
                 "detected" if ratio > limits["cta_imbalance_fraction"] else "not_detected",
-                "按完整 CTA 预测时间比较最大值与平均值；差异仅用于报告，不阻止分析。单波独立 CTA 的整体时间取最大值。",
+                "Compares maximum and mean predicted full-CTA duration. Differences are reported without blocking analysis. A single wave of independent CTAs uses the maximum duration.",
                 {**completion, "max_over_mean_minus_one": ratio,
                  "threshold": limits["cta_imbalance_fraction"]}, scope="cta",
                 source="tilesight_native_latency.source_pipeline.cta_completion_summary")
@@ -263,7 +263,7 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
             for resource, service, _ in p['resources']:
                 services[resource] += service
         add('pipeline_bottleneck', 'finite_service_inventory', 'information',
-            '本次为有限执行结构，没有周期 II。列出所报告阶段实例的资源服务需求，不将其相加当作 kernel 延迟。',
+            'This finite execution structure has no periodic II. Reported phase instances expose resource service demand; their sum is not the kernel latency.',
             {'reported_occurrences': len(phases), 'resource_service_s': dict(services),
              'scope_note': 'reported occurrence set only; no critical-path attribution'},
             scope='finite_occurrences', source='tilesight_native_latency.phase_timings')
@@ -273,19 +273,19 @@ def build_analysis(payload, *, thresholds=None, scenario=None):
     if joint_mode and difference is not None:
         add('model_deviation', 'measurement_comparison',
             'detected' if abs(difference) > limits['deviation_fraction'] else 'not_detected',
-            '联合预测与同源 NCU kernel 主体时间的数值比较；环境匹配情况单独保留，不以差异倒推阶段成本。',
+            'Numerical comparison of the joint prediction and the matching NCU kernel-body duration. Environment matching is recorded separately; differences are not used to fit phase costs.',
             {'joint_relative_difference': difference, 'threshold': limits['deviation_fraction'], 'comparison': comparison},
             source='report_context.comparison')
     else:
         add("model_deviation", "measurement_comparison", "insufficient_evidence" if joint_mode else "not_applicable",
-            "当前联合数据没有合格的实测数值比较记录；不以实测总时间缩放阶段。" if joint_mode else
-            "纯模型结果不包含同测例实测；差异由联合报告的比较记录提供。")
+            "No eligible measured comparison is available in the joint data; measured total duration is not used to scale phases." if joint_mode else
+            "The model-only result contains no matching measurement; comparisons are provided in the joint report.")
     missing_by_kind = {"pipeline_bottleneck": "periodic phase service / II", "compute_io_overlap": "periodic scheduled resource windows",
                        "cache_utilization": "cache hit-rate evidence", "transfer_anomaly": "comparable transaction/payload bytes",
                        "load_imbalance": "grid work units / wave capacity"}
     for kind, missing in missing_by_kind.items():
         if not any(f["kind"] == kind for f in findings):
-            add(kind, "coverage", "insufficient_evidence", "当前结果未提供此项规则所需信息。", missing=[missing])
+            add(kind, "coverage", "insufficient_evidence", "The current result does not provide the evidence required by this rule.", missing=[missing])
     return {"schema_version": VERSION, "policy": config, "scenario": scenario,
             "mode": payload.get("report_context", {}).get("mode", "model"),
             "findings": findings, "execution": execution, "memory": mem,

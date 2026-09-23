@@ -73,4 +73,4 @@ def numerical_comparison(observation, joint):
             "numerical_eligibility": {"eligible": not reasons, "reasons": reasons, "same_source": same_source, "same_scope": same_scope},
             "scope": {"model": model_scope, "observed": measured_scope, "legacy_default": "v2 registered duration_s and native kernel_body field mean single GPU kernel body"},
             "environment": environment, "accuracy_assessment": verdict, "is_calibration": False,
-            "interpretation": "观测条件下的有符号数值差异，不等于精度达标；环境匹配与精度阈值单独判断。"}
+            "interpretation": "Signed numerical differences under the observed conditions do not imply that an accuracy target was met; environment matching and accuracy thresholds are assessed separately."}

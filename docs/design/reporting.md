@@ -16,6 +16,12 @@ presentation where applicable.
 
 Visualization tool: [Perfetto](https://ui.perfetto.dev).
 
+Generated HTML and Perfetto reports use English for interface labels,
+diagnostic explanations, and scope notices across model, runtime, and joint
+analysis. Source identifiers and supplied evidence are preserved verbatim.
+Changing presentation does not change timing, scheduling, or diagnostic rules;
+existing results can be exported again without GPU collection.
+
 ## Six diagnostic groups
 
 | Group | Question |

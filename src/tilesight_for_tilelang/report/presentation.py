@@ -6,13 +6,13 @@ def pipeline_notice(payload, *, has_placement=None):
     loops = periodic.get('loops') or []
     pipeline = periodic.get('source_pipeline')
     if payload.get('status') == 'failed':
-        return {'status': 'analysis_failed', 'title': '分析失败，未取得可展示的循环流水',
-                'description': '不能据此判断程序没有循环；请查看原始错误。'}
+        return {'status': 'analysis_failed', 'title': 'Analysis failed; no loop schedule is available',
+                'description': 'This does not imply that the program has no loops; inspect the original error.'}
     if not loops and not pipeline:
-        return {'status': 'no_periodic_scope', 'title': '当前没有可分析的循环流水',
-                'description': '当前结果没有周期流水分析入口，不代表源码没有循环。已有的有限阶段成本、kernel 总时间和诊断仍可查看；未导出阶段起点，不绘制时间线。'}
+        return {'status': 'no_periodic_scope', 'title': 'No analyzable loop pipeline',
+                'description': 'This result has no periodic pipeline analysis scope; this does not imply that the source has no loops. Finite phase costs, kernel duration and diagnoses remain available. No timeline is drawn without exported phase start times.'}
     if has_placement is False:
-        return {'status': 'placement_unavailable', 'title': '循环流水时间线不可用：缺少阶段排程起点',
-                'description': '已存在循环分析结构，但当前结果没有可展示的排程；不能解释成没有循环流水。请查看覆盖范围与缺失原因。'}
-    return {'status': 'available', 'title': '局部循环流水',
-            'description': '展示模型的局部周期排程，不是完整 grid 或实测时间线。'}
+        return {'status': 'placement_unavailable', 'title': 'Loop pipeline timeline unavailable: missing phase start times',
+                'description': 'A loop analysis structure exists, but no schedule can be displayed. This does not imply that there is no loop pipeline; inspect the coverage and missing-evidence reasons.'}
+    return {'status': 'available', 'title': 'Local loop pipeline',
+            'description': 'Shows a local periodic model schedule, not a full-grid or measured timeline.'}

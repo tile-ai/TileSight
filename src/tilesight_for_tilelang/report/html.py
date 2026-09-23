@@ -32,7 +32,7 @@ def _records(table: ReportTable | None) -> list[dict[str, Any]]:
 
 def _duration(value: Any) -> str:
     if value is None or value == '':
-        return '未计算'
+        return 'Not computed'
     seconds = float(value)
     if seconds >= 1.0e-3:
         return f'{seconds * 1.0e3:.3f} ms'
@@ -43,7 +43,7 @@ def _duration(value: Any) -> str:
 
 def _bytes(value: Any) -> str:
     if value is None or value == '':
-        return '未计算'
+        return 'Not computed'
     amount = float(value)
     if amount >= 1024.0**3:
         return f'{amount / 1024.0**3:.3f} GiB'
@@ -56,70 +56,70 @@ def _bytes(value: Any) -> str:
 
 def _percent(value: Any) -> str:
     if value is None or value == '':
-        return '未计算'
+        return 'Not computed'
     return f'{100.0 * float(value):.1f}%'
 
 
 _TABLE_TITLES = {
-    'summary': '报告追溯信息',
-    'overview': '报告概览',
-    'requests': '模型请求',
-    'tile_operations': 'Tile 操作与元数据',
-    'transfer_modeling': 'Copy 机制与完成协议（中间层模型假设）',
-    'tile_operation_accesses': 'Tile 操作的访存',
-    'tile_operation_buffers': 'Tile 操作的缓冲区',
-    'tile_operation_phase_bindings': 'Tile 操作与阶段的对应关系',
-    'phases': '流水阶段',
-    'phase_timings': '阶段耗时',
-    'resources': '阶段资源用量',
-    'actors': '执行者顺序',
-    'regions': '程序区域',
-    'dependencies': '阶段依赖',
-    'carries': '跨轮依赖',
-    'pipeline_buffers': '流水缓冲区',
-    'resource_orders': '资源执行顺序',
-    'periodic_regions': '周期流水结果',
-    'native_grid': '完整网格结果',
-    'hotspots': '热点阶段排序',
-    'hardware_hierarchy': '硬件资源汇总',
-    'scale_unit_timings': '不同执行尺度的耗时',
-    'memory_traffic': '分层内存流量',
-    'cache_accesses': '缓存访问',
-    'diagnoses': '诊断结果',
-    'diagnosis_metrics': '诊断指标',
-    'evidence': '证据',
-    'assumptions': '假设与限制',
-    'diagnostics': '程序诊断信息',
-    'table_catalog': '表格目录',
+    'summary': 'Report provenance',
+    'overview': 'Overview',
+    'requests': 'Model requests',
+    'tile_operations': 'Tile operations and metadata',
+    'transfer_modeling': 'Copy mechanisms and completion protocols (middle-IR modeling assumptions)',
+    'tile_operation_accesses': 'Tile-operation accesses',
+    'tile_operation_buffers': 'Tile-operation buffers',
+    'tile_operation_phase_bindings': 'Tile-operation to phase mapping',
+    'phases': 'Pipeline phases',
+    'phase_timings': 'Phase durations',
+    'resources': 'Phase resource demand',
+    'actors': 'Actor ordering',
+    'regions': 'Program regions',
+    'dependencies': 'Phase dependencies',
+    'carries': 'Loop-carried dependencies',
+    'pipeline_buffers': 'Pipeline buffers',
+    'resource_orders': 'Resource ordering',
+    'periodic_regions': 'Periodic pipeline results',
+    'native_grid': 'Full-grid results',
+    'hotspots': 'Phase hotspot ranking',
+    'hardware_hierarchy': 'Hardware resource summary',
+    'scale_unit_timings': 'Timing by execution scale',
+    'memory_traffic': 'Memory-hierarchy traffic',
+    'cache_accesses': 'Cache accesses',
+    'diagnoses': 'Diagnoses',
+    'diagnosis_metrics': 'Diagnosis metrics',
+    'evidence': 'Evidence',
+    'assumptions': 'Assumptions and limitations',
+    'diagnostics': 'Program diagnostics',
+    'table_catalog': 'Table catalog',
 }
 
 
 _DIAGNOSIS_TITLES = {
-    'pipeline_bottleneck': '流水线限制',
-    'transfer_anomaly': '跨层搬运量',
-    'cache_utilization': '缓存利用率',
-    'compute_io_overlap': '计算与访存重叠',
-    'load_imbalance': '负载利用率',
-    'model_deviation': '模型与实测偏差',
+    'pipeline_bottleneck': 'Pipeline limits',
+    'transfer_anomaly': 'Memory transfer volume',
+    'cache_utilization': 'Cache utilization',
+    'compute_io_overlap': 'Compute–memory overlap',
+    'load_imbalance': 'Load utilization',
+    'model_deviation': 'Model–measurement deviation',
 }
 
 
 _WORK_TITLES = {
-    'contraction': '矩阵乘或张量收缩',
-    'transfer': '数据搬运',
-    'pointwise': '逐元素计算',
-    'reduction': '归约',
-    'opaque': '未展开操作',
-    'copy': '数据搬运',
-    'fill': '初始化',
-    'evaluate': '计算',
+    'contraction': 'Matrix multiplication or tensor contraction',
+    'transfer': 'Data transfer',
+    'pointwise': 'Elementwise computation',
+    'reduction': 'Reduction',
+    'opaque': 'Opaque operation',
+    'copy': 'Data transfer',
+    'fill': 'Initialization',
+    'evaluate': 'Compute',
 }
 
 
 _AUDIT_GROUPS = (
-    ('输入、版本与范围', ('summary', 'requests', 'table_catalog')),
+    ('Inputs, versions and scope', ('summary', 'requests', 'table_catalog')),
     (
-        '程序事实与对应关系',
+        'Program facts and mappings',
         (
             'tile_operation_accesses',
             'transfer_modeling',
@@ -135,11 +135,11 @@ _AUDIT_GROUPS = (
         ),
     ),
     (
-        '成本与硬件证据',
+        'Cost and hardware evidence',
         ('phase_timings', 'resources', 'hardware_hierarchy'),
     ),
     (
-        '诊断依据',
+        'Diagnostic evidence',
         ('diagnoses', 'diagnosis_metrics', 'evidence', 'assumptions', 'diagnostics'),
     ),
 )
@@ -147,14 +147,14 @@ _AUDIT_GROUPS = (
 
 def _friendly_scope(row: dict[str, Any]) -> str:
     request = {
-        'native.full_kernel': '完整 kernel',
-        'periodic.primary': '稳态循环',
+        'native.full_kernel': 'Full kernel',
+        'periodic.primary': 'Steady-state loop',
     }.get(_cell(row['request_id']), _cell(row['request_id']))
     scope = {
         'kernel': 'kernel',
-        'periodic_region': '周期区域',
-        'sm_wave': 'SM 尾波',
-        'cta': 'CTA 内部',
+        'periodic_region': 'Periodic region',
+        'sm_wave': 'SM tail wave',
+        'cta': 'Within a CTA',
     }.get(_cell(row['scope_kind']), _cell(row['scope_kind']))
     return f'{request} · {scope}'
 
@@ -162,9 +162,9 @@ def _friendly_scope(row: dict[str, Any]) -> str:
 def _friendly_summary(value: Any) -> str:
     return (
         _cell(value)
-        .replace('recurrence', '跨轮依赖')
-        .replace('credit', '缓冲容量')
-        .replace('resource', '硬件资源')
+        .replace('recurrence', 'Loop-carried dependencies')
+        .replace('credit', 'Buffer capacity')
+        .replace('resource', 'Hardware resources')
     )
 
 
@@ -177,7 +177,7 @@ def _raw_table(table: ReportTable) -> str:
         for row in table.rows
     )
     if not body:
-        body = f'''<tr><td class='empty' colspan='{len(table.columns)}'>无数据</td></tr>'''
+        body = f'''<tr><td class='empty' colspan='{len(table.columns)}'>No data</td></tr>'''
     title = escape(_TABLE_TITLES.get(table.name, table.name))
     return (
         f'''<div class='raw-table {escape(table.name)}'><h4>{title}</h4>'''
@@ -208,23 +208,23 @@ def _overview(view: ReportViewModel) -> str:
     selected_ii = periodic[0]['selected_ii_s'] if periodic else None
     limiting = periodic[0]['limiting_bound'] if periodic else None
     limiting_text = {
-        'resource': '硬件资源',
-        'recurrence': '跨轮依赖',
-        'pipeline_credit': '流水缓冲容量',
+        'resource': 'Hardware resources',
+        'recurrence': 'Loop-carried dependencies',
+        'pipeline_credit': 'Pipeline buffer capacity',
     }
     limits = (
         '、'.join(limiting_text.get(item, item) for item in str(limiting).split('|'))
         if limiting
-        else '未计算'
+        else 'Not computed'
     )
-    device = summary.get('device_name') or '设备信息不可用'
+    device = summary.get('device_name') or 'Device information unavailable'
     clock = summary.get('calibration_sm_clock_mhz')
     clock_state = summary.get('calibration_clock_lock_state')
     chips = [
         device,
         summary.get('calibration_target_arch'),
         f'''SM {clock} MHz''' if clock else None,
-        '锁频' if clock_state == 'locked' else clock_state,
+        'Locked clocks' if clock_state == 'locked' else clock_state,
         f'''TileLang {summary.get('tilelang_version')}'''
         if summary.get('tilelang_version')
         else None,
@@ -234,22 +234,22 @@ def _overview(view: ReportViewModel) -> str:
         for value in chips
         if value
     )
-    status_text = '完整' if view.overall_status == 'complete' else view.overall_status
+    status_text = 'Complete' if view.overall_status == 'complete' else view.overall_status
     source_only = bool(summary.get('source_report'))
-    total_label = 'kernel 主体模型时间' if source_only else '完整 kernel 模型时间'
-    total_foot = '不含 launch 与主机调度' if source_only else ('完整网格结果' if native else '本次未计算')
+    total_label = 'Modeled kernel-body duration' if source_only else 'Modeled full-kernel duration'
+    total_foot = 'Excludes launch and host scheduling' if source_only else ('Full-grid results' if native else 'Not computed in this analysis')
     return f'''
     <header id='overview'>
-      <span class='prototype'>自动生成 · 模型分析</span>
-      <h1>{escape(_cell(kernel_id))} 性能分析报告</h1>
-      <p class='subtitle'>单个 TileLang kernel · {escape(_cell(device))}</p>
+      <span class='prototype'>Generated report · Model analysis</span>
+      <h1>{escape(_cell(kernel_id))} Performance Analysis Report</h1>
+      <p class='subtitle'>Single TileLang kernel · {escape(_cell(device))}</p>
       <div class='chips'>{chip_html}</div>
-      <div class='notice'><strong>结果性质：</strong>以下时间是 TileSight 模型估计，不是运行时实测。本报告没有运行时观测时，不评估模型与实测的偏差。</div>
+      <div class='notice'><strong>Result scope: </strong>The timings below are TileSight model estimates, not runtime measurements. Model–measurement deviation is not assessed without runtime observations.</div>
       <div class='metrics'>
         {_metric(total_label, _duration(total), total_foot)}
-        {_metric('稳态启动间隔（II）', _duration(selected_ii), '下一轮最早开始时间')}
-        {_metric('主要流水限制', limits, '由资源、依赖和缓冲容量共同比较')}
-        {_metric('报告完整性', status_text, '所有缺失和近似仍在报告中明确标记', 'complete' if view.overall_status == 'complete' else '')}
+        {_metric('Steady-state initiation interval (II)', _duration(selected_ii), 'Earliest start interval for the next iteration')}
+        {_metric('Primary pipeline limits', limits, 'Compares resource, dependency and buffer-capacity constraints')}
+        {_metric('Report completeness', status_text, 'Missing evidence and approximations remain explicitly marked', 'complete' if view.overall_status == 'complete' else '')}
       </div>
     </header>'''
 
@@ -279,7 +279,7 @@ def _diagnoses(view: ReportViewModel) -> str:
     def cards(outcome: str) -> str:
         rendered = []
         for kind, values in groups[outcome].items():
-            scopes = '；'.join(
+            scopes = '; '.join(
                 dict.fromkeys(
                     _friendly_scope(item)
                     for item in values
@@ -290,9 +290,9 @@ def _diagnoses(view: ReportViewModel) -> str:
             )
             title = _DIAGNOSIS_TITLES.get(kind, kind)
             status_text = {
-                'detected': '确凿问题',
-                'insufficient': '证据不足或未执行',
-                'not_detected': '未发现',
+                'detected': 'Detected issues',
+                'insufficient': 'Insufficient evidence or not run',
+                'not_detected': 'Not detected',
             }[outcome]
             rendered.append(
                 f'''<article class='diagnosis-card {outcome}'>'''
@@ -303,34 +303,34 @@ def _diagnoses(view: ReportViewModel) -> str:
             )
         return ''.join(rendered)
 
-    detected = cards('detected') or '<p class=empty>没有模型明确标记的问题。</p>'
+    detected = cards('detected') or '<p class=empty>No issues were explicitly flagged by the model.</p>'
     insufficient = cards('insufficient')
     not_detected = cards('not_detected')
     details = ''
     if insufficient:
         details += (
             f'''<details class='diagnosis-group insufficient'><summary>'''
-            f'''证据不足或未执行（{len(groups['insufficient'])} 类）</summary>'''
+            f'''Insufficient evidence or not run({len(groups['insufficient'])} categories)</summary>'''
             f'''<div class='diagnosis-grid'>{insufficient}</div></details>'''
         )
     if not_detected:
         details += (
             f'''<details class='diagnosis-group not-detected'><summary>'''
-            f'''未发现问题（{len(groups['not_detected'])} 类）</summary>'''
+            f'''No issues detected({len(groups['not_detected'])} categories)</summary>'''
             f'''<div class='diagnosis-grid'>{not_detected}</div></details>'''
         )
     return (
-        f'''<section class='section' id='findings'><h2>发现的性能问题</h2>'''
-        f'''<p class='section-lead'>相同问题在不同分析范围中的结果合并展示；原始记录保留在审计附录。</p>'''
+        f'''<section class='section' id='findings'><h2>Performance findings</h2>'''
+        f'''<p class='section-lead'>Findings for the same issue across analysis scopes are grouped; original records remain in the audit appendix.</p>'''
         f'''<div class='diagnosis-grid'>{detected}</div>{details}</section>'''
     )
 
 
 def _bound_name(value: str) -> str:
     return {
-        'resource': '硬件资源',
-        'recurrence': '跨轮依赖',
-        'pipeline_credit': '流水缓冲容量',
+        'resource': 'Hardware resources',
+        'recurrence': 'Loop-carried dependencies',
+        'pipeline_credit': 'Pipeline buffer capacity',
     }.get(value, value)
 
 
@@ -343,25 +343,25 @@ def _bar(label: str, value: float, maximum: float, *, limiting: bool) -> str:
 def _scale_panel(view: ReportViewModel) -> str:
     rows = _records(_table(view, 'scale_unit_timings'))
     labels = {
-        'work_unit': '单个工作单元',
-        'resident_group': '同一常驻组',
-        'tail_wave': '最后一个波次',
-        'kernel_body': 'kernel 主体',
-        'kernel_total': '完整 kernel',
+        'work_unit': 'Single work unit',
+        'resident_group': 'Resident group',
+        'tail_wave': 'Final wave',
+        'kernel_body': 'Kernel body',
+        'kernel_total': 'Full kernel',
     }
     body = ''.join(
         f'''<div class='key-value'><span>{escape(labels.get(row['scale_unit'], row['scale_unit']))}</span><b>{escape(_duration(row['modeled_latency_s']))}</b></div>'''
         for row in rows
     )
     if not body:
-        body = '<p class=empty>本次没有完整网格时间。</p>'
-    return f'''<article class='panel'><h3>不同执行尺度的时间</h3><p>从单个工作单元到完整 kernel 的模型时间。</p>{body}</article>'''
+        body = '<p class=empty>No full-grid duration is available.</p>'
+    return f'''<article class='panel'><h3>Timing by execution scale</h3><p>Modeled duration from a single work unit to the full kernel.</p>{body}</article>'''
 
 
 def _periodic_panel(view: ReportViewModel) -> str:
     rows = _records(_table(view, 'periodic_regions'))
     if not rows:
-        return '''<article class='panel'><h3>稳态流水限制</h3><p class='empty'>本次没有周期流水结果。</p></article>'''
+        return '''<article class='panel'><h3>Steady-state pipeline limits</h3><p class='empty'>No periodic pipeline results are available.</p></article>'''
     blocks = []
     for row in rows:
         values = {
@@ -376,26 +376,26 @@ def _periodic_panel(view: ReportViewModel) -> str:
             for name, value in values.items()
         )
         search = (
-            f'''探索 {row['orderings_explored']} 个符合已知约束的执行顺序。'''
+            f'''Explored {row['orderings_explored']} execution orders satisfying the known constraints.'''
             if row['orderings_explored'] is not None
-            else '执行顺序数量未知。'
+            else 'The number of execution orders is unknown.'
         )
         blocks.append(
             f'''<div class='periodic-block'><p class='scope'>{escape(_cell(row['request_id']))} · {escape(_cell(row['region_id']))}</p>{bars}<p>{escape(search)}</p></div>'''
         )
     description = (
-        '以下是资源、依赖和缓冲容量下界，不一定达到实际调度周期；最终 II 由 TileSight 调度搜索给出。'
+        'The resource, dependency and buffer-capacity lower bounds below need not be attainable schedules; TileSight schedule search determines the final II.'
         if _summary(view).get('source_report')
-        else '最长的限制决定最终启动间隔，红色为实际限制项。'
+        else 'The largest bound determines the final initiation interval; binding constraints are highlighted in red.'
     )
-    return f'''<article class='panel'><h3>稳态流水限制</h3><p>{description}</p>{''.join(blocks)}</article>'''
+    return f'''<article class='panel'><h3>Steady-state pipeline limits</h3><p>{description}</p>{''.join(blocks)}</article>'''
 
 
 def _hotspot_panel(view: ReportViewModel) -> str:
     hotspot_table = _table(view, 'hotspots')
     rows = _records(hotspot_table)
     if not rows:
-        return '''<article class='panel'><h3>最耗时的阶段</h3><p class='empty'>没有阶段时间。</p></article>'''
+        return '''<article class='panel'><h3>Longest phases</h3><p class='empty'>No phase timings are available.</p></article>'''
     selected: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
     for row in rows:
@@ -409,32 +409,32 @@ def _hotspot_panel(view: ReportViewModel) -> str:
         for row in selected
     )
     return (
-        '''<article class='panel'><h3>最耗时的阶段</h3>'''
-        '''<p>每个分析范围最多显示五项；阶段可能重叠，不能直接相加得到 kernel 总时间。</p>'''
-        f'''{body}<details class='inline-detail'><summary>查看全部热点阶段</summary>{_raw_table(hotspot_table)}</details></article>'''
+        '''<article class='panel'><h3>Longest phases</h3>'''
+        '''<p>Shows at most five entries per scope. Phases may overlap; their durations cannot be summed to obtain kernel duration.</p>'''
+        f'''{body}<details class='inline-detail'><summary>View all phase hotspots</summary>{_raw_table(hotspot_table)}</details></article>'''
     )
 
 
 def _grid_panel(view: ReportViewModel) -> str:
     rows = _records(_table(view, 'native_grid'))
     if not rows:
-        return '''<article class='panel'><h3>网格与 SM 利用率</h3><p class='empty'>本次没有完整网格结果。</p></article>'''
+        return '''<article class='panel'><h3>Grid and SM utilization</h3><p class='empty'>No full-grid results are available.</p></article>'''
     body = []
     for row in rows:
         tail_text = (
             _percent(row['tail_factor'])
             if int(row['tail_work_units']) > 0
-            else '无尾波'
+            else 'No tail wave'
         )
         body.append(
             f'''<p class='scope'>{escape(_cell(row['request_id']))}</p>'''
-            f'''<div class='key-value'><span>SM 数量</span><b>{escape(_cell(row['sm_count']))}</b></div>'''
-            f'''<div class='key-value'><span>物理 CTA 数量</span><b>{escape(_cell(row['active_physical_ctas']))}</b></div>'''
-            f'''<div class='key-value'><span>每 SM 常驻 CTA</span><b>{escape(_cell(row['effective_resident_ctas_per_sm']))}</b></div>'''
-            f'''<div class='key-value'><span>执行波次数</span><b>{escape(_cell(row['waves']))}</b></div>'''
-            f'''<div class='key-value'><span>尾波利用率</span><b>{escape(tail_text)}</b></div>'''
+            f'''<div class='key-value'><span>SM count</span><b>{escape(_cell(row['sm_count']))}</b></div>'''
+            f'''<div class='key-value'><span>Physical CTA count</span><b>{escape(_cell(row['active_physical_ctas']))}</b></div>'''
+            f'''<div class='key-value'><span>Resident CTAs per SM</span><b>{escape(_cell(row['effective_resident_ctas_per_sm']))}</b></div>'''
+            f'''<div class='key-value'><span>Number of execution waves</span><b>{escape(_cell(row['waves']))}</b></div>'''
+            f'''<div class='key-value'><span>Tail-wave utilization</span><b>{escape(tail_text)}</b></div>'''
         )
-    return f'''<article class='panel'><h3>网格与 SM 利用率</h3><p>分析 CTA 在 SM 之间的分配，不代表 CTA 内线程负载。</p>{''.join(body)}</article>'''
+    return f'''<article class='panel'><h3>Grid and SM utilization</h3><p>Analyzes CTA distribution across SMs, not thread-level load within a CTA.</p>{''.join(body)}</article>'''
 
 
 def _memory_panel(view: ReportViewModel) -> str:
@@ -447,15 +447,15 @@ def _memory_panel(view: ReportViewModel) -> str:
     }
     status_text = '、'.join(
         {
-            'cache_complete': '完整',
-            'cache_approximate': '近似',
-            'cache_fallback': '使用基础成本',
-            'cache_failed': '失败',
+            'cache_complete': 'Complete',
+            'cache_approximate': 'Approximate',
+            'cache_fallback': 'Base cost fallback',
+            'cache_failed': 'Failed',
         }.get(item, item)
         for item in sorted(memory_statuses)
     )
     if not traffic and not accesses:
-        return '''<article class='panel wide'><h3>访存与缓存</h3><p class='empty'>缓存和分层内存证据不足。</p></article>'''
+        return '''<article class='panel wide'><h3>Memory and cache</h3><p class='empty'>Insufficient cache and memory-hierarchy evidence.</p></article>'''
     traffic_rows = ''.join(
         '<tr>'
         f'''<td>{escape(_cell(row['request_id']))}</td>'''
@@ -477,19 +477,19 @@ def _memory_panel(view: ReportViewModel) -> str:
         for row in accesses
     )
     return f'''
-    <article class='panel wide'><h3>访存与缓存</h3>
-      <p>逻辑数据量、预测分层流量和逐访问命中率。缓存分析状态：{escape(status_text or '未知')}；假设保留在审计附录。</p>
+    <article class='panel wide'><h3>Memory and cache</h3>
+      <p>Logical data volume, predicted hierarchy traffic and per-access hit rates. Cache analysis status: {escape(status_text or 'Unknown')}; Assumptions remain in the audit appendix.</p>
       <div class='memory-grid'>
-        <div class='table-wrap'><table><thead><tr><th>分析范围</th><th>逻辑读取</th><th>逻辑写入</th><th>L2 请求</th><th>显存读写</th></tr></thead><tbody>{traffic_rows}</tbody></table></div>
-        <div class='table-wrap'><table><thead><tr><th>分析范围</th><th>访问</th><th>L1.5 命中</th><th>L2 命中</th><th>到达显存</th></tr></thead><tbody>{access_rows}</tbody></table></div>
+        <div class='table-wrap'><table><thead><tr><th>Analysis scope</th><th>Logical reads</th><th>Logical writes</th><th>L2 requests</th><th>DRAM reads and writes</th></tr></thead><tbody>{traffic_rows}</tbody></table></div>
+        <div class='table-wrap'><table><thead><tr><th>Analysis scope</th><th>Access</th><th>L1.5 hits</th><th>L2 hits</th><th>Reaching DRAM</th></tr></thead><tbody>{access_rows}</tbody></table></div>
       </div>
     </article>'''
 
 
 def _results(view: ReportViewModel) -> str:
     return f'''
-    <section class='section' id='results'><h2>性能分析结果</h2>
-      <p class='section-lead'>先展示影响最终时间的结果，再提供程序结构和完整证据。</p>
+    <section class='section' id='results'><h2>Performance results</h2>
+      <p class='section-lead'>Results affecting total duration appear first, followed by program structure and full evidence.</p>
       <div class='result-grid'>{_scale_panel(view)}{_periodic_panel(view)}{_hotspot_panel(view)}{_grid_panel(view)}{_memory_panel(view)}</div>
     </section>'''
 
@@ -505,12 +505,12 @@ def _operation_kind(row: dict[str, Any]) -> str:
 def _resource_text(value: Any) -> str:
     resources = set(_cell(value).split('|'))
     if any(item.startswith('memory.') for item in resources):
-        return '分层内存'
+        return 'Memory hierarchy'
     names = {
         'tensor': 'Tensor Core',
-        'memory_copy': '片上搬运',
+        'memory_copy': 'On-chip transfer',
         'scalar_cuda': 'CUDA Core',
-        'sfu': '特殊函数单元',
+        'sfu': 'Special function unit',
         'tma': 'TMA',
     }
     return '、'.join(names.get(item, item) for item in resources if item)
@@ -536,19 +536,19 @@ def _program(view: ReportViewModel) -> str:
         for row in unique.values()
     )
     if not rows:
-        rows = '''<tr><td colspan='5' class='empty'>没有可展示的 Tile 操作。</td></tr>'''
+        rows = '''<tr><td colspan='5' class='empty'>No tile operations are available for display.</td></tr>'''
     timeline = _timeline_detail(view)
     return f'''
-    <section class='section' id='program'><h2>程序结构</h2>
-      <p class='section-lead'>这一层说明模型实际分析了哪些操作，不把操作顺序误写成尚未证明的依赖。</p>
-      <div class='table-wrap'><table><thead><tr><th>Tile 操作</th><th>语义</th><th>逻辑形状</th><th>主要资源</th><th>与阶段的关系</th></tr></thead><tbody>{rows}</tbody></table></div>
+    <section class='section' id='program'><h2>Program structure</h2>
+      <p class='section-lead'>Shows the operations actually analyzed by the model; operation order is not presented as an unproven dependency.</p>
+      <div class='table-wrap'><table><thead><tr><th>Tile operations</th><th>Semantics</th><th>Logical shape</th><th>Primary resources</th><th>Phase mapping</th></tr></thead><tbody>{rows}</tbody></table></div>
       {timeline}
     </section>'''
 
 
 def _timeline_detail(view: ReportViewModel) -> str:
     if not view.timeline:
-        return '''<details class='inline-detail'><summary>稳态流水时间线</summary><p class='empty'>没有可绘制的周期时间线。</p></details>'''
+        return '''<details class='inline-detail'><summary>Steady-state pipeline timeline</summary><p class='empty'>No periodic timeline is available.</p></details>'''
     entries = []
     for item in view.timeline:
         left = 100.0 * (item.start_s % item.period_s) / item.period_s
@@ -557,7 +557,7 @@ def _timeline_detail(view: ReportViewModel) -> str:
         entries.append(
             f'''<div class='timeline-row'><div><code>{escape(label)}</code><br><span>{escape(_duration(item.duration_s))}</span></div><div class='timeline-track'><div class='timeline-bar' style='left:{left:.3f}%;width:{width:.3f}%'></div></div></div>'''
         )
-    return f'''<details class='inline-detail'><summary>稳态流水时间线</summary><div class='timeline'>{''.join(entries)}</div></details>'''
+    return f'''<details class='inline-detail'><summary>Steady-state pipeline timeline</summary><div class='timeline'>{''.join(entries)}</div></details>'''
 
 
 def _audit(view: ReportViewModel) -> str:
@@ -571,7 +571,7 @@ def _audit(view: ReportViewModel) -> str:
         groups.append(
             f'''<details class='audit-group'><summary>{escape(title)}</summary><div class='audit-body'>{tables}</div></details>'''
         )
-    return f'''<section class='section audit' id='audit'><h2>审计附录</h2><p class='section-lead'>完整字段默认折叠，但没有从 HTML 中删除。</p>{''.join(groups)}</section>'''
+    return f'''<section class='section audit' id='audit'><h2>Audit appendix</h2><p class='section-lead'>Full fields are collapsed by default, not removed from the HTML.</p>{''.join(groups)}</section>'''
 
 
 _STYLE = '''
@@ -615,19 +615,19 @@ def render_html_document(view: ReportViewModel) -> str:
         from .html_runtime import render_runtime_html_document
 
         return render_runtime_html_document(view)
-    digest = escape(view.report_digest or '无')
+    digest = escape(view.report_digest or 'None')
     return f'''<!doctype html>
-<html lang='zh-CN'><head><meta charset='utf-8'>
+<html lang='en'><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
 <meta http-equiv='Content-Security-Policy' content='default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:'>
-<title>TileSight for TileLang 性能分析报告</title><style>{_STYLE}</style></head>
+<title>TileSight for TileLang Performance Analysis Report</title><style>{_STYLE}</style></head>
 <body><div class='shell'>
-<nav><strong>TileSight for TileLang<small>性能分析报告</small></strong>
-<a href='#overview'>报告概览</a><a href='#findings'>性能问题</a>
-<a href='#results'>性能分析结果</a><a href='#program'>程序结构</a>
-<a href='#audit'>审计附录</a></nav>
+<nav><strong>TileSight for TileLang<small>Performance Analysis Report</small></strong>
+<a href='#overview'>Overview</a><a href='#findings'>Performance issues</a>
+<a href='#results'>Performance results</a><a href='#program'>Program structure</a>
+<a href='#audit'>Audit appendix</a></nav>
 <main>{_overview(view)}{_diagnoses(view)}{_results(view)}{_program(view)}{_audit(view)}
-<p class='footer'>报告摘要：<code>{digest}</code>。页面由已经校验的 JSON 报告生成，不重新分析 kernel。</p>
+<p class='footer'>Report digest: <code>{digest}</code>. Generated from a validated JSON report without rerunning kernel analysis.</p>
 </main></div></body></html>'''
 
 
