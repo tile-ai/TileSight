@@ -21,6 +21,11 @@ versions, and measurement scope determine whether prediction and observation
 can be compared or combined. Preserve original digests and schema versions.
 Reading an older report does not authorize rewriting its identity for a new run.
 
+Runtime source manifest v5 includes the explicit IR path in workload identity;
+an observation for one path cannot be relabelled for the other. Version v4
+remains valid for the original default-path request. The v4 request schema is
+not silently expanded, and v4/v5 identities are not treated as interchangeable.
+
 Serialization preserves supported frozen containers and explicit fields.
 Producers and consumers share encoding and digest definitions rather than
 duplicating field lists. Numeric values retain units and scope; kernel-wide

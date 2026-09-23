@@ -29,6 +29,28 @@ bundles checked. Model success alone does not imply runtime acceptance. Existing
 observations must satisfy the current source/compile identity contract before
 joint reuse; their hashes are not rewritten to force eligibility.
 
+Collection used H200 devices on host 183 with requested 1500 MHz SM and 3201 MHz
+memory clocks. GELU/Sum used GPU 1; GEMM used GPU 2 after GPU 1 became occupied.
+Raw observations retain device UUIDs and conditions. Partial NCU metric coverage
+is preserved even when the available measurements suffice for joint analysis.
+
+## Delivery interface checks
+
+The integrated targeted suite passed **256 tests and 39 subtests**, with 56
+dependency-related skips in the local environment. This suite covers explicit
+path routing, runtime identities, report exports, example commands, and migrated
+documentation fixtures; it is not a claim that the entire repository test suite
+was rerun. GPU-dependent validation is recorded separately above.
+
+Both 0.4.0 wheels built successfully and passed isolated import/CLI checks.
+On host 183, a separate environment using the installed wheels (not repository
+imports) completed high-IR GELU joint replay and HTML/CSV/Perfetto export.
+The replay reused an identity-matched observation without new GPU collection.
+
+The secondary-case command also completed `abs-regcopy-bf16-67108864`
+(`AbsFwdOp`) through explicit high IR in a frozen test checkout. This is a
+command-level smoke test, not a new full-repository scan.
+
 ## Historical TileOps baseline
 
 The product baseline is `6fdee71` (documentation over product `87f6ae2`). A

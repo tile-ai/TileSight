@@ -39,5 +39,18 @@ structure remain those of the selected path. Output includes the baseline,
 observation, adoption decisions, and new prediction. Unsupported feedback is
 reported rather than fabricated.
 
+The runtime preparation in `runtime/src/tilesight_tilelang_runtime/preparation.py`
+binds the selected model to an independently verified compiler capture. For
+high IR, this capture establishes runtime identity; it does not replace the
+high-IR graph with a middle-IR graph. Actual compilation obtains fresh native
+IR from the same builder and verifies source/configuration identity. Serialized
+IR snapshots are retained as evidence, not reused as compiler input, because
+TileLang layout objects can lose compiler identity during a JSON round-trip.
+
+The baseline path record describes eligibility at model preparation time.
+Successful joint analysis separately records verified observation association
+and actual feedback adoption. Reports retain both scopes instead of rewriting
+the baseline's source-only evidence.
+
 See [runtime instructions](../../runtime/README.md) and
 [validation](../validation/current.md).
