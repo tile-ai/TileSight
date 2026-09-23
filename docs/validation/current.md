@@ -20,9 +20,12 @@ Source: baseline `6fdee71` plus delivery wiring r1; archive SHA-256
 These were CPU-side model runs, not new GPU measurements. Metadata-only trace
 output is valid when no analyzable periodic pipeline exists and is labelled.
 
-NCU joint verification is still in progress. GEMM, GELU, and Sum completed on
-both explicit paths with execution and memory feedback adopted: six of eight
-example/path combinations. GQA's two joint combinations remain pending here.
+NCU joint verification completed for GEMM, GQA, GELU, and Sum on both explicit
+paths, with execution and memory feedback adopted: all eight example/path
+combinations. GQA retained model baselines of 516.897366 us (middle IR) and
+502.698637 us (high IR); joint predictions were 518.039880 us and 504.041205 us,
+respectively. Model, runtime, and joint report bundles and Perfetto traces were
+verified. These are end-to-end acceptance results, not accuracy guarantees.
 GEMM retained a 2671.962441 us baseline on both paths. GELU and Sum also completed
 the public `--mode all` workflow with their separate model/runtime/joint report
 bundles checked. Model success alone does not imply runtime acceptance. Existing
@@ -30,7 +33,7 @@ observations must satisfy the current source/compile identity contract before
 joint reuse; their hashes are not rewritten to force eligibility.
 
 Collection used H200 devices on host 183 with requested 1500 MHz SM and 3201 MHz
-memory clocks. GELU/Sum used GPU 1; GEMM used GPU 2 after GPU 1 became occupied.
+memory clocks. GELU/Sum used GPU 1; GEMM/GQA used GPU 2 after GPU 1 became occupied.
 Raw observations retain device UUIDs and conditions. Partial NCU metric coverage
 is preserved even when the available measurements suffice for joint analysis.
 
@@ -46,6 +49,14 @@ Both 0.4.0 wheels built successfully and passed isolated import/CLI checks.
 On host 183, a separate environment using the installed wheels (not repository
 imports) completed high-IR GELU joint replay and HTML/CSV/Perfetto export.
 The replay reused an identity-matched observation without new GPU collection.
+
+The English report update passed 133 targeted tests and 20 subtests. Offline
+GQA re-export produced eight English HTML pages and eight traces across both
+IR paths; trace timing, dependency events, and prediction values were unchanged.
+An expanded check passed 162 tests and 20 subtests, with one pre-existing failure
+in `test_source_profile_contract_tracks_producer_root_fields`: its AST check
+does not handle a dictionary-unpack key in `SourceTileSightProfile.payload`.
+The failing test and producer are unchanged from the committed baseline.
 
 The secondary-case command also completed `abs-regcopy-bf16-67108864`
 (`AbsFwdOp`) through explicit high IR in a frozen test checkout. This is a
