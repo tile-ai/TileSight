@@ -20,10 +20,12 @@ Source: baseline `6fdee71` plus delivery wiring r1; archive SHA-256
 These were CPU-side model runs, not new GPU measurements. Metadata-only trace
 output is valid when no analyzable periodic pipeline exists and is labelled.
 
-NCU joint verification is still in progress. The targeted GELU runs completed
-on both explicit paths with execution and memory feedback adopted; the other
-six example/path combinations are not yet recorded as passed here. Model
-success does not imply feedback adoption or runtime acceptance. Existing
+NCU joint verification is still in progress. GEMM, GELU, and Sum completed on
+both explicit paths with execution and memory feedback adopted: six of eight
+example/path combinations. GQA's two joint combinations remain pending here.
+GEMM retained a 2671.962441 us baseline on both paths. GELU and Sum also completed
+the public `--mode all` workflow with their separate model/runtime/joint report
+bundles checked. Model success alone does not imply runtime acceptance. Existing
 observations must satisfy the current source/compile identity contract before
 joint reuse; their hashes are not rewritten to force eligibility.
 
@@ -56,6 +58,12 @@ The checked-in [positive operator inventory](../../tools/tileops_cases/verified-
 and [case details](../../tools/tileops_cases/verified-model-cases.csv) expose the
 164 named operators and their 236 successful configurations, excluding the three
 successful `source_only` cases. All listed case digests match the central table.
+
+A delivery-wiring smoke check additionally ran
+`abs-regcopy-bf16-67108864` through the public
+`tools.tileops_cases.run model --analysis-path high-ir` entry and obtained a
+complete result. It validates the documented secondary-case invocation, not a
+fresh rerun of the entire historical inventory.
 
 ## Capability declarations
 
