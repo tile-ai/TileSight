@@ -27,6 +27,20 @@ are centrally defined in [tools/tileops_cases](tools/tileops_cases/README.md).
 See [the validation overview](docs/validation/current.md) for evidence scope and
 release-verification status.
 
+## Verified TileOps cases
+
+TileOps is a high-performance GPU operator library built with TileLang, with
+optimized kernels spanning matrix multiplication, attention, elementwise
+operations, reductions, and more. Its broad operator coverage provides a
+practical foundation for evaluating the profiler on real workloads.
+
+The recorded high-IR model baseline includes **236 successful fixed-configuration
+cases across 164 operators** from the TileOps high-performance operator library.
+See the [operator summary](tools/tileops_cases/verified-operators.csv),
+[case details](tools/tileops_cases/verified-model-cases.csv), and
+[run instructions](tools/tileops_cases/README.md). These records establish model
+latency output for the listed cases, not NCU/joint validation or accuracy guarantees.
+
 ## Install
 
 The repository publishes two Python packages, currently version `0.4.0`:
