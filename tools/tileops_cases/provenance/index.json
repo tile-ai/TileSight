@@ -1,0 +1,37 @@
+{
+    "schema":  "tileops-case-provenance-relocation/v1",
+    "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb",
+    "role":  "provenance_only_not_executable_input",
+    "files":  [
+                  {
+                      "original_path":  "docs/validation/tileops-attention-fixture-candidates-20260915.json",
+                      "path":  "tools/tileops_cases/provenance/tileops-attention-fixture-candidates-20260915.json",
+                      "sha256":  "09678b93509ca298a82890701e4bf40c9c02a3911831b07cd5a58b3743f94315",
+                      "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb"
+                  },
+                  {
+                      "original_path":  "docs/validation/tileops-gated-production-fixture-candidates-20260915.json",
+                      "path":  "tools/tileops_cases/provenance/tileops-gated-production-fixture-candidates-20260915.json",
+                      "sha256":  "3298a8bf482dbc4655bb9beafebc0bf137fd6b30d54988658fa114d10a686cd2",
+                      "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb"
+                  },
+                  {
+                      "original_path":  "docs/validation/tileops-manifest-source-resolution-20260915.md",
+                      "path":  "tools/tileops_cases/provenance/tileops-manifest-source-resolution-20260915.md",
+                      "sha256":  "e0f95f49adb5c5c1ad23d6e48526ae066fd081d7b4067caeeada7070f90d3383",
+                      "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb"
+                  },
+                  {
+                      "original_path":  "docs/validation/tileops-remaining-fixture-candidates-20260915.json",
+                      "path":  "tools/tileops_cases/provenance/tileops-remaining-fixture-candidates-20260915.json",
+                      "sha256":  "d004b1646455b940bca3f5e9c51b9f1234f19898094c0b8e01f477dd7b1e810e",
+                      "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb"
+                  },
+                  {
+                      "original_path":  "docs/validation/tileops-unmapped-declarations-20260915.json",
+                      "path":  "tools/tileops_cases/provenance/tileops-unmapped-declarations-20260915.json",
+                      "sha256":  "e7dcce1356fb01fb396faadd16f6165299d61dd08d695342bd5ae3562c6cf3fc",
+                      "source_commit":  "6fdee71439a478b4f08eaa4ec2d968197da73ddb"
+                  }
+              ]
+}

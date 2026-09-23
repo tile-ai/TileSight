@@ -31,8 +31,8 @@ ADAPTER_AUDIT_PATHS = (
     "experiments/reproducers/check_dag_plan_anchor_manifest.py",
     "experiments/reproducers/check_dag_plan_public_selection.py",
     "tests",
-    "docs/manifests/dag-lowering-anchor-manifest-v1.json",
-    "docs/manifests/dag-lowering-contract-v1.json",
+    "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v1.json",
+    "experiments/data/historical-baselines/dag-lowering-contract-v1.json",
 )
 EXTERNAL_RUNTIME_PATHS = {
     "tileops_revision": ("src/tileops",),

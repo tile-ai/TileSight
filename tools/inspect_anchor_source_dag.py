@@ -26,7 +26,7 @@ def main() -> int:
     parser.add_argument(
         "--manifest",
         type=Path,
-        default=Path("docs/manifests/dag-lowering-anchor-manifest-v2.json"),
+        default=Path("tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v2.json"),
     )
     parser.add_argument("--costs", action="store_true")
     parser.add_argument("--bindings", type=Path)

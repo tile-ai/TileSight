@@ -21,8 +21,8 @@ from tilesight_for_tilelang.dag_lowering_contract import (
     validate_adapter_contract_payload,
 )
 
-ANCHOR_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json"
-CONTRACT_MANIFEST = REPO_ROOT / "docs/manifests/dag-lowering-contract-v2.json"
+ANCHOR_MANIFEST = REPO_ROOT / "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v2.json"
+CONTRACT_MANIFEST = REPO_ROOT / "tests/fixtures/historical-baselines/dag-lowering-contract-v2.json"
 DEFAULT_TILESIGHT_ROOT = REPO_ROOT.parent / "TileSight_author"
 
 

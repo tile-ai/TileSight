@@ -1,0 +1,91 @@
+{
+  "schema_version": "dag-lowering-contract/v2",
+  "adapter_contract": {
+    "legal_scopes": ["periodic_dag", "full_native"],
+    "readiness_states": ["complete_except_cost", "not_ready", "failed"],
+    "production_phase_timing": "must_be_none",
+    "probe_visibility": "periodic_probe_only_native_model_deferred_to_numeric",
+    "probe_by_scope": {
+      "periodic_dag": "lower_periodic_passed_result_discarded",
+      "full_native": "official_ir_assembled_model_deferred_to_numeric"
+    },
+    "not_ready_probe": "not_run",
+    "diagnostic_code_namespace": "open",
+    "error_codes": [
+      "USER_INPUT_INVALID",
+      "EXTERNAL_COMPONENT_FAILED",
+      "ENVIRONMENT_UNAVAILABLE",
+      "UNSUPPORTED_STRUCTURE",
+      "ARTIFACT_INVALID",
+      "INTERNAL_INVARIANT_VIOLATION",
+      "RESOURCE_EXHAUSTED",
+      "WORKER_TERMINATED"
+    ],
+    "result_axes": {
+      "semantic": ["complete", "partial", "failed"],
+      "work": ["complete", "partial", "symbolic", "opaque", "unsupported", "failed"],
+      "topology": ["complete", "partial", "unsupported", "failed"],
+      "launch": ["complete", "projected_periodic_container", "partial", "unsupported", "failed"],
+      "cost": ["complete", "partial", "unsupported", "not_requested", "failed"],
+      "execution": ["complete", "partial", "unsupported", "not_requested", "failed"]
+    }
+  },
+  "official_tilesight_contract": {
+    "revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+    "functions": {
+      "tilesight.tilesight_new_api.lowering.lower_periodic": ["kernel", "loop", "oracle"],
+      "tilesight.tilesight_new_api.native_executor.model_native": ["kernel", "region", "arch", "options", "oracle"]
+    },
+    "function_defaults": {
+      "tilesight.tilesight_new_api.lowering.lower_periodic": {"oracle": null},
+      "tilesight.tilesight_new_api.native_executor.model_native": {"options": null, "oracle": null}
+    },
+    "methods": {
+      "tilesight.tilesight_new_api.ir.KernelIR": {
+        "lower_periodic": ["self", "loop", "oracle"]
+      },
+      "tilesight.tilesight_new_api.oracle.CostOracle": {
+        "resolve": ["self", "phase"]
+      },
+      "tilesight.tilesight_new_api.native_executor.ContextBoundCostResolver": {
+        "bind_context": ["self", "context"]
+      }
+    },
+    "method_defaults": {
+      "tilesight.tilesight_new_api.ir.KernelIR.lower_periodic": {"oracle": null}
+    },
+    "dataclasses": {
+      "tilesight.tilesight_new_api.ir.Buffer": ["name", "scope", "owner", "shape", "dtype", "slots", "execution_scope", "alias_group", "ownership"],
+      "tilesight.tilesight_new_api.ir.Event": ["phase_name", "owner", "kind"],
+      "tilesight.tilesight_new_api.ir.Dependency": ["source", "target", "iteration_distance", "lag", "name"],
+      "tilesight.tilesight_new_api.ir.State": ["name", "owner", "storage"],
+      "tilesight.tilesight_new_api.ir.StateCarry": ["state", "source", "target", "iteration_distance", "lag"],
+      "tilesight.tilesight_new_api.ir.Lifetime": ["buffer", "acquire", "release", "minimum_residence"],
+      "tilesight.tilesight_new_api.ir.PipelineBuffer": ["buffer", "acquire", "release", "capacity", "minimum_residence"],
+      "tilesight.tilesight_new_api.ir.ResourceSequenceIR": ["resource", "sequence", "source"],
+      "tilesight.tilesight_new_api.ir.ExecutionDomain": ["scope", "instances_per_cta", "members_per_instance", "provenance"],
+      "tilesight.tilesight_new_api.ir.OwnershipMap": ["domain", "layout", "index_map", "provenance"],
+      "tilesight.tilesight_new_api.ir.Phase": ["name", "actor", "owner", "work", "timing", "reads", "writes"],
+      "tilesight.tilesight_new_api.ir.Work": ["kind", "flops", "bytes", "attrs"],
+      "tilesight.tilesight_new_api.ir.Timing": ["latency", "resources"],
+      "tilesight.tilesight_new_api.ir.ResourceTiming": ["resource", "service_time", "offset"],
+      "tilesight.tilesight_new_api.ir.KernelIR": ["name", "params", "launches", "tensor_values", "memory_accesses", "fusion_plans"],
+      "tilesight.tilesight_new_api.ir.LaunchIR": ["name", "work_grid", "physical_grid", "threads", "cluster", "residency", "scheduler", "swizzle", "periodic_loops"],
+      "tilesight.tilesight_new_api.ir.PeriodicLoopIR": ["name", "owner", "iterations", "stages", "buffers", "actors", "dependencies", "states", "carries", "lifetimes", "pipeline_buffers", "resource_sequences"],
+      "tilesight.tilesight_new_api.ir.ActorIR": ["name", "serial_resource", "phases", "sequence", "order", "execution_scope", "execution_domain"],
+      "tilesight.tilesight_new_api.regions.PhaseRegion": ["phase", "label"],
+      "tilesight.tilesight_new_api.regions.SequenceRegion": ["name", "children"],
+      "tilesight.tilesight_new_api.regions.LoopRegion": ["name", "trip_count", "body", "prologue", "epilogue", "periodic_axis"],
+      "tilesight.tilesight_new_api.regions.PeriodicAxisIR": ["loop_name", "dag", "liveness_loop_name", "ii_mode", "summary_policy", "boundary_anchor_phase", "legacy_stage_boundary", "search_config"],
+      "tilesight.tilesight_new_api.native_executor.NativeModelOptions": ["ii_mode", "unroll_threshold", "max_inline_iterations", "max_finite_iterations", "cost_source", "launch_name", "boundary_policy", "wave_policy", "launch_topology", "small_tile", "resident_schedule", "resident_ctas_per_sm", "multi_cta_policy", "liveness_policy", "kernel_launch_s", "host_dispatch_s", "reject_proven_infeasible"],
+      "tilesight.tilesight_new_api.native_policy.LaunchTopology": ["kind", "cluster_size", "tma_multicast", "operand_plan", "peer_smem_resources", "cluster_barrier_s", "cluster_issue_s"]
+    },
+    "dataclass_defaults": {
+      "tilesight.tilesight_new_api.ir.Phase": {"timing": null}
+    },
+    "exceptions": [
+      "tilesight.tilesight_new_api.errors.ModelingValidationError",
+      "tilesight.tilesight_new_api.errors.TimingResolutionError"
+    ]
+  }
+}

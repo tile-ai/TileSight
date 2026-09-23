@@ -433,7 +433,7 @@ class DagLoweringStage4WorkTest(unittest.TestCase):
 
         manifest = json.loads(
             (
-                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json"
+                REPO_ROOT / "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v1.json"
             ).read_text(encoding="utf-8")
         )
         cls.manifest = manifest

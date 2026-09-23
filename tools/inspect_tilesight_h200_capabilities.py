@@ -14,7 +14,7 @@ from tilesight_for_tilelang.backends.tilesight_h200 import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = REPO_ROOT / "docs/manifests/tilesight-h200-capability-ledger-v1.json"
+DEFAULT_OUTPUT = REPO_ROOT / "tests/fixtures/historical-baselines/tilesight-h200-capability-ledger-v1.json"
 
 
 def main() -> int:

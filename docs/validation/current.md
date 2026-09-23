@@ -52,6 +52,10 @@ acceptance or measured accuracy across all entries.
 
 The detailed ledger is retained as delivery evidence; no public download asset
 is asserted here. Targeted retests do not overwrite these historical totals.
+The checked-in [positive operator inventory](../../tools/tileops_cases/verified-operators.csv)
+and [case details](../../tools/tileops_cases/verified-model-cases.csv) expose the
+164 named operators and their 236 successful configurations, excluding the three
+successful `source_only` cases. All listed case digests match the central table.
 
 ## Capability declarations
 

@@ -36,7 +36,7 @@ from tilesight_for_tilelang.vnext_codec import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-LEDGER_PATH = REPO_ROOT / "docs/manifests/tilesight-h200-capability-ledger-v1.json"
+LEDGER_PATH = REPO_ROOT / "tests/fixtures/historical-baselines/tilesight-h200-capability-ledger-v1.json"
 
 
 @contextmanager
@@ -1249,7 +1249,7 @@ class SourceOnlyEntryContractTest(unittest.TestCase):
         from tilesight_for_tilelang.model.graph import synchronization
 
         manifest = json.loads(
-            (REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v2.json").read_text(
+            (REPO_ROOT / "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v2.json").read_text(
                 encoding="utf-8"
             )
         )

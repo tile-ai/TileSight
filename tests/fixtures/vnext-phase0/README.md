@@ -18,4 +18,6 @@ four untracked historical artifacts. That historical-file existence test is
 retired; current codec/diagnostic and digest-tampering checks are retained.
 Other GEMM/TIR files in this directory are not deleted by this cleanup.
 
-See `docs/plans/contracts-cleanup-batch1-20260920-cn.md` for the exact exit list.
+The historical exit list is recoverable with
+`git show 6fdee71439a478b4f08eaa4ec2d968197da73ddb:docs/plans/contracts-cleanup-batch1-20260920-cn.md`.
+It is not a current implementation plan.

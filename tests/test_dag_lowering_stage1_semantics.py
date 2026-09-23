@@ -388,7 +388,7 @@ class DagLoweringStage1SemanticTest(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[1]
         manifest = json.loads(
-            (root / "docs/manifests/dag-lowering-anchor-manifest-v1.json").read_text(
+            (root / "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v1.json").read_text(
                 encoding="utf-8"
             )
         )

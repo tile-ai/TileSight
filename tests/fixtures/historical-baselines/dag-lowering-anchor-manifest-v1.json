@@ -1,0 +1,535 @@
+{
+  "schema_version": "dag-lowering-anchor-manifest/v1",
+  "environment": {
+    "adapter_anchor_revision": "dae3ad03dbe8f317d9f2c9dd5d2b82a75b2c9dc7",
+    "adapter_revision_policy": "descendant_of_anchor",
+    "tilesight_revision": "48e4158459bee5df830ae4ab7dda541edaa3dc4d",
+    "tileops_revision": "95ba6cae78856ec2f610535fde3d44df198d39e8",
+    "tilelang_revision": "2d63708c8ad57196051c4636a1167c5453c73a48",
+    "tilelang_tvm_revision": "3a10c4d8551b6c23d7b0b843b1fc9ef78af320c0",
+    "tvm_runtime_python_sha256": "3a6ef8e6c6cec0dffc7dad8570ece3f701c7b70f1dc75e5931f3e954c46363bd",
+    "tilelang_version": "0.1.12+cuda.git2d63708c",
+    "python": "3.12.13",
+    "torch": "2.10.0+cu129",
+    "torch_cuda_runtime": "12.9",
+    "cuda_toolkit": "13.2",
+    "target_arch": "sm_90a",
+    "capture_gpu": "NVIDIA H200",
+    "tilelang_native_artifacts": {
+      "libtilelang.so": "ee458e8e629942d55b4343ad12d5fcbf248e1c20078de31728150322768be147",
+      "libtvm_compiler.so": "7359bfd5ffac7fd18b45ff0361d8b82def3e8b91dcec0c9728a865b71f526d5b",
+      "libtvm_runtime.so": "48f7cce84f82657aefccb205043856c3378fa6c9b701bb966d94c97a8ccb1354",
+      "libtvm_ffi.so": "1d48fdc6fe785e5dc0c0743a6a535882bee9ac5c39a0b0b9e5d96dae592ec9a4",
+      "tilelang_cython_wrapper.abi3.so": "9a167100d47be68ce03db64f3cfa45f785637e9283be9d74c14362d7badec1c1"
+    }
+  },
+  "capture": {
+    "utility": "experiments/reproducers/check_dag_plan_anchor_manifest.py",
+    "mode": "fail_closed_direct_jit_factory_check_no_forward_no_autotune",
+    "expected_primfunc_count_per_case": 1,
+    "expected_case_ids": [
+      "gemm_1024_fp16",
+      "attention_persistent_b1_h32_s2048_d128_fp16",
+      "reduce_sum_4096x1024_fp16",
+      "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "fft_c2c_batch1024_n1024_complex64"
+    ],
+    "expected_request_ids_by_case": {
+      "gemm_1024_fp16": ["periodic.primary", "native.full_kernel"],
+      "attention_persistent_b1_h32_s2048_d128_fp16": ["periodic.primary"],
+      "reduce_sum_4096x1024_fp16": ["native.full_kernel"],
+      "conv2d_1x1_n1_c128_h64_w64_o256_fp16": ["native.full_kernel"],
+      "fft_c2c_batch1024_n1024_complex64": ["lowering.unresolved"]
+    }
+  },
+  "cases": [
+    {
+      "case_id": "gemm_1024_fp16",
+      "factory_symbol": "tests.test_gemm_vertical.build_kernel",
+      "factory_args": [],
+      "factory_kwargs": {},
+      "jit_object_path": "return_value",
+      "get_tir_kwargs": {
+        "block_K": 32,
+        "block_M": 128,
+        "block_N": 128,
+        "num_stages": 3,
+        "thread_num": 128
+      },
+      "logical_problem": {"dtype": "float16", "k": 1024, "m": 1024, "n": 1024},
+      "periodic_selection": {
+        "expected_candidate_count": 1,
+        "region_id": "schedule.loop.loop.0005",
+        "source_role": "pipelined_k_loop",
+        "iteration_semantics": 32
+      },
+      "launch_observation": {
+        "semantic_cta_grid": [8, 8, 1],
+        "semantic_threads": 128,
+        "cluster": [1],
+        "scheduler": "tilelang_swizzle_v1",
+        "swizzle": [["panel_size", 10], ["enabled", true]]
+      },
+      "native_selection": {
+        "root_region_id": "schedule.root.full_kernel",
+        "k_loop_iterations": 32,
+        "pipeline_stages": 3,
+        "region_roles": ["periodic_body", "full_kernel"],
+        "k_body_phase_roles": ["transfer", "contraction"],
+        "output_phase_roles": ["transfer"]
+      },
+      "global_symbol": "kernel",
+      "script_sha256": "1be81cc3e100e788171d7761a0b94fe1d602d41aabb3d6495b8c85766eb59a7e",
+      "structural_hash_u64": "17766320094292905228",
+      "analysis_expected": {
+        "semantic": "complete",
+        "work": "complete",
+        "topology": "complete"
+      },
+      "tilesight_readiness_expected": {
+        "requests": [
+          {
+            "request_id": "periodic.primary",
+            "readiness": "complete_except_cost",
+            "scope": "periodic_dag",
+            "region_ids": ["schedule.loop.loop.0005"],
+            "static_assembly": "passed",
+            "official_probe": "lower_periodic_passed_result_discarded"
+          },
+          {
+            "request_id": "native.full_kernel",
+            "readiness": "complete_except_cost",
+            "scope": "full_native",
+            "root_region_id": "schedule.root.full_kernel",
+            "static_assembly": "passed",
+            "official_probe": "model_native_passed_result_discarded"
+          }
+        ]
+      },
+      "periodic_lowering_expected": {
+        "scope": "periodic_dag",
+        "region_ids": ["schedule.loop.loop.0005"],
+        "launch": "projected_periodic_container",
+        "cost": "complete",
+        "execution": "not_requested",
+        "expected_selected_ii_s": 3.819541622245912e-7,
+        "relative_tolerance": 1e-7,
+        "absolute_tolerance_s": 1e-12,
+        "cost_contexts": [
+          {
+            "wave_kind": "full",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 132,
+            "active_logical_slots": 132,
+            "resident_work_units_per_slot": 1,
+            "work_units": 132,
+            "topology": {"kind": "calibration_reference"},
+            "estimate_scope": "calibration_reference"
+          }
+        ]
+      },
+      "full_native_lowering_expected": {
+        "scope": "full_native",
+        "root_region_id": "schedule.root.full_kernel",
+        "launch": "complete",
+        "cost": "complete",
+        "execution": "complete",
+        "numeric_scope": "kernel_duration_no_host_dispatch",
+        "expected_total_s": 7.4960630636275155e-6,
+        "relative_tolerance": 1e-7,
+        "absolute_tolerance_s": 1e-12,
+        "cost_contexts": [
+          {
+            "wave_kind": "underfilled",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 64,
+            "active_logical_slots": 64,
+            "resident_work_units_per_slot": 1,
+            "work_units": 64,
+            "topology": {
+              "kind": "single",
+              "cluster_size": 1,
+              "tma_multicast": false,
+              "operand_plan": [],
+              "peer_smem_resources": []
+            },
+            "estimate_scope": "official_wave"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "attention_persistent_b1_h32_s2048_d128_fp16",
+      "factory_symbol": "tileops.kernels.attention.gqa_fwd_ws._gqa_fwd_ws_persistent_causal_kernel",
+      "factory_args": [1, 32, 32, 2048, 128, null, 0.0, "float16"],
+      "factory_kwargs": {},
+      "jit_object_path": "return_value",
+      "get_tir_kwargs": {"block_m": 128, "block_n": 128},
+      "public_selection_relation": {
+        "kernel_class": "tileops.kernels.attention.gqa_fwd_ws.GQAFwdWsPersistentCausalKernel",
+        "op_class": "tileops.ops.attention.gqa.GroupedQueryAttentionPrefillDenseFwdOp",
+        "op_constructor": {
+          "batch": 1,
+          "dim": 128,
+          "dtype": "torch.float16",
+          "heads": 32,
+          "heads_kv": 32,
+          "is_causal": true,
+          "seq_len": 2048,
+          "seq_len_kv": 2048,
+          "softcap": null,
+          "tune": false
+        },
+        "selection_environment": "H200 sm_90a",
+        "runtime_inputs": [
+          {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]},
+          {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]},
+          {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]}
+        ],
+        "kernel_stub_result": {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]},
+        "public_output": {"dtype": "torch.float16", "shape": [1, 2048, 32, 128]}
+      },
+      "periodic_selection": {
+        "actor_roles": ["actor_0", "actor_1", "actor_2"],
+        "boundary_policy": "classify_first_last_and_repeated_finalize_outside_steady_middle_ii",
+        "expected_work_unit_class_count": 16,
+        "expected_periodic_candidate_count": 14,
+        "fusion_proof": "per_fixed_tile_m_and_loop_range_shared_assignment_coordinate_plus_explicit_barrier_and_buffer_dependencies",
+        "iteration_semantics": "steady_middle_specialization_1_le_n_idx_lt_loop_range_minus_1",
+        "region_id_template": "schedule.persistent.class_{class_index}.steady_middle",
+        "region_ids": [
+          "schedule.persistent.class_2.steady_middle",
+          "schedule.persistent.class_3.steady_middle",
+          "schedule.persistent.class_4.steady_middle",
+          "schedule.persistent.class_5.steady_middle",
+          "schedule.persistent.class_6.steady_middle",
+          "schedule.persistent.class_7.steady_middle",
+          "schedule.persistent.class_8.steady_middle",
+          "schedule.persistent.class_9.steady_middle",
+          "schedule.persistent.class_10.steady_middle",
+          "schedule.persistent.class_11.steady_middle",
+          "schedule.persistent.class_12.steady_middle",
+          "schedule.persistent.class_13.steady_middle",
+          "schedule.persistent.class_14.steady_middle",
+          "schedule.persistent.class_15.steady_middle"
+        ],
+        "source_persistent_loop_count": 3,
+        "class_contract": {
+          "tile_m_values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+          "loop_range_formula": "tile_m + 1",
+          "steady_middle_count_formula": "max(loop_range - 2, 0)",
+          "drain_finalize_count_per_sub_work_item": 1,
+          "sub_work_item_multiplicity_per_tile_m_class": 32,
+          "outer_assignment_items": 256,
+          "sub_work_items": 512,
+          "partition_proof": "16 disjoint tile_m classes x 32 occurrences = 512 pair_idx/sub_idx-derived sub-work-items"
+        }
+      },
+      "launch_observation": {
+        "logical_persistent_work_items": 256,
+        "logical_work_formula": "batch * heads_kv * half_m_blocks * 1 * groups",
+        "physical_cta_grid": [132, 1, 1],
+        "physical_grid_source": "V2P_NUM_SMS default in gqa_fwd_ws.py",
+        "semantic_threads": 384,
+        "full_native_status": "unsupported_by_pinned_tilesight_persistent_executor"
+      },
+      "global_symbol": "main",
+      "script_sha256": "d636eb7b89fc69285fc8f0e4589133e71d4f5d0ee6d2ef5a47d0502fd397721d",
+      "structural_hash_u64": "15847742861546763840",
+      "structural_hash_policy": "observation_only_free_var_identity_nondeterministic",
+      "analysis_expected": {
+        "semantic": "complete",
+        "work": "complete",
+        "topology": "complete"
+      },
+      "tilesight_readiness_expected": {
+        "requests": [
+          {
+            "request_id": "periodic.primary",
+            "readiness": "complete_except_cost",
+            "scope": "periodic_dag",
+            "region_ids_source": "periodic_selection.region_ids",
+            "static_assembly": "passed",
+            "official_probe": "lower_periodic_passed_result_discarded"
+          }
+        ]
+      },
+      "periodic_lowering_expected": {
+        "scope": "periodic_dag",
+        "region_ids_source": "periodic_selection.region_ids",
+        "launch": "projected_periodic_container",
+        "cost": "complete",
+        "prerequisite": "stage5_pointwise_reduce_sfu_components_passed",
+        "execution": "not_requested",
+        "numeric_scope": "homogeneous_persistent_steady_middle_ii_only",
+        "expected_selected_ii_s": 1.9737749424746434e-6,
+        "relative_tolerance": 1e-7,
+        "absolute_tolerance_s": 1e-12,
+        "cost_contexts": [
+          {
+            "wave_kind": "full",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 132,
+            "active_logical_slots": 132,
+            "resident_work_units_per_slot": 1,
+            "work_units": 132,
+            "topology": {"kind": "calibration_reference"},
+            "estimate_scope": "calibration_reference"
+          }
+        ],
+        "full_native": "unsupported_by_pinned_tilesight_persistent_executor"
+      }
+    },
+    {
+      "case_id": "reduce_sum_4096x1024_fp16",
+      "factory_symbol": "tileops.kernels.reduction.reduce._simple_reduce_kernel",
+      "factory_args": [4096, 1024, "sum", "float16"],
+      "factory_kwargs": {},
+      "jit_object_path": "return_value",
+      "get_tir_kwargs": {"block_m": 8, "threads": 128},
+      "public_selection_relation": {
+        "kernel_class": "tileops.kernels.reduction.reduce.ReduceKernel",
+        "op_class": "tileops.ops.reduction.reduce.SumFwdOp",
+        "op_constructor": {"dim": -1, "keepdim": false, "tune": false},
+        "runtime_inputs": [
+          {"dtype": "torch.float16", "shape": [4096, 1024]}
+        ],
+        "kernel_stub_result": {"dtype": "torch.float16", "shape": [4096]},
+        "public_output": {"dtype": "torch.float16", "shape": [4096]}
+      },
+      "global_symbol": "main",
+      "script_sha256": "8efa64bf81528e87f24f249cf99c2aa82b033c78ca6c8b667dec63d7a3b9e8c8",
+      "structural_hash_u64": "16272157363277310957",
+      "native_selection": {
+        "root_region_id": "schedule.root.full_kernel",
+        "owner_loop_iterations": 1,
+        "periodic_axis": null,
+        "phase_roles": [
+          "load_x",
+          "cast_fp32",
+          "reduce_sum",
+          "cast_fp16",
+          "store_out"
+        ]
+      },
+      "launch_observation": {
+        "semantic_cta_grid": [512, 1, 1],
+        "semantic_threads": 128,
+        "cluster": [1],
+        "scheduler": "tilelang_static_grid_v1",
+        "swizzle": []
+      },
+      "analysis_expected": {
+        "semantic": "complete",
+        "work": "complete",
+        "topology": "complete"
+      },
+      "tilesight_readiness_expected": {
+        "requests": [
+          {
+            "request_id": "native.full_kernel",
+            "readiness": "complete_except_cost",
+            "scope": "full_native",
+            "root_region_id": "schedule.root.full_kernel",
+            "static_assembly": "passed",
+            "official_probe": "model_native_passed_result_discarded"
+          }
+        ]
+      },
+      "full_native_lowering_expected": {
+        "scope": "full_native",
+        "root_region_id": "schedule.root.full_kernel",
+        "launch": "complete",
+        "cost": "complete",
+        "execution": "complete",
+        "numeric_scope": "kernel_duration_no_host_dispatch",
+        "expected_total_s": 5.305449342715089e-6,
+        "relative_tolerance": 1e-7,
+        "absolute_tolerance_s": 1e-12,
+        "cost_contexts": [
+          {
+            "wave_kind": "full",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 132,
+            "active_logical_slots": 132,
+            "resident_work_units_per_slot": 1,
+            "work_units": 132,
+            "topology": {
+              "kind": "single",
+              "cluster_size": 1,
+              "tma_multicast": false,
+              "operand_plan": [],
+              "peer_smem_resources": []
+            },
+            "estimate_scope": "official_wave"
+          },
+          {
+            "wave_kind": "underfilled",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 116,
+            "active_logical_slots": 116,
+            "resident_work_units_per_slot": 1,
+            "work_units": 116,
+            "topology": {
+              "kind": "single",
+              "cluster_size": 1,
+              "tma_multicast": false,
+              "operand_plan": [],
+              "peer_smem_resources": []
+            },
+            "estimate_scope": "official_wave"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "conv2d_1x1_n1_c128_h64_w64_o256_fp16",
+      "factory_symbol": "tileops.kernels.convolution._conv2d_1x1_kernel",
+      "factory_args": [1, 128, 64, 64, 256, 1, 1, 0, 0, false, "float16"],
+      "factory_kwargs": {},
+      "jit_object_path": "return_value",
+      "get_tir_kwargs": {
+        "block_k": 128,
+        "block_m": 64,
+        "block_n": 128,
+        "enable_rasterization": true,
+        "num_stages": 2,
+        "threads": 128
+      },
+      "public_selection_relation": {
+        "kernel_class": "tileops.kernels.convolution.Conv2d1x1Kernel",
+        "op_class": "tileops.ops.convolution.Conv2dFwdOp",
+        "op_constructor": {
+          "dilation": 1,
+          "groups": 1,
+          "padding": 0,
+          "stride": 1,
+          "tune": false
+        },
+        "runtime_inputs": [
+          {"dtype": "torch.float16", "shape": [1, 128, 64, 64]},
+          {"dtype": "torch.float16", "shape": [256, 128, 1, 1]}
+        ],
+        "kernel_stub_result": {"dtype": "torch.float16", "shape": [1, 256, 64, 64]},
+        "public_output": {"dtype": "torch.float16", "shape": [1, 256, 64, 64]}
+      },
+      "global_symbol": "_conv2d_1x1_main",
+      "script_sha256": "cfd5ff3a211d24692463e4f8555d5aa511e485ee7c326052c5aaa3a0bc005364",
+      "structural_hash_u64": "14363695801594167395",
+      "native_selection": {
+        "root_region_id": "schedule.root.full_kernel",
+        "k_loop_iterations": 1,
+        "pipeline_stages": 2,
+        "periodic_axis": null,
+        "region_roles": ["clear_prologue", "k_body", "output_epilogue"],
+        "k_body_phase_roles": ["load_weight", "load_data", "gemm"]
+      },
+      "launch_observation": {
+        "semantic_cta_grid": [32, 4, 1],
+        "semantic_threads": 128,
+        "cluster": [1],
+        "scheduler": "tilelang_swizzle_v1",
+        "swizzle": [["panel_size", 10], ["enabled", true]]
+      },
+      "analysis_expected": {
+        "semantic": "complete",
+        "work": "complete",
+        "topology": "complete"
+      },
+      "tilesight_readiness_expected": {
+        "requests": [
+          {
+            "request_id": "native.full_kernel",
+            "readiness": "complete_except_cost",
+            "scope": "full_native",
+            "root_region_id": "schedule.root.full_kernel",
+            "static_assembly": "passed",
+            "official_probe": "model_native_passed_result_discarded"
+          }
+        ]
+      },
+      "full_native_lowering_expected": {
+        "scope": "full_native",
+        "root_region_id": "schedule.root.full_kernel",
+        "launch": "complete",
+        "cost": "complete",
+        "execution": "complete",
+        "numeric_scope": "kernel_duration_no_host_dispatch",
+        "expected_total_s": 2.442777536669445e-6,
+        "relative_tolerance": 1e-7,
+        "absolute_tolerance_s": 1e-12,
+        "cost_contexts": [
+          {
+            "wave_kind": "underfilled",
+            "physical_sm_count": 132,
+            "logical_slot_count": 132,
+            "active_physical_sms": 128,
+            "active_logical_slots": 128,
+            "resident_work_units_per_slot": 1,
+            "work_units": 128,
+            "topology": {
+              "kind": "single",
+              "cluster_size": 1,
+              "tma_multicast": false,
+              "operand_plan": [],
+              "peer_smem_resources": []
+            },
+            "estimate_scope": "official_wave"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "fft_c2c_batch1024_n1024_complex64",
+      "factory_symbol": "tileops.kernels.fft._fft_c2c_kernel",
+      "factory_args": [1024, 1024, "complex64"],
+      "factory_kwargs": {},
+      "jit_object_path": "return_value",
+      "get_tir_kwargs": {"block_size": 1024, "threads": 512},
+      "public_selection_relation": {
+        "kernel_class": "tileops.kernels.fft.FFTC2CKernel",
+        "op_class": "tileops.ops.fft.FFTC2COp",
+        "op_constructor": {"tune": false},
+        "runtime_inputs": [
+          {"dtype": "torch.complex64", "shape": [1024, 1024]}
+        ],
+        "kernel_stub_result": {"dtype": "torch.float32", "shape": [1024, 1024, 2]},
+        "public_output": {"dtype": "torch.complex64", "shape": [1024, 1024]}
+      },
+      "global_symbol": "_fft_lut_main",
+      "script_sha256": "dda5b25ff6ab0d19c7573ad0828909c77ddee2af62dfb6995d093545aa0f5ca8",
+      "structural_hash_u64": "9498772622838198465",
+      "launch_observation": {
+        "semantic_cta_grid": [1, 1024, 1],
+        "semantic_threads": 512,
+        "cluster": [1],
+        "scheduler": "tilelang_static_grid_v1",
+        "swizzle": []
+      },
+      "analysis_expected": {
+        "semantic": "complete",
+        "work": "opaque",
+        "topology": "partial",
+        "reason": "semantic extraction is complete; the single-kernel launch topology cannot represent all launch domains"
+      },
+      "tilesight_readiness_expected": {
+        "requests": [
+          {
+            "request_id": "lowering.unresolved",
+            "readiness": "not_ready",
+            "scope": null,
+            "static_assembly": "not_run",
+            "official_probe": "not_run",
+            "reason": "multiple semantic launch domains are not representable by one TileSight kernel request"
+          }
+        ]
+      },
+      "model_request": "not_requested"
+    }
+  ]
+}

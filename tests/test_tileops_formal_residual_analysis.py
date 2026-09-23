@@ -13,9 +13,9 @@ from tools.tileops_cupti_validation import stable_json_digest
 def _inputs() -> tuple[Path, dict, Path, dict]:
     root = Path(__file__).resolve().parents[1]
     formal_path = Path(
-        "docs/manifests/tileops-model-cupti-formal-analysis-v2-20260904.json"
+        "tests/fixtures/historical-baselines/tileops-model-cupti-formal-analysis-v2-20260904.json"
     )
-    wave_path = Path("docs/manifests/h200-device-wave-boundary-calibration-v1.json")
+    wave_path = Path("tests/fixtures/historical-baselines/h200-device-wave-boundary-calibration-v1.json")
     return (
         formal_path,
         json.loads((root / formal_path).read_text(encoding="utf-8")),

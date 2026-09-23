@@ -1,2 +1,10 @@
 # Raw tool/test transcripts preserve the producer's whitespace verbatim.
 artifacts/*-h200.txt whitespace=-trailing-space
+# Relocated historical evidence retains exact bytes on every platform.
+tests/fixtures/historical-baselines/*.json -text whitespace=cr-at-eol
+tools/data/historical-baselines/*.json -text whitespace=cr-at-eol
+experiments/data/historical-baselines/*.json -text whitespace=cr-at-eol
+tools/tileops_cases/provenance/*.json -text whitespace=cr-at-eol
+tools/tileops_cases/provenance/*.md -text whitespace=cr-at-eol
+tools/tileops_cases/provenance/index.json text eol=lf
+tools/tileops_cases/provenance/README.md text eol=lf

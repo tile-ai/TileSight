@@ -16,7 +16,7 @@ def main() -> int:
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     arguments = parser.parse_args()
     root = arguments.repo_root.resolve()
-    manifests = root / "docs" / "manifests"
+    manifests = root / "tools" / "data" / "historical-baselines"
     static = _load(manifests / "tileops-kernel-static-inventory-stage7.json")
     construction = _load(
         manifests / "tileops-kernel-construction-inventory-stage7.json"

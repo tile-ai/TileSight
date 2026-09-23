@@ -21,7 +21,7 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     args = p.parse_args()
     root = Path(__file__).resolve().parents[2]
-    baseline = json.loads((root / 'docs/manifests/source-relu-sum-cupti-20260909.json').read_text())
+    baseline = json.loads((root / 'experiments/data/historical-baselines/source-relu-sum-cupti-20260909.json').read_text())
     hashes = {f.relative_to(root).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
               for f in sorted((root / 'src').rglob('*.py'))}
     if hashes != baseline['adapter_source_sha256']:

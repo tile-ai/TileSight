@@ -97,6 +97,22 @@ timeouts are not silently bypassed, and previous output is not overwritten.
 
 ## Coverage declarations
 
+The positive historical inventory is available in two tables:
+
+- [Verified operators](verified-operators.csv): 164 named TileOps operators,
+  with their successful case IDs and kernel names.
+- [Verified model cases](verified-model-cases.csv): 236 successful configurations
+  for those operators, including complete builder/input metadata, target,
+  high-IR path, source versions, and ledger identity.
+
+These tables are derived from the frozen `high273.json` historical scan. Every
+listed case digest and builder configuration matches the current central table;
+three successful `source_only` rows are intentionally excluded. The 164/236
+figures are not a new delivery-version rerun or NCU/joint acceptance. Run a listed
+`case_id` with the model command above to reproduce its selected configuration.
+The original ledger SHA-256 is
+`a27bc96ed5fa0c496e51e6a01065fa0e4b471f1e400a70ced6dc2d1458e65bd8`.
+
 Publish supported **Op names** backed by successful kernel/case records. Count
 an Op once even when multiple configurations pass; exclude `source_only` from
 named-operator totals. A successful case does not prove every kernel or dispatch

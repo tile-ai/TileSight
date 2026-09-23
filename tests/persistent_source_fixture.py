@@ -19,7 +19,7 @@ def anchor_primfunc(case_id):
     from experiments.reproducers.gate_dag_lowering_stage1_semantics import _primfunc, _resolve_symbol
 
     manifest = json.loads((Path(__file__).resolve().parents[1] /
-                          "docs/manifests/dag-lowering-anchor-manifest-v1.json").read_text(encoding="utf8"))
+                          "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v1.json").read_text(encoding="utf8"))
     case = next(c for c in manifest["cases"] if c["case_id"] == case_id)
     with ExitStack() as stack:
         stack.enter_context(patch.dict("os.environ", {"V2P_NUM_SMS": "132"}))

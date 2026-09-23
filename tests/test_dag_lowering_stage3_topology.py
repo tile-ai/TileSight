@@ -48,7 +48,7 @@ class DagLoweringStage3AnchorTopologyTest(unittest.TestCase):
 
         manifest = json.loads(
             (
-                REPO_ROOT / "docs/manifests/dag-lowering-anchor-manifest-v1.json"
+                REPO_ROOT / "tests/fixtures/historical-baselines/dag-lowering-anchor-manifest-v1.json"
             ).read_text(encoding="utf-8")
         )
         cls.manifest = {item["case_id"]: item for item in manifest["cases"]}

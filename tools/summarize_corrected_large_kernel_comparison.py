@@ -24,13 +24,13 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     baseline_path = (
-        root / "docs/manifests/large-kernel-cupti-session-statistics-20260909.json"
+        root / "tools/data/historical-baselines/large-kernel-cupti-session-statistics-20260909.json"
     )
     statistics = {
         r["case_id"]: r for r in json.loads(baseline_path.read_text())["cases"]
     }
     structure_path = (
-        root / "docs/manifests/large-kernel-structure-verification-20260909.json"
+        root / "tools/data/historical-baselines/large-kernel-structure-verification-20260909.json"
     )
     structure = json.loads(structure_path.read_text())
     source_hashes = structure["adapter_source_file_sha256"]
