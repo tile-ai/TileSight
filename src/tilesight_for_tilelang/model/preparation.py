@@ -119,17 +119,27 @@ def prepared_manifest_snapshot(prepared, *, official_revision, architecture, sm_
     """Project verified live facts; encoding and identity rules belong to contracts."""
     if not isinstance(prepared, PreparedAnalysis):
         raise ValueError("manifest requires selected prepared analysis, not pending candidates")
+    require_runtime_eligibility(prepared)
+    return _prepared_manifest_with_execution(prepared, prepared.source_dag.bundle.device_execution,
+        official_revision=official_revision, architecture=architecture, sm_count=sm_count)
+
+
+def _prepared_manifest_with_execution(prepared, launch, *, official_revision, architecture, sm_count=132):
+    """Pure projection shared by verified middle and high runtime producers.
+
+    The caller must validate the live capture/launch association. This does not
+    attach device facts to, or replace, the selected model's semantic graph.
+    """
+    validate_prepared_source(prepared)
     from tilesight_for_tilelang.contracts.codec.source_manifest import effective_compile_identity, effective_bound_inputs, encode_source_manifest
-    from tilesight_for_tilelang.contracts.runtime.source import V4
+    from tilesight_for_tilelang.contracts.runtime.source import V4, V5
     from .queries.phases import PhaseFactIndex
     from .values.resolver import external_scalar_registry, external_scalar_id
-    require_runtime_eligibility(prepared)
     if prepared.has_live_runtime_arguments:
         raise ValueError("joint requires explicit JSON input metadata, not live runtime_arguments")
     if prepared.request is None or prepared.request.data["kind"] != "file":
         raise ValueError("runtime manifest requires a prepared file analysis request")
     source = prepared.source_dag
-    launch = source.bundle.device_execution
     compiler = strict_json_loads(launch.compile_identity_json)
     effective = effective_compile_identity(compiler)
     identity = {k: prepared.entry[k] for k in ("source_file_hash", "factory_args_hash", "specialization_hash")}
@@ -175,7 +185,8 @@ def prepared_manifest_snapshot(prepared, *, official_revision, architecture, sm_
              "phases": [{"id": phase.id, "semantic_region_ids": list(phase.semantic_region_ids)} for phase in source.graph.phases],
              "dependencies": [{"source": edge.source_phase_id, "target": edge.target_phase_id} for edge in source.graph.dependencies],
              "buffers": [{"id": b.id, "name": b.name, "scope": b.scope, "shape": list(b.shape), "dtype": b.dtype} for b in semantic.buffers]}
-    return encode_source_manifest({"schema_version": V4, "analysis_request": prepared.request.payload(),
+    return encode_source_manifest({"schema_version": V5 if 'analysis_path' in prepared.request.data else V4,
+        "analysis_request": prepared.request.payload(),
         "source_identity": identity, "stable_source_digest": content_digest(identity),
         "bound_inputs": bound, "stable_context_digest": content_digest(effective_bound_inputs(bound)),
         "compile_identity": effective,
@@ -183,7 +194,9 @@ def prepared_manifest_snapshot(prepared, *, official_revision, architecture, sm_
             "kernel_id": launch.source_kernel_id, "source_launch_id": launch.source_launch_id, "device_kernel": launch.device_symbol},
         "device_kernel": launch.device_symbol, "grid": list(launch.grid), "block": list(launch.block), "sm_count": sm_count,
         "execution_facts": {"dynamic_shared_bytes": launch.dynamic_shared_bytes, "status": launch.status,
-            "selected_shared_bytes": launch.selected_shared_bytes, "field_sources": [list(row) for row in launch.field_sources],
+            "selected_shared_bytes": launch.selected_shared_bytes, "field_sources": [
+                [name, 'high_ir_estimate' if prepared.source_snapshot is not None and origin == 'middle_ir_estimate' else origin, reason]
+                for name, origin, reason in launch.field_sources],
             "allocations": [asdict(a) for a in launch.allocations], "mechanisms": list(launch.mechanisms), "cluster": list(launch.cluster)},
         "official_revision": official_revision, "architecture": architecture, "source_index": index,
         "provenance": {"compiler_option_sources": compiler["option_sources"], "binding_sources": prepared.binding_sources},

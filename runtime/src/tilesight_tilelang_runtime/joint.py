@@ -3,7 +3,7 @@
 from dataclasses import asdict, replace
 
 from .associate import select_inputs
-from .source_identity import V4
+from .source_identity import V4, COMPILED_MANIFEST_VERSIONS
 
 
 def load_profile(entry):
@@ -21,18 +21,23 @@ def _check_entry(prepared, entry):
 
 
 def manifest_from_prepared(prepared, *, official_revision=None, architecture="H200_SXM.microbench"):
-    from tilesight_for_tilelang.model.preparation import prepared_manifest_snapshot
+    from .preparation import prepare_runtime, RuntimePreparation
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import EXPECTED_TILESIGHT_REVISION
-    return prepared_manifest_snapshot(prepared,
+    runtime = prepared if isinstance(prepared, RuntimePreparation) else prepare_runtime(prepared)
+    return runtime.manifest(
         official_revision=official_revision or EXPECTED_TILESIGHT_REVISION, architecture=architecture)
 
 
-def prepare_manifest(entry, *, prepared=None):
+def prepare_manifest(entry, *, prepared=None, runtime_prepared=None):
     """Compatibility orchestration: one public prepare, then a pure projection."""
+    if entry.get('analysis_path') == 'auto':
+        raise ValueError('runtime requires an explicit middle-ir or high-ir path, not pending auto selection')
     from tilesight_for_tilelang.model.api import prepare_source_file
     prepared = prepared if prepared is not None else prepare_source_file(**entry)
     _check_entry(prepared, entry)
-    return manifest_from_prepared(prepared)
+    if runtime_prepared is not None and runtime_prepared.model is not prepared:
+        raise ValueError('runtime preparation belongs to another model')
+    return manifest_from_prepared(runtime_prepared if runtime_prepared is not None else prepared)
 
 
 def context(profile, entry):
@@ -43,21 +48,26 @@ def context(profile, entry):
     return prepared.parameters, prepared.buffer_shapes
 
 
-def make_manifest(profile, entry, *, schema_version=V4):
+def make_manifest(profile, entry, *, schema_version=None):
     context(profile, entry)
-    if schema_version != V4:
-        raise ValueError("compiled joint requires manifest v4; legacy observations are report-only")
-    return manifest_from_prepared(profile.prepared, official_revision=profile.native.upstream_revision,
+    if schema_version is not None and schema_version not in COMPILED_MANIFEST_VERSIONS:
+        raise ValueError("compiled joint requires manifest v4/v5; legacy observations are report-only")
+    result = manifest_from_prepared(profile.prepared, official_revision=profile.native.upstream_revision,
                                   architecture=profile.native.architecture)
+    if schema_version is not None and result['schema_version'] != schema_version:
+        raise ValueError('manifest version differs from selected analysis request')
+    return result
 
 
 def run_joint(observation, entry, *, comparison_reference=None):
+    if entry.get('analysis_path') == 'auto':
+        raise ValueError('joint requires an explicit middle-ir or high-ir path')
     from tilesight_for_tilelang.model.backends.tilesight.periodic import schedule_source_dag
     from tilesight_for_tilelang.model.backends.tilesight.native import model_source_native_latency
     from tilesight_for_tilelang.model.backends.tilesight.capabilities import load_official_tilesight
     from tilesight_for_tilelang.model.backends.tilesight.source_pipeline_grid import source_launch_residency
-    if observation["request"].get("source_manifest", {}).get("schema_version") != V4:
-        raise ValueError("legacy runtime observation lacks compiled v4 identity; report-only, re-capture matching configuration")
+    if observation["request"].get("source_manifest", {}).get("schema_version") not in COMPILED_MANIFEST_VERSIONS:
+        raise ValueError("legacy runtime observation lacks compiled v4/v5 identity; report-only, re-capture matching configuration")
     profile = load_profile(entry)
     try:
         manifest = make_manifest(profile, entry)
@@ -78,6 +88,8 @@ def run_joint(observation, entry, *, comparison_reference=None):
     inputs, decisions = select_inputs(observation, manifest, persistent=any(loop.persistent for loop in source.bundle.semantic.loops),
                                      model_source_digest=content_digest(encode_analysis_plan_bundle(source.bundle)),
                                      model_context_digest=periodic_source_context_digest(source, parameters, shapes, {}))
+    from tilesight_for_tilelang.model.frontend.device_execution import register_runtime_feedback
+    register_runtime_feedback(source, inputs, parameters, shapes)
     observed_source = replace(source, observed_inputs=inputs)
     options = {"source_root": entry.get("tilesight_source_root"), "parameter_bindings": parameters, "buffer_shape_overrides": shapes, "scalar_buffer_values": {}}
     periodic = schedule_source_dag(observed_source, **options)

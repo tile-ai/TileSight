@@ -55,6 +55,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--compile-flag", action="append", default=None)
     parser.add_argument("--kernel-id")
     parser.add_argument("--tilesight-source-root")
+    parser.add_argument("--analysis-path", choices=("middle-ir", "high-ir", "auto"),
+                        help="Select the IR analysis path; omission preserves the default middle-IR path")
     parser.add_argument("--output", required=True, metavar="REPORT.json")
     parser.add_argument("--report-html", metavar="REPORT.html")
     parser.add_argument("--report-tables", metavar="DIRECTORY")
@@ -105,6 +107,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             target_host=arguments.target_host,
             pass_configs=_json_object(arguments.pass_configs, option="--pass-configs"),
             compile_flags=arguments.compile_flag,
+            **({"analysis_path": arguments.analysis_path} if arguments.analysis_path is not None else {}),
         )
         payload = profile.payload()
         payload["digest"] = profile.digest()

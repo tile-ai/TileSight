@@ -34,8 +34,18 @@ def build_source_report_view(payload: dict[str, Any], *, thresholds=None):
     kernel = entry.get('kernel_id') or entry.get('prim_func_name') or 'TileLang kernel'
     add('summary', ('field', 'value'), [
         ('schema_version', SCHEMA), ('overall_status', payload['status']),
+        ('analysis_mode', payload.get('report_context', {}).get('mode', 'model')),
         ('prim_func', kernel), ('device_name', 'H200（模型目标，非本机查询）'),
         ('tilesight_revision', native.get('upstream_revision')), ('source_report', True), ('entry', entry)])
+    selection = payload.get('analysis_path')
+    if selection is not None:
+        add('analysis_path', ('field', 'value'), [('scope', 'baseline_model_path_selection')] + [
+            (key, value) for key, value in selection.items() if key != 'attempts'])
+        columns = ('path', 'status', 'stage', 'reason_code', 'reason', 'wall_seconds', 'kernel_body_s')
+        add('analysis_attempts', columns, [
+            tuple(attempt.get(key) for key in columns) for attempt in selection.get('attempts', [])])
+    if payload.get('report_context'):
+        add('report_context', ('field', 'value'), sorted(payload['report_context'].items()))
     overview = [('kernel', 'kernel_id', kernel, None, None, 'source entry')]
     best = native.get(payload.get('results', {}).get('kernel_body_latency', {}).get('selected_order', 'periodic_best_order'))
     if best:

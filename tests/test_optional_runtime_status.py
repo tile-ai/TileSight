@@ -52,6 +52,8 @@ def test_collector_stops_before_ncu_for_unassociated_middle(tmp_path, monkeypatc
     def reject(*args, **kwargs):
         raise CaptureError("RUNTIME_ASSOCIATION_UNPROVED", "not adopted")
     monkeypatch.setattr(joint, "prepare_manifest", reject)
+    from tilesight_tilelang_runtime import preparation
+    monkeypatch.setattr(preparation, "prepare_runtime", reject)
     monkeypatch.setattr(collect, "capture", lambda *a, **kw: pytest.fail("NCU called"))
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"cases": [{"id": "optional", "entry": {}}]}))

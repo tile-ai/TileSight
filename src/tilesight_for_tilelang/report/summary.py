@@ -85,8 +85,13 @@ def render_source_summary(payload, *, analysis=None, traces=()):
         if path['requested_path'] == 'auto' and path['selected_path'] == 'high-ir':
             title = '高级 IR 回退估计'
         path_html = ('<section><strong>' + esc(title) + '</strong><p>请求路径：' +
-                     esc(path['requested_path']) + '；运行时关联资格：' + esc(path['runtime_eligibility']) +
+                     esc(path['requested_path']) + '；纯模型准备阶段的关联资格：' + esc(path['runtime_eligibility']) +
                      '</p>' + _details('路径尝试与依据', path) + '</section>')
+        if mode == 'joint':
+            path_html += ('<section role="note"><strong>本次联合分析已完成观测关联</strong><p>'
+                          '上面的资格记录属于纯模型准备阶段，不表示本次联合分析被拒绝。'
+                          '本次采用的实测反馈：执行环境 ' + ('是' if context.get('applied_execution') else '否') +
+                          '；访存需求 ' + ('是' if context.get('applied_memory') else '否') + '。</p></section>')
     if context.get('joint_latency_available') is False:
         path_html += ('<section role="note"><strong>联合结果不可用，以下展示纯模型基线</strong><p>' +
                       esc(context.get('reason') or context.get('reason_code') or '联合分析未完成') +

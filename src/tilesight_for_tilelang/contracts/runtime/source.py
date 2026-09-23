@@ -8,6 +8,8 @@ V1 = "tilesight-runtime-source-manifest/v1"
 V2 = "tilesight-runtime-source-manifest/v2"
 V3 = "tilesight-runtime-source-manifest/v3"
 V4 = "tilesight-runtime-source-manifest/v4"
+V5 = "tilesight-runtime-source-manifest/v5"
+COMPILED_MANIFEST_VERSIONS = (V4, V5)
 IDENTITY_KEYS = ("source_file_hash", "factory_args_hash", "specialization_hash", "analyzed_ir_sha256")
 COMPILED_IDENTITY_KEYS = (*IDENTITY_KEYS, "compile_identity_sha256", "source_ir_sha256", "middle_ir_sha256",
                           "normalized_ir_sha256", "host_ir_sha256", "device_ir_sha256")

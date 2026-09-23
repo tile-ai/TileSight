@@ -22,12 +22,14 @@ def main():
     from tilesight_tilelang_runtime.joint import prepare_manifest
     from tilesight_tilelang_runtime.source_identity import receipt_identity_fields, compiled_driver_options
     from tilesight_for_tilelang.model.api import prepare_source_file
+    from tilesight_tilelang_runtime.preparation import prepare_runtime
     from tilesight_for_tilelang.model.frontend.capture import compiler_identity
     from capture.source_driver_contract import input_specs, validate_compile_options, compile_captured_source
     entry = read_json(args.entry)
     prepared = prepare_source_file(**entry)
-    manifest = prepare_manifest(entry, prepared=prepared)
-    prim = prepared.capture.source_prim_func
+    runtime_prepared = prepare_runtime(prepared)
+    manifest = prepare_manifest(entry, prepared=prepared, runtime_prepared=runtime_prepared)
+    prim = runtime_prepared.compiler_input()
     specs = input_specs(prim, prepared.parameters)
     expected_options = compiled_driver_options(manifest)
     options = validate_compile_options(read_json(args.compile_options) if args.compile_options else expected_options)

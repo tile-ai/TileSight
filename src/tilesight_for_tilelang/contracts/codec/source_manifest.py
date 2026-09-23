@@ -1,14 +1,14 @@
 """Cross-process workload identity is distinct from full artifact integrity."""
 
 from ..codec.json import content_digest as digest, canonical_json, strict_json_loads
-from ..runtime.source import (V1, V2, V3, V4, IDENTITY_KEYS, COMPILED_IDENTITY_KEYS,
+from ..runtime.source import (V1, V2, V3, V4, V5, COMPILED_MANIFEST_VERSIONS, IDENTITY_KEYS, COMPILED_IDENTITY_KEYS,
     MANIFEST_V4_FIELDS, WORKLOAD_V4_FIELDS, EFFECTIVE_COMPILE_FIELDS, EXECUTION_FACT_FIELDS,
     SELECTION_FIELDS, BOUND_INPUT_FIELDS, SourceManifest)
-from ..analysis import AnalysisRequest, ANALYSIS_REQUEST_SCHEMA
+from ..analysis import AnalysisRequest, ANALYSIS_REQUEST_SCHEMA, ANALYSIS_REQUEST_SCHEMA_V2
 
 def identity_view(manifest):
     version = manifest.get("schema_version", V1)
-    if version == V4:
+    if version in COMPILED_MANIFEST_VERSIONS:
         return _v4_identity_view(manifest)
     if version == V1:
         return {k: v for k, v in manifest.items() if k != "source_index"}
@@ -33,8 +33,8 @@ def identity_view(manifest):
 
 
 def receipt_identity_fields(manifest):
-    if manifest.get("schema_version") != V4:
-        raise ValueError("new driver receipts require source manifest v4; legacy records are report-only")
+    if manifest.get("schema_version") not in COMPILED_MANIFEST_VERSIONS:
+        raise ValueError("new driver receipts require source manifest v4/v5; legacy records are report-only")
     return {"schema_version": "tilesight-runtime-driver-receipt/" + manifest["schema_version"].rsplit("/", 1)[1],
             "source_manifest": manifest, "manifest_digest": digest(manifest),
             "manifest_identity_digest": digest(identity_view(manifest)),
@@ -81,8 +81,8 @@ def verify_driver_runtime(expected, receipt):
 
 def compiled_driver_options(manifest):
     """The driver must use the resolved compiler request, including defaults."""
-    if manifest.get("schema_version") != V4:
-        raise ValueError("compiled driver options require manifest v4")
+    if manifest.get("schema_version") not in COMPILED_MANIFEST_VERSIONS:
+        raise ValueError("compiled driver options require manifest v4/v5")
     identity_view(manifest)
     config = manifest["compile_identity"]
     if config.get("opt_level") != 3:
@@ -151,8 +151,10 @@ def _v4_identity_view(manifest):
     value = strict_json_loads(canonical_json(manifest))
     _fields(value, MANIFEST_V4_FIELDS, "manifest v4")
     request = AnalysisRequest(value["analysis_request"])
-    if request.data["schema_version"] != ANALYSIS_REQUEST_SCHEMA:
+    if value['schema_version'] == V4 and request.data["schema_version"] != ANALYSIS_REQUEST_SCHEMA:
         raise ValueError("manifest v4 requires its original v1 analysis request")
+    if value['schema_version'] == V5 and request.data["schema_version"] != ANALYSIS_REQUEST_SCHEMA_V2:
+        raise ValueError("manifest v5 requires an explicit v2 analysis request")
     if request.data["kind"] != "file":
         raise ValueError("runtime manifest requires a reentrant file request")
     identity = value["source_identity"]
@@ -220,7 +222,8 @@ def _v4_identity_view(manifest):
     sources = {}
     for row in facts["field_sources"]:
         if (type(row) is not list or len(row) != 3 or row[0] in sources
-                or row[1] not in {"compiler_device_ir", "middle_ir_estimate"}
+                or row[1] not in ({"compiler_device_ir", "middle_ir_estimate", "high_ir_estimate"}
+                                  if value['schema_version'] == V5 else {"compiler_device_ir", "middle_ir_estimate"})
                 or type(row[2]) is not str or not row[2]):
             raise ValueError("invalid execution field source/reason")
         sources[row[0]] = row[1]
@@ -253,7 +256,8 @@ def _v4_identity_view(manifest):
     for key in ("source_index", "provenance", "process_evidence"):
         if type(value[key]) is not dict:
             raise ValueError("invalid manifest " + key)
-    return {**{key: value[key] for key in WORKLOAD_V4_FIELDS}, "bound_inputs": effective_bound}
+    return {**{key: value[key] for key in WORKLOAD_V4_FIELDS}, "bound_inputs": effective_bound,
+            **({'analysis_path': request.analysis_path} if value['schema_version'] == V5 else {})}
 
 
 def decode_source_manifest(value):
@@ -269,8 +273,8 @@ def encode_source_manifest(value):
 def validate_runtime_record(record):
     """Validate association only; the runtime owns metric interpretation."""
     manifest = record.manifest.payload()
-    if manifest.get("schema_version", V1) != V4:
-        raise ValueError("legacy runtime records are report-only; model input selection requires manifest v4")
+    if manifest.get("schema_version", V1) not in COMPILED_MANIFEST_VERSIONS:
+        raise ValueError("legacy runtime records are report-only; model input selection requires manifest v4/v5")
     observation = strict_json_loads(canonical_json(record.observation))
     request = observation.get("request", {})
     captured = request.get("source_manifest", {})
@@ -292,7 +296,7 @@ def validate_runtime_record(record):
         raise ValueError("driver source or launch protocol differs from request")
     if "driver_runtime" in request:
         verify_driver_runtime(request["driver_runtime"], receipt)
-    if manifest.get("schema_version", V1) == V4:
+    if manifest.get("schema_version", V1) in COMPILED_MANIFEST_VERSIONS:
         if request.get("target", {}).get("symbol") != manifest["device_kernel"]:
             raise ValueError("runtime target symbol differs from compiled device kernel")
         verify_compiled_driver(manifest, receipt)

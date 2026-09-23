@@ -310,11 +310,12 @@ def identity(case, snapshot, script, root=ROOT):
     return {'digest': digest(payload), **payload}
 
 
-def profile_case(case, prim, tilesight_source_root=None, *, builder=None):
+def profile_case(case, prim, tilesight_source_root=None, *, builder=None, analysis_path=None):
     from tilesight_for_tilelang.model.api import profile_source_primfunc
     return profile_source_primfunc(
         prim, kernel_id=case['id'], model_parameters={}, specialization={},
         builder=builder, target={"kind": "cuda", "arch": case["target"]["architecture"]},
         source_ref=case['builder']['path'] + ':' + case['builder']['symbol'],
         input_values=case.get('input_values', {}),
-        tilesight_source_root=tilesight_source_root).payload()
+        tilesight_source_root=tilesight_source_root,
+        **({'analysis_path': analysis_path} if analysis_path is not None else {})).payload()

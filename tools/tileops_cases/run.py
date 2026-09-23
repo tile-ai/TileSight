@@ -55,7 +55,8 @@ def model_worker(args):
         (args.output / 'kernel.tir.txt').write_text(script, encoding='utf-8')
         result['identity'] = identity(case, snapshot, script)
         boundary = 'model.profile_source_primfunc'
-        profile = profile_case(case, prim, args.tilesight_source_root, builder=jit)
+        profile = profile_case(case, prim, args.tilesight_source_root, builder=jit,
+                               analysis_path=getattr(args, 'analysis_path', None))
         write_json(args.output / 'profile.json', profile)
         result.update(status=profile['status'], latency=profile['results']['kernel_body_latency'],
                       profile_path='profile.json')
@@ -164,6 +165,8 @@ def fresh_process(args, mode):
     env['PYTHONPATH'] = str(ROOT.parents[1] / 'src') + os.pathsep + env.get('PYTHONPATH', '')
     if mode == 'model':
         env['CUDA_VISIBLE_DEVICES'] = ''
+        if getattr(args, 'analysis_path', None) is not None:
+            command += ['--analysis-path', args.analysis_path]
         if args.tilesight_source_root:
             command += ['--tilesight-source-root', args.tilesight_source_root]
     else:
@@ -231,6 +234,7 @@ def main(argv=None):
     parser.add_argument('--case')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--tilesight-source-root')
+    parser.add_argument('--analysis-path', choices=('middle-ir', 'high-ir', 'auto'))
     parser.add_argument('--model', type=Path)
     parser.add_argument('--nsys', default='nsys')
     parser.add_argument('--device', type=int, default=0)

@@ -15,6 +15,24 @@ from .capture import CaptureError, plain_text
 # users, or accepted merely because a context contains well-formed hash strings.
 _VERIFIED_ENVIRONMENTS = set()
 _VERIFIED_SOURCES = {}
+_VERIFIED_RUNTIME_FEEDBACK = set()
+
+
+def register_runtime_feedback(source, inputs, parameters, shapes):
+    """Register inputs selected after runtime manifest/receipt verification.
+
+    This grants no device facts to the source-only model and changes no graph.
+    The runtime caller owns observation validation and metric selection.
+    """
+    from tilesight_for_tilelang.contracts.model_observation import ObservedModelInputs
+    from tilesight_for_tilelang.model.codec import encode_analysis_plan_bundle
+    from tilesight_for_tilelang.model.graph.synchronization import periodic_source_context_digest
+    if not isinstance(inputs, ObservedModelInputs):
+        raise TypeError('runtime feedback requires typed observed inputs')
+    if (inputs.source_digest != content_digest(encode_analysis_plan_bundle(source.bundle))
+            or inputs.context_digest != periodic_source_context_digest(source, parameters, shapes, {})):
+        raise ValueError('runtime feedback differs from selected model/context')
+    _VERIFIED_RUNTIME_FEEDBACK.add((id(source.snapshot), _source_proof(source, parameters, shapes), content_digest(inputs)))
 
 
 def _source_proof(source, parameters=None, shapes=None, scalars=None):
@@ -366,8 +384,10 @@ def validate_device_execution(source, parameters=None, shapes=None, scalars=None
     if getattr(source, "source_evidence", None) is not None:
         if selection is not None or getattr(source.bundle, "device_execution", None) is not None:
             raise ValueError("high-level source cannot borrow compiled execution evidence")
-        if getattr(source, "observed_inputs", None) is not None:
-            raise ValueError("RUNTIME_ASSOCIATION_UNPROVED: high-level source cannot consume runtime feedback")
+        inputs = getattr(source, "observed_inputs", None)
+        if inputs is not None and (id(source.snapshot), _source_proof(source, parameters, shapes, scalars),
+                                  content_digest(inputs)) not in _VERIFIED_RUNTIME_FEEDBACK:
+            raise ValueError("RUNTIME_ASSOCIATION_UNPROVED: high-level runtime feedback was not verified")
     snapshot = getattr(source, "snapshot", None)
     registered = _VERIFIED_SOURCES.get(id(snapshot))
     if registered is not None and registered[0] is snapshot:

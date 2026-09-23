@@ -90,6 +90,9 @@ def test_model_mode_never_queries_device_or_collects(tmp_path, monkeypatch):
                         "--output-dir", str(tmp_path / "out")]) == 0
     assert len(calls) == 4
     assert all("python_api.py" in cmd[1] and env["CUDA_VISIBLE_DEVICES"] == "" for cmd, env in calls)
+    page = (tmp_path / 'out/index.html').read_text(encoding='utf-8')
+    assert all(name.upper() in page for name in runner.cases())
+    assert 'https://ui.perfetto.dev/' in page
 
 
 def test_failure_stops_and_preserves_status(tmp_path, monkeypatch):
@@ -138,3 +141,99 @@ def test_empty_gpu_and_frequency_checks(monkeypatch):
     monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="GPU-example, NVIDIA H200, 1200, 3201, driver\n"))
     with pytest.raises(ValueError, match="SM clock"):
         runner.check_device("GPU-example", 1500)
+
+
+@pytest.mark.parametrize('path', [None, 'middle-ir', 'high-ir', 'auto'])
+def test_explicit_example_path_reaches_model_and_runtime_entries(tmp_path, monkeypatch, path):
+    commands = []
+    def run(command, log, env, timeout):
+        commands.append(command)
+        return {'command': command, 'exit_code': 0}
+    monkeypatch.setattr(runner, 'run_process', run)
+    args = ['gemm', '--mode', 'model', '--tilesight-source-root', '/tilesight',
+            '--output-dir', str(tmp_path / 'out')]
+    if path is not None:
+        args += ['--analysis-path', path]
+    assert runner.main(args) == 0
+    command, = commands
+    assert ('--analysis-path' in command) == (path is not None)
+    if path is not None:
+        assert command[command.index('--analysis-path') + 1] == path
+    entry = runner.runtime_config('gemm', '/tilesight', 'GPU-example', path)['cases'][0]['entry']
+    recorded = runner.read(tmp_path / 'out/run.json')['entry_parameters']['gemm']
+    assert recorded == entry
+    assert ('analysis_path' in entry) == (path is not None)
+
+
+def test_python_example_retains_failed_attempt_report(tmp_path, monkeypatch):
+    from tilesight_for_tilelang.model import api
+    from tilesight_for_tilelang.model.routing import AnalysisPathError
+    from tilesight_for_tilelang.contracts.analysis_path import AnalysisPathAttempt, AnalysisPathSelection
+    spec = importlib.util.spec_from_file_location('python_api_example', ROOT / 'examples/python_api.py')
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+    selection = AnalysisPathSelection('high-ir', None, (
+        AnalysisPathAttempt('high-ir', 'error', 'native', 'ValueError', 'source\nunsupported'),))
+    calls = []
+    def fail(*args, **kwargs):
+        calls.append(kwargs)
+        raise AnalysisPathError(selection)
+    monkeypatch.setattr(api, 'profile_source_file', fail)
+    output = tmp_path / 'report'
+    assert example.main(['gemm', '--analysis-path', 'high-ir', '--output-dir', str(output)]) == 2
+    assert len(calls) == 1 and calls[0]['analysis_path'] == 'high-ir'
+    assert runner.read(output / 'model.json')['analysis_path'] == selection.payload()
+    assert (output / 'report.html').is_file()
+    assert (output / 'tables/analysis_attempts.csv').is_file()
+
+
+def test_replay_never_queries_or_uses_gpu(tmp_path, monkeypatch):
+    observed = tmp_path / 'observation.json'
+    runner.write(observed, {'request': {'device': {'uuid': 'GPU-recorded'}}})
+    monkeypatch.setattr(runner, 'check_device', lambda *a: pytest.fail('replay queried GPU'))
+    def replay(command, log, env, timeout):
+        assert env['CUDA_VISIBLE_DEVICES'] == ''
+        assert command[command.index('--observation') + 1] == str(observed.resolve())
+        output = Path(command[command.index('--output') + 1])
+        output.mkdir()
+        runner.write(output / 'results.json', [{'status': 'complete'}])
+        config = runner.read(command[command.index('--config') + 1])
+        assert config['device_uuid'] == 'GPU-recorded'
+        assert config['cases'][0]['entry']['analysis_path'] == 'high-ir'
+        return {'exit_code': 0}
+    monkeypatch.setattr(runner, 'run_process', replay)
+    output = tmp_path / 'report'
+    assert runner.main(['gelu', '--mode', 'joint', '--analysis-path', 'high-ir',
+        '--observation', str(observed), '--tilesight-source-root', '/tilesight', '--output-dir', str(output)]) == 0
+    assert runner.read(output / 'run.json')['observation_replay']['sha256']
+
+
+def test_landing_page_escapes_diagnostics(tmp_path, monkeypatch):
+    def fail(*args):
+        raise RuntimeError('<script>bad</script>')
+    monkeypatch.setattr(runner, 'run_process', fail)
+    output = tmp_path / 'report'
+    assert runner.main(['sum', '--tilesight-source-root', '/tilesight', '--output-dir', str(output)]) == 1
+    page = (output / 'index.html').read_text(encoding='utf-8')
+    assert '<script>' not in page and '&lt;script&gt;bad' in page
+
+
+def test_joint_examples_require_explicit_path_before_work(tmp_path):
+    with pytest.raises(SystemExit):
+        runner.main(['gemm', '--mode', 'joint', '--analysis-path', 'auto',
+                     '--tilesight-source-root', '/tilesight', '--output-dir', str(tmp_path / 'out')])
+    assert not (tmp_path / 'out').exists()
+
+
+def test_landing_page_labels_all_report_paths(tmp_path):
+    runner.write(tmp_path / 'run.json', {'mode': 'all', 'entry_parameters': {'gemm': {'analysis_path': 'middle-ir'}}})
+    for name in ('model-report', 'runtime-report', 'joint-report', 'joint-report/joint-model'):
+        folder = tmp_path / 'gemm/runtime/case-00' / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'report.html').write_text('report', encoding='utf-8')
+    runner.publish_progress(tmp_path, [{'case': 'gemm', 'status': 'complete'}])
+    page = (tmp_path / 'index.html').read_text(encoding='utf-8')
+    for label in ('Model baseline for joint analysis', 'NCU runtime analysis',
+                  'Joint analysis overview', 'Joint model prediction'):
+        assert label in page
+    assert 'gemm/runtime/case-00/joint-report/joint-model/report.html' in page

@@ -110,6 +110,17 @@ def test_joint_uses_new_starts_not_baseline_and_rejects_wrong_duration():
         build_perfetto_trace(j)
 
 
+def test_joint_tables_preserve_mode_and_feedback_context(tmp_path):
+    j = joint(source())
+    output = render_report_bundle(joint_source_payload(j), tmp_path / 'joint')
+    with (output / 'tables/report_context.csv').open(encoding='utf-8-sig') as stream:
+        rows = {row['field']: row['value'] for row in csv.DictReader(stream)}
+    assert rows['mode'] == 'joint'
+    assert rows['applied_execution'].lower() == 'true'
+    assert rows['applied_memory'].lower() == 'true'
+    assert rows['timing_kind'] == 'model_prediction_after_observation_feedback'
+
+
 def test_finite_evidence_has_no_invented_phase_timestamps():
     p = source()
     p['tilesight_periodic'] = {}
@@ -117,6 +128,22 @@ def test_finite_evidence_has_no_invented_phase_timestamps():
     assert not slices(trace)
     assert trace['tilesight']['coverage'] == 'metadata_only'
     assert by_kind(trace['tilesight']['analysis'], 'pipeline_bottleneck')[0]['status'] == 'information'
+
+
+def test_joint_html_distinguishes_baseline_path_eligibility_from_feedback():
+    from tilesight_for_tilelang.report.summary import render_source_summary
+    p = source()
+    p['analysis_path'] = {'selected_path': 'high-ir', 'requested_path': 'high-ir',
+                          'runtime_eligibility': 'not_eligible'}
+    p['report_context'] = {'mode': 'joint', 'applied_execution': True, 'applied_memory': True}
+    page = render_source_summary(p, analysis=build_analysis(p))
+    assert '纯模型准备阶段的关联资格：not_eligible' in page
+    assert '本次联合分析已完成观测关联' in page
+    assert '执行环境 是；访存需求 是' in page
+    p['report_context'] = {'mode': 'model', 'joint_latency_available': False}
+    page = render_source_summary(p, analysis=build_analysis(p))
+    assert '本次联合分析已完成观测关联' not in page
+    assert '联合结果不可用' in page
 
 
 def test_serial_boundary_selects_its_grid_without_family_classification():
