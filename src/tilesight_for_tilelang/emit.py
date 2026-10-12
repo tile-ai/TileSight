@@ -1,0 +1,126 @@
+"""Neutral tile program -> TileSight ``KernelBuilder`` calls."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Tuple
+
+from .errors import Refusal
+from .translate import Buf, LoopN, Op, Program, Slice
+
+
+def _engine(op: Op, storage: str, mechanisms: Tuple[str, ...], notes: List[str]) -> str:
+    """Transfer engine: explicit in the IR, else the single async family the kernel source shows."""
+
+    if op.engine:
+        return op.engine
+    if storage == "register":
+        return "ldst"
+    families = [m for m in ("tma", "cp_async") if m in mechanisms]
+    if len(families) == 1:
+        return families[0]
+    if families:
+        notes.append("%s: kernel source shows %s; engine not attributable per copy, modeled as ldst"
+                     % (op.name, " and ".join(families)))
+    return "ldst"
+
+
+def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: Tuple[str, ...] = (),
+          metadata: Optional[Dict[str, Any]] = None) -> Any:
+    kb = sight.KernelBuilder("main", grid=dict(program.grid), threads=program.threads, residency=residency,
+                             metadata=dict(metadata or {}))
+    tiles = sight.tiles
+    tensors = {name: kb.tensor(name, t.shape, t.dtype) for name, t in program.tensors.items()}
+    refs: Dict[str, Any] = {}
+
+    def ref(name: str) -> Any:
+        if name not in refs:
+            buf: Buf = program.buffers[name]
+            if buf.storage == "smem":
+                refs[name] = kb.shared(name, buf.shape, buf.dtype, stages=buf.slots)
+            else:
+                refs[name] = kb.fragment(name, buf.shape, buf.dtype, carried=buf.carried)
+        return refs[name]
+
+    def view(sl: Slice) -> Any:
+        items = []
+        for item in sl.items:
+            if item[0] == "tile":
+                items.append(tiles(item[1]))
+            elif item[0] == "pick":
+                axes = item[1]
+                items.append(axes[0] if len(axes) == 1 else tuple(axes))
+            else:
+                items.append(slice(None))
+        return tensors[sl.tensor][tuple(items)]
+
+    def kwargs(op: Op) -> Dict[str, Any]:
+        return {"actor": op.actor} if op.actor else {}
+
+    def emit(op: Op) -> None:
+        if op.kind == "load":
+            dst = program.buffers[op.dst]
+            tensor = program.tensors[op.src.tensor]
+            engine = _engine(op, dst.storage, mechanisms, program.notes)
+            if tensor.dtype != dst.dtype:
+                if dst.storage != "register":
+                    raise Refusal("DTYPE_CONVERSION_UNSUPPORTED", "%s converts %s to %s into shared memory"
+                                  % (op.name, tensor.dtype, dst.dtype))
+                raw = kb.fragment(op.dst + "__as_" + tensor.dtype, dst.shape, tensor.dtype)
+                kb.copy(view(op.src), raw, engine=engine, name=op.name, **kwargs(op))
+                kb.cast(raw, ref(op.dst), name=op.name + "_convert", **kwargs(op))
+            else:
+                kb.copy(view(op.src), ref(op.dst), engine=engine, name=op.name, **kwargs(op))
+        elif op.kind == "store":
+            src = program.buffers[op.src]
+            tensor = program.tensors[op.dst.tensor]
+            if tensor.dtype != src.dtype:
+                if src.storage != "register":
+                    raise Refusal("DTYPE_CONVERSION_UNSUPPORTED", "%s converts %s to %s out of shared memory"
+                                  % (op.name, src.dtype, tensor.dtype))
+                converted = kb.fragment(op.src + "__as_" + tensor.dtype, src.shape, tensor.dtype)
+                kb.cast(ref(op.src), converted, name=op.name + "_convert", **kwargs(op))
+                kb.copy(converted, view(op.dst), engine=_engine(op, "register", mechanisms, program.notes),
+                        name=op.name, **kwargs(op))
+            else:
+                kb.copy(ref(op.src), view(op.dst), engine=_engine(op, src.storage, mechanisms, program.notes),
+                        name=op.name, **kwargs(op))
+        elif op.kind == "move":
+            src, dst = program.buffers[op.src], program.buffers[op.dst]
+            if src.storage == "register" and dst.storage == "register":
+                cls = "convert" if src.dtype != dst.dtype else "mov"
+                kb.elementwise(op.name, [ref(op.src)], ref(op.dst), ((cls, 1.0, "cuda"),),
+                               compute_dtype="fp32", **({"actor": op.actor} if op.actor else {}))
+            else:
+                kb.copy(ref(op.src), ref(op.dst), engine=op.engine or "ldst", name=op.name, **kwargs(op))
+        elif op.kind == "gemm":
+            a, b = op.inputs
+            kb.gemm(ref(a), ref(b), ref(op.output), transpose_b=op.transpose_b, name=op.name,
+                    **({"actor": op.actor} if op.actor else {}))
+        elif op.kind == "elementwise":
+            output = program.buffers[op.output]
+            inputs = [ref(name) for name in op.inputs if name != op.output or not output.carried]
+            kb.elementwise(op.name, inputs, ref(op.output), op.ops, compute_dtype=op.compute_dtype,
+                           **({"actor": op.actor} if op.actor else {}))
+        elif op.kind == "reduce":
+            (source,) = op.inputs
+            kb.reduce(op.name, ref(source), ref(op.output), axis=op.axis, reducer=op.reducer, ops=op.ops,
+                      **({"actor": op.actor} if op.actor else {}))
+        else:
+            raise Refusal("OPERATION_UNSUPPORTED", "cannot emit %s" % op.kind)
+
+    def walk(items: List[Any]) -> None:
+        for item in items:
+            if isinstance(item, Op):
+                emit(item)
+                continue
+            with kb.loop(item.name, item.trips, stages=item.stages) as loop:
+                if item.prologue:
+                    with loop.prologue():
+                        walk(item.prologue)
+                walk(item.body)
+                if item.epilogue:
+                    with loop.epilogue():
+                        walk(item.epilogue)
+
+    walk(program.items)
+    return kb.program(name="kernel")

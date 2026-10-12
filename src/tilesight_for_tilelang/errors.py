@@ -1,4 +1,18 @@
-"""Compatibility alias to canonical contracts.errors."""
-from importlib import import_module as _import_module
-import sys as _sys
-_sys.modules[__name__] = _import_module("tilesight_for_tilelang.contracts.errors")
+"""Refusals: the analysis stops with a code and the missing fact instead of guessing."""
+
+from __future__ import annotations
+
+
+class Refusal(Exception):
+    """A fact the model needs is missing or a structure is outside the supported contract.
+
+    ``code`` is stable and machine-readable; ``message`` names what is missing.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__("%s: %s" % (code, message))
+        self.code = code
+        self.message = message
+
+    def payload(self) -> dict:
+        return {"code": self.code, "message": self.message}
