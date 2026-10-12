@@ -36,8 +36,26 @@ Resident CTAs per SM and registers per thread equal NCU's for all five (1 and
   occupancy. TileSight prices operation service and completion latency, not the
   instruction-level latency a single resident CTA per SM leaves exposed; the
   `latency_exposure` diagnosis flags this kernel.
-- **GELU.** DRAM traffic is exact; the kernel reaches 3.51 TB/s (73% of peak
-  DRAM throughput in NCU), while the architecture profile assumes 4.2 TB/s.
+- **GELU.** DRAM traffic and the instruction count are right (the model counts
+  23 FP32 operations per element; NCU executes 24 instructions per element,
+  loads and stores included). The model puts both DRAM (98.5%) and the CUDA
+  cores (96%) near saturation and, composing resident CTAs by the per-SM
+  resource bound, overlaps them perfectly, so the math costs nothing. Variants
+  of the same kernel on the same GPU (NCU durations) split the 12.2 µs gap:
+
+  | Variant | Model | NCU |
+  |---|---:|---:|
+  | GELU's loads and stores only, 16 CTAs/SM | 65.91 µs | 68.80 µs |
+  | the same, pinned to GELU's 12 CTAs/SM | | 70.91 µs |
+  | plus half of GELU's math (13 instructions per element) | | 68.48 µs (16 CTAs/SM) |
+  | GELU (24 instructions per element, 12 CTAs/SM) | 64.88 µs | 77.12 µs |
+
+  The memory stream alone is modeled within 4%. Half of the math is hidden
+  completely; the full math is not: at 12 resident CTAs the kernel issues at
+  2.96 of 4 instructions per cycle while DRAM runs at 73% of peak, so neither
+  resource is saturated and the two do not overlap fully. About half of the gap
+  is this co-limitation, a sixth is the lower residency (40 registers per
+  thread), a quarter is the streaming efficiency of the loads and stores.
 - **Sum.** Within 0.1% once measured traffic is used; the compile-facts
   estimate is 2.1% low.
 
