@@ -54,7 +54,13 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
         return tensors[sl.tensor][tuple(items)]
 
     def kwargs(op: Op) -> Dict[str, Any]:
-        return {"actor": op.actor} if op.actor else {}
+        out: Dict[str, Any] = {"window_offset": op.window} if op.window else {}
+        if op.actor:
+            out["actor"] = op.actor
+        return out
+
+    def operand(name: str, op: Op) -> Any:
+        return kb.row_state(ref(name)) if name in op.row_inputs else ref(name)
 
     def emit(op: Op) -> None:
         if op.kind == "load":
@@ -89,22 +95,25 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
             if src.storage == "register" and dst.storage == "register":
                 cls = "convert" if src.dtype != dst.dtype else "mov"
                 kb.elementwise(op.name, [ref(op.src)], ref(op.dst), ((cls, 1.0, "cuda"),),
-                               compute_dtype="fp32", **({"actor": op.actor} if op.actor else {}))
+                               compute_dtype="fp32", **kwargs(op))
             else:
                 kb.copy(ref(op.src), ref(op.dst), engine=op.engine or "ldst", name=op.name, **kwargs(op))
         elif op.kind == "gemm":
             a, b = op.inputs
-            kb.gemm(ref(a), ref(b), ref(op.output), transpose_b=op.transpose_b, name=op.name,
-                    **({"actor": op.actor} if op.actor else {}))
+            kb.gemm(ref(a), ref(b), ref(op.output), transpose_b=op.transpose_b, name=op.name, **kwargs(op))
         elif op.kind == "elementwise":
             output = program.buffers[op.output]
-            inputs = [ref(name) for name in op.inputs if name != op.output or not output.carried]
+            inputs = [operand(name, op) for name in op.inputs if name != op.output or not output.carried]
+            updates = [ref(name) for name in op.inputs if name != op.output and program.buffers[name].carried
+                       and name in op.row_inputs and False]
             kb.elementwise(op.name, inputs, ref(op.output), op.ops, compute_dtype=op.compute_dtype,
-                           **({"actor": op.actor} if op.actor else {}))
+                           **kwargs(op))
         elif op.kind == "reduce":
             (source,) = op.inputs
             kb.reduce(op.name, ref(source), ref(op.output), axis=op.axis, reducer=op.reducer, ops=op.ops,
-                      **({"actor": op.actor} if op.actor else {}))
+                      **kwargs(op))
+        elif op.kind == "barrier":
+            kb.sync(op.name, "barrier", actor=op.actor)
         else:
             raise Refusal("OPERATION_UNSUPPORTED", "cannot emit %s" % op.kind)
 
@@ -118,6 +127,11 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
                     with loop.prologue():
                         walk(item.prologue)
                 walk(item.body)
+                windows = {op.name: op.window for op in item.body if isinstance(op, Op)}
+                for role, names in item.issue_order.items():
+                    loop.actor_order(role, [(name, windows[name]) for name in names])
+                for source, target, distance in item.hints:
+                    loop.schedule.after(source, target, distance=distance)
                 if item.epilogue:
                     with loop.epilogue():
                         walk(item.epilogue)
