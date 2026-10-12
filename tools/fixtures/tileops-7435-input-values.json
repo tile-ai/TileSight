@@ -1,9 +1,0 @@
-{
-  "tileops_revision": "7435f7411ec797075a9f08c3b6d08f41feb01071",
-  "tests": {
-    "tools/fixtures/test_tileops_large_gqa_7435.py::test_gqa_dense_large[8192]": {
-      "seq_len_q": 8192,
-      "seq_len_kv": 8192
-    }
-  }
-}

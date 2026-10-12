@@ -1,8 +1,0 @@
-{
-  "block_K": 32,
-  "block_M": 128,
-  "block_N": 128,
-  "enable_rasteration": false,
-  "num_stages": 3,
-  "thread_num": 128
-}

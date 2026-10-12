@@ -1,6 +1,0 @@
-{
-  "N_total": 67108864,
-  "threads": 128,
-  "num_per_thread": 16,
-  "dtype": "bfloat16"
-}

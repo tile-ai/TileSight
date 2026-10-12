@@ -5,7 +5,14 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 from .errors import Refusal
-from .translate import Buf, LoopN, Op, Program, Slice
+from .translate import Buf, CtaTrips, Op, Program, Slice
+
+
+def _count(shape: Tuple[int, ...]) -> int:
+    total = 1
+    for extent in shape:
+        total *= extent
+    return total
 
 
 def _engine(op: Op, storage: str, mechanisms: Tuple[str, ...], notes: List[str]) -> str:
@@ -47,10 +54,15 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
             if item[0] == "tile":
                 items.append(tiles(item[1]))
             elif item[0] == "pick":
-                axes = item[1]
-                items.append(axes[0] if len(axes) == 1 else tuple(axes))
+                items.append(tuple(item[1]))
             else:
                 items.append(slice(None))
+        if all(isinstance(item, tuple) for item in items):
+            # one element per CTA: walking the last single-axis pick in tiles of 1 reads the same element
+            last = next((i for i in range(len(items) - 1, -1, -1) if len(items[i]) == 1), None)
+            if last is None:
+                raise Refusal("INDEX_UNSUPPORTED", "one element of %s picked only by composite axes" % sl.tensor)
+            items[last] = tiles(items[last][0])
         return tensors[sl.tensor][tuple(items)]
 
     def kwargs(op: Op) -> Dict[str, Any]:
@@ -60,7 +72,11 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
         return out
 
     def operand(name: str, op: Op) -> Any:
-        return kb.row_state(ref(name)) if name in op.row_inputs else ref(name)
+        if name in op.row_inputs:
+            return kb.row_state(ref(name))
+        if name in op.mapped_inputs:
+            return kb.mapped(ref(name), {"kind": "affine", "elements": int(_count(program.buffers[name].shape))})
+        return ref(name)
 
     def emit(op: Op) -> None:
         if op.kind == "load":
@@ -104,8 +120,6 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
         elif op.kind == "elementwise":
             output = program.buffers[op.output]
             inputs = [operand(name, op) for name in op.inputs if name != op.output or not output.carried]
-            updates = [ref(name) for name in op.inputs if name != op.output and program.buffers[name].carried
-                       and name in op.row_inputs and False]
             kb.elementwise(op.name, inputs, ref(op.output), op.ops, compute_dtype=op.compute_dtype,
                            **kwargs(op))
         elif op.kind == "reduce":
@@ -122,7 +136,8 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
             if isinstance(item, Op):
                 emit(item)
                 continue
-            with kb.loop(item.name, item.trips, stages=item.stages) as loop:
+            trips = kb.from_work_group() if isinstance(item.trips, CtaTrips) else item.trips
+            with kb.loop(item.name, trips, stages=item.stages) as loop:
                 if item.prologue:
                     with loop.prologue():
                         walk(item.prologue)
@@ -137,4 +152,8 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
                         walk(item.epilogue)
 
     walk(program.items)
-    return kb.program(name="kernel")
+    if not program.work_groups:
+        return kb.program(name="kernel")
+    units = sight.WorkUnits(groups=tuple((gid, sight.WorkGroup(loop_trip_counts=trips)) for gid, trips in program.work_groups),
+                            order=tuple(sight.WorkRun(gid, count) for gid, count in program.work_order))
+    return kb.program(name="kernel", work_units=units)

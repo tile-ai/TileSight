@@ -1,39 +1,36 @@
 # Development
 
-Install both packages in editable mode. Model integration additionally requires
-the pinned TileLang/TileSight environment in the [README](README.md).
-
 ```bash
 python -m pip install -e .
-python -m pip install -e ./runtime
-python -m pytest tests/test_refactor_documentation.py -q
+export TILESIGHT_SOURCE_ROOT=/path/to/TileSight   # clean checkout at the pinned revision
+python -m pytest tests
 ```
 
-## Ownership
+## Rules
 
-- Shared formats and pure validation belong in `contracts/`.
-- IR interpretation, workload, dependencies, and backend behavior belong in `model/`.
-- Collection and feedback orchestration belong in `runtime/`.
-- Diagnosis and rendering belong in `report/`; never fix latency in a renderer.
-- Case selection and input recipes belong in `tools/tileops_cases/`.
+- Translate structure, never kernel names: roles, rings, lanes and views come from
+  the compiled IR. A new construct gets a general rule and a test.
+- The adapter never prices anything. If TileSight cannot express a construct,
+  refuse with a code and the missing fact; if an approximation is unavoidable,
+  write it into the program notes.
+- A lowering that fails is a refusal, not a fallback.
+- Do not change expected numbers in `tests/test_examples.py` to absorb an
+  unexplained change; explain it first.
+- After a translator change, rerun `python -m tools.tileops_cases.run coverage`
+  and update `tools/tileops_cases/coverage.csv` together with the change.
+- GPU collection is explicit (`examples/run.py --mode capture`); tests never
+  launch kernels.
 
-Use operation and structural rules rather than kernel-name special cases.
-Common interpretation changes must preserve representative examples on both
-explicit paths. Runtime changes must preserve identity checks, rejected-feedback
-visibility, and standalone reporting.
+## Layout
 
-## Tests and evidence
-
-Monitor current contracts, interpretation, public entries, and reports.
-Dependency skips are not passes. Targeted tests are not release-wide evidence.
-Do not update expected numbers to accommodate unexplained regressions.
-Use fresh output directories and preserve raw observations and identity digests.
-GPU collection is explicit; document and schema tests should not launch kernels.
-
-## Documentation
-
-Use formal English. User instructions live beside entry points. `docs/` contains
-current designs, manifest references, and necessary result summaries. Retain
-useful comparative evidence without publishing session diaries as designs.
-Before relocating data, check executable consumers and preserve its bytes and
-provenance.
+| Module | Responsibility |
+|---|---|
+| `entry.py` | resolve a file, factory and specialization into one PrimFunc |
+| `capture.py` | the one lowering, the planned snapshot and device launch facts |
+| `translate.py` | planned IR to a neutral tile program |
+| `emit.py` | neutral program to TileSight `KernelBuilder` calls |
+| `resources.py` | resident CTAs per SM from compile facts |
+| `backend.py` | the pinned TileSight checkout, analysis and resident-CTA composition |
+| `api.py`, `cli.py` | `Profile`, the JSON payload, the command line |
+| `diagnose.py`, `report.py` | diagnoses and report files |
+| `ncu.py`, `driver.py`, `joint.py` | NCU capture and import, the capture driver, joint analysis |

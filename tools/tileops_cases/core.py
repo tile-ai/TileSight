@@ -310,12 +310,34 @@ def identity(case, snapshot, script, root=ROOT):
     return {'digest': digest(payload), **payload}
 
 
-def profile_case(case, prim, tilesight_source_root=None, *, builder=None, analysis_path=None):
-    from tilesight_for_tilelang.model.api import profile_source_primfunc
-    return profile_source_primfunc(
-        prim, kernel_id=case['id'], model_parameters={}, specialization={},
-        builder=builder, target={"kind": "cuda", "arch": case["target"]["architecture"]},
-        source_ref=case['builder']['path'] + ':' + case['builder']['symbol'],
-        input_values=case.get('input_values', {}),
-        tilesight_source_root=tilesight_source_root,
-        **({'analysis_path': analysis_path} if analysis_path is not None else {})).payload()
+def bindings(case, prim):
+    """Values of symbolic shape variables and scalar parameters, from the case's explicit inputs."""
+    values = {}
+    for name, value in case.get('input_values', {}).items():
+        if isinstance(value, int) and not isinstance(value, bool):
+            values[name] = value
+        elif isinstance(value, dict) and value.get('kind') == 'scalar' and isinstance(value.get('value'), int):
+            values[name] = value['value']
+        elif isinstance(value, dict) and value.get('kind') == 'tensor' and 'values' in value:
+            values[name] = list(value['values'])          # declared contents (offsets, block tables)
+        elif isinstance(value, dict) and value.get('kind') == 'uniform_tensor' and 'value' in value:
+            values[name] = {'fill': value['value']}
+    shapes = {spec['name']: spec['shape'] for spec in case.get('inputs', ())}
+    for param in prim.params:
+        buffer = prim.buffer_map.get(param)
+        shape = None if buffer is None else shapes.get(str(buffer.name), shapes.get(str(param.name)))
+        if shape is None or len(shape) != len(buffer.shape):
+            continue
+        for extent, value in zip(buffer.shape, shape):
+            if not hasattr(extent, 'value') and type(extent).__name__ in ('Var', 'SizeVar'):
+                if values.setdefault(str(extent.name), value) != value:
+                    raise ValueError('inputs bind %s to %s and %s' % (extent.name, values[str(extent.name)], value))
+    return values
+
+
+def profile_case(case, jit, prim, tilesight_source_root=None):
+    from tilesight_for_tilelang import profile_primfunc
+    return profile_primfunc(prim, target_arch=case['target']['architecture'],
+                            pass_configs=dict(getattr(jit, 'pass_configs', None) or {}),
+                            bindings=bindings(case, prim), name=case['id'],
+                            tilesight_source_root=tilesight_source_root)
