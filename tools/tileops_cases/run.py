@@ -35,6 +35,21 @@ def write_json(path: Path, value) -> None:
     temporary.replace(path)
 
 
+def write_csv(results, path: Path) -> None:
+    """One row per case; messages are cut to one line of 300 characters, without local paths."""
+
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("case_id", "op", "kernel", "status", "estimate_us", "resident_ctas_per_sm", "refusal_code",
+                         "refusal"))
+        for r in results:
+            problem = r.get("refusal") or r.get("error") or {}
+            message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
+            writer.writerow((r["case_id"], r["op"], r["kernel"], r["status"],
+                             "" if r.get("estimate_us") is None else "%.3f" % r["estimate_us"], r.get("residency", ""),
+                             problem.get("code") or problem.get("type") or "", message.replace("\n", " ")[:300]))
+
+
 def find_case(case_id: str):
     suite, snapshot = load_suite()
     matches = [case for case in suite["cases"] if case["id"] == case_id]
@@ -110,15 +125,8 @@ def coverage(args) -> int:
                                      (row.get("refusal") or {}).get("code") or row.get("error", {}).get("type")),
                   flush=True)
     results.sort(key=lambda r: r["case_id"])
-    with (args.output / "coverage.csv").open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(("case_id", "op", "kernel", "status", "estimate_us", "residency", "reason"))
-        for r in results:
-            reason = (r.get("refusal") or {}).get("code") or (r.get("error") or {}).get("type") or ""
-            writer.writerow((r["case_id"], r["op"], r["kernel"], r["status"],
-                             "" if r.get("estimate_us") is None else "%.3f" % r["estimate_us"], r.get("residency", ""),
-                             reason))
-    summary = {"cases": len(results), "status": dict(collections.Counter(r["status"] for r in results)),
+    write_csv(results, args.output / "coverage.csv")
+    summary ={"cases": len(results), "status": dict(collections.Counter(r["status"] for r in results)),
                "reasons": dict(collections.Counter((r.get("refusal") or {}).get("code") or (r.get("error") or {}).get("type")
                                                    for r in results if r["status"] != "complete").most_common())}
     write_json(args.output / "coverage.json", {"summary": summary, "results": results})
