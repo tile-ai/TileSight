@@ -68,8 +68,8 @@ scalar parameters, or declared input contents), `--prim-func`, `--arch` and
 ```python
 from tilesight_for_tilelang import profile_source_file, dumps
 
-profile = profile_source_file("kernels/gemm.py", "build_kernel", factory_args={"m": 8192, "n": 8192, "k": 8192},
-                              target_arch="sm_90a")
+profile = profile_source_file("examples/kernels/gemm.py", "build_kernel",
+                              factory_args={"m": 8192, "n": 8192, "k": 8192}, target_arch="sm_90a")
 print(profile.status, profile.estimate.kernel_body_s if profile.estimate else profile.refusal)
 ```
 

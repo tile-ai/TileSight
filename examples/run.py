@@ -2,7 +2,7 @@
 
     python examples/run.py all --output-dir reports/model
     python examples/run.py gemm --mode all --device-uuid GPU-... --ncu /path/to/ncu --output-dir reports/gemm
-    python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture/observation.json --output-dir reports/gemm-joint
+    python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture/ncu/observation.json --output-dir reports/gemm-joint
 
 Cases and their compile options are in ``cases.json``. ``model`` needs TileLang
 and TileSight (``--tilesight-source-root`` or ``TILESIGHT_SOURCE_ROOT``), no GPU.

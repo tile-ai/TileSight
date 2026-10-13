@@ -42,7 +42,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--factory-args", default="{}", metavar="JSON|@FILE")
     p.add_argument("--specialization", default="{}", metavar="JSON|@FILE", help="keyword arguments of get_tir()")
     p.add_argument("--pass-configs", metavar="JSON|@FILE", help="TileLang pass configs (default: the kernel's own)")
-    p.add_argument("--bindings", default="{}", metavar="JSON|@FILE", help="values of symbolic shape variables")
+    p.add_argument("--bindings", default="{}", metavar="JSON|@FILE",
+                   help="shape symbols, integer scalar parameters or declared input contents")
     p.add_argument("--prim-func", help="PrimFunc name when the entry returns an IRModule with several")
     p.add_argument("--tilesight-source-root", help="TileSight checkout (default: $TILESIGHT_SOURCE_ROOT)")
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
