@@ -18,7 +18,7 @@ The analysis unit is one kernel with fixed shapes and configuration.
 | Lower once with `tilelang.lower(..., enable_device_compile=False)`; keep the module after `PipelinePlanning` and the device launch facts | `capture.py` | planned IR, threads, dynamic shared memory, instruction families |
 | Translate the planned IR into a neutral tile program | `translate.py` | tensors, buffers, operations, loops, roles, barriers |
 | Emit TileSight `KernelBuilder` calls | `emit.py` | a TileSight `Program` |
-| Resident CTAs per SM from compile facts (threads, shared memory, `ptxas` registers) | `resources.py` | the CUDA occupancy limit |
+| Resident CTAs per SM: the largest number for which TileSight's own storage checks pass (declared shared memory; register fragments in its liveness analysis) | `residency.py` | resident CTAs and what bounds them |
 | Analyze with the pinned TileSight; compose resident CTAs | `backend.py` | kernel time, per-op costs, loop initiation intervals, traffic |
 | Diagnoses, JSON/HTML/CSV/Perfetto reports | `diagnose.py`, `report.py` | report bundle |
 | NCU capture, joint analysis | `ncu.py`, `driver.py`, `joint.py` | observation, re-analysis with measured facts |
@@ -41,9 +41,9 @@ overlapping declarations of one tensor) are listed in the report notes.
 
 Requires Python 3.10+, TileLang 0.1.12 or 0.1.14 (with TVM), and a clean git
 checkout of [TileSight](https://github.com/tile-ai/TileSight) at revision
-`75428c41b7a1127497151a3db4316a1223d342cf`. `nvcc` is optional: without it the
-register limit on residency is unknown and the result says the residency is an
-upper bound. No GPU is needed for analysis.
+`75428c41b7a1127497151a3db4316a1223d342cf`. Analysis needs neither a GPU nor a
+CUDA compiler: TileLang lowers the kernel and TileSight models the rest,
+including how many CTAs share an SM.
 
 ```bash
 python -m pip install -e .
@@ -89,18 +89,18 @@ python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture
 | `gemm_pipelined` | the same GEMM written with `T.Pipelined`/`T.copy`/`T.gemm`; the compiler adds the producer warpgroup and TMA |
 | `gqa` | warp-specialized grouped-query attention, two consumers synchronized by named barriers |
 | `gelu` | element-wise BF16, DRAM bound |
-| `sum` | row reduction, six resident CTAs per SM |
+| `sum` | row reduction, several resident CTAs per SM |
 
 Measured on an H200 NVL with NCU (application replay, no clock control), model
 on `H200_SXM` / `set_to_microbench`:
 
-| Example | Compile facts only | Joint (measured clock and traffic) | NCU |
+| Example | Compile facts only | Joint (measured clock, traffic and residency) | NCU |
 |---|---:|---:|---:|
-| `gemm` | 1765.16 µs (−22.3%) | 2188.46 µs (−3.7%) | 2272.77 µs |
-| `gemm_pipelined` | 1765.15 µs (−15.9%) | 2198.27 µs (+4.7%) | 2100.00 µs |
+| `gemm` | 1399.53 µs (−38.4%) | 2188.46 µs (−3.7%) | 2272.77 µs |
+| `gemm_pipelined` | 1399.53 µs (−33.4%) | 2198.27 µs (+4.7%) | 2100.00 µs |
 | `gqa` | 447.05 µs (−35.2%) | 483.36 µs (−30.0%) | 690.08 µs |
-| `gelu` | 64.88 µs (−15.0%) | 64.82 µs (−15.1%) | 76.35 µs |
-| `sum` | 37.08 µs (−2.1%) | 37.90 µs (+0.0%) | 37.89 µs |
+| `gelu` | 67.97 µs (−11.0%) | 64.82 µs (−15.1%) | 76.35 µs |
+| `sum` | 36.05 µs (−4.9%) | 37.90 µs (+0.0%) | 37.89 µs |
 
 See [docs/validation.md](docs/validation.md) for what the gaps are made of.
 
@@ -113,8 +113,9 @@ CUDA source. The joint analysis adopts measured facts only when the observation
 is this kernel (symbol, grid, block, dynamic shared memory, SM count, compiled
 source), one step at a time so each step's effect is reported: the SM clock,
 then L2/DRAM traffic (each access keeps its share of the model's traffic, scaled
-to the measured totals), then NCU's resident-CTA limit when it differs. The
-measured kernel time is compared, never fitted.
+to the measured totals), then NCU's resident-CTA limit when it differs and fits
+TileSight's declared storage. The measured kernel time is compared, never
+fitted.
 
 ## Reports
 

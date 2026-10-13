@@ -14,6 +14,8 @@ python -m pytest tests
   refuse with a code and the missing fact; if an approximation is unavoidable,
   write it into the program notes.
 - A lowering that fails is a refusal, not a fallback.
+- Profiling runs no compiler: TileLang lowers the kernel, TileSight decides the
+  rest (registers and residency included). `nvcc` belongs to NCU capture only.
 - Do not change expected numbers in `tests/test_examples.py` to absorb an
   unexplained change; explain it first.
 - After a translator change, rerun `python -m tools.tileops_cases.run coverage`
@@ -29,7 +31,7 @@ python -m pytest tests
 | `capture.py` | the one lowering, the planned snapshot and device launch facts |
 | `translate.py` | planned IR to a neutral tile program |
 | `emit.py` | neutral program to TileSight `KernelBuilder` calls |
-| `resources.py` | resident CTAs per SM from compile facts |
+| `residency.py` | resident CTAs per SM from TileSight's declared-storage checks |
 | `backend.py` | the pinned TileSight checkout, analysis and resident-CTA composition |
 | `api.py`, `cli.py` | `Profile`, the JSON payload, the command line |
 | `diagnose.py`, `report.py` | diagnoses and report files |

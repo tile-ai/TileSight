@@ -71,30 +71,44 @@ symbols, integer scalar parameters and the contents of small inputs that steer
 control flow (sequence offsets, block tables); a read of declared contents is a
 constant, or an affine expression when the contents are affine along the index.
 
-## Residency and composition (`resources.py`, `backend.py`)
+## Residency and composition (`residency.py`, `backend.py`)
 
-Resident CTAs per SM follow the CUDA occupancy rule: the minimum of the thread,
-CTA, shared-memory and register limits. Shared memory is the device module's
-dynamic size plus `ptxas` static size; registers come from `ptxas` (`nvcc
---resource-usage`, no GPU). TileSight is analyzed with one CTA per SM; with more
-resident CTAs, the per-SM resource bound composes them (TileSight's
-`resource_bound`) and `list_schedule` places the work units. The program-level
+Profiling runs no compiler, so the residency comes from TileSight's own storage
+accounting: the largest number of CTAs per SM, at most the architecture's
+`max_blocks_per_sm`, for which both of TileSight's checks pass. The program
+layer holds the declared shared and tensor memory of one work unit
+(`Launch.storage_bytes`) against the capacity divided by the residency, the
+same comparison `analyze` makes and repeats with `capacity_policy="error"`;
+TileSight's liveness analysis of each work group also holds register fragments
+against `register_capacity_per_sm`. The payload names what bounds the residency
+and the storage per CTA that TileSight counted.
+
+TileSight does not count registers the compiler allocates beyond the declared
+buffers, register buffers outside a pipeline (its liveness analysis covers
+pipelines; the report lists them), or the per-SM thread limit, so the residency
+can exceed what the hardware allows; the joint analysis then adopts NCU's.
+
+TileSight is analyzed with one CTA per SM; with more resident CTAs, the per-SM
+resource bound composes them (TileSight's `resource_bound`) and `list_schedule`
+places the work units. A launch with fewer CTAs than one wave holds is spread
+over the SMs first, as TileSight's native executor does: `min(residency,
+ceil(active CTAs / active SMs))` CTAs share an SM. The program-level
 `equal_share` analysis is kept as an upper bound.
 
 ## Joint analysis (`joint.py`, `ncu.py`, `driver.py`)
 
-An observation is adopted only if its symbol, grid, block, dynamic shared
-memory and SM count equal the model's and, when the capture driver recorded
-it, the compiled CUDA source hash matches. Adopted facts are applied one at a
-time: SM clock (TileSight's `sm` clock override), L2/DRAM traffic (scaled per
-access to the measured totals; not adopted when local-memory spills are
-present), and NCU's resident-CTA limit when it differs. The measured time is
-only compared. TileSight's `H200_SXM` defines no L2 or DRAM clock, so those
-domains are not overridden.
+An observation is adopted only if its symbol, grid, block, dynamic shared memory
+and SM count equal the model's and, when the capture driver recorded it, the
+compiled CUDA source hash matches. Adopted facts are applied one at a time: SM
+clock (TileSight's `sm` clock override), L2/DRAM traffic (scaled per access to
+the measured totals; not adopted when local-memory spills are present), and
+NCU's resident-CTA limit when it differs and fits TileSight's declared storage.
+The measured time is only compared. TileSight's `H200_SXM` defines no L2 or DRAM
+clock, so those domains are not overridden.
 
 ## Diagnoses (`diagnose.py`)
 
 Each diagnosis is computed from the analysis and states `detected`,
 `not_detected`, `inconclusive` or `not_evaluated`, with its values and
 assumptions; thresholds are in `POLICY`. `latency_exposure` is a screening rule
-from compile facts (resident warps per SM), not a correction.
+on the resident warps per SM, not a correction.

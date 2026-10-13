@@ -144,8 +144,14 @@ def render_html(payload: Dict[str, Any]) -> str:
     estimate = payload.get("estimate")
     if estimate:
         residency = payload.get("residency", {})
+        resident = estimate["resident_ctas_per_sm"]
+        bound = ", ".join(residency.get("binding", ()))
+        if residency.get("ctas_per_sm") not in (None, resident):
+            resident_text = "%d (NCU; TileSight %d, %s)" % (resident, residency["ctas_per_sm"], bound)
+        else:
+            resident_text = "%d (%s)" % (resident, bound)
         kpis = [("Estimated kernel time", _us(estimate["kernel_body_s"])),
-                ("Resident CTAs per SM", "%d (%s)" % (estimate["resident_ctas_per_sm"], ", ".join(residency.get("limiting", ())))),
+                ("Resident CTAs per SM", resident_text),
                 ("Grid × threads", "%s × %d" % (" × ".join(str(v) for v in launch.get("grid", {}).values()), launch.get("threads", 0))),
                 ("Waves (one CTA per SM)", str(estimate["waves_single_cta"]))]
         observation = payload.get("observation")
@@ -212,8 +218,13 @@ def render_html(payload: Dict[str, Any]) -> str:
     if payload.get("residency"):
         r = payload["residency"]
         parts.append("<h2>Residency</h2>")
-        parts.append(_table(("limit", "CTAs per SM", "source"), (
-            (_e(k), _e(v), _e(r["provenance"].get(k, ""))) for k, v in r["limits"].items()), numeric=(1,)))
+        parts.append('<p class="muted">%d CTAs per SM from TileSight\'s declared-storage checks (at most '
+                     "max_blocks_per_sm = %d); bound by %s.</p>"
+                     % (r["ctas_per_sm"], r["max_blocks_per_sm"], _e(", ".join(r["binding"]))))
+        storages = sorted(set(r["storage_per_cta_bytes"]) | set(r["capacity_per_sm_bytes"]))
+        parts.append(_table(("storage", "declared per CTA", "capacity per SM"), (
+            (_e(k), _bytes(r["storage_per_cta_bytes"].get(k)), _bytes(r["capacity_per_sm_bytes"].get(k)))
+            for k in storages), numeric=(1, 2)))
     notes = list(payload.get("notes", ())) + list(payload.get("tilesight_notes", ()))
     if notes:
         parts.append("<h2>Notes</h2><div class=\"card\"><ul>%s</ul></div>" % "".join("<li>%s</li>" % _e(n) for n in notes))

@@ -9,8 +9,8 @@ a time so each step's effect is visible:
    clock override, which scales SM-clocked rates;
 2. L2 and DRAM traffic: every global access keeps its share of the model's
    traffic, scaled so that the kernel totals equal the measured totals;
-3. resident CTAs per SM from NCU's occupancy limits, when they differ from the
-   compile-fact value.
+3. resident CTAs per SM from NCU's occupancy limits, when they differ from
+   TileSight's and TileSight's declared storage fits them.
 
 The measured kernel time is compared with the result, never fitted.
 """
@@ -52,6 +52,8 @@ def measured(observation: Dict[str, Any]) -> Dict[str, Optional[float]]:
         "l2_read_bytes": sectors("l2_read_sectors"), "l2_write_bytes": sectors("l2_write_sectors"),
         "resident_ctas_per_sm": None if any(v is None for v in limits) else int(min(limits)),
         "registers_per_thread": m("registers_per_thread"), "achieved_occupancy_pct": m("achieved_occupancy_pct"),
+        "smem_per_cta_bytes": None if m("smem_static") is None or m("smem_dynamic") is None
+        else m("smem_static") + m("smem_dynamic"),
         "tensor_utilization_pct": m("tensor_utilization_pct"), "dram_bandwidth_pct": m("dram_bandwidth_pct"),
         "l2_bandwidth_pct": m("lts_bandwidth_pct"), "local_sectors": (
             None if m("local_read_sectors") is None or m("local_write_sectors") is None
@@ -163,9 +165,15 @@ def joint(profile: Profile, observation: Dict[str, Any]) -> Profile:
                                                          for k, v in sorted(scales.items())) + ")")
     observed = facts["resident_ctas_per_sm"]
     if observed is not None and observed != residency:
-        record["adopted"]["resident_ctas_per_sm"] = observed
-        residency = observed
-        run("NCU residency %d CTAs per SM" % observed)
+        modeled, residency = residency, observed
+        try:
+            run("NCU residency %d CTAs per SM" % observed)
+            record["adopted"]["resident_ctas_per_sm"] = observed
+        except Exception as error:  # TileSight's declared storage does not fit the measured residency
+            if type(error).__name__ != "UnsupportedError":
+                raise
+            residency = modeled
+            record["adopted"]["resident_ctas_per_sm"] = "not adopted: %s" % error
     context = {"clock_overrides": dict(clocks), "traffic_assumptions": len(traffic),
                "residency": residency, "source": "ncu observation %s" % (observation.get("request_digest") or "")[:12]}
     return dataclasses.replace(profile, estimate=estimate, context=context, observation=record,

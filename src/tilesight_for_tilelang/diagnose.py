@@ -21,13 +21,12 @@ POLICY = {
     "overlap_ratio_threshold": 0.10,
     "idle_slot_fraction_threshold": 0.10,
     "work_group_spread_threshold": 1.25,
-    "latency_exposed_occupancy_threshold": 0.25,
+    "latency_exposed_resident_warps": 16,
     "model_deviation_threshold": 0.15,
 }
 COMPUTE = frozenset({"tensor", "cuda", "sfu", "issue"})
 _BYTES = {"fp64": 8, "int64": 8, "fp32": 4, "int32": 4, "fp16": 2, "bf16": 2, "int8": 1, "uint8": 1,
           "fp8_e4m3": 1, "fp8_e5m2": 1}
-_MAX_WARPS_PER_SM = {"sm_80": 64, "sm_86": 48, "sm_89": 48, "sm_90": 64}
 
 
 def _diagnosis(kind: str, status: str, scope: str, summary: str, values: Optional[Dict[str, Any]] = None,
@@ -291,27 +290,23 @@ def _sm_balance(launch: Any, residency: int) -> Dict[str, Any]:
 
 
 def _latency(profile: Any, single: Any, path: Optional[str]) -> Dict[str, Any]:
-    device = profile.capture.device
-    base = profile.capture.target_arch.rstrip("af")
-    max_warps = _MAX_WARPS_PER_SM.get(base)
-    residency = profile.estimate.residency
-    warps = residency * math.ceil(device.thread_count / 32)
-    if max_warps is None:
-        return _diagnosis("latency_exposure", "not_evaluated", "sm", "No warp limit is known for %s." % base)
-    occupancy = warps / float(max_warps)
+    residency = profile.estimate.effective_residency
+    warps_per_cta = math.ceil(profile.capture.device.thread_count / 32)
+    warps = residency * warps_per_cta
     launch = single.launches["main"]
     loop_share = single.regions[path].total_s / launch.groups[0].per_unit_s if path and launch.groups else 0.0
-    detected = occupancy <= POLICY["latency_exposed_occupancy_threshold"] and loop_share >= 0.5
-    values = {"resident_warps_per_sm": warps, "max_warps_per_sm": max_warps, "occupancy": occupancy,
+    detected = warps <= POLICY["latency_exposed_resident_warps"] and loop_share >= 0.5
+    values = {"resident_warps_per_sm": warps, "resident_ctas_per_sm": residency, "warps_per_cta": warps_per_cta,
               "main_loop_share": loop_share}
     if detected:
-        summary = ("%d of %d warps per SM are resident (%.0f%%). Latency that TileSight does not price "
+        summary = ("%d warps per SM are resident (%d CTAs of %d warps). Latency that TileSight does not price "
                    "(instruction issue, barrier waits) is hidden only by the kernel's own pipelining, so the "
-                   "estimate may be optimistic." % (warps, max_warps, 100 * occupancy))
+                   "estimate may be optimistic." % (warps, residency, warps_per_cta))
     else:
-        summary = "%d of %d warps per SM are resident (%.0f%%)." % (warps, max_warps, 100 * occupancy)
+        summary = "%d warps per SM are resident (%d CTAs of %d warps)." % (warps, residency, warps_per_cta)
     return _diagnosis("latency_exposure", "detected" if detected else "not_detected", "sm", summary, values,
-                      ("Screening rule from compile facts, not a correction: the estimate is not adjusted.",))
+                      ("Screening rule, not a correction: the estimate is not adjusted.",
+                       "Resident CTAs are TileSight's; it does not count compiler-allocated registers or thread limits."))
 
 
 def _deviation(observation: Optional[Dict[str, Any]], estimate_s: float) -> Dict[str, Any]:
@@ -344,7 +339,7 @@ def diagnose(profile: Any, payload: Dict[str, Any], observation: Optional[Dict[s
         _transfer(launch),
         _cache(single, profile.program),
         _cta_balance(launch),
-        _sm_balance(launch, profile.estimate.residency),
+        _sm_balance(launch, profile.estimate.effective_residency),
         _latency(profile, single, path),
         _deviation(observation, profile.estimate.kernel_body_s),
     ]

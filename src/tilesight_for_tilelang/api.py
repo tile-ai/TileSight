@@ -16,12 +16,13 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional
 
-from . import backend, resources
+from . import backend
 from .capture import Capture, capture
 from .diagnose import POLICY, diagnose, loop_service
 from .emit import build
 from .entry import KernelRequest, resolve
 from .errors import Refusal
+from .residency import Residency, solve as solve_residency
 from .translate import LoopN, Op, Program, translate
 
 SCHEMA = "tilesight-tilelang-profile/v1"
@@ -34,7 +35,7 @@ class Profile:
     refusal: Optional[Dict[str, str]] = None
     capture: Optional[Capture] = None
     program: Optional[Program] = None
-    residency: Optional[resources.Residency] = None
+    residency: Optional[Residency] = None
     estimate: Optional[backend.Estimate] = None
     tilesight: Optional[backend.TileSight] = None
     arch_name: str = ""
@@ -73,10 +74,11 @@ class Profile:
             out["program"] = _program_payload(self.program)
         if self.residency is not None:
             r = self.residency
-            out["residency"] = {"ctas_per_sm": r.resident_ctas_per_sm, "limits": dict(r.limits),
-                                "limiting": list(r.limiting), "registers_per_thread": r.registers_per_thread,
-                                "spill_bytes_per_thread": r.spill_bytes, "shared_bytes_per_cta": r.shared_bytes_per_cta,
-                                "upper_bound": r.upper_bound, "provenance": dict(r.provenance)}
+            out["residency"] = {"ctas_per_sm": r.resident_ctas_per_sm, "source": "TileSight declared storage",
+                                "max_blocks_per_sm": r.max_blocks_per_sm, "binding": list(r.binding),
+                                "storage_per_cta_bytes": dict(r.storage_per_cta),
+                                "capacity_per_sm_bytes": dict(r.capacity_per_sm),
+                                "unchecked_register_buffers": list(r.unchecked_registers)}
         if self.estimate is not None:
             out.update(_analysis_payload(self))
         if self.observation is not None:
@@ -89,6 +91,8 @@ class Profile:
 def _comparison(profile: "Profile", payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     facts = profile.observation["measured"]
     traffic = payload["traffic"]
+    declared = dict(profile.residency.storage_per_cta) if profile.residency else {}
+    threads = profile.capture.device.thread_count
     utilization = next((d["values"].get("kernel_utilization", {}) for d in payload["diagnoses"]
                         if d["kind"] == "pipeline_bottleneck"), {})
     rows = [
@@ -97,9 +101,11 @@ def _comparison(profile: "Profile", payload: Dict[str, Any]) -> List[Dict[str, A
         ("DRAM write (bytes)", traffic["ddr_write_bytes"], facts["dram_write_bytes"]),
         ("L2 read (bytes)", traffic["l2_read_request_bytes"], facts["l2_read_bytes"]),
         ("L2 write (bytes)", traffic["l2_write_request_bytes"], facts["l2_write_bytes"]),
-        ("resident CTAs per SM", profile.estimate.residency, facts["resident_ctas_per_sm"]),
-        ("registers per thread", profile.residency.registers_per_thread if profile.residency else None,
-         facts["registers_per_thread"]),
+        ("resident CTAs per SM", profile.residency.resident_ctas_per_sm if profile.residency else profile.estimate.residency,
+         facts["resident_ctas_per_sm"]),
+        ("register file per CTA (bytes)", declared.get("register") or None,
+         None if facts["registers_per_thread"] is None else facts["registers_per_thread"] * threads * 4),
+        ("shared memory per CTA (bytes)", declared.get("smem") or None, facts["smem_per_cta_bytes"]),
         ("tensor pipe busy (%)", 100 * utilization["tensor"] if "tensor" in utilization else None,
          facts["tensor_utilization_pct"]),
     ]
@@ -164,7 +170,8 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
     payload = {
         "estimate": {"kernel_body_s": est.kernel_body_s, "upper_s": est.upper_s, "composition": est.composition,
                      "compile_facts_only_s": profile.baseline_s,
-                     "resident_ctas_per_sm": est.residency, "single_cta_kernel_body_s": launch.kernel_body_s,
+                     "resident_ctas_per_sm": est.residency, "effective_resident_ctas_per_sm": est.effective_residency,
+                     "single_cta_kernel_body_s": launch.kernel_body_s,
                      "waves_single_cta": launch.waves, "work_units": launch.work_units, "sm_count": launch.sm_count},
         "loops": loops, "ops": ops, "traffic": _traffic(launch.traffic_total),
         "tilesight_notes": list(single.diagnostics.notes) + list(getattr(single.diagnostics, "approximations", ())),
@@ -208,7 +215,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         ts = backend.load(tilesight_source_root)
         profile.tilesight = ts
         arch_obj = backend.arch(ts, arch, arch_profile)
-        profile.residency = resources.resolve(profile.capture, arch_obj, profile.capture.kernel_source)
+        profile.residency = solve_residency(builder(profile)(1), arch_obj, backend.options(ts))
         profile.notes.extend(profile.residency.notes)
         residency = residency_override or profile.residency.resident_ctas_per_sm
         context = None

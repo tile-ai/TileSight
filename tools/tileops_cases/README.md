@@ -37,8 +37,8 @@ refusal code, never as a time.
 ## Coverage
 
 `coverage.csv` lists the status of all 273 cases with TileLang 0.1.14, TileSight
-`75428c4` and the `H200_SXM` / `set_to_microbench` architecture: 144 complete,
-123 refused, 6 failed while building the kernel (the builders need a CUDA build
+`75428c4` and the `H200_SXM` / `set_to_microbench` architecture: 148 complete,
+119 refused, 6 failed while building the kernel (the builders need a CUDA build
 of PyTorch, an SM80+ target object, or a compiler header the host lacks).
 
 | Refusal | Cases | Typical construct |
@@ -49,7 +49,7 @@ of PyTorch, an SM80+ target object, or a compiler header the host lacks).
 | `PARALLEL_UNSUPPORTED` | 10 | per-thread state inside `T.Parallel`, conflicting writes |
 | `OPERATION_UNSUPPORTED` | 10 | atomics, random numbers, tile `cumsum`, global-to-global copy |
 | `GEMM_LAYOUT_UNSUPPORTED` | 8 | GEMM with transposed A (not expressible in TileSight's builder) |
-| others | 14 | |
+| others | 10 | |
 
 Estimates in the table are model output for regression tracking, not accuracy
 claims.

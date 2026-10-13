@@ -80,9 +80,12 @@ def arch(ts: TileSight, name: str = "H200_SXM", profile: str = "set_to_microbenc
     return result if result is not None else instance
 
 
+def options(ts: TileSight, ii_mode: str = "periodic_best") -> Any:
+    return ts.sight.Options(ii_mode=ii_mode, cache="fast", cache_sample_budget=None)
+
+
 def analyze(ts: TileSight, program: Any, arch_obj: Any, *, context: Any = None, ii_mode: str = "periodic_best") -> Any:
-    options = ts.sight.Options(ii_mode=ii_mode, cache="fast", cache_sample_budget=None)
-    return ts.sight.analyze(program, arch_obj, options=options, context=context)
+    return ts.sight.analyze(program, arch_obj, options=options(ts, ii_mode), context=context)
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,10 @@ class Estimate:
     units with TileSight's ``list_schedule``. ``upper_s`` is the program layer's
     ``equal_share`` analysis, where resident CTAs never overlap different
     resources; the truth lies between the two.
+
+    A launch with fewer CTAs than one wave holds is spread over the SMs first, as
+    TileSight's native executor does (its ``effective_residency``):
+    ``min(residency, ceil(active CTAs / active SMs))`` CTAs share an SM.
     """
 
     kernel_body_s: float
@@ -105,6 +112,7 @@ class Estimate:
     single: Any
     shared: Any = None
     group_s: Tuple[Tuple[str, float], ...] = field(default=())
+    effective_residency: int = 1
 
 
 def estimate(ts: TileSight, build: Callable[[int], Any], arch_obj: Any, residency: int, *, context: Any = None,
@@ -112,9 +120,11 @@ def estimate(ts: TileSight, build: Callable[[int], Any], arch_obj: Any, residenc
     program_one = build(1)
     single = analyze(ts, program_one, arch_obj, context=context, ii_mode=ii_mode)
     launch_one = single.launches["main"]
-    if residency <= 1:
-        return Estimate(launch_one.kernel_body_s, launch_one.kernel_body_s, 1, "single_cta", single)
-    shared = analyze(ts, build(residency), arch_obj, context=context, ii_mode=ii_mode)
+    active = min(launch_one.work_units, launch_one.physical_ctas, launch_one.sm_count * residency)
+    effective = min(residency, -(-active // min(launch_one.sm_count, active)))
+    if effective <= 1:
+        return Estimate(launch_one.kernel_body_s, launch_one.kernel_body_s, residency, "single_cta", single)
+    shared = analyze(ts, build(effective), arch_obj, context=context, ii_mode=ii_mode)
     from tilesight.modeling.native_executor import _resident_group_bound
     from tilesight.modeling.native_policy import LaunchTopology
     from tilesight.modeling.program.spatial import list_schedule
@@ -131,9 +141,9 @@ def estimate(ts: TileSight, build: Callable[[int], Any], arch_obj: Any, residenc
     per_unit = {}
     for gid, summary in groups.items():
         evaluation = SimpleNamespace(total_s=summary.per_unit_s, resource_service_s=tuple(service[gid].items()))
-        per_unit[gid] = _resident_group_bound(evaluation, residency, topology, "resource_bound")[0]
+        per_unit[gid] = _resident_group_bound(evaluation, effective, topology, "resource_bound")[0]
     sequence = program_one.launches[0].effective_work_units().instance_group_ids()
-    spatial = list_schedule(sequence, per_unit, launch_one.sm_count * residency)
+    spatial = list_schedule(sequence, per_unit, launch_one.sm_count * effective)
     return Estimate(spatial.kernel_body_s, shared.launches["main"].kernel_body_s, residency,
                     "resident_group_resource_bound_nonconstructive", single, shared,
-                    tuple(sorted(per_unit.items())))
+                    tuple(sorted(per_unit.items())), effective)

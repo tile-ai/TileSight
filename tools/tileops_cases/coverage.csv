@@ -1,20 +1,20 @@
 case_id,op,kernel,status,estimate_us,resident_ctas_per_sm,refusal_code,refusal
-abs-regcopy-bf16-67108864,AbsFwdOp,AbsFwdKernel,complete,65.910,16,,
-ada-layernorm-f16-8192x1024,AdaLayerNormFwdOp,AdaLayerNormKernel,complete,16.478,16,,
-ada-zero-layernorm-f16-8192x1024,AdaLayerNormZeroFwdOp,AdaLayerNormKernel,complete,20.597,16,,
-adaptive_avg_pool2d_kernel-explicit-f16,AdaptiveAvgPool2dFwdOp,AdaptiveAvgPool2dKernel,complete,1.560,4,,
-adaptive_max_pool2d_kernel-explicit-f16,AdaptiveMaxPool2dFwdOp,AdaptiveMaxPool2dKernel,complete,0.805,8,,
+abs-regcopy-bf16-67108864,AbsFwdOp,AbsFwdKernel,complete,67.970,24,,
+ada-layernorm-f16-8192x1024,AdaLayerNormFwdOp,AdaLayerNormKernel,complete,18.537,24,,
+ada-zero-layernorm-f16-8192x1024,AdaLayerNormZeroFwdOp,AdaLayerNormKernel,complete,23.172,24,,
+adaptive_avg_pool2d_kernel-explicit-f16,AdaptiveAvgPool2dFwdOp,AdaptiveAvgPool2dKernel,complete,0.528,24,,
+adaptive_max_pool2d_kernel-explicit-f16,AdaptiveMaxPool2dFwdOp,AdaptiveMaxPool2dKernel,complete,0.402,24,,
 adaptive_max_pool2d_with_indices_kernel-explicit-f16,AdaptiveMaxPool2dIndicesFwdOp,AdaptiveMaxPool2dWithIndicesKernel,refused,,,INDEX_UNSUPPORTED,one element of out picked only by composite axes
-add-explicit-67108864,AddFwdOp,AddFwdKernel,complete,98.866,16,,
+add-explicit-67108864,AddFwdOp,AddFwdKernel,complete,101.955,24,,
 additional-conv1d-depthwise-8192,Conv1dFwdOp,GroupConv1dKernel,refused,,,INDEX_UNSUPPORTED,x index bx * 128 + j + kw - 1 is not one contiguous lane range
 additional-conv2d-depthwise-8192,Conv2dFwdOp,GroupConv2dKernel,refused,,,INDEX_UNSUPPORTED,x index bx + kh - 1 is not axis*tile + lanes
-alibi-explicit-67108864,AlibiFwdOp,AlibiFwdKernel,complete,33.575,16,,
-all-edge-f16-2x8192x64,AllFwdOp,LogicalReduceEdgeFusedKernel,complete,1.225,16,,
-all-rows-f16-8192x8192,AllFwdOp,LogicalReduceKernel,complete,32.957,8,,
-amax-f16-8192x8192,AmaxFwdOp,ReduceKernel,complete,32.959,8,,
-amin-f16-8192x8192,AminFwdOp,ReduceKernel,complete,32.959,8,,
-any-edge-f16-2x8192x64,AnyFwdOp,LogicalReduceEdgeFusedKernel,complete,1.225,16,,
-any-rows-f16-8192x8192,AnyFwdOp,LogicalReduceKernel,complete,32.957,8,,
+alibi-explicit-67108864,AlibiFwdOp,AlibiFwdKernel,complete,34.624,24,,
+all-edge-f16-2x8192x64,AllFwdOp,LogicalReduceEdgeFusedKernel,complete,1.378,24,,
+all-rows-f16-8192x8192,AllFwdOp,LogicalReduceKernel,complete,36.047,14,,
+amax-f16-8192x8192,AmaxFwdOp,ReduceKernel,complete,36.049,14,,
+amin-f16-8192x8192,AminFwdOp,ReduceKernel,complete,36.049,14,,
+any-edge-f16-2x8192x64,AnyFwdOp,LogicalReduceEdgeFusedKernel,complete,1.378,24,,
+any-rows-f16-8192x8192,AnyFwdOp,LogicalReduceKernel,complete,36.047,14,,
 argmax-cta-f16-8192x8192,ArgmaxFwdOp,ArgreduceKernel,refused,,,PARALLEL_UNSUPPORTED,thread-private candidate used outside per-thread code
 argmin-cta-f16-8192x8192,ArgminFwdOp,ArgreduceKernel,refused,,,PARALLEL_UNSUPPORTED,thread-private candidate used outside per-thread code
 attention-bwd-f16-s8192-h16-kv16,MultiHeadAttentionBwdOp,GQABwdWgmmaPipelinedKernel,refused,,,BRANCH_UNSUPPORTED,condition k_idx == 0 is neither a thread range nor constant
@@ -44,26 +44,26 @@ attention-paged-prefill-rope_append-q8192-cache8192,GroupedQueryAttentionPrefill
 attention-paged-prefill-rope_fwd-q8192-cache8192,GroupedQueryAttentionPrefillPagedWithKVCacheFwdOp,GQAPrefillPagedWithKVCacheRopeFwdKernel,refused,,,INDEX_UNSUPPORTED,q[dim 2] covers 128 of 128 at 64
 attention-sliding-f16-s8192,GroupedQueryAttentionDenseFwdOp,GQADenseSlidingWindowKernel,refused,,,INDEX_UNSUPPORTED,"copy k -> k_shared: k[dim 1] starts at T.max(0, bx * 128 - 1024) // 128 * 128 + k_offset * 128, not a tile"
 attention-sliding-varlen-s8192,GroupedQueryAttentionSlidingWindowVarlenFwdOp,GQASlidingWindowVarlenFwdWgmmaPipelinedKernel,refused,,,INDEX_UNSUPPORTED,"copy k -> k_shared: k[dim 0] starts at T.max(0, bx * 128 - 1024) // 128 * 128 + k_offset * 128, not a tile"
-attention-varlen-s8192,GroupedQueryAttentionPrefillVarlenFwdOp,GQAPrefillVarlenFwdKernel,complete,428.246,3,,
+attention-varlen-s8192,GroupedQueryAttentionPrefillVarlenFwdOp,GQAPrefillVarlenFwdKernel,complete,399.417,2,,
 avg_pool1d_kernel-explicit-f16,AvgPool1dFwdOp,AvgPool1dKernel,refused,,,BRANCH_UNSUPPORTED,condition 0 < bx and bx < 3 is neither a thread range nor constant
 avg_pool2d_kernel-explicit-f16,AvgPool2dFwdOp,AvgPool2dKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 256 + i) // 3136 is not affine
 avg_pool3d_kernel-explicit-f16,AvgPool3dFwdOp,AvgPool3dKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 256 + i) // 1125 is not affine
 avg_pool3d_spatial_kernel-explicit-f16,AvgPool3dFwdOp,AvgPool3dSpatialKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 256 + i) // 1568 is not affine
-batchnorm-bwd-f16-c256-l8192,BatchNormBwdOp,BatchNormBwdKernel,complete,4.636,3,,
-batchnorm-infer-f16-c256-s8192,BatchNormFwdOp,BatchNormFwdInferKernel,complete,2.061,16,,
-batchnorm-train-f16-c256-l8192,BatchNormFwdOp,BatchNormFwdTrainKernel,complete,4.123,4,,
-bitwiseand-explicit-67108864,BitwiseAndFwdOp,BitwiseAndFwdKernel,complete,194.642,12,,
-bitwisenot-explicit-67108864,BitwiseNotFwdOp,BitwiseNotFwdKernel,complete,131.821,16,,
-bitwiseor-explicit-67108864,BitwiseOrFwdOp,BitwiseOrFwdKernel,complete,194.642,12,,
-bitwisexor-explicit-67108864,BitwiseXorFwdOp,BitwiseXorFwdKernel,complete,194.642,12,,
-bmm-f16-b2-8192,BmmFwdOp,BmmKernel,refused,,,TILESIGHT_UNSUPPORTEDERROR,main: one work unit declares 131072 bytes (128.0 KiB) of smem but an SM provides 116736 bytes (114.0 KiB) per resident unit; alias buffers that share a slot (KernelBuilder.alias) or share a ring (KernelBuilder.ring)
+batchnorm-bwd-f16-c256-l8192,BatchNormBwdOp,BatchNormBwdKernel,complete,3.091,24,,
+batchnorm-infer-f16-c256-s8192,BatchNormFwdOp,BatchNormFwdInferKernel,complete,2.061,24,,
+batchnorm-train-f16-c256-l8192,BatchNormFwdOp,BatchNormFwdTrainKernel,complete,2.062,24,,
+bitwiseand-explicit-67108864,BitwiseAndFwdOp,BitwiseAndFwdKernel,complete,203.911,24,,
+bitwisenot-explicit-67108864,BitwiseNotFwdOp,BitwiseNotFwdKernel,complete,135.940,24,,
+bitwiseor-explicit-67108864,BitwiseOrFwdOp,BitwiseOrFwdKernel,complete,203.911,24,,
+bitwisexor-explicit-67108864,BitwiseXorFwdOp,BitwiseXorFwdKernel,complete,203.911,24,,
+bmm-f16-b2-8192,BmmFwdOp,BmmKernel,complete,3492.698,1,,
 bmm-fp8-b1-8192,BmmFp8NKFwdOp,BmmFp8Kernel,complete,853.389,1,,
-broadcast-generic-mul-f32-65536x16,MulFwdOp,MulFwdKernel,complete,2.188,16,,
-broadcast-row-eq-staged-bf16-8192x128,EqFwdOp,EqFwdKernel,complete,0.523,16,,
-broadcast-row-mul-f32-8192x128,MulFwdOp,MulFwdKernel,complete,2.076,16,,
-ceil-regcopy-bf16-67108864,CeilFwdOp,CeilFwdKernel,complete,65.910,16,,
-clamp-explicit-67108864,ClampScalarFwdOp,ClampFwdKernel,complete,65.910,16,,
-clamptensor-explicit-67108864,ClampFwdOp,ClampTensorFwdKernel,complete,129.761,12,,
+broadcast-generic-mul-f32-65536x16,MulFwdOp,MulFwdKernel,complete,1.094,24,,
+broadcast-row-eq-staged-bf16-8192x128,EqFwdOp,EqFwdKernel,complete,0.262,24,,
+broadcast-row-mul-f32-8192x128,MulFwdOp,MulFwdKernel,complete,1.038,24,,
+ceil-regcopy-bf16-67108864,CeilFwdOp,CeilFwdKernel,complete,67.970,24,,
+clamp-explicit-67108864,ClampScalarFwdOp,ClampFwdKernel,complete,67.970,24,,
+clamptensor-explicit-67108864,ClampFwdOp,ClampTensorFwdKernel,complete,135.940,24,,
 conv1d_kernel-explicit-f16,Conv1dFwdOp,Conv1dKernel,refused,,,INDEX_UNSUPPORTED,x index bx * 64 + j + k_iter - 1 is not axis*tile + lanes
 conv1d_pointwise_kernel-explicit-f16,Conv1dFwdOp,Conv1dPointwiseKernel,refused,,,INDEX_UNSUPPORTED,"copy weight -> weight_shared@0: weight[dim 1] starts at 0, not a tile"
 conv2d_1x1_kernel-explicit-f16,Conv2dFwdOp,Conv2d1x1Kernel,refused,,,INDEX_UNSUPPORTED,"copy weight -> weight_shared@0: weight[dim 1] starts at 0, not a tile"
@@ -71,11 +71,11 @@ conv2d_kernel-explicit-f16,Conv2dFwdOp,Conv2dKernel,refused,,,INDEX_UNSUPPORTED,
 conv2d_symmetric_kernel-explicit-f16,Conv2dFwdOp,Conv2dSymmetricKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 2"
 conv3d_kernel-explicit-f16,Conv3dFwdOp,Conv3dKernel,refused,,,INDEX_UNSUPPORTED,x index (k_iter * 64 + i) // 27 is not affine
 conv3d_ndhwc_kernel-explicit-f16,Conv3dFwdOp,Conv3dNdhwcKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 4"
-cos-regcopy-bf16-67108864,CosFwdOp,CosFwdKernel,complete,65.910,16,,
-count_nonzero-edge-f16-2x8192x64,CountNonzeroFwdOp,LogicalReduceEdgeFusedKernel,complete,1.224,16,,
-count_nonzero-rows-f16-8192x8192,CountNonzeroFwdOp,LogicalReduceKernel,complete,32.971,8,,
-cumprod-row-f16-8192x8192,CumprodFwdOp,CumulativeKernel,complete,67.970,6,,
-cumsum-row-f16-8192x8192,CumsumFwdOp,CumulativeKernel,complete,67.970,6,,
+cos-regcopy-bf16-67108864,CosFwdOp,CosFwdKernel,complete,67.970,24,,
+count_nonzero-edge-f16-2x8192x64,CountNonzeroFwdOp,LogicalReduceEdgeFusedKernel,complete,1.377,24,,
+count_nonzero-rows-f16-8192x8192,CountNonzeroFwdOp,LogicalReduceKernel,complete,36.062,14,,
+cumprod-row-f16-8192x8192,CumprodFwdOp,CumulativeKernel,complete,74.149,12,,
+cumsum-row-f16-8192x8192,CumsumFwdOp,CumulativeKernel,complete,74.149,12,,
 deltanet-bwd-carry-s8192,DeltaNetAutogradOp,DeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,copy dh_local -> dh_loc: index 127 - t is not a contiguous pick
 deltanet-bwd-carry-s8192-stages1,DeltaNetAutogradOp,DeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,copy dh_local -> dh_loc: index 127 - t is not a contiguous pick
 deltanet-bwd-parallel-s8192,DeltaNetAutogradOp,DeltaNetBwdKernel,refused,,,GEMM_LAYOUT_UNSUPPORTED,transposed A operand
@@ -84,34 +84,34 @@ deltanet-decode-native-b64-h16-d128,DeltaNetDecodeFwdOp,DeltaNetDecodeKernel,ref
 deltanet-decode-raw-b64-h16-d128,DeltaNetDecodeFwdOp,DeltaNetDecodeRawCudaFlaStyleKernel,refused,,,INDEX_UNSUPPORTED,grid axis bx is split by 128 and 8
 deltanet-fwd-output-s8192,DeltaNetAutogradOp,DeltaNetFwdKernel,refused,,,DTYPE_CONVERSION_UNSUPPORTED,load_S_3 converts fp32 to bf16 into shared memory
 deltanet-fwd-state-s8192,DeltaNetAutogradOp,DeltaNetFwdKernel,refused,,,GEMM_LAYOUT_UNSUPPORTED,transposed A operand
-div-explicit-67108864,DivFwdOp,DivFwdKernel,complete,97.321,12,,
+div-explicit-67108864,DivFwdOp,DivFwdKernel,complete,101.955,24,,
 dropout-bf16-67108864,DropoutFwdOp,DropoutKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.rng_init
-elu-explicit-67108864,EluFwdOp,EluFwdKernel,complete,65.910,16,,
+elu-explicit-67108864,EluFwdOp,EluFwdKernel,complete,67.970,24,,
 engram-bwd,EngramGateConvBwdOp,EngramGateConvBwdKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 5"
-engram-decode,EngramDecodeFwdOp,EngramDecodeKernel,complete,8.423,3,,
+engram-decode,EngramDecodeFwdOp,EngramDecodeKernel,complete,5.041,24,,
 engram-fwd,EngramGateConvFwdOp,EngramGateConvFwdKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 2"
-eq-explicit-67108864,EqFwdOp,EqFwdKernel,complete,82.388,16,,
-erf-regcopy-bf16-67108864,ErfFwdOp,ErfFwdKernel,complete,65.910,16,,
-exp-regcopy-bf16-67108864,ExpFwdOp,ExpFwdKernel,complete,64.881,12,,
-expm1-regcopy-bf16-67108864,Expm1FwdOp,Expm1FwdKernel,complete,64.881,12,,
+eq-explicit-67108864,EqFwdOp,EqFwdKernel,complete,84.963,24,,
+erf-regcopy-bf16-67108864,ErfFwdOp,ErfFwdKernel,complete,67.970,24,,
+exp-regcopy-bf16-67108864,ExpFwdOp,ExpFwdKernel,complete,67.970,24,,
+expm1-regcopy-bf16-67108864,Expm1FwdOp,Expm1FwdKernel,complete,67.970,24,,
 fft-c2c-256-batch32,FFTC2CFwdOp,FFTC2CKernel,refused,,,BRANCH_UNSUPPORTED,condition i < 256 is neither a thread range nor constant
-floor-regcopy-bf16-67108864,FloorFwdOp,FloorFwdKernel,complete,65.910,16,,
-floordivide-explicit-67108864,FloorDivideFwdOp,FloorDivideFwdKernel,complete,97.321,12,,
+floor-regcopy-bf16-67108864,FloorFwdOp,FloorFwdKernel,complete,67.970,24,,
+floordivide-explicit-67108864,FloorDivideFwdOp,FloorDivideFwdKernel,complete,101.955,24,,
 fp8-lightning-indexer,FP8LightningIndexerFwdOp,FP8LightningIndexerKernel,refused,,,UNBOUND_SYMBOL,loop extent of nbn_i is not constant: (cu_k_e_max[0] + 63 - cu_k_s_min[0]) // 64 (bind the symbols it uses)
-fp8-quant,FP8QuantFwdOp,FP8QuantKernel,complete,0.351,16,,
-fused-add-layernorm-f16-8192x8192,FusedAddLayerNormFwdOp,FusedAddLayerNormKernel,complete,131.829,2,,
+fp8-quant,FP8QuantFwdOp,FP8QuantKernel,complete,0.038,24,,
+fused-add-layernorm-f16-8192x8192,FusedAddLayerNormFwdOp,FusedAddLayerNormKernel,complete,148.308,24,,
 fused-add-rmsnorm-f16-8192x8192,FusedAddRMSNormFwdOp,FusedAddRMSNormKernel,refused,,,PARALLEL_UNSUPPORTED,"1 lanes accumulate into acc__threads(256,)"
 gated_deltanet-decode-fp32-b64-h16-d128,GatedDeltaNetDecodeFwdOp,GatedDeltaNetDecodeFP32Kernel,refused,,,PARALLEL_UNSUPPORTED,thread-private qk_dot used outside per-thread code
 gated_deltanet-decode-native-b64-h16-d128,GatedDeltaNetDecodeFwdOp,GatedDeltaNetDecodeKernel,refused,,,PARALLEL_UNSUPPORTED,thread-private qk_dot used outside per-thread code
 gated_deltanet-decode-raw-b64-h16-d128,GatedDeltaNetDecodeFwdOp,GatedDeltaNetDecodeRawCudaFlaStyleKernel,refused,,,INDEX_UNSUPPORTED,grid axis bx is split by 128 and 8
 gdn-bwd-parallel-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,GEMM_LAYOUT_UNSUPPORTED,transposed A operand
-gdn-dh-correction-from-carry-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,TILESIGHT_UNSUPPORTEDERROR,main: one work unit declares 180872 bytes (176.6 KiB) of smem but an SM provides 116736 bytes (114.0 KiB) per resident unit; alias buffers that share a slot (KernelBuilder.alias) or share a ring (KernelBuilder.ring)
+gdn-dh-correction-from-carry-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,complete,115.415,1,,
 gdn-dh-recurrence-bwd-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,copy S -> h_c: index 127 - t is not a contiguous pick
 gdn-dh-segment-boundary-scan-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,copy carry -> segment_carry_after: index 15 - step is not a contiguous pick
 gdn-dh-segment-local-carry-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,copy carry -> dh_carry_after: index by * 8 + 7 - step is not a contiguous pick
 gdn-dh-segment-summary-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,refused,,,INDEX_UNSUPPORTED,"copy g -> g_c: g[dim 2] starts at by * 512 + 448 - step * 64, not a tile"
 gdn-h-recurrence-tl-s8192,GatedDeltaNetBHTDFwdOp,GatedDeltaNetFwdKernel,refused,,,GEMM_LAYOUT_UNSUPPORTED,transposed A operand
-gdn-merge-bwd-outputs-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,complete,33.213,4,,
+gdn-merge-bwd-outputs-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,complete,33.213,24,,
 gdn-output-o-tl-s8192,GatedDeltaNetBHTDFwdOp,GatedDeltaNetFwdKernel,complete,49.497,2,,
 gdn-prefill-blocksolve-A-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaNetPrefillFwdKernel,failed,,,InternalError,"Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={""kind"":""cuda"",""tag"":"""",""keys"":[""cuda"",""gpu""],""host"":{""kind"":""c"",""tag"":"""",""keys"":[""cpu""]},""arch"":""sm_50"",""max_num_threads"":1024,""thread_warp_size"":32}   --> tools/tileops_ca"
 gdn-prefill-chunk-local-cumsum-bhtd-tl-s8192,GatedDeltaNetPrefillBHTDFwdOp,GatedDeltaNetPrefillFwdKernel,failed,,,RuntimeError,#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940 #define _tl_orig_alignas alignas #define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64) #include <cuda.h> #undef alignas #define alignas _tl_orig_alignas #endif #include <tl_templates/cuda/reduce.h> #include <tl_templates/cuda/scan.h
@@ -123,16 +123,16 @@ gdn-prefill-h-recurrence-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaN
 gdn-prefill-output-o-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaNetPrefillFwdKernel,complete,49.497,2,,
 gdn-prefill-prepare-w-u-bhtd-tl-s8192,GatedDeltaNetPrefillBHTDFwdOp,GatedDeltaNetPrefillFwdKernel,complete,37.219,3,,
 gdn-prefill-prepare-w-u-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaNetPrefillFwdKernel,complete,37.219,3,,
-gdn-prefill-recompute-w-u-from-A-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaNetPrefillFwdKernel,complete,37.139,8,,
+gdn-prefill-recompute-w-u-from-A-bthd-tl-s8192,GatedDeltaNetPrefillBTHDFwdOp,GatedDeltaNetPrefillFwdKernel,complete,41.781,9,,
 gdn-production-blocksolve-no-gate,GatedDeltaNetFwdOp,GatedDeltaNetFwdProductionKernel,failed,,,InternalError,"Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={""kind"":""cuda"",""tag"":"""",""keys"":[""cuda"",""gpu""],""host"":{""kind"":""c"",""tag"":"""",""keys"":[""cpu""]},""arch"":""sm_50"",""max_num_threads"":1024,""thread_warp_size"":32}   --> tools/tileops_ca"
 gdn-production-chunk-offsets,GatedDeltaNetFwdOp,GatedDeltaNetFwdProductionKernel,failed,,,AssertionError,Torch not compiled with CUDA enabled
 gdn-production-fused-gdr-s8192,GatedDeltaNetFwdOp,GatedDeltaNetFwdProductionKernel,failed,,,AssertionError,Torch not compiled with CUDA enabled
-gdn-reduce-dh-recurrence-partials-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,complete,37.219,3,,
-ge-explicit-67108864,GeFwdOp,GeFwdKernel,complete,82.388,16,,
-gelu-regcopy-bf16-67108864,GeluFwdOp,GeluFwdKernel,complete,64.881,12,,
-geluandmul-explicit-67108864,GeluAndMulFwdOp,GeluAndMulFwdKernel,complete,98.866,16,,
-gelutanh-regcopy-bf16-67108864,GeluFwdOp,GeluTanhFwdKernel,complete,64.366,10,,
-gelutanhandmul-explicit-67108864,GeluTanhAndMulFwdOp,GeluTanhAndMulFwdKernel,complete,97.321,12,,
+gdn-reduce-dh-recurrence-partials-tl-s8192,GatedDeltaNetBwdOp,GatedDeltaNetBwdKernel,complete,33.084,24,,
+ge-explicit-67108864,GeFwdOp,GeFwdKernel,complete,84.963,24,,
+gelu-regcopy-bf16-67108864,GeluFwdOp,GeluFwdKernel,complete,67.970,24,,
+geluandmul-explicit-67108864,GeluAndMulFwdOp,GeluAndMulFwdKernel,complete,97.321,24,,
+gelutanh-regcopy-bf16-67108864,GeluFwdOp,GeluTanhFwdKernel,complete,67.970,24,,
+gelutanhandmul-explicit-67108864,GeluTanhAndMulFwdOp,GeluTanhAndMulFwdKernel,complete,97.321,24,,
 gemm-fp8-blockscaled-8192,GemmFp8FwdOp,GemmFp8BlockScaledKernel,refused,,,TILESIGHT_UNSUPPORTEDERROR,main/kk/ew_a_shared_3: cuda throughput unsupported (no architecture throughput mapping)
 gemm-fp8-epilogue-8192,GemmFp8FwdOp,GemmFp8EpilogueKernel,refused,,,INDEX_UNSUPPORTED,one element of scale_a picked only by composite axes
 gemm-w4a16-decode-k8192,GemmW4A16FwdOp,GemmW4A16DecodeKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.ptx_cp_async_barrier_noinc
@@ -152,54 +152,54 @@ group_conv1d_kernel-explicit-f16,Conv1dFwdOp,GroupConv1dKernel,refused,,,INDEX_U
 group_conv2d_kernel-explicit-f16,Conv2dFwdOp,GroupConv2dKernel,refused,,,INDEX_UNSUPPORTED,x index bz * 32 + (k_iter * 64 + k) // 9 is not affine
 group_conv3d_kernel-explicit-f16,Conv3dFwdOp,GroupConv3dKernel,refused,,,INDEX_UNSUPPORTED,x index bz * 16 + (k_iter * 64 + k) // 27 is not affine
 grouped-gemm-nt-m8192-g8,GroupedGemmFwdOp,GroupedGemmKernel,refused,,,BRANCH_UNSUPPORTED,condition m_tile < s_cum[8] is neither a thread range nor constant
-groupnorm-affine-f16-m8192-d256,GroupNormFwdOp,GroupNormKernel,complete,2.064,16,,
-groupnorm-no-affine-f16-8192x256,GroupNormFwdOp,GroupNormNoAffineKernel,complete,2.064,16,,
-gt-explicit-67108864,GtFwdOp,GtFwdKernel,complete,82.388,16,,
-hardsigmoid-regcopy-bf16-67108864,HardsigmoidFwdOp,HardsigmoidFwdKernel,complete,65.910,16,,
-hardswish-regcopy-bf16-67108864,HardswishFwdOp,HardswishFwdKernel,complete,65.910,16,,
-hardtanh-explicit-67108864,HardtanhFwdOp,HardtanhFwdKernel,complete,65.910,16,,
-inf-norm-f16-8192x8192,InfNormFwdOp,VectorNormKernel,complete,32.959,8,,
-instancenorm-affine-f16-8192x1024,InstanceNormFwdOp,InstanceNormKernel,complete,8.243,16,,
-instancenorm-no-affine-f16-8192x1024,InstanceNormFwdOp,InstanceNormNoAffineKernel,complete,8.243,16,,
-isfinite-explicit-67108864,IsfiniteFwdOp,IsfiniteFwdKernel,complete,49.433,16,,
-isinf-explicit-67108864,IsinfFwdOp,IsinfFwdKernel,complete,49.433,16,,
-isnan-explicit-67108864,IsnanFwdOp,IsnanFwdKernel,complete,49.433,16,,
-l1-norm-f16-8192x8192,L1NormFwdOp,VectorNormKernel,complete,32.959,8,,
-l2-norm-f16-8192x8192,L2NormFwdOp,VectorNormKernel,complete,32.959,8,,
-layer_norm-f16-8192x8192,LayerNormFwdOp,LayerNormKernel,complete,64.889,3,,
-le-explicit-67108864,LeFwdOp,LeFwdKernel,complete,82.388,16,,
-leakyrelu-explicit-67108864,LeakyReluFwdOp,LeakyReluFwdKernel,complete,65.910,16,,
-lerp-explicit-67108864,LerpFwdOp,LerpFwdKernel,complete,98.866,16,,
-lerptensor-explicit-67108864,LerpTensorFwdOp,LerpTensorFwdKernel,complete,131.821,16,,
-log-regcopy-bf16-67108864,LogFwdOp,LogFwdKernel,complete,65.910,16,,
-log1p-regcopy-bf16-67108864,Log1pFwdOp,Log1pFwdKernel,complete,65.910,16,,
-log_softmax-single-f16-8192x8192,LogSoftmaxFwdOp,SoftmaxKernel,complete,64.881,3,,
-logicaland-explicit-67108864,LogicalAndFwdOp,LogicalAndFwdKernel,complete,82.388,16,,
-logicalnot-explicit-67108864,LogicalNotFwdOp,LogicalNotFwdKernel,complete,49.433,16,,
-logicalor-explicit-67108864,LogicalOrFwdOp,LogicalOrFwdKernel,complete,82.388,16,,
-logsumexp-single-f16-8192x8192,LogSumExpFwdOp,LogSumExpKernel,complete,32.444,3,,
-lt-explicit-67108864,LtFwdOp,LtFwdKernel,complete,82.388,16,,
-mamba-cb,CBProducerFwdOp,CBProducerKernel,complete,3.560,7,,
-mamba-chunk-scan,SSDChunkScanFwdOp,SSDChunkScanFwdKernel,refused,,,TILESIGHT_UNSUPPORTEDERROR,main: one work unit declares 100096 bytes (97.8 KiB) of smem but an SM provides 58368 bytes (57.0 KiB) per resident unit; alias buffers that share a slot (KernelBuilder.alias) or share a ring (KernelBuilder.ring)
+groupnorm-affine-f16-m8192-d256,GroupNormFwdOp,GroupNormKernel,complete,2.322,24,,
+groupnorm-no-affine-f16-8192x256,GroupNormFwdOp,GroupNormNoAffineKernel,complete,2.322,24,,
+gt-explicit-67108864,GtFwdOp,GtFwdKernel,complete,84.963,24,,
+hardsigmoid-regcopy-bf16-67108864,HardsigmoidFwdOp,HardsigmoidFwdKernel,complete,67.970,24,,
+hardswish-regcopy-bf16-67108864,HardswishFwdOp,HardswishFwdKernel,complete,67.970,24,,
+hardtanh-explicit-67108864,HardtanhFwdOp,HardtanhFwdKernel,complete,67.970,24,,
+inf-norm-f16-8192x8192,InfNormFwdOp,VectorNormKernel,complete,37.079,24,,
+instancenorm-affine-f16-8192x1024,InstanceNormFwdOp,InstanceNormKernel,complete,9.273,24,,
+instancenorm-no-affine-f16-8192x1024,InstanceNormFwdOp,InstanceNormNoAffineKernel,complete,9.273,24,,
+isfinite-explicit-67108864,IsfiniteFwdOp,IsfiniteFwdKernel,complete,50.978,24,,
+isinf-explicit-67108864,IsinfFwdOp,IsinfFwdKernel,complete,50.978,24,,
+isnan-explicit-67108864,IsnanFwdOp,IsnanFwdKernel,complete,50.978,24,,
+l1-norm-f16-8192x8192,L1NormFwdOp,VectorNormKernel,complete,37.079,24,,
+l2-norm-f16-8192x8192,L2NormFwdOp,VectorNormKernel,complete,37.079,24,,
+layer_norm-f16-8192x8192,LayerNormFwdOp,LayerNormKernel,complete,74.158,24,,
+le-explicit-67108864,LeFwdOp,LeFwdKernel,complete,84.963,24,,
+leakyrelu-explicit-67108864,LeakyReluFwdOp,LeakyReluFwdKernel,complete,67.970,24,,
+lerp-explicit-67108864,LerpFwdOp,LerpFwdKernel,complete,101.955,24,,
+lerptensor-explicit-67108864,LerpTensorFwdOp,LerpTensorFwdKernel,complete,135.940,24,,
+log-regcopy-bf16-67108864,LogFwdOp,LogFwdKernel,complete,67.970,24,,
+log1p-regcopy-bf16-67108864,Log1pFwdOp,Log1pFwdKernel,complete,67.970,24,,
+log_softmax-single-f16-8192x8192,LogSoftmaxFwdOp,SoftmaxKernel,complete,72.090,14,,
+logicaland-explicit-67108864,LogicalAndFwdOp,LogicalAndFwdKernel,complete,84.963,24,,
+logicalnot-explicit-67108864,LogicalNotFwdOp,LogicalNotFwdKernel,complete,50.978,24,,
+logicalor-explicit-67108864,LogicalOrFwdOp,LogicalOrFwdKernel,complete,84.963,24,,
+logsumexp-single-f16-8192x8192,LogSumExpFwdOp,LogSumExpKernel,complete,36.049,14,,
+lt-explicit-67108864,LtFwdOp,LtFwdKernel,complete,84.963,24,,
+mamba-cb,CBProducerFwdOp,CBProducerKernel,complete,0.758,14,,
+mamba-chunk-scan,SSDChunkScanFwdOp,SSDChunkScanFwdKernel,complete,0.988,2,,
 mamba-chunk-state,SSDChunkStateFwdOp,SSDChunkStateFwdKernel,refused,,,INDEX_UNSUPPORTED,x index bx_div8 * 64 + l_blk * 32 + ll is not axis*tile + lanes
 mamba-da-cumsum,DaCumsumFwdOp,DaCumsumFwdKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.tileop.cumsum
 mamba-decode,SSDDecodeFwdOp,SSDDecodeKernel,refused,,,INDEX_UNSUPPORTED,B_in index bx_mod8 // 4 is not affine
-mamba-state-passing,SSDStatePassingFwdOp,SSDStatePassingFwdKernel,complete,1.030,16,,
-maskedfill-explicit-67108864,MaskedFillScalarFwdOp,MaskedFillFwdKernel,complete,82.388,16,,
-maskedfilltensorvalue-explicit-67108864,MaskedFillFwdOp,MaskedFillTensorValueFwdKernel,complete,82.388,16,,
+mamba-state-passing,SSDStatePassingFwdOp,SSDStatePassingFwdKernel,complete,0.257,24,,
+maskedfill-explicit-67108864,MaskedFillScalarFwdOp,MaskedFillFwdKernel,complete,84.963,24,,
+maskedfilltensorvalue-explicit-67108864,MaskedFillFwdOp,MaskedFillTensorValueFwdKernel,complete,84.963,24,,
 max_pool1d_kernel-explicit-f16,MaxPool1dFwdOp,MaxPool1dKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 512 + i) // 1365 is not affine
 max_pool1d_with_indices_kernel-explicit-f16,MaxPool1dIndicesFwdOp,MaxPool1dWithIndicesKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 512 + i) // 1365 is not affine
 max_pool2d_kernel-explicit-f16,MaxPool2dFwdOp,MaxPool2dKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 256 + i) // 392 is not affine
 max_pool2d_with_indices_kernel-explicit-f16,MaxPool2dIndicesFwdOp,MaxPool2dWithIndicesKernel,refused,,,BRANCH_UNSUPPORTED,condition 1 <= (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 and (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 < 113 is neither a thread range nor constant
 max_pool3d_kernel-explicit-f16,MaxPool3dFwdOp,MaxPool3dKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 512 + i) // 6272 is not affine
 max_pool3d_with_indices_kernel-explicit-f16,MaxPool3dIndicesFwdOp,MaxPool3dWithIndicesKernel,refused,,,INDEX_UNSUPPORTED,x index (bx * 512 + i) // 6272 is not affine
-maximum-explicit-67108864,MaximumFwdOp,MaximumFwdKernel,complete,98.866,16,,
-mean-f16-8192x8192,MeanFwdOp,ReduceKernel,complete,32.959,8,,
-mean_pooling_fwd_kernel-explicit-f16,MeanPoolingFwdOp,MeanPoolingFwdKernel,complete,36.608,7,,
+maximum-explicit-67108864,MaximumFwdOp,MaximumFwdKernel,complete,101.955,24,,
+mean-f16-8192x8192,MeanFwdOp,ReduceKernel,complete,36.049,14,,
+mean_pooling_fwd_kernel-explicit-f16,MeanPoolingFwdOp,MeanPoolingFwdKernel,complete,50.205,24,,
 mhc-post,MHCPostFwdOp,MHCPostKernel,refused,,,INDEX_UNSUPPORTED,x_res index i * 128 + by * 64 + j is not one contiguous lane range
 mhc-pre,MHCPreFwdOp,MHCPreKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 4"
-minimum-explicit-67108864,MinimumFwdOp,MinimumFwdKernel,complete,98.866,16,,
-mish-regcopy-bf16-67108864,MishFwdOp,MishFwdKernel,complete,64.881,12,,
+minimum-explicit-67108864,MinimumFwdOp,MinimumFwdKernel,complete,101.955,24,,
+mish-regcopy-bf16-67108864,MishFwdOp,MishFwdKernel,complete,67.970,24,,
 moe-align-count,MoePermuteAlignFwdOp,MoePermuteAlignKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.atomic_add_elem_op
 moe-align-scatter,MoePermuteAlignFwdOp,MoePermuteAlignKernel,refused,,,MATH_CALL_UNSUPPORTED,no work class for tl.atomic_add_ret_elem_op
 moe-align-small,MoePermuteAlignFwdOp,MoePermuteAlignKernel,refused,,,PARALLEL_UNSUPPORTED,tokens_cnts reads another element of itself across lanes (a recurrence)
@@ -207,68 +207,68 @@ moe-contiguous-aligned-scan,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,r
 moe-contiguous-gather-aligned,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,refused,,,BRANCH_UNSUPPORTED,condition permuted_idx[bx * 8 + local_row] < 4096 is neither a thread range nor constant
 moe-contiguous-gather-tight,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,refused,,,OPERATION_UNSUPPORTED,global-to-global copy
 moe-contiguous-parallel-count,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.atomic_add_elem_op
-moe-contiguous-parallel-prefix,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,complete,2.392,7,,
+moe-contiguous-parallel-prefix,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,complete,0.562,24,,
 moe-contiguous-parallel-scatter,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,refused,,,MATH_CALL_UNSUPPORTED,no work class for tl.atomic_add_ret_elem_op
 moe-contiguous-tight-scan,FusedMoEExpertsFwdOp,MoePrePermuteContiguousKernel,refused,,,OPERATION_UNSUPPORTED,no translation for call tl.atomic_add_elem_op
 moe-fused-topk,FusedTopKOp,FusedTopKKernel,refused,,,BRANCH_UNSUPPORTED,condition l_best_val[0] < my_scores[j] is neither a thread range nor constant
 moe-grouped-gemm-tight,FusedMoEExpertsFwdOp,MoeGroupedGemmKernel,refused,,,UNBOUND_SYMBOL,loop extent of w is not constant: (s_total[0] + 131) // 132 (bind the symbols it uses)
 moe-unpermute,FusedMoEExpertsFwdOp,MoeUnpermuteKernel,refused,,,INDEX_UNSUPPORTED,copy expert_output -> src: index inverse_indices[bx * 2 + k] is not an axis pick
-mul-explicit-67108864,MulFwdOp,MulFwdKernel,complete,98.866,16,,
-nantonum-explicit-67108864,NanToNumFwdOp,NanToNumFwdKernel,complete,65.910,16,,
-ne-explicit-67108864,NeFwdOp,NeFwdKernel,complete,82.388,16,,
-neg-regcopy-bf16-67108864,NegFwdOp,NegFwdKernel,complete,65.910,16,,
-pow-explicit-67108864,PowFwdOp,PowFwdKernel,complete,98.866,16,,
+mul-explicit-67108864,MulFwdOp,MulFwdKernel,complete,101.955,24,,
+nantonum-explicit-67108864,NanToNumFwdOp,NanToNumFwdKernel,complete,67.970,24,,
+ne-explicit-67108864,NeFwdOp,NeFwdKernel,complete,84.963,24,,
+neg-regcopy-bf16-67108864,NegFwdOp,NegFwdKernel,complete,67.970,24,,
+pow-explicit-67108864,PowFwdOp,PowFwdKernel,complete,101.955,24,,
 prelu-explicit-67108864,PreluFwdOp,PreluFwdKernel,refused,,,INDEX_UNSUPPORTED,"load_x_1 tiles grid axis bx, which is also split"
-prod-row-f16-8192x8192,ProdFwdOp,ReduceKernel,complete,32.959,8,,
-reciprocal-regcopy-bf16-67108864,ReciprocalFwdOp,ReciprocalFwdKernel,complete,65.910,16,,
-relu-regcopy-bf16-67108864,ReluFwdOp,ReluFwdKernel,complete,65.910,16,,
-remainder-explicit-67108864,RemainderFwdOp,RemainderFwdKernel,complete,97.321,12,,
-rms_norm-f16-8192x8192,RMSNormFwdOp,RMSNormKernel,complete,65.915,4,,
+prod-row-f16-8192x8192,ProdFwdOp,ReduceKernel,complete,37.079,24,,
+reciprocal-regcopy-bf16-67108864,ReciprocalFwdOp,ReciprocalFwdKernel,complete,67.970,24,,
+relu-regcopy-bf16-67108864,ReluFwdOp,ReluFwdKernel,complete,67.970,24,,
+remainder-explicit-67108864,RemainderFwdOp,RemainderFwdKernel,complete,101.955,24,,
+rms_norm-f16-8192x8192,RMSNormFwdOp,RMSNormKernel,complete,72.094,14,,
 rope-position-ids,RopeNeoxPositionIdsFwdOp,RopeNeoxPositionIdsKernel,refused,,,BRANCH_UNSUPPORTED,condition bx * 256 + i < 16 is neither a thread range nor constant
-rope-ropeneoxkernel-1d,RopeNeoxFwdOp,RopeNeoxKernel,complete,1.695,8,,
-rope-ropenonneoxkernel-1d,RopeNonNeoxFwdOp,RopeNonNeoxKernel,complete,1.017,8,,
-round-regcopy-bf16-67108864,RoundFwdOp,RoundFwdKernel,complete,65.910,16,,
-rsqrt-regcopy-bf16-67108864,RsqrtFwdOp,RsqrtFwdKernel,complete,65.910,16,,
-selu-regcopy-bf16-67108864,SeluFwdOp,SeluFwdKernel,complete,65.910,16,,
+rope-ropeneoxkernel-1d,RopeNeoxFwdOp,RopeNeoxKernel,complete,0.277,24,,
+rope-ropenonneoxkernel-1d,RopeNonNeoxFwdOp,RopeNonNeoxKernel,complete,0.226,24,,
+round-regcopy-bf16-67108864,RoundFwdOp,RoundFwdKernel,complete,67.970,24,,
+rsqrt-regcopy-bf16-67108864,RsqrtFwdOp,RsqrtFwdKernel,complete,67.970,24,,
+selu-regcopy-bf16-67108864,SeluFwdOp,SeluFwdKernel,complete,67.970,24,,
 shared-expert-dense-down,SharedFusedMoE,SharedExpertMLPKernel,refused,,,BRANCH_UNSUPPORTED,condition pid < 8 is neither a thread range nor constant
 shared-expert-dense-gate-up,SharedFusedMoE,SharedExpertMLPKernel,refused,,,BRANCH_UNSUPPORTED,condition pid < 8 is neither a thread range nor constant
-shared-expert-silu-leaf,SharedFusedMoE,SharedExpertMLPKernel,complete,3.051,12,,
-sigmoid-regcopy-bf16-67108864,SigmoidFwdOp,SigmoidFwdKernel,complete,65.910,16,,
-sign-regcopy-bf16-67108864,SignFwdOp,SignFwdKernel,complete,65.910,16,,
-silu-regcopy-bf16-67108864,SiluFwdOp,SiluFwdKernel,complete,64.881,12,,
-siluandmul-explicit-67108864,SiluAndMulFwdOp,SiluAndMulFwdKernel,complete,98.866,16,,
-sin-regcopy-bf16-67108864,SinFwdOp,SinFwdKernel,complete,65.910,16,,
-sinusoidal-explicit-67108864,SinusoidalFwdOp,SinusoidalFwdKernel,complete,2.387,9,,
-softmax-single-f16-8192x8192,SoftmaxFwdOp,SoftmaxKernel,complete,64.881,3,,
-softplus-explicit-67108864,SoftplusFwdOp,SoftplusFwdKernel,complete,65.910,16,,
-sqrt-regcopy-bf16-67108864,SqrtFwdOp,SqrtFwdKernel,complete,65.910,16,,
-std-f16-8192x8192,StdFwdOp,ReduceKernel,complete,32.959,4,,
-sub-explicit-67108864,SubFwdOp,SubFwdKernel,complete,98.866,16,,
-sum-simple-f16-8192x8192,SumFwdOp,ReduceKernel,complete,32.959,8,,
-tanh-regcopy-bf16-67108864,TanhFwdOp,TanhFwdKernel,complete,64.366,10,,
+shared-expert-silu-leaf,SharedFusedMoE,SharedExpertMLPKernel,complete,0.386,24,,
+sigmoid-regcopy-bf16-67108864,SigmoidFwdOp,SigmoidFwdKernel,complete,67.970,24,,
+sign-regcopy-bf16-67108864,SignFwdOp,SignFwdKernel,complete,67.970,24,,
+silu-regcopy-bf16-67108864,SiluFwdOp,SiluFwdKernel,complete,67.970,24,,
+siluandmul-explicit-67108864,SiluAndMulFwdOp,SiluAndMulFwdKernel,complete,97.321,24,,
+sin-regcopy-bf16-67108864,SinFwdOp,SinFwdKernel,complete,67.970,24,,
+sinusoidal-explicit-67108864,SinusoidalFwdOp,SinusoidalFwdKernel,complete,2.122,24,,
+softmax-single-f16-8192x8192,SoftmaxFwdOp,SoftmaxKernel,complete,74.149,24,,
+softplus-explicit-67108864,SoftplusFwdOp,SoftplusFwdKernel,complete,67.970,24,,
+sqrt-regcopy-bf16-67108864,SqrtFwdOp,SqrtFwdKernel,complete,67.970,24,,
+std-f16-8192x8192,StdFwdOp,ReduceKernel,complete,36.049,14,,
+sub-explicit-67108864,SubFwdOp,SubFwdKernel,complete,101.955,24,,
+sum-simple-f16-8192x8192,SumFwdOp,ReduceKernel,complete,36.049,14,,
+tanh-regcopy-bf16-67108864,TanhFwdOp,TanhFwdKernel,complete,67.970,24,,
 topk-selector,TopkSelectorFwdOp,TopkSelectorKernel,refused,,,BRANCH_UNSUPPORTED,condition tx < l_end_idx[0] and l_start_idx[0] <= tx depends on more than the thread index
-trunc-regcopy-bf16-67108864,TruncFwdOp,TruncFwdKernel,complete,65.910,16,,
-unmapped-bitwiseandboolstoragefwdkernel-1048576,BitwiseAndFwdOp,BitwiseAndBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-bitwiseorboolstoragefwdkernel-1048576,BitwiseOrFwdOp,BitwiseOrBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-bitwisexorboolstoragefwdkernel-1048576,BitwiseXorFwdOp,BitwiseXorBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-divtruncfwdkernel-1048576,DivFwdOp,DivTruncFwdKernel,complete,7.724,10,,
-unmapped-eqboolstoragefwdkernel-1048576,EqFwdOp,EqBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-geboolstoragefwdkernel-1048576,GeFwdOp,GeBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-gemm-basic-f16-8192,GemmFwdOp,GemmBasicKernel,refused,,,TILESIGHT_UNSUPPORTEDERROR,main: one work unit declares 40960 bytes (40.0 KiB) of smem but an SM provides 38912 bytes (38.0 KiB) per resident unit; alias buffers that share a slot (KernelBuilder.alias) or share a ring (KernelBuilder.ring)
-unmapped-gqa-general-prefill-8192,source_only,GQAPrefillFwdKernel,complete,428.246,3,,
+trunc-regcopy-bf16-67108864,TruncFwdOp,TruncFwdKernel,complete,67.970,24,,
+unmapped-bitwiseandboolstoragefwdkernel-1048576,BitwiseAndFwdOp,BitwiseAndBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-bitwiseorboolstoragefwdkernel-1048576,BitwiseOrFwdOp,BitwiseOrBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-bitwisexorboolstoragefwdkernel-1048576,BitwiseXorFwdOp,BitwiseXorBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-divtruncfwdkernel-1048576,DivFwdOp,DivTruncFwdKernel,complete,3.090,24,,
+unmapped-eqboolstoragefwdkernel-1048576,EqFwdOp,EqBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-geboolstoragefwdkernel-1048576,GeFwdOp,GeBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-gemm-basic-f16-8192,GemmFwdOp,GemmBasicKernel,complete,4082.838,5,,
+unmapped-gqa-general-prefill-8192,source_only,GQAPrefillFwdKernel,complete,399.417,2,,
 unmapped-gqa-wgmma-prefill-8192,source_only,GQAFwdWgmmaPipelinedKernel,refused,,,BRANCH_UNSUPPORTED,condition k_idx == 0 is neither a thread range nor constant
 unmapped-gqa-ws-persistent-causal-8192,source_only,GQAFwdWsPersistentCausalKernel,refused,,,BRANCH_UNSUPPORTED,condition 512 <= w * 132 + bx is neither a thread range nor constant
 unmapped-gqa-ws-persistent-noncausal-8192,source_only,GQAFwdWsPersistentKernel,refused,,,BRANCH_UNSUPPORTED,condition 1024 <= w * 132 + bx is neither a thread range nor constant
-unmapped-gtboolstoragefwdkernel-1048576,GtFwdOp,GtBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-leboolstoragefwdkernel-1048576,LeFwdOp,LeBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-logicalandboolstoragefwdkernel-1048576,LogicalAndFwdOp,LogicalAndBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-logicalnotboolstoragefwdkernel-1048576,LogicalNotFwdOp,LogicalNotBoolStorageFwdKernel,complete,2.060,16,,
-unmapped-logicalorboolstoragefwdkernel-1048576,LogicalOrFwdOp,LogicalOrBoolStorageFwdKernel,complete,3.090,16,,
-unmapped-ltboolstoragefwdkernel-1048576,LtFwdOp,LtBoolStorageFwdKernel,complete,3.090,16,,
+unmapped-gtboolstoragefwdkernel-1048576,GtFwdOp,GtBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-leboolstoragefwdkernel-1048576,LeFwdOp,LeBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-logicalandboolstoragefwdkernel-1048576,LogicalAndFwdOp,LogicalAndBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-logicalnotboolstoragefwdkernel-1048576,LogicalNotFwdOp,LogicalNotBoolStorageFwdKernel,complete,0.515,24,,
+unmapped-logicalorboolstoragefwdkernel-1048576,LogicalOrFwdOp,LogicalOrBoolStorageFwdKernel,complete,0.772,24,,
+unmapped-ltboolstoragefwdkernel-1048576,LtFwdOp,LtBoolStorageFwdKernel,complete,0.772,24,,
 unmapped-mha-decode-nosplit-8192,source_only,MHADecodeKernel,refused,,,INDEX_UNSUPPORTED,copy Q -> Q_shared: unit dimension 1 of Q is not at 0
 unmapped-mha-decode-paged-ws-8192,MultiHeadAttentionDecodePagedWithKVCacheFwdOp,MHADecodePagedWsKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 2"
 unmapped-mha-decode-split-8192,source_only,MHADecodeKernel,refused,,,KERNEL_COUNT_UNSUPPORTED,"expected exactly one device kernel, found 2"
-unmapped-neboolstoragefwdkernel-1048576,NeFwdOp,NeBoolStorageFwdKernel,complete,3.090,16,,
-var-f16-8192x8192,VarFwdOp,ReduceKernel,complete,32.959,4,,
-var_mean-f16-8192x8192,VarMeanFwdOp,ReduceKernel,complete,32.963,4,,
-where-explicit-67108864,WhereFwdOp,WhereFwdKernel,complete,115.343,16,,
+unmapped-neboolstoragefwdkernel-1048576,NeFwdOp,NeBoolStorageFwdKernel,complete,0.772,24,,
+var-f16-8192x8192,VarFwdOp,ReduceKernel,complete,36.049,14,,
+var_mean-f16-8192x8192,VarMeanFwdOp,ReduceKernel,complete,36.054,14,,
+where-explicit-67108864,WhereFwdOp,WhereFwdKernel,complete,118.948,24,,
