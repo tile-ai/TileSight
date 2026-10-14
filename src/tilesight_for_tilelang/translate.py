@@ -24,11 +24,15 @@ Main steps:
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .capture import Capture
 from .errors import Refusal
+from .semantics.contracts import Buf, CtaTrips, LoopN, Op, Program, Slice, Tensor
+from .semantics.contracts import StatementNode
+from .semantics.context import ExpressionContext as _Env
+from .semantics.structure import extract_structure
 
 
 def _tvm():
@@ -96,178 +100,10 @@ def _elements(shape: Sequence[int]) -> int:
     return result
 
 
-# --------------------------------------------------------------------------- neutral program
-
-@dataclass
-class Tensor:
-    name: str
-    shape: Tuple[int, ...]
-    dtype: str
-    squeeze: Tuple[int, ...] = ()   # source dims of extent 1 dropped from the declaration
-    source: str = ""                # global buffer this declaration views
-    view: Optional[Tuple[Any, ...]] = None  # ("box", per-dim specs) | ("flat",): a re-declaration of source bytes
-
-
-@dataclass
-class Buf:
-    name: str
-    storage: str                    # smem | register
-    shape: Tuple[int, ...]          # logical shape (stage dimension removed, unit dims dropped)
-    dtype: str
-    slots: Optional[int] = None     # ring depth
-    carried: bool = False
-    base: str = ""                  # source buffer (SSA versions and stage splits keep it)
-
-
-@dataclass
-class Slice:
-    tensor: str
-    items: Tuple[Any, ...]          # ("tile", axis) | ("pick", (axes...)) | ("full",)
-
-
-@dataclass
-class Op:
-    kind: str                       # load | store | move | gemm | elementwise | reduce
-    name: str
-    actor: Optional[str] = None
-    src: Any = None                 # buffer name or Slice
-    dst: Any = None
-    engine: Optional[str] = None
-    inputs: Tuple[str, ...] = ()
-    output: Optional[str] = None
-    ops: Tuple[Tuple[str, float, str], ...] = ()
-    compute_dtype: str = "fp32"
-    axis: int = 0
-    reducer: str = "sum"
-    accumulate: bool = False        # reads its own output (gemm without clear, reduce without clear)
-    transpose_b: bool = False
-    row_inputs: Tuple[str, ...] = ()  # inputs holding one value per output row
-    mapped_inputs: Tuple[str, ...] = ()  # inputs read through an affine map (shape differs from the output)
-    ring: Optional[Tuple[str, int]] = None  # ("read"|"write", slot offset c) of a ring access inside a loop
-    window: int = 0
-    barrier: Optional[Tuple[str, int]] = None  # ("arrive"|"sync", named barrier id) between roles
-
-
-class CtaTrips:
-    """A trip count that depends on the CTA index (causal or variable-length loops)."""
-
-    def __init__(self, expr: Any) -> None:
-        self.expr = expr
-
-    def __add__(self, other: int) -> "CtaTrips":
-        return CtaTrips(_tvm().arith.Analyzer().simplify(self.expr + other))
-
-    def __eq__(self, other: Any) -> bool:
-        return isinstance(other, CtaTrips) and str(self.expr) == str(other.expr)
-
-    def __hash__(self) -> int:
-        return hash(str(self.expr))
-
-    def __str__(self) -> str:
-        return str(self.expr)
-
-    __repr__ = __str__
-
-
-@dataclass
-class LoopN:
-    name: str
-    trips: Any                      # int, or CtaTrips
-    stages: Optional[int]
-    body: List[Any] = field(default_factory=list)
-    prologue: List[Any] = field(default_factory=list)
-    epilogue: List[Any] = field(default_factory=list)
-    issue_order: Dict[str, List[str]] = field(default_factory=dict)  # role -> op names in program order
-    hints: List[Tuple[str, str, int]] = field(default_factory=list)  # (arrive op, gated op, distance)
-    meta: Dict[str, Dict[str, Any]] = field(default_factory=dict)    # role -> loop start, barrier events before it
-
-
-@dataclass
-class Program:
-    grid: "OrderedDict[str, int]"
-    threads: int
-    tensors: Dict[str, Tensor]
-    buffers: Dict[str, Buf]
-    items: List[Any]
-    actors: Tuple[str, ...]
-    warp_specialized: bool
-    notes: List[str] = field(default_factory=list)
-    bindings: Tuple[Tuple[str, int], ...] = ()
-    work_groups: Tuple[Tuple[str, Tuple[Tuple[str, int], ...]], ...] = ()   # group -> per-loop trips
-    work_order: Tuple[Tuple[str, int], ...] = ()                           # runs of CTAs in launch order
 
 
 # --------------------------------------------------------------------------- expressions
 
-class _Env:
-    """Substitutions for shape symbols, let-bound names, scalar ``local.var`` values and
-    declared input contents (``bindings`` may give the values of a small input tensor
-    that steers control flow, such as sequence offsets or a block table)."""
-
-    def __init__(self, bindings: Mapping[Any, int]) -> None:
-        tvm = _tvm()
-        self.analyzer = tvm.arith.Analyzer()
-        self.vmap: Dict[Any, Any] = {var: tvm.tirx.IntImm("int32", value) for var, value in bindings.items()}
-        self.loads: Dict[Any, Any] = {}
-        self.contents: Dict[Any, Tuple[Tuple[int, ...], Any]] = {}   # buffer data -> (shape, flat values | ("fill", v))
-
-    def _content(self, node: Any) -> Any:
-        """A load of declared contents: a constant, or ``a*i + b`` when the values are affine along the index."""
-
-        tirx = _tirx()
-        shape, values = self.contents[node.buffer.data]
-        indices = [self.analyzer.simplify(i) for i in node.indices]
-        const = lambda v: tirx.const(v, node.buffer.dtype)
-        if isinstance(values, tuple) and values[0] == "fill":
-            return const(values[1])
-        free = [d for d, i in enumerate(indices) if not isinstance(i, tirx.IntImm)]
-        if len(free) > 1:
-            return None
-        strides = [1] * len(shape)
-        for d in range(len(shape) - 2, -1, -1):
-            strides[d] = strides[d + 1] * shape[d + 1]
-        base = sum(int(i.value) * strides[d] for d, i in enumerate(indices) if d not in free)
-        if not free:
-            return const(values[base])
-        d = free[0]
-        line = [values[base + k * strides[d]] for k in range(shape[d])]
-        step = line[1] - line[0] if len(line) > 1 else 0
-        if any(line[k] != line[0] + k * step for k in range(len(line))) or any(isinstance(v, float) for v in line):
-            return None
-        index = indices[d]
-        return self.analyzer.simplify(tirx.Cast(node.buffer.dtype, index * step + line[0])
-                                      if str(index.dtype) != str(node.buffer.dtype) else index * step + line[0])
-
-    def subst(self, expr: Any) -> Any:
-        tirx = _tirx()
-
-        def post(node):
-            if isinstance(node, tirx.BufferLoad):
-                if node.buffer.data in self.loads:
-                    return self.loads[node.buffer.data]
-                if node.buffer.data in self.contents:
-                    return self._content(node)
-            return None
-
-        for _ in range(8):  # let chains and loop counters may refer to each other
-            new = expr
-            if self.loads or self.contents:
-                new = tirx.stmt_functor.ir_transform(tirx.Evaluate(new), None, post, ["tirx.BufferLoad"]).value
-            if self.vmap:
-                new = tirx.stmt_functor.substitute(new, self.vmap)
-            if new.same_as(expr):
-                break
-            expr = new
-        return self.analyzer.simplify(expr)
-
-    def const(self, expr: Any, what: str) -> int:
-        tirx = _tirx()
-        if isinstance(expr, int):
-            return expr
-        value = self.subst(expr)
-        if isinstance(value, tirx.IntImm):
-            return int(value.value)
-        raise Refusal("UNBOUND_SYMBOL", "%s is not constant: %s (bind the symbols it uses)" % (what, value))
 
 
 def _affine(expr: Any, variables: Sequence[Any]) -> Optional[Tuple[Dict[Any, int], int]]:
@@ -390,6 +226,7 @@ class _Walker:
     def __init__(self, func: Any, capture: Capture, bindings: Mapping[str, Any]) -> None:
         self.tirx = _tirx()
         self.func = func
+        self.structure = extract_structure(func.body)
         self.capture = capture
         contents = {name: value for name, value in bindings.items() if not isinstance(value, int)}
         bindings = {name: value for name, value in bindings.items() if isinstance(value, int)}
@@ -797,7 +634,7 @@ class _Walker:
 
     def walk(self) -> List[Tuple[Optional[Tuple[int, int]], Any]]:
         out: List[Tuple[Optional[Tuple[int, int]], Any]] = []
-        self._stmt(self.func.body, None, out)
+        self._stmt(self.structure, None, out)
         return out
 
     def _thread_interval(self, cond: Any) -> Optional[Tuple[int, int]]:
@@ -824,31 +661,31 @@ class _Walker:
 
         return bound(cond)
 
-    def _stmt(self, stmt: Any, actor: Optional[Tuple[int, int]], out: List[Any]) -> None:
-        tirx = self.tirx
-        if isinstance(stmt, tirx.SeqStmt):
-            for child in stmt.seq:
+    def _stmt(self, node: StatementNode, actor: Optional[Tuple[int, int]], out: List[Any]) -> None:
+        stmt = node.statement
+        if node.kind == "sequence":
+            for _role, child in node.children:
                 self._stmt(child, actor, out)
-        elif isinstance(stmt, tirx.SBlockRealize):
-            self._stmt(stmt.block, actor, out)
-        elif isinstance(stmt, tirx.SBlock):
-            self._stmt(stmt.body, actor, out)
-        elif type(stmt).__name__ in ("AllocBuffer", "DeclBuffer", "AssertStmt"):
-            if getattr(stmt, "body", None) is not None:
-                self._stmt(stmt.body, actor, out)
-        elif isinstance(stmt, tirx.AttrStmt):
-            self._attr(stmt, actor, out)
-        elif isinstance(stmt, tirx.For):
-            self._for(stmt, actor, out)
-        elif isinstance(stmt, tirx.IfThenElse):
-            self._if(stmt, actor, out)
-        elif type(stmt).__name__ in ("LetStmt", "Bind"):
+        elif node.kind == "block_realize":
+            self._stmt(node.child("block"), actor, out)
+        elif node.kind == "block":
+            self._stmt(node.child("body"), actor, out)
+        elif node.kind in ("declaration", "assertion"):
+            if node.children:
+                self._stmt(node.child("body"), actor, out)
+        elif node.kind == "attribute":
+            self._attr(node, actor, out)
+        elif node.kind == "loop":
+            self._for(node, actor, out)
+        elif node.kind == "branch":
+            self._if(node, actor, out)
+        elif node.kind == "binding":
             self.env.vmap[stmt.var] = stmt.value
-            if getattr(stmt, "body", None) is not None:
-                self._stmt(stmt.body, actor, out)
-        elif isinstance(stmt, tirx.Evaluate):
+            if node.children:
+                self._stmt(node.child("body"), actor, out)
+        elif node.kind == "evaluate":
             self._evaluate(stmt.value, actor, out)
-        elif isinstance(stmt, tirx.BufferStore):
+        elif node.kind == "store":
             self._store(stmt, actor, out)
         else:
             raise Refusal("STATEMENT_UNSUPPORTED", "no translation for %s" % type(stmt).__name__)
@@ -868,22 +705,24 @@ class _Walker:
             self.thread_var = var
             self.thread_extent = self.env.const(extent, "thread extent")
 
-    def _attr(self, stmt: Any, actor: Any, out: List[Any]) -> None:
+    def _attr(self, node: StatementNode, actor: Any, out: List[Any]) -> None:
+        stmt = node.statement
         key = str(stmt.attr_key)
         if key == "thread_extent":
             self._bind_launch(str(stmt.node.thread_tag), stmt.node.var, stmt.value)
         elif key == "kWarpSpecializationScope":
             self.ws = True
-        self._stmt(stmt.body, actor, out)
+        self._stmt(node.child("body"), actor, out)
 
-    def _for(self, loop: Any, actor: Any, out: List[Any]) -> None:
+    def _for(self, tree: StatementNode, actor: Any, out: List[Any]) -> None:
+        loop = tree.statement
         tirx = self.tirx
         if loop.kind == tirx.ForKind.THREAD_BINDING:
             self._bind_launch(str(loop.thread_binding.thread_tag), loop.loop_var, loop.extent)
-            self._stmt(loop.body, actor, out)
+            self._stmt(tree.child("body"), actor, out)
             return
         if self._element_nest(loop):
-            self._parallel(loop, actor, out)
+            self._parallel(tree, actor, out)
             return
         start = self.env.const(loop.min, "loop start of %s" % loop.loop_var.name)
         extent = self._trips(loop)
@@ -891,7 +730,7 @@ class _Walker:
             return
         self.env.analyzer.bind(loop.loop_var, _tvm().ir.Range.from_min_extent(
             start, extent if isinstance(extent, int) else extent.expr))
-        if self._slot_select(loop, actor, out):
+        if self._slot_select(tree, actor, out):
             return
         annotations = {str(k): v for k, v in (loop.annotations or {}).items()}
         stages = annotations.get("tl_pipelined_num_stages")
@@ -905,7 +744,7 @@ class _Walker:
         counters = self._counters(loop, start)
         node = LoopN(name, extent, int(stages) if stages is not None else None)
         body: List[Any] = []
-        self._stmt(loop.body, actor, body)
+        self._stmt(tree.child("body"), actor, body)
         for var in counters:
             self.env.loads.pop(var, None)
         self.loop_stack.pop()
@@ -989,14 +828,17 @@ class _Walker:
                     found.append(stmt.buffer.data)
         return found
 
-    def _slot_select(self, loop: Any, actor: Any, out: List[Any]) -> bool:
+    def _slot_select(self, tree: StatementNode, actor: Any, out: List[Any]) -> bool:
         """``for s in range(S): if stage == s: X`` executes X once with ``s := stage``."""
 
         tirx = self.tirx
-        body = list(loop.body.seq) if isinstance(loop.body, tirx.SeqStmt) else [loop.body]
+        loop = tree.statement
+        body_tree = tree.child("body")
+        body = [child for _role, child in body_tree.children] if body_tree.kind == "sequence" else [body_tree]
         var = loop.loop_var
         guarded = []
-        for stmt in body:
+        for node in body:
+            stmt = node.statement
             if not isinstance(stmt, tirx.IfThenElse) or stmt.else_case is not None or not isinstance(stmt.condition, tirx.EQ):
                 return False
             cond = stmt.condition
@@ -1006,7 +848,7 @@ class _Walker:
                 selector = cond.b
             else:
                 return False
-            guarded.append((selector, stmt.then_case))
+            guarded.append((selector, node.child("then")))
         if not guarded:
             return False
         self.env.vmap[var] = guarded[0][0]
@@ -1015,36 +857,38 @@ class _Walker:
         del self.env.vmap[var]
         return True
 
-    def _if(self, stmt: Any, actor: Any, out: List[Any]) -> None:
+    def _if(self, node: StatementNode, actor: Any, out: List[Any]) -> None:
+        stmt = node.statement
         if self.thread_var is not None and self._refers([self.env.subst(stmt.condition)], self.thread_var) \
                 and self._element_body(stmt.then_case) \
                 and (stmt.else_case is None or self._element_body(stmt.else_case)):
-            self._predicated(stmt, actor, out)
+            self._predicated(node, actor, out)
             return
         interval = self._thread_interval(stmt.condition)
         if interval is not None:
             self.ws = True
-            self._stmt(stmt.then_case, interval, out)
+            self._stmt(node.child("then"), interval, out)
             if stmt.else_case is not None:
                 lo, hi = interval
                 rest = (hi, self.thread_extent) if lo == 0 else ((0, lo) if hi == self.thread_extent else None)
                 if rest is None:
                     raise Refusal("THREAD_PARTITION_UNSUPPORTED", "else branch of a two-sided thread range")
-                self._stmt(stmt.else_case, rest, out)
+                self._stmt(node.child("else"), rest, out)
             return
         cond = self.env.subst(stmt.condition)
         if isinstance(cond, self.tirx.IntImm):
             branch = stmt.then_case if int(cond.value) else stmt.else_case
             if branch is not None:
-                self._stmt(branch, actor, out)
+                self._stmt(node.child("then" if int(cond.value) else "else"), actor, out)
             return
         raise Refusal("BRANCH_UNSUPPORTED", "condition %s is neither a thread range nor constant" % cond)
 
-    def _predicated(self, stmt: Any, actor: Any, out: List[Any]) -> None:
+    def _predicated(self, node: StatementNode, actor: Any, out: List[Any]) -> None:
         """Element statements under a thread predicate run on the selected threads; the selection
         must be an arithmetic progression (``tx == 0``, ``tx % 32 == 31``, ``tx < 64``)."""
 
         tirx = self.tirx
+        stmt = node.statement
         lo, hi = actor if actor is not None else (0, self.thread_extent)
         base = self.thread_select
         candidates = range(lo, hi) if base is None else [base[0] + base[1] * k for k in range(base[2])]
@@ -1055,15 +899,15 @@ class _Walker:
             if not isinstance(value, tirx.IntImm):
                 raise Refusal("BRANCH_UNSUPPORTED", "condition %s depends on more than the thread index" % cond)
             (chosen if int(value.value) else rest).append(t)
-        for selection, body in ((chosen, stmt.then_case), (rest, stmt.else_case)):
-            if body is None or not selection:
+        for selection, role in ((chosen, "then"), (rest, "else")):
+            if (role == "else" and stmt.else_case is None) or not selection:
                 continue
             step = selection[1] - selection[0] if len(selection) > 1 else 1
             if any(t != selection[0] + k * step for k, t in enumerate(selection)):
                 raise Refusal("BRANCH_UNSUPPORTED", "threads selected by %s are not evenly spaced" % cond)
             self.thread_select = (selection[0], step, len(selection))
             try:
-                self._stmt(body, actor, out)
+                self._stmt(node.child(role), actor, out)
             finally:
                 self.thread_select = base
 
@@ -1310,37 +1154,38 @@ class _Walker:
         tirx.stmt_functor.post_order_visit(tirx.Evaluate(value), visit)
         return bool(found)
 
-    def _parallel(self, loop: Any, actor: Any, out: List[Any]) -> None:
+    def _parallel(self, loop: StatementNode, actor: Any, out: List[Any]) -> None:
         stores: List[Tuple[Any, Any, List[Tuple[Any, int, str]]]] = []
         self._flatten(loop, None, [], stores)
         for store, value, lanes in stores:
             self._elementwise(store, value, lanes, actor, out)
 
-    def _flatten(self, stmt: Any, cond: Any, lanes: List[Tuple[Any, int, str]],
+    def _flatten(self, node: StatementNode, cond: Any, lanes: List[Tuple[Any, int, str]],
                  stores: List[Tuple[Any, Any, List[Tuple[Any, int, str]]]]) -> None:
         """Element stores with their lanes; ``if`` becomes a predicated store (both paths issue in SIMT)."""
 
         tirx = self.tirx
+        stmt = node.statement
         if isinstance(stmt, tirx.For):
             extent = self.env.const(stmt.extent, "element loop extent of %s" % stmt.loop_var.name)
             self.env.analyzer.bind(stmt.loop_var, _tvm().ir.Range.from_min_extent(0, max(extent, 1)))
             if self.env.const(stmt.min, "element loop start") != 0:
                 self.env.vmap[stmt.loop_var] = stmt.loop_var + stmt.min
             kind = "parallel" if stmt.kind == tirx.ForKind.PARALLEL else "serial"
-            self._flatten(stmt.body, cond, lanes + [(stmt.loop_var, extent, kind)], stores)
+            self._flatten(node.child("body"), cond, lanes + [(stmt.loop_var, extent, kind)], stores)
         elif isinstance(stmt, tirx.SeqStmt):
-            for child in stmt.seq:
+            for _role, child in node.children:
                 self._flatten(child, cond, lanes, stores)
         elif type(stmt).__name__ in ("LetStmt", "Bind"):
             self.env.vmap[stmt.var] = stmt.value
             if getattr(stmt, "body", None) is not None:
-                self._flatten(stmt.body, cond, lanes, stores)
+                self._flatten(node.child("body"), cond, lanes, stores)
         elif isinstance(stmt, tirx.IfThenElse):
             c = stmt.condition if cond is None else tirx.And(cond, stmt.condition)
-            self._flatten(stmt.then_case, c, lanes, stores)
+            self._flatten(node.child("then"), c, lanes, stores)
             if stmt.else_case is not None:
                 n = tirx.Not(stmt.condition)
-                self._flatten(stmt.else_case, n if cond is None else tirx.And(cond, n), lanes, stores)
+                self._flatten(node.child("else"), n if cond is None else tirx.And(cond, n), lanes, stores)
         elif isinstance(stmt, tirx.BufferStore):
             value = stmt.value
             if cond is not None:

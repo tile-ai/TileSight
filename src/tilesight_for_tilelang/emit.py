@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 from .errors import Refusal
-from .translate import Buf, CtaTrips, Op, Program, Slice
+from .semantics.contracts import Buf, CtaTrips, Op, Program, Slice
 
 
 def _count(shape: Tuple[int, ...]) -> int:

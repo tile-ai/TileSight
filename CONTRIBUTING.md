@@ -14,8 +14,13 @@ python -m pytest tests
   refuse with a code and the missing fact; if an approximation is unavoidable,
   write it into the program notes.
 - A lowering that fails is a refusal, not a fallback.
-- Profiling runs no compiler: TileLang lowers the kernel, TileSight decides the
-  rest (registers and residency included). `nvcc` belongs to NCU capture only.
+- Model analysis may run TileLang lowering, but must not invoke device compilers
+  such as `nvcc` or `ptxas`. Device compilation belongs to explicit runtime
+  collection. Some catalog fixture builders currently enter JIT compilation;
+  these are known entry-point failures, not evidence of a compiler-free scan.
+- The adapter collects and interprets execution-environment evidence and uses
+  TileSight's resource capabilities for residency estimation and composition.
+  Declared-storage estimates are not final compiler register allocations.
 - Do not change expected numbers in `tests/test_examples.py` to absorb an
   unexplained change; explain it first.
 - After a translator change, rerun `python -m tools.tileops_cases.run coverage`
@@ -25,14 +30,44 @@ python -m pytest tests
 
 ## Layout
 
+The proposed parser refactor and its review gates are described in
+[Structured semantic analysis plan](docs/structured-semantics-plan.md).
+The module layout below describes the current implementation, not the proposal.
+
 | Module | Responsibility |
 |---|---|
 | `entry.py` | resolve a file, factory and specialization into one PrimFunc |
 | `capture.py` | the one lowering, the planned snapshot and device launch facts |
 | `translate.py` | planned IR to a neutral tile program |
+| `semantics/contracts.py` | shared neutral-program data structures |
+| `semantics/structure.py` | statement tree and unevaluated source facts |
+| `semantics/context.py` | shared expression evaluation for translation |
 | `emit.py` | neutral program to TileSight `KernelBuilder` calls |
 | `residency.py` | resident CTAs per SM from TileSight's declared-storage checks |
 | `backend.py` | the pinned TileSight checkout, analysis and resident-CTA composition |
 | `api.py`, `cli.py` | `Profile`, the JSON payload, the command line |
 | `diagnose.py`, `report.py` | diagnoses and report files |
 | `ncu.py`, `driver.py`, `joint.py` | NCU capture and import, the capture driver, joint analysis |
+
+## Temporary development guards
+
+Use the literal marker `dev_guard` for temporary migration and non-regression
+checks introduced during development:
+
+- Test functions: `test_dev_guard_<behavior>`.
+- Helper functions and fixtures: `dev_guard_<purpose>`.
+- Test files: `tests/dev_guards/test_dev_guard_<area>.py`.
+- Supporting files remain under `tests/dev_guards/`; production code must not
+  import this directory or depend on its checks.
+
+Each guard must have a docstring identifying its purpose, the development step
+it protects, and the condition for removal or promotion to a permanent test.
+Existing temporary checks must adopt this convention when identified; do not
+rename permanent tests merely because they prevent regressions.
+
+Before release, search for `dev_guard` and review every result. Remove obsolete
+guards, promote useful behavior checks into the regular test suite, or explicitly
+retain a guard with a reason. Promotion removes the temporary prefix and moves
+the test out of `tests/dev_guards/`. Never bulk-delete by name alone. Production
+input validation, semantic completeness checks, and permanent regression tests
+are not temporary guards and must remain enabled.

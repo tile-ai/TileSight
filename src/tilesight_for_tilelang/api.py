@@ -23,7 +23,8 @@ from .emit import build
 from .entry import KernelRequest, resolve
 from .errors import Refusal
 from .residency import Residency, solve as solve_residency
-from .translate import LoopN, Op, Program, translate
+from .semantics.contracts import LoopN, Op, Program
+from .translate import translate
 
 SCHEMA = "tilesight-tilelang-profile/v1"
 
