@@ -19,11 +19,12 @@ from typing import Any, Dict, List, Mapping, Optional
 from . import backend
 from .capture import Capture, capture
 from .diagnose import POLICY, diagnose, loop_service
-from .emit import build
+from .emit import emit_program
 from .entry import KernelRequest, resolve
 from .errors import Refusal
 from .residency import Residency, solve as solve_residency
-from .semantics.contracts import LoopN, Op, Program
+from .semantics.contracts import EmittedProgram, LoopN, Op, Program
+from .semantics.emission import emitted_payload, source_payload, with_residency
 from .translate import translate
 
 SCHEMA = "tilesight-tilelang-profile/v1"
@@ -45,6 +46,7 @@ class Profile:
     observation: Optional[Dict[str, Any]] = None   # joint analysis: measured facts, adopted inputs, steps
     baseline_s: Optional[float] = None               # estimate from compile facts alone (joint analysis)
     notes: List[str] = field(default_factory=list)
+    emitted: Optional[EmittedProgram] = None
 
     @property
     def result(self) -> Any:
@@ -80,6 +82,8 @@ class Profile:
                                 "storage_per_cta_bytes": dict(r.storage_per_cta),
                                 "capacity_per_sm_bytes": dict(r.capacity_per_sm),
                                 "unchecked_register_buffers": list(r.unchecked_registers)}
+        if self.emitted is not None:
+            out["emission"] = emitted_payload(self.emitted)
         if self.estimate is not None:
             out.update(_analysis_payload(self))
         if self.observation is not None:
@@ -115,25 +119,56 @@ def _comparison(profile: "Profile", payload: Dict[str, Any]) -> List[Dict[str, A
 
 
 def _program_payload(program: Program) -> Dict[str, Any]:
+    from .semantics.accesses import access_payload, participation_payload
     def item(x: Any) -> Dict[str, Any]:
         if isinstance(x, LoopN):
             return {"loop": x.name, "trips": x.trips if isinstance(x.trips, int) else str(x.trips), "stages": x.stages,
                     "prologue": [item(y) for y in x.prologue], "body": [item(y) for y in x.body],
                     "epilogue": [item(y) for y in x.epilogue],
                     "issue_order": {k: list(v) for k, v in x.issue_order.items()},
-                    "barriers": [list(h) for h in x.hints]}
+                    "barriers": [list(h) for h in x.hints],
+                    "state_dependencies": [{"scope": [s.node_id for s in state.scope],
+                                            "storage_id": state.storage_id, "value": state.value,
+                                            "reader": state.reader, "writers": list(state.writers),
+                                            "relation": state.relation, "first_entry_required": state.first_entry_required,
+                                            "iteration_distance": state.iteration_distance, "status": state.status,
+                                            "participation": participation_payload(state.participation),
+                                            "writer_participation": [participation_payload(d) for d in state.writer_participation]}
+                                           for state in x.state_dependencies],
+                    "sources": [s.node_id for s in x.sources],
+                    "transformation_sources": [s.node_id for s in x.transformation_sources]}
         op: Op = x
         def side(value: Any) -> Any:
             return value if isinstance(value, (str, type(None))) else {"tensor": value.tensor, "items": [list(i) for i in value.items]}
         return {"op": op.name, "kind": op.kind, "role": op.actor, "window": op.window, "src": side(op.src),
                 "dst": side(op.dst), "engine": op.engine, "inputs": list(op.inputs), "output": op.output,
-                "work_per_element": [list(w) for w in op.ops]}
+                "work_per_element": [list(w) for w in op.ops], "sources": [s.node_id for s in op.sources],
+                "accesses": [access_payload(access) for access in op.accesses],
+                "call_facts": None if op.call_facts is None else {
+                    "name": op.call_facts.name, "arguments": list(op.call_facts.arguments),
+                    "resolved_arguments": [str(value) for value in op.call_facts.operands],
+                    "annotations": {key: str(value) for key, value in op.call_facts.annotations}},
+                "initialization": None if op.initialization is None else {
+                    "loop": op.initialization.loop.node_id, "predicate": op.initialization.predicate,
+                    "rule": op.initialization.rule}}
     return {
         "tensors": {n: {"shape": list(t.shape), "dtype": t.dtype, "source": t.source,
                         "view": None if t.view is None else list(t.view)} for n, t in program.tensors.items()},
         "buffers": {n: {"storage": b.storage, "shape": list(b.shape), "dtype": b.dtype, "slots": b.slots,
                         "carried": b.carried} for n, b in program.buffers.items()},
         "items": [item(x) for x in program.items],
+        "transformation_sources": [s.node_id for s in program.transformation_sources],
+        "call_sites": [{"source": source.node_id, "name": facts.name, "arguments": list(facts.arguments),
+                        "resolved_arguments": [str(value) for value in facts.operands],
+                        "annotations": {key: str(value) for key, value in facts.annotations}}
+                       for source, facts in program.call_sites],
+        "effects": [{"call": e.call, "category": e.category, "arguments": list(e.arguments),
+                     "resolved_arguments": list(e.resolved_arguments),
+                     "loop_sources": [source.node_id for source in e.loop_sources],
+                     "source": e.source.node_id if e.source else None, "loops": list(e.loops),
+                     "threads": e.threads, "predicate": e.predicate, "treatment": e.treatment,
+                     "logical_lanes": [list(lane) for lane in e.logical_lanes], "thread_selection": e.thread_selection}
+                    for e in program.effects],
     }
 
 
@@ -160,6 +195,7 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
             "service_per_iteration_s": loop_service(single, path) if ii is not None else {},
         })
     ops = []
+    source_by_path = {} if profile.emitted is None else {s.path: source_payload(s) for s in profile.emitted.sources}
     for path in single.ops:
         op = single.ops[path]
         group = op.cost_groups[0] if op.cost_groups else None
@@ -167,7 +203,7 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
                     "executed_bytes": op.executed_bytes,
                     "latency_s": None if group is None else group.completion_latency_s,
                     "service_s": {} if group is None else {r: s for r, s in group.service_s},
-                    "traffic": _traffic(op.traffic_total)})
+                    "traffic": _traffic(op.traffic_total), "source": source_by_path.get(path)})
     payload = {
         "estimate": {"kernel_body_s": est.kernel_body_s, "upper_s": est.upper_s, "composition": est.composition,
                      "compile_facts_only_s": profile.baseline_s,
@@ -185,8 +221,11 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
 def builder(profile: Profile) -> Any:
     """``residency -> tilesight Program`` for this profile's translated kernel."""
 
-    program, sight, mechanisms = profile.program, profile.tilesight.sight, profile.capture.device.mechanisms
-    return lambda residency: build(program, sight, residency=residency, mechanisms=mechanisms)
+    if profile.emitted is None:
+        profile.emitted = emit_program(profile.program, profile.tilesight.sight, residency=1,
+                                       mechanisms=profile.capture.device.mechanisms)
+    emitted = profile.emitted
+    return lambda residency: with_residency(emitted, residency)
 
 
 def _request(kernel: KernelRequest) -> Dict[str, Any]:

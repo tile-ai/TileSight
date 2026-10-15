@@ -36,20 +36,29 @@ refusal code, never as a time.
 
 ## Coverage
 
-`coverage.csv` lists the status of all 273 cases with TileLang 0.1.14, TileSight
-`75428c4` and the `H200_SXM` / `set_to_microbench` architecture: 148 complete,
-119 refused, 6 failed while building the kernel (the builders need a CUDA build
-of PyTorch, an SM80+ target object, or a compiler header the host lacks).
+`coverage.csv` lists the status of all 273 cases with TileLang 0.1.12, TileSight
+`75428c4` and the `H200_SXM` / `set_to_microbench` architecture: 130 complete,
+137 refused, six failed while building the kernel (2026-10-15, R1a).
+The original baseline had 148 complete cases; structured-semantics checks reduced
+that to 127 by rejecting 21 additional unsupported access/state projections.
+R1a recovers the three fixed All, Any and CountNonzero edge-reduction cases
+through proved lazy global-read domains, without changing any catalog inputs.
+These are adapter boundaries, not declarations that those kernels are invalid.
+See [validation](../../docs/validation.md) for review status and test scope.
 
 | Refusal | Cases | Typical construct |
 |---|---:|---|
-| `INDEX_UNSUPPORTED` | 45 | windowed (pooling, convolution) reads, data-dependent gathers, nested grid splits |
-| `BRANCH_UNSUPPORTED` | 22 | branches on the CTA index or on data |
+| `ACCESS_REGION_UNSUPPORTED` | 23 | unproved partial, composite or broadcast access coverage |
+| `INDEX_UNSUPPORTED` | 21 | unsupported index expressions and projections |
+| `BRANCH_UNSUPPORTED` | 18 | unresolved conditional structure |
 | `KERNEL_COUNT_UNSUPPORTED` | 14 | one source lowering to several device kernels |
-| `PARALLEL_UNSUPPORTED` | 10 | per-thread state inside `T.Parallel`, conflicting writes |
-| `OPERATION_UNSUPPORTED` | 10 | atomics, random numbers, tile `cumsum`, global-to-global copy |
-| `GEMM_LAYOUT_UNSUPPORTED` | 8 | GEMM with transposed A (not expressible in TileSight's builder) |
-| others | 10 | |
+| `TARGET_ACCESS_PREDICATE_UNSUPPORTED` | 13 | conditional access domains without a supported target projection |
+| `EXPRESSION_DOMAIN_UNSUPPORTED` | 9 | expression guards outside the proved one-axis interval domain |
+| `CALL_EFFECT_UNSUPPORTED` | 8 | reachable calls without supported effect interpretation |
+| `PARALLEL_UNSUPPORTED` | 8 | unsupported parallel structure |
+| `PARALLEL_STATE_UNSUPPORTED` | 6 | parallel private-state interpretation |
+| `TARGET_STATE_VERSION_UNSUPPORTED` | 5 | state versions not preserved by the target operation |
+| others | 12 | see the individual refusal records |
 
 Estimates in the table are model output for regression tracking, not accuracy
 claims.

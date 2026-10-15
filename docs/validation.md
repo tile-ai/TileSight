@@ -1,6 +1,163 @@
 # Validation
 
-## Examples against NCU
+## Guarded global read recovery, R1a (2026-10-15)
+
+This bounded stage recovers lazy, zero-origin prefix reads from global memory.
+It does not admit arbitrary guarded accesses, selected on-chip reads or shared
+definitions with multiple consumers. The design and corrective ownership gate
+passed independent plan/code review before the second frozen run below.
+Independent result review approved the scoped stage with no remaining blocking
+semantic or numerical regression finding. This is not byte-identical generated
+code or fresh runtime-accuracy acceptance.
+
+| Check | Result |
+|---|---|
+| Full test suite | 396 passed, two historical observation-version skips; 114.64 seconds |
+| Focused guarded-read suite | 47 passed, including all three unchanged catalog targets |
+| Representative examples | Five complete JSON, HTML, CSV and Perfetto bundles; model payloads unchanged except relocated request paths |
+| Full fixed catalog | 130 complete, 137 refused, six construction failures; 443.81 seconds |
+| Existing successes | All 127 remain complete with exactly unchanged latency |
+| Strict successful report comparison | 126 identical; one differs only in generated CUDA source hash |
+| Catalog identity | All 273 case identities unchanged |
+| Frozen source | All 406 files unchanged throughout tests, examples, catalog scan and comparison |
+
+The recovered cases are `all-edge-f16-2x8192x64`,
+`any-edge-f16-2x8192x64`, and `count_nonzero-edge-f16-2x8192x64`.
+They retain 128 source reads/conversions per CTA, full comparison/selection
+work, and the 256-wide final reduction. Whole-grid global input reads are
+2,097,152 bytes. No case parameters or upstream kernels were changed.
+
+The byte-exact comparison command returned failure for AdaLayerNorm's generated
+CUDA digest. Independent forensic reproduction matched both exact digests by
+swapping only use-site names of two scratch pointers with identical addresses
+(`buf_dyn_shmem + 2048`); declarations and all other bytes were unchanged.
+The mismatch is retained, not normalized away. Six already-refused reports also
+have generated-source digest differences; this investigation does not establish
+their equivalence. Runtime observation matching remains strict.
+
+The first frozen R1a run remains unaccepted: result review found duplicated work
+when a guarded definition had multiple consumers. The corrective implementation
+refuses that unsupported ownership pattern rather than duplicating operations.
+The second frozen source digest is
+`57471dfa295bfa23300f733dd9336e53a7f9ab2415054992f5afce9fce52307d`.
+TileLang, TileSight and TileOps revisions are unchanged from the baseline below.
+This run includes synthetic joint-interface tests but no new GPU measurements
+or matched real-observation joint acceptance. Changed refusal diagnostics are
+not counted as recovered cases.
+
+## Structured-semantics final read-only validation (2026-10-14)
+
+Development gates through Step 4b2 r6, mechanical module extraction and report
+presentation closure passed independent review before this run. The frozen
+implementation uses TileLang 0.1.12, TileSight
+`75428c41b7a1127497151a3db4316a1223d342cf`, and the 273-case TileOps catalog at
+`ec7637d9bc886aceb861a4c99782ac9b42c614cf`. No implementation, test expectation or
+case configuration was changed during final validation.
+
+| Check | Result |
+|---|---|
+| Full test suite | 349 passed; two historical observation-version skips; 90.53 seconds |
+| Representative examples | Five complete JSON, HTML, CSV and Perfetto bundles |
+| Catalog integrity | 273 unique cases; exact catalog identity and case set preserved |
+| Full catalog | 127 complete, 140 refused, six existing construction failures; 453.13 seconds |
+| Successful latency comparison against accepted r6 | All 127 exactly unchanged |
+| Paired report comparison | 267 reports: 259 identical; eight differ only in generated CUDA source hash |
+| Existing CSV comparison | All 524 files unchanged; two compiler-plan evidence tables added |
+| Frozen source | All 402 files unchanged throughout tests, examples, scan and parser timing |
+
+The final independent review found no new blocking semantic or regression
+finding. This accepts the scoped refactor and its declared boundaries; it is
+not full-catalog coverage or fresh measured-accuracy acceptance.
+
+### Coverage and remaining findings
+
+The original baseline had 148 successful cases. This baseline's 127 are **case
+counts, not operator counts**, and do not represent a coverage increase. The
+21 additional refusals expose 17 unsupported access/predicate projections and
+four implicit-accumulator state-version projections. These are adapter
+limitations, not evidence that those kernels are invalid. The per-case reasons
+are retained in [the coverage table](../tools/tileops_cases/coverage.csv).
+
+The six construction failures are the same cases and failure categories as r6.
+Four diagnostic texts differ only in temporary/checkout paths and bounded
+traceback truncation. All 267 `kernel.tir.txt` files and report planned-IR
+digests match. Eight generated-CUDA hashes vary on already refused cases; their
+original values remain in the receipts. This run does not prove every such
+variation benign or weaken the joint path's source-identity checks.
+
+Five synthetic joint-interface tests verify reuse of the emitted Program,
+feedback and report generation; they are not GPU measurements. Two real
+historical Sum-observation tests retain their TileLang 0.1.14 versus 0.1.12
+identity mismatch and skip. Consequently, matched real-observation joint
+revalidation remains outstanding. No new NCU or CUPTI collection was performed.
+
+Relative to Step 4b1, accepted r6 adds necessary protocol constraints. Catalog
+GQA changes from 643.2124976974134 to 643.3078033733558 microseconds (+0.014817%)
+with selected II unchanged; the change is in loop-boundary composition. Basic
+GEMM's recurrence bound changes without changing selected II or final latency.
+BMM's final latency remains 3492.6980375383196 microseconds. Mechanical extraction
+and presentation closure add no further numerical change.
+
+### Example regression values (also unchanged in R1a)
+
+| Example | Model latency (microseconds) |
+|---|---:|
+| `gemm` | 1399.525955 |
+| `gemm_pipelined` | 1399.525955 |
+| `gqa` | 448.343187 |
+| `gelu` | 67.970194 |
+| `sum` | 36.049200 |
+
+These are model regression values, not new measured-accuracy results. JSON,
+HTML and CSV values and source attribution were independently checked; all five
+Perfetto traces parse and retain finite, nonnegative duration events. Compiler
+plan witnesses are rendered from the same JSON values in HTML and CSV, including
+their limited physical-schedule and boundary-cost claims.
+
+### Parser performance observation
+
+Separate processes on the same environment ran one warmup and three timed
+`translate` calls on each captured input. The table records median milliseconds;
+it excludes lowering, Program emission, protocol proof and TileSight analysis.
+
+| Input | Accepted r6 | Final frozen tree | Normalized operations / loops |
+|---|---:|---:|---:|
+| GEMM, K=8192 | 26.234 | 25.566 | 6 / 1 |
+| GQA | 214.523 | 201.181 | 42 / 1 |
+| GELU | 12.287 | 11.519 | 3 / 0 |
+| Sum | 9.853 | 9.324 | 5 / 0 |
+| GEMM, K=16384 | 26.613 | 25.428 | 6 / 1 |
+| GEMM, K=32768 | 26.798 | 25.500 | 6 / 1 |
+
+Input planned-IR digests and normalized structure match between both versions.
+GEMM retains six operations and one loop at 128, 256 and 512 iterations. This
+checks normalized output size, not every temporary internal data structure.
+Three samples are a lightweight observation, not a statistically established
+speedup or a general parser complexity guarantee.
+
+### Reproducibility receipt
+
+The tested adapter has base commit `b0c72edd2af36a8ef881f484bfb294fba3ed4b04`
+plus the reviewed, uncommitted development snapshot. The base commit alone is
+not its identity. Detailed artifacts are retained outside the repository under
+`tilesight-final-acceptance-W3Hl2C9D` on the validation host:
+
+- Full source archive SHA-256:
+  `b91f5095a0b20b359c99998607eac6be901224b5ba9ad9d9385685b0b734af3d`.
+- Frozen 402-file manifest digest:
+  `ec4713009aaa39690c7f317ce0a4383bf0f057ef346178fc2188debbdfbfeef6`.
+- Full tracked patch, 51-file source/test digest manifest, acceptance commands,
+  logs, all-field comparison, per-case reports and separate parser timing logs.
+
+The working-tree validation summary and coverage table are updated from those
+read-only results after the run; the frozen source archive is not rewritten.
+See the [review plan](structured-semantics-plan.md) for the development gates.
+
+The measurements and historical comparisons below predate this refactor.
+They are retained for reference, not presented as new measurements or validation
+of a subsequently changed model. No NCU collection is part of this refactor.
+
+## Historical examples against NCU
 
 Measurements: one NVIDIA H200 NVL (132 SMs, driver 610.43.02), Nsight Compute
 2025.3, application replay, five warm-up launches, no clock or cache control,
@@ -20,8 +177,9 @@ TileSight's.
 | `gelu` | 24 / 12 | 67.97 µs | 67.97 µs (1.714 GHz) | 67.91 µs | 64.82 µs | 76.35 µs | −15.1% |
 | `sum` | 7 / 6 | 36.05 µs | 36.05 µs (1.769 GHz) | 36.85 µs | 37.90 µs | 37.89 µs | +0.0% |
 
-The residency is TileSight's, from the storage it counts; profiling runs no
-compiler. It is above the hardware's for four of the five kernels:
+The residency is TileSight's, from the storage it counts; model profiling runs
+TileLang lowering but no device compiler or register allocator. In this
+historical measurement it is above the hardware's for four of the five kernels:
 
 - the GEMMs declare 96 KiB of fragments and 96 KiB of shared memory per CTA,
   which fit twice; the compiled kernels use 240 and 168 registers per thread
@@ -86,11 +244,12 @@ because of the residency, L2 and latency terms above, which are missing rather
 than added elsewhere; with measured traffic and residency the GEMM error falls
 to 4%.
 
-## TileOps cases
+## Historical TileOps baseline
 
-`python -m tools.tileops_cases.run coverage` over the 273 cases: 148 complete,
-119 refused, 6 failed while building the kernel (see
-[the suite README](../tools/tileops_cases/README.md) and `coverage.csv`).
+The original frozen baseline scan over the 273 cases recorded 148 complete,
+119 refused and six construction failures. These are historical results,
+not the contents of the current `coverage.csv`; the current table and suite
+README describe the current recovery-stage result reported above.
 
 The middle-IR path of version 0.4.0 completes 195 of the same cases (its code at
 `2b5435c` with TileLang 0.1.12; its pinned TileSight revision `7dd2179` is not

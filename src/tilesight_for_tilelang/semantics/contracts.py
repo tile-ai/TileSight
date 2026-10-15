@@ -8,6 +8,36 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
+class ThreadDomain:
+    """One contiguous half-open physical thread interval, possibly empty."""
+
+    start: int
+    stop: int
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.stop < self.start:
+            raise ValueError("invalid thread domain [%s, %s)" % (self.start, self.stop))
+
+    @property
+    def empty(self) -> bool:
+        return self.start == self.stop
+
+    def intersect(self, start: int, stop: int) -> "ThreadDomain":
+        lower = min(self.stop, max(self.start, start))
+        upper = max(lower, min(self.stop, stop))
+        return ThreadDomain(lower, upper)
+
+    def without(self, other: "ThreadDomain") -> Tuple["ThreadDomain", ...]:
+        selected = self.intersect(other.start, other.stop)
+        if self.empty:
+            return ()
+        if selected.empty:
+            return (self,)
+        return tuple(domain for domain in (ThreadDomain(self.start, selected.start),
+                                           ThreadDomain(selected.stop, self.stop)) if not domain.empty)
+
+
+@dataclass(frozen=True)
 class SourceRef:
     """A statement occurrence within one planned-IR snapshot, not a lowering ID."""
 
@@ -39,6 +69,345 @@ class StatementNode:
         return dict(self.attributes).get(name, default)
 
 
+@dataclass(frozen=True)
+class ScalarRecurrence:
+    """One proved, unconditional private-scalar update per temporal iteration."""
+
+    loop: SourceRef
+    update: SourceRef
+    buffer: Any = field(compare=False, repr=False)
+    initial: Any = field(compare=False)
+    delta: int
+
+
+@dataclass(frozen=True)
+class ElementStatement:
+    """A deferred element store together with its definition-time context."""
+
+    statement: Any = field(compare=False, repr=False)
+    value: Any = field(compare=False, repr=False)
+    lanes: Any = field(compare=False, repr=False)
+    context: Any = field(compare=False, repr=False)
+    source: SourceRef
+    predicate: Any = field(default=None, compare=False, repr=False)
+    guards: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    event_id: Optional[int] = field(default=None, compare=False)
+    participation: Any = field(default=None, compare=False, repr=False)
+    scope: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class ElementDefinition:
+    """A lexical definition occurrence, retained before expression substitution."""
+
+    statement: Any = field(compare=False, repr=False)
+    context: Any = field(compare=False, repr=False)
+    definition: Any = field(compare=False, repr=False)
+    lanes: Tuple[Any, ...] = field(compare=False, repr=False)
+    source: SourceRef
+    participation: Any = field(compare=False, repr=False)
+    scope: Any = field(compare=False, repr=False)
+    event_id: Optional[int] = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class DefinitionUse:
+    """An original variable use; parent links are not arithmetic consumers."""
+
+    variable: Any = field(compare=False, repr=False)
+    source: SourceRef
+    role: str
+    parent: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class DefinitionOwnershipPlan:
+    """Admission evidence only; this record does not emit or price work."""
+
+    group: SourceRef
+    definitions: Tuple[ElementDefinition, ...]
+    consumers: Tuple[SourceRef, ...]
+    stable_through: SourceRef
+    rule: str = "same_domain_stable_global_reads_disjoint_full_writes"
+
+
+@dataclass(frozen=True)
+class DefinitionOperand:
+    """A proved definition's value operand, not a replacement address fact."""
+
+    variable: Any = field(compare=False, repr=False)
+    definition: Any = field(compare=False, repr=False)
+    symbol: Any = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class MaterializedValue:
+    """A projected symbol is either a produced tile or an inline scalar fact."""
+
+    buffer: Any = field(default=None, compare=False, repr=False)
+    access: Any = field(default=None, compare=False, repr=False)
+    scalar: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class DefinitionMaterializationStep:
+    """Products owned by one original binding/store occurrence, in source order."""
+
+    record: Any = field(compare=False, repr=False)
+    treatment: str
+    lanes: Tuple[Any, ...] = field(compare=False, repr=False)
+    products: Tuple[Any, ...] = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class DefinitionMaterializationPlan:
+    """A proved common value layout and its ordered neutral products."""
+
+    ownership: DefinitionOwnershipPlan
+    shape: Tuple[int, ...]
+    coordinates: Tuple[Any, ...] = field(compare=False, repr=False)
+    steps: Tuple[DefinitionMaterializationStep, ...]
+
+
+@dataclass(frozen=True)
+class SourceBuffer:
+    """Physical storage identity and declaration, independent of SSA values."""
+
+    storage_id: str
+    scope: str
+    dtype: str
+    shape: Tuple[int, ...]
+    strides: Tuple[str, ...] = ()
+    element_offset: str = "0"
+    synthetic: bool = False
+    data: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class EvaluationDefinition:
+    """Immutable provenance of a value definition, not another value resolver."""
+
+    value: Any = field(compare=False, repr=False)
+    ranges: Tuple[Any, ...] = field(compare=False, repr=False)
+    parents: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    scope: Any = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class ExpressionOccurrence:
+    """One evaluation occurrence before arithmetic CSE or load merging."""
+
+    expression: Any = field(compare=False, repr=False)
+    guards: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+
+
+@dataclass
+class DefinitionConsumption:
+    """Ownership evidence; retains the immutable witness, not a value table."""
+
+    definition: EvaluationDefinition
+    element_consumers: int = 0
+    external: bool = False
+    guarded: bool = False
+
+
+@dataclass(frozen=True)
+class LaneIntervals:
+    """Union of half-open intervals on one logical lane; axis -1 means full."""
+
+    axis: int
+    intervals: Tuple[Tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
+class ParticipationDomain:
+    """A symbolic execution domain, never a collection of per-thread graphs."""
+
+    temporal: Tuple[str, ...] = ()
+    work_coordinates: Tuple[Tuple[str, int], ...] = ()
+    logical_lanes: Tuple[Tuple[str, int, str], ...] = ()
+    physical_threads: Optional[Tuple[int, int]] = None
+    thread_selection: Optional[Tuple[int, int, int]] = None
+    predicates: Tuple[str, ...] = ()
+    lane_bindings: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    coordinate_bindings: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    predicate_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    guard_facts: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    physical_binding: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class AccessFact:
+    """One generated operation's access, not every access of its source statement."""
+
+    storage: SourceBuffer
+    value: str
+    mode: str
+    indices: Tuple[str, ...]
+    normalized_indices: Tuple[str, ...]
+    extents: Tuple[int, ...]
+    participation: ParticipationDomain
+    coverage: str
+    proof: str
+    executed_elements: int
+    footprint_elements: Optional[int]
+    sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    predicate: Optional[str] = None
+    index_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    normalized_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    predicate_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    initialization_excluded: Optional[InitialWrite] = None
+    projection: Optional["ValueProjection"] = None
+
+
+@dataclass(frozen=True)
+class ValueProjection:
+    """A proved global load's mapping into a distinct synthetic logical value.
+
+    This is provenance for target projection, not proof of target support.
+    The physical source remains the producer's actual global read.
+    """
+
+    producer_op: str
+    source_access: AccessFact
+    source_slice: Tuple[Any, ...]
+    logical_shape: Tuple[int, ...]
+    proof: str = "proved_global_tile_projection"
+
+
+@dataclass(frozen=True)
+class EffectRecord:
+    """An observed nonlocal effect; recognition does not prove model coverage."""
+
+    call: str
+    category: str
+    arguments: Tuple[str, ...]
+    source: Optional[SourceRef]
+    loops: Tuple[str, ...] = ()
+    threads: Optional[Tuple[int, int]] = None
+    predicate: Optional[str] = None
+    treatment: str = "recorded_unproven"
+    logical_lanes: Tuple[Tuple[str, int, str], ...] = ()
+    thread_selection: Optional[Tuple[int, int, int]] = None
+    loop_sources: Tuple[SourceRef, ...] = ()
+    resolved_arguments: Tuple[str, ...] = ()
+    operands: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    occurrence: str = field(default="expression", compare=False)
+
+
+@dataclass(frozen=True)
+class CallFacts:
+    """Definition-time tile-call operands and options, before target reduction."""
+
+    name: str
+    arguments: Tuple[str, ...]
+    operands: Tuple[Any, ...] = field(compare=False, repr=False)
+    annotations: Tuple[Tuple[str, Any], ...] = field(default=(), compare=False, repr=False)
+    participation: Optional[ParticipationDomain] = field(default=None, compare=False)
+    owning_loops: Tuple["SourceLoop", ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class CompilerPipelineSchedule:
+    """Uninterpreted compiler plan from the owning For and its actual children."""
+
+    statements: Tuple[SourceRef, ...]
+    annotations: Tuple[Tuple[str, Any], ...] = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class SourceLoop:
+    """Source invocation context; selected_slot executes once, not extent times."""
+
+    source: SourceRef
+    variable: Any = field(compare=False, repr=False)
+    start: Any
+    extent: Any
+    execution: str = "temporal"
+    selector: Any = field(default=None, compare=False, repr=False)
+    pipeline_schedule: Optional[CompilerPipelineSchedule] = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class SemanticSnapshot:
+    """Detached adapter fields; immutable TIR handles retain source identity."""
+
+    kind: str
+    fields: Tuple[Tuple[str, Any], ...]
+
+
+@dataclass(frozen=True)
+class SourceEvent:
+    """Visitor order; each effect is identified by (event_id, effect index).
+
+    SourceRef is not unique among embedded effects. Root indices identify only
+    the actual statement-level effect, never all effects of an Evaluate.
+    """
+
+    event_id: int
+    source: SourceRef
+    kind: str
+    participation: ParticipationDomain
+    owning_loops: Tuple[SourceLoop, ...]
+    call: Optional[CallFacts] = None
+    effects: Tuple[EffectRecord, ...] = ()
+    products: Tuple[SemanticSnapshot, ...] = ()
+    effect_order: str = "expression_occurrences_unordered"
+    root_effect_indices: Tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class BarrierDeclaration:
+    """Exact barrier_init annotation, not a proved synchronization protocol."""
+
+    source: SourceRef
+    data: Any = field(compare=False, repr=False)
+    counts: Tuple[Any, ...]
+    participation: ParticipationDomain
+    owning_loops: Tuple[SourceLoop, ...] = ()
+    storage_id: str = ""
+    slots: Optional[int] = None
+    resolved_counts: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    count_values: Tuple[Optional[int], ...] = ()
+    count_reasons: Tuple[str, ...] = ()
+    raw_annotation: Any = field(default=None, compare=False, repr=False)
+    declaration_reason: str = ""
+    status: str = "recorded_unproven"
+
+
+@dataclass(frozen=True)
+class RerollCandidate:
+    """Before/after facts of the existing rewrite, never an equivalence proof."""
+
+    actor: str
+    before: Tuple[SemanticSnapshot, ...]
+    after: Tuple[SemanticSnapshot, ...]
+    retained: Tuple[Tuple[Tuple[Any, ...], Tuple[Any, ...]], ...]
+    removed: Tuple[Tuple[Any, ...], ...]
+    buffers: Tuple[Tuple[str, SemanticSnapshot], ...] = ()
+    suppressed_markers: Tuple[SemanticSnapshot, ...] = ()
+    status: str = "recorded_unproven"
+    source_products: Tuple[Any, ...] = ()
+
+
+@dataclass(frozen=True)
+class SourceProductBinding:
+    """Identity-preserved visitor product at a final neutral-program location."""
+
+    event_id: int
+    product_index: int
+    canonical_path: Tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class InitialWrite:
+    """This operation overwrites on the first iteration of this loop invocation."""
+
+    loop: SourceRef
+    predicate: str
+    rule: str = "first_iteration_overwrite_then_accumulate"
+
+
 def _tvm():
     # Keep TileLang optional until a symbolic trip count needs simplification.
     from tilelang import tvm
@@ -53,6 +422,7 @@ class Tensor:
     squeeze: Tuple[int, ...] = ()   # source dims of extent 1 dropped from the declaration
     source: str = ""                # global buffer this declaration views
     view: Optional[Tuple[Any, ...]] = None  # ("box", per-dim specs) | ("flat",): a re-declaration of source bytes
+    origin: Optional[SourceBuffer] = field(default=None, compare=False)
 
 
 @dataclass
@@ -64,6 +434,7 @@ class Buf:
     slots: Optional[int] = None     # ring depth
     carried: bool = False
     base: str = ""                  # source buffer (SSA versions and stage splits keep it)
+    origin: Optional[SourceBuffer] = field(default=None, compare=False)
 
 
 @dataclass
@@ -93,6 +464,10 @@ class Op:
     ring: Optional[Tuple[str, int]] = None  # ("read"|"write", slot offset c) of a ring access inside a loop
     window: int = 0
     barrier: Optional[Tuple[str, int]] = None  # ("arrive"|"sync", named barrier id) between roles
+    sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    initialization: Optional[InitialWrite] = None
+    call_facts: Optional[CallFacts] = field(default=None, compare=False)
+    accesses: Tuple[AccessFact, ...] = ()
 
 
 class CtaTrips:
@@ -127,6 +502,26 @@ class LoopN:
     issue_order: Dict[str, List[str]] = field(default_factory=dict)  # role -> op names in program order
     hints: List[Tuple[str, str, int]] = field(default_factory=list)  # (arrive op, gated op, distance)
     meta: Dict[str, Dict[str, Any]] = field(default_factory=dict)    # role -> loop start, barrier events before it
+    sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    transformation_sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    state_dependencies: Tuple["StateDependency", ...] = ()
+
+
+@dataclass(frozen=True)
+class StateDependency:
+    """An incoming/state read, not a claim that the target can express it."""
+
+    scope: Tuple[SourceRef, ...]
+    storage_id: str
+    value: str
+    reader: str
+    writers: Tuple[str, ...]
+    relation: str
+    first_entry_required: bool
+    iteration_distance: Optional[int]
+    participation: ParticipationDomain
+    status: str
+    writer_participation: Tuple[ParticipationDomain, ...] = ()
 
 
 @dataclass
@@ -142,3 +537,113 @@ class Program:
     bindings: Tuple[Tuple[str, int], ...] = ()
     work_groups: Tuple[Tuple[str, Tuple[Tuple[str, int], ...]], ...] = ()   # group -> per-loop trips
     work_order: Tuple[Tuple[str, int], ...] = ()                           # runs of CTAs in launch order
+    transformation_sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    effects: Tuple[EffectRecord, ...] = field(default=(), compare=False)
+    call_sites: Tuple[Tuple[SourceRef, CallFacts], ...] = field(default=(), compare=False)
+    source_events: Tuple[SourceEvent, ...] = field(default=(), compare=False)
+    barrier_declarations: Tuple[BarrierDeclaration, ...] = field(default=(), compare=False)
+    reroll_candidates: Tuple[RerollCandidate, ...] = field(default=(), compare=False)
+    source_product_bindings: Tuple[SourceProductBinding, ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class MechanismChoice:
+    engine: str
+    basis: str
+    assumption: bool = False
+
+
+@dataclass(frozen=True)
+class RelationEndpoint:
+    """An actual emitted operation, not a generated-name convention."""
+
+    operation: str
+    event: str
+
+
+@dataclass(frozen=True)
+class TypedRelation:
+    source: RelationEndpoint
+    target: RelationEndpoint
+    scope: Tuple[Tuple[str, str], ...]
+    distance: int = 0
+    lag_s: float = 0.0
+    kind: str = "synchronization"
+    rule: str = ""
+    sources: Tuple[SourceRef, ...] = field(default=(), compare=False)
+    launch: str = "main"
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class EmittedSource:
+    launch: str
+    operation: str
+    path: str
+    scope: Tuple[Tuple[str, str], ...]
+    adapter_operation: Optional[str]
+    source_nodes: Tuple[str, ...]
+    origin: str
+
+
+@dataclass(frozen=True)
+class EmittedProgram:
+    """One official immutable Program and its adapter-owned evidence sidecar."""
+
+    program: Any = field(compare=False, repr=False)
+    sources: Tuple[EmittedSource, ...]
+    relations: Tuple[TypedRelation, ...] = ()
+    mechanisms: Tuple[Tuple[str, MechanismChoice], ...] = ()
+    protocol: Optional["ProtocolResult"] = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class EffectCoverage:
+    event_id: int
+    effect_index: int
+    treatment: str
+    rule: str
+    relations: tuple = ()
+    storage_ids: tuple = ()
+    evidence: tuple = ()
+    source_node: str = ""
+    call: str = ""
+
+
+@dataclass(frozen=True)
+class ProtocolResult:
+    relations: tuple = ()
+    coverage: tuple = ()
+    transformations: tuple = ()
+    approximations: tuple = ()
+    compiler_schedules: tuple = ()
+
+
+@dataclass(frozen=True)
+class PipelineScheduleWitness:
+    source_loop: str
+    iterations: int
+    statements: tuple
+    async_stages: tuple
+    relations: tuple
+    coordinate_rule: str = 'physical_epoch = logical_iteration + compiler_stage'
+    limitation: str = ('Only necessary wait-completion conditions are projected, not the complete physical issue schedule. '
+                      'Copies are restricted to stage zero and synchronous GEMMs to one common maximum stage; '
+                      'an empty target domain means exhaustion, not a not-yet-started stage. '
+                      'The default periodic macro boundary remains an approximation, not a literal prologue/drain trace.')
+
+
+@dataclass(frozen=True)
+class BoundaryProjection:
+    actor: str
+    source_first: tuple
+    source_last: tuple
+    template: tuple
+    occurrence_mappings: tuple
+    source_iterations: int
+    template_iterations: int
+    work_changes: tuple = ()
+    source_initializations: tuple = ()
+    policy: str = "reported_boundary_cost_approximation"
+    limitation: str = ("The uniform template can add work and constraints. Its first/last values are not "
+                       "claimed equivalent; the default macro boundary estimate is not a source event trace.")

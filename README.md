@@ -2,8 +2,7 @@
 
 Estimate how long a TileLang kernel runs on a GPU, and why, without running it.
 The kernel is lowered once by TileLang's own pipeline; the program after
-`PipelinePlanning` — tile operations, with the compiler's warp-specialized
-roles, buffer stages and copy engines already decided — is translated into
+`PipelinePlanning` — tile operations, compiler roles and pipeline plans — is translated into
 TileSight's public modeling API (`tilesight.modeling.program`) and analyzed
 there. An optional Nsight Compute (NCU) capture feeds measured clocks and
 traffic back into the same model.
@@ -16,8 +15,8 @@ The analysis unit is one kernel with fixed shapes and configuration.
 |---|---|---|
 | Resolve the kernel (file, factory, `get_tir` specialization, pass configs) | `entry.py` | one `PrimFunc` |
 | Lower once with `tilelang.lower(..., enable_device_compile=False)`; keep the module after `PipelinePlanning` and the device launch facts | `capture.py` | planned IR, threads, dynamic shared memory, instruction families |
-| Translate the planned IR into a neutral tile program | `translate.py` | tensors, buffers, operations, loops, roles, barriers |
-| Emit TileSight `KernelBuilder` calls | `emit.py` | a TileSight `Program` |
+| Interpret the structural tree under shared contexts, then normalize a neutral tile program | `translate.py`, `semantics/analyze.py`, `semantics/program.py` | tensors, accesses, work, loops, roles and source effects |
+| Emit TileSight `KernelBuilder` calls and proved finite protocol constraints | `emit.py`, `semantics/protocols.py` | one reusable TileSight `Program`, source map and proof records |
 | Resident CTAs per SM: the largest number for which TileSight's own storage checks pass (declared shared memory; register fragments in its liveness analysis) | `residency.py` | resident CTAs and what bounds them |
 | Analyze with the pinned TileSight; compose resident CTAs | `backend.py` | kernel time, per-op costs, loop initiation intervals, traffic |
 | Diagnoses, JSON/HTML/CSV/Perfetto reports | `diagnose.py`, `report.py` | report bundle |
@@ -30,20 +29,27 @@ named barriers between roles, element-wise statements over their lanes
 predicates, CTA-dependent trip counts (causal and variable-length loops) and
 the declared contents of small inputs that steer control flow.
 
-**Nothing is defaulted.** When a fact is missing or a construct is outside what
+**Missing semantics are not silently defaulted.** When a required fact is missing or a construct is outside what
 the translator can express faithfully, the result is a refusal with a code and
 the missing fact (`status: "refused"`), never a number. A kernel whose lowering
 fails is refused: it does not compile, so it does not run. Approximations that
-are made (for example, a loop-carried dependency through shared memory, or
-overlapping declarations of one tensor) are listed in the report notes.
+are made (for example, a uniform boundary-cost template, kernel-wide copy-family
+evidence, or overlapping declarations of one tensor) are explicitly reported.
 
 ## Install
 
-Requires Python 3.10+, TileLang 0.1.12 or 0.1.14 (with TVM), and a clean git
+Requires Python 3.10+, TileLang (with TVM), and a clean git
 checkout of [TileSight](https://github.com/tile-ai/TileSight) at revision
 `75428c41b7a1127497151a3db4316a1223d342cf`. Analysis needs neither a GPU nor a
 CUDA compiler: TileLang lowers the kernel and TileSight models the rest,
 including how many CTAs share an SM.
+
+The validated environment is TileLang 0.1.12. Capture also accepts 0.1.14,
+but the finite compiler-protocol proofs added in this refactor are pinned to
+0.1.12: affected inputs in other versions are refused, not interpreted using
+another version's rules. `PipelinePlanning` can retain a software-pipeline
+plan rather than a fully expanded issue sequence; supported plans are checked
+explicitly before supplemental dependencies are emitted.
 
 ```bash
 python -m pip install -e .
@@ -91,8 +97,10 @@ python examples/run.py gemm --mode joint --observation reports/gemm/gemm/capture
 | `gelu` | element-wise BF16, DRAM bound |
 | `sum` | row reduction, several resident CTAs per SM |
 
-Measured on an H200 NVL with NCU (application replay, no clock control), model
-on `H200_SXM` / `set_to_microbench`:
+Historical comparison before the structured-semantics refactor: measured on
+an H200 NVL with NCU (application replay, no clock control), modeled on
+`H200_SXM` / `set_to_microbench`. These are retained measurements and model
+results, not a fresh validation of the current development snapshot:
 
 | Example | Compile facts only | Joint (measured clock, traffic and residency) | NCU |
 |---|---:|---:|---:|
@@ -102,7 +110,10 @@ on `H200_SXM` / `set_to_microbench`:
 | `gelu` | 67.97 µs (−11.0%) | 64.82 µs (−15.1%) | 76.35 µs |
 | `sum` | 36.05 µs (−4.9%) | 37.90 µs (+0.0%) | 37.89 µs |
 
-See [docs/validation.md](docs/validation.md) for what the gaps are made of.
+See [docs/validation.md](docs/validation.md) for the current validation status
+and the analysis of these historical differences. Synthetic joint-interface
+tests are not new NCU measurements; incompatible historical observations are
+not relabeled to pass the identity checks.
 
 ## Joint analysis
 

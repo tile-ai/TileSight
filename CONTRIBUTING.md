@@ -30,7 +30,7 @@ python -m pytest tests
 
 ## Layout
 
-The proposed parser refactor and its review gates are described in
+The parser refactor and its review gates are described in
 [Structured semantic analysis plan](docs/structured-semantics-plan.md).
 The module layout below describes the current implementation, not the proposal.
 
@@ -38,11 +38,21 @@ The module layout below describes the current implementation, not the proposal.
 |---|---|
 | `entry.py` | resolve a file, factory and specialization into one PrimFunc |
 | `capture.py` | the one lowering, the planned snapshot and device launch facts |
-| `translate.py` | planned IR to a neutral tile program |
+| `translate.py` | thin orchestration of semantic interpretation and normalization; compatibility aliases reference the same implementation |
+| `semantics/analyze.py` | recursive interpretation under shared expression, scope and participation contexts |
+| `semantics/program.py` | normalize interpreted facts into the neutral program and verify target projection |
 | `semantics/contracts.py` | shared neutral-program data structures |
 | `semantics/structure.py` | statement tree and unevaluated source facts |
 | `semantics/context.py` | shared expression evaluation for translation |
-| `emit.py` | neutral program to TileSight `KernelBuilder` calls |
+| `semantics/loops.py` | scoped private-scalar loop transitions and recurrence proofs |
+| `semantics/operations.py` | reachable-call schemas, effects and arithmetic work rules |
+| `semantics/accesses.py` | storage, access coverage and participation proofs |
+| `semantics/provenance.py` | planned-IR occurrence references through semantic transformations |
+| `semantics/collector.py` | ordered source events, barrier declarations and immutable transformation snapshots |
+| `semantics/target.py` | copy-mechanism decisions and proved mapped-operand descriptors |
+| `semantics/emission.py` | public Program relations, actual operation identities and report attribution |
+| `semantics/protocols.py` | finite source-effect, pipeline-plan and boundary proofs; supplemental official dependencies, never a scheduler |
+| `emit.py` | neutral program to TileSight `KernelBuilder` calls and one reusable emission artifact |
 | `residency.py` | resident CTAs per SM from TileSight's declared-storage checks |
 | `backend.py` | the pinned TileSight checkout, analysis and resident-CTA composition |
 | `api.py`, `cli.py` | `Profile`, the JSON payload, the command line |

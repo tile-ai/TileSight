@@ -7,7 +7,9 @@ from conftest import example_profile, needs_tilesight
 pytestmark = needs_tilesight
 
 # Estimates are regression values of this model, not accuracy claims; see docs/validation.md.
-ESTIMATES_US = {"gemm": 1399.526, "gemm_pipelined": 1399.526, "gqa": 447.054, "gelu": 67.970, "sum": 36.049}
+# GQA changes because eight checked source wait/release constraints are now
+# represented; two redundant steady-path closures preserve finite startup.
+ESTIMATES_US = {"gemm": 1399.526, "gemm_pipelined": 1399.526, "gqa": 448.343, "gelu": 67.970, "sum": 36.049}
 
 
 @pytest.mark.parametrize("name", sorted(ESTIMATES_US))

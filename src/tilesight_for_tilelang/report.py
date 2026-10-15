@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from .api import Profile
+from .semantics.emission import annotate_trace
 
 
 def _publish(temporary: str, path: Path) -> None:
@@ -45,6 +46,17 @@ def write_json(profile: Profile, path: Any) -> Path:
 
 # --------------------------------------------------------------------------- CSV
 
+_COMPILER_SCHEDULE_FIELDS = (
+    "source_loop", "iterations", "statements", "async_stages", "completion_obligations",
+    "coordinate_rule", "limitation",
+)
+
+
+def _schedule_value(value: Any, *, indent: Optional[int] = None) -> str:
+    """Render the existing JSON value without interpreting scheduling evidence."""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=indent)
+
+
 def _csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[Any]]) -> Path:
     with tempfile.NamedTemporaryFile("w", newline="", encoding="utf-8", dir=str(path.parent), delete=False,
                                      prefix=path.name + ".") as stream:
@@ -62,10 +74,13 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
     if "ops" in payload:
         resources = sorted({r for op in payload["ops"] for r in op["service_s"]})
         out.append(_csv(directory / "ops.csv",
-                        ["path", "kind", "count", "completion_latency_s", "ddr_read_bytes", "l2_read_request_bytes"]
+                        ["path", "kind", "count", "completion_latency_s", "ddr_read_bytes", "l2_read_request_bytes",
+                         "adapter_operation", "source_nodes", "source_origin"]
                         + ["service_%s_s" % r for r in resources],
                         ([op["path"], op["kind"], op["count"], op["latency_s"], op["traffic"]["ddr_read_bytes"],
-                          op["traffic"]["l2_read_request_bytes"]] + [op["service_s"].get(r, 0.0) for r in resources]
+                          op["traffic"]["l2_read_request_bytes"], (op.get("source") or {}).get("adapter_operation"),
+                          json.dumps((op.get("source") or {}).get("source_nodes", [])),
+                          (op.get("source") or {}).get("origin")] + [op["service_s"].get(r, 0.0) for r in resources]
                          for op in payload["ops"])))
         out.append(_csv(directory / "loops.csv",
                         ("path", "trips", "total_s", "selected_ii_s", "resource_ii_s", "recurrence_ii_s", "credit_ii_s"),
@@ -73,6 +88,20 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
                             (loop["ii"] or {}).get(k) for k in ("selected_ii_s", "resource_ii_s", "recurrence_ii_s",
                                                                 "credit_ii_s"))
                          for loop in payload["loops"])))
+    protocol = (payload.get("emission") or {}).get("protocol") or {}
+    if protocol.get("effects"):
+        columns = ("event_id", "effect_index", "source_node", "call", "treatment", "rule", "relations", "evidence")
+        out.append(_csv(directory / "effects.csv", columns,
+                        ([json.dumps(e[k]) if isinstance(e[k], (list, tuple)) else e[k] for k in columns]
+                         for e in protocol["effects"])))
+    if protocol.get("boundary_approximations"):
+        out.append(_csv(directory / "boundary_assumptions.csv", ("actor", "policy", "limitation", "work_changes"),
+                        ((p["actor"], p["policy"], p["limitation"], json.dumps(p["work_changes"], default=str))
+                         for p in protocol["boundary_approximations"])))
+    if protocol.get("compiler_pipeline_schedules"):
+        out.append(_csv(directory / "compiler_pipeline_schedules.csv", _COMPILER_SCHEDULE_FIELDS,
+                        ([_schedule_value(witness[field]) for field in _COMPILER_SCHEDULE_FIELDS]
+                         for witness in protocol["compiler_pipeline_schedules"])))
     return out
 
 
@@ -91,6 +120,7 @@ th{font-weight:600;color:var(--muted);font-size:12px}td.n{text-align:right;font-
 .detected.warning{color:var(--warn)}.detected.info{color:var(--info)}.not_detected{color:var(--ok)}.inconclusive,.not_evaluated{color:var(--muted)}
 .bar{display:inline-block;height:8px;background:var(--bar);border-radius:2px;vertical-align:middle;margin-right:6px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}ul{margin:4px 0;padding-left:20px}
+.evidence{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 """
 
 
@@ -215,6 +245,41 @@ def render_html(payload: Dict[str, Any]) -> str:
             ("L1.5 requests", _bytes(t["l1_5_read_request_bytes"]), _bytes(t["l1_5_write_request_bytes"])),
             ("L2 requests", _bytes(t["l2_read_request_bytes"]), _bytes(t["l2_write_request_bytes"])),
             ("DRAM", _bytes(t["ddr_read_bytes"]), _bytes(t["ddr_write_bytes"]))), numeric=(1, 2)))
+    if payload.get("emission"):
+        parts.append("<h2>Source attribution</h2>")
+        parts.append('<p class="muted">Statement identifiers refer to the captured planned IR. '
+                     'Representation conversions retain their source operation; derived releases are lifetime constraints, '
+                     'not additional source barrier calls.</p>')
+        parts.append(_table(("operation", "adapter operation", "origin", "source statements"), (
+            (_e(s["path"]), _e(s["adapter_operation"] or ""), _e(s["origin"]),
+             "<br>".join(_e(node) for node in s["source_nodes"])) for s in payload["emission"]["sources"])))
+        assumptions = [m for m in payload["emission"]["mechanisms"] if m["assumption"]]
+        if assumptions:
+            parts.append("<h2>Transfer mechanism assumptions</h2>")
+            parts.append(_table(("operation", "engine", "basis"), (
+                (_e(m["operation"]), _e(m["engine"]), _e(m["basis"])) for m in assumptions)))
+    protocol = (payload.get("emission") or {}).get("protocol") or {}
+    if protocol.get("effects"):
+        parts.append("<h2>Synchronization evidence</h2>")
+        parts.append('<p class="muted">Occurrence-level evidence for the supported finite protocols. '
+                     'Outside-model effects have no invented synchronization latency.</p>')
+        parts.append(_table(("occurrence", "source statement", "call", "treatment", "checked rule"), (
+            (_e("%s:%s" % (e["event_id"], e["effect_index"])), _e(e["source_node"]), _e(e["call"]),
+             _e(e["treatment"]), _e(e["rule"])) for e in protocol["effects"])))
+    if protocol.get("boundary_approximations"):
+        parts.append("<h2>Boundary model assumptions</h2>")
+        parts.append(_table(("actor", "policy", "limitation", "source/template work differences"), (
+            (_e(p["actor"]), _e(p["policy"]), _e(p["limitation"]),
+             "<code>%s</code>" % _e(json.dumps(p["work_changes"], default=str)))
+            for p in protocol["boundary_approximations"])))
+    if protocol.get("compiler_pipeline_schedules"):
+        parts.append("<h2>Compiler pipeline schedule evidence</h2>")
+        for witness in protocol["compiler_pipeline_schedules"]:
+            parts.append("<h3>%s</h3>" % _e(witness["source_loop"]))
+            parts.append(_table(("field", "recorded value"), (
+                (_e(field), '<pre class="evidence"><code>%s</code></pre>'
+                 % _e(_schedule_value(witness[field], indent=2)))
+                for field in _COMPILER_SCHEDULE_FIELDS)))
     if payload.get("residency"):
         r = payload["residency"]
         parts.append("<h2>Residency</h2>")
@@ -256,6 +321,8 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         out["table:" + path.stem] = path
     if perfetto and profile.result is not None:
         trace = profile.tilesight.sight.perfetto.perfetto_trace(profile.result)
+        if profile.emitted is not None:
+            annotate_trace(trace, profile.result, profile.emitted)
         _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
         out["perfetto"] = target / "trace.perfetto.json"
     return out
