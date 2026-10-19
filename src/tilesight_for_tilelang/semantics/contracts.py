@@ -132,6 +132,17 @@ class OccurrenceOrder:
 
 
 @dataclass(frozen=True)
+class SelectorBinding:
+    """One dependent coordinate replacing a finite, single-selected loop."""
+
+    source: SourceRef
+    variable: Any = field(compare=False, repr=False)
+    start: int
+    extent: int
+    value: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
 class RecursiveNode:
     """Structured products, not a new flattened execution history."""
 
@@ -144,6 +155,7 @@ class RecursiveNode:
     gaps: Tuple[str, ...] = ()
     measure: Optional[DomainMeasure] = None
     syntax: Optional[StatementNode] = field(default=None, compare=False, repr=False)
+    selection: Optional[SelectorBinding] = None
 
 
 @dataclass(frozen=True)

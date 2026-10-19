@@ -12,7 +12,7 @@ from .domains import (constant as _constant, domain_gaps, fork as _fork,
                       partition, resolve, restrict, with_range as _range)
 from .participation import THREAD_TAGS, measure_domain
 from .regions import _same
-from . import recurrences, scalars
+from . import recurrences, scalars, selectors
 
 
 CTA_TAGS = ('blockIdx.x', 'blockIdx.y', 'blockIdx.z')
@@ -187,7 +187,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         return ('body',body),(),scalars.export(current.expression_context,exit_context)
 
     def visit(node, current, path):
-        children, products, gaps, measure = [], (), (), None
+        children, products, gaps, measure, selection = [], (), (), None, None
         outgoing=current.expression_context.fork()
         kind = node.kind
         def wrapped(nested, excluded=()):
@@ -233,9 +233,20 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 if body is not None:children.append(body)
             else:
                 nested = enter_axis(current, axis)
+                affected,opaque=potential_effects(node.child('body'),nested)
+                probe=replace(nested,expression_context=scalars.invalidate(
+                    nested.expression_context,affected,'selector_may_modify_control'))
+                selection=selectors.recognize(node,axis,current,probe,opaque_scope=opaque)
+                if selection is not None:
+                    nested=_fork(current)
+                    nested.expression_context.vmap[axis.variable]=selection.value
+                    nested.expression_context.definitions[axis.variable]=None
+                    body,child_exit=visit(node.child('body'),nested,path)
+                    outgoing=scalars.export(current.expression_context,child_exit)
+                    return RecursiveNode('selector',node.source,current,(('body',body),),
+                        order=path,syntax=node,selection=selection),outgoing
                 proofs=()
                 if axis.extent > 1:
-                    affected,opaque=potential_effects(node.child('body'),nested)
                     nested=replace(nested,expression_context=scalars.invalidate(
                         nested.expression_context,affected,
                         'loop_entry_requires_recurrence'))

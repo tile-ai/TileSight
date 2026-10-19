@@ -1,0 +1,54 @@
+# Recursive Middle-IR Cutover Goal
+
+Baseline commit: `59f528d`. Status: active. The approved B1, B2a and B2b1
+implementation has been committed; its final focused suite passed 412 tests in
+49.02 seconds. Unrelated worktree experiments are not part of this baseline.
+
+## Ordered milestones
+
+1. Normalize finite slot-selection loops into dependent slot coordinates.
+   Completed and independently reviewed: 449 regression tests passed; see
+   `middle-ir-slot-selector-plan.md`. This is not end-to-end acceptance.
+2. Close participant-qualified data transfers and addressed barrier/generation
+   relations, including handoff and physical-slot reuse.
+3. Wire the single recursive interpretation into official Program/analyze,
+   model and compatible reused-runtime joint reports; retire replaced production
+   mechanisms; complete end-to-end acceptance.
+
+Each milestone (and any necessary bounded substage) requires an independent plan
+audit before implementation, validation and independent code audit afterward,
+then a commit before proceeding. Do not push without a separate request. The
+final acceptance stage measures and compares; a discovered implementation issue
+returns to an audited fix stage rather than being patched during acceptance.
+
+## Mandatory completion gate
+
+The four exact frozen primary examples **GEMM, GQA, GELU and Sum must all run
+end to end and produce reasonable results**. An exit code or a generated file
+alone is not acceptance. Keep the source hashes, requests, compiler/backend
+versions and observation identities specified by
+`middle-ir-recursive-acceptance-manifest.md`.
+
+For each example, verify:
+
+- Expected operation/work totals and units; no double multiplication by physical
+  threads, logical elements, selector slots or temporal iteration counts.
+- Memory ranges and hierarchy traffic; no lost accesses or unexplained inflation.
+- Participant, data-version and synchronization dependencies; intended overlap,
+  cross-iteration reuse and loop boundaries are retained.
+- Finite positive model latency with a defensible magnitude and bottleneck;
+  compare with matching historical predictions and available CUPTI/NCU evidence.
+  Explain intentional changes, and investigate materially anomalous differences.
+  Do not introduce fitting factors or silently change example configurations.
+- Model and compatible reused-observation joint paths produce consistent JSON,
+  HTML, CSV and Perfetto artifacts, with source attribution and observation
+  adoption visible. Missing or incompatible observations remain a validation
+  gap rather than fabricated evidence.
+- A kernel with no analyzable periodic pipeline says so explicitly; its absence
+  does not excuse missing kernel latency or diagnosis/report outputs.
+- Record analysis elapsed time and check for accidental iteration/grid expansion.
+
+No universal percentage error threshold is invented here. Any unexplained
+material numerical anomaly prevents claiming the goal complete. If an upstream
+model boundary makes a required result unobtainable, report it explicitly and
+seek direction instead of redefining success as mere report generation.

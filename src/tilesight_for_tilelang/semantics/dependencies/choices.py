@@ -112,7 +112,7 @@ def _visit(node, incoming):
             gaps.extend(result.gaps)
         result=_finish(node,domain,cases)
         return replace(result,gaps=result.gaps+tuple(gaps))
-    if node.kind in ('sequence','binding'):
+    if node.kind in ('sequence','binding','selector'):
         cases=(TransferCase(domain,_identity()),)
         for _,child in node.children:
             next_cases=[]
