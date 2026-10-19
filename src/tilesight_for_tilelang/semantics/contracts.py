@@ -660,6 +660,7 @@ class SyncEventFamily:
     rank: Any = field(default=0, compare=False)
     rank_bound: int = 0
     epoch_axes: Tuple[ExecutionAxis, ...] = field(default=(), compare=False)
+    cursors: Tuple["SyncChannelCount", ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)

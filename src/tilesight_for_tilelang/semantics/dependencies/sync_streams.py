@@ -23,6 +23,45 @@ def _member(axis, axes):
     return any(axis is original for original in axes)
 
 
+def _visible(declaration, row):
+    scope, source = declaration.identity.scope.path, row.effect.source.path
+    if source[:len(scope)] != scope:
+        return False
+    for axis in declaration.domain.axes:
+        if not _member(axis, row.domain.axes):
+            return False
+        declared, receiving = _bounds(declaration.domain, axis), _bounds(row.domain, axis)
+        if declared is None or receiving is None or not (
+                declared[0] <= receiving[0] <= receiving[1] <= declared[1]):
+            return False
+    return True
+
+
+def lookup_sync_cursor(streams, summary, row, identity, slot, channel):
+    """Return (known count, diagnostics); absence is not unconditionally zero."""
+    if (not any(s is summary for s in streams.summaries) or
+            not any(f is row for f in summary.families)):
+        return None, ('sync_cursor_occurrence_not_owned',)
+    reasons = tuple(dict.fromkeys(g.reason for g in streams.gaps + summary.gaps))
+    if reasons:
+        return None, reasons
+    declaration = next((d for d in streams.inventory.declarations if d.identity is identity), None)
+    if declaration is None:
+        return None, ('sync_cursor_declaration_unknown',)
+    slots = 1 if identity.kind == 'named' else len(declaration.counts)
+    channels = ('arrival', 'release') if identity.kind == 'named' else ('arrival', 'wait')
+    if type(slot) is not int or not 0 <= slot < slots or channel not in channels:
+        return None, ('sync_cursor_channel_unknown',)
+    if not _visible(declaration, row):
+        return None, ('sync_cursor_outside_lifetime',)
+    value = next((c for c in row.cursors if c.identity is identity and
+                  c.slot == slot and c.channel == channel), None)
+    if value is None:
+        epoch = tuple(a for a in declaration.domain.axes if a.execution == 'temporal')
+        value = SyncChannelCount(identity, slot, channel, 0, 0, epoch)
+    return value, ()
+
+
 def _raw_slot(effect):
     if effect.identity.kind == 'named':
         return 0
@@ -196,16 +235,31 @@ def rank_sync_streams(inventory, participants):
                     # generation in an already-live barrier.
                     continue
                 kept = fixed + tuple(a for a in epoch if not _member(a, fixed))
-                values[key] = _count(items, kept, prefix)
+                value, bound = _count(items, kept, prefix)
+                sample = items[0]
+                values[key] = SyncChannelCount(sample.effect.identity, sample.slot,
+                                               sample.channel, value, bound, epoch)
             return values
 
         def offset(rows, additions):
             result=[]
             for row in rows:
-                value, bound = additions.get(_key(row),(0,0))
-                if row.rank_bound+bound > LIMIT:
-                    raise OverflowError('sync_stream_rank_exceeds_int64')
-                result.append(replace(row,rank=row.rank+value,rank_bound=row.rank_bound+bound))
+                cursors = {(id(c.identity), c.slot, c.channel):c for c in row.cursors}
+                cursors.setdefault(_key(row), SyncChannelCount(
+                    row.effect.identity, row.slot, row.channel, 0, 0, row.epoch_axes))
+                for key, value in additions.items():
+                    if not _visible(declarations[id(value.identity)], row):
+                        continue
+                    previous = cursors.get(key)
+                    if previous is not None:
+                        bound = previous.upper_bound + value.upper_bound
+                        if bound > LIMIT:
+                            raise OverflowError('sync_stream_cursor_exceeds_int64')
+                        value = replace(value, value=previous.value+value.value, upper_bound=bound)
+                    cursors[key] = value
+                own = cursors[_key(row)]
+                result.append(replace(row,rank=own.value,rank_bound=own.upper_bound,
+                                      cursors=tuple(cursors.values())))
             return result
 
         def walk(node):
@@ -220,6 +274,10 @@ def rank_sync_streams(inventory, participants):
                 current=families(effect,domain)
                 rows.extend(offset(current,counts(terms,domain.axes)))
                 terms.extend(f for f in current if f.advances)
+                # Internal release count only; do not emit a second source
+                # family or a second arrival contribution for a blocking sync.
+                terms.extend(replace(f,channel='release') for f in current
+                             if f.effect.kind=='arrive_wait')
             children=[walk(child) for _,child in node.children]
             if node.kind=='branch':
                 # Alternatives carry disjoint source guards, never sibling order.
@@ -249,11 +307,11 @@ def rank_sync_streams(inventory, participants):
 
         try:
             rows,terms=walk(inventory.root)
-            totals=[]
-            for key,(value,upper) in counts(terms,inventory.root.domain.axes).items():
-                sample=next(f for f in terms if _key(f)==key)
-                totals.append(SyncChannelCount(sample.effect.identity,sample.slot,
-                                               sample.channel,value,upper,sample.epoch_axes))
+            values=counts(terms,inventory.root.domain.axes)
+            totals=list(values.values())
+            # Explicit zero entries for interpreted local channels. Lookup
+            # still checks diagnostics and declaration lifetime.
+            rows=offset(rows,{key:replace(c,value=0,upper_bound=0) for key,c in values.items()})
         except OverflowError as error:
             gap(inventory.root.source,str(error))
             rows,totals=[],[]
