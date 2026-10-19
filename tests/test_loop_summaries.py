@@ -11,6 +11,7 @@ from tilesight_for_tilelang.semantics.contracts import ExecutionAxis, Op, Recurs
 from tilesight_for_tilelang.semantics.dependencies.recursive import enter_axis, interpret, root_domain
 from tilesight_for_tilelang.semantics.dependencies.sequence import transfer
 from tilesight_for_tilelang.semantics.dependencies.projection import periodic_distance
+from tilesight_for_tilelang.semantics.dependencies.participation import refine_node
 from tilesight_for_tilelang.semantics.structure import extract_structure
 from test_sequence_transfers import access, cells, operation, sequence, storage, project_for_test
 
@@ -20,7 +21,7 @@ t = tvm.tirx
 def loop(name, count, body, start=0):
     axis = ExecutionAxis(SourceRef((name,)), t.Var('k', 'int64'), start, count, 'temporal')
     def enter(node):
-        return replace(node, domain=enter_axis(node.domain, axis),
+        return replace(refine_node(node, enter_axis(node.domain, axis)),
                        children=tuple((role, enter(child)) for role, child in node.children))
     return RecursiveNode('loop', axis.source, root_domain(), (('body', enter(body)),)), axis
 
@@ -184,7 +185,7 @@ def test_varying_map_is_local_gap_not_invariant_exit():
     root, axis = loop('varying', 4, sequence())
     domain = enter_axis(root_domain(), axis)
     fact = replace(access(s, 'write', 0, 1), normalized_expressions=(axis.variable,))
-    body = replace(operation(0, fact, access(q, 'write')), domain=domain)
+    body = refine_node(operation(0, fact, access(q, 'write')), domain)
     result = transfer(replace(root, children=(('body', body),)))
     assert not result.complete and not result.state.unknown_effects
     assert any(g.reason == 'varying_loop_region_not_closed' for g in result.gaps)

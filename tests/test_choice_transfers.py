@@ -10,6 +10,7 @@ from tilesight_for_tilelang.semantics.structure import extract_structure
 from tilesight_for_tilelang.semantics.dependencies.recursive import enter_axis,interpret,leaves,root_domain
 from tilesight_for_tilelang.semantics.dependencies.domains import intersect,with_range
 from tilesight_for_tilelang.semantics.dependencies.choices import summarize_cases
+from tilesight_for_tilelang.semantics.dependencies.participation import refine_node
 from tilesight_for_tilelang.semantics.dependencies.sequence import transfer
 from tilesight_for_tilelang.semantics.dependencies.loops import close_loop
 from tilesight_for_tilelang.semantics.dependencies.projection import periodic_distance
@@ -90,7 +91,7 @@ def config(variable,kind='coherent_parameter'):
 
 
 def chosen_nodes(root,domain):
-    return [replace(n,domain=intersect(n.domain,domain)) for n in leaves(root)
+    return [refine_node(n,intersect(n.domain,domain)) for n in leaves(root)
             if not intersect(n.domain,domain).empty]
 
 

@@ -10,6 +10,8 @@ from ..context import ExpressionContext
 from ..contracts import EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
                       partition, resolve, restrict, with_range as _range)
+from .participation import THREAD_TAGS, measure_domain
+from .regions import _same
 
 
 def _tir():
@@ -50,8 +52,32 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             tuple((role, retained(child, current, path)) for role, child in node.children),
             order=path, gaps=('enclosing_structure_not_interpreted',))
 
+    def physical_axis(node, current, variable, binding, start, extent):
+        if not isinstance(binding, t.IterVar) or str(binding.thread_tag) not in THREAD_TAGS:
+            return None, ('physical_binding_not_interpreted',)
+        if not _same(variable, binding.var):
+            return None, ('physical_binding_variable_mismatch',)
+        if start is None or extent is None or extent < 0:
+            return None, ('physical_binding_range_not_interpreted',)
+        if start != 0:
+            return None, ('physical_axis_origin_not_interpreted',)
+        if binding.dom is not None and (
+                _constant(binding.dom.min,current) != start or
+                _constant(binding.dom.extent,current) != extent):
+            return None, ('physical_binding_domain_mismatch',)
+        tag = str(binding.thread_tag)
+        if any(a.physical_tag == tag for a in current.axes):
+            return None, ('duplicate_physical_axis',)
+        if any(_same(a.variable,variable) for a in current.axes):
+            return None, ('duplicate_execution_axis',)
+        return ExecutionAxis(node.source,variable,start,extent,'thread',tag), ()
+
+    def thread_body(node, current, path, axis):
+        return ('body', visit(node.child('body'),enter_axis(current,axis),
+            path + (OccurrenceOrder('parallel',node.source,axis.variable),)))
+
     def visit(node, current, path):
-        children, products, gaps = [], (), ()
+        children, products, gaps, measure = [], (), (), None
         kind = node.kind
         if kind == 'sequence':
             sequence_context = _fork(current)
@@ -64,9 +90,18 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             variable = node.attribute('loop_var')
             start = _constant(node.attribute('min'), current)
             extent = _constant(node.attribute('extent'), current)
-            execution = classify_loop(node) if classify_loop else (
-                'parallel_element' if node.attribute('kind') == t.ForKind.PARALLEL else 'temporal')
-            if execution not in ('serial_element', 'parallel_element', 'temporal', 'thread'):
+            binding = node.attribute('thread_binding')
+            if binding is not None or node.attribute('kind') == t.ForKind.THREAD_BINDING:
+                axis,gaps = physical_axis(node,current,variable,binding,start,extent)
+                if axis is not None:
+                    children.append(thread_body(node,current,path,axis))
+                execution = None  # Physical binding is authoritative, not the generic classifier.
+            else:
+                execution = classify_loop(node) if classify_loop else (
+                    'parallel_element' if node.attribute('kind') == t.ForKind.PARALLEL else 'temporal')
+            if execution is None:
+                pass
+            elif execution not in ('serial_element', 'parallel_element', 'temporal', 'thread'):
                 gaps = ('loop_execution_class_uninterpreted',)
             elif start is None or extent is None or extent < 0:
                 gaps = ('loop_domain_not_constant_in_slice1',)
@@ -76,6 +111,16 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 order_kind = 'serial' if execution in ('serial_element', 'temporal') else 'parallel'
                 children.append(('body', visit(node.child('body'), nested,
                     path + (OccurrenceOrder(order_kind, node.source, variable),))))
+        elif kind == 'attribute' and node.attribute('attr_key') == 'thread_extent':
+            binding = node.attribute('node')
+            if isinstance(binding,t.IterVar):
+                start = _constant(binding.dom.min,current) if binding.dom is not None else 0
+                extent = _constant(node.attribute('value'),current)
+                axis,gaps = physical_axis(node,current,binding.var,binding,start,extent)
+                if axis is not None:
+                    children.append(thread_body(node,current,path,axis))
+            else:
+                gaps = ('physical_binding_not_interpreted',)
         elif kind == 'branch':
             condition = node.attribute('condition')
             for role, predicate in (('then', condition), ('else', t.Not(condition))):
@@ -94,6 +139,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             children = [(role, visit(child, nested, path)) for role, child in node.children]
         elif kind in ('store', 'evaluate'):
             # Empty domains preserve the node but never invoke executable work.
+            measure = measure_domain(current)
             if not current.empty:
                 products = tuple(leaf(node, _fork(current)))
         else:
@@ -103,7 +149,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         # Unknown structure remains visible, but its descendants are not claimed
         # to execute under a guessed context. No flattening on this route.
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
-                             tuple(dict.fromkeys(gaps + domain_gaps(current))))
+                             tuple(dict.fromkeys(gaps + domain_gaps(current))),measure)
 
     return visit(tree, initial, ())
 

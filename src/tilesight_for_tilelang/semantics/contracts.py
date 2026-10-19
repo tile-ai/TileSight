@@ -76,6 +76,7 @@ class ExecutionAxis:
     start: int
     extent: int
     execution: str                 # serial_element, parallel_element, temporal, thread, coherent_parameter
+    physical_tag: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,28 @@ class EffectiveDomain:
     predicates: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     empty: bool = False
     gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DomainMeasure:
+    """Per-iteration cardinalities, not dependency or vocabulary completeness."""
+
+    domain: EffectiveDomain = field(compare=False)
+    logical_elements: Optional[int]
+    physical_threads: Optional[int]
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class WorkMeasure:
+    """Explicit unscaled scalar units or an exactly domain-owned aggregate."""
+
+    measure: DomainMeasure
+    basis: str
+    units: Any
+    value: Any = None
+    gaps: Tuple[str, ...] = ()
+    unit_domain: Optional[EffectiveDomain] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -119,6 +142,7 @@ class RecursiveNode:
     products: Tuple[Any, ...] = field(default=(), compare=False)
     order: Tuple[OccurrenceOrder, ...] = field(default=(), compare=False)
     gaps: Tuple[str, ...] = ()
+    measure: Optional[DomainMeasure] = None
 
 
 @dataclass(frozen=True)

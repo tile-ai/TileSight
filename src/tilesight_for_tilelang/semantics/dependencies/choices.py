@@ -6,6 +6,7 @@ from ..contracts import (ConditionalTransfer, InterpretationGap, SequenceState,
                          SequenceTransfer, TransferCase)
 from .domains import box_key, covers, domain_gaps, intersect
 from .loops import close_loop
+from .participation import refine_node
 from .regions import _integer, _same
 from .sequence import _gap, _operation, compose
 
@@ -97,7 +98,7 @@ def _visit(node, incoming):
     if not _coherent(domain):
         return _failure(node,domain,'execution_participation_not_interpreted')
     if node.products:
-        return ConditionalTransfer(domain,(TransferCase(domain,_operation(replace(node,domain=domain))),))
+        return ConditionalTransfer(domain,(TransferCase(domain,_operation(refine_node(node,domain))),))
     if node.kind=='loop':
         return _loop(node,domain)
     if node.kind=='branch':
