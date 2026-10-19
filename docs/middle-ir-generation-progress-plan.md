@@ -1,7 +1,9 @@
 # Symbolic Barrier Progression
 
 Baseline: `4814bd7`. Status: D2c.2a independently approved with the lexical
-lifetime and explicit cursor-lookup rules below; D2c.2b is not yet approved.
+lifetime and explicit cursor-lookup rules below. D2c.2b source occurrence lookup
+(section 5.1) passed implementation review; the section 5.2 progression matcher
+has not been approved for implementation.
 D2c.1 provides count-qualified ordinal
 candidates, not hardware generations. This plan continues D2c.2 without a second
 parser, a legacy comparison path, round enumeration, or new admission guards.
@@ -132,16 +134,100 @@ actual source position.
 
 ## 5. Remaining detailed design gate
 
-Sections 2-4 define the required relation semantics. Before implementing the
-progression matcher (D2c.2b), specify and independently review the exact recursive
-frontier summary, coordinate-equation normalization, finite-boundary treatment
-and feedback composition algorithm. This must consume the cursor map above,
-not restart interpretation or use a global candidate-writer search. It must
-respect each candidate's `ordinal_gaps` and distinguish count satisfaction,
-generation correspondence and transaction completion.
+Sections 2-4 define the required relation semantics. D2c.2b consumes the existing
+recursive cursors, not a new statement traversal or a global candidate-writer
+search. It respects each candidate's `ordinal_gaps` and distinguishes count
+satisfaction, generation correspondence and transaction completion.
+
+### 5.1 Exact source occurrence lookup (implementation review gate)
+
+An arrival ordinal is not a source coordinate. Introduce `SyncOrdinalMap`, a
+partial inverse for **one family and one advancing channel**. Keep the original
+family, channel, fresh ordinal variable, original-axis coordinate substitutions,
+finite image predicate, numeric image bounds and local diagnostics. The original
+domain, participant cell, initialization epoch and coherent parameters remain
+reachable through the family; they are never discarded. No hardware generation
+is assigned by this type.
+
+`build_sync_ordinal_map(streams, summary, family, channel=None)` accepts the family's advancing
+channel, or `release` for a named `arrive_wait`. The latter uses that row's
+release-before cursor, **not its arrival rank**: a preceding nonblocking arrival
+changes only the arrival ordinal. It does not create a second source operation.
+An absent own release cursor is zero only for a row produced by the interpreted
+stream ranker; the public builder therefore takes the owning streams/summary and
+uses `lookup_sync_cursor` for both channels. Unknown stream/lifetime facts remain
+diagnostics. Nonadvancing transactions are not invertible arrival occurrences.
+
+For each temporal axis outside the channel initialization epoch, obtain the
+effective finite interval. For the family's addressed-slot visit, replace its
+axis with `first + period*n`; otherwise use `lower + n`. Bind `n` to the exact
+finite count. Singleton axes are still reconstructed but do not create a free
+coordinate. Preserve all epoch and coherent axes in the original context.
+If the addressed-slot visit varies on a retained epoch axis, its residue and
+effective bounds are included explicitly in the map image. Keeping the epoch
+variable alone does not preserve which slot exists in that lifetime.
+
+Expand bindings and check finite-width arithmetic before simplifying the rank.
+Extract the affine form `base + sum(stride[j]*n[j])` using the existing expression
+safety logic. A cast may be removed for coefficient extraction only after its
+whole effective range is known to be representable. Coefficients and base must
+be integers in this initial implementation. Unsupported arithmetic produces a
+source-local diagnostic, never a whole-kernel guard or an invented zero.
+
+For the remaining nonsingleton axes in source nesting order, require positive
+strides and `stride[j] > sum(stride[k]*(count[k]-1), k>j)`. This gives a unique
+lexicographic inverse and includes ordinary mixed-radix nests and sparse rank
+images such as `4*i+j+1` with `0<=j<3`. Decode `q-base` by successive floor
+division/remainder by each stride. The exact image predicate requires the finite
+outer bounds, every decoded digit in its range, and final remainder zero. Return
+the original coordinate `first+step*digit` (with its original dtype) for each
+axis. A constant ordinal is invertible only when **every** non-epoch temporal
+axis has one occurrence; an unaccounted varying axis cannot be dropped.
+
+The mapping is a guarded relation: callers must retain its image predicate and
+source domain when using substitutions. Bounds are not a replacement for sparse
+image membership. This helper alone does not choose between different families;
+the progression consumer must establish disjoint family images on overlapping
+participant/epoch/coherent domains before claiming a unique source occurrence.
+
+Validation before committing this substage: constants and singletons; nonzero
+loop origins; slot strides; sparse and rectangular nested ranks; repeated same
+channel events; named prime/release ordinal distinction; alias loop variable
+names; empty/unsafe/non-affine/noninjective maps; initialization epochs and
+coherent branch domains; exhaustive small-domain inverse/forward equivalence;
+billion-round constant-size maps; all frozen GEMM/GQA advancing occurrences;
+GELU/Sum must acquire none. Run the existing 619 parser regression tests, obtain
+independent code review, and commit. This is a coordinate lookup milestone, not
+barrier closure or four-example acceptance.
+
+### 5.2 Local gate/publication matching (not yet approved for implementation)
+
+For a candidate wait A and publication channel B in the same participant stream,
+the before-B-arrival cursor gives `q`. Lookup B(q) through its ordinal maps with
+actual finite image and lifetime membership. At that publication, the A wait
+cursor minus one locates the latest prior A wait. Its before-B cursor must still
+be q. This provides a local blocking gate, not a generation label. Repeat waits
+before one publication share q; validate **all** such wait families, including
+their raw parity expressions, not only the final wait. Unmatched tails remain
+visible and do not silently count as complete protocol coverage.
+
+Candidate channels come from the row's existing cursor keys and local channel
+inventory. Several channels can be genuine predecessors; matching must not
+select the first name or require a unique counterpart when equivalent chains
+exist. Before accepting a ready/free feedback certificate, include every
+contributor, the initial boundary and the finite tail. The final rule for
+composing multiple compatible local gates must be independently reviewed.
+
+Named barriers use the same lookup on `release` ordinals, then map the located
+blocking row to its own arrival/cohort ordinal. These two ordinals may differ.
+An arrival at q followed by its own release is never a preceding release gate.
+The planned finite q/q-1 feedback composition must still be reviewed against
+initial cycles, multiple possible gates, pending tails and self-blocking cohorts
+before implementation. Neither two-layer acyclicity alone nor count alignment
+is treated as sufficient generation evidence.
 
 No memory-wait or named progression algorithm is approved merely by approving
-the cursor refinement. Conversely, this staging does not reduce the goal to
+the cursor refinement or ordinal inverse. Conversely, this staging does not reduce the goal to
 cursor tests: all frozen protocols and four-example end-to-end acceptance remain.
 
 ## 6. Cursor checkpoint validation
@@ -196,3 +282,31 @@ This approves only source-qualified control cursors. Blocking-release counts
 describe source progression, not already-established runtime generations.
 D2c.2b progression matching, D3 completion/handoff, production cutover and final
 four-example numerical/report acceptance remain open.
+
+## 8. Source occurrence lookup validation
+
+The section 5.1 implementation adds one central `SyncOrdinalMap` contract and
+`dependencies/sync_ordinals.py`. It consumes the existing owned cursor lookup,
+retains original occurrence/epoch/coherent domains, and produces exact guarded
+coordinate substitutions. It neither selects a peer family nor assigns a
+hardware generation. Named release and arrival ordinals remain separate.
+
+All 12 frozen GEMM and 44 frozen GQA advancing event families have exact finite
+inverses, verified by enumerated small-domain test references only. Production
+maps remain symbolic; the large-loop tests contain billions of iterations with
+constant-size output. GELU and Sum acquire no artificial synchronization maps.
+
+Independent review found an omitted slot predicate when the addressed-slot axis
+was also an initialization epoch. The final implementation keeps that retained
+axis's original range and residue in the map image. Independent final review
+passed 21 focused tests in 20.77 seconds and 117 additional negative-origin,
+epoch, slot and out-of-domain checks. A further 40 randomized nested/sparse/slot
+cases checked 220 family inverse maps. No remaining blocker was reported for
+section 5.1.
+
+The clean final candidate passed **640 parser regression tests in 114.91 seconds,
+no skips**. This includes the prior 619 tests and 21 new ordinal-map tests.
+The source code and tests were mirrored exactly to the integration worktree;
+unrelated modifications to the central contracts file are excluded from the
+commit. Section 5.2 generation matching, D3 completion and final production
+cutover/four-example acceptance remain open.

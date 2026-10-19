@@ -696,6 +696,22 @@ class SyncStreams:
 
 
 @dataclass(frozen=True)
+class SyncOrdinalMap:
+    """Partial source-occurrence inverse, not a hardware generation assignment.
+
+    Coordinates are valid only under image AND the original family's domain.
+    Epoch/coherent coordinates remain parameters in that original domain.
+    """
+    family: SyncEventFamily = field(compare=False)
+    channel: str
+    ordinal: Any = field(compare=False)
+    coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(default=(), compare=False)
+    image: Any = field(default=None, compare=False)
+    bounds: Optional[Tuple[int, int]] = None  # inclusive ordinal endpoints
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class CohortContribution:
     participants: ParticipantBox
     weight: int

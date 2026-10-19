@@ -23,6 +23,8 @@ implementation has been committed; its final focused suite passed 412 tests in
    tests and independent review (see `middle-ir-cohort-matching-plan.md`);
    D2c.2a cross-channel control cursors passed 619 parser regression tests and
    independent review (see `middle-ir-generation-progress-plan.md`);
+   D2c.2b source-occurrence ordinal inverses passed 640 parser regression tests
+   and independent review (section 5.1 of that plan);
    generation correspondence and completion closure remain to be implemented.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
