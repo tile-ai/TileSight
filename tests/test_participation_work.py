@@ -102,7 +102,7 @@ def test_uninterpreted_bindings_keep_structure_without_fake_counts(reason):
     if reason=='duplicate':stmt=thread(x,8,thread(y,4,t.Evaluate(0)))
     elif reason=='nonzero':stmt=thread(x,8,t.Evaluate(0),origin=1)
     elif reason=='mismatch':stmt=thread(x,8,t.Evaluate(0),form='for',bound_var=y)
-    elif reason=='unsupported_tag':stmt=thread(x,8,t.Evaluate(0),tag='blockIdx.x')
+    elif reason=='unsupported_tag':stmt=thread(x,8,t.Evaluate(0),tag='unknownIdx.x')
     else:stmt=t.AttrStmt(t.IntImm('int32',0),'uninterpreted_wrapper',1,t.Evaluate(0))
     root=tree(stmt)
     assert not list(leaves(root))

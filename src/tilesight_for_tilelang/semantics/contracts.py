@@ -143,6 +143,7 @@ class RecursiveNode:
     order: Tuple[OccurrenceOrder, ...] = field(default=(), compare=False)
     gaps: Tuple[str, ...] = ()
     measure: Optional[DomainMeasure] = None
+    syntax: Optional[StatementNode] = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

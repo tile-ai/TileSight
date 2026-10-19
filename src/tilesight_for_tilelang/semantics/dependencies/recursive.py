@@ -14,6 +14,10 @@ from .participation import THREAD_TAGS, measure_domain
 from .regions import _same
 
 
+CTA_TAGS = ('blockIdx.x', 'blockIdx.y', 'blockIdx.z')
+DEFERRED_BLOCK_KEYS = ('layout_map', 'barrier_init')
+
+
 def _tir():
     from tilelang import tvm
     return tvm, tvm.tirx
@@ -50,10 +54,10 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
     def retained(node, current, path):
         return RecursiveNode(node.kind, node.source, current,
             tuple((role, retained(child, current, path)) for role, child in node.children),
-            order=path, gaps=('enclosing_structure_not_interpreted',))
+            order=path, gaps=('enclosing_structure_not_interpreted',),syntax=node)
 
     def physical_axis(node, current, variable, binding, start, extent):
-        if not isinstance(binding, t.IterVar) or str(binding.thread_tag) not in THREAD_TAGS:
+        if not isinstance(binding, t.IterVar) or str(binding.thread_tag) not in THREAD_TAGS + CTA_TAGS:
             return None, ('physical_binding_not_interpreted',)
         if not _same(variable, binding.var):
             return None, ('physical_binding_variable_mismatch',)
@@ -70,16 +74,62 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             return None, ('duplicate_physical_axis',)
         if any(_same(a.variable,variable) for a in current.axes):
             return None, ('duplicate_execution_axis',)
-        return ExecutionAxis(node.source,variable,start,extent,'thread',tag), ()
+        execution = 'coherent_parameter' if tag in CTA_TAGS else 'thread'
+        return ExecutionAxis(node.source,variable,start,extent,execution,tag), ()
+
+    def launch_domain(current, axis):
+        """Preserve a selected CTA without changing its declared coordinate axis."""
+        begin,end = axis.start,axis.start+axis.extent
+        bounds = current.expression_context.ranges.get(axis.variable)
+        if bounds is not None:
+            selected_begin = _constant(bounds.min,current)
+            selected_count = _constant(bounds.extent,current)
+            if selected_begin is None or selected_count is None or selected_count < 0:
+                return None, ('cta_selection_range_not_interpreted',)
+            begin,end = max(begin,selected_begin),min(end,selected_begin+selected_count)
+        if axis.variable in current.expression_context.vmap:
+            value = _constant(axis.variable,current)
+            if value is None:
+                return None, ('cta_selection_value_not_interpreted',)
+            begin,end = max(begin,value),min(end,value+1)
+        empty = end <= begin
+        begin = max(axis.start,min(begin,axis.start+axis.extent))
+        nested = _range(current,axis.variable,begin,0 if empty else end-begin)
+        return replace(nested,axes=current.axes+(axis,)), ()
 
     def thread_body(node, current, path, axis):
-        return ('body', visit(node.child('body'),enter_axis(current,axis),
-            path + (OccurrenceOrder('parallel',node.source,axis.variable),)))
+        nested,gaps = (launch_domain(current,axis) if axis.physical_tag in CTA_TAGS
+                       else (enter_axis(current,axis),()))
+        if gaps:
+            return None,gaps
+        return ('body', visit(node.child('body'),nested,
+            path + (OccurrenceOrder('parallel',node.source,axis.variable),))), ()
 
     def visit(node, current, path):
         children, products, gaps, measure = [], (), (), None
         kind = node.kind
-        if kind == 'sequence':
+        if kind == 'block_realize':
+            if node.attribute('iter_values'):
+                gaps = ('block_iterator_binding_not_interpreted',)
+            else:
+                predicate = _constant(node.attribute('predicate'),current)
+                if predicate not in (0,1):
+                    gaps = ('block_predicate_not_interpreted',)
+                else:
+                    nested = _fork(current,empty=current.empty or predicate==0)
+                    children = [(role,visit(child,nested,path)) for role,child in node.children]
+        elif kind == 'block':
+            keys = tuple(str(key) for key in node.attribute('annotations'))
+            if (node.attribute('iter_vars') or node.attribute('match_buffers') or
+                    any(role=='init' for role,_ in node.children)):
+                gaps = ('block_execution_binding_not_interpreted',)
+            elif any(key not in DEFERRED_BLOCK_KEYS for key in keys):
+                gaps = tuple('block_annotation_not_interpreted:'+key
+                             for key in keys if key not in DEFERRED_BLOCK_KEYS)
+            else:
+                gaps = tuple('block_effect_deferred:'+key for key in keys)
+                children = [(role,visit(child,_fork(current),path)) for role,child in node.children]
+        elif kind == 'sequence':
             sequence_context = _fork(current)
             for position, (role, child) in enumerate(node.children):
                 child_path = path + (OccurrenceOrder('sequence', node.source, position),)
@@ -94,7 +144,9 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             if binding is not None or node.attribute('kind') == t.ForKind.THREAD_BINDING:
                 axis,gaps = physical_axis(node,current,variable,binding,start,extent)
                 if axis is not None:
-                    children.append(thread_body(node,current,path,axis))
+                    body,gaps = thread_body(node,current,path,axis)
+                    if body is not None:
+                        children.append(body)
                 execution = None  # Physical binding is authoritative, not the generic classifier.
             else:
                 execution = classify_loop(node) if classify_loop else (
@@ -118,9 +170,18 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 extent = _constant(node.attribute('value'),current)
                 axis,gaps = physical_axis(node,current,binding.var,binding,start,extent)
                 if axis is not None:
-                    children.append(thread_body(node,current,path,axis))
+                    body,gaps = thread_body(node,current,path,axis)
+                    if body is not None:
+                        children.append(body)
             else:
                 gaps = ('physical_binding_not_interpreted',)
+        elif kind == 'attribute' and node.attribute('attr_key') in ('tl.assume','warp_specialize'):
+            key = node.attribute('attr_key')
+            condition = node.attribute('node') if key=='tl.assume' else node.attribute('value')
+            if _constant(condition,current)==1:
+                children = [(role,visit(child,_fork(current),path)) for role,child in node.children]
+            else:
+                gaps = ('attribute_condition_not_interpreted:'+key,)
         elif kind == 'branch':
             condition = node.attribute('condition')
             for role, predicate in (('then', condition), ('else', t.Not(condition))):
@@ -131,7 +192,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 order = path + (OccurrenceOrder('choice', node.source, role),)
                 for arm in arms:
                     children.append((role, visit(child, arm, order) if child is not None else
-                        RecursiveNode('identity', node.source, arm, order=order)))
+                        RecursiveNode('identity', node.source, arm, order=order,syntax=node)))
         elif kind == 'binding':
             # Pure lexical binding only. Mutable private stores are leaf semantics.
             nested = bind(node, current)
@@ -149,7 +210,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         # Unknown structure remains visible, but its descendants are not claimed
         # to execute under a guessed context. No flattening on this route.
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
-                             tuple(dict.fromkeys(gaps + domain_gaps(current))),measure)
+                             tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node)
 
     return visit(tree, initial, ())
 
