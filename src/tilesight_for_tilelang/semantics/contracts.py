@@ -328,6 +328,88 @@ class RegionRelation:
 
 
 @dataclass(frozen=True)
+class InterpretationGap:
+    """Localized missing interpretation; identity is an occurrence, not a name.
+
+    Producers use event/effect/operand or boundary identity for gap_id. This is
+    neither a kernel-validity verdict nor permission to model absent edges.
+    """
+
+    gap_id: str
+    category: str
+    rule: str
+    reason: str
+    sources: Tuple[SourceRef, ...]
+    scope: Tuple[SourceRef, ...] = ()
+    operations: Tuple[str, ...] = ()
+    affected_outputs: Tuple[str, ...] = ("synchronization", "latency", "timeline")
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(value, str) and value.strip() for value in
+                   (self.gap_id, self.category, self.rule, self.reason)):
+            raise ValueError("interpretation gap requires identity, category, rule and reason")
+        if not self.affected_outputs or any(not isinstance(x, str) or not x for x in self.affected_outputs):
+            raise ValueError("interpretation gap requires affected outputs")
+
+
+@dataclass(frozen=True)
+class AccessOccurrence:
+    source: SourceRef
+    product: int
+    operand: int
+    region: TileRegion = field(compare=False)
+
+    @property
+    def operation_key(self):
+        return self.source, self.product
+
+
+@dataclass(frozen=True)
+class RegionFrontier:
+    occurrence: AccessOccurrence
+    region: TileRegion = field(compare=False)
+
+
+@dataclass(frozen=True)
+class AllocationFrontier:
+    storage: SourceBuffer = field(compare=False)
+    writers: Tuple[RegionFrontier, ...] = ()
+    readers: Tuple[RegionFrontier, ...] = ()
+    unresolved: Tuple[AccessOccurrence, ...] = ()
+
+
+@dataclass(frozen=True)
+class SequenceState:
+    allocations: Tuple[AllocationFrontier, ...] = ()
+    unknown_effects: bool = False
+
+
+@dataclass(frozen=True)
+class DataDependency:
+    source: AccessOccurrence
+    target: AccessOccurrence
+    kind: str                       # RAW, WAR, WAW; tile-value constraints
+    intersection: TileRegion = field(compare=False)
+    source_event: str = 'done'
+    target_event: str = 'start'
+    distance: int = 0
+
+
+@dataclass(frozen=True)
+class SequenceTransfer:
+    state: SequenceState
+    dependencies: Tuple[DataDependency, ...] = ()
+    entry_reads: Tuple[RegionFrontier, ...] = ()
+    unresolved_reads: Tuple[AccessOccurrence, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+    @property
+    def complete(self):
+        return not (self.gaps or self.state.unknown_effects or
+                    any(a.unresolved for a in self.state.allocations))
+
+
+@dataclass(frozen=True)
 class ValueProjection:
     """A proved global load's mapping into a distinct synthetic logical value.
 
