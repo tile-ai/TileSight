@@ -22,6 +22,7 @@ _DTYPES = {"float16": "fp16", "bfloat16": "bf16", "float32": "fp32", "float64": 
 
 # Recognized effects. Recognition alone is not proof of official inference coverage.
 _SYNC_CALLS = {
+    "tirx.ptx_arrive_barrier_expect_tx",
     "tl.mbarrier_wait_parity", "tl.mbarrier_expect_tx", "tl.mbarrier_arrive", "tirx.ptx_arrive_barrier",
     "tl.ptx_arrive_barrier", "tl.named_barrier_arrive", "tl.named_barrier_sync", "tirx.tvm_storage_sync",
     "tl.wait_wgmma", "tl.warpgroup_fence_operand", "tl.set_max_nreg", "tl.no_set_max_nreg", "tl.fence_proxy_async",
@@ -72,6 +73,7 @@ def pure_value_call(name):
 # These schemas describe the actual 0.1.12 Python/C++ call contract, not
 # Op.num_inputs (stale for copy and reduce). Unverified legacy spellings refuse.
 EFFECT_ARITY = {
+    "tirx.ptx_arrive_barrier_expect_tx": (2,),
     "tl.mbarrier_wait_parity": (2,), "tl.mbarrier_expect_tx": (2,),
     "tirx.ptx_arrive_barrier": (1,), "tl.named_barrier_arrive": (2,),
     "tirx.tvm_storage_sync": (1, 2, 3), "tirx.ptx_commit_group": (0,),
@@ -130,7 +132,8 @@ def validate_schema(call, env):
         controls = tuple(range(len(args)))
         if name in COLLECTIVES:
             controls = (0, 2, 3) + ((4,) if len(args) == 5 else ())
-        elif name in ("tl.mbarrier_wait_parity", "tl.mbarrier_expect_tx", "tirx.ptx_arrive_barrier"):
+        elif name in ("tl.mbarrier_wait_parity", "tl.mbarrier_expect_tx", "tirx.ptx_arrive_barrier",
+                      "tirx.ptx_arrive_barrier_expect_tx"):
             if not isinstance(args[0], t.BufferLoad):
                 reject("barrier operand must be a buffer load")
             controls = tuple(range(1, len(args)))

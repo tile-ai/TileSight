@@ -11,6 +11,12 @@ implementation has been committed; its final focused suite passed 412 tests in
    `middle-ir-slot-selector-plan.md`. This is not end-to-end acceptance.
 2. Close participant-qualified data transfers and addressed barrier/generation
    relations, including handoff and physical-slot reuse.
+   Participant-local transfers committed as `9148b04`, with 484 regression
+   tests and independent code review passed. Addressed synchronization follows
+   the reviewed staged plan in `middle-ir-addressed-synchronization-plan.md`;
+   D1 synchronization facts passed 516 regression tests and independent review;
+   barrier cohort matching and completion closure remain to be implemented.
+   Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production
    mechanisms; complete end-to-end acceptance.

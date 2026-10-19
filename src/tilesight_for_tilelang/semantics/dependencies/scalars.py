@@ -50,6 +50,20 @@ def evaluation_exit(node, context, expressions):
                       node.source.node_id+':private_scalar_address_escaped')
 
 
+def evaluation_operands(node, domain):
+    """Leaf evaluation boundary, shared by scalar effects and sync inventory."""
+    if node.kind in ('evaluate','binding'):
+        return (node.attribute('value'),)
+    if node.kind == 'store':
+        stmt = node.statement
+        predicate = getattr(stmt,'predicate',None)
+        conditions = () if predicate is None else (predicate,)
+        if predicate is not None and constant(predicate,domain) == 0:
+            return conditions
+        return tuple(stmt.indices)+(stmt.value,)+conditions
+    return ()
+
+
 def store_exit(node, domain):
     stmt=node.statement
     predicate=getattr(stmt,'predicate',None)
@@ -57,7 +71,7 @@ def store_exit(node, domain):
     if enabled==0:return domain.expression_context.fork(),()
     # Calls in a store RHS may escape another tracked scalar too. Do not keep
     # that scalar's old value merely because the destination is a data buffer.
-    operands=tuple(stmt.indices)+(stmt.value,)+(() if predicate is None else (predicate,))
+    operands=evaluation_operands(node,domain)
     context=evaluation_exit(node,domain.expression_context,operands)
     domain=replace(domain,expression_context=context)
     if not eligible(stmt.buffer,context):return context.fork(),()

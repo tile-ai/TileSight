@@ -560,6 +560,63 @@ class ParticipantTransfer:
                 not any(c.physical_accesses or c.local_demands for c in self.cells))
 
 
+
+@dataclass(frozen=True)
+class SyncIdentity:
+    """Local inventory identity; names never identify a memory barrier."""
+    token: int
+    scope: SourceRef
+    kind: str
+    allocation: Any = field(default=None, compare=False, repr=False)
+    named_id: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class SyncDeclaration:
+    identity: SyncIdentity
+    domain: EffectiveDomain = field(compare=False)
+    buffer: Any = field(default=None, compare=False, repr=False)
+    counts: Tuple[Any, ...] = field(default=(), compare=False)
+    initial_phase: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class SyncEffect:
+    """Typed fact, not a matched cohort or proof of operation completion."""
+    source: SourceRef
+    effect_index: int
+    call: str
+    kind: str
+    domain: EffectiveDomain = field(compare=False)
+    mechanism: str = ""
+    identity: Optional[SyncIdentity] = None
+    slot: Any = field(default=None, compare=False)
+    parity: Any = field(default=None, compare=False)
+    expected_count: Any = field(default=None, compare=False)
+    transaction_bytes: Any = field(default=None, compare=False)
+    group_limit: Any = field(default=None, compare=False)
+    contribution: str = "none"
+    leader_scope: Any = field(default=None, compare=False)
+    owner_ids: Tuple[int, ...] = ()
+    operands: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    annotations: Tuple[Tuple[str, Any], ...] = field(default=(), compare=False, repr=False)
+    payload_regions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    payload_rule: str = ""
+    origin: str = "explicit"
+
+
+@dataclass(frozen=True)
+class SyncInventory:
+    root: RecursiveNode = field(compare=False)
+    declarations: Tuple[SyncDeclaration, ...] = ()
+    effects: Tuple[SyncEffect, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+    @property
+    def decoded(self):
+        """Only the synchronization inventory; no closure/latency claim."""
+        return not self.gaps
+
 @dataclass(frozen=True)
 class TemporalRegionMatch:
     """Coordinate equations only; neither delta establishes execution order.
