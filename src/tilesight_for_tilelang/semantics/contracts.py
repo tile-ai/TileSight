@@ -70,6 +70,46 @@ class StatementNode:
 
 
 @dataclass(frozen=True)
+class ExecutionAxis:
+    source: SourceRef
+    variable: Any = field(compare=False, repr=False)
+    start: int
+    extent: int
+    execution: str                 # serial_element, parallel_element, temporal, thread
+
+
+@dataclass(frozen=True)
+class EffectiveDomain:
+    """An occurrence snapshot. Consumers must not mutate the expression engine."""
+
+    expression_context: Any = field(compare=False, repr=False)
+    axes: Tuple[ExecutionAxis, ...] = ()
+    predicates: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    empty: bool = False
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OccurrenceOrder:
+    kind: str                     # sequence, serial, parallel, choice
+    scope: SourceRef
+    value: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class RecursiveNode:
+    """Structured products, not a new flattened execution history."""
+
+    kind: str
+    source: SourceRef
+    domain: EffectiveDomain = field(compare=False)
+    children: Tuple[Tuple[str, "RecursiveNode"], ...] = ()
+    products: Tuple[Any, ...] = field(default=(), compare=False)
+    order: Tuple[OccurrenceOrder, ...] = field(default=(), compare=False)
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ScalarRecurrence:
     """One proved, unconditional private-scalar update per temporal iteration."""
 
@@ -181,6 +221,7 @@ class SourceBuffer:
     element_offset: str = "0"
     synthetic: bool = False
     data: Any = field(default=None, compare=False, repr=False)
+    declaration: Any = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -258,6 +299,32 @@ class AccessFact:
     predicate_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     initialization_excluded: Optional[InitialWrite] = None
     projection: Optional["ValueProjection"] = None
+
+
+@dataclass(frozen=True)
+class TileRegion:
+    """Exact Cartesian image or an unexpanded indexed access, never a version.
+
+    Bounds are half-open. None means indexed/unresolved, not an empty region.
+    Original guards, lane maps and view identity remain in access. Byte bounds
+    are constructed only for an explicitly requested physical-view comparison.
+    """
+
+    access: AccessFact
+    space: str
+    bounds: Optional[Tuple[Tuple[Any, Any], ...]] = field(default=None, compare=False)
+    reason: str = ""
+    empty: bool = False           # empty execution, including scalar/rank-zero images
+
+
+@dataclass(frozen=True)
+class RegionRelation:
+    """Geometry in a common coordinate context; no order or write-kill verdict."""
+
+    kind: str
+    intersection: Optional[TileRegion] = None
+    reason: str = ""
+    used_bytes: bool = False
 
 
 @dataclass(frozen=True)
