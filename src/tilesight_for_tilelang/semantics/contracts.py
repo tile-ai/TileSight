@@ -618,6 +618,35 @@ class SyncInventory:
         return not self.gaps
 
 @dataclass(frozen=True)
+class SyncContribution:
+    """One occurrence's issuer count, not an arrival-cohort sum."""
+    effect: SyncEffect = field(compare=False)
+    count: Optional[int] = None
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SlotVisit:
+    """Exact residue-class visits in original temporal coordinates."""
+    axis: ExecutionAxis
+    domain: EffectiveDomain = field(compare=False)
+    slot: int
+    begin: int
+    end: int
+    residue: int = 0
+    period: int = 1
+    empty: bool = False
+
+
+@dataclass(frozen=True)
+class SlotVisits:
+    expression: Any = field(compare=False, repr=False)
+    axis: ExecutionAxis
+    domain: EffectiveDomain = field(compare=False)
+    visits: Tuple[SlotVisit, ...] = ()
+    gaps: Tuple[str, ...] = ()
+
+@dataclass(frozen=True)
 class TemporalRegionMatch:
     """Coordinate equations only; neither delta establishes execution order.
 
