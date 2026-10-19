@@ -124,6 +124,53 @@ def _holds(predicate, context):
     return bool(predicate) if isinstance(predicate, bool) else bool(context.analyzer.can_prove(predicate))
 
 
+def _contiguous_lane_image(start, extent, lanes, context):
+    """Exact dense affine image of effective logical lanes, never a hull.
+
+    The caller checks original finite-width evaluation before simplification.
+    Returned lane IDs are only varying, nonbroadcast dimensions, so singleton
+    and broadcast coordinates do not invent cross-dimension correlations.
+    """
+    tvm, t = _tir()
+    if extent != 1:
+        return None, None, (), 'indexed_image_not_rectangular'
+    origin = context.analyzer.simplify(t.stmt_functor.substitute(start,
+        {var:t.IntImm(var.dtype,begin) for _,var,begin,_ in lanes}))
+    # Preserve exact unit-stride casts supported before affine flattening.
+    # Substitute a valid effective origin, not an out-of-domain zero; never
+    # discard a Cast or infer linearity solely from its destination dtype.
+    if len(lanes)==1:
+        index,var,begin,size=lanes[0]
+        widened=t.Cast('int64',start)
+        unit=t.Cast('int64',origin)+(t.Cast('int64',var)-t.IntImm('int64',begin))
+        if _safe(widened,context) and _safe(unit,context) and _holds(widened==unit,context):
+            return origin,size,(index,) if size>1 else (),''
+    variables = [var for _,var,_,_ in lanes]
+    coefficients = tvm.arith.detect_linear_equation(start,variables)
+    if len(coefficients) != len(lanes)+1:
+        return None, None, (), 'lane_image_not_affine'
+    coefficients = tuple(context.analyzer.simplify(c) for c in coefficients)
+    for coefficient in coefficients:
+        found=[]
+        t.stmt_functor.post_order_visit(coefficient,
+            lambda node:found.append(node) if isinstance(node,t.Var) else None)
+        if any(_same(v,w) for v in found for w in variables):
+            return None, None, (), 'lane_coefficient_not_invariant'
+    varying=[]
+    for (index,var,begin,size),coefficient in zip(lanes,coefficients[:-1]):
+        stride = _integer(coefficient)
+        if stride is None or stride < 0:
+            return None, None, (), 'lane_stride_not_nonnegative_constant'
+        if stride and size > 1:
+            varying.append((stride,size,index))
+    width=1
+    for stride,size,_ in sorted(varying):
+        if stride != width:
+            return None, None, (), 'lane_image_not_contiguous'
+        width *= size
+    return origin,width,tuple(index for _,_,index in varying),''
+
+
 def normalize(access, context=None):
     """Consume effective ranges; never bind original declaration ranges here."""
     tvm, t = _tir()
@@ -140,6 +187,8 @@ def normalize(access, context=None):
     lanes = tuple(domain.lane_bindings)
     effective_lanes = []
     for var, _extent, _kind in lanes:
+        if any(_same(var,previous) for previous,_,_ in effective_lanes):
+            return replace(result, reason='duplicate_lane_coordinate')
         bounds = ctx.ranges.get(var)
         if bounds is None:
             return replace(result, reason='effective_lane_domain_missing')
@@ -177,16 +226,13 @@ def normalize(access, context=None):
         present = [(i, var, begin, size) for i, (var, begin, size) in enumerate(effective_lanes)
                    if any(_same(var, candidate) for candidate in variables)]
         if present:
-            if len(present) != 1 or extent != 1:
-                return replace(result, reason='indexed_image_not_rectangular')
-            index, var, begin, size = present[0]
-            if index in used:
+            origin,width,contributing,reason = _contiguous_lane_image(start,extent,present,ctx)
+            if reason:
+                return replace(result, reason=reason)
+            if used.intersection(contributing):
                 return replace(result, reason='correlated_lane_image')
-            base = ctx.analyzer.simplify(t.stmt_functor.substitute(start, {var: t.IntImm(var.dtype, 0)}))
-            if not _holds(start == base + var, ctx):
-                return replace(result, reason='non_unit_stride_lane_image')
-            used.add(index)
-            start, extent = t.Cast('int64', base) + t.IntImm('int64', begin), size
+            used.update(contributing)
+            start,extent = origin,width
         # Bounds are mathematical coordinates after the original expression's
         # finite-width evaluation has been checked. Endpoints must also fit int64.
         interval = _bounds(start, ctx)

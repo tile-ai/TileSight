@@ -44,6 +44,11 @@ def scalar_writes(tree: StatementNode, data_buffers: set) -> Dict[Any, List[Stat
 
 def escaped_scalars(tree: StatementNode, buffers: Dict[Any, Any], bindings=None) -> set:
     """A private address passed to a call lacks a scalar-store-only proof."""
+    return escaped_scalar_addresses((tree.statement,),buffers,bindings)
+
+
+def escaped_scalar_addresses(expressions, buffers: Dict[Any, Any], bindings=None) -> set:
+    """Pure address inventory for statements or explicitly evaluated operands."""
     t = _tirx()
     escaped = set()
     seen_aliases = set()
@@ -56,7 +61,8 @@ def escaped_scalars(tree: StatementNode, buffers: Dict[Any, Any], bindings=None)
     # This is a conservative address-reachability check, not state evaluation.
     # Union lexical definitions by identity, including definitions inside the
     # body, so no unproven alias can authorize a store-only recurrence.
-    t.stmt_functor.post_order_visit(tree.statement, collect)
+    for expr in expressions:
+        t.stmt_functor.post_order_visit(expr,collect)
 
     def visit(node):
         if not isinstance(node, t.Call):
@@ -85,7 +91,8 @@ def escaped_scalars(tree: StatementNode, buffers: Dict[Any, Any], bindings=None)
         for arg in node.args:
             t.stmt_functor.post_order_visit(arg, argument)
 
-    t.stmt_functor.post_order_visit(tree.statement, visit)
+    for expr in expressions:
+        t.stmt_functor.post_order_visit(expr,visit)
     return escaped
 
 
