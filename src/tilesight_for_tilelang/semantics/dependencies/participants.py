@@ -140,6 +140,18 @@ def participant_region(access, domain, owner_domain):
     return replace(region, access=access)
 
 
+def select_participants(domain, box):
+    """Intersect an already interpreted domain with one physical cell."""
+    result = domain
+    for axis, (lo, hi) in zip(box.axes, box.intervals):
+        old = _bounds(result, axis)
+        if old is None:
+            continue
+        begin, end = max(lo, old[0]), min(hi, old[1])
+        result = with_range(result, axis.variable, begin, max(0, end-begin))
+    return result
+
+
 class _Selection:
     """One cell's state and references; no source expression evaluation."""
     def __init__(self, box, owners):
@@ -151,14 +163,7 @@ class _Selection:
         self.deferred = []
 
     def select(self, domain):
-        result = domain
-        for axis, (lo, hi) in zip(self.box.axes, self.box.intervals):
-            old = _bounds(result, axis)
-            if old is None:
-                continue  # selection is applied only inside the axis scope
-            begin, end = max(lo, old[0]), min(hi, old[1])
-            result = with_range(result, axis.variable, begin, max(0, end-begin))
-        return result
+        return select_participants(domain, self.box)
 
     def reasons(self, node, reasons):
         remaining = []

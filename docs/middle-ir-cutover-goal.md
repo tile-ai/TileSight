@@ -17,6 +17,8 @@ implementation has been committed; its final focused suite passed 412 tests in
    D1 synchronization facts passed 516 regression tests and independent review;
    D2a issuer/slot arithmetic passed 552 tests and independent review (see
    `middle-ir-barrier-cohort-plan.md`);
+   D2b recursive event streams passed 582 tests and independent review (see
+   `middle-ir-sync-stream-plan.md`);
    barrier cohort matching and completion closure remain to be implemented.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,

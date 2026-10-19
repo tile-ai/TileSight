@@ -282,9 +282,7 @@ def test_false_store_does_not_claim_unexecuted_rhs_or_index_effects():
     assert result.decoded and not result.effects
 
 
-@pytest.mark.parametrize('name,decl_count,waits,commits',[
-    ('gemm',2,2,1),('gqa',5,12,8)])
-def test_frozen_example_sync_inventory(name,decl_count,waits,commits):
+def frozen_inventory(name):
     from conftest import example_request
     from tilesight_for_tilelang.entry import resolve
     from tilesight_for_tilelang.capture import capture
@@ -298,7 +296,14 @@ def test_frozen_example_sync_inventory(name,decl_count,waits,commits):
     ctx=ExpressionContext({v:request.bindings[str(v.name)] for v in variables if str(v.name) in request.bindings})
     root=interpret(extract_structure(captured.planned.body),lambda n,d:(Op('elementwise',n.source.node_id),),
                    domain=root_domain(ctx))
-    result=collect_sync_facts(summarize_participants(root))
+    participants=summarize_participants(root)
+    return collect_sync_facts(participants),participants
+
+
+@pytest.mark.parametrize('name,decl_count,waits,commits',[
+    ('gemm',2,2,1),('gqa',5,12,8)])
+def test_frozen_example_sync_inventory(name,decl_count,waits,commits):
+    result,_=frozen_inventory(name)
     # Only addressed/group inventory is asserted, not ordinary work or closure.
     assert result.decoded,[g.reason for g in result.gaps]
     memory=[d for d in result.declarations if d.identity.kind=='mbarrier']

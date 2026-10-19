@@ -162,3 +162,16 @@ def test_election_does_not_guess_multidimensional_warp_linearization():
         binding(ty,'threadIdx.y',2,t.Evaluate(copy(b,arrive=1))))))
     event=next(e for e in inventory.effects if e.kind=='arrive')
     assert contribution(event,inventory).gaps==('elected_physical_coordinates_not_interpreted',)
+
+
+@pytest.mark.parametrize('declared,restricted,allowed',[(1,False,True),(2,False,False),(2,True,False)])
+def test_only_declared_zero_singleton_yz_axes_reduce_to_one_dimension(declared,restricted,allowed):
+    b=barrier();tx=t.Var('tx','int32');ty=t.Var('ty','int32');tz=t.Var('tz','int32')
+    body=t.Evaluate(copy(b,leader=128,arrive=1))
+    if restricted:body=t.IfThenElse(ty==0,body,None)
+    inventory,_=collect(block([b],binding(tx,'threadIdx.x',128,
+        binding(ty,'threadIdx.y',declared,binding(tz,'threadIdx.z',1,body)))))
+    event=next(e for e in inventory.effects if e.kind=='arrive')
+    result=contribution(event,inventory)
+    assert (result.count==1 and not result.gaps) if allowed else result.gaps
+    assert len([a for a in event.domain.axes if a.execution=='thread'])==3

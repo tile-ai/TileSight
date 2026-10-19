@@ -647,6 +647,50 @@ class SlotVisits:
     gaps: Tuple[str, ...] = ()
 
 @dataclass(frozen=True)
+class SyncEventFamily:
+    """A cell-qualified reference to an original effect, not additional work."""
+    effect: SyncEffect = field(compare=False)
+    participants: ParticipantBox
+    domain: EffectiveDomain = field(compare=False)
+    slot: int
+    channel: str
+    advances: bool
+    visit: Optional[SlotVisit] = field(default=None, compare=False)
+    rank: Any = field(default=0, compare=False)
+    rank_bound: int = 0
+
+
+@dataclass(frozen=True)
+class SyncChannelCount:
+    identity: SyncIdentity
+    slot: int
+    channel: str
+    value: Any = field(compare=False)
+    upper_bound: int = 0
+
+
+@dataclass(frozen=True)
+class SyncStreamSummary:
+    participants: ParticipantBox
+    families: Tuple[SyncEventFamily, ...] = ()
+    totals: Tuple[SyncChannelCount, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class SyncStreams:
+    inventory: SyncInventory = field(compare=False)
+    participants: ParticipantTransfer = field(compare=False)
+    summaries: Tuple[SyncStreamSummary, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+    @property
+    def complete(self):
+        """Exact stream ordinals only; not cohort or completion closure."""
+        return (self.inventory.decoded and not self.gaps and
+                all(not s.gaps for s in self.summaries))
+
+@dataclass(frozen=True)
 class TemporalRegionMatch:
     """Coordinate equations only; neither delta establishes execution order.
 

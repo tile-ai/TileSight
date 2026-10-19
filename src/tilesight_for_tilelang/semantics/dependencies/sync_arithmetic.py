@@ -47,6 +47,12 @@ def contribution(effect, inventory):
                 and not _separated(other.domain, effect.domain)):
             return gap('elected_active_set_union_not_interpreted')
     physical = tuple(a for a in effect.domain.axes if a.execution == 'thread')
+    # CUDA's linear thread coordinate is x when the other declared dimensions
+    # are the original zero-based singleton dimensions. Do not erase a genuine
+    # multidimensional launch merely narrowed to a singleton by a branch.
+    physical = tuple(a for a in physical if not (
+        a.physical_tag in ('threadIdx.y','threadIdx.z') and a.start == 0 and
+        a.extent == 1 and _bounds(effect.domain,a) == (0,1)))
     if len(physical) != 1 or physical[0].physical_tag != 'threadIdx.x':
         return gap('elected_physical_coordinates_not_interpreted')
     annotation = dict(effect.annotations).get('leader_scope_threads')
