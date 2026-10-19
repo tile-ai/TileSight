@@ -9,7 +9,7 @@ from dataclasses import replace
 from ..context import ExpressionContext
 from ..contracts import EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
-                      resolve, restrict, with_range as _range)
+                      partition, resolve, restrict, with_range as _range)
 
 
 def _tir():
@@ -79,11 +79,14 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         elif kind == 'branch':
             condition = node.attribute('condition')
             for role, predicate in (('then', condition), ('else', t.Not(condition))):
-                arm = restrict(current, predicate)
+                split = partition(current, predicate)
+                arms = (split.domains or (_fork(current, empty=True),)
+                        if split.complete else split.unresolved)
                 child = next((child for name, child in node.children if name == role), None)
                 order = path + (OccurrenceOrder('choice', node.source, role),)
-                children.append((role, visit(child, arm, order) if child is not None else
-                    RecursiveNode('identity', node.source, arm, order=order)))
+                for arm in arms:
+                    children.append((role, visit(child, arm, order) if child is not None else
+                        RecursiveNode('identity', node.source, arm, order=order)))
         elif kind == 'binding':
             # Pure lexical binding only. Mutable private stores are leaf semantics.
             nested = bind(node, current)

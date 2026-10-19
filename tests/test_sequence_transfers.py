@@ -208,7 +208,7 @@ def test_exhaustive_small_trace_matches_point_frontiers():
         assert result.complete and actual == expected and actual_demands == demands
 
 
-def project_for_test(nodes, result, ts, axis=None):
+def project_for_test(nodes, result, ts, axis=None, *, active_interval=None, prefix=''):
     """Bounded logical sub-tile mapping; physical declarations are not duplicated.
 
     Each operation is emitted with its actual active tile shape. All views map
@@ -228,7 +228,7 @@ def project_for_test(nodes, result, ts, axis=None):
         output = write.value
         inputs = tuple(a.value for a in op.accesses if a.mode == 'read') or ('X',)
         # Unique target names are assigned by occurrence, not used to resolve it.
-        emitted_op = replace(op, name='target_' + str(index), inputs=inputs, output=output,
+        emitted_op = replace(op, name=prefix + 'target_' + str(index), inputs=inputs, output=output,
                              ops=(('add', 1., 'cuda'),))
         neutral = Program(OrderedDict(cta=1), 128, {}, buffers, [emitted_op], (), False)
         emitted = emit_program(neutral, p, residency=1)
@@ -250,7 +250,7 @@ def project_for_test(nodes, result, ts, axis=None):
             declaration_source = emitted.program
     assert declaration_source is not None
     from tilesight_for_tilelang.semantics.dependencies.projection import periodic_distance
-    distances = [periodic_distance(d, axis) for d in result.dependencies]
+    distances = [periodic_distance(d, axis, active_interval=active_interval) for d in result.dependencies]
     assert all(distance is not None for distance, _ in distances), distances
     unique = {(ids[d.source.operation_key], ids[d.target.operation_key], distance)
               for d, (distance, _) in zip(result.dependencies, distances)}
@@ -259,7 +259,8 @@ def project_for_test(nodes, result, ts, axis=None):
     launch = replace(declaration_source.launches[0], buffers=tuple(declarations.values()))
     pipeline = p.Pipeline(actors=(p.Actor('compute', tuple(target_ops)),),
                          buffers=launch.buffers, dependencies=deps, stages=1)
-    loop = p.Loop('sequence_probe', axis.extent if axis else 1, pipeline)
+    count = active_interval[1]-active_interval[0] if active_interval else (axis.extent if axis else 1)
+    loop = p.Loop(prefix + 'sequence_probe', count, pipeline)
     official = replace(declaration_source, launches=(replace(launch, body=loop),))
     return official, originals, unique, operand_maps, baselines
 

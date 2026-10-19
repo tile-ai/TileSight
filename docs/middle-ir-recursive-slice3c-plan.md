@@ -1,7 +1,8 @@
 # Recursive Interpretation: Conditional Domains and Scope Composition
 
 Date: 2026-10-19. Status: bounded 3C.1 plan and implementation passed independent
-review. 3C.2 and 3C.3 require separate concrete review.
+review. 3C.2 subsequently passed separate plan/code review as recorded in
+`middle-ir-recursive-choice-transfer-plan.md`; 3C.3 still requires concrete review.
 Prerequisites: reviewed scope composition and invariant-loop closure (3B).
 This is a bounded extension of the existing recursive interpreter, not a new
 parser, dependency resolver or public analysis path.

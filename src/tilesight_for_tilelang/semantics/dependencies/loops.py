@@ -2,10 +2,11 @@
 
 from dataclasses import replace
 
-from ..contracts import (AxisRelation, IterationSelection, SequenceState,
+from ..contracts import (AxisRelation, EffectiveDomain, IterationSelection, SequenceState,
                          SequenceTransfer)
+from .domains import with_range
 from .regions import _same
-from .sequence import _edges, _gap, _remaining, _select
+from .sequence import _edges, _gap, _remaining, _select, specialize
 
 
 def _qualify(occurrence, axis, interval):
@@ -51,11 +52,11 @@ def _partition(frontiers, writes, context):
     return ((inside, outside), '') if inside is not None else (None, reason)
 
 
-def _close_bucket(bucket, entry, first, axis, context):
-    start, end = axis.start, axis.start + axis.extent
+def _close_bucket(bucket, entry, first, axis, context, active_interval):
+    start, end = active_interval
     all_rounds, first_round, last_round = (start, end), (start, start+1), (end-1, end)
     carry = []
-    if axis.extent > 1:
+    if end-start > 1:
         for sources, targets, kind in ((bucket.writers, entry, 'RAW'),
                                        (bucket.writers, first, 'WAW'),
                                        (bucket.readers, first, 'WAR')):
@@ -79,31 +80,39 @@ def _close_bucket(bucket, entry, first, axis, context):
             _frontiers(first, axis, first_round)), ''
 
 
-def close_loop(body, axis, context):
+def close_loop(body, axis, context, *, active_interval=None):
     """Scope/axis identity is retained, including independently selected inner axes.
 
     A varying map stays a local gap; affine matching is not producer selection.
-    The child record is the original once-interpreted body summary, not a trace.
+    The child record is the selected body snapshot, not an unselected template
+    or a trace. Nested diagnostic children retain their own original snapshots.
     """
-    if axis.extent == 0:
+    start,end = active_interval or (axis.start,axis.start+axis.extent)
+    if not axis.start <= start <= end <= axis.start+axis.extent:
+        return SequenceTransfer(SequenceState(unknown_effects=True),
+            gaps=(_gap(axis.source,'loop_interval_outside_declared_axis'),))
+    if start == end:
         return SequenceTransfer(SequenceState())
+    context = with_range(EffectiveDomain(context), axis.variable,
+                         start, end-start).expression_context
+    body = specialize(body, context)
     if not body.complete:
         return SequenceTransfer(SequenceState(unknown_effects=True),
             gaps=body.gaps + (_gap(axis.source, 'loop_body_not_fully_interpreted'),),
             children=((axis.source, body),))
     buckets, entry, first, dependencies, unresolved, gaps = [], [], [], [], [], []
-    all_rounds = (axis.start, axis.start + axis.extent)
+    all_rounds = (start,end)
     for bucket in body.state.allocations:
         demands, writes = _select(body.entry_reads, bucket.storage), _select(body.first_writes, bucket.storage)
         internal = tuple(d for d in body.dependencies
                          if _select((d.source,), bucket.storage))
         regions = [f.region for f in demands + writes + bucket.writers + bucket.readers]
         regions += [r for d in internal for r in (d.source.region, d.target.region, d.intersection)]
-        reason = ('varying_loop_region_not_closed' if axis.extent > 1 and
+        reason = ('varying_loop_region_not_closed' if
                   any(not _invariant(r, axis, context) for r in regions) else '')
         result = None
         if not reason:
-            result, reason = _close_bucket(bucket, demands, writes, axis, context)
+            result, reason = _close_bucket(bucket, demands, writes, axis, context, all_rounds)
         if result is None:
             occurrences = tuple(f.occurrence for f in demands + writes + bucket.writers + bucket.readers)
             buckets.append(replace(bucket, writers=(), readers=(), unresolved=occurrences))

@@ -1,7 +1,7 @@
 """Mechanical scalar-distance projection; no dependency/version decisions."""
 
 
-def periodic_distance(dependency, axis=None):
+def periodic_distance(dependency, axis=None, *, active_interval=None):
     """Return (distance, reason); None marks an unrepresented target relation.
 
     This bounded projector consumes an ordinary sequence or a single full
@@ -10,6 +10,9 @@ def periodic_distance(dependency, axis=None):
     """
     source, target = dependency.source.iterations, dependency.target.iterations
     relations = dependency.axis_relations
+    if active_interval is not None and (axis is None or
+            not axis.start <= active_interval[0] < active_interval[1] <= axis.start+axis.extent):
+        return None, 'projection_interval_outside_declared_axis'
     if not source and not target and not relations:
         return 0, ''
     if axis is None or len(source) != 1 or len(target) != 1 or len(relations) != 1:
@@ -24,7 +27,7 @@ def periodic_distance(dependency, axis=None):
     distance = relation.coordinate_delta
     if distance < 0:
         return None, 'negative_periodic_distance_not_projected'
-    start, end = axis.start, axis.start + axis.extent
+    start, end = active_interval or (axis.start, axis.start + axis.extent)
     expected_target, expected_source = (start + distance, end), (start, end - distance)
     if (start + distance >= end or relation.target_interval != expected_target or
             b.interval != expected_target or a.interval != expected_source):

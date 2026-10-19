@@ -41,8 +41,12 @@ def _edges(frontiers, targets, kind, context, *, include_self=False):
             relation = compare(old.region, target.region, context)
             if relation.kind == 'unresolved' or relation.used_bytes:
                 return None, relation.reason or 'byte_partition_not_projected_to_source_view'
+            different_rounds=any(a.axis.source==b.axis.source and
+                                 (a.interval[1]<=b.interval[0] or b.interval[1]<=a.interval[0])
+                                 for a in old.occurrence.iterations for b in target.occurrence.iterations)
             if (relation.kind != 'disjoint' and
-                    (include_self or old.occurrence.operation_key != target.occurrence.operation_key)):
+                    (include_self or different_rounds or
+                     old.occurrence.operation_key != target.occurrence.operation_key)):
                 result.append(DataDependency(old.occurrence, target.occurrence, kind,
                                              relation.intersection))
     return tuple(result), ''
@@ -140,13 +144,62 @@ def _compose_bucket(a, b, entry, first, previous_first, context):
             tuple(dependencies), entry, first), ''
 
 
+def specialize(summary, context):
+    """Restrict existing boundary geometry; never reconstruct an old operand.
+
+    Bounds have already passed finite-width normalization. Simplifying these
+    mathematical coordinates under a narrower domain preserves cut fragments.
+    Child summaries remain read-only diagnostic snapshots, not live frontiers.
+    Existing gaps remain gaps even when their diagnostic regions become empty.
+    """
+    def region(value):
+        if value.bounds is None or value.empty:
+            return value
+        bounds = tuple(tuple(x if type(x) is int else context.analyzer.simplify(x)
+                             for x in pair) for pair in value.bounds)
+        empty = any((hi <= lo if type(hi) is int and type(lo) is int else
+                     bool(context.analyzer.can_prove(hi <= lo))) for lo, hi in bounds)
+        return replace(value, bounds=bounds, empty=empty)
+
+    def occurrence(value):
+        return replace(value, region=region(value.region))
+
+    def occurrences(values):
+        return tuple(item for value in values
+                     if not (item := occurrence(value)).region.empty)
+
+    def frontiers(values):
+        result = []
+        for value in values:
+            fragment = region(value.region)
+            if not fragment.empty:
+                result.append(replace(value, occurrence=occurrence(value.occurrence),
+                                      region=fragment))
+        return tuple(result)
+
+    dependencies = []
+    for edge in summary.dependencies:
+        fragment = region(edge.intersection)
+        if not fragment.empty:
+            dependencies.append(replace(edge, source=occurrence(edge.source),
+                target=occurrence(edge.target), intersection=fragment))
+    allocations = tuple(replace(bucket, writers=frontiers(bucket.writers),
+        readers=frontiers(bucket.readers), unresolved=occurrences(bucket.unresolved))
+        for bucket in summary.state.allocations)
+    return replace(summary, state=replace(summary.state, allocations=allocations),
+        dependencies=tuple(dependencies), entry_reads=frontiers(summary.entry_reads),
+        first_writes=frontiers(summary.first_writes),
+        unresolved_reads=occurrences(summary.unresolved_reads))
+
+
 def compose(left, right, context, *, source=None):
     """A followed by B, using only scope boundaries, never B's source subtree.
 
-    Inputs are summaries under the same effective domain. Known internal edges
+    Inputs are specialized to the common effective subdomain. Known internal edges
     survive an unknown incoming definition; uncertain *boundary* links do not.
     An unknown effect taints subsequent transfers, not earlier resolved work.
     """
+    left, right = specialize(left, context), specialize(right, context)
     source = source or SourceRef(('scope-composition',))
     buckets = list(left.state.allocations)
     dependencies = list(left.dependencies + right.dependencies)
@@ -183,37 +236,9 @@ def compose(left, right, context, *, source=None):
 
 
 def summarize(node):
-    """Interpret each subtree once, returning an entry-independent summary."""
-    if node.domain.empty:
-        return SequenceTransfer(SequenceState())
-    if node.gaps or node.domain.gaps or any(a.execution != 'temporal' for a in node.domain.axes):
-        return SequenceTransfer(SequenceState(unknown_effects=True),
-            gaps=(_gap(node.source, 'execution_context_transfer_not_interpreted'),))
-    if node.products:
-        return _operation(node)
-    if node.kind == 'loop':
-        from .loops import close_loop
-        bodies = tuple(child for role, child in node.children if role == 'body')
-        if len(bodies) == 1:
-            body = bodies[0]
-            axes = tuple(a for a in body.domain.axes if a.source == node.source)
-            if len(axes) == 1 and axes[0].execution == 'temporal':
-                if axes[0].extent == 0:
-                    return SequenceTransfer(SequenceState())
-                return close_loop(summarize(body), axes[0], body.domain.expression_context)
-    if node.kind == 'branch':
-        live = tuple(child for _, child in node.children if not child.domain.empty)
-        if len(live) == 1:
-            return summarize(live[0])
-    elif node.kind in ('sequence', 'binding'):
-        result = SequenceTransfer(SequenceState())
-        for _, child in node.children:
-            result = compose(result, summarize(child), node.domain.expression_context, source=node.source)
-        return result
-    elif node.kind == 'identity':
-        return SequenceTransfer(SequenceState())
-    return SequenceTransfer(SequenceState(unknown_effects=True),
-        gaps=(_gap(node.source, 'structure_transfer_not_interpreted:' + node.kind),))
+    """Compatibility seam; recursive interpretation has one case-aware owner."""
+    from .choices import selected_summary
+    return selected_summary(node)
 
 
 def apply(summary, state, context, *, source=None):

@@ -8,7 +8,7 @@ from dataclasses import replace
 
 from ...errors import Refusal
 from ..contracts import DomainPartition
-from .regions import _integer, _safe, _true
+from .regions import _integer, _safe, _same, _true
 
 
 def _tir():
@@ -197,3 +197,64 @@ def restrict(domain, predicate):
     # BufferLoad that would be reinterpreted as unknown by another consumer.
     return fork(domain, predicates=domain.predicates + (result.domains[0].predicates[-1],),
                 gaps=domain.gaps + ('conditional_union_transfer_not_interpreted',))
+
+
+def intersect(domain, constraint):
+    """Narrow a source context without replacing its lexical bindings or axes."""
+    result = fork(domain, empty=domain.empty or constraint.empty)
+    if result.empty:
+        return result
+    for var, bounds in constraint.expression_context.ranges.items():
+        if var not in result.expression_context.ranges:
+            # A child scope may introduce axes, but an incoming case must not
+            # invent an unbound variable in this source context.
+            return replace(result, gaps=result.gaps + ('case_axis_outside_source_context',))
+        old = result.expression_context.ranges[var]
+        values = tuple(_integer(x) for x in (bounds.min,bounds.extent,old.min,old.extent))
+        if None in values:
+            return replace(result, gaps=result.gaps + ('case_range_not_constant',))
+        a,n,b,m = values
+        lo,hi = max(a,b),min(a+n,b+m)
+        if lo >= hi:
+            return replace(result, empty=True)
+        result = with_range(result,var,lo,hi-lo)
+    predicates = list(result.predicates)
+    for predicate in constraint.predicates:
+        if not any(_same(predicate,p) for p in predicates):
+            predicates.append(predicate)
+    return replace(result, predicates=tuple(predicates),
+                   gaps=tuple(dict.fromkeys(result.gaps + constraint.gaps)))
+
+
+def box_key(domain, *, exclude=None):
+    """Exact external execution box, not local value/alias dictionaries."""
+    result = []
+    for var,bounds in domain.expression_context.ranges.items():
+        if exclude is not None and _same(var,exclude):
+            continue
+        lo,n = _integer(bounds.min),_integer(bounds.extent)
+        if lo is None or n is None:
+            return None
+        result.append((var,lo,lo+n))
+    return frozenset(result)
+
+
+def covers(domains, whole):
+    """Finite exact boxes: containment, pairwise disjointness, equal volume."""
+    from math import prod
+    key = box_key(whole)
+    if key is None or domain_gaps(whole):
+        return False
+    outer = {v:(a,b) for v,a,b in key}
+    boxes = []
+    for domain in domains:
+        child = box_key(domain)
+        if child is None or domain_gaps(domain):
+            return False
+        box = {v:(a,b) for v,a,b in child}
+        if box.keys()!=outer.keys() or any(not (outer[v][0]<=a<b<=outer[v][1]) for v,(a,b) in box.items()):
+            return False
+        if any(all(max(box[v][0],old[v][0])<min(box[v][1],old[v][1]) for v in outer) for old in boxes):
+            return False
+        boxes.append(box)
+    return sum(prod(b-a for a,b in box.values()) for box in boxes)==prod(b-a for a,b in outer.values())

@@ -75,7 +75,7 @@ class ExecutionAxis:
     variable: Any = field(compare=False, repr=False)
     start: int
     extent: int
-    execution: str                 # serial_element, parallel_element, temporal, thread
+    execution: str                 # serial_element, parallel_element, temporal, thread, coherent_parameter
 
 
 @dataclass(frozen=True)
@@ -434,6 +434,10 @@ class SequenceTransfer:
     When incomplete, frontiers and edges describe interpreted subfragments only,
     not a definite whole-scope version graph. Keep gaps and unresolved effects
     attached; consumers must not project these fields as a complete analysis.
+    Composition specializes existing boundary geometry to its common subdomain,
+    preserving cut fragments and historical gaps. Children are diagnostic body
+    snapshots, not additional live frontiers. Loop closure records the selected
+    body it consumed; nested child snapshots are not rewritten by specialization.
     """
 
     state: SequenceState
@@ -448,6 +452,26 @@ class SequenceTransfer:
     def complete(self):
         return not (self.gaps or self.state.unknown_effects or
                     any(a.unresolved for a in self.state.allocations))
+
+
+@dataclass(frozen=True)
+class TransferCase:
+    domain: EffectiveDomain = field(compare=False)
+    transfer: SequenceTransfer
+
+
+@dataclass(frozen=True)
+class ConditionalTransfer:
+    """Complete alternatives are not a selected numerical execution."""
+
+    domain: EffectiveDomain = field(compare=False)
+    cases: Tuple[TransferCase, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+    @property
+    def complete(self):
+        return not self.gaps and all(
+            c.transfer.complete and not c.domain.gaps for c in self.cases)
 
 
 @dataclass(frozen=True)
