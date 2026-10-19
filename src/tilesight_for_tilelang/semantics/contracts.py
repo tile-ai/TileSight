@@ -348,6 +348,7 @@ class AccessFact:
     predicate_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     initialization_excluded: Optional[InitialWrite] = None
     projection: Optional["ValueProjection"] = None
+    participant_semantics: str = 'unspecified'  # collective_tile | thread_indexed
 
 
 @dataclass(frozen=True)
@@ -422,6 +423,9 @@ class AccessOccurrence:
     operand: int
     region: TileRegion = field(compare=False)
     iterations: Tuple[IterationSelection, ...] = ()
+    owner_id: Optional[int] = None
+    participants: Optional["ParticipantBox"] = None
+    domain: Optional[EffectiveDomain] = field(default=None, compare=False)
 
     @property
     def operation_key(self):
@@ -509,6 +513,51 @@ class ConditionalTransfer:
     def complete(self):
         return not self.gaps and all(
             c.transfer.complete and not c.domain.gaps for c in self.cases)
+
+
+@dataclass(frozen=True)
+class ParticipantBox:
+    """State partition at source boundaries, never a per-thread cost model."""
+    axes: Tuple[ExecutionAxis, ...]
+    intervals: Tuple[Tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
+class OperationOwner:
+    owner_id: int
+    source: SourceRef
+    product_index: int
+    domain: EffectiveDomain = field(compare=False)
+    product: Any = field(compare=False)
+    measure: Optional[DomainMeasure] = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class ParticipantCell:
+    participants: ParticipantBox
+    summary: ConditionalTransfer
+    owners: Tuple[int, ...] = ()
+    physical_accesses: Tuple[AccessOccurrence, ...] = ()
+    local_demands: Tuple[RegionFrontier, ...] = ()
+
+
+@dataclass(frozen=True)
+class ParticipantTransfer:
+    root: RecursiveNode = field(compare=False)
+    cells: Tuple[ParticipantCell, ...] = ()
+    owners: Tuple[OperationOwner, ...] = ()
+    deferred: Tuple[Tuple[SourceRef, str], ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+    @property
+    def local_complete(self):
+        """Local data/temporal extraction only, not synchronization completion."""
+        return not self.gaps and all(c.summary.complete for c in self.cells)
+
+    @property
+    def complete(self):
+        return (self.local_complete and not self.deferred and
+                not any(c.physical_accesses or c.local_demands for c in self.cells))
 
 
 @dataclass(frozen=True)

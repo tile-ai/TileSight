@@ -32,10 +32,11 @@ def _diagnostics(result):
     return result.gaps + tuple(gap for case in result.cases for gap in case.transfer.gaps)
 
 
-def _coherent(domain):
+def _coherent(domain, participants=None):
     from tilelang import tvm
     t = tvm.tirx
-    if any(a.execution not in ('temporal','coherent_parameter') for a in domain.axes):
+    allowed_kinds = ('temporal','coherent_parameter') + (('thread',) if participants is not None else ())
+    if any(a.execution not in allowed_kinds for a in domain.axes):
         return False
     allowed = tuple(a.variable for a in domain.axes)
     for predicate in domain.predicates:
@@ -47,7 +48,7 @@ def _coherent(domain):
     return True
 
 
-def _loop(node, domain):
+def _loop(node, domain, participants=None):
     bodies=tuple(child for role,child in node.children if role=='body')
     if len(bodies)!=1:
         return _failure(node,domain,'loop_body_not_identified')
@@ -58,7 +59,7 @@ def _loop(node, domain):
     axis=axes[0]
     if axis.extent==0:
         return ConditionalTransfer(domain,(TransferCase(domain,_identity()),))
-    result=_visit(body,domain)
+    result=_visit(body,domain,participants)
     if result.gaps:
         return _failure(node,domain,'loop_case_cover_not_exact',details=_diagnostics(result))
     expected=box_key(domain)
@@ -87,27 +88,44 @@ def _loop(node, domain):
     return ConditionalTransfer(domain,(TransferCase(domain,combined),))
 
 
-def _visit(node, incoming):
+def _visit(node, incoming, participants=None):
     domain=intersect(node.domain,incoming)
+    if participants is not None:
+        domain=participants.select(domain)
     if domain.empty:
         return ConditionalTransfer(domain)
     reasons=tuple(dict.fromkeys(node.gaps + domain_gaps(domain)))
+    if participants is not None:
+        reasons=participants.reasons(node,reasons)
     if reasons:
         return _failure(node,domain,'execution_context_transfer_not_interpreted',
                         details=tuple(_gap(node.source,reason) for reason in reasons))
-    if not _coherent(domain):
+    if not _coherent(domain,participants):
         return _failure(node,domain,'execution_participation_not_interpreted')
     if node.products:
-        return ConditionalTransfer(domain,(TransferCase(domain,_operation(refine_node(node,domain))),))
+        operation = (_operation(refine_node(node,domain)) if participants is None
+                     else participants.operation(node,domain))
+        return ConditionalTransfer(domain,(TransferCase(domain,operation),))
+    if participants is not None and node.kind in ('block','block_realize','attribute','loop'):
+        physical = (node.kind=='loop' and node.syntax is not None and
+                    node.syntax.attribute('thread_binding') is not None)
+        wrapper = node.kind in ('block','block_realize','attribute') or physical
+        if wrapper:
+            if len(node.children)!=1:
+                return _failure(node,domain,'scope_body_not_identified')
+            result=_visit(node.children[0][1],domain,participants)
+            result=participants.export(node,result,domain)
+            finished=_finish(node,domain,result.cases)
+            return replace(finished,gaps=finished.gaps+result.gaps)
     if node.kind=='loop':
-        return _loop(node,domain)
+        return _loop(node,domain,participants)
     if node.kind=='branch':
         if {role for role,_ in node.children}!={'then','else'}:
             return _failure(node,domain,'choice_arms_not_identified')
         cases=[]
         gaps=[]
         for _,child in node.children:
-            result=_visit(child,domain)
+            result=_visit(child,domain,participants)
             cases.extend(result.cases)
             gaps.extend(result.gaps)
         result=_finish(node,domain,cases)
@@ -117,7 +135,7 @@ def _visit(node, incoming):
         for _,child in node.children:
             next_cases=[]
             for previous in cases:
-                following=_visit(child,previous.domain)
+                following=_visit(child,previous.domain,participants)
                 if following.gaps:
                     return _failure(node,domain,'child_case_cover_not_exact',details=_diagnostics(following))
                 for current in following.cases:
@@ -131,9 +149,9 @@ def _visit(node, incoming):
     return _failure(node,domain,'structure_transfer_not_interpreted:'+node.kind)
 
 
-def summarize_cases(node, *, domain=None):
+def summarize_cases(node, *, domain=None, _participants=None):
     """Source-complete alternatives need an explicit target execution selection."""
-    return _visit(node,domain or node.domain)
+    return _visit(node,domain or node.domain,_participants)
 
 
 def selected_summary(node):

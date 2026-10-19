@@ -73,11 +73,11 @@ def _select(frontiers, storage):
     return tuple(x for x in frontiers if _allocation(x.region.access.storage, storage))
 
 
-def _leaf_bucket(storage, occurrences, context):
+def _leaf_bucket(storage, occurrences, context, *, participant_mode=False):
     """One read-before-write transaction, independent of operand list order."""
     for occurrence in occurrences:
         region = occurrence.region
-        if not _logical_access(region.access):
+        if not participant_mode and not _logical_access(region.access):
             return None, 'participation_or_storage_not_interpreted'
         if region.bounds is None:
             return None, region.reason or 'indexed_region'
@@ -90,16 +90,23 @@ def _leaf_bucket(storage, occurrences, context):
     return (AllocationFrontier(storage, writes, readers), reads, writes), ''
 
 
-def _operation(node):
+def _operation(node, *, owner=None, participants=None, physical_accesses=None):
     if len(node.products) != 1 or not _ordinary(node.products[0]):
         return SequenceTransfer(SequenceState(unknown_effects=True),
             gaps=(_gap(node.source, 'operation_completion_or_effects_not_interpreted'),))
     buckets, grouped = [], {}
     for operand, access in enumerate(node.products[0].accesses):
-        region = normalize(access, node.domain)
+        if participants is None:
+            region = normalize(access, node.domain)
+        else:
+            from .participants import participant_region
+            region = participant_region(access,node.domain,owner.domain)
         if region.empty:
             continue
-        occurrence = AccessOccurrence(node.source, 0, operand, region)
+        occurrence = AccessOccurrence(node.source, 0, operand, region,
+            owner_id=owner.owner_id if owner is not None else None,participants=participants,domain=node.domain)
+        if physical_accesses is not None and access.storage.scope in ('shared','shared.dyn','global'):
+            physical_accesses.append(occurrence)
         index = next((i for i, b in enumerate(buckets) if _allocation(b.storage, access.storage)), None)
         if index is None:
             index = len(buckets)
@@ -108,7 +115,7 @@ def _operation(node):
     entry, first, unresolved, gaps = [], [], [], []
     for index, occurrences in grouped.items():
         result, reason = _leaf_bucket(buckets[index].storage, occurrences,
-                                      node.domain.expression_context)
+                                      node.domain.expression_context,participant_mode=participants is not None)
         if result is None:
             buckets[index] = replace(buckets[index], unresolved=tuple(occurrences))
             unresolved.extend(x for x in occurrences if x.region.access.mode == 'read')
