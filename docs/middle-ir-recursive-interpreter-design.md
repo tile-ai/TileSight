@@ -460,6 +460,17 @@ output. These are interpretation limits, not kernel-error verdicts or new
 whole-kernel evidence gates. Independent work can still be reported. Complete
 latency is only labeled complete when its required relations/work are projected.
 
+For an operation whose operand effects are not interpreted, retain the original
+operation, source and known parameters as an explicit vocabulary gap. The
+preferred extension is to implement that operation's semantics, not to infer
+read/write directions or introduce a general opaque side-effect recovery
+engine. Known access semantics and missing cost semantics are distinct gaps.
+An opaque operation is neither an identity transfer nor a kernel-error verdict.
+Partial summary edges/frontiers are subfragment diagnostics, not a complete
+scope version graph; they must travel with completeness and source records.
+No later known write alone establishes completion of an unknown asynchronous
+effect or makes the whole scope complete.
+
 Expose the same path, source mapping and limitations in model/joint JSON, HTML,
 CSV and Perfetto. Do not fabricate missing phase schedules. Diagnostic events
 remain auxiliary rather than polluting the primary pipeline view.

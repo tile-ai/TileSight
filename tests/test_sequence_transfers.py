@@ -215,6 +215,7 @@ def project_for_test(nodes, result, ts):
     back to the same declared allocation; this fixture has no global/cache input.
     No version choice or dependency inference occurs here.
     """
+    assert result.complete, 'partial scope is diagnostic-only, not a complete projection'
     from tilesight_for_tilelang.emit import emit_program
     p = ts.sight
     target_ops, ids, originals, declarations, operand_maps, baselines = [], {}, [], {}, {}, []
@@ -247,7 +248,7 @@ def project_for_test(nodes, result, ts):
         # The full-extent operation owns the original physical declaration.
         if count == 8:
             declaration_source = emitted.program
-    assert declaration_source is not None and result.complete
+    assert declaration_source is not None
     unique = {(ids[d.source.operation_key], ids[d.target.operation_key], d.distance) for d in result.dependencies}
     deps = tuple(p.Dependency(p.EventRef(a, 'done'), p.EventRef(b, 'start'), distance=d)
                  for a, b, d in sorted(unique))

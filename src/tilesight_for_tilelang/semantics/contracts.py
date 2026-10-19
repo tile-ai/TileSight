@@ -397,16 +397,46 @@ class DataDependency:
 
 @dataclass(frozen=True)
 class SequenceTransfer:
+    """Subtree boundary summary, built without a concrete incoming state.
+
+    Applying a summary uses the same composition operator. With a bare caller
+    state, first writes belong only to this subtree. With a full caller summary,
+    the result describes the composed scope, including the caller's first writes,
+    entry demands, dependencies and diagnostics.
+    When incomplete, frontiers and edges describe interpreted subfragments only,
+    not a definite whole-scope version graph. Keep gaps and unresolved effects
+    attached; consumers must not project these fields as a complete analysis.
+    """
+
     state: SequenceState
     dependencies: Tuple[DataDependency, ...] = ()
     entry_reads: Tuple[RegionFrontier, ...] = ()
     unresolved_reads: Tuple[AccessOccurrence, ...] = ()
     gaps: Tuple[InterpretationGap, ...] = ()
+    first_writes: Tuple[RegionFrontier, ...] = ()
 
     @property
     def complete(self):
         return not (self.gaps or self.state.unknown_effects or
                     any(a.unresolved for a in self.state.allocations))
+
+
+@dataclass(frozen=True)
+class TemporalRegionMatch:
+    """Coordinate equations only; neither delta establishes execution order.
+
+    Intervals are effective variable coordinates, not zero-based loop ordinals.
+    Invariant intervals describe all possible pairs, not a unique round map.
+    """
+
+    kind: str                      # exact, invariant, empty, disjoint, unresolved
+    source_axis: ExecutionAxis
+    target_axis: ExecutionAxis
+    coordinate_delta: Optional[int] = None  # target variable minus source variable
+    ordinal_delta: Optional[int] = None    # normalized by original axis origins
+    source_interval: Optional[Tuple[int, int]] = None
+    target_interval: Optional[Tuple[int, int]] = None
+    reason: str = ''
 
 
 @dataclass(frozen=True)
