@@ -8,7 +8,8 @@ from dataclasses import replace
 
 from ..context import ExpressionContext
 from ..contracts import EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
-from .regions import _integer, _safe, _true
+from .domains import (constant as _constant, domain_gaps, fork as _fork,
+                      resolve, restrict, with_range as _range)
 
 
 def _tir():
@@ -20,82 +21,9 @@ def root_domain(context=None):
     return EffectiveDomain((context or ExpressionContext({})).fork())
 
 
-def _fork(domain, **changes):
-    return replace(domain, expression_context=domain.expression_context.fork(), **changes)
-
-
-def _range(domain, variable, begin, extent):
-    """Structural domain owner: create a fresh analyzer, never rebind in place."""
-    tvm, _ = _tir()
-    bounds = tvm.ir.Range.from_min_extent(begin, extent)
-    ctx = domain.expression_context.fork(range_overrides={variable: bounds})
-    if variable not in ctx.ranges:
-        ctx.bind_range(variable, bounds)
-    return replace(domain, expression_context=ctx, empty=domain.empty or extent == 0)
-
-
 def enter_axis(domain, axis):
     return replace(_range(domain, axis.variable, axis.start, axis.extent),
                    axes=domain.axes + (axis,))
-
-
-def _constant(expr, domain):
-    _, t = _tir()
-    if type(expr) is int:
-        return expr
-    value = t.stmt_functor.substitute(expr, domain.expression_context.vmap)
-    if not _safe(value, domain.expression_context):
-        return None
-    return _integer(domain.expression_context.analyzer.simplify(value))
-
-
-def restrict(domain, predicate):
-    """Retain all predicates; refine only exact variable/constant intersections."""
-    _, t = _tir()
-    ctx = domain.expression_context
-    predicate = t.stmt_functor.substitute(predicate, ctx.vmap)
-    result = _fork(domain, predicates=domain.predicates + (predicate,))
-    if domain.empty:
-        return result
-    if _true(predicate, ctx):
-        return result
-    if _true(t.Not(predicate), ctx):
-        return replace(result, empty=True)
-    if isinstance(predicate, t.And):
-        return restrict(restrict(result, predicate.a), predicate.b)
-    inverse = {t.LT: t.GE, t.LE: t.GT, t.GT: t.LE, t.GE: t.LT, t.EQ: t.NE, t.NE: t.EQ}
-    if isinstance(predicate, t.Not) and type(predicate.a) in inverse:
-        value = predicate.a
-        return restrict(result, inverse[type(value)](value.a, value.b))
-    if type(predicate) not in (t.LT, t.LE, t.GT, t.GE, t.EQ):
-        return result
-    a, b, operator = predicate.a, predicate.b, type(predicate)
-    if not isinstance(a, t.Var) and isinstance(b, t.Var):
-        a, b = b, a
-        operator = {t.LT: t.GT, t.LE: t.GE, t.GT: t.LT, t.GE: t.LE, t.EQ: t.EQ}[operator]
-    bound = _constant(b, result)
-    if not isinstance(a, t.Var) or a not in ctx.ranges or bound is None:
-        return result
-    old = ctx.ranges[a]
-    begin, size = _integer(old.min), _integer(old.extent)
-    if begin is None or size is None:
-        return result
-    end = begin + size
-    if operator is t.LT: end = min(end, bound)
-    elif operator is t.LE: end = min(end, bound + 1)
-    elif operator is t.GT: begin = max(begin, bound + 1)
-    elif operator is t.GE: begin = max(begin, bound)
-    else: begin, end = max(begin, bound), min(end, bound + 1)
-    if end <= begin:
-        return replace(result, empty=True)
-    return _range(result, a, begin, end - begin)
-
-
-def domain_gaps(domain):
-    if domain.empty:
-        return domain.gaps
-    unresolved = any(not _true(p, domain.expression_context) for p in domain.predicates)
-    return domain.gaps + (('conditional_domain_not_rectangular',) if unresolved else ())
 
 
 def interpret(tree, leaf, *, domain=None, classify_loop=None):
@@ -111,10 +39,10 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
     def bind(node, current):
         nested = _fork(current)
         value = node.attribute('value')
-        bound = t.stmt_functor.substitute(value, current.expression_context.vmap)
-        if not _safe(bound, current.expression_context):
-            return replace(nested, gaps=nested.gaps + ('lexical_value_not_interpreted',))
-        nested.expression_context.bind_value(node.attribute('var'), value)
+        bound, reason = resolve(value, current)
+        if reason:
+            return replace(nested, gaps=nested.gaps + ('lexical_value_not_interpreted:' + reason,))
+        nested.expression_context.bind_value(node.attribute('var'), bound)
         return nested
 
     def retained(node, current, path):
@@ -145,8 +73,6 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             else:
                 axis = ExecutionAxis(node.source, variable, start, extent, execution)
                 nested = enter_axis(current, axis)
-                if execution == 'temporal':
-                    nested = replace(nested, gaps=nested.gaps + ('temporal_transfer_not_implemented',))
                 order_kind = 'serial' if execution in ('serial_element', 'temporal') else 'parallel'
                 children.append(('body', visit(node.child('body'), nested,
                     path + (OccurrenceOrder(order_kind, node.source, variable),))))

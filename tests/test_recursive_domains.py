@@ -123,14 +123,15 @@ def test_nested_parallel_membership_qualifies_all_serial_order(parallel_outer):
         assert bool(int(answer))==(p==q and (x,a)<(y,b))
 
 
-def test_unknown_guard_and_temporal_keep_local_gaps():
+def test_unknown_guard_keeps_local_gap_and_temporal_axis_is_structural():
     flag=t.Var('flag','bool')
     _,tree=example(condition=lambda _:flag)
     result=run_tree(tree)
     assert any('conditional_domain_not_rectangular' in n.gaps for n in all_nodes(result))
     _,tree=example(kind=t.ForKind.SERIAL)
     result=interpret(tree,leaf)
-    assert any('temporal_transfer_not_implemented' in n.gaps for n in all_nodes(result))
+    assert any(a.execution == 'temporal' for n in all_nodes(result) for a in n.domain.axes)
+    assert not any('temporal_transfer_not_implemented' in n.gaps for n in all_nodes(result))
 
 
 def test_lexical_binding_refines_inner_branch():

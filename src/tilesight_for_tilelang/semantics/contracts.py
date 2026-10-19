@@ -90,6 +90,18 @@ class EffectiveDomain:
 
 
 @dataclass(frozen=True)
+class DomainPartition:
+    """Disjoint exact boxes, or the unchanged conditional domain when unresolved."""
+
+    domains: Tuple[EffectiveDomain, ...] = ()
+    unresolved: Tuple[EffectiveDomain, ...] = ()
+
+    @property
+    def complete(self) -> bool:
+        return not self.unresolved
+
+
+@dataclass(frozen=True)
 class OccurrenceOrder:
     kind: str                     # sequence, serial, parallel, choice
     scope: SourceRef
@@ -353,11 +365,26 @@ class InterpretationGap:
 
 
 @dataclass(frozen=True)
+class IterationSelection:
+    axis: ExecutionAxis
+    interval: Tuple[int, int]       # half-open source coordinates, not ordinals
+
+
+@dataclass(frozen=True)
+class AxisRelation:
+    source_axis: ExecutionAxis
+    target_axis: ExecutionAxis
+    coordinate_delta: int          # target coordinate minus source coordinate
+    target_interval: Tuple[int, int]
+
+
+@dataclass(frozen=True)
 class AccessOccurrence:
     source: SourceRef
     product: int
     operand: int
     region: TileRegion = field(compare=False)
+    iterations: Tuple[IterationSelection, ...] = ()
 
     @property
     def operation_key(self):
@@ -386,13 +413,14 @@ class SequenceState:
 
 @dataclass(frozen=True)
 class DataDependency:
+    """Endpoint families are independent unless an axis equation connects them."""
     source: AccessOccurrence
     target: AccessOccurrence
     kind: str                       # RAW, WAR, WAW; tile-value constraints
     intersection: TileRegion = field(compare=False)
     source_event: str = 'done'
     target_event: str = 'start'
-    distance: int = 0
+    axis_relations: Tuple[AxisRelation, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -414,6 +442,7 @@ class SequenceTransfer:
     unresolved_reads: Tuple[AccessOccurrence, ...] = ()
     gaps: Tuple[InterpretationGap, ...] = ()
     first_writes: Tuple[RegionFrontier, ...] = ()
+    children: Tuple[Tuple[SourceRef, "SequenceTransfer"], ...] = ()
 
     @property
     def complete(self):

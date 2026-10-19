@@ -1,8 +1,8 @@
 # Recursive Dependency Interpretation: Scope Summary Composition
 
-Date: 2026-10-19. Status: bounded 3B.1 implementation accepted after clean real
-validation and independent code review. 3B.2 coordinate contract passed plan
-review; its implementation is next. No production cutover is claimed.
+Date: 2026-10-19. Status: bounded 3B.1 and 3B.2 implementations accepted after
+clean real validation and independent code review. No production cutover is
+claimed. Commit `b0e52cc` records 3A and 3B.1; 3B.2 remains a subsequent change.
 Prerequisites: sequence-state slice `18c9043` and reviewed temporal-map slice 3A.
 
 ## Delivery slices
@@ -110,6 +110,37 @@ four-example migration or new whole-repository coverage.
 Final clean R3 `/tmp/recursive-slice3b1-r3.X6XH63`, after the application-scope
 clarification and assertion: **156 passed in 25.31 s**, with no skips across the
 same eight suites. No production caller or numerical cost model was changed.
+
+### 3B.2 validation record
+
+Clean candidates start from `git archive b0e52cc`, with only the scoped
+coordinate contract, invariant-loop closure, bounded projector and associated
+tests overlaid. Unrelated working-tree experiments are excluded.
+
+- R1 `/tmp/recursive-slice3b2-r1.eL63ei`: **168 passed in 25.49 s**.
+- R2 `/tmp/recursive-slice3b2-r2.ITe6AF`: **169 passed in 24.97 s**, no skips,
+  across regions, recursive domains, sequence transfers, temporal maps, scope
+  composition, loop summaries, access facts, source events and provenance.
+- Independent code review: **PASS** for the bounded implementation. The reviewer
+  reran six recursive suites on R2: **107 passed in 16.68 s**. An additional
+  140 randomly generated trees (seed 137, nesting depth up to four) agreed with
+  an explicit point-execution oracle for dependencies and boundary frontiers.
+
+Validation includes zero/one/multiple iterations, nonzero loop origins,
+read-only iteration families, partial writes, cross-round self-dependencies,
+independent inner-last/inner-first endpoints, and a large trip count without
+repeated body interpretation. Actual official Program/analyze fixtures cover
+a flat periodic loop and a serial outer loop containing an inner Pipeline,
+followed by an exit operation. Their workload checks count original operations
+once with the proper repetition factors; they do not supply fabricated Timing.
+
+The review confirmed an explicit limitation: when an inner body summary is
+already partial, the enclosing loop is retained as uninterpreted rather than
+closed allocation by allocation. Allocation-local handling within a complete
+body does not imply arbitrary partial-body recovery through nested loops.
+Affine/ring closure, participant/WS composition and production migration remain
+outside this result. These tests do not establish four-example end-to-end
+success on the replacement interpreter.
 
 ## 1. Implementation objective and bounded domain
 

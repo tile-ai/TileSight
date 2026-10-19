@@ -208,7 +208,7 @@ def test_exhaustive_small_trace_matches_point_frontiers():
         assert result.complete and actual == expected and actual_demands == demands
 
 
-def project_for_test(nodes, result, ts):
+def project_for_test(nodes, result, ts, axis=None):
     """Bounded logical sub-tile mapping; physical declarations are not duplicated.
 
     Each operation is emitted with its actual active tile shape. All views map
@@ -249,13 +249,17 @@ def project_for_test(nodes, result, ts):
         if count == 8:
             declaration_source = emitted.program
     assert declaration_source is not None
-    unique = {(ids[d.source.operation_key], ids[d.target.operation_key], d.distance) for d in result.dependencies}
+    from tilesight_for_tilelang.semantics.dependencies.projection import periodic_distance
+    distances = [periodic_distance(d, axis) for d in result.dependencies]
+    assert all(distance is not None for distance, _ in distances), distances
+    unique = {(ids[d.source.operation_key], ids[d.target.operation_key], distance)
+              for d, (distance, _) in zip(result.dependencies, distances)}
     deps = tuple(p.Dependency(p.EventRef(a, 'done'), p.EventRef(b, 'start'), distance=d)
                  for a, b, d in sorted(unique))
     launch = replace(declaration_source.launches[0], buffers=tuple(declarations.values()))
     pipeline = p.Pipeline(actors=(p.Actor('compute', tuple(target_ops)),),
                          buffers=launch.buffers, dependencies=deps, stages=1)
-    loop = p.Loop('sequence_probe', 1, pipeline)
+    loop = p.Loop('sequence_probe', axis.extent if axis else 1, pipeline)
     official = replace(declaration_source, launches=(replace(launch, body=loop),))
     return official, originals, unique, operand_maps, baselines
 

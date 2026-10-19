@@ -34,7 +34,7 @@ def _remaining(frontiers, writes, context):
     return tuple(result), ''
 
 
-def _edges(frontiers, targets, kind, context):
+def _edges(frontiers, targets, kind, context, *, include_self=False):
     result = []
     for target in targets:
         for old in frontiers:
@@ -42,7 +42,7 @@ def _edges(frontiers, targets, kind, context):
             if relation.kind == 'unresolved' or relation.used_bytes:
                 return None, relation.reason or 'byte_partition_not_projected_to_source_view'
             if (relation.kind != 'disjoint' and
-                    old.occurrence.operation_key != target.occurrence.operation_key):
+                    (include_self or old.occurrence.operation_key != target.occurrence.operation_key)):
                 result.append(DataDependency(old.occurrence, target.occurrence, kind,
                                              relation.intersection))
     return tuple(result), ''
@@ -178,18 +178,29 @@ def compose(left, right, context, *, source=None):
             entry.extend(reads)
             first.extend(writes)
     return SequenceTransfer(SequenceState(tuple(buckets), left.state.unknown_effects or right.state.unknown_effects),
-        tuple(dependencies), tuple(entry), tuple(unresolved), tuple(gaps), tuple(first))
+        tuple(dependencies), tuple(entry), tuple(unresolved), tuple(gaps), tuple(first),
+        left.children + right.children)
 
 
 def summarize(node):
     """Interpret each subtree once, returning an entry-independent summary."""
     if node.domain.empty:
         return SequenceTransfer(SequenceState())
-    if node.gaps or node.domain.gaps or node.domain.axes:
+    if node.gaps or node.domain.gaps or any(a.execution != 'temporal' for a in node.domain.axes):
         return SequenceTransfer(SequenceState(unknown_effects=True),
             gaps=(_gap(node.source, 'execution_context_transfer_not_interpreted'),))
     if node.products:
         return _operation(node)
+    if node.kind == 'loop':
+        from .loops import close_loop
+        bodies = tuple(child for role, child in node.children if role == 'body')
+        if len(bodies) == 1:
+            body = bodies[0]
+            axes = tuple(a for a in body.domain.axes if a.source == node.source)
+            if len(axes) == 1 and axes[0].execution == 'temporal':
+                if axes[0].extent == 0:
+                    return SequenceTransfer(SequenceState())
+                return close_loop(summarize(body), axes[0], body.domain.expression_context)
     if node.kind == 'branch':
         live = tuple(child for _, child in node.children if not child.domain.empty)
         if len(live) == 1:
