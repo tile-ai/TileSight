@@ -83,6 +83,9 @@ def rank_sync_streams(inventory, participants):
     if inventory.root is not participants.root:
         raise ValueError('sync inventory and participant tree must share identity')
     declarations = {id(d.identity): d for d in inventory.declarations}
+    epochs = {key: tuple(a for a in d.domain.axes if a.execution == 'temporal')
+              if d.identity.kind == 'mbarrier' else ()
+              for key, d in declarations.items()}
     events, seen = {}, set()
     global_gaps = list(inventory.gaps)
     for effect in inventory.effects:
@@ -145,6 +148,10 @@ def rank_sync_streams(inventory, participants):
             channel = 'wait' if effect.kind == 'wait' else 'arrival'
             advances = effect.kind in ('arrive','arrive_wait','wait')
             declaration = declarations[id(effect.identity)]
+            epoch = epochs[id(effect.identity)]
+            if any(not _member(a, domain.axes) for a in epoch):
+                gap(effect.source, 'sync_initialization_epoch_out_of_scope')
+                return ()
             slots = 1 if effect.identity.kind == 'named' else len(declaration.counts)
             raw = _raw_slot(effect)
             if raw is None or slots == 0 or (effect.identity.kind != 'named' and effect.slot is None):
@@ -155,7 +162,8 @@ def rank_sync_streams(inventory, participants):
                 if not 0 <= fixed < slots:
                     gap(effect.source,'slot_allocation_range_not_interpreted')
                     return ()
-                return (SyncEventFamily(effect,box,domain,fixed,channel,advances),)
+                return (SyncEventFamily(effect,box,domain,fixed,channel,advances,
+                                        epoch_axes=epoch),)
             value, reason = resolve(raw,domain)
             if reason:
                 gap(effect.source,'sync_stream_slot_expression_not_interpreted')
@@ -172,14 +180,24 @@ def rank_sync_streams(inventory, participants):
             if visits.gaps:
                 for reason in visits.gaps: gap(effect.source,reason)
                 return ()
-            return tuple(SyncEventFamily(effect,box,domain,v.slot,channel,advances,v)
+            return tuple(SyncEventFamily(effect,box,domain,v.slot,channel,advances,v,
+                                         epoch_axes=epoch)
                          for v in visits.visits if not v.empty and visit_count(v))
 
         def counts(terms, fixed, prefix=None):
             result={}
             for term in terms:
                 result.setdefault(_key(term), []).append(term)
-            return {key:_count(items,fixed,prefix) for key,items in result.items()}
+            values = {}
+            for key, items in result.items():
+                epoch = items[0].epoch_axes
+                if prefix is not None and _member(prefix, epoch):
+                    # This loop executes a fresh initialization, not another
+                    # generation in an already-live barrier.
+                    continue
+                kept = fixed + tuple(a for a in epoch if not _member(a, fixed))
+                values[key] = _count(items, kept, prefix)
+            return values
 
         def offset(rows, additions):
             result=[]
@@ -235,7 +253,7 @@ def rank_sync_streams(inventory, participants):
             for key,(value,upper) in counts(terms,inventory.root.domain.axes).items():
                 sample=next(f for f in terms if _key(f)==key)
                 totals.append(SyncChannelCount(sample.effect.identity,sample.slot,
-                                               sample.channel,value,upper))
+                                               sample.channel,value,upper,sample.epoch_axes))
         except OverflowError as error:
             gap(inventory.root.source,str(error))
             rows,totals=[],[]

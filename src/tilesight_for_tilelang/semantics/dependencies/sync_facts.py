@@ -220,7 +220,7 @@ def collect_sync_facts(participants):
                     gap(node,'sync_declaration_slots_not_interpreted')
                 identity = SyncIdentity(len(declarations),node.source,'mbarrier',data)
                 declaration = SyncDeclaration(identity,node.domain,buffer,
-                    tuple(captured(c,node.domain) for c in counts),0)
+                    tuple(captured(c,node.domain) for c in counts),0,tuple(counts))
                 declarations.append(declaration)
                 local.append(declaration)
             visible = visible + tuple(local)

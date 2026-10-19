@@ -578,6 +578,7 @@ class SyncDeclaration:
     buffer: Any = field(default=None, compare=False, repr=False)
     counts: Tuple[Any, ...] = field(default=(), compare=False)
     initial_phase: Optional[int] = None
+    original_counts: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -658,6 +659,7 @@ class SyncEventFamily:
     visit: Optional[SlotVisit] = field(default=None, compare=False)
     rank: Any = field(default=0, compare=False)
     rank_bound: int = 0
+    epoch_axes: Tuple[ExecutionAxis, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -667,6 +669,7 @@ class SyncChannelCount:
     channel: str
     value: Any = field(compare=False)
     upper_bound: int = 0
+    epoch_axes: Tuple[ExecutionAxis, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -689,6 +692,51 @@ class SyncStreams:
         """Exact stream ordinals only; not cohort or completion closure."""
         return (self.inventory.decoded and not self.gaps and
                 all(not s.gaps for s in self.summaries))
+
+
+@dataclass(frozen=True)
+class CohortContribution:
+    participants: ParticipantBox
+    weight: int
+    total: Any = field(compare=False)
+    families: Tuple[SyncEventFamily, ...] = field(compare=False)
+
+
+@dataclass(frozen=True)
+class BarrierCohortCandidate:
+    """Count-aligned candidates, NOT established hardware generations."""
+    identity: SyncIdentity
+    slot: int
+    epoch_axes: Tuple[ExecutionAxis, ...] = field(compare=False)
+    ordinal: Any = field(compare=False)
+    target: int
+    contributions: Tuple[CohortContribution, ...] = field(compare=False)
+    count: Any = field(compare=False)
+    support: Any = field(compare=False)
+    aligned: Any = field(compare=False)
+    count_satisfied: Any = field(compare=False)
+    pending: Any = field(compare=False)
+    unassociated: Any = field(compare=False)
+    generation_established: bool = False
+    ordinal_gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class CohortAttachment:
+    """One original effect, potentially referenced by several physical cells."""
+    cohort: BarrierCohortCandidate = field(compare=False)
+    families: Tuple[SyncEventFamily, ...] = field(compare=False)
+    relation: Any = field(compare=False)
+    kind: str
+
+
+@dataclass(frozen=True)
+class SyncCohortCandidates:
+    streams: SyncStreams = field(compare=False)
+    cohorts: Tuple[BarrierCohortCandidate, ...] = field(default=(), compare=False)
+    attachments: Tuple[CohortAttachment, ...] = field(default=(), compare=False)
+    unassociated: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
+    gaps: Tuple[InterpretationGap, ...] = ()
 
 @dataclass(frozen=True)
 class TemporalRegionMatch:
