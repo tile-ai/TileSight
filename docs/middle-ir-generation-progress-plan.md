@@ -2,8 +2,10 @@
 
 Baseline: `4814bd7`. Status: D2c.2a independently approved with the lexical
 lifetime and explicit cursor-lookup rules below. D2c.2b source occurrence lookup
-(section 5.1) passed implementation review; the section 5.2 progression matcher
-has not been approved for implementation.
+(section 5.1) passed implementation review. Section 5.2 memory-generation
+matching passed independent implementation review and 681 parser regression
+tests; section 10 records the final evidence. Named progression and D3 remain
+separate, unfinished checkpoints.
 D2c.1 provides count-qualified ordinal
 candidates, not hardware generations. This plan continues D2c.2 without a second
 parser, a legacy comparison path, round enumeration, or new admission guards.
@@ -95,7 +97,9 @@ feedback and initialization, not default assignments based on parity alone.
 
 The initialized token also requires a boundary argument: the peer cannot advance
 that free barrier before the first wait, because its publication is gated by
-the ready release that follows the first wait. A peer that can independently
+the ready release that follows the first wait. Retain all prior waits on the two
+addressed channels as described in section 5.2; the initial token is not proof
+that its wait statement is reachable. A peer that can independently
 arrive before `wait(initial_phase XOR 1)` is not an initial-token certificate.
 
 The frozen GEMM has three independent addressed slots; GQA has two for each K/V
@@ -200,7 +204,7 @@ GELU/Sum must acquire none. Run the existing 619 parser regression tests, obtain
 independent code review, and commit. This is a coordinate lookup milestone, not
 barrier closure or four-example acceptance.
 
-### 5.2 Local gate/publication matching (not yet approved for implementation)
+### 5.2 Memory-barrier gate/publication matching (implementation reviewed)
 
 For a candidate wait A and publication channel B in the same participant stream,
 the before-B-arrival cursor gives `q`. Lookup B(q) through its ordinal maps with
@@ -225,6 +229,181 @@ The planned finite q/q-1 feedback composition must still be reviewed against
 initial cycles, multiple possible gates, pending tails and self-blocking cohorts
 before implementation. Neither two-layer acyclicity alone nor count alignment
 is treated as sufficient generation evidence.
+
+#### Bounded occurrence lookup
+
+Build an index of the existing maps by participant summary, original barrier
+identity, addressed slot and channel. No new source traversal is required.
+For an arrival-family map with ordinal q, express a cursor at that occurrence
+by substituting the map's original-axis coordinates. The original expression
+must be safely expanded in its own domain first, before applying substitutions.
+The receiving context retains its coherent/epoch bounds and q's finite range.
+
+For a queried prior-wait ordinal r, each source wait map contributes a guarded
+piece: its exact image at r, its retained epoch/coherent domain bounds, and its
+original coordinate substitutions evaluated at r. A retained parameter must be
+the same original axis available in the receiving context; matching printed
+variable names is forbidden. Both family maps must have the same initialization
+epoch for a ready/free certificate. Missing/overlapping applicability cannot be
+interpreted as a unique occurrence. Preserve pieces and require their disjunction
+to cover the receiving image, with pairwise-disjoint active pieces. Use the
+existing finite-domain analyzer; inability to simplify a predicate remains a
+local relation gap, not a kernel rejection. Never enumerate q or grid points.
+
+Source-domain checks include the physical participant cell and declaration
+lifetime. The ordinal map image already contains slot conditions on retained
+epoch axes. Boundary prologue/body/epilogue pieces may have different source
+loop axes but are associated through the same channel ordinal, not the axis name.
+
+#### Candidate local gate A -> B
+
+Candidates are addressed channels observed in a common participant stream, not
+all tile writers. For each advancing B arrival, query its A-wait cursor minus
+one. Each returned prior A-wait occurrence must have before-B-arrival cursor q,
+the current B arrival's ordinal. This ensures the wait is between B(q-1) and
+B(q), rather than an older wait which happened to precede both. The guarded
+pieces must cover **every B contributor's full arrival domain**. Initial B(0)
+still needs an actual wait statement; initialization-token handling describes
+what releases it, not a fabricated wait.
+
+Separately inspect every A-wait family in these B-contributing participant
+streams. Its before-B-arrival cursor is the proposed anchor q. Lookup B(q) and
+check that its A-wait cursor is strictly larger than this wait's own ordinal.
+This verifies an actual subsequent publication, including repeated waits before
+one publication. Check the raw parity of every such wait, not only the last
+wait used by the previous paragraph. An unmatched tail or a branch-specific
+missing publication remains an unassociated occurrence, never a fictitious B.
+
+Neither direction assigns a hardware generation by itself. All predicates are
+interpreted under the original source effective domains and slot membership.
+
+#### Reciprocal ready/free certificate
+
+Consider reciprocal local gates A -> B and B -> A with the same initialization
+epoch and count-aligned cohorts. Validate two orientations, independently of
+names: (shift_A,shift_B)=(0,-1) or (-1,0). For every covered wait on A require
+
+    parity_A == (before_B_arrival_cursor + shift_A + initial_phase_A) mod 2
+
+over its complete effective domain. Its proposed generation is that cursor plus
+shift_A. Validate B waits symmetrically. A nonnegative generation must satisfy
+the target cohort's finite count-satisfied predicate. A generation of -1 is
+allowed only at anchor zero for the free side. The opposite side's first
+publication is gated by this actual initial wait, and all free contributors are
+gated by the corresponding ready wait; thus no free completion can overtake the
+initialized token before that first wait, subject to the complete intra-pair
+ordering check below. This is a source feedback argument, not a parity-only
+inference. Generations below -1 are never fabricated.
+
+Do not discard other preceding waits on A or B just because a selected reciprocal
+gate already exists. At **each arrival** in either cohort, query the last prior
+wait on each of these two addressed channels, associate it through the candidate
+wait assignments, and retain release-to-arrival edges. Each cohort-completion
+node depends on every contributor arrival. A zero wait cursor means no prior
+wait; a positive cursor whose source occurrence cannot be uniquely located is a
+local incomplete relation. Last-wait summaries cover earlier waits because the
+before-peer-arrival anchor is a nondecreasing source prefix; every earlier wait's
+parity and association has already been checked individually.
+
+All such edges keep their finite source-domain guards. The interpreted source
+generation must be no later than the target arrival ordinal. Strictly earlier
+generations are induction prerequisites; same-generation edges form a two-node
+completion graph for this addressed pair. Check that no active self edge and no
+mutually active A-to-B/B-to-A cycle exists. Mutual activity is tested at the
+**same** symbolic ordinal and retained parameters, not by combining edges from
+disjoint branch/ordinal domains. Graph predicates carry their finite supports,
+including the shared initialization epoch and CTA/coherent parameters. Physical
+thread coordinates of distinct contributor cells are independent endpoints:
+their disjoint participant ranges must NOT be conjoined as one thread predicate
+to erase a cross-role cycle. Local temporal axes are replaced by their ordinal
+maps before graph composition; only genuinely shared parameters remain.
+These supports include q=0. The initialized generation -1 has a token but no arrival node;
+the preceding wait statement's other A/B prerequisites still constrain later
+publications. Unsupported future-generation or unresolved guarded edges remain
+unassociated, never omitted to make a graph acyclic.
+
+This detects, for example, the source order
+`wait A(0); arrive B; wait B(1); arrive A`: although the selected reciprocal
+gates fit their parities, the retained prior A wait creates a same-generation
+A-completion-to-A-arrival cycle. The implementation records that the proposed
+association is not established; it does not diagnose the kernel as erroneous.
+
+Other named/addressed protocols remain explicit external prerequisites in this
+memory-pair checkpoint. Establishing an internally consistent memory association
+does not assert whole-program reachability. Later closure must consume those
+prerequisites; they cannot silently disappear at projection.
+
+Require every arrival contribution stream in both cohorts to be covered by the
+reciprocal gate. Count-alignment diagnostics or an omitted contributor prevent
+this certificate; they do not delete unrelated source results. Other compatible
+gate chains may exist (the frozen sources have cross-slot and K/V predecessors).
+Try all local candidates and retain only complete certificates. If two accepted
+certificates give the same original wait different generation expressions on an
+overlapping domain, keep that occurrence unassociated rather than select by
+iteration order. Multiple equivalent certificates are not an ambiguity.
+
+A successful result stores the original wait family, addressed cohort,
+symbolic generation expression, original effective domain, and certificate
+identities. The initialized-token predicate is generation == -1. It does not
+claim TMA transaction bytes are complete, nor create a tile completion edge;
+those are D3 responsibilities. Establishment of a cohort's progression and
+association of every observation are separately recorded. Extra observer waits
+outside the contributing protocol remain explicit unassociated occurrences.
+
+#### One-shot barrier and expression boundary
+
+When every contribution stream has exactly one arrival per initialization epoch,
+the cohort is count-aligned and no later arrival is possible, a wait whose raw
+parity equals the initialization phase has only generation zero as its release
+candidate. This covers Q publication without inventing a reciprocal peer. This
+is a unique release-generation association, **not a reachability claim**: a
+one-shot self-wait can still precede its own arrival. Its source order is retained
+for subsequent dependency closure. Initialization phase zero comes from the
+already interpreted pinned declaration semantics, not a default for an unknown
+initialization or reinitialization mechanism.
+Opposite-parity waits are not assigned to generation zero: they could observe
+the initial state. Keep them unassociated unless a separate feedback certificate
+establishes their position.
+
+Use original operands, not only captured/simplified parity. Reuse the central
+binding resolver and finite-width checks. For parity-specific bitwise XOR,
+support only safely established 0/1 integer operands and convert it to an exact
+Boolean/parity equivalent after validating the original operands. Arbitrary
+bitwise arithmetic, unresolved content or missing control facts remain local
+expression gaps. This is not a second general expression interpreter.
+
+#### Memory progression validation and scope
+
+Tests must include three-slot GEMM and both two-slot GQA K/V pairs, both GQA
+consumers, one-shot Q, repeated waits with one publication, extra ungated
+contribution, earlier wrong-parity wait followed by a correct wait, missing
+initial gate, nonexistent tail publication, distinct initialization epochs,
+same names with different identities, coherent branch pieces and nonzero loop
+origins. Include equivalent and conflicting counterpart candidates, changed
+parity after a full wrap, and a billion-round symbolic-size check. Compare
+small finite protocols with a test-only explicit reference. Frozen GQA named
+barriers remain visible but unresolved by this memory-specific checkpoint.
+Include the single-stream initial-cycle counterexample above, a legitimate
+single-stream ready/free protocol, a one-shot self-wait whose unique generation
+must not imply reachability, and mutually exclusive guarded edges that do not
+constitute an actual same-ordinal cycle.
+Also test a cycle across disjoint physical participant cells, whose disjoint
+thread ranges must not be mistaken for mutually exclusive coherent execution.
+
+Implementation and independent review must report separately: established memory
+cohorts, associated memory waits, initialized tokens, and unassociated events.
+Run the complete 640-test parser regression plus new tests. Do not change
+Program/analyze or production timings in this checkpoint; do not call all of
+D2 complete until named progression and D3 obligations are handled.
+
+### 5.3 Named progression (separate detailed review remains required)
+
+The named-barrier finite feedback proposal above remains a separate gate. Its
+release ordinal is first resolved to an actual blocking source occurrence, then
+to that occurrence's arrival ordinal. A two-layer graph must include all cohort
+contributors and distinguish no-overtake from seeded progress. Constant shifts,
+source-domain boundaries and pending tail support must be explicit. Completion
+of section 5.2 does not approve a named-barrier implementation.
 
 No memory-wait or named progression algorithm is approved merely by approving
 the cursor refinement or ordinal inverse. Conversely, this staging does not reduce the goal to
@@ -310,3 +489,87 @@ The source code and tests were mirrored exactly to the integration worktree;
 unrelated modifications to the central contracts file are excluded from the
 commit. Section 5.2 generation matching, D3 completion and final production
 cutover/four-example acceptance remain open.
+
+## 9. Memory-generation candidate review findings
+
+The isolated section 5.2 candidate now reuses central expression expansion,
+including validation of original load indices and predicates before known-input
+or private-scalar substitution. Reciprocal matching independently checks both
+cohorts' arrival-count alignment, including a single-round protocol whose free
+wait only observes the initial token. These two code-review findings have been
+addressed and statically re-reviewed; new regression cases cover both.
+
+A further review found that an unmatched extra tail observer incorrectly
+discarded established progression. The candidate now retains certified existing
+relations while leaving that observer unassociated, but only when all candidate
+publication images are provably absent over the observer's entire domain.
+Partial coverage and ambiguous membership are not treated as absence. Internal
+source-order checking still requires an association if a real arrival depends
+on that wait. Independent static re-review approved this correction; its
+execution remains pending. A regression explicitly places an actual arrival
+after the unassociated tail wait to check that it cannot be ignored.
+
+Additional tests cover nonzero origins, initialization inside an outer loop,
+same printed barrier names in separate scopes, parity changes after a full
+wrap, and equivalent counterpart certificates sharing a wait assignment. A
+test-only explicit two-role executor records the generation observed from
+physical barrier parity/state transitions, independently of the symbolic
+cursor equations. Its three pure-Python fixtures executed locally and recorded
+14, 16 and 18 observations respectively; the comparison with the TileLang-based
+matcher has not run. Local Python syntax checks passed; this is not functional
+acceptance. Dedicated tests now cover conflicting/equivalent candidate
+consolidation in both traversal orders, preservation of unrelated certificates,
+prologue/body/epilogue families against a single peer loop in both directions,
+and publications split by a coherent CTA condition. Consolidation was extracted
+without changing its algorithm so the conflict rule can be tested independently
+of candidate discovery. These tests are pending TileLang execution and final
+independent review; their presence does not establish the expected behavior.
+Static re-review found no new mandatory correction in the consolidation and
+split-family tests. A further three-role reference fixture accumulates both
+consumers' partial arrival counts before flipping the free barrier's parity,
+and deliberately delays one consumer. Its pure-Python execution completed
+locally; comparison against the corresponding two-slot, seven-round TIR fixture
+remains pending. This checks the count semantics needed by GQA's two consumers,
+not completion of the frozen GQA kernel or its numerical acceptance.
+The latest configured SSH retry returned a target SSH connection timeout from
+JumpServer. No new remote test process was started. The last verified parser
+regression remains the 640-test section 5.1 run above. Do not commit or integrate
+this candidate until the full regression and independent code review pass.
+The local interpreter has neither `tilelang` nor `tvm` installed. The configured
+remote connection must be restored before the required functional regression
+can run; no alternate host, fabricated environment result, or skipped test is
+being substituted for that validation.
+
+## 10. Memory-generation validation checkpoint
+
+After the configured connection recovered, the first real run passed 40 tests
+and exposed one malformed test fixture: two sibling physical thread-launch
+scopes prevented participant partitioning. The same-name isolation fixture was
+corrected to put two distinct allocation scopes inside one physical thread
+scope. No production parsing rule was weakened or changed for that fixture.
+
+The clean candidate `/tmp/sync-generations-r3.hJM43M` passed **681 parser
+regression tests in 136.00 seconds, with no skips**: all previous 640 tests and
+41 new memory-generation tests. Frozen GEMM has three memory progression
+certificates and six associated wait families; frozen GQA has 18 associated
+memory-wait families, including one-shot Q, K/V ready/free relations and both
+consumers. Its named waits remain external prerequisites. GELU and Sum have no
+invented memory-barrier associations.
+
+Independent final review passed **57 tests in 29.07 seconds**, covering the new
+suite and central conditional-domain expansion. A further 15 randomized real
+TIR protocols (one to three consumers, one to four slots, nonzero origins,
+repeated waits and one-shot boundaries) matched 237 observations from an
+independent physical-parity/count executor. Review found no remaining blocker
+for section 5.2. Source files in the tested remote candidate matched the local
+isolated candidate by SHA-256 before integration.
+
+The implementation adds memory-generation contracts and a matcher consuming
+the existing scoped streams, ordinal maps and central expression resolver.
+Unassociated observations remain visible independently of established cohort
+relations. No global admission flag, extra source work, Program/analyze change
+or production timing change is part of this checkpoint.
+
+This is **not** completion of barrier dependency closure or the overall goal.
+Named-barrier progression, asynchronous completion/handoff, production cutover,
+old-mechanism retirement and four-example numerical/report acceptance remain.

@@ -756,6 +756,33 @@ class SyncCohortCandidates:
     gaps: Tuple[InterpretationGap, ...] = ()
 
 @dataclass(frozen=True)
+class SyncGenerationAssignment:
+    """Original memory wait and its symbolic release generation; -1 is initial."""
+    family: SyncEventFamily = field(compare=False)
+    cohort: BarrierCohortCandidate = field(compare=False)
+    generation: Any = field(compare=False)
+    basis: str = 'reciprocal'
+
+
+@dataclass(frozen=True)
+class MemoryProgressionCertificate:
+    """Internal association only; external protocols and transactions stay open."""
+    cohorts: Tuple[BarrierCohortCandidate, ...] = field(compare=False)
+    assignments: Tuple[SyncGenerationAssignment, ...] = field(compare=False)
+    external_waits: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
+    kind: str = 'reciprocal'
+
+
+@dataclass(frozen=True)
+class MemoryGenerations:
+    candidates: SyncCohortCandidates = field(compare=False)
+    certificates: Tuple[MemoryProgressionCertificate, ...] = field(default=(), compare=False)
+    assignments: Tuple[SyncGenerationAssignment, ...] = field(default=(), compare=False)
+    unassociated: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class TemporalRegionMatch:
     """Coordinate equations only; neither delta establishes execution order.
 

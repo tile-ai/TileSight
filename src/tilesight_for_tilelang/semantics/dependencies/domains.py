@@ -46,8 +46,13 @@ def _safe_value(expr, context):
     return _safe(expr, context)
 
 
-def resolve(expr, domain):
-    """Expand existing bindings without simplifying away unchecked evaluation."""
+def expand_preserving_evaluation(expr, domain):
+    """Shared expansion with original load-index/predicate checks.
+
+    Callers must still validate the returned arithmetic before interpreting it;
+    resolve does so for ordinary expressions, synchronization checks its small
+    guarded-count/parity vocabulary. Neither caller may bypass load evaluation.
+    """
     _, t = _tir()
     if type(expr) is bool:
         expr = t.const(expr, 'bool')
@@ -71,7 +76,15 @@ def resolve(expr, domain):
         if error.code not in ('SCALAR_STATE_UNSUPPORTED', 'SCALAR_STATE_UNRESOLVED'):
             raise
         return None, 'value_not_interpreted:' + error.code + ':' + error.message
-    if not _safe_value(value, ctx):
+    return value, ''
+
+
+def resolve(expr, domain):
+    """Expand existing bindings without simplifying away unchecked evaluation."""
+    value, reason = expand_preserving_evaluation(expr, domain)
+    if reason or type(value) is int:
+        return value, reason
+    if not _safe_value(value, domain.expression_context):
         return None, 'expression_not_interpreted_without_safe_expansion'
     return value, ''
 
