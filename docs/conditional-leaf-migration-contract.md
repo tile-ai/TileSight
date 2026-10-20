@@ -114,3 +114,74 @@ the local suite reports 217 passed and 457 skipped. Native scalar, definition,
 element, loop, target-contract and four-example/report regressions passed
 231 tests in 243.93 seconds. The old traversal remains the public entry at this
 checkpoint, and no additional catalog case is claimed as complete.
+
+## Next checkpoint: direct invocation-to-product collection
+
+Status: independently reviewed, including the zero-product and classifier
+clarifications below; approved for this checkpoint only.
+
+Reuse `recursive.interpret` without introducing a second structural visitor.
+Add a collection adapter whose leaf callback receives the existing syntax node
+and effective domain and returns the ID of one finalized EventCollector event.
+The adapter returns that event's original products directly to the recursive
+node. Event identity, not SourceRef or printed expressions, connects each
+domain-specialized invocation to its products.
+
+Retain a lightweight `(event_id, invocation domain)` list including finalized
+zero-product events. Snapshot that domain before invoking the vocabulary so
+scratch-context mutations cannot alter the record. This is not another
+structural tree or a claim that all effects are consumed by the target.
+The direct collector accepts the existing loop-classification callback before
+interpretation; without it, use recursive.interpret's documented default
+(parallel loops are element axes, serial loops temporal). Never classify by
+events that have not yet been collected and then repeat traversal. The old
+replay bridge keeps its current event-based classification unchanged.
+
+- A distinct nonempty-domain invocation must return a distinct event ID.
+  Several invocations of the same source are valid. Empty domains do not
+  invoke the callback. A finalized zero-product event is valid.
+- The callback owns registration/finalization of its one leaf event and must
+  not perform structural recursion or authoritative scalar updates. Its full
+  Walker vocabulary/context adapter remains a subsequent checkpoint.
+- Verify event ID, source ownership and finalization as internal callback
+  contract invariants. A broken callback is an implementation error, not an
+  unsupported kernel or a fabricated empty operation.
+- Reuse one source-index constructor for both the current replay bridge and
+  the direct collector. Preserve the replay bridge until the public collector
+  is replaced; it is not a new analysis mode or fallback.
+- Replace ordinary aggregation's source-position uniqueness lookup with the
+  product's exact `(event_id, product_ordinal)` binding. Validate that the
+  original product object and event source agree before using event facts.
+  Do not select the first event sharing a SourceRef.
+- Retain the existing current-bridge handling of ambiguous replay; do not
+  guess which old event belongs to which newly partitioned domain.
+
+Test real recursive partitioning where one source branch has two disjoint
+CTA intervals. Each invocation retains its own products and event identity,
+with no duplicate scalar update. Also test multiple products, finalized
+zero products, empty domains, and callback mistakes (wrong source, unfinished
+or reused event). Ordinary aggregation must select the actual event by product,
+even when another event has the same source. Existing queue and ordinary
+consumers must continue to work on the old public path.
+
+This removes a source-identity ambiguity from downstream consumption and
+provides the direct collection seam. It does not yet migrate public Walker
+traversal, infer conditional target SSA, or count additional catalog latency.
+
+### Direct collection implementation and review
+
+`collect_source` now calls the existing recursive interpreter and associates
+each invocation with a newly finalized event. `SourceInput.event_for` uses
+the original product object plus its event/ordinal binding. Ordinary aggregation
+uses that binding even when another event shares the source location.
+The public replay bridge still uses its original loop classification.
+
+Independent static review passed. The initial native invocation and ordinary
+wiring bundle passed 58 tests in 19.84 seconds. The subsequent scratch-context
+isolation test verifies that invocation domains retain the pre-callback
+snapshot. Local full tests report 220 passed and 468 skipped.
+The broader native invocation, ordinary/queue/barrier wiring, four-example,
+progress, report and joint regression passed 128 tests in 377.82 seconds.
+Two tests were skipped because their historical joint observations target a
+different TileLang version; those observations are not counted as validated.
+No new full-catalog latency is claimed.

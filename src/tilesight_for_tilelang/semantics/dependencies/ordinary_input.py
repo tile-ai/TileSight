@@ -129,11 +129,11 @@ def interpret_ordinary(source):
             leaf, outer, consumed = node, node, ()
         else:
             return replace(node, children=tuple((role, convert(child)) for role, child in node.children))
-        events = source.events.get(leaf.source, ())
-        if len(events) != 1:
-            result, reason = None, 'aggregate_source_event_not_unique'
+        event = source.event_for(leaf.source, leaf.products[0]) if len(leaf.products) == 1 else None
+        if event is None:
+            result, reason = None, 'aggregate_source_event_not_bound'
         else:
-            result, reason = aggregate_leaf(leaf, outer, consumed, events[0])
+            result, reason = aggregate_leaf(leaf, outer, consumed, event)
         if result is None:
             reasons.append(leaf.source.node_id + ':' + reason)
             return replace(node, gaps=node.gaps + (reason,))

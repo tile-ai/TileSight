@@ -89,6 +89,16 @@ def test_actual_aggregated_axes_have_one_tile_transfer(real):
                for case in c.summary.cases for d in case.transfer.dependencies)
 
 
+def test_ordinary_aggregation_uses_product_event_not_first_same_source(real):
+    source = real[3]
+    events = {key: list(value) for key, value in source.events.items()}
+    for key, values in events.items():
+        values.insert(0, replace(values[0], event_id=-1, call=None))
+    result = interpret_ordinary(replace(source, events=events))
+    assert not result.gaps
+    assert [p.key for p in result.products] == [p.key for p in real[1].ordinary_interpretation.products]
+
+
 def test_same_printed_lane_variable_is_not_an_identity(real):
     outer, leaf, axes, event = element(real)
     product, = leaf.products
