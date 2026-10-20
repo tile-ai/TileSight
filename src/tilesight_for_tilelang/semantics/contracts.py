@@ -1626,9 +1626,12 @@ class MemoryHandoffFamily:
 @dataclass(frozen=True)
 class BarrierArrivalWitness:
     event_id: int
-    source_axis: SourceLoop
+    source_axis: Optional[SourceLoop]
     products: Tuple[Tuple[int, int], ...]
     waits: Tuple[int, ...]
+    occurrences: Tuple[QueueOccurrenceMapping, ...] = ()
+    source: Optional[SourceRef] = None
+    participants: tuple = ()
 
 
 @dataclass(frozen=True)

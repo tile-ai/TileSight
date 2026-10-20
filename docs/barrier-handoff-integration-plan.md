@@ -667,3 +667,86 @@ refusal; the final snapshot includes that correction and its actual-IR test.
 GQA projection activation remains pending. Passing its source-ledger join
 checks is not equivalent to replacing its existing memory/named-barrier
 consumer. The remaining integration follows the finite-domain plan above.
+
+### G2 boundary preparation
+
+Independent plan review approved a bounded preparation step before finite-domain
+flip installation:
+
+- Arrival witnesses retain original completion-product occurrence mappings,
+  source identity, participant domain and actual observing wait identities.
+  The queue interpretation supplies the completion cut; a wait is not assigned
+  a fictitious Builder product. Fixed boundaries use the established reroll
+  mappings, not equality of absent loop axes or canonical operation names.
+- A pure helper on the existing projector evaluates one-shot publication.
+  It checks the original transaction inventory, every arrival contributor and
+  every wait successor, then asks whether public prologue completion already
+  covers all copy-to-successor pairs. It returns existing `EffectCoverage`
+  candidates without changing the Program or taking coverage ownership.
+- The eventual memory cutover commits these candidates together with K/V
+  handoffs and slot retirement. Until then GQA remains `not_selected`; the
+  helper must not compete with the existing consumer's coverage records.
+
+Tests use actual GQA source/Program objects. Negative cases include changed
+fixed points, wrong original products or wait identities, a retained product
+aliasing the same canonical tile operation, omitted copies/waits, unknown
+transaction amounts and unrelated launch/loop scopes. Successful one-shot
+publication is recorded as prologue completion, never initial barrier state.
+
+Code review required one additional placement condition: a publishing arrival
+must itself belong to the verified pre-loop prefix. The ordinary source stream
+helper filters temporal epochs and is therefore insufficient for that check.
+Inspect the original event order, including earlier temporal events whose
+thread intervals intersect the arrival's interval; then verify the actual
+prologue work frontier is structurally complete before each successor.
+A real planned-IR test moves the publication after the producer loop and
+confirms that no structural coverage is committed. A separate partial-thread
+overlap case prevents narrower thread loops from being ignored.
+
+Final boundary-preparation validation passed **55 tests in 360.86 seconds**
+with no skips or failures on `tileops-jp`:
+`/tmp/barrier-boundaries-r2.PuZHsE/regression.log`, source artifact
+`barrier-boundaries-r2.tgz`. Suites cover actual GQA boundary evidence, the
+production GEMM barrier projector, queue wiring, examples and report schedules.
+The local pure handoff/occurrence suites passed 42 tests. Independent final
+code review: PASS. All existing example estimate assertions remain unchanged.
+
+The GQA-specific source checks establish eight completion-qualified release
+arrivals, including four actual fixed boundary occurrences (two at iteration
+zero and two at iteration 63). One-shot publication covers both original
+copies and both consumers, plus the publication's actual source frontier.
+These candidate records do not yet replace GQA's existing consumer.
+
+### G2 complete source-domain flip projection
+
+Independent plan review approved reusing `_Frame`, `_Index` and
+`arrival_conjunctions()` for the next integration step. The query need not
+originate at a wait:
+
+1. Build incoming legs from every actual arrival family's ordinal frame,
+   querying its real generation and image. Project each contributor's own
+   completion owner and issue frontier with the existing `_project()`.
+2. Determine the flip coordinate from the contributors' common canonical
+   completion coordinate. Preserve slot, epoch and generation identity;
+   different slots' generation zero must not collapse into one occurrence.
+3. Build outgoing legs independently from actual wait generations. Initial
+   free state remains separate. No wait means no invented successor.
+4. Union repeated source/endpoint applicability before installing edges.
+   Re-querying a conjunction from a second contributor does not add counts
+   or transaction bytes. Check each leg's finite domain independently.
+
+For two stages, the final two tile releases may have no later producer wait.
+For V, the full source-domain relations are:
+
+```text
+sum.start(i) -> flip(i - 1)   i in [1, N)
+PV.done(j)   -> flip(j)       j in [0, N)
+flip(j)     -> Vcopy(j + 2)   j in [0, N - 2)
+```
+
+The last body release and the drain release are both real source work. They
+cannot be recovered by extrapolating a wait-only query. Preserve their incoming
+legs even when no outgoing wait exists. Test missing drain contributions,
+misaligned fixed points, odd trip counts, non-divisible slot periods and loops
+no longer than their stage count. This plan adds no counter interpreter and
+does not yet claim production GQA cutover.

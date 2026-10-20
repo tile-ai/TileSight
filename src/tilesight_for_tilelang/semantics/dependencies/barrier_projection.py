@@ -8,7 +8,7 @@ from dataclasses import replace
 from ...errors import Refusal
 from ..contracts import (BarrierArrivalWitness, BarrierProjection, BarrierHandoff,
                          BarrierHandoffContext, BarrierHandoffLeg, RelationEndpoint,
-                         CopyTransaction)
+                         CopyTransaction, EffectCoverage)
 from .barrier_input import interpret_barriers, memory_handoff_families
 from .barrier_handoffs import contract_handoff
 from .barrier_occurrences import arrival_conjunctions, progression_union_covers
@@ -41,6 +41,34 @@ def _predicate(frame, value):
         return type(value)(_expr(frame, value.a, "barrier_case_operand"),
                            _expr(frame, value.b, "barrier_case_operand"))
     return _expr(frame, value, "barrier_case_predicate")
+
+
+def _queue_before(index, event, cache):
+    """Reuse actual completion cuts in the arrival's source actor/epoch."""
+    from ..protocols import _stream
+    stream = _stream(index, event)
+    key = tuple(e.event_id for e in stream)
+    if key not in cache:
+        mapping, reason = queue_plan(index, stream)
+        _need(mapping is not None, reason or "barrier_queue_observer_missing")
+        cache[key] = mapping
+    mapping = cache[key]
+    waits = [e for e in stream[:stream.index(event)] if e.event_id in mapping]
+    _need(bool(waits), "barrier_free_arrival_without_queue_observer")
+    wait = waits[-1]
+    owners = tuple(mapping[wait.event_id])
+    _need(bool(owners), "barrier_free_arrival_empty_completion_cut")
+    return owners, (wait.event_id,)
+
+
+def _arrival_witness(index, event, owners, waits):
+    from ..protocols import temporal_loop, domain
+    occurrences = tuple(occurrence_mapping(index, b) for b in owners)
+    _need(all(m is not None for m in occurrences), "barrier_arrival_product_mapping_missing")
+    return BarrierArrivalWitness(
+        event.event_id, temporal_loop(event),
+        tuple((b.event_id, b.product_index) for b in owners), waits,
+        occurrences, event.source, domain(event))
 
 
 def _selected(index):
@@ -82,11 +110,14 @@ class _Projector:
         self.queue_maps = {}
         self.handoffs = []
 
-    def event(self, effect):
-        from ..protocols import temporal_loop
+    def source_event(self, effect):
         values = self.sources.get(effect.source, ())
         _need(len(values) == 1, "barrier_original_event_not_unique")
-        event = values[0]
+        return values[0]
+
+    def event(self, effect):
+        from ..protocols import temporal_loop
+        event = self.source_event(effect)
         loop = temporal_loop(event)
         _need(loop is not None and type(loop.start) is int and type(loop.extent) is int,
               "barrier_uniform_loop_not_resolved")
@@ -112,39 +143,128 @@ class _Projector:
 
     def collect_arrival_witnesses(self):
         """Queue completion is independent of memory-generation closure."""
-        from ..protocols import ARRIVE, temporal_loop
+        from ..protocols import ARRIVE
         for event in self.index.events.values():
             if not any(event.effects[i].call in ARRIVE for i in event.root_effect_indices):
                 continue
             try:
                 owners, waits = self.queue_before(event)
+                witness = _arrival_witness(self.index, event, owners, waits)
             except (_Unknown, Refusal):
                 continue
-            self.arrivals[event.event_id] = BarrierArrivalWitness(
-                event.event_id, temporal_loop(event),
-                tuple((b.event_id, b.product_index) for b in owners), waits)
+            self.arrivals[event.event_id] = witness
 
     def queue_before(self, event):
-        from ..protocols import _stream
-        stream = _stream(self.index, event)
-        key = tuple(e.event_id for e in stream)
-        if key not in self.queue_maps:
-            mapping, reason = queue_plan(self.index, stream)
-            _need(mapping is not None, reason or "barrier_queue_observer_missing")
-            self.queue_maps[key] = mapping
-        mapping = self.queue_maps[key]
-        before = stream[:stream.index(event)]
-        waits = [e for e in before if e.event_id in mapping]
-        _need(bool(waits), "barrier_free_arrival_without_queue_observer")
-        # This slice has one completion cut before a free arrival. QK/PV
-        # alternatives are the subsequent GQA integration, not guessed here.
-        wait = waits[-1]
-        owners = tuple(mapping[wait.event_id])
-        _need(bool(owners), "barrier_free_arrival_empty_completion_cut")
-        return owners, (wait.event_id,)
+        return _queue_before(self.index, event, self.queue_maps)
+
+    def structural_publication(self, family):
+        """Candidate coverage for one-shot publication completed by prologue.
+
+        Pure with respect to the emitted Program and protocol coverage. The
+        caller commits these records only with the whole memory projection.
+        Arrival count, byte amounts and generation assignment stay upstream.
+        """
+        from ..protocols import WAIT, ARRIVE, next_work, previous_work, temporal_loop, domain
+        _, t = _tir()
+        cohort = family.cohort
+        expected_waits = tuple(a for a in self.ledger.memory.assignments if a.cohort is cohort)
+        _need(bool(expected_waits) and len(expected_waits) == len(family.waits) and
+              all(a is b for a, b in zip(expected_waits, family.waits)),
+              "barrier_publication_wait_inventory_mismatch")
+        expected_cases = tuple((a, c) for a in self.ledger.transactions.associations
+                               for c in a.cases if c.cohort is cohort)
+        _need(len(expected_cases) == len(family.transaction_cases) and
+              all(a is x and c is y for (a, c), (x, y) in
+                  zip(expected_cases, family.transaction_cases)),
+              "barrier_publication_transaction_inventory_mismatch")
+        records = []
+        facts = self.ledger.transactions.generations.facts
+        for record in facts.copies + facts.expectations:
+            effect = record.effect
+            if effect.identity is not cohort.identity:
+                continue
+            analyzer = effect.domain.expression_context.analyzer
+            if analyzer.can_prove(t.NE(effect.slot, cohort.slot)):
+                continue
+            _need(analyzer.can_prove(t.EQ(effect.slot, cohort.slot)),
+                  "barrier_publication_address_not_fixed")
+            _need(isinstance(record, CopyTransaction),
+                  "barrier_publication_extra_expectation")
+            records.append(record)
+        associations = tuple({id(a): a for a, _ in expected_cases}.values())
+        _need(records and {id(a.transaction) for a in associations} == {id(r) for r in records},
+              "barrier_publication_copy_inventory_mismatch")
+        writers = []
+        for association in associations:
+            record = association.transaction
+            _need(not association.gaps and not record.gaps and not record.amount.gaps and
+                  record.amount.aggregate_bytes is not None and
+                  record.expectation is not None and record.completion is not None,
+                  "barrier_publication_transaction_unresolved")
+            _need(temporal_loop(self.source_event(record.effect)) is None,
+                  "barrier_publication_copy_is_repeated")
+            owner = self.owners.get(record.owner.owner_id) if record.owner is not None else None
+            _need(owner is not None and len(owner.sites) == 1 and owner.first.chain and
+                  owner.first.chain[-1][1] == "prologue",
+                  "barrier_publication_owner_not_prologue")
+            writers.append(owner)
+        evidence, events = [], {}
+        for assignment in family.waits:
+            waiter = self.source_event(assignment.family.effect)
+            _need(temporal_loop(waiter) is None, "barrier_publication_wait_is_repeated")
+            _, target = next_work(self.index, waiter)
+            target_map = occurrence_mapping(self.index, target)
+            _need(target_map is not None and target_map.kind == "fixed_boundary",
+                  "barrier_publication_successor_not_fixed")
+            query = self.frame(assignment.family)
+            generation = _expr(query, assignment.generation, "barrier_publication_generation")
+            _need(query.proves(generation == 0), "barrier_publication_generation_not_zero")
+            joined = arrival_conjunctions(self.lookup, query, cohort, generation,
+                                          t.const(True, "bool"))
+            _need(bool(joined), "barrier_publication_arrival_missing")
+            for _, members in joined:
+                for _, piece in members:
+                    source = piece[0]
+                    arrival = self.source_event(source.family.effect)
+                    _need(temporal_loop(arrival) is None, "barrier_publication_arrival_is_repeated")
+                    # _stream omits other temporal epochs. Check placement in
+                    # the original role order before asking it for a frontier.
+                    ordered = list(self.index.events.values())
+                    lo, hi = domain(arrival)
+                    earlier = ordered[:ordered.index(arrival)]
+                    _need(not any(temporal_loop(e) is not None and
+                                  max(lo, domain(e)[0]) < min(hi, domain(e)[1]) for e in earlier),
+                          "barrier_publication_arrival_after_loop")
+                    _, frontier = previous_work(self.index, arrival)
+                    _need(frontier.first.chain and frontier.first.chain[-1][1] == "prologue" and
+                          self.index.completion_covers(frontier, target, 0),
+                          "barrier_publication_arrival_frontier_not_structural")
+                    evidence.append("publication:%s:%s.start->%s.start@%d" % (
+                        arrival.source.node_id, frontier.last.op.op_id,
+                        target.first.op.op_id, target_map.offset))
+                    for association in associations:
+                        cases = [c for a, c in expected_cases if a is association]
+                        _need(source.proves(_or(t.And(_predicate(source, c.condition),
+                            _expr(source, c.generation, "barrier_publication_copy_generation") == 0)
+                            for c in cases)), "barrier_publication_copy_generation_incomplete")
+                    events[arrival.event_id] = arrival
+            for writer in writers:
+                _need(self.index.completion_covers(writer, target, 0),
+                      "barrier_publication_completion_not_structural")
+                evidence.append("%s.done->%s.start@%d:%s" % (
+                    writer.last.op.op_id, target.first.op.op_id,
+                    target_map.offset, target_map.provenance))
+            events[waiter.event_id] = waiter
+        return tuple(EffectCoverage(
+            event.event_id, ordinal, "represented_by_official_inference",
+            "recursive_barrier_prologue_publication",
+            evidence=tuple(evidence), source_node=event.source.node_id,
+            call=event.effects[ordinal].call)
+            for event in events.values() for ordinal in event.root_effect_indices
+            if event.effects[ordinal].call in WAIT | ARRIVE)
 
     def incoming(self, family, contribution, aframe, arrival):
-        from ..protocols import previous_work, temporal_loop
+        from ..protocols import previous_work
         _, frontier = previous_work(self.index, arrival)
         legs = [(frontier, "start")]
         associated = []
@@ -179,9 +299,7 @@ class _Projector:
         if not associated:
             owners, waits = self.queue_before(arrival)
             legs.extend((owner, "done") for owner in owners)
-            self.arrivals[arrival.event_id] = BarrierArrivalWitness(
-                arrival.event_id, temporal_loop(arrival),
-                tuple((b.event_id, b.product_index) for b in owners), waits)
+            self.arrivals[arrival.event_id] = _arrival_witness(self.index, arrival, owners, waits)
         else:
             for owner in associated:
                 site = owner.first
@@ -388,25 +506,49 @@ def project_barriers(index):
 
 
 def arrival_covers(witness, index, event, pending):
-    """An operation ID alone never qualifies an occurrence's release."""
-    from ..protocols import temporal_loop
-    if event.event_id != witness.event_id:
-        return False
-    axis = temporal_loop(event)
-    if axis is None or axis.source != witness.source_axis.source or not axis.variable.same_as(witness.source_axis.variable):
-        return False
-    for wait_id in witness.waits:
-        wait = index.events.get(wait_id)
-        wait_axis = temporal_loop(wait) if wait is not None else None
-        if (wait_axis is None or wait_axis.source != axis.source or
-                not wait_axis.variable.same_as(axis.variable)):
+    """Replay original observer identity and compare actual finite mappings.
+
+    A wait has no Builder product. Its identity comes from the existing queue
+    cut; only completed products carry source-to-template occurrence mappings.
+    """
+    from ..protocols import temporal_loop, domain
+    def same_axis(a, b):
+        return (a is None and b is None) or (
+            a is not None and b is not None and a.source == b.source
+            and a.variable.same_as(b.variable))
+    def same_mapping(a, b):
+        return (a == b and same_axis(a.source_axis, b.source_axis) and
+                _tir()[0].ir.structural_equal(a.iteration, b.iteration))
+    try:
+        if (event.event_id != witness.event_id or event.source != witness.source or
+                domain(event) != witness.participants or
+                not same_axis(temporal_loop(event), witness.source_axis)):
             return False
-    if not witness.waits:
+        owners, waits = _queue_before(index, event, {})
+        actual = _arrival_witness(index, event, owners, waits)
+        if (actual.products != witness.products or actual.waits != witness.waits or
+                len(actual.occurrences) != len(witness.occurrences)):
+            return False
+        for a, b in zip(actual.occurrences, witness.occurrences):
+            if not same_mapping(a, b):
+                return False
+        for binding in pending:
+            key = binding.event_id, binding.product_index
+            if key not in actual.products:
+                return False
+            mapping = occurrence_mapping(index, binding)
+            position = actual.products.index(key)
+            saved = actual.occurrences[position]
+            owner = owners[position]
+            if (mapping is None or not same_mapping(mapping, saved) or
+                    tuple((s.launch, s.chain, s.op.op_id) for s in binding.sites) !=
+                    tuple((s.launch, s.chain, s.op.op_id) for s in owner.sites)):
+                return False
+            if temporal_loop(event) is None:
+                if mapping.kind != "fixed_boundary":
+                    return False
+            elif mapping.kind != "retained_body" or not same_axis(mapping.source_axis, temporal_loop(event)):
+                return False
+        return True
+    except (_Unknown, Refusal):
         return False
-    for binding in pending:
-        if (binding.event_id, binding.product_index) not in witness.products:
-            return False
-        source_axis = temporal_loop(index.events[binding.event_id])
-        if source_axis is None or source_axis.source != axis.source or not source_axis.variable.same_as(axis.variable):
-            return False
-    return True
