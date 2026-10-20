@@ -1,6 +1,6 @@
 # Barrier-Centred Pipeline Handoff
 
-Status: proposed; independent plan review required before implementation.
+Status: plan approved; Stage 1 implementation independently reviewed.
 Baseline: `4f49504` (`refactor/tile-dependency-rebuild-20261019`).
 
 ## Scope and decision
@@ -8,6 +8,14 @@ Baseline: `4f49504` (`refactor/tile-dependency-rebuild-20261019`).
 The adapter consumes middle IR and emits TileSight Program for `analyze()`.
 This change unifies explicit WS barrier handoffs; it does not change occupancy,
 timing calibration, the tile vocabulary, or the backend entry point.
+
+Ordinary sequential, loop and uniform-branch structures continue to use data
+dependencies together with explicit blocking. The same applies within each WS
+actor. Barrier-driven handoff primarily connects different WS actors; it does
+not replace ordinary data analysis. Cross-actor source branch order is not
+execution order. Address/region analysis still identifies the actual buffers
+and operations involved. Explicit synchronization without a data hazard, such
+as GQA consumer issue alternation, also remains meaningful.
 
 In the frozen GEMM and GQA examples, shared-buffer reuse is already controlled
 by ready/full and free/empty barriers. Buffer slots identify addresses and
@@ -196,3 +204,48 @@ slots, issue/completion preservation, shared canonical axes, finite/conditional
 applicability retention, explicit initial satisfaction, unresolved contributors,
 and no mutation of upstream associations. Arrival and byte accounting itself
 remains in the existing source interpretation until Stage 2.
+
+### Stage 1 result (2026-10-20)
+
+The neutral handoff and contraction helper are implemented. Independent code
+review passed; 27 local tests passed. Candidate envelopes retain their identity
+and applicability even when their edges compare equal. Signed distances are
+preserved, as supported by the pinned TileSight backend; graph-cycle validation
+is not duplicated here. No production scheduling path has changed.
+
+### Stage 2 source inventory and implementation boundary
+
+A read-only probe of the frozen real examples reused the queue interpretation's
+participant summary and synchronization inventory. It ran existing stream,
+cohort, memory-generation, transaction-generation and transaction-obligation
+functions, without a new tree walk.
+
+- GEMM: six addressed cohorts (full/free across three slots); six wait
+  assignments, two original TMA copies, no memory/transaction association gaps.
+  Slot visit totals are 43, 43 and 42, not three equal rounded counts.
+- GQA: eleven cohorts including named barriers; seventeen memory wait
+  assignments and four original TMA copies, no memory/transaction association
+  gaps. Free cohorts retain two contributions of 128 threads each. The Q
+  one-shot handoff is separate from K/V rings.
+- Probe wall time including source capture/translation: GEMM 27.62 seconds,
+  GQA 53.83 seconds. These are diagnostic runs, not new production overhead.
+
+Before Program installation, assemble a source handoff-family table keyed by
+the existing cohort object (barrier identity, slot, epoch and symbolic ordinal).
+Each row references its existing arrival contributions, memory wait assignments,
+and transaction association cases plus their original byte obligations.
+Do not sum the case list: cases describe applicability, not more transactions.
+Keep the case conditions and generations in their original coordinates.
+
+This small assembly step reuses the exact inventory/participants from
+QueueInterpretation. It does not rerun capture or rebuild a second tree, infer
+count closure, pair full/free by names, or produce unconditional edges.
+Unassociated waits and local diagnostics remain accessible at the top level.
+Named cohorts remain explicitly outside the memory-family projection until
+the subsequent named-handoff integration.
+
+Tests must exercise the real GEMM and GQA table, assert original object identity
+and byte-account preservation, and check unresolved associations remain visible.
+Then bind operations through source-product identity and the established
+canonical-loop mappings, contract the handoffs and install them into actual
+Program. The source table alone is not a migrated scheduling consumer.

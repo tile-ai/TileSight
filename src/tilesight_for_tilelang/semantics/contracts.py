@@ -1536,6 +1536,67 @@ class TypedRelation:
     name: str = ""
 
 
+@dataclass(frozen=True, eq=False)
+class BarrierHandoffContext:
+    """One resolved coordinate/domain shared by all legs of a handoff.
+
+    Identity matters: an equal-looking axis or condition is not a mapping.
+    Applicability is retained, not proved or erased by contraction.
+    """
+
+    launch: str
+    scope: Tuple[Tuple[str, str], ...]
+    coordinate: Any
+    applicability: Any
+
+
+@dataclass(frozen=True)
+class BarrierHandoffLeg:
+    """Endpoint relative to a logical flip, in the context's coordinates.
+
+    Incoming distance = flip iteration - predecessor iteration.
+    Outgoing distance = successor iteration - flip iteration.
+    """
+
+    endpoint: RelationEndpoint
+    distance: int
+    context: BarrierHandoffContext = field(compare=False)
+    sources: Tuple[SourceRef, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class BarrierHandoff:
+    """Already-associated zero-work conjunction, not a barrier solver.
+
+    Accounting/association remains upstream. A local gap means the incoming
+    set is not complete. Initial satisfaction means a declaration-state seed,
+    not a pre-loop arrival whose actual predecessors must still be preserved.
+    """
+
+    identity: SyncIdentity
+    slot: Any
+    epoch: Tuple[ExecutionAxis, ...]
+    generation: Any
+    context: BarrierHandoffContext
+    incoming: Tuple[BarrierHandoffLeg, ...] = ()
+    outgoing: Tuple[BarrierHandoffLeg, ...] = ()
+    initially_satisfied: bool = False
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class BarrierHandoffRelations:
+    """Candidates only; handoff context must be consumed before installation.
+
+    In particular, a finite or conditional domain is NOT an unconditional
+    periodic TypedRelation. No Program integration is implied by this record.
+    """
+
+    handoff: BarrierHandoff = field(compare=False)
+    relations: Tuple[TypedRelation, ...] = ()
+    gaps: Tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class EmittedSource:
     launch: str
