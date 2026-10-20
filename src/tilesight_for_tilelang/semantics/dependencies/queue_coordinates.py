@@ -3,6 +3,58 @@ from dataclasses import replace
 from ..contracts import LoopN, QueueOccurrenceMapping
 
 
+def _unchanged_role_loop(index, binding, axis, loop):
+    """A retained one-window role before the global WS window translation."""
+    from ..collector import freeze
+    from ..protocols import fields, snapshot_at
+    key = binding.event_id, binding.product_index
+    matches = [(candidate, tuple(path))
+               for candidate in index.neutral.reroll_candidates
+               for path, event, product in candidate.source_products
+               if (event, product) == key]
+    if len(matches) != 1:
+        return False
+    candidate, original = matches[0]
+    if candidate.actor != binding.operation.actor or len(original) != 3 or original[1] != 'body':
+        return False
+    retained = {}
+    for before, after in candidate.retained:
+        if tuple(before) in retained:
+            return False
+        retained[tuple(before)] = tuple(after)
+    target = retained.get(original)
+    if target is None or len(target) != 3 or target[1] != 'body':
+        return False
+    before, after = candidate.before[original[0]], candidate.after[target[0]]
+    if before.kind != 'LoopN' or after.kind != 'LoopN':
+        return False
+    a, b = fields(before), fields(after)
+    if (a['trips'] != axis.extent or b['trips'] != axis.extent or loop.trips != axis.extent or
+            freeze(axis.source) not in a['sources'] or freeze(axis.source) not in b['sources']):
+        return False
+    windows, shifts = set(), set()
+    for path, event, product in candidate.source_products:
+        path = tuple(path)
+        destination = retained.get(path)
+        if (len(path) != 3 or path[:2] != original[:2] or destination is None):
+            continue
+        if len(destination) != 3 or destination[:2] != target[:2]:
+            return False
+        member = index.bindings.get((event, product))
+        snapshot = snapshot_at(candidate.after, destination)
+        if (member is None or snapshot.kind != 'Op' or
+                member.operation.actor != candidate.actor or
+                member.canonical_path[:-1] != binding.canonical_path[:-1]):
+            return False
+        local = fields(snapshot)['window']
+        windows.add(local)
+        shifts.add(member.operation.window - local)
+    # Only the common merged-window translation is handled here. A nonzero
+    # role-local window can instead retime the source data slot, which needs
+    # its own coordinate interpretation rather than this identity map.
+    return windows == {0} and len(shifts) == 1
+
+
 def occurrence_mapping(index, binding):
     """Use retained identities or an already checked boundary transformation."""
     from ..protocols import fields, temporal_loop
@@ -27,7 +79,10 @@ def occurrence_mapping(index, binding):
         return None
     if axis.source not in loop.sources:
         return None
-    if loop.trips == axis.extent and binding.operation.window == 0:
+    full_role = (loop.trips == axis.extent and
+                 (_unchanged_role_loop(index, binding, axis, loop)
+                  if index.neutral.warp_specialized else binding.operation.window == 0))
+    if full_role:
         offset = -axis.start
         return QueueOccurrenceMapping(key, path, loop_path, 'retained_body', axis,
             (axis.start, axis.start+axis.extent), axis.variable+offset, offset,

@@ -419,3 +419,125 @@ unresolved queue fallthrough, and missing expectation-effect diagnostics.
 Tests that formerly required kernel rejection now check the approved local
 diagnostic contract and absence of incorrect installed relations. The final
 run includes real-source expectation variants, not only modified ledger data.
+
+### GQA integration plan: coordinates before consumer replacement
+
+A read-only source-to-Program audit at `984eaca` took 74.83 seconds, including
+capture and translation. It confirms nine memory families and two independent
+consumer contributions of 128 to each free-barrier threshold of 256. No
+production consumer was changed by this audit.
+
+The source coordinates are not interchangeable:
+
+| Work | Source occurrence | Existing canonical occurrence |
+| --- | --- | --- |
+| Producer K/V copy | full loop, 0 through 63 | mapping currently absent |
+| Consumer QK | peeled first operation | 0 |
+| Consumer QK | body, 1 through 63 | k |
+| Consumer PV | body, 1 through 63 | k - 1 |
+| Consumer PV | drained last operation | 63 |
+| Q copy | one-shot prologue | remains outside the periodic body |
+
+The missing producer mapping is a coordinate-admission defect: role merging
+shifts all operation windows, while the retained-loop shortcut requires window
+zero. A window is not itself a source iteration. Do not remove that condition
+without accounting for the transformation that assigned it.
+
+#### G1. Complete the shared occurrence map
+
+Use the existing `RerollCandidate` snapshots, original `(event, product)` keys,
+retained paths and merged loop source identities to recognize an unchanged,
+full-length role loop. Its source iteration maps to `k - source_start` only
+when the retained role operations have local window zero. Record this
+identity transformation independently of the global window translation.
+Do not admit an unrelated equal-sized loop, a removed source product, a
+different role, or a multi-window loop merely because the trip counts match.
+Uniform nonzero role-local windows are also outside G1: they may represent
+source data-slot retiming rather than the common role-merging translation.
+The existing retiming diagnostic remains unchanged.
+
+Keep the established peeled/drained mappings and their explicit approximation
+records unchanged. Do not change Program operations, workloads, dependencies,
+costs or public buffer lifetimes in G1. Tests cover the actual GQA producer,
+both consumers, boundary points, nonzero source starts, global window shifts,
+and negative identity/retention/multi-window/local-retiming cases. Run the queue and GEMM
+handoff regressions because they share this coordinate service.
+
+#### G2. Project memory handoffs over those coordinates
+
+For each wait generation, query each required contributor's existing source
+occurrence family. Prologue, body and drain are alternative source domains,
+not three simultaneous arrivals. Use the common occurrence lookup and
+generation associations; do not add a counter simulator. Intersect contributor
+domains before contraction so a free handoff always retains both consumers.
+
+Use the queue's observed QK completion for K release and PV completion for V
+release. Preserve the arrival issue frontier as well: for example, a K-free
+arrival may follow PV issue while observing QK completion. Do not replace both
+with completion of the most recently issued GEMM.
+
+Install a periodic relation only from a complete union of its finite source
+domains. Initial free waits remain source seeds. Q's one-shot copy/waits must
+be represented by the existing prologue-to-body ordering, not repeated Q
+traffic or a fictitious periodic dependency.
+
+Retire the K/V public slot lifetimes only after checking every actual reader
+and writer. Their synthetic multi-reader release Sync nodes require a separate
+consumer inventory: scheduling edges, source attribution and report references
+must all be migrated consistently. No node may be deleted just because its
+name starts with `release_`. Memory-effect ownership must be distinct from
+named-barrier ownership, so the unmodified named path remains accountable.
+
+#### G3. Named handoffs and combined acceptance
+
+Use existing named-generation associations for consumer issue alternation.
+Issue endpoints must not turn into completion endpoints. Retire the named
+hint and finite-boundary consumers only when the replacement consumes all
+their source occurrences and boundaries.
+
+G1, G2 and G3 each require independent pre-implementation and code review.
+G1 alone is not a GQA barrier migration. G2/G3 acceptance must prohibit their
+retired consumers, inspect actual Program and backend dependencies, retain
+PV/softmax overlap, and verify all four examples without changing occupancy
+or calibration. Missing source semantics remain local diagnostics, never
+fabricated complete handoffs.
+
+G2's source joins have the following concrete reuse points:
+
+- Query `_Index.locate` for the same generation in each contributor's
+  participant summary. The existing `in_summary` operation changes only the
+  lookup source, not the waiter's coordinate assumptions. Share that operation
+  rather than duplicating ordinal inversion or writing a new interpreter.
+  Source-family pieces are mutually exclusive alternatives for one contributor;
+  pieces from different contributors are intersected to form the conjunction.
+- For Q, check `ProtocolIndex.completion_covers(copy, frontier, 0)` for both
+  original copy products and both actual wait successors. Preserve the original
+  arrival, copies, wait and fixed-point evidence in `EffectCoverage`, with
+  structural/official consumption. This is completion by real prologue work,
+  not an initially satisfied barrier and not a repeated periodic load.
+- A finite queue-arrival witness must retain original product/wait identities
+  and their established `QueueOccurrenceMapping` records. A missing temporal
+  axis does not itself prove a common occurrence; comparing two absent axes is
+  not a boundary mapping.
+
+### G1 coordinate validation (2026-10-20)
+
+The final isolated snapshot passed **113 tests in 477.75 seconds**, with no
+skips or failures, on `tileops-jp`:
+`/tmp/barrier-gqa-coordinates-r2.sIY7nQ/regression.log`. The source artifact was
+`barrier-gqa-coordinates-r2.tgz`. The suites cover occurrence coordinates,
+barrier projection, queue wiring, protocols, examples and report schedules.
+
+The actual GQA producer now maps both full source loops to `[0, 64)` despite
+their merged window value of one. Existing consumer mappings, fixed first/last
+points and PV/softmax overlap pass unchanged. GEMM, GQA, GELU, Sum and
+compiler-scheduled GEMM retain their established model-latency regressions.
+The GQA memory consumer is still `not_selected` by the new handoff projector;
+this checkpoint is coordinate preparation, not G2/G3 completion.
+
+An intermediate implementation accepted uniform nonzero role-local windows.
+Independent review identified the distinction from global window translation;
+the existing real-source data-slot retiming test reproduced the over-admission.
+The final implementation restricts this identity mapping to local window zero,
+adds a separate uniform-nonzero counterexample, and passes the unchanged
+retiming regression. No baseline or diagnostic expectation was relaxed.
