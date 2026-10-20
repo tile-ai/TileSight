@@ -3,7 +3,7 @@
 Products of one synchronous store in a perfect element nest are lifted as an
 ordered group. Original work and source events stay intact.
 """
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from ..contracts import AggregateProduct, OrdinaryInterpretation
 from .domains import domain_gaps
@@ -55,13 +55,59 @@ def _ordinary_basis(product, event, consumed, *, store_group=False):
     return False
 
 
-def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False):
+def _role_scope(domain):
+    """Compare execution ownership without the element axes being eliminated."""
+    from .evaluation_scope import scope_for
+    scope = scope_for(domain)
+    elements = tuple(a.variable for a in scope.axes if a.execution in ELEMENT_KINDS)
+    return replace(scope,
+        axes=tuple(a for a in scope.axes if a.execution not in ELEMENT_KINDS),
+        ranges=tuple(r for r in scope.ranges if not any(_same(r[0], v) for v in elements)))
+
+
+def _role_participation(domain, participation):
+    """An exact contiguous physical role, not merely an equal thread count."""
+    from .evaluation_scope import _expression_equal, scope_for
+    threads = [a for a in domain.axes if a.execution == 'thread']
+    thread = next((a for a in threads if a.physical_tag == 'threadIdx.x'), None)
+    if (domain.empty or domain_gaps(domain) or thread is None or
+            participation.thread_selection is not None or
+            not _same(thread.variable, participation.physical_binding)):
+        return False
+    for axis in threads:
+        bounds = domain.expression_context.ranges.get(axis.variable)
+        if bounds is None:
+            return False
+        start, count = _integer(bounds.min), _integer(bounds.extent)
+        if (start is None or count is None or count <= 0 or
+                not axis.start <= start < start + count <= axis.start + axis.extent):
+            return False
+        if axis is thread:
+            if participation.physical_threads != (start, start + count):
+                return False
+        elif (axis.physical_tag not in ('threadIdx.y', 'threadIdx.z') or
+              (axis.start, axis.extent, start, count) != (0, 1, 0, 1)):
+            return False
+    # Ignore only literal true predicates, using the existing scope convention.
+    recorded = scope_for(replace(domain, predicates=participation.predicate_expressions)).predicates
+    expected = scope_for(domain).predicates
+    return len(recorded) == len(expected) and all(
+        _expression_equal(a, b) for a, b in zip(recorded, expected))
+
+
+def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False, role_domain=None):
     """Return a transfer-only clone with exact images; never change work units."""
     if len(leaf.products) != 1 or leaf.gaps or domain_gaps(leaf.domain):
         return None, 'ordinary_product_or_domain_not_interpreted'
     product, = leaf.products
     if not _ordinary_basis(product, event, consumed, store_group=store_group):
         return None, 'ordinary_completion_basis_not_interpreted'
+    if role_domain is not None:
+        if (leaf.domain.empty or outer.domain.empty or outer.gaps or domain_gaps(outer.domain) or
+                _role_scope(leaf.domain) != _role_scope(role_domain) or
+                _role_scope(outer.domain) != _role_scope(role_domain) or
+                not _role_participation(role_domain, event.participation)):
+            return None, 'aggregate_role_domain_not_exact'
     axes = tuple(a for a in leaf.domain.axes if a.execution in ELEMENT_KINDS)
     if (len(axes) != len(consumed) or any(
             a.source != b.source or not _same(a.variable, b.variable)
@@ -71,7 +117,8 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False):
         bounds = leaf.domain.expression_context.ranges.get(axis.variable)
         if bounds is None:
             return None, 'aggregate_axis_range_missing'
-        if axis.execution == 'thread' or axis.execution in ELEMENT_KINDS:
+        if ((axis.execution == 'thread' and role_domain is None)
+                or axis.execution in ELEMENT_KINDS):
             if (_integer(bounds.min), _integer(bounds.extent)) != (axis.start, axis.extent):
                 return None, 'aggregate_partial_participant_or_element_domain'
     accesses = []
@@ -94,7 +141,9 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False):
         physical = access.participation.physical_binding
         thread = next((a for a in leaf.domain.axes if a.execution == 'thread'
                        and _same(a.variable, physical)), None)
-        if (access.participation.thread_selection is not None or
+        if role_domain is not None and not _role_participation(role_domain, access.participation):
+            return None, 'aggregate_role_access_not_exact'
+        if role_domain is None and (access.participation.thread_selection is not None or
                 (physical is not None and (thread is None or
                  access.participation.physical_threads != (thread.start, thread.start + thread.extent)))):
             return None, 'aggregate_physical_address_not_interpreted'
@@ -121,7 +170,14 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False):
                    aggregate_basis='synchronous_tile'), ''
 
 
-def interpret_ordinary(source):
+@dataclass(frozen=True)
+class AggregatedSource:
+    root: object
+    products: tuple
+    gaps: tuple
+
+
+def _aggregate_source(source, *, elements_only=False):
     records, reasons = [], list(source.reasons)
 
     def convert(node):
@@ -141,7 +197,7 @@ def interpret_ordinary(source):
                 reasons.append(node.source.node_id + ':' + reason)
                 return replace(node, gaps=node.gaps + (reason,))
             outer, consumed = node, tuple(axes)
-        elif node.products:
+        elif node.products and not elements_only:
             leaf, outer, consumed = node, node, ()
         else:
             return replace(node, children=tuple((role, convert(child)) for role, child in node.children))
@@ -157,7 +213,8 @@ def interpret_ordinary(source):
                 key = source.products[id(product)]
                 result, reason = aggregate_leaf(
                     replace(leaf, products=(product,), product_keys=(key,)),
-                    outer, consumed, event, store_group=group)
+                    outer, consumed, event, store_group=group,
+                    role_domain=outer.domain if elements_only else None)
                 if result is not None:
                     staged.append(AggregateProduct(key, leaf.source, consumed, product))
             if result is None:
@@ -182,5 +239,19 @@ def interpret_ordinary(source):
                        measure=measure_domain(outer.domain))
 
     root = convert(source.root)
-    return OrdinaryInterpretation(summarize_participants(root), tuple(records),
-                                  tuple(dict.fromkeys(reasons)))
+    return AggregatedSource(root, tuple(records), tuple(dict.fromkeys(reasons)))
+
+
+def aggregate_element_work(source):
+    """Consume only element axes; tile/synchronization obligations remain intact.
+
+    Uses the same aggregation logic as ordinary transfers, with exact role
+    ownership. This does not certify whole-kernel dependence or completion.
+    """
+    return _aggregate_source(source, elements_only=True)
+
+
+def interpret_ordinary(source):
+    aggregated = _aggregate_source(source)
+    return OrdinaryInterpretation(summarize_participants(aggregated.root),
+                                  aggregated.products, aggregated.gaps)

@@ -109,3 +109,40 @@ The existing declaration/protocol consumer must account for these; intake
 alone does not remove them. GQA additionally contains named-barrier marker
 products, which must survive normalization alongside zero-product mbarrier
 events.
+
+## Role-local aggregation implementation
+
+The ordinary aggregation primitive now accepts an explicit interpreted role
+domain. Leaf, outer element scope and role must agree on all non-element axes,
+effective ranges, selector bindings and predicates. The event and every access
+must retain the same physical thread variable, actual interval and predicates.
+Equal thread counts are not sufficient. Empty execution domains are not work.
+Declared launch dimensions and the original operation workload remain unchanged.
+
+`aggregate_element_work` reuses the ordinary conversion implementation, but only
+projects element nests. Its output certifies element-axis elimination, not tile
+completion or cross-role synchronization. Existing asynchronous/ring admission
+is unchanged. Unaggregated TMA, GEMM and effect nodes retain their exact product
+identities, event IDs and diagnostics.
+
+The canonical execution/event inventory remains `SourceInput.root`. The
+aggregated transfer tree is not a replacement execution tree: product groups
+may share one source event, and eliminated element scopes still own source
+events. The recursive Program consumer must use the original tree and exact
+aggregation product keys together.
+
+Native binding inspection also confirms that GEMM's four bindings are stage
+and parity coordinates; GQA's two bindings are drain-slot coordinates. Their
+actual definition/use witnesses must be consumed during structural handoff.
+This observation does not admit arbitrary data definitions as zero work.
+
+Independent plan and code reviews passed for this bounded increment, including
+the empty-domain correction. Full WS normalization, effect-coverage accounting,
+four-example end-to-end comparison and public cutover remain pending.
+
+Final native regression: **139 passed in 43.12 s**, no skips, covering
+`test_role_aggregation`, `test_ordinary_wiring`, `test_recursive_program`,
+`test_vocabulary_adapter` and `test_element_loop_classification`. The run includes
+real GEMM/GQA collection with the old visitor disabled, mixed tile/effect
+preservation, ordinary GELU/Sum analysis/report tests and role-domain negatives.
+It uses the same pinned native environment as the preceding ordinary slice.
