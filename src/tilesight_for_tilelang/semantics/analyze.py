@@ -1227,6 +1227,16 @@ class _Walker:
                             self.env, stage=kind is not None, what=what)
         if kind is None:
             return self._buf(region.buffer), None
+        if kind != "split":
+            from .contracts import EffectiveDomain
+            from .dependencies.domains import expand_preserving_evaluation
+            from .dependencies.regions import _safe
+            # Validate before symbolic normalization can cancel an overflowing
+            # intermediate or erase a lossy cast. Keep source access facts intact.
+            original_index, reason = expand_preserving_evaluation(
+                region.mins[0], EffectiveDomain(self.env))
+            if reason or (type(original_index) is not int and not _safe(original_index, self.env)):
+                raise Refusal("RING_INDEX_UNSUPPORTED", "%s slot arithmetic is not value-preserving" % region.buffer.name)
         index = self.env.subst(region.mins[0]) if kind == "split" else self.env.symbolic(region.mins[0])
         if kind == "split":
             if not isinstance(index, tirx.IntImm):
@@ -1243,10 +1253,10 @@ class _Walker:
             # Range simplification may remove the modulo (e.g. k % 2 for
             # k in [0, 2)). This is the same finite-domain slot expression.
             candidate = index
-        if candidate is not None:
-            terms = _affine(candidate, list(self.loop_stack))
-            if terms is not None and len(terms[0]) == 1 and list(terms[0].values())[0] == 1 \
-                    and list(terms[0])[0].same_as(self.loop_stack[-1]):
+        if candidate is not None and self.loop_stack:
+            from .dependencies.temporal import _affine as coordinate_affine
+            terms = coordinate_affine(candidate, self.loop_stack[-1], self.env)
+            if terms is not None and terms[0] == 1:
                 return buf, ("write" if write else "read", terms[1] % slots)
         raise Refusal("RING_INDEX_UNSUPPORTED", "%s slot index %s is not (loop + c) %% %d" % (buf.name, index, slots))
 

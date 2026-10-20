@@ -47,3 +47,24 @@ before commit.
 
 Serial element-loop classification and structured element-body projection
 remain separate B2 work under `recursive-element-body-plan.md`.
+
+## Implementation and verification
+
+Implemented the shared affine connection in `_on_chip` without changing other
+affine consumers. Independent review exposed a known-content load whose index
+overflow could disappear during substitution. Its native counterexample
+failed before correction. The implementation now uses
+`expand_preserving_evaluation` before normalization, including original load
+index/predicate checks. Python integer and TIR integer peeled-slot compatibility
+is retained explicitly.
+
+- Independent final static review: PASS.
+- Final native expanded regression: 559 passed, no skips, 453.15 seconds,
+  exit code 0. Local and remote production/test file SHA-256 hashes match.
+- Local dependency-limited suite: 220 passed, 584 skipped.
+- Actual GEMM recursive intake now collects 6 products in 53 events.
+  GQA remains at 65 products / 167 events and GELU at 3 / 14.
+  Sum still reaches the separate serial-element classification gap.
+
+These results establish this integration slice, not public entry retirement
+or the final full-catalog acceptance.
