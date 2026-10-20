@@ -69,10 +69,17 @@ class VocabularyAdapter:
                           "residual activation predicate has no exact participation box")
         axes = domain.axes
         physical = [axis for axis in axes if axis.execution == "thread"]
-        if any(axis.physical_tag != "threadIdx.x" for axis in physical):
-            raise Refusal("VOCABULARY_DOMAIN_UNSUPPORTED",
-                          "operation vocabulary requires an x-thread participation domain")
-        actor, thread = None, physical[0] if physical else None
+        for axis in physical:
+            if axis.physical_tag == "threadIdx.x":
+                continue
+            bounds = context.ranges.get(axis.variable)
+            if (axis.physical_tag not in ("threadIdx.y", "threadIdx.z")
+                    or (axis.start, axis.extent) != (0, 1) or bounds is None
+                    or (_integer(bounds.min), _integer(bounds.extent)) != (0, 1)):
+                raise Refusal("VOCABULARY_DOMAIN_UNSUPPORTED",
+                              "operation vocabulary requires x threads with singleton y/z axes")
+        actor = None
+        thread = next((axis for axis in physical if axis.physical_tag == "threadIdx.x"), None)
         if thread is not None:
             bounds = context.ranges.get(thread.variable)
             start = _integer(bounds.min) if bounds is not None else None
