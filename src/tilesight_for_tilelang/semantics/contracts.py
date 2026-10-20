@@ -167,6 +167,7 @@ class RecursiveNode:
     interpretation_status: str = "retained"
     binding_output: Optional[BindingOutput] = field(default=None, compare=False)
     introduced_axis: Optional[ExecutionAxis] = field(default=None, compare=False)
+    product_keys: Tuple[Tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -335,6 +336,8 @@ class ParticipationDomain:
     predicate_expressions: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     guard_facts: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     physical_binding: Any = field(default=None, compare=False, repr=False)
+    # (source axis, normalized lane, source start, lane count), recorded at normalization.
+    lane_coordinates: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -437,10 +440,11 @@ class AccessOccurrence:
     owner_id: Optional[int] = None
     participants: Optional["ParticipantBox"] = None
     domain: Optional[EffectiveDomain] = field(default=None, compare=False)
+    product_key: Optional[Tuple[int, int]] = None
 
     @property
     def operation_key(self):
-        return self.source, self.product
+        return self.product_key if self.product_key is not None else (self.source, self.product)
 
 
 @dataclass(frozen=True)
@@ -541,6 +545,7 @@ class OperationOwner:
     domain: EffectiveDomain = field(compare=False)
     product: Any = field(compare=False)
     measure: Optional[DomainMeasure] = field(default=None, compare=False)
+    product_key: Optional[Tuple[int, int]] = None
 
 
 @dataclass(frozen=True)

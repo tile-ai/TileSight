@@ -105,8 +105,10 @@ def _operation(node, *, owner=None, participants=None, physical_accesses=None):
             region = participant_region(access,node.domain,owner.domain)
         if region.empty:
             continue
-        occurrence = AccessOccurrence(node.source, 0, operand, region,
-            owner_id=owner.owner_id if owner is not None else None,participants=participants,domain=node.domain)
+        key = node.product_keys[0] if len(node.product_keys) == 1 else None
+        occurrence = AccessOccurrence(node.source, key[1] if key is not None else 0, operand, region,
+            owner_id=owner.owner_id if owner is not None else None,participants=participants,
+            domain=node.domain, product_key=key)
         if physical_accesses is not None and access.storage.scope in ('shared','shared.dyn','global'):
             physical_accesses.append(occurrence)
         index = next((i for i, b in enumerate(buckets) if _allocation(b.storage, access.storage)), None)

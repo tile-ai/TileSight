@@ -27,9 +27,7 @@ def project_ordinary(neutral, emitted, sight, builder_products):
                       if s.op.op_id in builder_products and builder_products[s.op.op_id][0] is ops[0]]
             if actual:
                 target_products[key] = tuple(actual)
-    source_keys = {}
-    for record in data.products:
-        source_keys.setdefault(record.source, []).append(record.key)
+    source_keys = {record.key: record.source for record in data.products}
     index = execution_index(emitted.program, sight)
     if index.gaps:
         return OrdinaryProjection(gaps=tuple(dict.fromkeys(gaps + list(index.gaps))), products=data.products)
@@ -42,13 +40,14 @@ def project_ordinary(neutral, emitted, sight, builder_products):
             continue
         for case_id, case in enumerate(cell.summary.cases):
             for relation_id, edge in enumerate(case.transfer.dependencies):
-                left = source_keys.get(edge.source.source, ())
-                right = source_keys.get(edge.target.source, ())
-                if (len(left) != 1 or len(right) != 1 or edge.source.product != 0
-                        or edge.target.product != 0):
+                left, right = edge.source.product_key, edge.target.product_key
+                if (left is None or right is None
+                        or source_keys.get(left) != edge.source.source
+                        or source_keys.get(right) != edge.target.source
+                        or left[1] != edge.source.product or right[1] != edge.target.product):
                     gaps.append('ordinary_relation_endpoint_not_projected')
                     continue
-                a, b = target_products.get(left[0], ()), target_products.get(right[0], ())
+                a, b = target_products.get(left, ()), target_products.get(right, ())
                 if not a or not b:
                     gaps.append('ordinary_actual_endpoint_missing')
                     continue
@@ -73,7 +72,7 @@ def project_ordinary(neutral, emitted, sight, builder_products):
                             failed = True
                             continue
                         record = OrdinaryConsumption(
-                            left[0], right[0], src[1], dst[1], src[0], edge.kind,
+                            left, right, src[1], dst[1], src[0], edge.kind,
                             result.rule, result.scope, result.detail, (cell_id, case_id), relation_id,
                             tuple(rounds.source.items()), tuple(rounds.target.items()),
                             tuple((scope, eq.delta, eq.target_interval) for scope, eq in rounds.equations.items()),

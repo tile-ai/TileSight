@@ -179,8 +179,11 @@ class _Selection:
         from .participation import refine_node
         owners = self.owner_map[id(node)]
         self.references.update(o.owner_id for o in owners)
-        # The ordinary transaction currently has one product. Unsupported
-        # vocabulary still retains all original owners, not guessed effects.
+        # Projected groups have one child per product and its exact owner.
+        # Unprojected multi-product vocabulary must not borrow owners[0].
+        if len(owners) != 1:
+            return SequenceTransfer(SequenceState(unknown_effects=True),
+                gaps=(_gap(node.source, 'operation_group_not_projected'),))
         return _operation(refine_node(node, domain), owner=owners[0],
                           participants=self.box, physical_accesses=self.physical_accesses)
 
@@ -221,7 +224,9 @@ def summarize_participants(root):
             continue
         references = []
         for index, item in enumerate(node.products):
-            owner = OperationOwner(len(owners), node.source, index, node.domain, item, node.measure)
+            key = node.product_keys[index] if len(node.product_keys) == len(node.products) else None
+            owner = OperationOwner(len(owners), node.source, key[1] if key is not None else index,
+                                   node.domain, item, node.measure, key)
             owners.append(owner)
             references.append(owner)
         mapping[id(node)] = tuple(references)

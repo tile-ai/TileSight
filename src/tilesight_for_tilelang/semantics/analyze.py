@@ -269,7 +269,8 @@ class _Walker:
             getattr(self, "thread_select", None), tuple(str(p) for p in predicates + original_guards),
             tuple(lanes), tuple(getattr(self, "grid", ())), predicates + resolved_guards,
             guards + tuple(getattr(self, "_source_guards", ())),
-            getattr(self, "thread_var", None))
+            getattr(self, "thread_var", None),
+            tuple(getattr(self, "_lane_coordinates", ())))
 
     def _evaluation_scope(self, actor):
         """Definition/use scope identity, without statement identity."""

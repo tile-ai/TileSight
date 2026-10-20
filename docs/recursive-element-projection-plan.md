@@ -132,3 +132,35 @@ through participants, access occurrences and target projection, plus a narrowly
 defined synchronous-product admission rule. Both requirements are incorporated
 above. The revised plan received PASS for slice A only. Slices B/C, public entry
 cutover and any new coverage claim require separate review and validation.
+
+## Slice A implementation checkpoint
+
+The dependency projection now creates an ordered sequence of single-product
+nodes with the original event/product keys. Each node has its own participant
+owner, access identity and target mapping. The source tree and vocabulary work
+remain unchanged. Nonzero element minima retain an explicit source-axis to
+normalized-lane mapping; no printed-name match is used.
+
+Code review found that validating a contiguous ordinal prefix was insufficient:
+it could omit a final store. Projection now checks the complete original event
+inventory, including exact object binding, order and count. The correction
+received independent static PASS. Native slice acceptance is complete.
+
+Tests also exposed two existing downstream boundaries, neither relaxed here:
+CTA case export may retain `case_cover_not_exact`, and a temporal loop with
+round-varying global regions retains `varying_loop_region_not_closed` and its
+unresolved-state propagation. Tests distinguish complete local product-group
+transfers from these incomplete enclosing transfers. They do not claim complete
+conditional or varying-loop support. Those boundaries remain on the public
+integration work list; preserving them here does not retire them.
+
+The 15 new native tests pass (5.02 seconds), including actual official Sequence
+consumption and the same-source/different-event missing-target counterexample.
+The first expanded focused run ended with 151 passed and one failed test in
+214.25 seconds. That new test incorrectly required complete enclosing
+round-varying loop analysis; its replacement verifies complete local group
+projection, symbolic temporal coordinates and retained enclosing gaps. No
+implementation change removed those gaps. The expanded native regression,
+including four examples and reports, passed 521 tests without skips in 441.53
+seconds (exit 0), against the final tests and unchanged implementation.
+Local tests pass 220 and skip 546 because native dependencies are unavailable.

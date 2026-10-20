@@ -82,7 +82,7 @@ class VocabularyAdapter:
             if (start, count) != (thread.start, thread.extent):
                 actor = (start, start + count)
 
-        lanes = []
+        lanes, lane_coordinates = [], []
         for axis in axes:
             if axis.execution not in _ELEMENTS:
                 continue
@@ -97,6 +97,7 @@ class VocabularyAdapter:
                 context.bind_range(lane, tvm.ir.Range.from_min_extent(0, count))
                 # Scratch address normalization, not a new source definition.
                 context.vmap[axis.variable] = lane + t.IntImm(axis.variable.dtype, start)
+                lane_coordinates.append((axis.variable, lane, start, count))
             lanes.append((lane, count, _ELEMENTS[axis.execution]))
 
         loops, loop_sites = [], []
@@ -144,6 +145,7 @@ class VocabularyAdapter:
             "loop_sites": loop_sites, "source_loop_context": tuple(loops),
             "_invocation_evaluation_scope": scope_for(domain),
             "lane_origin": {},
+            "_lane_coordinates": tuple(lane_coordinates),
         }
         return InvocationFrame(actor, tuple(lanes), attrs)
 
