@@ -100,3 +100,86 @@ multi-consumer protocol and negative cases. The corrected test and these
 protocol tests passed together: 28 passed in 901.33 seconds on an isolated
 baseline checkout. Independent code review approved the test-only change.
 The frozen baseline result above remains unchanged in the record.
+
+## Recursive public-entry development scan at `97b34c4`
+
+This run completed with exit code 0 and all 273 original case IDs present.
+Preflight compared the full baseline manifest: case order, kernel snapshot and
+example hashes, TileLang/TileSight revisions, Python, worker count, timeout and
+GPU visibility all match. Among comparable execution inputs, only the adapter
+revision changes; candidate bookkeeping also records its purpose and clean
+worktree status. Results are at
+`/tmp/recursive-cutover-97b34c4.hmSBIh/results`; this is a development scan,
+not final acceptance.
+
+| Frozen baseline status | Candidate status | Cases |
+| --- | --- | ---: |
+| Complete | Complete | 90 |
+| Complete | Partial | 40 |
+| Refused | Partial | 122 |
+| Refused | Refused | 15 |
+| Failed | Failed | 6 |
+
+Candidate totals are 90 complete, 162 partial, 15 refused and six failed.
+There are **no newly complete cases**. A change from refused to partial means
+more diagnostics survived; it is not an increase in complete model coverage.
+The 40 lost complete results are regressions to repair, not accepted boundaries.
+The four primary examples are a separate validation set and cannot substitute
+for this comparison.
+
+### Regression ledger
+
+35 cases stop at `SOURCE_PROJECTION_INCOMPLETE`:
+
+- `ada-layernorm-f16-8192x1024`
+- `ada-zero-layernorm-f16-8192x1024`
+- `adaptive_avg_pool2d_kernel-explicit-f16`
+- `alibi-explicit-67108864`
+- `all-edge-f16-2x8192x64`
+- `any-edge-f16-2x8192x64`
+- `batchnorm-bwd-f16-c256-l8192`
+- `bmm-f16-b2-8192`
+- `broadcast-generic-mul-f32-65536x16`
+- `broadcast-row-eq-staged-bf16-8192x128`
+- `broadcast-row-mul-f32-8192x128`
+- `clamptensor-explicit-67108864`
+- `count_nonzero-edge-f16-2x8192x64`
+- `fp8-quant`
+- `gdn-prefill-output-o-bthd-tl-s8192`
+- `gdn-reduce-dh-recurrence-partials-tl-s8192`
+- `geluandmul-explicit-67108864`
+- `gelutanhandmul-explicit-67108864`
+- `groupnorm-affine-f16-m8192-d256`
+- `groupnorm-no-affine-f16-8192x256`
+- `inf-norm-f16-8192x8192`
+- `instancenorm-affine-f16-8192x1024`
+- `instancenorm-no-affine-f16-8192x1024`
+- `l1-norm-f16-8192x8192`
+- `l2-norm-f16-8192x8192`
+- `maskedfilltensorvalue-explicit-67108864`
+- `rope-ropeneoxkernel-1d`
+- `shared-expert-silu-leaf`
+- `siluandmul-explicit-67108864`
+- `sinusoidal-explicit-67108864`
+- `softplus-explicit-67108864`
+- `std-f16-8192x8192`
+- `unmapped-gemm-basic-f16-8192`
+- `var-f16-8192x8192`
+- `var_mean-f16-8192x8192`
+
+The messages separate multi-statement element projection, unconsumed lexical
+bindings, non-affine lane images and unknown attribute wrappers. They are not
+one interchangeable refusal. The GroupNorm investigation and proposed shared
+repair are in `structured-element-projection-plan.md`; it does not claim to
+repair every case in this group.
+
+Four cases stop at `ACCESS_REGION_UNSUPPORTED` (on-chip address coverage):
+`adaptive_max_pool2d_kernel-explicit-f16`, `engram-decode`,
+`gla-fwd-output-s8192`, and `rms_norm-f16-8192x8192`.
+`batchnorm-train-f16-c256-l8192` stops at `INDEX_UNSUPPORTED` for
+`bx * 8192 + l_tile * 1024 + j`. These five need separate causal inspection;
+their checks must not be removed on the assumption that B2 explains them.
+
+The full native r3 test process is still running and is an earlier cutover
+candidate. Its eventual failures must be classified against the current
+checkpoint rather than treated as the final suite result for `97b34c4`.
