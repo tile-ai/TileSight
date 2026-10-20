@@ -1313,16 +1313,28 @@ class _Walker:
         tirx.stmt_functor.post_order_visit(func.body, visit)
         return found
 
+    def _control_store(self, stmt: Any) -> bool:
+        """Existing scalar/data classification, independent of state updates."""
+        return self._scope(stmt.buffer) == "local.var" and stmt.buffer.data not in self.data_vars
+
+    def _store_work(self, stmt: Any, actor: Any, out: List[Any]) -> None:
+        """Extract data work after caller-owned validation; never assign control state.
+
+        The element vocabulary retains its address/predicate/use checks.
+        This is not an alternative public parsing entry.
+        """
+        if not self._control_store(stmt):
+            self._elementwise(stmt, stmt.value, [], actor, out)
+
     def _store(self, stmt: Any, actor: Any, out: List[Any]) -> None:
         self._check_store(stmt, actor)
-        tirx = self.tirx
-        if self._scope(stmt.buffer) == "local.var" and stmt.buffer.data not in self.data_vars:
+        if self._control_store(stmt):
             if not self.env.scalar_store_enabled(stmt):
                 return
             value = stmt.value
             self.env.assign_scalar(stmt.buffer, value, evaluation_scope=self._evaluation_scope(actor))
             return
-        self._elementwise(stmt, stmt.value, [], actor, out)
+        self._store_work(stmt, actor, out)
 
     def _element_body(self, stmt: Any) -> bool:
         """Only element statements: stores, bindings, predicates, fences and loops over them."""
@@ -1340,7 +1352,7 @@ class _Walker:
         if isinstance(stmt, tirx.Evaluate):
             return isinstance(stmt.value, tirx.Call) and _op_name(stmt.value) in _SYNC_CALLS
         if isinstance(stmt, tirx.BufferStore):
-            return not (self._scope(stmt.buffer) == "local.var" and stmt.buffer.data not in self.data_vars)
+            return not self._control_store(stmt)
         return False
 
     def _element_nest(self, loop: Any) -> bool:
