@@ -41,8 +41,10 @@ implementation has been committed; its final focused suite passed 412 tests in
    Source-qualified per-cell completion cuts and group relations subsequently
    passed 802 parser tests and independent code review, including target-domain
    retention and exact finite image partitions (section 10 of that plan).
-   Collective-owner joins and addressed handoff/reuse in D3 remain to be
-   implemented and reviewed.
+   Factored collective-owner completion requirements subsequently passed
+   822 parser tests in 341.86 seconds and independent code review (see
+   `middle-ir-owner-completion-plan.md`). Addressed transaction closure and
+   handoff/reuse in D3 remain to be implemented and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production

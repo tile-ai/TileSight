@@ -778,6 +778,55 @@ class QueueCompletions:
 
 
 @dataclass(frozen=True)
+class QueueObserverAlternative:
+    """A guarded edge instance AND the occurrence of its wait-return endpoint.
+
+    Wait/group coordinates are local binders, independent for each alternative.
+    condition alone denotes applicability, never that the wait has completed.
+    """
+    relation: QueueGroupCompletion = field(compare=False)
+    completion: QueueEndpoint = field(compare=False)
+    wait_coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(compare=False)
+    group_parameter: Any = field(compare=False)
+    group_upper_bound: int
+    condition: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class QueueCellRequirement:
+    """One required physical cell, with OR alternatives for completion."""
+    participants: ParticipantBox
+    commits: Tuple[QueueEndpoint, ...] = field(default=(), compare=False)
+    observers: Tuple[QueueObserverAlternative, ...] = field(default=(), compare=False)
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueOwnerRequirement:
+    """AND all required cells for one original dynamic owner invocation.
+
+    This is a completion requirement, not a certificate that every invocation
+    eventually completes. Local observer coordinates are existentially bound
+    by their edge domains; no quantified search is performed here.
+    With partition_gaps, cells are retained partial records, NOT a complete
+    owner AND condition. Local observer gaps do not invalidate known alternatives.
+    """
+    owner: OperationOwner = field(compare=False)
+    participants: ParticipantBox
+    coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(compare=False)
+    cells: Tuple[QueueCellRequirement, ...] = ()
+    partition_gaps: Tuple[str, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueOwnerRequirements:
+    completions: QueueCompletions = field(compare=False)
+    requirements: Tuple[QueueOwnerRequirement, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class SyncEventFamily:
     """A cell-qualified reference to an original effect, not additional work."""
     effect: SyncEffect = field(compare=False)

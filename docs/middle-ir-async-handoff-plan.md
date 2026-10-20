@@ -2,8 +2,9 @@
 
 Baseline: `df5871e`. Status: D3a design approved by independent review;
 shared arithmetic extraction and queue-prefix interpretation passed regression
-and independent code review. Per-cell completion cuts and source-group relations
-are implemented; full collective-owner joining and addressed handoff remain open.
+and independent code review. Per-cell completion cuts, source-group relations
+and factored collective-owner requirements are implemented and reviewed.
+Addressed transaction handoff remains open.
 This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
 participant cells, addressed memory/named associations and unique operation
 owners are inputs, not new parsers or alternative production paths.
@@ -361,3 +362,24 @@ wait(0), including original commit coordinates. GEMM retains each round's
 drain; GELU and Sum acquire no artificial queue. These are per-cell relations,
 not full collective-owner completion, transaction handoff, production wiring
 or final numerical/report acceptance.
+
+## 11. Original-owner requirement checkpoint
+
+`dependencies/queue_owners.py` now groups per-cell observer alternatives by the
+original operation owner and canonical source coordinates. Each alternative
+retains its own wait-return endpoint and local coordinate binders; satisfying
+the coordinate condition does not mean the wait has completed.
+
+Required cells cover the owner's effective physical domain, using the complete
+participant partition. Separate `partition_gaps` prevent incomplete geometric
+coverage from becoming a smaller, apparently complete AND condition. This
+does not reject an owner merely because a final dynamic suffix has no observer;
+the guarded requirements preserve that distinction.
+
+See `middle-ir-owner-completion-plan.md` for the approved design, synthetic
+multi-cell cases and independent code review. Work ownership, queue semantics
+and timing are unchanged. No TMA byte closure or Program/report integration is
+claimed by this checkpoint.
+
+The complete parser regression passed in `/tmp/queue-owners-r3.Q31CbI`:
+**822 passed, no skips, 341.86 seconds**.
