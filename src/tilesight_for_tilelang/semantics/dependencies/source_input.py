@@ -1,5 +1,5 @@
 """One source-identity bridge from vocabulary products to recursive structure."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .recursive import interpret, root_domain
 from .domains import fork
@@ -49,19 +49,41 @@ def _source_index(collector):
 
 
 def collect_source(tree, context, collector, vocabulary, *, classify_loop=None):
-    """Collect vocabulary inside the one recursive traversal.
+    """Interpret structure once, then populate its actual vocabulary leaves.
 
-    vocabulary(node, domain) returns one finalized, newly registered event ID.
-    It does not own structural traversal or authoritative scalar transitions.
+    vocabulary(syntax, scratch_domain, ancestors) returns a finalized event ID.
     Loop classification is supplied up front, or uses interpret's defaults.
     This seam does not replace the public Walker until its hooks are migrated.
     """
+    root = interpret(tree, lambda node, domain: (), domain=root_domain(context),
+                     classify_loop=classify_loop)
+    return hydrate_source(root, collector, vocabulary)
+
+
+def hydrate_source(root, collector, vocabulary):
+    """Populate an interpreted tree without repeating any semantic transitions.
+
+    Ancestors are root-to-parent snapshots, without children or products.
+    Their domains and the leaf scratch domain are private to the invocation.
+    The syntax, axes and selection identities themselves remain unchanged.
+    """
+    def check_empty(node):
+        if node.products:
+            raise RuntimeError("source tree already has vocabulary products")
+        for _, child in node.children:
+            check_empty(child)
+
+    check_empty(root)
+    if collector.events or collector.original_products:
+        raise RuntimeError("source hydration requires an empty event collector")
     invocations, used = [], set()
 
-    def leaf(node, domain):
-        captured_domain = fork(domain)
+    def leaf(node, ancestors):
+        captured_domain = fork(node.domain)
+        scopes = tuple(replace(parent, domain=fork(parent.domain), children=(), products=())
+                       for parent in ancestors)
         first_new = len(collector.events)
-        event_id = vocabulary(node, domain)
+        event_id = vocabulary(node.syntax, fork(node.domain), scopes)
         if type(event_id) is not int or not first_new <= event_id < len(collector.events):
             raise RuntimeError("vocabulary must return a newly registered source event ID")
         event = collector.events[event_id]
@@ -73,7 +95,15 @@ def collect_source(tree, context, collector, vocabulary, *, classify_loop=None):
         invocations.append(SourceInvocation(event_id, captured_domain))
         return collector.original_products[event_id]
 
-    root = interpret(tree, leaf, domain=root_domain(context), classify_loop=classify_loop)
+    def populate(node, ancestors):
+        products = ()
+        if node.kind in ("store", "evaluate") and node.measure is not None and not node.domain.empty:
+            products = tuple(leaf(node, ancestors))
+        children = tuple((role, populate(child, ancestors + (node,)))
+                         for role, child in node.children)
+        return replace(node, products=products, children=children)
+
+    root = populate(root, ())
     events, products, originals = _source_index(collector)
     return SourceInput(root, events, products, (), originals, tuple(invocations))
 

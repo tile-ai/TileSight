@@ -65,7 +65,7 @@ def test_disjoint_cases_keep_distinct_events_including_zero_products(product_cou
     bx, tree, context, collect = branch_tree()
     collector = EventCollector()
 
-    def vocabulary(node, domain):
+    def vocabulary(node, domain, ancestors):
         key = len(collector.events)
         return event(collector, node.source,
             [Op("elementwise", "case_%d_product_%d" % (key, i)) for i in range(product_count)])
@@ -103,7 +103,7 @@ def test_empty_domains_do_not_invoke_vocabulary_or_create_events():
 def test_callback_mistakes_are_internal_errors_not_empty_semantics(mistake):
     _, tree, context, collect = branch_tree()
     collector = EventCollector()
-    def broken(node, domain):
+    def broken(node, domain, ancestors):
         if mistake == "invalid_id":
             return True
         if mistake == "reused" and collector.events:
@@ -126,7 +126,7 @@ def test_scalar_transition_is_only_owned_by_the_recursive_interpreter():
         t.BufferStore(scalar, t.BufferLoad(scalar, [0]) + 1, [0]),
         t.Evaluate(t.BufferLoad(scalar, [0]))]))
     collector, observed = EventCollector(), []
-    def vocabulary(node, domain):
+    def vocabulary(node, domain, ancestors):
         if node.kind == "evaluate":
             observed.append(int(domain.expression_context.subst(node.statement.value)))
         return event(collector, node.source, ())
@@ -144,7 +144,7 @@ def test_loop_classification_is_supplied_before_vocabulary_and_not_replayed():
     def classify(node):
         calls.append(len(collector.events))
         return "serial_element"
-    def vocabulary(node, domain):
+    def vocabulary(node, domain, ancestors):
         assert domain.axes[-1].execution == "serial_element"
         return event(collector, node.source, ())
     result = collect(tree, Context({}), collector, vocabulary, classify_loop=classify)
@@ -158,7 +158,7 @@ def test_invocation_domain_is_captured_before_callback_scratch_changes():
     _, tree, context, collect = branch_tree()
     scratch = t.Var("scratch", "int32")
     collector = EventCollector()
-    def vocabulary(node, domain):
+    def vocabulary(node, domain, ancestors):
         domain.expression_context.vmap[scratch] = t.IntImm("int32", 99)
         return event(collector, node.source, ())
     result = collect(tree, context, collector, vocabulary)

@@ -185,3 +185,71 @@ progress, report and joint regression passed 128 tests in 377.82 seconds.
 Two tests were skipped because their historical joint observations target a
 different TileLang version; those observations are not counted as validated.
 No new full-catalog latency is claimed.
+
+## Two-stage collection checkpoint
+
+Plan independently approved. Recursive interpretation first produces the
+contextual tree with empty vocabulary products. Collection then walks that
+already interpreted tree: it does not reevaluate conditions, update scalars,
+classify loops again, or partition domains.
+
+`hydrate_source` accepts an unpopulated tree and an empty event collector.
+Only nonempty store/evaluate nodes with a participation measure receive a
+vocabulary invocation. This identifies actual interpreted leaves, including
+zero-work leaves and leaves with localized gaps; retained descendants and
+empty domains do not receive invented work. Existing products or collector
+events are internal API misuse, not kernel refusals.
+
+The callback receives original syntax, a scratch domain, and root-to-parent
+scope snapshots. Ancestor snapshots retain source, order, selection and
+domain, but omit children and products: they expose context, not a second
+tree to reinterpret. Their expression contexts are forked. Hydration replaces
+products/children only and preserves the interpreted domain, order, measure,
+selection and gaps. Finalized zero-product invocations remain recorded.
+Failure propagates immediately; later structural interpretation does not
+mean later vocabulary was collected, and no partial registry is emitted.
+
+Tests compare this seam with an interleaved test-only oracle and exercise
+scalar transitions, disjoint domains, empty and retained scopes, selected-slot
+ancestors, zero products, preserved gaps, scratch isolation and interruption.
+The public Walker remains unchanged. Non-leaf effect/declaration hooks,
+definition ownership and conditional target wiring remain prerequisites for
+public entry replacement; this checkpoint alone restores no catalog latency.
+
+Independent static review passed. The first native bundle recorded 219 passed
+and two test-oracle failures: its comparison attempted to force an escaped
+scalar to a constant. The oracle now compares the unresolved state explicitly
+and requires `private_scalar_address_escaped`; no production handling changed.
+The corrected complete bundle passed 221 tests in 208.96 seconds without skips.
+Local full tests passed 220 and skipped 485 due to unavailable native
+dependencies. The original failed run remains retained separately.
+
+### Public wiring prerequisites identified by source audit
+
+The eventual population traversal needs scope-entry registration as well as
+leaf vocabulary. Each scope invocation validates its own non-leaf expressions
+once, using its saved entry context. This includes loop bounds, branch
+conditions, lexical RHS values, thread extents and block-realize operands.
+Validation records effects and definition uses; it must not repeat the
+recursive interpreter's value binding or scalar-effect transitions.
+
+Block allocation/view metadata and barrier declarations belong to scope
+registration, not every descendant leaf. Launch metadata uses declared axis
+extents, not the narrowed ranges of a conditional execution domain.
+Original loop syntax supplies compiler-pipeline annotations; selected-slot
+ancestors retain their selection identity rather than becoming temporal axes.
+SourceLoop/ExecutionAxis naming conversion must have one definition.
+
+Non-leaf hook eligibility cannot be inferred from participation measures
+(which identify leaves), node kinds or gap strings. Recursive interpretation
+must explicitly distinguish interpreted nodes, empty domains, retained syntax
+and reached-but-unresolved boundaries before these hooks are enabled.
+This is collection-state metadata, not another kernel admission policy.
+
+Definition ownership must also be unified when definitions are first created.
+Currently lexical binding, scalar assignment and Walker vocabulary use
+different evaluation-scope identities. A shared scope contract must preserve
+definition identity and parent links; population cannot reconstruct those
+definitions afterward. These prerequisites need their own implementation
+review before public cutover. Existing unsupported block/attribute semantics
+are not automatically resolved by adding hooks.
