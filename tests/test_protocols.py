@@ -14,7 +14,7 @@ from tilesight_for_tilelang.semantics.protocols import (
 
 
 @needs_tilesight
-@pytest.mark.parametrize('name,count,relations', [('gemm',8,0),('gemm_pipelined',3,0),('gqa',43,10),('gelu',0,0),('sum',0,0)])
+@pytest.mark.parametrize('name,count,relations', [('gemm',8,1),('gemm_pipelined',3,0),('gqa',43,10),('gelu',0,0),('sum',0,0)])
 def test_real_finite_protocol_accounts_occurrences(name,count,relations):
     profile=example_profile(name)
     assert profile.status=='complete', profile.refusal
@@ -24,6 +24,11 @@ def test_real_finite_protocol_accounts_occurrences(name,count,relations):
         (e.event_id,i) for e in profile.program.source_events for i in range(len(e.effects))}
     assert all(c.treatment in {'represented_by_official_inference','represented_by_explicit_relation',
         'absorbed_by_verified_transformation','outside_timing_model'} for c in result.coverage)
+    if name == 'gemm':
+        relation, = result.relations
+        assert relation.rule == 'recursive_wgmma_loop_completion'
+        assert relation.distance == 1 and relation.source.event == 'done'
+        assert all(p.status == 'recursive_consumed' for p in result.queue_projections)
     if name=='gqa':
         assert Counter(r.rule for r in result.relations)=={
             'free_arrival_issue_frontier':4,'wgmma_wait_completion':4,'named_finite_boundary_closure':2}
@@ -321,7 +326,7 @@ def test_real_loop_tail_wait_is_not_replaced_by_accumulator_recurrence():
         args=list(stmt.value.args); args[9]=t.const(True,'bool')
         return t.Evaluate(t.Call(stmt.value.dtype,stmt.value.op,args,annotations=stmt.value.annotations))
     emitted=run_variant(p,event,change)
-    relations=[r for r in emitted.protocol.relations if r.rule=='wgmma_loop_completion_frontier']
+    relations=[r for r in emitted.protocol.relations if r.rule=='recursive_wgmma_loop_completion']
     assert len(relations)==1
     relation=relations[0]
     assert relation.source.operation==relation.target.operation and relation.distance==1

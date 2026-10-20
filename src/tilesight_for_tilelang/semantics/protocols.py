@@ -1195,7 +1195,8 @@ def verify_groups(index, arrivals):
     streams = {}
     for event in index.events.values():
         streams.setdefault((domain(event), _epoch(event)), []).append(event)
-    def between(event, ordinal, pending, previous):
+    def between(event, ordinal, pending, previous, working=None):
+        working = index if working is None else working
         effect = event.effects[ordinal]
         if (event.event_id, ordinal) in arrivals:
             return {b.last.op.op_id for b in pending} <= arrivals[(event.event_id, ordinal)]
@@ -1206,17 +1207,23 @@ def verify_groups(index, arrivals):
             writes = [access for binding in pending for access in binding.operation.accesses if access.mode == "write"]
             require(any(same_object(access.storage.data, data) for access in writes),
                     "WGMMA register fence does not refer to a waited result")
-            index.mark(event, ordinal, "outside_timing_model", "compiler_operand_fence_after_checked_wait",
+            working.mark(event, ordinal, "outside_timing_model", "compiler_operand_fence_after_checked_wait",
                        evidence=("register_visibility_is_not_a_separate_timed_resource",))
             return True
         return False
-    plans = []
+    plans, projections = [], []
     for events in streams.values():
         if not any(wgmma_wait(e) is not None or root_effect(e, {"tl.wait_wgmma", "tl.warpgroup_wait"}) for e in events):
             continue
         owner = temporal_loop(events[0])
         if owner is not None and owner.pipeline_schedule is not None:
             plans.append(verify_compiler_schedule(index, events))
+            continue
+        from .dependencies.queue_projection import project_queue_epoch
+        projection = project_queue_epoch(index, events,
+            lambda working, e, o, p, prev: between(e, o, p, prev, working))
+        projections.append(projection)
+        if projection.status == 'recursive_consumed':
             continue
         pending, waits = group_relations(index, events, release_cover=between)
         if pending:
@@ -1244,7 +1251,7 @@ def verify_groups(index, arrivals):
                                'checked_loop_completion_frontier', relations=relations,
                                evidence=('next_iteration_frontier_and_final_loop_completion',)
                                + tuple(binding.last.op.op_id for binding in pending))
-    return tuple(plans)
+    return tuple(plans), tuple(projections)
 
 
 def verify_effects(neutral, emitted, sight):
@@ -1260,7 +1267,7 @@ def verify_effects(neutral, emitted, sight):
     channels = copy_channels(index)
     arrivals = verify_channels(index, channels)
     verify_named(index)
-    compiler_schedules = verify_groups(index, arrivals)
+    compiler_schedules, queue_projections = verify_groups(index, arrivals)
     for event in neutral.source_events:
         for ordinal, effect in enumerate(event.effects):
             if (event.event_id, ordinal) in index.coverage:
@@ -1277,7 +1284,8 @@ def verify_effects(neutral, emitted, sight):
     expected = {(e.event_id, i) for e in neutral.source_events for i in range(len(e.effects))}
     require(index.coverage.keys() == expected, "effect occurrence accounting is incomplete")
     return ProtocolResult(tuple(index.relations), tuple(index.coverage[key] for key in sorted(index.coverage)),
-                          projections, tuple(projections), compiler_schedules)
+                          projections, tuple(projections), compiler_schedules,
+                          queue_projections=queue_projections)
 
 
 def supplement(neutral, emitted, sight):
@@ -1306,7 +1314,10 @@ def protocol_payload(result):
                 'source_operation': fact(snapshot),
                 "accesses": [{"storage_id": access_storage(a), "mode": a["mode"], "extents": a["extents"],
                               "executed_elements": a["executed_elements"]} for a in snapshot_accesses(snapshot)]}
-    return {"effects": [{"event_id": c.event_id, "effect_index": c.effect_index, "treatment": c.treatment,
+    return {"queue_projection": [{"status": p.status, "reason": p.reason,
+                "sources": [s.node_id for s in p.sources],
+                "relations": [r.name for r in p.relations]} for p in result.queue_projections],
+            "effects": [{"event_id": c.event_id, "effect_index": c.effect_index, "treatment": c.treatment,
                           "source_node": c.source_node, "call": c.call,
                           "rule": c.rule, "relations": [r.name for r in c.relations],
                           "storage_ids": c.storage_ids, "evidence": c.evidence} for c in result.coverage],

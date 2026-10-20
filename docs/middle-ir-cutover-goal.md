@@ -59,6 +59,16 @@ implementation has been committed; its final focused suite passed 412 tests in
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production
    mechanisms; complete end-to-end acceptance.
+   Following the user's production-first direction, the first bounded queue
+   consumer has been implemented and independently reviewed: frozen GEMM uses
+   recursive WGMMA completion relationships in its actual Program and lowered
+   DAG, without invoking the replaced queue interpreter for that epoch.
+   The combined parser/production/wiring regression passed 979 tests in
+   541.46 seconds; all four model examples retained their baseline estimates.
+   See `middle-ir-production-wiring-plan.md` for scope and validation.
+   GQA's transformed boundary mappings, ordinary data-transfer cutover and
+   reused-runtime joint acceptance remain pending; this is not completion of
+   this milestone or of the mandatory four-example gate.
 
 Each milestone (and any necessary bounded substage) requires an independent plan
 audit before implementation, validation and independent code audit afterward,

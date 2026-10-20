@@ -9,4 +9,10 @@ from .semantics.program import (_ring_offset, _reads, _writes, _offsets, _by_nam
 
 def translate(capture: Capture, bindings: Mapping[str, Any]) -> Program:
     walker = _Walker(capture.planned, capture, bindings)
-    return prepare_program(capture, walker, walker.walk())
+    initial_context = walker.env.fork()
+    walked = walker.walk()
+    from .semantics.dependencies.queue_input import interpret_queues
+    queues = interpret_queues(walker.structure, initial_context, walker._events())
+    program = prepare_program(capture, walker, walked)
+    program.queue_interpretation = queues
+    return program

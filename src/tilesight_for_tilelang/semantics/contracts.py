@@ -873,6 +873,22 @@ class QueueOwnerRequirements:
 
 
 @dataclass(frozen=True)
+class QueueInterpretation:
+    """Recursive queue result and exact original product-to-event identities."""
+    requirements: QueueOwnerRequirements = field(compare=False)
+    bindings: Tuple[Tuple[int, int, int], ...] = ()  # owner, event, product
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueProjection:
+    status: str
+    sources: Tuple[SourceRef, ...]
+    reason: str = ""
+    relations: Tuple["TypedRelation", ...] = ()
+
+
+@dataclass(frozen=True)
 class SyncEventFamily:
     """A cell-qualified reference to an original effect, not additional work."""
     effect: SyncEffect = field(compare=False)
@@ -1452,6 +1468,7 @@ class Program:
     barrier_declarations: Tuple[BarrierDeclaration, ...] = field(default=(), compare=False)
     reroll_candidates: Tuple[RerollCandidate, ...] = field(default=(), compare=False)
     source_product_bindings: Tuple[SourceProductBinding, ...] = field(default=(), compare=False)
+    queue_interpretation: Optional[QueueInterpretation] = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1525,6 +1542,7 @@ class ProtocolResult:
     transformations: tuple = ()
     approximations: tuple = ()
     compiler_schedules: tuple = ()
+    queue_projections: Tuple[QueueProjection, ...] = ()
 
 
 @dataclass(frozen=True)

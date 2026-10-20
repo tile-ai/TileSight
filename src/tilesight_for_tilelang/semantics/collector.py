@@ -2,7 +2,7 @@
 
 from dataclasses import fields, is_dataclass, replace
 
-from .contracts import LoopN, Op, SemanticSnapshot, SourceEvent, SourceProductBinding
+from .contracts import LoopN, Op, Slice, SemanticSnapshot, SourceEvent, SourceProductBinding
 
 
 def freeze(value):
@@ -38,6 +38,7 @@ class EventCollector:
         self.events = []
         self.declarations = []
         self._products = {}
+        self.original_products = {}
         self.barrier_storage_ids = {}
 
     def reserve(self, source, kind, participation, loops, call=None):
@@ -59,6 +60,12 @@ class EventCollector:
         products = tuple(item[1] if isinstance(item, tuple) and len(item) == 2 else item for item in products)
         products = tuple(item for item in products if isinstance(item, Op))
         self._products[index] = products
+        # Normalization mutates the live products. The recursive source consumer
+        # needs the original vocabulary output, not renamed/windowed products.
+        self.original_products[index] = tuple(replace(item,
+            src=replace(item.src) if isinstance(item.src, Slice) else item.src,
+            dst=replace(item.dst) if isinstance(item.dst, Slice) else item.dst)
+            for item in products)
         self.events[index] = replace(event, products=tuple(freeze(item) for item in products))
 
     def bindings(self, items):
