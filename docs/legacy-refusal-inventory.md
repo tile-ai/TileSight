@@ -223,3 +223,10 @@ decision rather than merely accepting an earlier error.
 First rerun the 20 tests with corresponding fixes on the current isolated
 checkpoint. Subsequent bounded groups and the final full suite remain required;
 do not launch another full scan solely to reclassify these known signatures.
+
+The original 20 selected failed node IDs were rerun on `18b1e76`: **20 passed**,
+no skips, in 97.81 seconds. Evidence:
+`/tmp/legacy-limit-fixed20-18b1e76.TKYSwf/fixed20.xml`. No assertion or test input
+was changed for this rerun. This confirms this group only; the remaining
+20 fixture/observation cases, 21 production-gap cases and one unresolved test
+still require their planned work and verification.

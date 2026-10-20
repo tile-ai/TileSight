@@ -47,7 +47,8 @@ def _source_index(collector):
     return events, products, originals
 
 
-def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None, checkpoint=None):
+def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None,
+                   binding=None, checkpoint=None):
     """Interpret structure once, then populate its actual vocabulary leaves.
 
     vocabulary(node_snapshot, scratch_domain, ancestors) returns a finalized event ID.
@@ -59,10 +60,10 @@ def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, 
                      classify_loop=classify_loop)
     if checkpoint is not None:
         checkpoint(root)
-    return hydrate_source(root, collector, vocabulary, scope=scope)
+    return hydrate_source(root, collector, vocabulary, scope=scope, binding=binding)
 
 
-def hydrate_source(root, collector, vocabulary, *, scope=None):
+def hydrate_source(root, collector, vocabulary, *, scope=None, binding=None):
     """Populate an interpreted tree without repeating any semantic transitions.
 
     Ancestors are root-to-parent snapshots, without children or products.
@@ -70,6 +71,9 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
     The syntax, axes and selection identities themselves remain unchanged.
     Optional scope(snapshot, scratch_domain, ancestors) is a context manager
     for registration/lexical cleanup only, not another structural interpreter.
+    Optional binding(snapshot, scratch_domain, ancestors) owns one finalized
+    binding event, including any value products, before its lexical children.
+    A binding handled here is not also sent to the product-free scope hook.
     """
     def check_empty(node):
         if node.products or node.event_ids:
@@ -100,19 +104,24 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
         invocations.append(SourceInvocation(event_id, fork(domain)))
         return collector.original_products[event_id]
 
-    def leaf(node, ancestors):
+    def leaf(node, ancestors, callback):
         captured_domain = fork(node.domain)
         first_new = len(collector.events)
-        event_id = vocabulary(snapshots((node,))[0], fork(node.domain), snapshots(ancestors))
+        event_id = callback(snapshots((node,))[0], fork(node.domain), snapshots(ancestors))
+        if node.kind == "binding" and binding is not None:
+            if len(collector.events) != first_new + 1 or collector.events[first_new].kind != "binding":
+                raise RuntimeError("binding callback must own exactly one binding event")
         return bind_event(event_id, node, captured_domain, first_new), event_id
 
     def body(node, ancestors):
         products = ()
         event_ids = ()
-        if node.interpretation_status == "interpreted" and node.kind in ("store", "evaluate"):
+        callback = binding if node.kind == "binding" else vocabulary
+        owns_event = node.kind in ("store", "evaluate") or node.kind == "binding" and binding is not None
+        if node.interpretation_status == "interpreted" and owns_event:
             if node.measure is None or node.domain.empty:
                 raise RuntimeError("interpreted source leaf has inconsistent execution metadata")
-            found, event_id = leaf(node, ancestors)
+            found, event_id = leaf(node, ancestors, callback)
             products, event_ids = tuple(found), (event_id,)
         children = tuple((role, populate(child, ancestors + (node,)))
                          for role, child in node.children)
@@ -120,7 +129,8 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
 
     def populate(node, ancestors):
         if (scope is None or node.interpretation_status != "interpreted"
-                or node.kind in ("store", "evaluate", "identity") or node.syntax is None):
+                or node.kind in ("store", "evaluate", "identity")
+                or node.kind == "binding" and binding is not None or node.syntax is None):
             return body(node, ancestors)
         first_new, before_exit, completed = len(collector.events), None, False
         try:

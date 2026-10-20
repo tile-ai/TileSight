@@ -24,7 +24,7 @@ def nodes(root):
 def collect(walker, statement, *, classify_loop=None):
     adapter = VocabularyAdapter(walker)
     result = collect_source(extract_structure(statement), walker.env, walker._events(),
-                            adapter.leaf, scope=adapter.scope,
+                            adapter.leaf, scope=adapter.scope, binding=adapter.binding,
                             classify_loop=classify_loop or adapter.classify_loop)
     return adapter, result
 
@@ -155,7 +155,7 @@ def test_binding_and_scalar_updates_are_not_reexecuted_during_hydration(monkeypa
     monkeypatch.setattr(type(w.env), "bind_value", forbidden)
     monkeypatch.setattr(type(w.env), "assign_scalar", forbidden)
     adapter = VocabularyAdapter(w)
-    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope)
+    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
     definition, = adapter.definitions
     assert definition.definition is binding.binding_output.definition
     assert definition.context.definitions[v] is definition.definition
@@ -207,10 +207,10 @@ def test_actual_elementwise_consumer_uses_invocation_definition_scope(same_scope
     adapter = VocabularyAdapter(w)
     if not same_scope:
         with pytest.raises(Refusal, match="different execution scopes"):
-            hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope)
+            hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
         assert not hasattr(w, "_invocation_evaluation_scope")
         return
-    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope)
+    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
     product_leaf = result.root.children[0][1]
     assert product_leaf.products[0].accesses[0].executed_elements == 64
     assert product_leaf.products[-1].accesses[-1].executed_elements == 256
@@ -230,7 +230,7 @@ def test_failed_vocabulary_preserves_progress_and_does_not_emit_later_work(tmp_p
     w.progress.source_tree(tree)
     adapter = VocabularyAdapter(w)
     with pytest.raises(Refusal) as failure:
-        collect_source(tree, w.env, w._events(), adapter.leaf, scope=adapter.scope)
+        collect_source(tree, w.env, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
     assert len([e for e in w._events().events if e.kind == "evaluate"]) == 1
     assert w.progress.payload()["interruption"]  # Precise interruption, no fabricated completion.
     w.progress.collect(w)
@@ -288,7 +288,7 @@ def test_residual_participation_predicate_is_not_priced_as_full_box(axis_kind):
     w.progress.source_tree(tree)
     adapter = VocabularyAdapter(w)
     with pytest.raises(Refusal, match="residual activation"):
-        collect_source(tree, w.env, w._events(), adapter.leaf, scope=adapter.scope)
+        collect_source(tree, w.env, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
     assert all(not products for products in w._events().original_products.values())
     assert adapter.gaps
     expected_source = next(n.source for n in nodes(

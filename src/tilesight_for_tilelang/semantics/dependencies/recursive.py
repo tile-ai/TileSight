@@ -316,6 +316,9 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     if not arm.empty:exits.append(child_exit)
             outgoing=scalars.merge(current.expression_context,exits)
         elif kind == 'binding':
+            # A definition can own evaluated value work at this occurrence,
+            # independently of whether it also has a lexical body.
+            measure = measure_domain(current)
             nested, binding_output = bind(node, current)
             gaps = nested.gaps
             if node.children:

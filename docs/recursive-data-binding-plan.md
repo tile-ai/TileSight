@@ -1,6 +1,7 @@
 # Recursive Data Binding and Single Evaluation
 
-Status: B2.2a independently approved; implementation pending.
+Status: B2.2a independently approved; binding lifecycle foundation implemented
+and reviewed. Value materialization and actual use links remain unfinished.
 Parent: `structured-element-projection-plan.md`, B2.2.
 Starting checkpoint: `18b1e76`.
 
@@ -214,3 +215,43 @@ explicit B2.2a/B2.2b split and the `DefinitionConsumers` migration contract abov
 and confirmed the no-affine GroupNorm input does not depend on B2.2b. The second
 review approved B2.2a after these amendments. No implementation is approved for
 B2.2b or B2.3 by this review.
+
+## Binding lifecycle foundation checkpoint
+
+The single recursive entry now passes a dedicated binding callback. A binding
+keeps its definition-time `DomainMeasure`, owns exactly one finalized event,
+and is hydrated before lexical children. The vocabulary's product-free scope
+hook no longer owns binding registration. Existing definition witnesses are
+recorded, not reconstructed or re-evaluated. A malformed internal callback
+cannot attach multiple events or an unfinished event as a complete occurrence.
+
+Element projection can consume a binding's synchronous load/compute products
+before its lexical body. Source event/product keys remain exact; a child gap,
+effect, async product or source-store product preserves the original region
+instead of committing a partially projected body. The projection tests use
+real native Bind witnesses with explicit product fixtures; they do not claim
+that production data-value materialization has already been implemented.
+
+Native runs (fixed TileLang/TileSight, GPUs hidden):
+
+- `/tmp/b22-binding-lifecycle-r2.yrtM6n/binding-r2.xml`: 73 passed,
+  203.12 seconds. Includes four primary examples with frozen
+  work/protocol/timing and JSON/HTML/CSV/Perfetto checks.
+- `/tmp/b22-binding-projection-r3.m1t1M4/projection-r3.xml`: 92 passed,
+  42.57 seconds. Adds the new ordinary projection branch and role/ordinary
+  regression tests.
+- `/tmp/b22-binding-projection-r4.FgrHSi/projection-r4.xml`: 74 passed,
+  5.10 seconds. Final stronger projection fixtures cover one/two products,
+  lexical children, precise key order and all retained-gap counterexamples.
+- Local dependency-limited suite: 240 passed, 747 skipped, 2.69 seconds;
+  these skips are not native validation.
+
+The initial native run exposed missing binding domain measures; that implementation
+error was corrected before the passing runs. Final local/remote SHA-256 hashes
+match for all eight changed production/test files. Independent code review
+approved this bounded foundation checkpoint, not complete B2.2a.
+
+Next: occurrence/witness value registry, shared expression materialization,
+actual producer/use evidence and guarded-evaluation consumer migration, followed
+by retirement of the superseded group materializer and its test injection.
+GroupNorm recovery and complete B2.2a acceptance remain unproven.

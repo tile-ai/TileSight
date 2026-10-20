@@ -186,6 +186,8 @@ class VocabularyAdapter:
     @contextmanager
     def scope(self, node, domain, ancestors):
         w = self.vocabulary
+        if node.kind == "binding":
+            raise RuntimeError("binding invocations require the binding callback")
         with self.installed(node, domain, ancestors) as frame:
             # Finish scope-owned evidence before entering any descendant.
             with w._collection_site(node.syntax, frame.actor, [], lanes=frame.lanes, force=True) as event_id:
@@ -193,15 +195,28 @@ class VocabularyAdapter:
                     w._block_declarations(node.syntax, frame.actor)
                 elif node.kind == "block_realize":
                     w._block_predicate(node.syntax, frame.actor)
-                elif node.kind == "binding":
-                    if node.binding_output is not None:
-                        self.definitions.append(ElementDefinition(
-                            node.syntax.statement, binding_context(node), node.binding_output.definition,
-                            frame.lanes, node.source, w._event_domain(frame.actor, frame.lanes),
-                            scope_for(domain), event_id))
-                    else:
-                        self.gaps.extend((node.source, gap) for gap in node.gaps)
             yield
+
+    def binding(self, node, domain, ancestors):
+        """Own a definition event at capture time, before its lexical body.
+
+        Value materialization is attached here, never by publishing into an
+        event which the declaration-only scope hook has already finalized.
+        """
+        if node.kind != "binding":
+            raise RuntimeError("non-binding sent to the binding vocabulary")
+        w, output = self.vocabulary, []
+        with self.installed(node, domain, ancestors) as frame:
+            with w._collection_site(node.syntax, frame.actor, output,
+                                    lanes=frame.lanes, force=True) as event_id:
+                if node.binding_output is not None:
+                    self.definitions.append(ElementDefinition(
+                        node.syntax.statement, binding_context(node), node.binding_output.definition,
+                        frame.lanes, node.source, w._event_domain(frame.actor, frame.lanes),
+                        scope_for(domain), event_id))
+                else:
+                    self.gaps.extend((node.source, gap) for gap in node.gaps)
+        return event_id
 
     def leaf(self, node, domain, ancestors):
         w, output = self.vocabulary, []

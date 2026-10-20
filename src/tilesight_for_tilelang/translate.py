@@ -22,6 +22,7 @@ def translate(capture: Capture, bindings: Mapping[str, Any], *, progress=None) -
     try:
         source = collect_source(walker.structure, initial_context, walker._events(),
             adapter.leaf, classify_loop=adapter.classify_loop, scope=adapter.scope,
+            binding=adapter.binding,
             checkpoint=None if progress is None else progress.source_interpretation)
     finally:
         if progress is not None:

@@ -34,6 +34,12 @@ def _ordinary_basis(product, event, consumed, *, store_group=False):
             or event.effects or not product.accesses):
         return False
     call = event.call
+    if event.kind == 'binding':
+        # A value definition may load data and compute a fresh value. It is
+        # not a source store or an implicit asynchronous/synchronizing action.
+        return (bool(consumed) and call is None and
+                ((product.kind == 'load' and product.engine == 'ldst') or
+                 (product.kind == 'elementwise' and product.engine in (None, 'cuda'))))
     if store_group:
         return (bool(consumed) and event.kind == 'store' and call is None and
                 ((product.kind in ('load', 'store') and product.engine == 'ldst') or
@@ -247,13 +253,21 @@ def _aggregate_source(source, *, elements_only=False):
                 failures.append('aggregate_element_structure_not_consumed:' + node.kind)
                 return node
             if node.products:
-                if node.children:
+                if node.children and node.kind != 'binding':
                     failures.append('aggregate_element_product_has_children:' + node.source.node_id)
                     return node
                 result, consumed, gaps = products(node, outer, axes)
                 staged.extend(consumed)
                 failures.extend(gaps)
                 leaves.append((node, axes))
+                if node.children:
+                    # A lexical definition executes before its body. Its
+                    # source event still owns only its own product group.
+                    children = tuple((role, visit(child, axes)) for role, child in node.children)
+                    return replace(node, kind='sequence', domain=outer.domain,
+                        products=(), product_keys=(), event_ids=(), aggregate_basis='',
+                        children=(('definition', result), *children),
+                        measure=measure_domain(outer.domain))
                 return result
             children = tuple((role, visit(child, axes)) for role, child in node.children)
             return replace(node, kind='sequence' if axis is not None else node.kind,
