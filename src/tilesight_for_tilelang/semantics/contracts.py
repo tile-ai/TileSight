@@ -670,6 +670,64 @@ class OrdinalImage:
 
 
 @dataclass(frozen=True)
+class AsyncQueueIdentity:
+    """One launch/participant/mechanism queue, not a separate work owner."""
+    scope: SourceRef
+    participants: ParticipantBox
+    mechanism: str
+
+
+@dataclass(frozen=True)
+class QueueChannel:
+    """Commit channel or one original wait family's occurrence channel."""
+    kind: str
+    source: Optional[SourceRef] = None
+    effect_index: int = -1
+
+
+@dataclass(frozen=True)
+class QueueCursor:
+    channel: QueueChannel
+    value: Any = field(compare=False)
+    upper_bound: int = 0
+
+
+@dataclass(frozen=True)
+class QueueEndpoint:
+    """An original event/boundary and its before-cursors, not completion."""
+    source: SourceRef
+    domain: EffectiveDomain = field(compare=False)
+    boundary: str
+    effect: Optional[SyncEffect] = field(default=None, compare=False)
+    owner_ids: Tuple[int, ...] = ()
+    advances: Optional[QueueChannel] = None
+    wait_limit: Optional[int] = None
+    cursors: Tuple[QueueCursor, ...] = field(default=(), compare=False)
+    gaps: Tuple[str, ...] = ()
+
+    @property
+    def visit(self):
+        # The queue slice has no per-slot selector: each commit is one group.
+        return None
+
+
+@dataclass(frozen=True)
+class QueueStreamSummary:
+    identity: AsyncQueueIdentity
+    endpoints: Tuple[QueueEndpoint, ...] = ()
+    totals: Tuple[QueueCursor, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueStreams:
+    inventory: SyncInventory = field(compare=False)
+    participants: ParticipantTransfer = field(compare=False)
+    summaries: Tuple[QueueStreamSummary, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class SyncEventFamily:
     """A cell-qualified reference to an original effect, not additional work."""
     effect: SyncEffect = field(compare=False)

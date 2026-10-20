@@ -1,8 +1,8 @@
 # Asynchronous Completion and Addressed Tile Handoff
 
 Baseline: `df5871e`. Status: D3a design approved by independent review;
-shared arithmetic extraction passed regression and independent code review.
-Queue completion itself remains open.
+shared arithmetic extraction and queue-prefix interpretation passed regression
+and independent code review. Queue completion itself remains open.
 This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
 participant cells, addressed memory/named associations and unique operation
 owners are inputs, not new parsers or alternative production paths.
@@ -277,3 +277,33 @@ trailing empty lines from two extracted modules.
 This checkpoint establishes shared arithmetic without a second interpreter.
 It does not yet establish WGMMA completion cuts, collective-owner joins,
 transaction handoff or four-example end-to-end acceptance.
+
+## 9. Queue-prefix checkpoint
+
+`occurrence_fold.py` now owns the single recursive sequence/branch/loop prefix
+composition, extracted without changing addressed-stream semantics.
+`queue_streams.py` supplies WGMMA channels and endpoint construction:
+
+- Commits, including explicit empty commits, advance the group channel.
+- Each wait source family has an independent occurrence channel; its prefix
+  is not inferred from the number of preceding commits.
+- Each original effect and operation issue boundary retains before-cursors.
+- Physical participant cells have independent queues; ordinary blocks and
+  loops do not introduce queue epochs.
+- Wait limits are checked on original operands. Unknown/unsupported limits
+  retain the wait endpoint, its occurrence count and a diagnostic. They do not
+  become zero-limit waits or establish operation completion.
+- Queue inverse lookup validates ownership and known channel prefixes before
+  calling the shared arithmetic, without constructing a barrier declaration.
+
+Frozen remote candidate: `/tmp/queue-streams-r1.yao3Do`.
+The new 19-test queue suite passed in 19.92 seconds; independent code review
+passed with 82 focused tests in 67.99 seconds. Independent probes additionally
+checked unsafe original wait expressions, segmented prologue/body/epilogue
+waits, nonzero origins and same-source conditional pieces.
+Complete parser regression passed: **768 passed, no skips, 199.93 seconds**.
+
+Frozen GEMM has one consumer queue and GQA has two; each queue has 128 committed
+groups. GQA's body wait(1) has the expected before-commit cursor `2*k+1`.
+GELU and Sum receive no fictitious WGMMA queue. These checks establish source
+ordinals, not completion frontiers, collective joins or final work/latency.

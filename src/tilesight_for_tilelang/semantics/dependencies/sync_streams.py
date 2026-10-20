@@ -10,6 +10,7 @@ from .regions import _same
 from .sequence import _gap
 from .sync_arithmetic import contribution, slot_visits, visit_count
 from .ordinal_arithmetic import count_occurrences
+from .occurrence_fold import fold_occurrences
 
 LIMIT = 2**63 - 1
 ADDRESSED = ('arrive', 'arrive_wait', 'wait', 'expect_transaction',
@@ -225,10 +226,7 @@ def rank_sync_streams(inventory, participants):
                                       cursors=tuple(cursors.values())))
             return result
 
-        def walk(node):
-            domain=select_participants(node.domain,box)
-            if domain.empty:
-                return [],[]
+        def local_rows(node, domain):
             local=events.get((node.source,id(node.domain)),())
             rows,terms=[],[]
             # Within one source call, D1 effect_index is defined semantic order.
@@ -241,35 +239,13 @@ def rank_sync_streams(inventory, participants):
                 # family or a second arrival contribution for a blocking sync.
                 terms.extend(replace(f,channel='release') for f in current
                              if f.effect.kind=='arrive_wait')
-            children=[walk(child) for _,child in node.children]
-            if node.kind=='branch':
-                # Alternatives carry disjoint source guards, never sibling order.
-                for child_rows,child_terms in children:
-                    rows.extend(child_rows);terms.extend(child_terms)
-            elif node.kind=='loop':
-                axes=tuple(a for _,child in node.children for a in child.domain.axes
-                           if a.source==node.source and a.execution=='temporal')
-                axes=tuple({id(a):a for a in axes}.values())
-                if axes:
-                    if len(axes)!=1 or len(children)!=1:
-                        gap(node.source,'sync_loop_axis_not_identified')
-                    else:
-                        child_rows,child_terms=children[0]
-                        rows.extend(offset(child_rows,counts(child_terms,domain.axes,axes[0])))
-                        terms.extend(child_terms)
-                else:
-                    # Physical wrappers do not add a temporal repetition.
-                    for child_rows,child_terms in children:
-                        rows.extend(offset(child_rows,counts(terms,domain.axes)))
-                        terms.extend(child_terms)
-            else:
-                for child_rows,child_terms in children:
-                    rows.extend(offset(child_rows,counts(terms,domain.axes)))
-                    terms.extend(child_terms)
             return rows,terms
 
         try:
-            rows,terms=walk(inventory.root)
+            rows,terms=fold_occurrences(inventory.root,
+                qualify=lambda domain: select_participants(domain,box),
+                local=local_rows, counts=counts, offset=offset,
+                loop_gap=lambda source: gap(source,'sync_loop_axis_not_identified'))
             values=counts(terms,inventory.root.domain.axes)
             totals=list(values.values())
             # Explicit zero entries for interpreted local channels. Lookup

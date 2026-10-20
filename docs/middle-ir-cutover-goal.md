@@ -36,8 +36,10 @@ implementation has been committed; its final focused suite passed 412 tests in
    (section 9). The D3a asynchronous-completion plan has passed independent
    review; shared occurrence count/inverse extraction passed 749 parser tests
    and independent code review (see `middle-ir-async-handoff-plan.md`).
-   Queue completion and addressed handoff/reuse in D3 remain to be implemented
-   and reviewed.
+   The shared recursive prefix fold and WGMMA commit/wait occurrence streams
+   subsequently passed 768 parser tests and independent code review.
+   Completion cuts, collective-owner joins and addressed handoff/reuse in D3
+   remain to be implemented and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production
