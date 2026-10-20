@@ -27,7 +27,10 @@ implementation has been committed; its final focused suite passed 412 tests in
    and independent review (section 5.1 of that plan);
    D2c.2c memory-generation correspondence passed 681 parser regression tests
    and independent review (section 5.2 of that plan); named progression and
-   asynchronous completion closure remain to be implemented.
+   asynchronous completion closure remain to be implemented. Shared
+   arrival/release occurrence lookup passed 686 tests and independent review
+   (see `middle-ir-named-progression-plan.md`); this does not establish named
+   progression by itself.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production

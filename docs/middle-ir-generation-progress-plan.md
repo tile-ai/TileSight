@@ -396,14 +396,18 @@ Run the complete 640-test parser regression plus new tests. Do not change
 Program/analyze or production timings in this checkpoint; do not call all of
 D2 complete until named progression and D3 obligations are handled.
 
-### 5.3 Named progression (separate detailed review remains required)
+### 5.3 Named progression (detailed plan approved; implementation in progress)
 
-The named-barrier finite feedback proposal above remains a separate gate. Its
+The revised detailed design is in `middle-ir-named-progression-plan.md` and has
+passed independent plan review. The named-barrier finite feedback remains a
+separate implementation/validation gate. Its
 release ordinal is first resolved to an actual blocking source occurrence, then
 to that occurrence's arrival ordinal. A two-layer graph must include all cohort
 contributors and distinguish no-overtake from seeded progress. Constant shifts,
 source-domain boundaries and pending tail support must be explicit. Completion
-of section 5.2 does not approve a named-barrier implementation.
+of section 5.2 did not approve a named-barrier implementation; the subsequent
+review explicitly covered shifted-domain composition, unavailable blocking
+releases, jointly checked dependency closures, and retained external effects.
 
 No memory-wait or named progression algorithm is approved merely by approving
 the cursor refinement or ordinal inverse. Conversely, this staging does not reduce the goal to
