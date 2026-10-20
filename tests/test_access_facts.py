@@ -153,6 +153,49 @@ def test_on_chip_regions_require_complete_single_slots():
 
 
 @needs_tilelang
+@pytest.mark.parametrize("begin,extent,offset,modulo", [
+    (0, 2, 0, True), (0, 2, 0, False), (1, 2, -1, False),
+    (-1, 2, 1, False), (0, 64, 1, True),
+])
+def test_ring_slot_recognition_survives_finite_range_simplification(begin, extent, offset, modulo):
+    from tilelang import tvm
+    from tilesight_for_tilelang.translate import _Region
+    t, w = fixture()
+    k = t.Var("k", "int32")
+    w.env.bind_range(k, tvm.ir.Range.from_min_extent(begin, extent))
+    w.loop_stack = [k]
+    buffer = t.decl_buffer((2, 8), "float32", name="ring", scope="shared")
+    w.stage_kind[w._name(buffer)] = "ring"
+    index = (k+offset) % 2 if modulo else k+offset
+    for write in (False, True):
+        _, ring = w._on_chip(_Region(buffer, (index, 0), (1, 8)), "ring", write=write)
+        assert ring == ("write" if write else "read", offset % 2)
+
+
+@needs_tilelang
+@pytest.mark.parametrize("case", ["upper", "negative", "unknown", "coefficient",
+                                 "outer", "same_name", "multiple"])
+def test_affine_slot_recognition_does_not_invent_modulo(case):
+    from tilelang import tvm
+    from tilesight_for_tilelang.translate import _Region
+    t, w = fixture()
+    outer, k, other = (t.Var("k", "int32") for _ in range(3))
+    w.loop_stack = [outer, k]
+    if case != "unknown":
+        w.env.bind_range(k, tvm.ir.Range.from_min_extent(0, 3 if case == "upper" else 2))
+    for var in (outer, other):
+        w.env.bind_range(var, tvm.ir.Range.from_min_extent(0, 2))
+    buffer = t.decl_buffer((4 if case in ("coefficient", "multiple") else 2, 8),
+                          "float32", name="ring", scope="shared")
+    w.stage_kind[w._name(buffer)] = "ring"
+    index = {"upper": k, "negative": k-1, "unknown": k, "coefficient": 2*k,
+             "outer": outer, "same_name": other, "multiple": k+outer}[case]
+    expected = "ACCESS_REGION_UNSUPPORTED" if case in ("upper", "negative", "unknown") else "RING_INDEX_UNSUPPORTED"
+    with pytest.raises(Refusal, match=expected):
+        w._on_chip(_Region(buffer, (index, 0), (1, 8)), "ring")
+
+
+@needs_tilelang
 def test_storage_identity_is_data_not_display_name_and_strides_are_not_dropped():
     t, w = fixture()
     a, b = (t.decl_buffer((8,), "float32", name="same") for _ in range(2))

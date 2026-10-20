@@ -1209,8 +1209,15 @@ class _Walker:
         if isinstance(index, tirx.IntImm):
             return buf, None                       # a peeled iteration outside the loop
         slots = buf.slots or 1
+        candidate = None
         if isinstance(index, tirx.FloorMod) and isinstance(index.b, tirx.IntImm) and int(index.b.value) == slots:
-            terms = _affine(index.a, list(self.loop_stack))
+            candidate = index.a
+        elif self.env.analyzer.can_prove(index >= 0) and self.env.analyzer.can_prove(index < slots):
+            # Range simplification may remove the modulo (e.g. k % 2 for
+            # k in [0, 2)). This is the same finite-domain slot expression.
+            candidate = index
+        if candidate is not None:
+            terms = _affine(candidate, list(self.loop_stack))
             if terms is not None and len(terms[0]) == 1 and list(terms[0].values())[0] == 1 \
                     and list(terms[0])[0].same_as(self.loop_stack[-1]):
                 return buf, ("write" if write else "read", terms[1] % slots)
