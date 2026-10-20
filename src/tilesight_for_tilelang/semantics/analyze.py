@@ -16,8 +16,9 @@ from .loops import LoopState, escaped_scalars, refers, scalar_writes
 from .structure import extract_structure
 from .provenance import stamp_outputs
 from .collector import EventCollector, freeze
-from .contracts import SourceLoop, LoopOccurrence, BarrierDeclaration, CompilerPipelineSchedule
+from .contracts import LoopOccurrence, BarrierDeclaration
 from .operations import _SYNC_CALLS, _REGION_CALLS, _dtype, _elements, _op_name, _count_ops, TILE_FAMILIES, validate_expression, boolean_flag, gemm_clear, call_facts
+from .source_loops import source_loop
 
 
 def _tvm():
@@ -266,11 +267,14 @@ class _Walker:
             tuple((str(var), size, kind) for var, size, kind in lanes),
             actor or (0, getattr(self, "thread_extent", None) or 1),
             getattr(self, "thread_select", None), tuple(str(p) for p in predicates + original_guards),
-            tuple(lanes), tuple(getattr(self, "grid", ())), predicates + resolved_guards, guards,
+            tuple(lanes), tuple(getattr(self, "grid", ())), predicates + resolved_guards,
+            guards + tuple(getattr(self, "_source_guards", ())),
             getattr(self, "thread_var", None))
 
     def _evaluation_scope(self, actor):
         """Definition/use scope identity, without statement identity."""
+        if hasattr(self, "_invocation_evaluation_scope"):
+            return self._invocation_evaluation_scope
         return (tuple(tree.source.node_id for tree, _start in getattr(self, 'loop_sites', ())),
                 actor or (0, getattr(self, 'thread_extent', None) or 1),
                 getattr(self, 'thread_select', None),
@@ -654,26 +658,18 @@ class _Walker:
     def _evidence_loop(self, tree, start, extent, execution="temporal", selector=None):
         previous = getattr(self, "source_loop_context", ())
         extent = extent.expr if isinstance(extent, CtaTrips) else extent
-        annotations = tuple((str(key), value) for key, value in tree.statement.annotations.items()
-                            if str(key).startswith('software_pipeline_') or str(key) == 'tl_pipelined_num_stages')
-        schedule = None
-        if annotations:
-            body = dict(tree.children)['body']
-            statements = tuple(child.source for _, child in body.children) if body.kind == 'sequence' else (body.source,)
-            schedule = CompilerPipelineSchedule(statements, annotations)
-        source_loop = SourceLoop(tree.source, tree.statement.loop_var,
-                                 start, extent, execution, selector, schedule)
-        self.source_loop_context = previous + (source_loop,)
+        owner = source_loop(tree, start, extent, execution, selector)
+        self.source_loop_context = previous + (owner,)
         try:
-            yield source_loop
+            yield owner
         finally:
             self.source_loop_context = previous
 
     @contextmanager
-    def _event(self, node, actor, lanes=(), predicate=None, *, binding=False):
+    def _event(self, node, actor, lanes=(), predicate=None, *, binding=False, force=False):
         previous = getattr(self, "current_source_event", None)
         index = None
-        if node.kind in ("store", "evaluate") or binding and node.kind == "binding":
+        if force or node.kind in ("store", "evaluate") or binding and node.kind == "binding":
             index = self._events().reserve(node.source, node.kind, self._event_domain(actor, lanes, predicate),
                 getattr(self, "source_loop_context", ()))
             self.current_source_event = (index, node.source)
@@ -682,7 +678,9 @@ class _Walker:
         finally:
             self.current_source_event = previous
 
-    def _stmt(self, node: StatementNode, actor: Optional[Tuple[int, int]], out: List[Any]) -> None:
+    @contextmanager
+    def _collection_site(self, node, actor, out, *, lanes=(), force=False):
+        """Shared validation/event lifecycle, without structural dispatch."""
         start = len(out)
         previous = getattr(self, "_source", None)
         self._source = node.source
@@ -690,20 +688,20 @@ class _Walker:
         if progress is not None:
             progress.visit(node.source, "entered")
         try:
-            with self._event(node, actor) as event_id:
-                self._validate_site(node, actor)
+            with self._event(node, actor, lanes, force=force) as event_id:
+                self._validate_site(node, actor, lanes)
                 facts = None
                 if node.kind == "evaluate" and isinstance(node.statement.value, self.tirx.Call) \
                         and _op_name(node.statement.value) in TILE_FAMILIES:
                     facts = replace(call_facts(node.statement.value, self.env),
-                                    participation=self._participation(actor),
+                                    participation=self._participation(actor, lanes),
                                     owning_loops=tuple(getattr(self, "source_loop_context", ())))
                     if not hasattr(self, "call_sites"):
                         self.call_sites = []
                     self.call_sites.append((node.source, facts))
                     collector = self._events()
                     collector.events[event_id] = replace(collector.events[event_id], call=facts)
-                self._interpret_stmt(node, actor, out)
+                yield event_id
                 if facts is not None:
                     for _actor, item in out[start:]:
                         if isinstance(item, Op):
@@ -722,6 +720,10 @@ class _Walker:
         finally:
             self._source = previous
         stamp_outputs(out[start:], node.source)
+
+    def _stmt(self, node: StatementNode, actor: Optional[Tuple[int, int]], out: List[Any]) -> None:
+        with self._collection_site(node, actor, out):
+            self._interpret_stmt(node, actor, out)
 
     def _check_expr(self, expression: Any, actor: Any, *, source=None, statement_call=False,
                     lanes=(), predicate=None) -> None:
@@ -787,13 +789,16 @@ class _Walker:
                 if int(axis.iter_type) != 0:  # TVM IterVar.DataPar
                     raise Refusal("BLOCK_BINDING_UNSUPPORTED", "only spatial block axes are supported")
                 self.env.bind_value(axis.var, value)
-            self._external_definition_use(stmt.predicate)
-            self._check_expr(stmt.predicate, actor)
+            self._block_predicate(node, actor)
             predicate = self.env.subst(stmt.predicate)
             if not isinstance(predicate, self.tirx.IntImm):
                 raise Refusal("BLOCK_PREDICATE_UNSUPPORTED", "unresolved block predicate: %s" % predicate)
             if bool(predicate):
                 self._stmt(node.child("block"), actor, out)
+
+    def _block_predicate(self, node, actor):
+        self._external_definition_use(node.statement.predicate)
+        self._check_expr(node.statement.predicate, actor, source=node.source)
 
     def _barrier_declaration(self, source, data, counts, actor):
         collector = self._events()
@@ -842,16 +847,7 @@ class _Walker:
                 raise Refusal("BLOCK_INIT_UNSUPPORTED", "block initialization requires reduction-domain semantics")
             if getattr(stmt, "match_buffers", ()):
                 raise Refusal("BLOCK_ALIAS_UNSUPPORTED", "block match-buffer aliases are not represented")
-            # Exact source annotation, deliberately not interpreted as a protocol.
-            for key, value in (getattr(stmt, "annotations", None) or {}).items():
-                if str(key) == "barrier_init":
-                    if hasattr(value, "items"):
-                        for data, counts in value.items():
-                            self._barrier_declaration(node.source, data, counts, actor)
-                    else:
-                        self._events().declarations.append(BarrierDeclaration(node.source, None, (),
-                            self._participation(actor), tuple(getattr(self, "source_loop_context", ())),
-                            raw_annotation=freeze(value), declaration_reason="barrier_init_not_mapping"))
+            self._block_declarations(node, actor)
             self._stmt(node.child("body"), actor, out)
         elif node.kind in ("declaration", "assertion"):
             if node.children:
@@ -875,6 +871,18 @@ class _Walker:
             self._store(stmt, actor, out)
         else:
             raise Refusal("STATEMENT_UNSUPPORTED", "no translation for %s" % type(stmt).__name__)
+
+    def _block_declarations(self, node, actor):
+        # Exact source annotation, deliberately not interpreted as a protocol.
+        for key, value in (node.attribute("annotations", {}) or {}).items():
+            if str(key) == "barrier_init":
+                if hasattr(value, "items"):
+                    for data, counts in value.items():
+                        self._barrier_declaration(node.source, data, counts, actor)
+                else:
+                    self._events().declarations.append(BarrierDeclaration(node.source, None, (),
+                        self._participation(actor), tuple(getattr(self, "source_loop_context", ())),
+                        raw_annotation=freeze(value), declaration_reason="barrier_init_not_mapping"))
 
     def _bind_launch(self, tag: str, var: Any, extent: Any) -> None:
         if tag.startswith(("blockIdx", "threadIdx")):
@@ -1317,14 +1325,14 @@ class _Walker:
         """Existing scalar/data classification, independent of state updates."""
         return self._scope(stmt.buffer) == "local.var" and stmt.buffer.data not in self.data_vars
 
-    def _store_work(self, stmt: Any, actor: Any, out: List[Any]) -> None:
+    def _store_work(self, stmt: Any, actor: Any, out: List[Any], *, lanes=()) -> None:
         """Extract data work after caller-owned validation; never assign control state.
 
         The element vocabulary retains its address/predicate/use checks.
         This is not an alternative public parsing entry.
         """
         if not self._control_store(stmt):
-            self._elementwise(stmt, stmt.value, [], actor, out)
+            self._elementwise(stmt, stmt.value, list(lanes), actor, out)
 
     def _store(self, stmt: Any, actor: Any, out: List[Any]) -> None:
         self._check_store(stmt, actor)

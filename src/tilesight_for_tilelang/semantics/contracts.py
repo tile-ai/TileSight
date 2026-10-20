@@ -166,6 +166,7 @@ class RecursiveNode:
     aggregate_basis: str = ""
     interpretation_status: str = "retained"
     binding_output: Optional[BindingOutput] = field(default=None, compare=False)
+    introduced_axis: Optional[ExecutionAxis] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

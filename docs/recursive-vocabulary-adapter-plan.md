@@ -1,6 +1,7 @@
 # Recursive Vocabulary Adapter
 
-Status: step 1 independently reviewed and approved; implementation pending.
+Status: step 1 implemented, independently code-reviewed and native-regression
+verified. Public entry remains unchanged.
 Parent: `conditional-entry-retirement-plan.md`.
 
 ## Objective
@@ -179,3 +180,49 @@ The independent reviewer approved step 1 after these corrections. Acceptance
 must exercise real `_elementwise` definition validation, neighboring
 invocation isolation and scope-owned zero-product effects, not only frame
 field assertions. No later step or coverage gain was approved implicitly.
+
+## Step 1 implementation checkpoint
+
+The internal `VocabularyAdapter` supplies leaf and scope callbacks to
+`collect_source`. Callbacks consume the current recursive snapshot, including
+choice order and introduced-axis metadata. Shared `_collection_site` owns
+validation, CallFacts, event finalization and progress; the old public visitor
+uses this same lifecycle until cutover. SourceLoop metadata and block
+predicate/declaration validation also have shared implementations.
+
+Independent review found and corrected four integration defects:
+
+- Selected-slot and element loops belonged in full owning-loop metadata but
+  not in the temporal `loop_sites` used by GEMM first-iteration initialization.
+- Residual activation predicates must not turn an unresolved participant set
+  into full-box work. The adapter records the source-local projection gap and
+  interrupts this collection; it does not emit a complete target.
+- Frame/axis-registration failures need source-local progress even before
+  entering the shared event lifecycle.
+- Block-realize predicates need their original external-definition use and
+  expression checks, without rebinding axes or selecting the block again.
+
+Full-CTA participation now remains `actor=None` in the operation vocabulary;
+only a narrowed role receives an explicit actor interval. This preserves the
+existing named-barrier product/effect distinction. Tests cover both forms.
+The corrected implementation received independent static PASS.
+
+The corrected focused native bundle passed 93 tests in 182.16 seconds.
+Seventeen native adapter tests also passed separately. Local full tests passed
+220 and skipped 531 without native dependencies. An earlier fixture run
+failed four tests (invalid intrinsic construction, invalid embedded barrier,
+and an unsimplified-expression assertion); those fixtures were corrected.
+The first failure renderer additionally triggered a TVM repr crash, so native
+failure diagnostics use short tracebacks. Neither earlier run counts as
+validation.
+
+The expanded native regression passed 506 tests without skips in 508.87 seconds
+(exit 0). It includes the four primary examples, source/definition/protocol
+tests and report/progress tests. This verifies the unchanged public entry and
+the internal adapter; it is not a frozen full-catalog coverage measurement.
+The adapter's actual failure-to-report fixture was subsequently extended to
+assert JSON, HTML, CSV and diagnostic-only Perfetto output; that additional
+assertion passed its separate native run (1 passed, 16 deselected, 3.06 seconds).
+It ran from an uploaded test copy without modifying the live regression's
+source or test files. There is no public cutover, target
+aggregation, conditional SSA acceptance or new catalog coverage claim here.

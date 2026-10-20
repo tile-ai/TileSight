@@ -128,7 +128,7 @@ def test_scalar_transition_is_only_owned_by_the_recursive_interpreter():
     collector, observed = EventCollector(), []
     def vocabulary(node, domain, ancestors):
         if node.kind == "evaluate":
-            observed.append(int(domain.expression_context.subst(node.statement.value)))
+            observed.append(int(domain.expression_context.subst(node.syntax.statement.value)))
         return event(collector, node.source, ())
     result = collect(tree, Context({}), collector, vocabulary)
     assert observed == [1]

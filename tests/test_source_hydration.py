@@ -74,7 +74,7 @@ def test_population_matches_interleaved_test_oracle_without_changing_tree(kind, 
     before = [(n, n.domain.expression_context.fork()) for n in walk(root)]
     observed, collector = [], EventCollector()
     def vocabulary(node, domain, ancestors):
-        observed.append(signature(node, domain))
+        observed.append(signature(node.syntax, domain))
         assert all(not p.children and not p.products for p in ancestors)
         if kind == "selector":
             assert any(p.kind == "selector" and p.selection is not None for p in ancestors)

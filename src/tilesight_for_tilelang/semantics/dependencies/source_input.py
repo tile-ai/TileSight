@@ -51,7 +51,7 @@ def _source_index(collector):
 def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None):
     """Interpret structure once, then populate its actual vocabulary leaves.
 
-    vocabulary(syntax, scratch_domain, ancestors) returns a finalized event ID.
+    vocabulary(node_snapshot, scratch_domain, ancestors) returns a finalized event ID.
     Loop classification is supplied up front, or uses interpret's defaults.
     This seam does not replace the public Walker until its hooks are migrated.
     """
@@ -101,7 +101,7 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
     def leaf(node, ancestors):
         captured_domain = fork(node.domain)
         first_new = len(collector.events)
-        event_id = vocabulary(node.syntax, fork(node.domain), snapshots(ancestors))
+        event_id = vocabulary(snapshots((node,))[0], fork(node.domain), snapshots(ancestors))
         return bind_event(event_id, node, captured_domain, first_new)
 
     def body(node, ancestors):

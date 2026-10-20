@@ -195,6 +195,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         children, products, gaps, measure, selection = [], (), (), None, None
         status = 'interpreted'
         binding_output = None
+        introduced_axis = None
         outgoing=current.expression_context.fork()
         kind = node.kind
         def wrapped(nested, excluded=()):
@@ -239,6 +240,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             outgoing=scalars.export(current.expression_context,sequence_context.expression_context)
         elif kind == 'loop':
             axis,gaps=loop_axis(node,current)
+            introduced_axis = axis
             if axis.physical_tag:
                 body,gaps,outgoing=thread_body(node,current,path,axis)
                 if body is not None:children.append(body)
@@ -256,7 +258,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     outgoing=scalars.export(current.expression_context,child_exit)
                     return RecursiveNode('selector',node.source,current,(('body',body),),
                         order=path,syntax=node,selection=selection,
-                        interpretation_status='interpreted'),outgoing
+                        interpretation_status='interpreted',introduced_axis=axis),outgoing
                 proofs=()
                 if axis.extent > 1:
                     nested=replace(nested,expression_context=scalars.invalidate(
@@ -278,6 +280,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 start = _constant(binding.dom.min,current) if binding.dom is not None else 0
                 extent = _constant(node.attribute('value'),current)
                 axis,gaps = physical_axis(node,current,binding.var,binding,start,extent)
+                introduced_axis = axis
                 if axis is not None:
                     body,gaps,outgoing = thread_body(node,current,path,axis)
                     if body is not None:
@@ -333,7 +336,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         # to execute under a guessed context. No flattening on this route.
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
                              tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node,
-                             interpretation_status=status,binding_output=binding_output),outgoing
+                             interpretation_status=status,binding_output=binding_output,
+                             introduced_axis=introduced_axis),outgoing
 
     return visit(tree, initial, ())[0]
 
