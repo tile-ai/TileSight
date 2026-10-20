@@ -783,6 +783,44 @@ class MemoryGenerations:
 
 
 @dataclass(frozen=True)
+class NamedReleasePrecondition:
+    """A source release before an arrival, in the target ordinal coordinate.
+
+    These are candidate generation relations, not established hardware release
+    or scheduling edges. Applicability is never trimmed by count support.
+    """
+    source: SyncEventFamily = field(compare=False)
+    target: SyncEventFamily = field(compare=False)
+    source_cohort: BarrierCohortCandidate = field(compare=False)
+    target_cohort: BarrierCohortCandidate = field(compare=False)
+    ordinal: Any = field(compare=False)
+    source_generation: Any = field(compare=False)
+    domain: Any = field(compare=False)
+    count_supported: Any = field(compare=False)
+    distance: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class NamedBlockingEndpoint:
+    """The original blocking endpoint, including any unsupported release tail."""
+    family: SyncEventFamily = field(compare=False)
+    cohort: BarrierCohortCandidate = field(compare=False)
+    ordinal: Any = field(compare=False)
+    domain: Any = field(compare=False)
+    count_supported: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class NamedSourceRelations:
+    """Source order only; candidates retain the complete inventory for D3."""
+    candidates: SyncCohortCandidates = field(compare=False)
+    relations: Tuple[NamedReleasePrecondition, ...] = field(default=(), compare=False)
+    blocking: Tuple[NamedBlockingEndpoint, ...] = field(default=(), compare=False)
+    unresolved: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class TemporalRegionMatch:
     """Coordinate equations only; neither delta establishes execution order.
 

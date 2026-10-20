@@ -228,5 +228,45 @@ that the relation is not a guessed current-rank-minus-one rule.
 The memory matcher explicitly keeps its mbarrier-only input scope. Shared
 frames are cached by original family identity and channel; named release
 indexing creates no additional source work. This checkpoint establishes reusable
-source-occurrence lookup only. Named progression graph construction, its joint
-certificates and D3/production cutover remain unimplemented.
+source-occurrence lookup only.
+
+## 8. Source-precondition implementation checkpoint
+
+`named_sources.extract_named_sources` consumes the shared occurrence index and
+the existing candidate inventory. `NamedReleasePrecondition` preserves the
+source blocking family, target arrival family, addressed cohorts, target
+ordinal, source generation expression, original applicability domain and a
+separate count-support predicate. `NamedBlockingEndpoint` keeps the blocking
+operation's full execution domain even when its release is not count-supported.
+The original inventory, including non-named mechanisms, remains reachable through
+`NamedSourceRelations.candidates`; no statement is parsed again.
+
+The extractor retains every applicable preceding named release, rather than only
+the most recent barrier ID. Missing count-qualified source cohorts and failed
+occurrence interpretation remain target-local unresolved records, not initial
+seeds. Nonnegative constant distances use the existing safe affine arithmetic;
+an explicit guard equality may fix the distance for a split source occurrence.
+Such a value is derived algebraically and verified under the original guard,
+not sampled from loop iterations. Overflowing intermediates cannot disappear
+through algebraic cancellation.
+
+The clean candidate `/tmp/named-sources-r8.Ik3kHJ` passed **706 parser regression
+tests in 164.82 seconds, with no skips** (the previous 686 plus 20 new tests).
+Independent final review passed **25 tests in 31.19 seconds**. Its independent
+source-order oracle used 12 random streams with three named IDs and compared
+262 preceding-release relations against separately maintained arrival counts
+and last-release records; all agreed. An additional 100 small-integer affine
+guard cases passed, including unresolved multi-value OR conditions.
+
+Frozen GQA retains the four expected relation types in section 5, including
+prologue-to-first-body edges under their exact single-generation guards and
+the pending C1(64) contribution's dependency on C2(63). The other three frozen
+examples acquire no named relations. A blocking endpoint outside count support
+and any subsequent arrival depending on it remain explicit and unresolved.
+Source files and central contracts in the tested remote candidate matched the
+local isolated candidate by SHA-256 before integration.
+
+This checkpoint does not establish no-overtake, initial progress, a closed named
+certificate, asynchronous completion or kernel latency. The finite progression
+graph and joint certificate checks in section 4, followed by D3 and production
+cutover, remain mandatory.
