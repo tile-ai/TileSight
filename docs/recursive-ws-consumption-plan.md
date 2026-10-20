@@ -233,3 +233,44 @@ Conditional reaching writes, cross-scope SSA exits and unmatched iteration or
 partial-region mappings remain separate concrete semantic gaps. Preserve their
 diagnostics. A discovered missing dependency requires its own reviewed fix;
 this accounting increment does not authorize silently adding or removing edges.
+
+Implementation boundary: share the existing exact product-to-Builder-site join
+between ordinary projection and a thin emitted-operand sidecar. The join must
+run even when no ordinary summary exists. Record retained product keys,
+canonical paths, operand indices, storage identities, access modes, canonical
+SSA values and the actual Builder buffer/tensor references and representation
+site groups. A representation group may contain conversions; it does not mean
+that each source operand occurs in every member's `reads`/`writes` list.
+
+Use `official_buffer_flow`, `official_carried_state` and
+`official_tensor_access` as delegation labels, not observed DAG-edge claims.
+Existing emitted dependencies, carries, queue and barrier records remain the
+authoritative execution evidence and are not copied into another relation graph.
+Keep malformed/missing joins as local attribution diagnostics; the sidecar has
+no completeness boolean and introduces no admission gate. Serialize it in the
+existing emission/report/trace envelope. Bind only retained source products;
+removed or template-generated work continues to use the existing transformation
+records, not a fabricated source product key.
+
+### Consumption-attribution verification
+
+The shared join now runs without an ordinary summary. Operand delegation is
+recorded at the actual Builder-argument construction sites, per source product;
+being declared in the global reference cache is insufficient. Independent code
+review caught that distinction, and negative tests cover another product's
+already-declared tensor, shared buffer and local buffer. Conversions and carried
+updates retain the same product's reference group. No backend relations, work,
+costs or admission decisions change in this increment.
+
+Native verification on the pinned environment passed 228 tests in 362.08 s,
+including GEMM/GQA work, traffic, protocol and exact latency comparisons and
+GELU/Sum actual report bundles. An additional 17-test attribution run passed in
+152.68 s (13 pure checks overlap the 228-test run; four real-example attribution
+checks are additional). All four examples have no attribution gaps, including
+GQA SSA names and one-to-many conversion sites. Report and trace serialization
+retain these facts without claiming observed DAG edges. Local full-suite results
+were 233 passed and 697 skipped; these skips are not native validation.
+
+This increment is attribution wiring only, not public parser cutover or a new
+catalog coverage result. The next independently reviewed stage is specified in
+`recursive-public-entry-plan.md`.

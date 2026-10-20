@@ -124,7 +124,9 @@ def source_payload(source):
 def emitted_payload(emitted):
     from .protocols import protocol_payload
     from .dependencies.ordinary_projection import ordinary_payload
+    from .product_bindings import binding_payload
     return {'sources': [source_payload(s) for s in emitted.sources],
+            'operand_bindings': binding_payload(emitted.operand_bindings),
             'ordinary_data': ordinary_payload(emitted.ordinary),
             'protocol': protocol_payload(emitted.protocol),
             'mechanisms': [{'operation': name, 'engine': value.engine, 'basis': value.basis,
@@ -140,6 +142,10 @@ def annotate_trace(trace, result, emitted):
     """Resolve trace intervals by actual operation identity, not path suffixes."""
     from .protocols import protocol_payload
     from .dependencies.ordinary_projection import ordinary_payload
+    from .product_bindings import binding_payload
+    bindings = binding_payload(emitted.operand_bindings)
+    if bindings is not None:
+        trace['adapter_operand_bindings'] = bindings
     ordinary = ordinary_payload(emitted.ordinary)
     if ordinary is not None:
         trace['adapter_ordinary_data'] = ordinary
@@ -164,6 +170,10 @@ def annotate_trace(trace, result, emitted):
         source = aliases.get(args.get('path'))
         if source is not None:
             args['adapter_source'] = source
+            if bindings is not None:
+                key = (source['launch'], source['operation'])
+                args['adapter_operand_bindings'] = [b for b in bindings['operands']
+                    if key in b['representation_sites']]
             if ordinary is not None:
                 args['ordinary_data_consumer'] = ordinary['consumer']
                 args['ordinary_data_gaps'] = ordinary['gaps']

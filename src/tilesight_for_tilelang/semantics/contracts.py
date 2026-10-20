@@ -1714,6 +1714,36 @@ class EmittedProgram:
     protocol: Optional["ProtocolResult"] = field(default=None, compare=False)
     ordinary: Optional["OrdinaryProjection"] = field(default=None, compare=False)
     loop_emissions: Tuple[LoopEmission, ...] = field(default=(), compare=False, repr=False)
+    operand_bindings: Optional["TargetBindings"] = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class TargetProductBinding:
+    source_key: Tuple[int, int]
+    canonical_path: tuple
+    operation: Op = field(compare=False, repr=False)
+    sites: tuple = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class TargetOperandBinding:
+    source_key: Tuple[int, int]
+    operand_index: int
+    canonical_path: tuple
+    storage_id: str
+    mode: str
+    value: str
+    representation_sites: tuple
+    consumer: str
+    reference: Any = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class TargetBindings:
+    """Retained-source attribution, not semantic admission or observed DAG edges."""
+    products: Tuple[TargetProductBinding, ...] = ()
+    operands: Tuple[TargetOperandBinding, ...] = ()
+    gaps: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

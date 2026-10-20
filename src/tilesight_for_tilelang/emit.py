@@ -33,6 +33,8 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     pending_relations: List[Any] = []
     loop_emissions: List[LoopEmission] = []
     temporary: Dict[str, Any] = {}
+    operand_delegations: Dict[int, tuple] = {}
+    delegated: List[Any] = []
 
     def temp(name, shape, dtype):
         if name in temporary:
@@ -54,6 +56,7 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
                 refs[name] = kb.shared(name, buf.shape, buf.dtype, stages=buf.slots)
             else:
                 refs[name] = kb.fragment(name, buf.shape, buf.dtype, carried=buf.carried)
+        delegated.append(refs[name])
         return refs[name]
 
     def view(sl: Slice) -> Any:
@@ -71,7 +74,9 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
             if last is None:
                 raise Refusal("INDEX_UNSUPPORTED", "one element of %s picked only by composite axes" % sl.tensor)
             items[last] = tiles(items[last][0])
-        return tensors[sl.tensor][tuple(items)]
+        result = tensors[sl.tensor][tuple(items)]
+        delegated.append(tensors[sl.tensor])
+        return result
 
     def kwargs(op: Op) -> Dict[str, Any]:
         out: Dict[str, Any] = {"window_offset": op.window} if op.window else {}
@@ -87,6 +92,7 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
         return ref(name)
 
     def emit(op: Op) -> None:
+        delegated.clear()
         def add(method, *args, origin="tile_operation", **options):
             result = method(*args, **options)
             if result.op_id in products:
@@ -154,6 +160,10 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
             add(kb.sync, op.name, "barrier", actor=op.actor)
         else:
             raise Refusal("OPERATION_UNSUPPORTED", "cannot emit %s" % op.kind)
+        # References are recorded where actual Builder arguments are constructed;
+        # declarations alone do not establish this product's operand ownership.
+        # row_state/mapped wrappers retain the base reference captured by ref().
+        operand_delegations[id(op)] = tuple(delegated)
 
     def walk(items: List[Any], chain=()) -> None:
         for item in items:
@@ -210,7 +220,11 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
         progress.target_snapshot(attribution=emitted_payload(emitted))
         progress.enter("ordinary_projection")
     from .semantics.dependencies.ordinary_projection import project_ordinary
-    emitted = replace(emitted, ordinary=project_ordinary(program, emitted, sight, products))
+    from .semantics.product_bindings import product_sites, bind_operands
+    bindings = product_sites(program, emitted, products)
+    emitted = replace(emitted,
+        operand_bindings=bind_operands(bindings, refs, tensors, operand_delegations),
+        ordinary=project_ordinary(program, emitted, sight, products, bindings=bindings))
     if progress is not None:
         progress.target_snapshot(attribution=emitted_payload(emitted), emission_finished=True)
         progress.enter("target_ready")

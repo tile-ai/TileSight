@@ -2,31 +2,22 @@
 
 No added work, dependencies, scheduler, or source-name endpoint joins.
 """
-from ..collector import occurrences
 from ..contracts import OrdinaryConsumption, OrdinaryProjection
+from ..product_bindings import product_sites
 from .ordinary_coordinates import loop_coordinates, ordinal_families, same_work_instance
 from .ordinary_order import execution_index, serial_order
 
 
-def project_ordinary(neutral, emitted, sight, builder_products):
+def project_ordinary(neutral, emitted, sight, builder_products, *, bindings=None):
+    bindings = bindings if bindings is not None else product_sites(neutral, emitted, builder_products)
+    target_products = {p.source_key: tuple((s.launch, s.op.op_id) for s in p.sites)
+                       for p in bindings.products}
     data = neutral.ordinary_interpretation
     if data is None:
-        return OrdinaryProjection(gaps=('ordinary_source_not_interpreted',))
-    gaps = list(data.gaps) + [g.reason for g in data.summary.gaps]
+        return OrdinaryProjection(gaps=('ordinary_source_not_interpreted',) + bindings.gaps,
+                                  product_sites=tuple(sorted(target_products.items())))
+    gaps = list(data.gaps) + [g.reason for g in data.summary.gaps] + list(bindings.gaps)
     consumed, empty = [], []
-    paths = dict(occurrences(neutral.items))
-    bindings = {}
-    for binding in neutral.source_product_bindings:
-        bindings.setdefault((binding.event_id, binding.product_index), []).append(
-            paths.get(binding.canonical_path))
-    sites = {(s.launch, s.op.op_id): s for s in emitted.program.op_sites()}
-    target_products = {}
-    for key, ops in bindings.items():
-        if len(ops) == 1 and ops[0] is not None:
-            actual = [(s.launch, s.op.op_id) for s in sites.values()
-                      if s.op.op_id in builder_products and builder_products[s.op.op_id][0] is ops[0]]
-            if actual:
-                target_products[key] = tuple(actual)
     source_keys = {record.key: record.source for record in data.products}
     index = execution_index(emitted.program, sight)
     if index.gaps:
