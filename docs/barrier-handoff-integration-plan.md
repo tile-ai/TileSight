@@ -1,6 +1,7 @@
 # Barrier-Centred Pipeline Handoff
 
-Status: plan approved; Stage 1 implementation independently reviewed.
+Status: contraction, source-family assembly and explicit two-role GEMM Program
+integration independently reviewed. GQA handoff migration remains pending.
 Baseline: `4f49504` (`refactor/tile-dependency-rebuild-20261019`).
 
 ## Scope and decision
@@ -324,3 +325,97 @@ The assembler stores one queue reference and one existing transaction ledger;
 per-family views preserve original object identities and predicates. It is not
 called by production scheduling yet. The next Program cutover plan above has
 passed its separate independent pre-implementation review.
+
+### Program cutover implementation boundary
+
+The first production slice selects two WS roles with explicit addressed arrival
+and wait calls, one retained temporal loop per role, and no named-barrier
+protocol. Selection is structural, not based on a kernel name. Compiler-generated
+implicit `emit_arrive` frontiers and GQA's named/peeled protocol keep their
+existing consumers until their respective migration steps.
+
+The projection uses the original transaction ledger and ordinal inverses.
+Integer casts are eliminated only through the existing checked affine algebra:
+both coordinates must be representable over the full domain. A periodic edge
+is installed only after dense ordinal images, canonical residue classes,
+finite endpoints and cardinalities account for its full applicability. No
+iteration sampling or parity-only generation reconstruction is introduced.
+
+For the explicit GEMM shape, the source relationships are:
+
+- A and B TMA completion, together with the arrival's issue frontier, precede
+  the MMA following the ready wait in the same iteration.
+- Observed MMA completion and the free-arrival issue frontier precede the
+  next use of the slot. The source generation maps this to a distance of three
+  for the frozen three-stage example.
+- The free wait immediately precedes A. B is covered through the public
+  actor's same-iteration A-to-B issue order, not an invented second barrier.
+- Initial free generations have no negative-iteration producer.
+
+Slot retirement checks the actual public acquire/release endpoints, capacity
+and complete reader/writer set. Only the exact owned lifetime is removed.
+Unsupported lifetimes are not silently removed based on buffer names alone.
+
+A selected unresolved memory handoff leaves local diagnostics, while independent
+queue completion, register-control and other effect accounting continue.
+Existing official slots are then explicitly reported as
+`retained_official_unverified_unmigrated`; they are not presented as an
+interpretation of the unresolved memory barrier. Shapes outside the structural
+selection retain their existing handling.
+
+This step changes dependency consumption only. It does not change workload,
+cache costs, timing binding, CTA residency or the Program/analyze backend.
+
+The report preserves each complete handoff conjunction, not only the deduplicated
+periodic edges: barrier identity and slot, source epoch, generation expression,
+ordinal interval, original slot visit and incoming/outgoing endpoints. Initial
+free intervals are separate satisfied records. In the frozen GEMM there are six
+memory families and nine records, including three initial intervals.
+
+Negative tests monitor interpretation, not kernel correctness:
+
+- A data-slot offset changes the canonical operation window. Unsupported
+  full-loop mapping remains diagnostic, with no partially installed handoff
+  or retired slot lifetime.
+- A tail queue wait that leaves live groups does not establish completion.
+  Both the unresolved queue and affected memory handoff remain visible.
+- Real source `expect_tx` and combined arrive-expect calls preserve their
+  unmatched byte obligations and local diagnostics, without erasing independent
+  queue completions.
+- Missing owner bindings, sparse ordinal images and unowned slot capacities
+  cannot silently use legacy interpretation in the selected migration.
+
+The same rule applies to queue integration: when the selected memory migration
+is unresolved and a queue stream cannot be projected, that stream records its
+precise reason as `unresolved`. Successful streams remain consumed; only
+uncovered waits/fences in the affected stream are marked uninterpreted.
+Nonselected protocols retain their existing behavior.
+
+### GEMM Program cutover validation (2026-10-20)
+
+Independent plan and code review: PASS. The final isolated remote snapshot
+passed **146 tests in 428.93 seconds**, with no skips or failures:
+handoff contraction/projection, protocols, queue wiring, ordinary dependency
+wiring, examples and report schedules. The run directory was
+`/tmp/barrier-cutover-r12.cAfrPd` on `tileops-jp`; the transfer artifact was
+`barrier-cutover-r12.tgz`.
+
+The actual GEMM Program and lowered TileSight DAG consume five source barrier
+relations plus the existing queue recurrence. The two owned buffer-slot
+lifetimes are removed, and the legacy channel consumer is not called.
+Source-product attribution verifies matrix multiplication work remains
+`2 * 8192^3 = 1099511627776` FLOPs. Other operations retain their separate work.
+With an explicitly fixed residency of one, the test reports a kernel body of
+1765.156983 microseconds. This is a regression observation, not a measured
+accuracy claim or a change to the default residency policy.
+
+The normal example regressions for GEMM, GQA, GELU, Sum and compiler-scheduled
+GEMM retain their existing latency baselines. This does not claim that GQA has
+already migrated: its multiple consumers, fixed boundaries and named handoffs
+remain the next implementation step.
+
+Intermediate runs exposed and corrected overly broad compiler-shape selection,
+unresolved queue fallthrough, and missing expectation-effect diagnostics.
+Tests that formerly required kernel rejection now check the approved local
+diagnostic contract and absence of incorrect installed relations. The final
+run includes real-source expectation variants, not only modified ledger data.

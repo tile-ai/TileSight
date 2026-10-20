@@ -710,6 +710,7 @@ def root_effect(event, names):
 
 WAIT = {"tl.mbarrier_wait_parity"}
 ARRIVE = {"tirx.ptx_arrive_barrier"}
+EXPECT = {"tl.mbarrier_expect_tx", "tirx.ptx_arrive_barrier_expect_tx"}
 
 
 def _declaration(index, data):
@@ -1194,7 +1195,7 @@ def verify_compiler_schedule(index, events):
     return PipelineScheduleWitness(owner.source.node_id, count, statements, async_stages, tuple(proofs))
 
 
-def verify_groups(index, arrivals):
+def verify_groups(index, arrivals, *, local_unresolved=False):
     streams = {}
     for event in index.events.values():
         streams.setdefault((domain(event), _epoch(event)), []).append(event)
@@ -1202,7 +1203,12 @@ def verify_groups(index, arrivals):
         working = index if working is None else working
         effect = event.effects[ordinal]
         if (event.event_id, ordinal) in arrivals:
-            return {b.last.op.op_id for b in pending} <= arrivals[(event.event_id, ordinal)]
+            witness = arrivals[(event.event_id, ordinal)]
+            from .contracts import BarrierArrivalWitness
+            if isinstance(witness, BarrierArrivalWitness):
+                from .dependencies.barrier_projection import arrival_covers
+                return arrival_covers(witness, working, event, pending)
+            return {b.last.op.op_id for b in pending} <= witness
         if effect.call == "tl.warpgroup_fence_operand":
             require(len(effect.operands) == 4 and integer(effect.operands[2]) == 0,
                     "unsupported WGMMA register fence range")
@@ -1229,6 +1235,16 @@ def verify_groups(index, arrivals):
             lambda working, e, o, p, prev: between(e, o, p, prev, working))
         projections.append(projection)
         if projection.status == 'recursive_consumed':
+            continue
+        if local_unresolved:
+            projections[-1] = replace(projection, status='unresolved')
+            for event in events:
+                for ordinal in event.root_effect_indices:
+                    if ((event.event_id, ordinal) not in index.coverage and
+                            event.effects[ordinal].call in (
+                                'tl.wait_wgmma', 'tl.warpgroup_wait', 'tl.warpgroup_fence_operand')):
+                        index.mark(event, ordinal, 'uninterpreted', 'recursive_queue_unresolved',
+                                   evidence=(projection.reason,))
             continue
         pending, waits = group_relations(index, events, release_cover=between)
         if pending:
@@ -1269,10 +1285,22 @@ def verify_effects(neutral, emitted, sight):
     require(str(tilelang.__version__).split('+')[0] == '0.1.12',
             "finite call-group semantics are pinned to TileLang 0.1.12")
     projections = project_boundaries(index)
-    channels = copy_channels(index)
-    arrivals = verify_channels(index, channels)
+    from .dependencies.barrier_projection import project_barriers
+    barrier_projection, arrivals = project_barriers(index)
+    if barrier_projection.status == "not_selected":
+        channels = copy_channels(index)
+        arrivals = verify_channels(index, channels)
+    elif barrier_projection.status == "unresolved":
+        # Selected but unresolved semantics stay visible. Do not silently run
+        # the superseded channel parser or hit its final unchecked-effect guard.
+        for event in neutral.source_events:
+            for ordinal in range(len(event.effects)):
+                if event.effects[ordinal].call in WAIT | ARRIVE | EXPECT:
+                    index.mark(event, ordinal, "uninterpreted", "recursive_barrier_unresolved",
+                               evidence=barrier_projection.gaps)
     verify_named(index)
-    compiler_schedules, queue_projections = verify_groups(index, arrivals)
+    compiler_schedules, queue_projections = verify_groups(index, arrivals,
+        local_unresolved=barrier_projection.status == "unresolved")
     for event in neutral.source_events:
         for ordinal, effect in enumerate(event.effects):
             if (event.event_id, ordinal) in index.coverage:
@@ -1290,12 +1318,29 @@ def verify_effects(neutral, emitted, sight):
     require(index.coverage.keys() == expected, "effect occurrence accounting is incomplete")
     return ProtocolResult(tuple(index.relations), tuple(index.coverage[key] for key in sorted(index.coverage)),
                           projections, tuple(projections), compiler_schedules,
-                          queue_projections=queue_projections)
+                          queue_projections=queue_projections,
+                          barrier_projection=barrier_projection)
 
 
 def supplement(neutral, emitted, sight):
     result = verify_effects(neutral, emitted, sight)
     official = inject_relations(emitted.program, result.relations, sight)
+    projection = result.barrier_projection
+    if projection is not None and projection.status == "recursive_consumed":
+        removed = set(projection.removed_slots)
+        def rewrite(region, launch, scope=()):
+            if isinstance(region, sight.Sequence):
+                return replace(region, children=tuple(rewrite(x, launch, scope) for x in region.children))
+            if isinstance(region, sight.Loop):
+                return replace(region, **{s: None if getattr(region, s) is None else
+                    rewrite(getattr(region, s), launch, scope+((region.loop_id, s),))
+                    for s in ("prologue", "body", "epilogue")})
+            if isinstance(region, sight.Pipeline):
+                return replace(region, buffer_slots=tuple(s for s in region.buffer_slots
+                    if (launch, scope, s.buffer) not in removed))
+            return region
+        official = replace(official, launches=tuple(replace(l, body=rewrite(l.body, l.name))
+                                                    for l in official.launches))
     return replace(emitted, program=official, relations=emitted.relations+result.relations, protocol=result)
 
 
@@ -1326,7 +1371,36 @@ def protocol_payload(result):
                 'source_operation': fact(snapshot),
                 "accesses": [{"storage_id": access_storage(a), "mode": a["mode"], "extents": a["extents"],
                               "executed_elements": a["executed_elements"]} for a in snapshot_accesses(snapshot)]}
-    return {"queue_projection": [{"status": p.status, "reason": p.reason,
+    barrier = result.barrier_projection
+    def handoff_payload(candidate):
+        h = candidate.handoff
+        visit, lower, upper = h.context.applicability
+        def leg_payload(leg):
+            return {"operation": leg.endpoint.operation, "event": leg.endpoint.event,
+                    "distance_to_or_from_flip": leg.distance,
+                    "source_nodes": [s.node_id for s in leg.sources]}
+        return {"barrier": {"kind": h.identity.kind, "token": h.identity.token,
+                            "scope": h.identity.scope.node_id},
+                "slot": fact(h.slot), "generation": str(h.generation),
+                "epoch": [a.source.node_id for a in h.epoch],
+                "target_loop": fact(h.context.coordinate),
+                "ordinal_bounds_inclusive": [lower, upper],
+                "source_slot_visit": {"begin": visit.begin, "end": visit.end,
+                                      "period": visit.period, "residue": visit.residue},
+                "initially_satisfied": h.initially_satisfied,
+                "incoming": [leg_payload(leg) for leg in h.incoming],
+                "outgoing": [leg_payload(leg) for leg in h.outgoing],
+                "gaps": list(candidate.gaps)}
+    return {"barrier_projection": None if barrier is None else {
+                "status": barrier.status, "families": barrier.families,
+                "gaps": list(barrier.gaps), "removed_slots": fact(barrier.removed_slots),
+                "slot_policy": ("retained_official_unverified_unmigrated"
+                                if barrier.status == "unresolved" else
+                                "retired_owned_lifetimes" if barrier.status == "recursive_consumed"
+                                else "unchanged"),
+                "relations": [r.name for r in barrier.relations],
+                "handoff_evidence": [handoff_payload(h) for h in barrier.handoffs]},
+            "queue_projection": [{"status": p.status, "reason": p.reason,
                 "sources": [s.node_id for s in p.sources],
                 "occurrence_mappings": [{"source_product": m.key, "target_path": m.target_path,
                     "target_loop": m.target_loop, "kind": m.kind,

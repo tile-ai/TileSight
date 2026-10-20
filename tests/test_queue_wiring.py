@@ -83,14 +83,20 @@ def test_actual_gemm_consumes_recursive_epoch_and_lowered_dag(gemm, monkeypatch)
 
 
 @needs_tilesight
-def test_unselected_epoch_is_explicit_not_partially_committed(gemm):
+def test_missing_queue_bindings_stays_local_not_partially_committed(gemm, monkeypatch):
     neutral, captured = gemm
     ts = backend.load()
     emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
     data = neutral.queue_interpretation
     changed = replace(neutral, queue_interpretation=replace(data, bindings=()))
+    def forbidden(*args, **kwargs):
+        pytest.fail('selected unresolved queue silently used legacy group interpreter')
+    monkeypatch.setattr(protocols, 'group_relations', forbidden)
     legacy = emit_program(changed, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
-    assert all(p.status == 'legacy_retained' for p in legacy.protocol.queue_projections)
+    assert legacy.protocol.barrier_projection.status == 'unresolved'
+    assert legacy.protocol.queue_projections
+    assert all(p.status == 'unresolved' and p.reason for p in legacy.protocol.queue_projections)
+    assert any(c.rule == 'recursive_queue_unresolved' for c in legacy.protocol.coverage)
     assert all('recursive_wgmma' not in r.rule for r in legacy.relations)
     assert len(list(legacy.program.op_sites())) == len(list(emitted.program.op_sites()))
     assert legacy.program.launches[0].buffers == emitted.program.launches[0].buffers

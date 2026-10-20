@@ -14,7 +14,7 @@ from tilesight_for_tilelang.semantics.protocols import (
 
 
 @needs_tilesight
-@pytest.mark.parametrize('name,count,relations', [('gemm',8,1),('gemm_pipelined',3,0),('gqa',43,10),('gelu',0,0),('sum',0,0)])
+@pytest.mark.parametrize('name,count,relations', [('gemm',8,6),('gemm_pipelined',3,0),('gqa',43,10),('gelu',0,0),('sum',0,0)])
 def test_real_finite_protocol_accounts_occurrences(name,count,relations):
     profile=example_profile(name)
     assert profile.status=='complete', profile.refusal
@@ -25,10 +25,14 @@ def test_real_finite_protocol_accounts_occurrences(name,count,relations):
     assert all(c.treatment in {'represented_by_official_inference','represented_by_explicit_relation',
         'absorbed_by_verified_transformation','outside_timing_model'} for c in result.coverage)
     if name == 'gemm':
-        relation, = result.relations
+        relation, = [r for r in result.relations if r.rule == 'recursive_wgmma_loop_completion']
         assert relation.rule == 'recursive_wgmma_loop_completion'
         assert relation.distance == 1 and relation.source.event == 'done'
         assert all(p.status == 'recursive_consumed' for p in result.queue_projections)
+        assert result.barrier_projection.status == 'recursive_consumed'
+        assert len(result.barrier_projection.relations) == 5
+    if name == 'gemm_pipelined':
+        assert result.barrier_projection.status == 'not_selected'
     if name=='gqa':
         assert Counter(r.rule for r in result.relations)=={
             'free_arrival_issue_frontier':4,'recursive_wgmma_wait_completion':4,'named_finite_boundary_closure':2}
@@ -165,7 +169,7 @@ def test_gqa_eight_constraints_and_two_boundary_closures_keep_steady_prediction(
 
 
 @needs_tilesight
-def test_real_tma_data_slot_must_match_ready_generation():
+def test_real_tma_data_slot_retiming_keeps_projection_gap_local():
     from tilelang import tvm
     from tilesight_for_tilelang.translate import translate
     from tilesight_for_tilelang.emit import emit_program
@@ -183,11 +187,17 @@ def test_real_tma_data_slot_must_match_ready_generation():
     body=t.stmt_functor.ir_transform(p.capture.planned.body,None,
         lambda node:change(node) if any(node.same_as(stmt) for stmt in original) else None)
     capture=replace(p.capture,planned=p.capture.planned.with_body(body))
-    with pytest.raises(Refusal) as error:
-        emit_program(translate(capture,dict(p.request['bindings'])),p.tilesight.sight,
-                     residency=1,mechanisms=capture.device.mechanisms)
-    assert error.value.code=='SYNC_PROTOCOL_UNPROVEN'
-    assert 'slot' in error.value.message or 'form' in error.value.message
+    emitted = emit_program(translate(capture,dict(p.request['bindings'])),p.tilesight.sight,
+                           residency=1,mechanisms=capture.device.mechanisms)
+    # The slot shift changes the canonical operation window, not the source
+    # barrier. This first migration only projects full retained-loop mappings.
+    # Keep that projection gap explicit; do not validate kernel correctness or
+    # silently install the unshifted handoff.
+    projection = emitted.protocol.barrier_projection
+    assert projection.status == 'unresolved'
+    assert projection.gaps == ('barrier_full_loop_mapping_pending',)
+    assert not projection.relations and not projection.removed_slots
+    assert any(c.rule == 'recursive_barrier_unresolved' for c in emitted.protocol.coverage)
 
 
 @needs_tilesight
@@ -339,14 +349,20 @@ def test_real_loop_tail_wait_is_not_replaced_by_accumulator_recurrence():
 
 
 @needs_tilesight
-def test_real_loop_tail_wait_with_live_groups_is_refused():
+def test_real_loop_tail_wait_with_live_groups_is_diagnostic_not_completion():
     from tilelang import tvm
     t=tvm.tirx; p=example_profile('gemm')
     event=next(e for e in p.program.source_events if any(f.call=='tl.wait_wgmma' for f in e.effects))
     def change(stmt):
         return t.Evaluate(t.Call(stmt.value.dtype,stmt.value.op,[t.IntImm('int32',1)],annotations=stmt.value.annotations))
-    with pytest.raises(Refusal,match='remain live at source epoch exit') as error: run_variant(p,event,change)
-    assert error.value.code=='SYNC_PROTOCOL_UNPROVEN'
+    emitted = run_variant(p,event,change)
+    result = emitted.protocol
+    assert result.barrier_projection.status == 'unresolved'
+    assert result.barrier_projection.gaps
+    assert result.queue_projections and all(q.status == 'unresolved' and q.reason
+                                            for q in result.queue_projections)
+    assert any(c.call == 'tl.wait_wgmma' and c.treatment == 'uninterpreted' for c in result.coverage)
+    assert not any(r.rule == 'recursive_wgmma_loop_completion' for r in result.relations)
 
 
 @lru_cache(None)

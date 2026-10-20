@@ -1624,6 +1624,24 @@ class MemoryHandoffFamily:
 
 
 @dataclass(frozen=True)
+class BarrierArrivalWitness:
+    event_id: int
+    source_axis: SourceLoop
+    products: Tuple[Tuple[int, int], ...]
+    waits: Tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BarrierProjection:
+    status: str
+    relations: Tuple[TypedRelation, ...] = ()
+    removed_slots: Tuple[Tuple[str, Tuple[Tuple[str, str], ...], str], ...] = ()
+    gaps: Tuple[str, ...] = ()
+    families: int = 0
+    handoffs: Tuple[BarrierHandoffRelations, ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
 class EmittedSource:
     launch: str
     operation: str
@@ -1702,6 +1720,7 @@ class ProtocolResult:
     approximations: tuple = ()
     compiler_schedules: tuple = ()
     queue_projections: Tuple[QueueProjection, ...] = ()
+    barrier_projection: Optional[BarrierProjection] = None
 
 
 @dataclass(frozen=True)
