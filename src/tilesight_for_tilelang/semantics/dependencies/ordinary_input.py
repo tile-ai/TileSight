@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from ..contracts import AggregateProduct, OrdinaryInterpretation
 from .domains import domain_gaps, for_access
 from .participants import summarize_participants
-from .participation import ELEMENT_KINDS, measure_domain
+from .participation import ELEMENT_KINDS, measure_domain, bound_lane_coordinates
 from .regions import _integer, _same, normalize
 
 
@@ -131,13 +131,12 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False, role_doma
     for access in product.accesses:
         from tilelang import tvm
         lanes = access.participation.lane_bindings
-        coordinates = access.participation.lane_coordinates
+        coordinates = bound_lane_coordinates(access.participation, leaf.domain, consumed)
+        if coordinates is None:
+            return None, 'aggregate_lane_coordinate_not_bound'
         context = leaf.domain.expression_context.fork()
         normalized = []
-        for original, lane, start, count in coordinates:
-            if not any(_same(original, a.variable) and (start, count) == (a.start, a.extent)
-                       for a in consumed):
-                return None, 'aggregate_lane_coordinate_not_bound'
+        for original, lane, start, count, axis in coordinates:
             context.bind_range(lane, tvm.ir.Range.from_min_extent(0, count))
             normalized.append((lane, count))
         # A lazy expression may issue a load for a strict lane prefix. Its

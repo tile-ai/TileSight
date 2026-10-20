@@ -11,32 +11,57 @@ from tilesight_for_tilelang.semantics.recursive_program import lower_program
 pytestmark = needs_tilelang
 
 
-def case(family='basic', *, start=0, known=False):
+def case(family='basic', *, start=0, known=False, physical=False, index_alias=False, index_lookup=False):
     t, walker = fixture()
     bx, tx, i = [t.Var(name, 'int32') for name in ('bx', 'tx', 'i')]
-    a = t.decl_buffer((start + 8,), 'float32', name='a')
-    s, z = [t.decl_buffer((8,), 'float32', name=name, scope='shared') for name in ('s', 'z')]
+    n = 256 if physical else 8
+    q = 128 * i + tx if physical else i
+    a = t.decl_buffer((start + n,), 'float16' if family == 'cast' else 'float32', name='a')
+    s, z = [t.decl_buffer((n,), 'float32', name=name, scope='shared') for name in ('s', 'z')]
     v, left, right = [t.Var(name, 'float32') for name in ('v', 'left', 'right')]
-    load = t.BufferLoad(a, [i])
-    raw = load if family == 'load' else t.FloatImm('float32', 2) if family == 'literal' else load * 2
-    body = [t.Bind(v, raw)]
+    prelude, read_index = [], q
+    if index_alias or index_lookup:
+        read_index = t.Var('original_index_alias', 'int32')
+        index = q
+        if index_lookup:
+            table = t.decl_buffer((n,), 'int32', name='indices')
+            walker.env.contents[table.data] = ((n,), tuple(range(n)))
+            index = t.BufferLoad(table, [q])
+        prelude.append(t.Bind(read_index, index))
+    load = t.BufferLoad(a, [read_index])
+    raw = load if family in ('load', 'load_identity') else t.FloatImm('float32', 2) if family == 'literal' else load * 2
+    if family == 'cast':
+        raw = t.Cast('float32', load)
+    elif family == 'parameter':
+        raw = t.Var('scalar', 'float32')
+    elif family == 'same_name':
+        left = t.Var('v', 'float32')
+    body = [*prelude, t.Bind(v, raw)]
     lhs, rhs = v + 1, v - 1
     if family == 'diamond':
         body += [t.Bind(left, v + 3), t.Bind(right, v - 5)]
         lhs, rhs = left * 7, right * 11
-    elif family in ('alias', 'literal'):
+    elif family in ('alias', 'literal', 'parameter'):
         body += [t.Bind(left, v), t.Bind(right, left)]
         lhs, rhs = left + 1, right - 1
-    elif family == 'identity':
+    elif family in ('identity', 'load_identity'):
         lhs, rhs = v, v
     elif family == 'overwrite':
         body += [t.BufferStore(a, t.FloatImm('float32', 9), [i]), t.Bind(left, load * 3)]
         lhs, rhs = v + left, v - left
-    body += [t.BufferStore(s, lhs, [i - start]), t.BufferStore(z, rhs, [i - start])]
-    statement = launch(t, bx, 'blockIdx.x', 1, launch(t, tx, 'threadIdx.x', 32,
-        t.For(i, start, 8, t.ForKind.PARALLEL, t.SeqStmt(body))))
+    elif family == 'same_name':
+        body += [t.Bind(left, load * 3)]
+        lhs, rhs = v + left, v - left
+    body += [t.BufferStore(s, lhs, [q - start])]
+    if family == 'interleaved':
+        body += [t.Bind(left, v)]
+        rhs = left - 1
+    body += [t.BufferStore(z, rhs, [q - start])]
+    statement = launch(t, bx, 'blockIdx.x', 1, launch(t, tx, 'threadIdx.x', 128 if physical else 32,
+        t.For(i, start, 2 if physical else n, t.ForKind.SERIAL if physical else t.ForKind.PARALLEL,
+              t.SeqStmt(body))))
     if known:
-        walker.env.contents[a.data] = ((start + 8,), ('fill', 1.0))
+        walker.env.contents[a.data] = ((start + n,), ('fill', 1.0))
     forbid_old_visitor(walker)
     adapter, source = collect(walker, statement)
     return walker, adapter, source

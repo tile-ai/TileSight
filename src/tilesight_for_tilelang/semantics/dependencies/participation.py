@@ -13,6 +13,35 @@ ELEMENT_KINDS = ('serial_element', 'parallel_element')
 AXIS_KINDS = ELEMENT_KINDS + ('temporal', 'coherent_parameter', 'thread')
 
 
+def bound_lane_coordinates(participation, domain, elements):
+    """Validate recorded affine origins against their actual source owners.
+
+    A physical lane is not a declared CTA-size multiplier: it must be present
+    in this access's execution lanes and match its effective thread interval.
+    Producer and consumer accesses may carry different scratch lane Vars.
+    """
+    result = []
+    for original, lane, start, count in participation.lane_coordinates:
+        if any(_same(original, o) or _same(lane, l) for o, l, *_ in result):
+            return None
+        axis = next((a for a in elements if _same(a.variable, original)
+                     and (a.start, a.extent) == (start, count)), None)
+        if axis is None:
+            axis = next((a for a in domain.axes if a.execution == 'thread'
+                         and _same(a.variable, original)), None)
+            bounds = domain.expression_context.ranges.get(original)
+            if (axis is None or participation.thread_selection is not None
+                    or not _same(participation.physical_binding, original)
+                    or participation.physical_threads != (start, start + count)
+                    or bounds is None or (_integer(bounds.min), _integer(bounds.extent)) != (start, count)
+                    or not axis.start <= start < start + count <= axis.start + axis.extent
+                    or sum(_same(v, lane) and n == count and kind == 'thread'
+                           for v, n, kind in participation.lane_bindings) != 1):
+                return None
+        result.append((original, lane, start, count, axis))
+    return tuple(result)
+
+
 def refine_node(node, domain):
     """Keep a leaf's count snapshot paired with its current effective domain."""
     return replace(node, domain=domain,

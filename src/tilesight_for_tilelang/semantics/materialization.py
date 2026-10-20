@@ -307,6 +307,20 @@ def publish_materialization(walker, plan, out):
 
 
 def materialize_expression(self, store, value, lanes, actor, out, *, capture=False):
+    """Keep scratch coordinate maps local, including on failed materialization."""
+    missing = object()
+    previous = getattr(self, "_lane_coordinates", missing)
+    try:
+        return _materialize_expression(self, store, value, lanes, actor, out, capture=capture)
+    finally:
+        if previous is missing:
+            if hasattr(self, "_lane_coordinates"):
+                del self._lane_coordinates
+        else:
+            self._lane_coordinates = previous
+
+
+def _materialize_expression(self, store, value, lanes, actor, out, *, capture=False):
     """One element statement -> loads of global reads, element work (and a reduce for an
     accumulation ``t = t + f`` / ``max`` / ``min`` over lanes ``t`` is not indexed by), and a
     store for a global target."""
@@ -343,9 +357,16 @@ def materialize_expression(self, store, value, lanes, actor, out, *, capture=Fal
     is_data_var = scope == "local.var"
     thread_sub = {}
     if not parallel and self.thread_var is not None:
-        per_thread = scope == "local" or is_data_var or self._refers(indices + [value], self.thread_var)
+        captured_threads = any(item.value.access is not None and any(
+            kind == "thread" for _var, _count, kind in item.value.access.participation.lane_bindings)
+            for item in defined_inputs)
+        per_thread = scope == "local" or is_data_var or captured_threads or self._refers(indices + [value], self.thread_var)
         if per_thread:
             var, extent, expr = self._thread_lane(actor)
+            if self.thread_select is None:
+                lo = actor[0] if actor is not None else 0
+                self._lane_coordinates = tuple(getattr(self, "_lane_coordinates", ())) + (
+                    (self.thread_var, var, lo, extent),)
             sub = {self.thread_var: expr}
             thread_sub = sub
             indices = [self.env.symbolic(tirx.stmt_functor.substitute(i, sub)) for i in indices]
@@ -488,6 +509,14 @@ def materialize_expression(self, store, value, lanes, actor, out, *, capture=Fal
         else:
             target = self._hidden(self._unique("defined_value"), space, value.dtype)
             write = self._logical_access(target, "write", actor, lanes)
+            # The captured register is indexed by its evaluation coordinates,
+            # not by the address of any physical input or destination. Keep
+            # these point accesses distinct from the whole-tile descriptor.
+            coordinates = tuple(var for var, _count, _kind in active) or (tirx.IntImm("int32", 0),)
+            write = replace(write, indices=tuple(map(str, coordinates)),
+                normalized_indices=tuple(map(str, coordinates)),
+                index_expressions=coordinates, normalized_expressions=coordinates,
+                extents=tuple(1 for _ in coordinates), proof="captured_evaluation_coordinates")
             out.append((actor, bind_accesses(Op("elementwise", self._unique("define"),
                 inputs=tuple(reads), output=target.name, ops=ops, compute_dtype=compute,
                 row_inputs=tuple(rows), mapped_inputs=mapped_for(target.shape)), *read_accesses, write)))
@@ -548,6 +577,21 @@ def materialize_expression(self, store, value, lanes, actor, out, *, capture=Fal
         raise Refusal("PARALLEL_UNSUPPORTED", "%d lanes write %s%r" % (written, target.name, target.shape))
     write = self._element_access(store.buffer, target.name, "write", indices, lanes, actor, target,
                                  original_indices=store.indices, predicate=store_predicate)
+    if scope in ("shared", "shared.dyn"):
+        # Compute's internal memory traffic is unknown in the official model.
+        # A real scalar-derived shared store therefore owns two products:
+        # arithmetic in a logical register, then the physical ldst write.
+        # Identity stores have already taken the direct move path above.
+        computed = self._hidden(self._unique(target.name + "__computed"), target.shape, store.buffer.dtype)
+        out.append((actor, bind_accesses(Op("elementwise", self._unique("ew_" + target.name),
+            inputs=tuple(reads), output=computed.name, ops=ops, compute_dtype=compute,
+            row_inputs=tuple(rows), mapped_inputs=mapped_for(computed.shape)),
+            *read_accesses, self._logical_access(computed, "write", actor, lanes))))
+        out.append((actor, bind_accesses(Op("move", self._unique("store_" + target.name),
+            src=computed.name, dst=target.name, engine="ldst"),
+            self._logical_access(computed, "read", actor, lanes), write)))
+        record_value_uses(self, defined_inputs, out[start:])
+        return
     out.append((actor, bind_accesses(Op("elementwise", self._unique("ew_" + target.name), inputs=tuple(reads), output=target.name,
                           ops=ops, compute_dtype=compute, row_inputs=tuple(rows),
                           mapped_inputs=mapped_for(target.shape)), *read_accesses, write)))

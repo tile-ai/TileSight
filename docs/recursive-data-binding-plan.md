@@ -375,3 +375,94 @@ contracts. Keep recursive definition/scope tests, use-role inventory,
 by the current interpreter. Audit production, tests and subclass overrides
 before deleting any bookkeeping. This retirement is required follow-up work,
 not optional cleanup or a claim that B2.2a is already complete.
+
+### Retirement migration findings and approved restoration increment
+
+The native retirement r1 run (`/tmp/b22-retirement-r1.GMkl0M/retirement-r1.xml`)
+passed 41 tests and failed two previously supported positive obligations.
+These are implementation gaps, not reasons to retire the obligations:
+
+1. A serial loop containing bindings and multiple stores is classified temporal
+   by the old single-terminal-store classifier. With `128*i + tx`, capture
+   then covers 128 elements instead of the joint 256-element domain. The real
+   BatchNorm producer also fails before its previously observed selected-read
+   limitation. Extend the existing read-only classifier to summarize transparent
+   structured element bodies. Each store must vary with its own ancestor serial
+   axes; every original binding/store read must be compared with every
+   destination for recurrence and compatible-view identity. Do not evaluate
+   internal aliases, branches or effects a second time. Unresolved candidates
+   remain temporal; the recursive interpreter still owns their semantics.
+2. A non-reduction arithmetic store into shared memory becomes a Compute whose
+   official internal memory traffic is unknown, not zero. It has no separate
+   Store or SMEM write service. This is a representation/cost correction beyond
+   the earlier promise to preserve stores without binding references. Apply it
+   uniformly to shared/shared.dyn destinations: compute into a fresh logical
+   register value, then an ldst move to the physical destination. Both products
+   belong to the original store event; only the move owns the physical write.
+   Keep arithmetic, dtype, activation and operand mapping; identity stores,
+   global/register outputs and reductions keep their existing paths.
+
+Independent plan review approved the bounded classifier change and required the
+shared-write correction to be explicitly scoped as above. Before committing,
+review both implementation and native evidence. For thread-by-serial accesses,
+interchange injectivity must include actual participating thread coordinates
+from access facts, deduplicated with element axes; not the declared CTA size,
+and not only coordinates present in the address. Explicit parallel logical
+lanes must not acquire an extra physical-thread multiplier. Conflicting maps
+also require matching physical participation.
+
+Acceptance includes physical-coordinate and BatchNorm producer recovery;
+cross-statement recurrence, alias views, repeated physical writes, effects and
+pipeline counterexamples; shared and shared.dyn arithmetic/identity/in-place
+stores with one physical write per source store; and actual official operand
+and dependency consumption. Compare all four primary examples by arithmetic,
+movement, protocol endpoints, residency and latency. Any newly measured shared
+write cost must be isolated and documented, not hidden by changing frozen
+digests. Mamba and known index-table-load gaps remain separately accounted.
+
+The r3 native checkpoint passed 152 tests, including the four primary examples'
+fixed-residency workload, traffic, protocol, timing and report comparisons. Its
+remaining positive failure was an omitted indexed projection for an arithmetic
+capture: a logical register shaped `(128, 2)` is consumed by a physical store
+shaped `(256,)`. The reviewed correction records the capture's actual active
+lane coordinates, with point extents of one and unchanged full-domain counts.
+It does not reuse the physical input address as a register address, change
+`mapped_inputs`, weaken validation, or change the generic logical-access helper.
+The repeated-write negative test already reached the intended diagnostic; only
+its expected message needed correction. This checkpoint is not retirement
+completion or full-catalog acceptance.
+
+### Restoration checkpoint validation
+
+The production implementation was unchanged between r4 and r5; r5 only fixed
+three new test-helper assertions (do not rebind an existing TVM range; consult
+the collector's finalized product table rather than a nonexistent event field).
+All five changed production files were SHA-256 matched between the local
+worktree and the native r5 candidate.
+
+| Native evidence | Outcome | Scope |
+| --- | --- | --- |
+| `/tmp/b22-retirement-r4.qZPMvr/retirement-r4.xml` | 166 passed, 3 test-helper failures; 378.05 s | Recursive materialization, element domains, four primary examples and default-residency example tests |
+| `/tmp/b22-retirement-r5.DqGZHO/retirement-r5.xml` | 43 passed; 20.22 s | Corrected migration tests, logical/physical coordinates, real BatchNorm and Mamba obligations |
+| `/tmp/b22-retirement-r5.DqGZHO/retirement-related-r5.xml` | 230 passed, 5 existing fixture failures; 191.31 s | Related binding, work, expression, element-product and access tests |
+| `/tmp/b22-restoration-control.2OSLYz/control.xml` | 10 passed, the same 5 failed; 2.46 s | Control restored all five production files and the affected test file from `0320b48` |
+
+The five existing failures are `test_target_mapping_does_not_borrow_another_same_source_invocation`
+and the four `test_real_official_sequence_consumes_exact_products` variants in
+`test_element_product_projection.py`. Their manually assembled Program fixtures
+omit original source-product metadata and report `source_ordinal_missing`.
+They remain a separate fixture-migration obligation; no validator was weakened
+and these failures are not reported as passing.
+
+All four primary fixed-residency workload/traffic and protocol digests, timing
+comparisons and JSON/HTML/CSV/Perfetto checks passed. Default-residency example
+tests also passed. The shared-write correction introduced no new changes to
+those four examples; the explicitly documented earlier GQA arithmetic correction
+remains in force. The real BatchNorm prefix now preserves one `sc` capture and
+two consumers, with four loads, two computations and two physical shared writes.
+Its later selected-read gap and Mamba's selected-read gap remain unresolved;
+fragment pricing is not a complete-kernel latency claim.
+
+This is a restoration checkpoint before removal of the old group engine.
+Retirement of that engine, remaining fixture migration and final unchanged
+273-case acceptance are still required.

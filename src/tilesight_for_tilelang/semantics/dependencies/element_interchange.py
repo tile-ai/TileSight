@@ -9,6 +9,7 @@ from math import prod
 from ..accesses import storage_compatible
 from .regions import _allocation, _integer, _same, compare, normalize
 from .domains import domain_gaps, for_access, fork, with_range
+from .participation import bound_lane_coordinates
 
 
 def _canonical(access, node, axes):
@@ -16,10 +17,10 @@ def _canonical(access, node, axes):
     from tilelang import tvm
     t = tvm.tirx
     substitutions = {}
-    for original, lane, start, count in access.participation.lane_coordinates:
-        if not any(_same(original, a.variable) and (start, count) == (a.start, a.extent)
-                   for a in axes):
-            return None
+    coordinates = bound_lane_coordinates(access.participation, node.domain, axes)
+    if coordinates is None:
+        return None
+    for original, lane, start, count, axis in coordinates:
         substitutions[lane] = original - t.IntImm(original.dtype, start)
 
     def expression(value):
@@ -27,13 +28,44 @@ def _canonical(access, node, axes):
 
     if not access.normalized_expressions:
         return None
+    physical = []
+    for lane, count, kind in access.participation.lane_bindings:
+        if kind != 'thread':
+            continue
+        original = next((o for o, l, _, n, a in coordinates if _same(l, lane)
+                         and n == count and a.execution == 'thread'), lane)
+        physical.append((original, count, kind))
     return replace(access,
         normalized_expressions=tuple(expression(x) for x in access.normalized_expressions),
         predicate_expressions=tuple(expression(x) for x in access.predicate_expressions),
         participation=replace(access.participation,
-            lane_bindings=tuple((a.variable, a.extent, a.execution) for a in axes),
+            lane_bindings=tuple((a.variable, a.extent, a.execution) for a in axes) + tuple(physical),
             lane_coordinates=(),
             predicate_expressions=tuple(expression(x) for x in access.participation.predicate_expressions)))
+
+
+def _proof_axes(access, node, elements):
+    """Joint scalar lane domain; explicit parallel tiles do not multiply CTA threads."""
+    result = list(elements)
+    seen = []
+    for variable, count, kind in access.participation.lane_bindings:
+        if kind != 'thread':
+            continue
+        if any(_same(variable, v) for v in seen):
+            return None
+        seen.append(variable)
+        axis = next((a for a in node.domain.axes if a.execution == 'thread'
+                     and _same(a.variable, variable)), None)
+        bounds = node.domain.expression_context.ranges.get(variable)
+        start = _integer(bounds.min) if bounds is not None else None
+        if (axis is None or start is None or _integer(bounds.extent) != count
+                or not _same(variable, access.participation.physical_binding)
+                or access.participation.physical_threads != (start, start + count)
+                or access.participation.thread_selection is not None):
+            return None
+        if not any(_same(a.variable, variable) for a in result):
+            result.append(replace(axis, start=start, extent=count))
+    return tuple(result)
 
 
 def _injective(access, region, node, axes):
@@ -109,6 +141,10 @@ def interchange_gaps(leaves):
                 if canonical is None:
                     gaps.append('element_interchange_lane_map_missing')
                     continue
+                proof_axes = _proof_axes(canonical, node, axes)
+                if proof_axes is None:
+                    gaps.append('element_interchange_physical_domain_not_bound')
+                    continue
                 active = for_access(node.domain, canonical)
                 if domain_gaps(active) or active.empty:
                     gaps.append('element_interchange_access_activation_not_interpreted')
@@ -117,10 +153,10 @@ def interchange_gaps(leaves):
                 if region.bounds is None or region.empty:
                     gaps.append('element_interchange_access_image:' + (region.reason or 'empty'))
                     continue
-                injective = _injective(canonical, region, replace(node, domain=active), axes)
+                injective = _injective(canonical, region, replace(node, domain=active), proof_axes)
                 if access.mode == 'write' and not injective:
                     gaps.append('element_interchange_noninjective_write')
-                facts.append((canonical, region, node, axes, injective))
+                facts.append((canonical, region, node, proof_axes, injective))
 
     for i, (left, left_region, node, axes, injective) in enumerate(facts):
         for right, right_region, other, other_axes, other_injective in facts[i+1:]:

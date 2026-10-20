@@ -157,18 +157,19 @@ def test_actual_definition_domain_validator_rejects_scope_changes(kind):
         use.validate_definitions(definitions, scope_for(other))
 
 
-def test_element_definition_consumer_accepts_matching_scope_and_rejects_changed_guard():
-    from test_definition_ownership import fixture
-    from tilesight_for_tilelang.semantics.dependencies.recursive import root_domain
-    inv, group, definitions, stores = fixture()
-    definitions = [replace(d, scope=scope_for(root_domain(d.context))) for d in definitions]
-    stores = [replace(s, scope=scope_for(root_domain(s.context))) for s in stores]
-    assert inv.prove(group, definitions, stores).definitions
-    domain = root_domain(stores[0].context)
-    var = stores[0].lanes[0][0]
-    stores[0] = replace(stores[0], scope=scope_for(replace(domain, predicates=(var < 256,))))
-    with pytest.raises(Refusal, match="different execution scopes"):
-        inv.prove(group, definitions, stores)
+def test_element_definition_consumer_accepts_matching_scope_and_rejects_changed_guard(monkeypatch):
+    from test_recursive_value_materialization import case
+    from tilesight_for_tilelang.semantics.materialization import value_operands
+    walker, adapter, source = case()
+    captured, = adapter.values.produced.values()
+    scope = captured.record.scope
+    monkeypatch.setattr(walker, '_evaluation_scope', lambda actor: scope)
+    inputs = value_operands(walker, (captured,), None, captured.record.lanes)
+    assert len(inputs) == 1 and inputs[0][0] == captured.value.buffer.name
+    var = captured.record.lanes[0][0]
+    scope = replace(scope, predicates=scope.predicates + (var < 8,))
+    with pytest.raises(Refusal, match="different evaluation domain"):
+        value_operands(walker, (captured,), None, captured.record.lanes)
 
 
 @pytest.mark.parametrize("pointer", [False, True])

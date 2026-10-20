@@ -30,7 +30,7 @@ def test_single_store_element_counting_keeps_original_axis(kind, begin, count):
 
 @pytest.mark.parametrize("case", [
     "scan", "alias_scan", "alias_view", "accumulation", "control", "pipeline",
-    "binding", "multiple", "branch", "effect", "known_content",
+    "branch", "effect", "known_content",
     "cancelled_axis", "modulo_one_axis", "pointer_alias",
 ])
 def test_non_element_serial_bodies_remain_recursively_temporal(case):
@@ -60,10 +60,6 @@ def test_non_element_serial_bodies_remain_recursively_temporal(case):
     if case == "control":
         scalar = t.decl_buffer((1,), "int32", name="state", scope="local.var")
         body = t.BufferStore(scalar, i, [0])
-    elif case == "binding":
-        body = t.SeqStmt([t.Bind(t.Var("value", "float32"), t.FloatImm("float32", 1)), body])
-    elif case == "multiple":
-        body = t.SeqStmt([body, body])
     elif case == "branch":
         body = t.IfThenElse(i > 3, body, None)
     elif case == "effect":
@@ -75,6 +71,34 @@ def test_non_element_serial_bodies_remain_recursively_temporal(case):
     parsed = interpret(loop, lambda n, d: (), domain=root_domain(w.env), classify_loop=classify)
     assert parsed.introduced_axis.execution == "temporal"
     assert parsed.children
+
+
+@pytest.mark.parametrize('family', ['binding', 'multiple', 'capture', 'cross_statement', 'view', 'address_alias', 'effect'])
+def test_structured_serial_candidate_uses_all_original_reads_and_destinations(family):
+    from tilelang import tvm
+    t, w = fixture()
+    i, v, q = t.Var('i', 'int32'), t.Var('v', 'float32'), t.Var('q', 'int32')
+    a, b = [t.decl_buffer((16,), 'float32', name=n) for n in ('a', 'b')]
+    raw = t.BufferLoad(a, [i]) * 2
+    target = a if family in ('cross_statement', 'view') else b
+    if family == 'cross_statement':
+        raw = t.BufferLoad(a, [i - 1])
+    elif family == 'view':
+        view = t.decl_buffer((16,), 'float32', data=a.data, name='view', elem_offset=1)
+        raw = t.BufferLoad(view, [i])
+    elif family == 'effect':
+        raw = t.call_extern('float32', 'unknown')
+    statements = [t.Bind(v, raw), t.BufferStore(target, v + 1, [i])]
+    if family == 'multiple':
+        statements.append(t.BufferStore(b, t.BufferLoad(b, [i]) + 1, [i]))
+    elif family == 'address_alias':
+        statements = [t.Bind(q, i), t.BufferStore(b, raw, [q])]
+    tree = extract_structure(t.For(i, 1, 8, t.ForKind.SERIAL, t.SeqStmt(statements)))
+    classifier = ElementLoopClassifier(w._control_store)
+    before = (dict(w.env.vmap), dict(w.env.definitions))
+    expected = 'temporal' if family in ('cross_statement', 'view', 'address_alias', 'effect') else 'serial_element'
+    assert classifier(tree, root_domain(w.env)) == expected
+    assert before == (w.env.vmap, w.env.definitions)
 
 
 @pytest.mark.parametrize("effect", [False, True])
