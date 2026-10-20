@@ -253,3 +253,55 @@ definition identity and parent links; population cannot reconstruct those
 definitions afterward. These prerequisites need their own implementation
 review before public cutover. Existing unsupported block/attribute semantics
 are not automatically resolved by adding hooks.
+
+## Scope population checkpoint
+
+Plan independently approved. Add explicit recursive interpretation status:
+`interpreted`, `empty`, `retained`, or `reached_unresolved`. Actual traversal
+sets the status; retained syntax defaults to `retained`. This describes which
+interpretation steps occurred, without changing evaluation or admission.
+Localized gaps and deferred annotations do not erase an interpreted status.
+
+Population accepts an optional scope context-manager hook. It is invoked once
+at each interpreted actual non-leaf syntax boundary, including a standalone
+binding without children. Synthetic missing-else identities are excluded.
+Selectors use their original loop boundary once, without recreating that loop.
+Hooks receive isolated entry contexts and ancestor snapshots.
+
+Scope entry may register declarations and finalized zero-product effect
+events. Every new event must have its fresh index, matching source and a
+finalized empty product set; retain its invocation domain. Scope exit restores
+only vocabulary lexical state: it may neither add events/work nor suppress a
+child failure. Leaves require interpreted status, a measure and a nonempty
+domain. The original structure and scalar-state algorithms remain unchanged.
+
+Tests cover lifecycle order, entry scalar snapshots, standalone bindings,
+selector and synthetic-identity eligibility, localized gaps, empty/retained
+subtrees, declaration extents versus partition ranges, zero-product events,
+failure cleanup and invalid hooks. This is not the public Walker cutover.
+The actual effect/declaration adapter and unified definition ownership remain
+subsequent reviewed work.
+
+The next ownership checkpoint must address three connected facts found by
+source audit, rather than only sharing a scope helper:
+
+- A standalone binding is currently bound during its visit and again when its
+  containing sequence continues. Preserve the first actual definition witness
+  and propagate it to siblings instead of creating a second definition.
+- Expanding a RHS before constructing its witness can lose references to
+  original parent definitions. Validation of the resolved value and capture of
+  raw-RHS provenance must remain distinct, for lexical and scalar definitions.
+- Store the successful variable/witness pair as a lightweight binding output.
+  Later vocabulary may install that same pair in a scratch context; it must
+  not rebuild the definition. Body-local bindings must not escape their scope.
+
+Unified scope creation must preserve loop/selector, participant/selection and
+guard context on both definition and use. These changes are not part of the
+scope-population implementation and require their own reviewed patch plan.
+
+Scope-population code review passed. The native regression bundle passed
+280 tests in 471.37 seconds without skips, covering scope/invocation
+collection, recursive domains and scalar/selector state, ordinary and protocol
+wiring, all four primary examples, progress retention and report schedules.
+Local full tests passed 220 and skipped 500 without the native dependencies.
+Public entry replacement and full-catalog coverage gains remain unclaimed.

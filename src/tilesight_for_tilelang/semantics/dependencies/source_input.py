@@ -48,7 +48,7 @@ def _source_index(collector):
     return events, products, originals
 
 
-def collect_source(tree, context, collector, vocabulary, *, classify_loop=None):
+def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None):
     """Interpret structure once, then populate its actual vocabulary leaves.
 
     vocabulary(syntax, scratch_domain, ancestors) returns a finalized event ID.
@@ -57,15 +57,17 @@ def collect_source(tree, context, collector, vocabulary, *, classify_loop=None):
     """
     root = interpret(tree, lambda node, domain: (), domain=root_domain(context),
                      classify_loop=classify_loop)
-    return hydrate_source(root, collector, vocabulary)
+    return hydrate_source(root, collector, vocabulary, scope=scope)
 
 
-def hydrate_source(root, collector, vocabulary):
+def hydrate_source(root, collector, vocabulary, *, scope=None):
     """Populate an interpreted tree without repeating any semantic transitions.
 
     Ancestors are root-to-parent snapshots, without children or products.
     Their domains and the leaf scratch domain are private to the invocation.
     The syntax, axes and selection identities themselves remain unchanged.
+    Optional scope(snapshot, scratch_domain, ancestors) is a context manager
+    for registration/lexical cleanup only, not another structural interpreter.
     """
     def check_empty(node):
         if node.products:
@@ -78,12 +80,11 @@ def hydrate_source(root, collector, vocabulary):
         raise RuntimeError("source hydration requires an empty event collector")
     invocations, used = [], set()
 
-    def leaf(node, ancestors):
-        captured_domain = fork(node.domain)
-        scopes = tuple(replace(parent, domain=fork(parent.domain), children=(), products=())
-                       for parent in ancestors)
-        first_new = len(collector.events)
-        event_id = vocabulary(node.syntax, fork(node.domain), scopes)
+    def snapshots(ancestors):
+        return tuple(replace(parent, domain=fork(parent.domain), children=(), products=())
+                     for parent in ancestors)
+
+    def bind_event(event_id, node, domain, first_new, *, effects_only=False):
         if type(event_id) is not int or not first_new <= event_id < len(collector.events):
             raise RuntimeError("vocabulary must return a newly registered source event ID")
         event = collector.events[event_id]
@@ -91,17 +92,48 @@ def hydrate_source(root, collector, vocabulary):
             raise RuntimeError("vocabulary event identity or source mismatch")
         if event_id not in collector.original_products:
             raise RuntimeError("vocabulary event has not been finalized")
+        if effects_only and collector.original_products[event_id]:
+            raise RuntimeError("scope hook must not produce operation work")
         used.add(event_id)
-        invocations.append(SourceInvocation(event_id, captured_domain))
+        invocations.append(SourceInvocation(event_id, fork(domain)))
         return collector.original_products[event_id]
 
-    def populate(node, ancestors):
+    def leaf(node, ancestors):
+        captured_domain = fork(node.domain)
+        first_new = len(collector.events)
+        event_id = vocabulary(node.syntax, fork(node.domain), snapshots(ancestors))
+        return bind_event(event_id, node, captured_domain, first_new)
+
+    def body(node, ancestors):
         products = ()
-        if node.kind in ("store", "evaluate") and node.measure is not None and not node.domain.empty:
+        if node.interpretation_status == "interpreted" and node.kind in ("store", "evaluate"):
+            if node.measure is None or node.domain.empty:
+                raise RuntimeError("interpreted source leaf has inconsistent execution metadata")
             products = tuple(leaf(node, ancestors))
         children = tuple((role, populate(child, ancestors + (node,)))
                          for role, child in node.children)
         return replace(node, products=products, children=children)
+
+    def populate(node, ancestors):
+        if (scope is None or node.interpretation_status != "interpreted"
+                or node.kind in ("store", "evaluate", "identity") or node.syntax is None):
+            return body(node, ancestors)
+        first_new, before_exit, completed = len(collector.events), None, False
+        try:
+            with scope(snapshots((node,))[0], fork(node.domain), snapshots(ancestors)):
+                try:
+                    for event_id in range(first_new, len(collector.events)):
+                        bind_event(event_id, node, node.domain, first_new, effects_only=True)
+                    result = body(node, ancestors)
+                    completed = True
+                finally:
+                    before_exit = len(collector.events)
+        finally:
+            if before_exit is not None and len(collector.events) != before_exit:
+                raise RuntimeError("scope exit must not create source events")
+        if not completed:
+            raise RuntimeError("scope hook suppressed a population failure")
+        return result
 
     root = populate(root, ())
     events, products, originals = _source_index(collector)

@@ -117,7 +117,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
     def retained(node, current, path):
         return RecursiveNode(node.kind, node.source, current,
             tuple((role, retained(child, current, path)) for role, child in node.children),
-            order=path, gaps=('enclosing_structure_not_interpreted',),syntax=node)
+            order=path, gaps=('enclosing_structure_not_interpreted',),syntax=node,
+            interpretation_status='retained')
 
     def physical_axis(node, current, variable, binding, start, extent):
         if not isinstance(binding, t.IterVar) or str(binding.thread_tag) not in THREAD_TAGS + CTA_TAGS:
@@ -190,6 +191,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
 
     def visit(node, current, path):
         children, products, gaps, measure, selection = [], (), (), None, None
+        status = 'interpreted'
         outgoing=current.expression_context.fork()
         kind = node.kind
         def wrapped(nested, excluded=()):
@@ -203,9 +205,11 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         if current.empty:
             children=[(role,visit(child,_fork(current),path)[0]) for role,child in node.children]
             return RecursiveNode(kind,node.source,current,tuple(children),(),path,
-                                 domain_gaps(current),None,node),outgoing
+                                 domain_gaps(current),None,node,
+                                 interpretation_status='empty'),outgoing
         gaps=scope_gaps(node,current)
         if gaps:
+            status = 'reached_unresolved'
             children=[(role,retained(child,current,path)) for role,child in node.children]
             outgoing=scalars.invalidate(current.expression_context,
                 current.expression_context.scalar_buffers.values(),'uninterpreted_scope_scalar_effect')
@@ -246,7 +250,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     body,child_exit=visit(node.child('body'),nested,path)
                     outgoing=scalars.export(current.expression_context,child_exit)
                     return RecursiveNode('selector',node.source,current,(('body',body),),
-                        order=path,syntax=node,selection=selection),outgoing
+                        order=path,syntax=node,selection=selection,
+                        interpretation_status='interpreted'),outgoing
                 proofs=()
                 if axis.extent > 1:
                     nested=replace(nested,expression_context=scalars.invalidate(
@@ -291,7 +296,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     if child is not None:
                         parsed,child_exit=visit(child,arm,order)
                     else:
-                        parsed=RecursiveNode('identity',node.source,arm,order=order,syntax=node)
+                        parsed=RecursiveNode('identity',node.source,arm,order=order,syntax=node,
+                            interpretation_status='empty' if arm.empty else 'interpreted')
                         child_exit=arm.expression_context.fork()
                     children.append((role,parsed))
                     if not arm.empty:exits.append(child_exit)
@@ -309,14 +315,17 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 else:outgoing=scalars.evaluation_exit(node,current.expression_context,(node.attribute('value'),))
         else:
             gaps = ('structure_not_interpreted:' + kind,)
+            status = 'reached_unresolved'
         if gaps and not children and node.children:
+            status = 'reached_unresolved'
             children = [(role, retained(child, current, path)) for role, child in node.children]
             outgoing=scalars.invalidate(current.expression_context,
                 current.expression_context.scalar_buffers.values(),'uninterpreted_scope_scalar_effect')
         # Unknown structure remains visible, but its descendants are not claimed
         # to execute under a guessed context. No flattening on this route.
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
-                             tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node),outgoing
+                             tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node,
+                             interpretation_status=status),outgoing
 
     return visit(tree, initial, ())[0]
 

@@ -157,6 +157,7 @@ class RecursiveNode:
     syntax: Optional[StatementNode] = field(default=None, compare=False, repr=False)
     selection: Optional[SelectorBinding] = None
     aggregate_basis: str = ""
+    interpretation_status: str = "retained"
 
 
 @dataclass(frozen=True)
