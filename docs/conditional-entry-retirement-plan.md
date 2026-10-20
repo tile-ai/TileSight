@@ -129,7 +129,22 @@ run with fixed trip counts and WorkGroup-dependent trip counts.
 - A separate boundary-work variant confirmed that both prologues and both
   epilogues execute even when their region body has zero trips.
 
-These four probes establish basic multiplicity behavior, not full conditional
-state correctness. Mixed CTA groups/order, nested choices, partial writes,
-precise reaching-write identities and the adapter's SSA/coordinate bridge
-still require the planned checks. No E1 admission code has been changed.
+The subsequent native tests in `tests/test_conditional_target_contract.py`
+exercise four work instances with the dispatch description
+`no, yes1, no, yes0` preserved in the actual Program. This is not an assertion
+about physical CTA completion order.
+The nested inner selector executes once, the outer true arm twice and the
+false arm twice; global load and store each execute four times with 2,048
+executed bytes. Per-work-group counts confirm no inner work in an inactive
+outer arm. These tests plus ordinary-order tests pass 27 native checks.
+
+The state experiment also identifies an important target distinction: carried
+buffers are represented as touches in `reads`, including physical writes;
+their `writes` are empty. Serial lowering constructs Phase objects without
+read/write declarations and relies on region completion order. Neither those
+empty fields nor correct multiplicity proves source reaching-write identity.
+
+The probes establish multiplicity and serial ordering capabilities, not full
+conditional state correctness. Partial writes, precise reaching-write
+identities and the adapter's SSA/coordinate bridge still require the planned
+checks. No E1 admission code has been changed.
