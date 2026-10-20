@@ -15,6 +15,8 @@ from tilesight_for_tilelang.semantics.dependencies.barrier_input import (
 from test_transaction_obligations import seed
 from test_transaction_generations import eval_at
 from tilesight_for_tilelang.semantics.dependencies.transaction_obligations import collect_transaction_obligations
+from tilesight_for_tilelang.semantics.dependencies.barrier_occurrences import arrival_conjunctions
+from tilesight_for_tilelang.semantics.dependencies.sync_occurrences import _Index, _Unknown, _tir, _int
 
 
 @pytest.fixture(scope="module", params=["gemm", "gqa"])
@@ -127,3 +129,106 @@ def test_case_predicates_and_generations_are_not_evaluated_or_rewritten():
     viewed = [c for f in memory_handoff_families(data) for _, c in f.transaction_cases]
     assert {id(c) for c in viewed} == {id(c) for c in original_cases}
     assert all(eval_at(c.generation) == 0 for c in viewed)
+
+
+def wait_frame(index, family):
+    summary = next(s for s in index.streams.summaries if any(f is family for f in s.families))
+    return index.frame(summary, family)
+
+
+def at_ordinal(query, expression, ordinal):
+    _, t = _tir()
+    value = query.context.analyzer.simplify(t.stmt_functor.substitute(
+        expression, {query.q: _int(ordinal)}))
+    if str(value.dtype) == "bool":
+        # Grid/epoch parameters remain symbolic and retain their source ranges.
+        assert query.proves(value) or query.proves(t.Not(value))
+        return int(query.proves(value))
+    return int(value)
+
+
+def test_real_wait_generations_join_every_original_contributor(example):
+    name, _, data = example
+    index = _Index(data.memory.candidates)
+    _, t = _tir()
+    originals = data.transactions.obligations
+    joins = 0
+    for family in memory_handoff_families(data):
+        for assignment in family.waits:
+            query = wait_frame(index, assignment.family)
+            generation = query.expr(assignment.generation)
+            pieces = arrival_conjunctions(index, query, family.cohort, generation, generation >= 0)
+            # Repeated/non-consuming observers do not mutate source counters.
+            again = arrival_conjunctions(index, query, family.cohort,
+                                         generation, generation >= 0)
+            assert len(pieces) == len(again)
+            for guard, members in pieces:
+                assert len(members) == len(family.cohort.contributions)
+                assert all(c is original for (c, _), original in zip(members, family.cohort.contributions))
+                assert all(any(piece[0].family is f for f in c.families) for c, piece in members)
+                if name == "gqa" and family.cohort.target == 256:
+                    assert [c.weight for c, _ in members] == [128, 128]
+                    joins += 1
+            # Enumeration is a finite test oracle only, never the algorithm.
+            for ordinal in range(query.view.bounds[0], query.view.bounds[1]+1):
+                expected = at_ordinal(query, generation, ordinal) >= 0
+                assert sum(at_ordinal(query, guard, ordinal) for guard, _ in pieces) == int(expected)
+    assert data.transactions.obligations is originals
+    if name == "gqa":
+        assert joins > 4  # fixed/retained alternatives, not four flat arrivals
+
+
+def split_contributors(*, missing_tail=False, missing_actor=False):
+    from test_sync_cohorts import candidates
+    from test_sync_facts import barrier, block
+    from test_sync_streams import arrive
+    from test_sync_cursors import wait
+    from test_recursive_kernel_context import binding
+    from test_recursive_scalar_state import loop
+    _, t = _tir()
+    b = barrier("shared_free", 1)
+    tx = t.Var("tx", "int32")
+    # Same printed variable name is deliberately not source-axis identity.
+    a, c, w = (t.Var("k", "int32") for _ in range(3))
+    first = t.SeqStmt([arrive(b), loop(a, 3, arrive(b))])
+    second = t.SeqStmt([loop(c, 2, arrive(b)), arrive(b)] +
+                      ([] if missing_tail else [arrive(b)]))
+    if missing_actor:
+        second = t.Evaluate(0)
+    waiter = loop(w, 4, wait(b, phase=w % 2))
+    body = t.IfThenElse(tx < 32, first, t.IfThenElse(tx < 64, second, waiter))
+    source = candidates(block([b], binding(tx, "threadIdx.x", 96, body), {b.data: [64]}))
+    index = _Index(source)
+    cohort, = source.cohorts
+    summary, family = next((s, f) for s in index.streams.summaries for f in s.families
+                           if f.effect.kind == "wait")
+    return index, cohort, index.frame(summary, family)
+
+
+def test_different_source_splits_form_conjunctions_not_extra_arrivals():
+    index, cohort, query = split_contributors()
+    _, t = _tir()
+    joined = arrival_conjunctions(index, query, cohort, query.q, t.const(True, "bool"))
+    assert len(joined) == 4
+    for ordinal in range(4):
+        active, = [members for guard, members in joined if at_ordinal(query, guard, ordinal)]
+        assert len(active) == 2 and sum(c.weight for c, _ in active) == 64
+        assert active[0][1][0].family.participants is not active[1][1][0].family.participants
+
+
+@pytest.mark.parametrize("change", ["missing_tail", "missing_actor"])
+def test_required_domain_is_not_shrunk_to_hide_missing_contributions(change):
+    index, cohort, query = split_contributors(**{change: True})
+    _, t = _tir()
+    with pytest.raises(_Unknown, match="barrier_arrival_count_not_satisfied"):
+        arrival_conjunctions(index, query, cohort, query.q, t.const(True, "bool"))
+
+
+def test_overlapping_source_alternatives_are_not_more_contributions():
+    index, cohort, query = split_contributors()
+    _, t = _tir()
+    summary = index.summary(cohort.contributions[0])
+    key = (id(summary), id(cohort.identity), cohort.slot, "arrival")
+    index.channels[key].append(index.channels[key][0])
+    with pytest.raises(_Unknown, match="memory_occurrence_not_unique"):
+        arrival_conjunctions(index, query, cohort, query.q, t.const(True, "bool"))

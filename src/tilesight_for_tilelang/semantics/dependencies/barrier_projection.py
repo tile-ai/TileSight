@@ -11,9 +11,10 @@ from ..contracts import (BarrierArrivalWitness, BarrierProjection, BarrierHandof
                          CopyTransaction)
 from .barrier_input import interpret_barriers, memory_handoff_families
 from .barrier_handoffs import contract_handoff
+from .barrier_occurrences import arrival_conjunctions, progression_union_covers
 from .queue_coordinates import occurrence_mapping
 from .queue_projection import _plan as queue_plan
-from .sync_occurrences import _Index, _Unknown, _tir, _int, _or
+from .sync_occurrences import _Index, _Unknown, _tir, _int, _or, _project
 from .ordinal_arithmetic import safe_rank, affine_coefficients
 
 
@@ -196,17 +197,6 @@ class _Projector:
         _need(families and not self.ledger.memory.unassociated, "barrier_wait_generation_unresolved")
         for family in families:
             cohort = family.cohort
-            _need(len(cohort.contributions) == 1, "barrier_multi_consumer_projection_pending")
-            contribution = cohort.contributions[0]
-            _need(len(contribution.families) == 1, "barrier_split_arrival_projection_pending")
-            arrival_family = contribution.families[0]
-            aframe = self.frame(arrival_family)
-            _need(aframe.proves(t.stmt_functor.substitute(
-                cohort.count_satisfied, {cohort.ordinal: aframe.q})),
-                  "barrier_arrival_count_not_satisfied")
-            arrival = self.event(arrival_family.effect)
-            incoming = self.incoming(family, contribution, aframe, arrival)
-            self.coverage[arrival.event_id] = "arrival"
             for assignment in family.waits:
                 waiter = self.event(assignment.family.effect)
                 _, target = next_work(self.index, waiter)
@@ -222,8 +212,6 @@ class _Projector:
                 _need(initial or direct, "barrier_generation_offset_pending")
                 active_lower = max(lower, 1 if initial else 0)
                 guard = t.And(wframe.q >= _int(active_lower), wframe.q <= _int(upper))
-                image = t.stmt_functor.substitute(aframe.view.image, {aframe.q: generation})
-                _need(wframe.proves(image, guard), "barrier_arrival_generation_domain_pending")
                 context = BarrierHandoffContext(target.first.launch, target.first.chain,
                                                 target_map.target_loop, (visit, active_lower, upper))
                 target_iteration = _expr(wframe, target_map.iteration, "barrier_target_iteration")
@@ -240,55 +228,73 @@ class _Projector:
                                            initial_context, (waiter.source,)),),
                         initially_satisfied=True)
                     self.handoffs.append(contract_handoff(initial_handoff))
-                incoming_legs = []
-                for source, endpoint in incoming:
-                    source_map = self.mapping(source)
-                    _need(source_map.target_loop == target_map.target_loop and
-                          source.last.chain == target.first.chain and source.last.launch == target.first.launch,
-                          "barrier_endpoint_scope_mismatch")
-                    source_iteration = t.stmt_functor.substitute(
-                        _expr(aframe, source_map.iteration, "barrier_source_iteration"),
-                        {aframe.q: generation})
-                    _need(safe_rank(source_iteration, wframe.context),
-                          "barrier_source_coordinate_width_pending")
-                    source_affine = affine_coefficients(source_iteration, (wframe.q,))
-                    _need(source_affine is not None and source_affine[1] == target_affine[1],
-                          "barrier_iteration_distance_not_constant")
-                    distance = target_affine[0] - source_affine[0]
-                    incoming_legs.append(BarrierHandoffLeg(
-                        RelationEndpoint(source.last.op.op_id, endpoint), distance,
-                        context, (arrival.source,)))
-                handoff = BarrierHandoff(cohort.identity, cohort.slot, cohort.epoch_axes,
-                    generation, context, tuple(incoming_legs),
-                    (BarrierHandoffLeg(RelationEndpoint(target.first.op.op_id, "start"), 0,
-                                       context, (waiter.source,)),))
-                result = contract_handoff(handoff)
-                self.handoffs.append(result)
-                _need(not result.gaps, "barrier_handoff_contraction_unresolved")
-                for relation in result.relations:
-                    key = (relation.source, relation.target, relation.scope, relation.distance)
-                    previous = self.relations.setdefault(key, [relation, []])
-                    previous[1].append((visit.period,
-                        target_affine[0] + visit.period*active_lower,
-                        target_affine[0] + visit.period*upper,
-                        max(0, upper-active_lower+1)))
+                joined = arrival_conjunctions(self.lookup, wframe, cohort, generation, guard)
+                for joined_guard, members in joined:
+                    # This installer handles dense source images with g=q or
+                    # q-1. Source alternatives may split a residue into several
+                    # intervals; they must not become simultaneous arrivals.
+                    lo, hi = active_lower, upper
+                    for _, piece in members:
+                        source_frame = self.frame(piece[0].family)
+                        a, b = source_frame.view.bounds
+                        lo, hi = max(lo, a+int(initial)), min(hi, b+int(initial))
+                    interval_guard = t.And(wframe.q >= _int(lo), wframe.q <= _int(hi))
+                    _need(lo <= hi and wframe.proves(joined_guard, interval_guard) and
+                          wframe.proves(interval_guard, joined_guard),
+                          "barrier_arrival_piece_interval_pending")
+                    piece_context = replace(context, applicability=(visit, lo, hi))
+                    incoming_legs = []
+                    for contribution, piece in members:
+                        aframe = piece[0]
+                        arrival = self.event(aframe.family.effect)
+                        incoming = self.incoming(family, contribution, aframe, arrival)
+                        for source, endpoint in incoming:
+                            source_map = self.mapping(source)
+                            _need(source_map.target_loop == target_map.target_loop and
+                                  source.last.chain == target.first.chain and
+                                  source.last.launch == target.first.launch,
+                                  "barrier_endpoint_scope_mismatch")
+                            source_iteration = _project(piece, source_map.iteration)
+                            _need(safe_rank(source_iteration, wframe.context),
+                                  "barrier_source_coordinate_width_pending")
+                            source_affine = affine_coefficients(source_iteration, (wframe.q,))
+                            _need(source_affine is not None and source_affine[1] == target_affine[1],
+                                  "barrier_iteration_distance_not_constant")
+                            distance = target_affine[0] - source_affine[0]
+                            incoming_legs.append(BarrierHandoffLeg(
+                                RelationEndpoint(source.last.op.op_id, endpoint), distance,
+                                piece_context, (arrival.source,)))
+                        self.coverage[arrival.event_id] = "arrival"
+                    handoff = BarrierHandoff(cohort.identity, cohort.slot, cohort.epoch_axes,
+                        generation, piece_context, tuple(incoming_legs),
+                        (BarrierHandoffLeg(RelationEndpoint(target.first.op.op_id, "start"), 0,
+                                           piece_context, (waiter.source,)),))
+                    result = contract_handoff(handoff)
+                    self.handoffs.append(result)
+                    _need(not result.gaps, "barrier_handoff_contraction_unresolved")
+                    for relation in result.relations:
+                        key = (relation.source, relation.target, relation.scope, relation.distance)
+                        previous = self.relations.setdefault(key, [relation, []])
+                        previous[1].append((visit.period,
+                            target_affine[0] + visit.period*lo,
+                            target_affine[0] + visit.period*hi, hi-lo+1))
                 self.coverage[waiter.event_id] = "initial_and_wait" if initial else "wait"
+        # A nonblocking arrival without an observing successor is still an
+        # interpreted source effect, not missing input and not an initial token.
+        # No completion edge is needed solely to model such a terminal signal.
+        for family in families:
+            for contribution in family.cohort.contributions:
+                for source in contribution.families:
+                    event = self.event(source.effect)
+                    self.coverage.setdefault(event.event_id, "arrival_without_wait_successor")
         # Uniform residue classes must cover every finite target occurrence.
         output = []
         for relation, pieces in self.relations.values():
             count = self.index.nodes[next(iter(
                 self.mapping(b).target_loop for b in self.index.bindings.values()
                 if b.first.op.op_id == relation.target.operation))].trips
-            period = pieces[0][0]
-            _need(all(p == period for p, _, _, _ in pieces),
-                  "barrier_mixed_slot_period_pending")
-            _need(len({lo % period for _, lo, _, _ in pieces}) == len(pieces) == period,
-                  "barrier_slot_domain_union_pending")
             begin, end = max(0, relation.distance), min(count, count+relation.distance)
-            _need(all(n == 0 or begin <= lo <= hi < end for _, lo, hi, n in pieces),
-                  "barrier_finite_relation_bounds_pending")
-            total = sum(n for _, _, _, n in pieces)
-            _need(total == max(0, count-abs(relation.distance)),
+            _need(progression_union_covers(pieces, begin, end),
                   "barrier_finite_relation_coverage_pending")
             output.append(replace(relation, name="source:barrier:%s:%s:%s:%d" % (
                 relation.source.operation, relation.source.event,
@@ -369,8 +375,11 @@ def project_barriers(index):
             continue
         for ordinal in event.root_effect_indices:
             if event.effects[ordinal].call in WAIT | ARRIVE:
-                index.mark(event, ordinal, "represented_by_explicit_relation",
-                           "recursive_barrier_handoff", relations=result.relations,
+                unused = projector.coverage[event.event_id] == "arrival_without_wait_successor"
+                index.mark(event, ordinal,
+                           "recorded_no_successor" if unused else "represented_by_explicit_relation",
+                           "recursive_barrier_unobserved_arrival" if unused else "recursive_barrier_handoff",
+                           relations=() if unused else result.relations,
                            evidence=(projector.coverage[event.event_id],))
                 if event.event_id in projector.arrivals:
                     arrivals[event.event_id, ordinal] = projector.arrivals[event.event_id]

@@ -17,6 +17,7 @@ class _BoundaryQuery:
     cursor = _Frame.cursor
     parameters = _Frame.parameters
     shared_domain = _Frame.shared_domain
+    in_summary = _Frame.in_summary
 
     def __init__(self, index, summary, family):
         _, t = _tir()
@@ -37,14 +38,6 @@ class _BoundaryQuery:
             x = t.Cast('int64', visit.axis.variable)
             terms.append(t.EQ(t.floormod(x, _int(visit.period)), _int(visit.residue)))
         self.view = SimpleNamespace(image=_and(terms))
-
-    def in_summary(self, summary):
-        # Only the lookup source changes; query coordinates/assumptions do not.
-        other = object.__new__(type(self))
-        other.__dict__.update(self.__dict__)
-        other.summary = summary
-        return other
-
 
 def _sub(value, substitutions):
     return _tir()[1].stmt_functor.substitute(value, substitutions)

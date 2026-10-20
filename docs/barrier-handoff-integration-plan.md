@@ -541,3 +541,129 @@ the existing real-source data-slot retiming test reproduced the over-admission.
 The final implementation restricts this identity mapping to local window zero,
 adds a separate uniform-nonzero counterexample, and passes the unchanged
 retiming regression. No baseline or diagnostic expectation was relaxed.
+
+### G2 contribution join implementation boundary
+
+Independent plan review: PASS. The original design already supports multiple
+contributors. This step removes the temporary single-contributor/single-family
+restrictions from the production memory projector; it does not create an
+attention-specific protocol.
+
+Start from the wait's required domain. Check the existing `count_satisfied`
+there, before source lookup; never restrict demand by that predicate to hide
+a missing contribution. For each contributor, reuse the existing occurrence
+lookup for the wait's generation. Preserve that source piece's own frame and
+guard. Alternatives within one contributor are OR; contributors are AND.
+Initial free state remains separate. Transaction byte accounting stays keyed
+by original effects, not the number of joins or observers.
+
+Contract each resulting conjunction with its actual applicability. Periodic
+installation unions integer progressions without enumerating iterations;
+overlapping or repeated intervals cannot fill missing occurrences. A fixed
+point can establish a distance only on that point, never a whole periodic edge.
+
+This checkpoint consumes the common join in the already-migrated production
+path and tests it against actual GQA generations. It does not activate GQA
+until one-shot Q, fixed boundary endpoints and multi-reader gate retirement are
+also integrated. Tests must retain missing-tail/second-contributor diagnostics,
+alternative-family uniqueness, original transaction accounting, repeated waits,
+initial satisfaction and exact finite-domain coverage.
+
+Nonblocking arrivals without an observing successor remain recorded source
+effects (`recorded_no_successor`). They are not initial tokens and do not
+create a completion dependency. Existing observed arrivals retain their
+relations. An actual-IR regression adds an independent, unobserved arrival
+to GEMM and checks that its source effect survives without changing the
+five existing barrier relations.
+
+### G2 finite-domain handoff representation
+
+Independent inspection of the pinned official Program implementation confirms
+that `Dependency` has no applicability interval, while a `Sync` has zero cost
+by default. Signed iteration distances are retained; finite execution clips
+each edge against the legal target iteration range. Consequently, contracting
+a flip into a direct edge is valid only when the contracted relation covers
+the full finite domain of that direct edge, or when a retained stronger
+relation already covers the missing boundary obligation.
+
+The actual V-free source illustrates why a flip may need to remain:
+
+```text
+sum.start(i) -> flip.start(i - 1)    distance -1
+PV.done(j)  -> flip.start(j)        distance  0
+flip.done(j) -> Vcopy.start(j + 2)  distance  2
+```
+
+Both consumers contribute their own issue and completion prerequisites to the
+same flip. The intermediate index must satisfy `0 <= j < N`. Therefore the
+first path reaches Vcopy only from target iteration two onward. Replacing
+that path with an unconditional distance-one edge would incorrectly add
+`sum(0) -> Vcopy(1)`.
+
+The next implementation must preserve necessary zero-work flips in the
+official Program. Existing derived release nodes may be reused only after
+their source ownership, incoming edges and actor order have been checked.
+The old `BufferSlots` lifetime inference must then be retired for the same
+buffer; retaining a node is not permission to retain an independent old
+constraint system. Preserve source barrier identity, slot, generation and
+original contribution provenance. This is a common finite-domain rule, not
+an attention-specific dependency pattern.
+
+For K-free, a fixed first-QK issue prerequisite may be covered by the retained
+QK completion relation at the same actual generation and finite occurrence.
+An operation name alone is insufficient to establish that coverage. This
+section records the next integration design, not completed GQA activation.
+
+The synthetic release actor needs explicit migration as well. Its current
+single-element issue sequence adds a distance-one flip-to-flip ordering edge.
+That is not implied merely by identifying a barrier conjunction. Use an empty
+sequence and no resource for a migrated, purely synthetic flip actor; retain
+the real producer/consumer actor orders. Official steady-state lowering
+accepts signed edge distances; a negative-total-distance cycle remains an
+official scheduling diagnostic and must not be hidden by changing signs.
+
+Before GQA activation, test the following at the public Program/lowered DAG
+boundary:
+
+- Vcopy iteration one does not acquire a spurious sum iteration zero
+  predecessor; iteration two waits for both contributors' actual prerequisites.
+- A late second consumer prevents release; PV issue does not replace PV
+  completion.
+- No synthetic flip-order self-edge or old token lifetime remains after
+  migration.
+- Short loops and the final generation do not introduce nonexistent
+  successors.
+- Retained flips have zero latency and no resource demand; buffer capacity,
+  operation work and the established PV/softmax overlap remain unchanged.
+- The complete graph, not merely each signed edge, is accepted by the official
+  scheduler.
+
+### G2 contribution join validation (2026-10-20)
+
+The isolated remote snapshot passed **221 tests in 687.33 seconds**, with no
+skips or failures, on `tileops-jp`:
+`/tmp/barrier-conjunction-r2.eS49GI/regression.log`. The source artifact was
+`barrier-conjunction-r2.tgz`. The suites cover barrier occurrences, handoffs,
+source interpretation and projection, transaction generations and obligations,
+queue coordinates and wiring, protocols, examples and report schedules.
+The local pure occurrence/handoff suites also passed 42 tests.
+
+Actual GQA memory wait generations resolve through the shared contribution
+join, including the two 128-thread contributions to a 256-arrival free
+barrier. Repeated observation does not consume the contributions or multiply
+transaction obligations. Split source families remain alternatives. Missing
+contributors, incomplete tails, ambiguous source alternatives, duplicate
+intervals with holes and unobserved terminal arrivals have regression tests.
+GEMM, compiler-scheduled GEMM, GQA, GELU and Sum retain their existing model
+estimates; these are model-regression checks, not measured-accuracy claims.
+
+The first remote run found two new test-oracle failures: ordinal sampling had
+created an analyzer without the original CTA parameter ranges. Reusing the
+query context fixed the assertions without selecting a particular CTA or
+changing production semantics. Independent code review also required
+unobserved terminal arrivals to remain recorded rather than causing a global
+refusal; the final snapshot includes that correction and its actual-IR test.
+
+GQA projection activation remains pending. Passing its source-ledger join
+checks is not equivalent to replacing its existing memory/named-barrier
+consumer. The remaining integration follows the finite-domain plan above.

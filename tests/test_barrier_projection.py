@@ -118,6 +118,44 @@ def test_expected_frontier_gap_is_local(gemm, monkeypatch):
 
 
 @needs_tilesight
+def test_real_unobserved_arrival_is_recorded_without_a_dependency(gemm, monkeypatch):
+    from types import SimpleNamespace
+    from tilelang import tvm
+    from test_sync_facts import barrier, call
+    from test_protocols import source_statement
+    from tilesight_for_tilelang.semantics.dependencies import barrier_projection as bp
+    from tilesight_for_tilelang.semantics.dependencies.barrier_input import interpret_barriers
+    monkeypatch.setattr(bp, "interpret_barriers", interpret_barriers)
+    neutral, captured = gemm
+    event = next(e for e in neutral.source_events if protocols.root_effect(e, protocols.ARRIVE))
+    original = source_statement(SimpleNamespace(capture=captured), event)
+    lo, hi = protocols.domain(event)
+    t = tvm.tirx
+    unused = barrier("unused_arrival", 1)
+    added = t.Evaluate(call("tirx.ptx_arrive_barrier", unused[0]))
+    def rewrite(node):
+        if node.same_as(original):
+            return t.SeqStmt([node, added])
+        if isinstance(node, t.SBlock) and "barrier_init" in node.annotations:
+            annotations = dict(node.annotations)
+            counts = dict(annotations["barrier_init"])
+            counts[unused.data] = [t.IntImm("int32", hi-lo)]
+            annotations["barrier_init"] = counts
+            return t.SBlock(node.iter_vars, node.reads, node.writes, node.name_hint,
+                node.body, node.init, list(node.alloc_buffers)+[unused],
+                node.match_buffers, annotations)
+    captured = replace(captured, planned=captured.planned.with_body(
+        t.stmt_functor.ir_transform(captured.planned.body, None, rewrite)))
+    changed = translate(captured, example_request("gemm").bindings)
+    result = emit((changed, captured)).protocol
+    assert result.barrier_projection.status == "recursive_consumed", result.barrier_projection.gaps
+    records = [c for c in result.coverage if c.rule == "recursive_barrier_unobserved_arrival"]
+    assert len(records) == 1
+    assert records[0].treatment == "recorded_no_successor" and not records[0].relations
+    assert len(result.barrier_projection.relations) == 5
+
+
+@needs_tilesight
 def test_unowned_slot_is_not_retired(gemm, monkeypatch):
     from tilesight_for_tilelang.semantics import emission
     original = emission.pipelines

@@ -4,6 +4,7 @@ Channel-specific inverses retain source domains; this module assigns no hardware
 barrier generation and creates no completion/dependency claims.
 """
 from itertools import combinations
+from copy import copy
 
 from .domains import expand_preserving_evaluation
 from .participants import _bounds
@@ -69,6 +70,12 @@ def _parity(expression, context):
 
 
 class _Frame:
+    def in_summary(self, summary):
+        """Change lookup ownership without changing query coordinates/domain."""
+        other = copy(self)
+        other.summary = summary
+        return other
+
     def __init__(self, index, summary, family, channel=None):
         tvm, _ = _tir()
         self.index, self.summary, self.family = index, summary, family
