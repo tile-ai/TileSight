@@ -101,10 +101,14 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
     ordinary = (payload.get("emission") or {}).get("ordinary_data") or {}
     if ordinary:
         columns = ("kind", "source_product", "target_product", "source_site", "target_site",
-                   "launch", "sequence_path", "positions", "events")
+                   "launch", "basis", "scope", "detail", "case", "relation_id", "case_domain",
+                   "source_operand", "target_operand", "intersection",
+                   "source_rounds", "target_rounds", "axis_equations", "events", "status")
         out.append(_csv(directory / "ordinary_dependencies.csv", columns,
-            ([json.dumps(c[k]) if isinstance(c[k], (tuple, list)) else c[k] for k in columns]
-             for c in ordinary.get("consumed", ()))))
+            ([json.dumps(c[k]) if isinstance(c[k], (tuple, list, dict)) else c[k] for k in columns]
+             for c in (
+                 *({**row, "status": "consumed"} for row in ordinary.get("consumed", ())),
+                 *({**row, "status": "empty"} for row in ordinary.get("empty_relations", ()))))))
         out.append(_csv(directory / "ordinary_gaps.csv", ("reason",),
                         ((g,) for g in ordinary.get("gaps", ()))))
     protocol = (payload.get("emission") or {}).get("protocol") or {}
@@ -299,13 +303,17 @@ def render_html(payload: Dict[str, Any]) -> str:
     if ordinary:
         parts.append("<h2>Ordinary data dependencies</h2>")
         parts.append('<p class="muted">Consumed relationships are enforced by the actual '
-                     'TileSight Sequence completion order. No extra scheduling edge or time is added.</p>')
+                     'TileSight structured completion order. No extra scheduling edge or time is added.</p>')
         if ordinary.get("consumed"):
-            parts.append(_table(("kind", "source done", "target start", "Sequence positions"), (
-                (_e(c["kind"]), _e(c["source_site"]), _e(c["target_site"]), _e(c["positions"]))
+            parts.append(_table(("kind", "source done", "target start", "basis / scope", "order / case"), (
+                (_e(c["kind"]), _e(c["source_site"]), _e(c["target_site"]),
+                 _e((c["basis"], c["scope"])), _e((c["detail"], c["case"], c["relation_id"])))
                 for c in ordinary["consumed"])))
             if not payload.get("loops"):
                 parts.append("<p>No analyzable periodic pipeline: this example uses sequential tile operations.</p>")
+        if ordinary.get("empty_relations"):
+            parts.append("<p>Empty iteration domains are recorded separately and are not counted "
+                         "as consumed dependency relationships.</p>")
         if ordinary.get("gaps"):
             parts.append(_table(("Uninterpreted ordinary-data fragment",),
                                 ((_e(g),) for g in ordinary["gaps"])))

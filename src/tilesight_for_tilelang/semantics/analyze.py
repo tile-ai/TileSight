@@ -16,7 +16,7 @@ from .loops import LoopState, escaped_scalars, refers, scalar_writes
 from .structure import extract_structure
 from .provenance import stamp_outputs
 from .collector import EventCollector, freeze
-from .contracts import SourceLoop, BarrierDeclaration, CompilerPipelineSchedule
+from .contracts import SourceLoop, LoopOccurrence, BarrierDeclaration, CompilerPipelineSchedule
 from .operations import _SYNC_CALLS, _REGION_CALLS, _dtype, _elements, _op_name, _count_ops, TILE_FAMILIES, validate_expression, boolean_flag, gemm_clear, call_facts
 
 
@@ -661,10 +661,11 @@ class _Walker:
             body = dict(tree.children)['body']
             statements = tuple(child.source for _, child in body.children) if body.kind == 'sequence' else (body.source,)
             schedule = CompilerPipelineSchedule(statements, annotations)
-        self.source_loop_context = previous + (SourceLoop(tree.source, tree.statement.loop_var,
-                                                         start, extent, execution, selector, schedule),)
+        source_loop = SourceLoop(tree.source, tree.statement.loop_var,
+                                 start, extent, execution, selector, schedule)
+        self.source_loop_context = previous + (source_loop,)
         try:
-            yield
+            yield source_loop
         finally:
             self.source_loop_context = previous
 
@@ -934,7 +935,10 @@ class _Walker:
             self.loop_sites = []
         self.loop_sites.append((tree, start))
         try:
-            with self._environment(state.begin()), self._evidence_loop(tree, start, extent):
+            with self._environment(state.begin()), self._evidence_loop(tree, start, extent) as source_loop:
+                if not hasattr(self, "loop_occurrences"):
+                    self.loop_occurrences = []
+                self.loop_occurrences.append(LoopOccurrence(source_loop, node))
                 self._stmt(tree.child("body"), actor, body)
         finally:
             self.loop_stack.pop()

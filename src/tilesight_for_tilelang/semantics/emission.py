@@ -169,6 +169,8 @@ def annotate_trace(trace, result, emitted):
                 args['ordinary_data_gaps'] = ordinary['gaps']
                 args['ordinary_data_relations'] = [c for c in ordinary['consumed']
                     if source['operation'] in (c['source_site'], c['target_site'])]
+                args['ordinary_empty_relations'] = [c for c in ordinary.get('empty_relations', ())
+                    if source['operation'] in (c['source_site'], c['target_site'])]
             effects = [effect for effect in protocol.get('effects', ())
                        if effect['source_node'] in source['source_nodes']]
             if effects:

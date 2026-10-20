@@ -1466,6 +1466,24 @@ class LoopN:
     state_dependencies: Tuple["StateDependency", ...] = ()
 
 
+@dataclass(frozen=True, eq=False)
+class LoopOccurrence:
+    """Construction identity, not a name/provenance-based loop correspondence."""
+
+    source: SourceLoop
+    neutral: LoopN = field(repr=False)
+
+
+@dataclass(frozen=True, eq=False)
+class LoopEmission:
+    """The neutral occurrence submitted to one public Builder loop call."""
+
+    neutral: LoopN = field(repr=False)
+    launch: str
+    loop_id: str
+    parents: Tuple[Tuple[str, str], ...] = ()
+
+
 @dataclass(frozen=True)
 class StateDependency:
     """An incoming/state read, not a claim that the target can express it."""
@@ -1505,6 +1523,7 @@ class Program:
     source_product_bindings: Tuple[SourceProductBinding, ...] = field(default=(), compare=False)
     queue_interpretation: Optional[QueueInterpretation] = field(default=None, compare=False, repr=False)
     ordinary_interpretation: Optional["OrdinaryInterpretation"] = field(default=None, compare=False, repr=False)
+    loop_occurrences: Tuple[LoopOccurrence, ...] = field(default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1678,6 +1697,7 @@ class EmittedProgram:
     mechanisms: Tuple[Tuple[str, MechanismChoice], ...] = ()
     protocol: Optional["ProtocolResult"] = field(default=None, compare=False)
     ordinary: Optional["OrdinaryProjection"] = field(default=None, compare=False)
+    loop_emissions: Tuple[LoopEmission, ...] = field(default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -1696,23 +1716,39 @@ class OrdinaryInterpretation:
 
 
 @dataclass(frozen=True)
-class SequenceConsumption:
+class OrdinaryConsumption:
     source_key: Tuple[int, int]
     target_key: Tuple[int, int]
     source_site: str
     target_site: str
     launch: str
-    sequence_path: Tuple[Any, ...]
-    source_position: int
-    target_position: int
     kind: str
+    rule: str
+    scope: tuple
+    detail: tuple
+    case: Tuple[int, int]
+    relation_id: int
+    source_iterations: tuple = ()
+    target_iterations: tuple = ()
+    equations: tuple = ()
+    relation: Any = field(default=None, compare=False, repr=False)
+    domain: Any = field(default=None, compare=False, repr=False)
+
+    @property
+    def source_position(self):
+        return self.detail[0] if self.rule == "sequence_completion" else None
+
+    @property
+    def target_position(self):
+        return self.detail[1] if self.rule == "sequence_completion" else None
 
 
 @dataclass(frozen=True)
 class OrdinaryProjection:
-    consumed: Tuple[SequenceConsumption, ...] = ()
+    consumed: Tuple[OrdinaryConsumption, ...] = ()
     gaps: Tuple[str, ...] = ()
     products: Tuple[AggregateProduct, ...] = ()
+    empty: Tuple[OrdinaryConsumption, ...] = ()
 
 
 @dataclass(frozen=True)

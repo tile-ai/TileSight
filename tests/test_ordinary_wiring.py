@@ -190,7 +190,7 @@ def builder_fixture(neutral, emitted):
 
 
 @needs_tilesight
-@pytest.mark.parametrize('mutation', ['missing', 'ambiguous', 'reverse', 'scope', 'global_gap'])
+@pytest.mark.parametrize('mutation', ['missing', 'ambiguous', 'reverse', 'global_gap'])
 def test_missing_or_unordered_actual_targets_do_not_claim_consumption(real, mutation):
     _, neutral, captured, _ = real
     ts = backend.load()
@@ -200,11 +200,10 @@ def test_missing_or_unordered_actual_targets_do_not_claim_consumption(real, muta
         products.clear()
     elif mutation == 'ambiguous':
         neutral = replace(neutral, source_product_bindings=neutral.source_product_bindings * 2)
-    elif mutation in ('reverse', 'scope'):
+    elif mutation == 'reverse':
         launch, = emitted.program.launches
         body = launch.body
-        children = (tuple(reversed(body.children)) if mutation == 'reverse' else
-                    tuple(replace(body, children=(child,)) for child in body.children))
+        children = tuple(reversed(body.children))
         emitted = replace(emitted, program=replace(emitted.program, launches=(
             replace(launch, body=replace(body, children=children)),)))
     else:
@@ -215,6 +214,121 @@ def test_missing_or_unordered_actual_targets_do_not_claim_consumption(real, muta
     assert not result.consumed and result.gaps
     if mutation == 'global_gap':
         assert 'partition_gap' in result.gaps
+
+
+@needs_tilesight
+def test_nested_sequences_consume_relations_without_flattening(real):
+    _, neutral, captured, _ = real
+    ts = backend.load()
+    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    products = builder_fixture(neutral, emitted)
+    launch, = emitted.program.launches
+    body = launch.body
+    nested = replace(body, children=tuple(replace(body, children=(child,)) for child in body.children))
+    changed = replace(emitted, program=replace(emitted.program, launches=(replace(launch, body=nested),)))
+    result = project_ordinary(neutral, changed, ts.sight, products)
+    assert not result.gaps and len(result.consumed) == len(emitted.ordinary.consumed)
+    assert all(c.rule == 'sequence_completion' for c in result.consumed)
+    old, new = (backend.analyze(ts, e.program, backend.arch(ts)) for e in (emitted, changed))
+    assert old.launch('main').kernel_body_s == new.launch('main').kernel_body_s
+
+
+@needs_tilesight
+@pytest.mark.parametrize('trips', [1, 3])
+def test_existing_round_relations_reach_actual_serial_program(real, trips):
+    from tilesight_for_tilelang.semantics.contracts import LoopN, LoopOccurrence, SourceLoop
+    from tilesight_for_tilelang.semantics.dependencies.loops import _relation
+    _, original, captured, _ = real
+    axis = ExecutionAxis(SourceRef(('serial_test',)), tvm.tirx.Var('k', 'int32'), 5, trips, 'temporal')
+    node = LoopN('serial_test', trips, None, body=list(original.items))
+    node._start = 5
+    data = original.ordinary_interpretation
+    cells = []
+    for cell in data.summary.cells:
+        cases = []
+        for case in cell.summary.cases:
+            # Projection fixture: place existing same-round edges in a repeated
+            # body. Loop-closure inference has its own tests; closing the final
+            # root summary would be wrong because its local allocations exited.
+            edges = [_relation(edge, axis, 0, (5, 5 + trips)) for edge in case.transfer.dependencies]
+            if trips > 1:
+                edge = case.transfer.dependencies[0]
+                repeated_write = replace(edge, target=edge.source, kind='WAW')
+                edges.append(_relation(repeated_write, axis, 1, (6, 5 + trips)))
+            cases.append(replace(case, transfer=replace(case.transfer, dependencies=tuple(edges))))
+        cells.append(replace(cell, summary=replace(cell.summary, cases=tuple(cases))))
+    data = replace(data, summary=replace(data.summary, cells=tuple(cells)))
+    assert data.summary.local_complete
+    neutral = replace(original, items=[node], ordinary_interpretation=data,
+        source_product_bindings=tuple(replace(b, canonical_path=(0, 'body') + b.canonical_path)
+                                      for b in original.source_product_bindings),
+        loop_occurrences=(LoopOccurrence(SourceLoop(axis.source, axis.variable, 5, trips), node),))
+    ts = backend.load()
+    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    assert not emitted.ordinary.gaps
+    assert emitted.ordinary.consumed and all(c.source_iterations for c in emitted.ordinary.consumed)
+    if trips > 1:
+        assert any(c.rule == 'serial_iteration_completion' for c in emitted.ordinary.consumed)
+    without = emit_program(replace(neutral, ordinary_interpretation=None), ts.sight,
+                           residency=1, mechanisms=captured.device.mechanisms)
+    a, b = (backend.analyze(ts, e.program, backend.arch(ts)) for e in (emitted, without))
+    assert a.launch('main').kernel_body_s == b.launch('main').kernel_body_s > 0
+    assert {key: op.count for key, op in a.ops.items()} == {key: op.count for key, op in b.ops.items()}
+
+
+@needs_tilesight
+def test_case_identity_survives_deduplication_and_cta_bindings_are_not_ignored(real):
+    from tilesight_for_tilelang.semantics.dependencies.ordinary_coordinates import same_work_instance
+    _, neutral, captured, _ = real
+    data = neutral.ordinary_interpretation
+    cell = data.summary.cells[0]
+    case = cell.summary.cases[0]
+    edge = case.transfer.dependencies[0]
+    assert same_work_instance(edge.source, edge.target, case)
+    axis = next(a for a in edge.target.domain.axes if a.execution == 'coherent_parameter')
+    other = replace(axis, variable=tvm.tirx.Var(str(axis.variable), axis.variable.dtype))
+    domain = replace(edge.target.domain, axes=tuple(other if a is axis else a for a in edge.target.domain.axes))
+    assert not same_work_instance(edge.source, replace(edge.target, domain=domain), case)
+    # Identical ranges/axis identities are insufficient if explicit bindings disagree.
+    left, right = edge.source.domain.expression_context.fork(), edge.target.domain.expression_context.fork()
+    left.vmap[axis.variable] = tvm.tirx.IntImm('int32', 0)
+    right.vmap[axis.variable] = tvm.tirx.IntImm('int32', 1)
+    assert not same_work_instance(
+        replace(edge.source, domain=replace(edge.source.domain, expression_context=left)),
+        replace(edge.target, domain=replace(edge.target.domain, expression_context=right)), case)
+    doubled = replace(cell, summary=replace(cell.summary, cases=cell.summary.cases * 2))
+    neutral = replace(neutral, ordinary_interpretation=replace(
+        data, summary=replace(data.summary, cells=(doubled,) + data.summary.cells[1:])))
+    ts = backend.load()
+    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    assert not emitted.ordinary.gaps
+    assert {c.case for c in emitted.ordinary.consumed if c.case[0] == 0} == {(0, 0), (0, 1)}
+
+
+@needs_tilesight
+def test_same_case_distinct_operand_relations_are_not_deduplicated(real):
+    from tilesight_for_tilelang.semantics.dependencies.ordinary_projection import ordinary_payload
+    _, neutral, captured, _ = real
+    data = neutral.ordinary_interpretation
+    cell = data.summary.cells[0]
+    case = cell.summary.cases[0]
+    edge = case.transfer.dependencies[0]
+    other = replace(edge, target=replace(edge.target, operand=edge.target.operand + 1))
+    case = replace(case, transfer=replace(case.transfer, dependencies=(edge, other)))
+    cell = replace(cell, summary=replace(cell.summary, cases=(case,)))
+    neutral = replace(neutral, ordinary_interpretation=replace(
+        data, summary=replace(data.summary, cells=(cell,))))
+    ts = backend.load()
+    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    assert not emitted.ordinary.gaps and len(emitted.ordinary.consumed) == 2
+    assert {c.relation_id for c in emitted.ordinary.consumed} == {0, 1}
+    assert {c.relation.target.operand for c in emitted.ordinary.consumed} == {
+        edge.target.operand, other.target.operand}
+    payload = ordinary_payload(emitted.ordinary)
+    assert {row['relation_id'] for row in payload['consumed']} == {0, 1}
+    assert {row['target_operand'] for row in payload['consumed']} == {
+        edge.target.operand, other.target.operand}
+    assert all(row['intersection'] for row in payload['consumed'])
 
 
 @needs_tilesight
@@ -235,7 +349,7 @@ def test_every_builder_site_of_a_product_must_precede_consumer(real, after_consu
     first_key = neutral.ordinary_interpretation.products[0].key
     selected = [c for c in result.consumed if c.source_key == first_key]
     if after_consumer:
-        assert not selected and 'ordinary_sequence_endpoints_not_ordered' in result.gaps
+        assert not selected and 'ordinary_sequence_order_reversed' in result.gaps
     else:
         assert len(selected) == 2 and not result.gaps
 

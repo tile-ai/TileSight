@@ -1,7 +1,7 @@
 # Source Result Retention Before Admission Retirement
 
-Status: independently approved plan and code review; final integration
-validation in progress (2026-10-20).
+Status: independently reviewed and committed; integration comparison complete
+(2026-10-20). The historical baseline failure is recorded below.
 Parent: `legacy-refusal-retirement-plan.md`, inventory R1/R3.
 
 ## Why this prerequisite is needed

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .errors import Refusal
 from .semantics.contracts import (Buf, CtaTrips, Op, Program, Slice, EmittedProgram,
-                                 RelationEndpoint, TypedRelation)
+                                 LoopEmission, RelationEndpoint, TypedRelation)
 from .semantics.emission import inject_relations, source_map
 from .semantics.target import copy_mechanisms, mapped_input_descriptor
 
@@ -31,6 +31,7 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     products: Dict[str, Any] = {}
     by_adapter: Dict[str, List[Any]] = {}
     pending_relations: List[Any] = []
+    loop_emissions: List[LoopEmission] = []
     temporary: Dict[str, Any] = {}
 
     def temp(name, shape, dtype):
@@ -160,6 +161,7 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
                 emit(item)
                 continue
             trips = kb.from_work_group() if isinstance(item.trips, CtaTrips) else item.trips
+            loop_emissions.append(LoopEmission(item, "main", item.name, chain))
             with kb.loop(item.name, trips, stages=item.stages) as loop:
                 if item.prologue:
                     with loop.prologue():
@@ -196,7 +198,8 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
                                         scope, distance, rule="normalized_named_barrier_hint", sources=origin.sources,
                                         name="hint:%s->%s" % (last.op_id, first.op_id)))
     official = inject_relations(official, relations, sight)
-    emitted = EmittedProgram(official, sources, tuple(relations), tuple(choices.items()))
+    emitted = EmittedProgram(official, sources, tuple(relations), tuple(choices.items()),
+                             loop_emissions=tuple(loop_emissions))
     if progress is not None:
         from .semantics.emission import emitted_payload
         progress.target_snapshot(attribution=emitted_payload(emitted))

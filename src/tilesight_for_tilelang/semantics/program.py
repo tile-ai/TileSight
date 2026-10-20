@@ -579,4 +579,5 @@ def prepare_program(capture: Capture, walker: _Walker, walked) -> Program:
                    source_events=tuple(walker._events().events),
                    barrier_declarations=tuple(walker._events().declarations),
                    reroll_candidates=tuple(walker.reroll_candidates),
-                   source_product_bindings=walker._events().bindings(items))
+                   source_product_bindings=walker._events().bindings(items),
+                   loop_occurrences=tuple(getattr(walker, "loop_occurrences", ())))
