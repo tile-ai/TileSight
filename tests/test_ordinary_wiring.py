@@ -124,7 +124,7 @@ def test_async_copy_is_not_ordinary_completion(real):
     assert aggregate_leaf(leaf, leaf, (), event)[0] is None
 
 
-def test_interleaved_statements_are_not_lifted_to_whole_tile_order(real):
+def test_repeated_product_invocation_is_not_lifted_twice(real):
     outer, leaf, _, _ = element(real)
     sequence = replace(leaf, kind='sequence', products=(),
                        children=(('a', leaf), ('b', leaf)))
@@ -133,7 +133,7 @@ def test_interleaved_statements_are_not_lifted_to_whole_tile_order(real):
             return sequence
         return replace(node, children=tuple((r, rewrite(c)) for r, c in node.children))
     result = interpret_ordinary(replace(real[3], root=rewrite(outer)))
-    assert any('aggregate_element_nest_is_not_single_product' in g for g in result.gaps)
+    assert 'aggregate_product_invocation_repeated' in result.gaps
     assert not result.products
 
 

@@ -1,6 +1,6 @@
 # Structured Element Projection on the Single Recursive Path
 
-Status: B2.1 approved after independent revision review; B2.2/B2.3 remain
+Status: B2.1 implemented and natively verified after independent revision review; B2.2/B2.3 remain
 proposed and are not approved for implementation.
 Parent: `obsolete-visitor-retirement-plan.md` and B2 in
 `recursive-element-body-plan.md`.
@@ -232,3 +232,46 @@ additional mandatory checks before eliminating lane coordinates:
 B2.2/B2.3 require their own concrete interface/measurement review. This bounded
 approval does not establish recovery of GroupNorm or of the 40 lost complete
 catalog results.
+
+## B2.1 implementation and native verification
+
+`ordinary_input` now projects interpreted element bodies recursively instead
+of requiring one terminal store. It retains source event/product identity,
+scope diagnostics and inactive branches. `element_interchange` checks source
+access relations before eliminating lanes; vocabulary-generated synthetic
+value temporaries remain in work/operand validation but are not treated as
+source-memory declarations. Source views retain the hydration contract of
+contiguous declared storage. RAW/WAR/WAW and noninjective writes are covered.
+The unchanged neutral/official Sequence is a tile-grouping abstraction, not an
+inferred hardware barrier. Failed region projection retains the original tree.
+
+Native evidence in `/tmp/structured-element-b21-r3.W0isPE`:
+
+- `b21-r3.xml`: 102 passed, no skips, 211.30 seconds. This includes structured
+  element tests, role/ordinary projection and four public examples with exact
+  work/protocol/timing references and JSON/HTML/CSV/Perfetto output.
+- `b21-final.xml`: 25 passed, no skips, 2.33 seconds, after strengthening the
+  public dependent-store test to require the actual cross-source `B` RAW in
+  emitted ordinary consumption, rather than any internal RAW edge.
+- Local dependency-limited suite: 240 passed, 730 skipped, 2.68 seconds.
+  These skips are not native verification.
+
+Independent code review identified inactive-branch handling and requested exact
+overlap-conflict and public dependency-consumer assertions. The final version
+includes these corrections, nonzero origins, nested element axes, aliased and
+overlapping views, effects, retained binding gaps and duplicate-invocation
+counterexamples.
+
+Four unchanged catalog cases were rerun under `b21-cases`:
+
+| Case | Result | Evidence / remaining boundary |
+| --- | --- | --- |
+| `gdn-prefill-output-o-bthd-tl-s8192` | Complete | 49.49723428571428 us, identical to `113b992`; all 18 ordered official operation records match in kind/count/FLOPs/executed bytes/traffic. |
+| `groupnorm-no-affine-f16-8192x256` | Partial | Multi-store projection is consumed; the floating binding remains unconsumed, assigned to B2.2. |
+| `adaptive_avg_pool2d_kernel-explicit-f16` | Partial | Private lane coordinates and a temporal loop inside an element region remain explicit gaps. |
+| `gdn-reduce-dh-recurrence-partials-tl-s8192` | Partial | Private lane coordinates and nested temporal loops remain explicit gaps. |
+
+This verifies one recovered frozen case, not a new whole-catalog success total.
+Do not revise the `97b34c4` development scan results or treat the remaining
+three partial cases as accepted coverage. B2.2/B2.3 and the parent goal remain
+unfinished.

@@ -1,7 +1,7 @@
 """Whole-tile ordinary transfers from already aggregated vocabulary products.
 
-Products of one synchronous store in a perfect element nest are lifted as an
-ordered group. Original work and source events stay intact.
+Products retain their source invocation identities. Structured element bodies
+may be grouped by statement only when their source lanes commute.
 """
 from dataclasses import dataclass, replace
 
@@ -180,27 +180,7 @@ class AggregatedSource:
 def _aggregate_source(source, *, elements_only=False):
     records, reasons = [], list(source.reasons)
 
-    def convert(node):
-        axis = _element_axis(node)
-        if axis is not None:
-            axes, leaf = [], node
-            while (current := _element_axis(leaf)) is not None:
-                if leaf.gaps or domain_gaps(leaf.domain):
-                    reason = 'aggregate_element_scope_has_uninterpreted_semantics'
-                    reasons.extend(leaf.gaps + domain_gaps(leaf.domain))
-                    reasons.append(node.source.node_id + ':' + reason)
-                    return replace(node, gaps=node.gaps + leaf.gaps + (reason,))
-                axes.append(current)
-                leaf = leaf.children[0][1]
-            if leaf.children or not leaf.products:
-                reason = 'aggregate_element_nest_is_not_single_product'
-                reasons.append(node.source.node_id + ':' + reason)
-                return replace(node, gaps=node.gaps + (reason,))
-            outer, consumed = node, tuple(axes)
-        elif node.products and not elements_only:
-            leaf, outer, consumed = node, node, ()
-        else:
-            return replace(node, children=tuple((role, convert(child)) for role, child in node.children))
+    def products(leaf, outer, consumed):
         group = len(leaf.products) > 1
         projected, staged = [], []
         event_ids = set()
@@ -218,8 +198,7 @@ def _aggregate_source(source, *, elements_only=False):
                 if result is not None:
                     staged.append(AggregateProduct(key, leaf.source, consumed, product))
             if result is None:
-                reasons.append(leaf.source.node_id + ':' + reason)
-                return replace(node, gaps=node.gaps + (reason,))
+                return leaf, (), (leaf.source.node_id + ':' + reason,)
             projected.append(result)
         # One source expression's vocabulary order, never a same-source join.
         keys = tuple(record.key for record in staged)
@@ -227,16 +206,87 @@ def _aggregate_source(source, *, elements_only=False):
         if (len(event_ids) != 1 or keys != inventory
                 or tuple(k[1] for k in keys) != tuple(range(len(keys)))):
             reason = 'aggregate_product_group_identity_not_exact'
-            reasons.append(leaf.source.node_id + ':' + reason)
-            return replace(node, gaps=node.gaps + (reason,))
-        records.extend(staged)
+            return leaf, (), (leaf.source.node_id + ':' + reason,)
         if not group:
-            return projected[0]
-        return replace(node, kind='sequence', domain=outer.domain, products=(),
+            return projected[0], tuple(staged), ()
+        return replace(leaf, kind='sequence', domain=outer.domain, products=(),
                        product_keys=(), aggregate_basis='',
                        children=tuple((f'product:{key[1]}', child)
                                       for key, child in zip(keys, projected)),
-                       measure=measure_domain(outer.domain))
+                       measure=measure_domain(outer.domain)), tuple(staged), ()
+
+    def element_region(outer):
+        from .element_interchange import interchange_gaps
+        from ..recursive_program import _consumable_branch
+        staged, failures, leaves = [], [], []
+        event_map = {e.event_id: e for values in source.events.values() for e in values}
+
+        def visit(node, axes=()):
+            if node.domain.empty and node.interpretation_status == 'empty':
+                # Selection was already interpreted; no vocabulary work was
+                # emitted for this occurrence. Keep its inactive subtree.
+                return node
+            local = node.gaps + domain_gaps(node.domain)
+            failures.extend(local)
+            if node.interpretation_status != 'interpreted':
+                failures.append('aggregate_element_node_not_interpreted:' + node.source.node_id)
+            if any(event_map[eid].effects for eid in node.event_ids if eid in event_map):
+                failures.append('aggregate_element_effect_not_interchanged:' + node.source.node_id)
+            axis = _element_axis(node)
+            if axis is not None:
+                axes = axes + (axis,)
+            elif node.kind in ('loop', 'selector'):
+                failures.append('aggregate_element_nested_temporal_or_selector:' + node.source.node_id)
+                return node
+            elif node.kind == 'branch':
+                if not _consumable_branch(node):
+                    failures.append('aggregate_element_activation_not_consumed:' + node.source.node_id)
+                    return node
+            elif node.kind not in ('sequence', 'binding', 'block', 'block_realize',
+                                    'attribute', 'identity', 'store', 'evaluate'):
+                failures.append('aggregate_element_structure_not_consumed:' + node.kind)
+                return node
+            if node.products:
+                if node.children:
+                    failures.append('aggregate_element_product_has_children:' + node.source.node_id)
+                    return node
+                result, consumed, gaps = products(node, outer, axes)
+                staged.extend(consumed)
+                failures.extend(gaps)
+                leaves.append((node, axes))
+                return result
+            children = tuple((role, visit(child, axes)) for role, child in node.children)
+            return replace(node, kind='sequence' if axis is not None else node.kind,
+                domain=outer.domain, children=children, measure=measure_domain(outer.domain))
+
+        projected = visit(outer)
+        # Each genuine source invocation must occur once. A duplicated tree
+        # reference must not double its products or silently share accounting.
+        keys = [record.key for record in staged]
+        if len(keys) != len(set(keys)):
+            failures.append('aggregate_product_invocation_repeated')
+        if len(leaves) > 1:
+            failures.extend(interchange_gaps(leaves))
+        if not leaves:
+            failures.append('aggregate_element_region_has_no_products')
+        if failures:
+            failures = tuple(dict.fromkeys(failures))
+            reasons.extend(failures)
+            return replace(outer, gaps=outer.gaps + failures)
+        records.extend(staged)
+        return projected
+
+    def convert(node):
+        if _element_axis(node) is not None:
+            return element_region(node)
+        if node.products and not elements_only:
+            projected, staged, gaps = products(node, node, ())
+            reasons.extend(gaps)
+            if gaps:
+                return replace(node, gaps=node.gaps + gaps)
+            records.extend(staged)
+            return projected
+        return replace(node, children=tuple((role, convert(child)) for role, child in node.children))
 
     root = convert(source.root)
     return AggregatedSource(root, tuple(records), tuple(dict.fromkeys(reasons)))
