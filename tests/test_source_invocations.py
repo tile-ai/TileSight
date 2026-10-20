@@ -141,7 +141,7 @@ def test_loop_classification_is_supplied_before_vocabulary_and_not_replayed():
     k = t.Var("k", "int32")
     tree = extract(t.For(k, 0, 2, t.ForKind.SERIAL, t.Evaluate(0)))
     collector, calls = EventCollector(), []
-    def classify(node):
+    def classify(node, domain):
         calls.append(len(collector.events))
         return "serial_element"
     def vocabulary(node, domain, ancestors):

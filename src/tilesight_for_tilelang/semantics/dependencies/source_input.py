@@ -177,7 +177,7 @@ def source_input(tree, context, collector):
         invocations.append(SourceInvocation(event_id, fork(domain)))
         return collector.original_products.get(event_id, ())
 
-    def classify(node):
+    def classify(node, domain):
         return loop_execution(node, classes.get(node.source, ()))
 
     root = interpret(tree, leaf, domain=root_domain(context), classify_loop=classify)

@@ -150,7 +150,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         binding=node.attribute('thread_binding')
         if binding is not None or node.attribute('kind')==t.ForKind.THREAD_BINDING:
             return physical_axis(node,current,variable,binding,start,extent)
-        execution=classify_loop(node) if classify_loop else (
+        execution=classify_loop(node, _fork(current)) if classify_loop else (
             'parallel_element' if node.attribute('kind')==t.ForKind.PARALLEL else 'temporal')
         if execution not in ('serial_element','parallel_element','temporal','thread'):
             return None,('loop_execution_class_uninterpreted',)

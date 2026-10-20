@@ -50,7 +50,7 @@ def leaf(node, domain):
 
 
 def run_tree(tree):
-    return interpret(tree, leaf, classify_loop=lambda n: 'parallel_element'
+    return interpret(tree, leaf, classify_loop=lambda n, d: 'parallel_element'
         if n.attribute('kind') == t.ForKind.PARALLEL else 'serial_element')
 
 
@@ -116,7 +116,7 @@ def test_nested_parallel_membership_qualifies_all_serial_order(parallel_outer):
     if parallel_outer: specs.reverse()
     for var,kind in reversed(specs): body=t.For(var,0,2,kind,body)
     result=interpret(extract_structure(body),lambda node,domain:(node.source,),
-        classify_loop=lambda n:'serial_element' if n.attribute('kind')==t.ForKind.SERIAL else 'parallel_element')
+        classify_loop=lambda n,d:'serial_element' if n.attribute('kind')==t.ForKind.SERIAL else 'parallel_element')
     nodes=list(leaves(result))
     for x,y,p,q,a,b in product(range(2),repeat=6):
         answer=precedes(nodes[a],nodes[b],{i:x,j:p},{i:y,j:q})

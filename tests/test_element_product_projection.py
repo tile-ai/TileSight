@@ -132,7 +132,9 @@ def test_temporal_coordinates_remain_symbolic_outside_element_group():
     index = k * 16 + i
     _, source = collect(w, t.For(k, 0, 3, t.ForKind.SERIAL,
         t.For(i, 0, 16, t.ForKind.PARALLEL,
-            t.BufferStore(b, t.BufferLoad(a, [index]) + t.FloatImm("float32", 1), [index]))))
+            t.BufferStore(b, t.BufferLoad(a, [index]) + t.FloatImm("float32", 1), [index]))),
+        classify_loop=lambda node, domain: "temporal"
+            if node.attribute("loop_var").same_as(k) else "parallel_element")
     result = interpret_ordinary(source)
     assert not result.gaps, result.gaps
     assert len(result.products) == 3

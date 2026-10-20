@@ -1,6 +1,6 @@
 # Recursive Element Classification and Structured Consumption
 
-Status: independently reviewed; B2-A approved for implementation.
+Status: B2-A implemented and independently reviewed; later slices remain planned.
 Parent: `recursive-element-body-plan.md`.
 
 ## Final responsibility split
@@ -141,3 +141,35 @@ The independent plan review approved B2-A after explicitly preserving Parallel,
 excluding implicit accumulation from the first classification slice, and
 requiring storage-identity-aware recurrence checks. B2-B/C and the public
 cutover still require their own concrete plans and reviews.
+
+## B2-A verification
+
+The read-only classifier is shared by recursive vocabulary intake. It checks
+original as well as substituted reads so known buffer contents cannot erase a
+recurrence candidate. Symbolic index simplification prevents cancelled axes
+from being mistaken for varying writes. Unresolved pointer views remain
+temporal, not a new global refusal.
+
+Native TileLang validation:
+
+- Final focused classification and integration bundle: 100 passed, 4.54 s.
+- Expanded bundle: 614 passed and one obsolete fixture failed, 477.30 s.
+  The fixture tested temporal-coordinate preservation but implicitly relied on
+  the former default classification. Independent review approved making its
+  temporal premise explicit while retaining every original assertion.
+- Final corrected projection and classifier files: 43 passed, 3.31 s,
+  no skips. Production code did not change between the expanded run and this
+  verification. This is combined evidence, not a claim of one all-green
+  expanded run.
+- Local environment: 220 passed and 612 skipped, 2.68 s. Dependency-related
+  skips do not count as native validation.
+
+Real internal intake collected GEMM 6 products/53 events, GQA 65/167,
+GELU 3/14 and Sum 5/17. GEMM/GQA still retain registration diagnostics for
+layout and barrier initialization. Ordinary aggregation of GELU and Sum
+projected all products without local transfer gaps; physical obligations
+still prevent a complete-summary claim.
+
+The public entry has not switched. These results do not establish increased
+catalog coverage or retirement of the old traversal. The next bounded plan is
+`recursive-ordinary-consumption-plan.md`.

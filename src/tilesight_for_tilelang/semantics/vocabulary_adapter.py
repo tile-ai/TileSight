@@ -31,7 +31,9 @@ class VocabularyAdapter:
     """Leaf/scope callbacks accepted by collect_source and hydrate_source."""
 
     def __init__(self, vocabulary):
+        from .element_loops import ElementLoopClassifier
         self.vocabulary = vocabulary
+        self.classify_loop = ElementLoopClassifier(vocabulary._control_store)
         self.launch_axes = {}
         self.axis_names = {}
         self.definitions = []

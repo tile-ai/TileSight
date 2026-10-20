@@ -24,7 +24,8 @@ def nodes(root):
 def collect(walker, statement, *, classify_loop=None):
     adapter = VocabularyAdapter(walker)
     result = collect_source(extract_structure(statement), walker.env, walker._events(),
-                            adapter.leaf, scope=adapter.scope, classify_loop=classify_loop)
+                            adapter.leaf, scope=adapter.scope,
+                            classify_loop=classify_loop or adapter.classify_loop)
     return adapter, result
 
 

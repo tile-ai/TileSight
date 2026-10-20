@@ -44,7 +44,7 @@ def test_nested_elements_effective_ranges_and_order(kind):
     i,j=t.Var('i','int32'),t.Var('j','int32')
     statement=t.For(i,0,8,kind,t.For(j,0,5,t.ForKind.PARALLEL,
         t.IfThenElse(t.And(i>=2,i<5),t.SeqStmt([t.Evaluate(0),t.Evaluate(1)]),None)))
-    root=tree(statement,classifier=lambda n:'serial_element' if n.attribute('kind')==t.ForKind.SERIAL else 'parallel_element')
+    root=tree(statement,classifier=lambda n,d:'serial_element' if n.attribute('kind')==t.ForKind.SERIAL else 'parallel_element')
     a,b=list(leaves(root))
     assert a.measure.logical_elements==15 and a.measure.physical_threads is None
     assert scale_work(a.measure,2,'per_element').value==30
@@ -56,7 +56,7 @@ def test_nested_elements_effective_ranges_and_order(kind):
 def test_actual_thread_binding_leader_complement_and_scope_exit(form):
     tid=t.Var('arbitrary_name','int32')
     statement=t.SeqStmt([thread(tid,8,t.IfThenElse(tid==0,t.Evaluate(0),t.Evaluate(1)),form=form),t.Evaluate(2)])
-    root=tree(statement,classifier=lambda n:'temporal')
+    root=tree(statement,classifier=lambda n,d:'temporal')
     a,b,c=list(leaves(root))
     assert [n.measure.physical_threads for n in (a,b,c)]==[1,7,None]
     assert a.domain.axes[-1].physical_tag=='threadIdx.x'
