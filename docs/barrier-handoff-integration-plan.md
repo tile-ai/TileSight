@@ -223,7 +223,7 @@ functions, without a new tree walk.
 - GEMM: six addressed cohorts (full/free across three slots); six wait
   assignments, two original TMA copies, no memory/transaction association gaps.
   Slot visit totals are 43, 43 and 42, not three equal rounded counts.
-- GQA: eleven cohorts including named barriers; seventeen memory wait
+- GQA: eleven cohorts including named barriers; eighteen memory wait
   assignments and four original TMA copies, no memory/transaction association
   gaps. Free cohorts retain two contributions of 128 threads each. The Q
   one-shot handoff is separate from K/V rings.
@@ -249,3 +249,78 @@ and byte-account preservation, and check unresolved associations remain visible.
 Then bind operations through source-product identity and the established
 canonical-loop mappings, contract the handoffs and install them into actual
 Program. The source table alone is not a migrated scheduling consumer.
+
+### Next integration boundary: GEMM-shaped WS handoffs
+
+Select by the resolved structure (addressed barriers, temporal coordinates and
+actual source products), never by kernel name. Start with the frozen GEMM's
+single temporal producer/consumer shape; the broader GQA mapping follows.
+
+For each memory family:
+
+1. Join source arrival occurrences and copy association cases to the same
+   symbolic generation. Reuse occurrence inverses; do not enumerate iterations
+   or reconstruct generations from parity alone. Association is not completion:
+   consume the cohort's existing `count_satisfied` on each projected domain and
+   account for all original expected-byte additions against matching completion
+   payloads. Initially project known paired implicit TMA effects. Extra explicit
+   expectations, unknown amounts and residual domains remain local unresolved
+   facts unless their completion is accounted for; they cannot disappear from
+   the conjunction. This is local accounting, not a new general solver.
+2. Resolve original owners through queue bindings, neutral source-product
+   bindings and actual Builder sites. Map their iterations through the existing
+   canonical-loop mapping. Carry slot/condition/finite-domain applicability.
+3. Incoming legs include every required copy completion and the ordered arrival
+   frontier. A later issue before arrival can matter even when the earlier
+   asynchronous copy has already finished. For free handoffs, use the existing
+   queue's observed completion plus the actor's arrival frontier, not a generic
+   "consumer loop finished" event.
+4. Outgoing legs target the actual work frontier following the corresponding
+   wait. Do not discard a barrier constraint because that frontier reads a
+   different buffer: explicit blocking is meaningful independently of RAW.
+5. Combine source-domain cases only when their union covers the target
+   relation's finite applicability. Initial free waits record source-state
+   satisfaction; they do not require a producer at a negative iteration.
+6. Install resulting relations into Program. Remove the superseded buffer-slot
+   lifetime and legacy channel consumer for migrated handoffs together.
+   Generated release gates can be removed only after all their consumers and
+   provenance/report references have been accounted for. Record migration
+   ownership of original effects and lifetimes before changing either scheduling
+   or validation consumers. Preserve nonmigrated uses of the same storage.
+   A selected but unresolved handoff stays diagnostic: no silent legacy fallback
+   and no fallthrough to the old final unchecked-effect refusal.
+
+The existing queue projection currently consults the channel arrival witness
+map. Replace that map's source with the same barrier/queue association; do not
+run legacy `verify_channels` as a prerequisite to the replacement. The new
+witness must retain source occurrence, generation and canonical applicability,
+not just the old set of operation IDs. Equal IDs from different iterations are
+not interchangeable.
+
+Acceptance must assert source-derived A/B completion to MMA at distance zero
+and MMA completion to both subsequent writes at the actual stage distance,
+initial-state coverage, actual Program dependencies, and absence of the old
+consumer for the migrated family. Unrelated ordinary data dependencies,
+compiler-scheduled non-WS GEMM, named barriers and nonmigrated protocols must
+remain unchanged. This endpoint projection needs its own pre-implementation
+review; source-family assembly alone does not authorize a production cutover.
+Additional tests cover an explicit unmatched expected-byte addition, a selected
+unresolved effect remaining diagnostic, and a queue release witness with the
+correct operation ID but a mismatched generation.
+
+### Source-family assembly result (2026-10-20)
+
+Independent code review: PASS. The final isolated remote snapshot passed all
+104 tests in 167.47 seconds (handoff contraction, real-example family assembly,
+transaction obligations and memory generations), with no skips.
+
+The first run passed 103 tests and failed one manually transcribed GQA count:
+the actual eighteen wait associations had been recorded as seventeen. The
+correct decomposition is Q=2, K-ready=6, V-ready=6, K/V-free=4. The final test
+also checks the nine memory families' wait counts, not only the total.
+No product logic was changed to address that test failure.
+
+The assembler stores one queue reference and one existing transaction ledger;
+per-family views preserve original object identities and predicates. It is not
+called by production scheduling yet. The next Program cutover plan above has
+passed its separate independent pre-implementation review.

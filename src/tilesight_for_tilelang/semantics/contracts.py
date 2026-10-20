@@ -1597,6 +1597,32 @@ class BarrierHandoffRelations:
     gaps: Tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, eq=False)
+class BarrierInterpretation:
+    """One source ledger, sharing the queue's inventory and owner bindings."""
+
+    queue: QueueInterpretation
+    transactions: TransactionObligations
+
+    @property
+    def memory(self) -> MemoryGenerations:
+        return self.transactions.generations.memory
+
+
+@dataclass(frozen=True, eq=False)
+class MemoryHandoffFamily:
+    """View of one addressed symbolic cohort; cases are not extra executions.
+
+    Arrival contributions and count expressions remain on cohort. Byte
+    obligations remain on BarrierInterpretation.transactions, keyed by original
+    association identity. Named cohorts are not memory families.
+    """
+
+    cohort: BarrierCohortCandidate
+    waits: Tuple[SyncGenerationAssignment, ...]
+    transaction_cases: Tuple[Tuple[TransactionSourceAssociation, TransactionSourceCase], ...]
+
+
 @dataclass(frozen=True)
 class EmittedSource:
     launch: str
