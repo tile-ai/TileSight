@@ -49,8 +49,11 @@ implementation has been committed; its final focused suite passed 412 tests in
    `middle-ir-transaction-handoff-plan.md`). Source-bounded, per-reference
    transaction-generation association subsequently passed 874 parser tests
    in 339.20 seconds and independent code review (see
-   `middle-ir-transaction-generation-plan.md`). Whole-copy association,
-   byte-obligation closure and handoff/reuse in D3 remain to be implemented
+   `middle-ir-transaction-generation-plan.md`). Whole-source association
+   and relational byte-obligation collection subsequently passed 901 parser
+   tests in 410.44 seconds and independent code review (see
+   `middle-ir-transaction-obligations-plan.md`). Completion observation,
+   transaction closure and handoff/reuse in D3 remain to be implemented
    and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,

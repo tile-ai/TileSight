@@ -5,7 +5,9 @@ shared arithmetic extraction and queue-prefix interpretation passed regression
 and independent code review. Per-cell completion cuts, source-group relations
 and factored collective-owner requirements are implemented and reviewed.
 Original TMA transaction identity and payload facts are also implemented and
-reviewed. Transaction-generation closure and addressed handoff remain open.
+reviewed, followed by source-bounded generation associations and whole-source
+relational byte obligations. Transaction completion observation and addressed
+handoff remain open.
 This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
 participant cells, addressed memory/named associations and unique operation
 owners are inputs, not new parsers or alternative production paths.
@@ -419,3 +421,26 @@ Independent code review passed. The complete parser regression in
 339.20 seconds**. The focused 23-test suite passed in 25.81 seconds and in an
 independent 20.38-second run. See `middle-ir-transaction-generation-plan.md`
 for source-coordinate tests and the reviewed association boundary.
+
+## 14. Whole-source byte-obligation checkpoint
+
+Slice B2 joins B1 references over the original possible-issuer support.
+It does not elect again within participant cells or duplicate payloads across
+alternative witnesses. Each original source has one association and one
+ledger row per obligation kind. Explicit expected-byte additions remain
+separate from implicit copy pairs.
+
+Known alternatives are unioned before cell coverage is intersected. Only
+established incompatible generations contribute conflicts; a missing-knowledge
+reference is not negative evidence. Original source conditions, initialization
+epochs, residual regions and diagnostics remain present.
+
+Independent code review passed. The full regression in
+`/tmp/transaction-obligations-r2.d1zdwL` passed **901 tests, no skips, in
+410.44 seconds**. The focused 27-test suite passed in 76.06 seconds, and
+independently in 75.08 seconds; an additional 56-coordinate independent probe
+passed. See `middle-ir-transaction-obligations-plan.md`.
+
+The ledger describes obligations per original dynamic source instance.
+It does not sum all generations, observe actual byte completion, establish
+protocol reachability or complete Program/report acceptance.

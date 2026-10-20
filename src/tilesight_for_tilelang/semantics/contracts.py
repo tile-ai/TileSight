@@ -627,6 +627,16 @@ class SyncContribution:
 
 
 @dataclass(frozen=True)
+class SyncIssuerSupport:
+    """Original election support, not a cell-local election or completion set."""
+    effect: SyncEffect = field(compare=False)
+    count: Optional[int] = None
+    warp_axis: Optional[ExecutionAxis] = field(default=None, compare=False)
+    warp_period: Optional[int] = None
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class TransactionAmount:
     """Bytes per source occurrence, not per loop or a generation closure."""
     expression: Any = field(default=None, compare=False)
@@ -1030,6 +1040,47 @@ class TransactionGenerations:
     facts: TransactionFacts = field(compare=False)
     memory: MemoryGenerations = field(compare=False)
     references: Tuple[TransactionGenerationReference, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class TransactionIssuerCell:
+    participants: ParticipantBox
+    references: Tuple[TransactionGenerationReference, ...] = ()
+
+
+@dataclass(frozen=True)
+class TransactionSourceCase:
+    cohort: BarrierCohortCandidate = field(compare=False)
+    generation: Any = field(compare=False)
+    condition: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class TransactionSourceAssociation:
+    transaction: Any = field(compare=False)
+    support: SyncIssuerSupport
+    references: Tuple[TransactionGenerationReference, ...] = ()
+    cells: Tuple[TransactionIssuerCell, ...] = ()
+    cases: Tuple[TransactionSourceCase, ...] = ()
+    residual: Any = field(default=None, compare=False)
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TransactionByteObligation:
+    """One row per original source/kind; not observed completion or new work."""
+    association: TransactionSourceAssociation
+    kind: str
+    endpoint: Optional[SyncEffect] = field(compare=False)
+    amount: TransactionAmount
+
+
+@dataclass(frozen=True)
+class TransactionObligations:
+    generations: TransactionGenerations = field(compare=False)
+    associations: Tuple[TransactionSourceAssociation, ...] = ()
+    obligations: Tuple[TransactionByteObligation, ...] = ()
     gaps: Tuple[InterpretationGap, ...] = ()
 
 

@@ -1,8 +1,8 @@
 """Issuer cardinalities and symbolic slot visits, not barrier generation matching."""
 
-from math import gcd
+from math import gcd, prod
 
-from ..contracts import SyncContribution, SlotVisit, SlotVisits
+from ..contracts import SyncContribution, SyncIssuerSupport, SlotVisit, SlotVisits
 from .domains import constant, domain_gaps, resolve
 from .participation import measure_domain
 from .participants import _bounds
@@ -36,19 +36,28 @@ def _separated(left, right):
     return False
 
 
-def contribution(effect, inventory):
-    """Count the original active set; never re-elect on a participant cell."""
+def executing_thread_support(effect):
+    """An explicit instruction executes on its original participating threads."""
+    measure = measure_domain(effect.domain)
+    reasons = measure.gaps
+    if not reasons and measure.physical_threads is None:
+        reasons = ('sync_physical_population_not_interpreted',)
+    return SyncIssuerSupport(effect, measure.physical_threads, gaps=reasons)
+
+
+def issuer_support(effect, inventory):
+    """Interpret the original election once, retaining possible issuer lanes."""
     def gap(reason):
-        return SyncContribution(effect, gaps=(reason,))
+        return SyncIssuerSupport(effect, gaps=(reason,))
     measure = measure_domain(effect.domain)
     if measure.gaps:
-        return SyncContribution(effect, gaps=measure.gaps)
+        return SyncIssuerSupport(effect, gaps=measure.gaps)
     if effect.domain.empty:
-        return SyncContribution(effect, 0)
+        return SyncIssuerSupport(effect, 0)
     if measure.physical_threads is None:
         return gap('sync_physical_population_not_interpreted')
     if effect.contribution == 'each_participating_thread':
-        return SyncContribution(effect, measure.physical_threads)
+        return SyncIssuerSupport(effect, measure.physical_threads)
     if effect.contribution != 'canonical_warp_mod_ceil_scope32_then_elect_active_lane':
         return gap('sync_contribution_rule_not_interpreted')
     # A partitioned branch is one source instruction, not several elections.
@@ -74,10 +83,46 @@ def contribution(effect, inventory):
         return gap('elected_leader_scope_not_interpreted')
     lo, hi = _bounds(effect.domain, physical[0])
     if hi <= lo:
-        return SyncContribution(effect, 0)
+        return SyncIssuerSupport(effect, 0)
     period = (scope + 31) // 32
     first, last = lo // 32, (hi - 1) // 32
-    return SyncContribution(effect, last // period - (first - 1) // period)
+    return SyncIssuerSupport(effect, last // period - (first - 1) // period,
+                             physical[0], period)
+
+
+def contribution(effect, inventory):
+    """Compatibility count API; cells never create additional elections."""
+    support = issuer_support(effect, inventory)
+    return SyncContribution(effect, support.count, support.gaps)
+
+
+def issuer_lane_cardinality(support, box):
+    """Potential issuer lanes inside a box; not the number of elections."""
+    if support.gaps or support.count is None:
+        return None
+    domain = support.effect.domain
+    if domain.empty or support.count == 0:
+        return 0
+    axes = tuple(a for a in domain.axes if a.execution == 'thread')
+    if len(axes) != len(box.axes) or any(
+            sum(a is b for b in box.axes) != 1 for a in axes):
+        return None
+    widths = []
+    for axis in axes:
+        original = _bounds(domain, axis)
+        selected = next(r for a, r in zip(box.axes, box.intervals) if a is axis)
+        if original is None:
+            return None
+        lo, hi = max(original[0], selected[0]), min(original[1], selected[1])
+        if lo >= hi:
+            return 0
+        if axis is support.warp_axis:
+            period = 32 * support.warp_period
+            prefix = lambda n: (n // period) * 32 + min(n % period, 32)
+            widths.append(prefix(hi) - prefix(lo))
+        else:
+            widths.append(hi - lo)
+    return prod(widths)
 
 
 def slot_visits(expression, axis, domain, slot_count):

@@ -1,7 +1,8 @@
 # Addressed TMA Transactions and Tile Handoff
 
-Baseline: `23af312`. Status: Slice A implemented, independently reviewed and
-validated. Slices B and C require their subsequent detailed plan reviews.
+Baseline: `23af312`. Status: Slices A, B1 and B2 implemented, independently
+reviewed and validated. Completion observation and C require subsequent
+detailed plan reviews.
 The two mandatory plan refinements were incorporated before implementation.
 This continues D3 of `middle-ir-async-handoff-plan.md`.
 
@@ -111,6 +112,12 @@ This slice does not assign a transaction generation, validate a complete
 protocol, add workload, emit dependency edges or alter timing.
 
 ### B. Transaction-to-generation relations
+
+The detailed B1 plan and validation are in
+`middle-ir-transaction-generation-plan.md`. B2's whole-source association
+and relational byte obligations are in
+`middle-ir-transaction-obligations-plan.md`. Neither record claims physical
+completion or a returning wait solely from equal byte amounts.
 
 Prepare a further detailed plan using the output of A before implementing B.
 Required constraints for that plan:
