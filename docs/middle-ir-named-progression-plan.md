@@ -269,4 +269,44 @@ local isolated candidate by SHA-256 before integration.
 This checkpoint does not establish no-overtake, initial progress, a closed named
 certificate, asynchronous completion or kernel latency. The finite progression
 graph and joint certificate checks in section 4, followed by D3 and production
-cutover, remain mandatory.
+cutover, remain mandatory. Section 9 records the subsequent named-closure step.
+
+## 9. Named progression implementation checkpoint
+
+`named_generations.resolve_named_generations` now consumes the retained source
+relations. For each cohort it builds a finite ancestor closure containing every
+named prerequisite, checks count alignment and required release availability,
+and checks all simultaneously active zero-distance cycles. Physical participant
+coordinates cannot be used to make a cross-role cycle appear mutually exclusive;
+coherent parameters remain shared conditions.
+
+Every actual contributing arrival has its own no-overtake obligation. The
+backward graph uses only `(cohort, generation shift)` states at shifts zero and
+one, with each intervening guard and count-support predicate evaluated at that
+state's actual shifted coordinate. The final arrival may be a pending tail;
+every intervening completion must be count-supported. A failed dependent closure
+does not discard an independently closed ancestor or unrelated component.
+
+Central contracts retain the witnesses, original families, closed cohort sets
+and source relations. Raw candidates are not mutated. All resulting generation
+assignments are relative to separately preserved non-named prerequisites; this
+does not establish asynchronous operation completion or whole-kernel liveness.
+
+Independent code review passed **48 tests in 50.66 seconds**. An additional
+independent three-role physical count/blocked-PC executor tested 30 protocols;
+the four certified protocols, each under five schedules, matched all 300
+observed arrivals without an incorrect generation or blocked termination.
+The clean remote candidate `/tmp/named-generations-r2.AeNcfN` passed **734 parser
+regression tests in 181.72 seconds, with no skips** (the previous 706 plus 28 new
+tests). Tested source and central-contract SHA-256 hashes matched the local
+isolated candidate before integration.
+
+Frozen GQA has one joint certificate for both named cohorts and nine associated
+arrival families, retaining four blocking families and the final nonblocking
+pending contribution. GEMM, GELU and Sum have no invented named associations.
+
+The new suite covers the frozen examples, one/billion-round blocking loops,
+two/three/four-role feedback rings, nonzero origins, same-printed-name axes,
+coherent alternative orders, missing primes, uncontrolled contributors,
+unavailable final completions and misaligned/unclosed supporting cohorts.
+The final production/report and numerical acceptance gate remains open.

@@ -26,14 +26,15 @@ implementation has been committed; its final focused suite passed 412 tests in
    D2c.2b source-occurrence ordinal inverses passed 640 parser regression tests
    and independent review (section 5.1 of that plan);
    D2c.2c memory-generation correspondence passed 681 parser regression tests
-   and independent review (section 5.2 of that plan); named progression and
-   asynchronous completion closure remain to be implemented. Shared
+   and independent review (section 5.2 of that plan). Shared
    arrival/release occurrence lookup passed 686 tests and independent review
    (see `middle-ir-named-progression-plan.md`); this does not establish named
    progression by itself. Named release/arrival source-precondition extraction
    passed 706 parser regression tests and independent review (section 8 of
    that plan). No-overtake, initial progress and closed named certificates
-   remain to be implemented before D3 handoff.
+   subsequently passed 734 parser regression tests and independent review
+   (section 9). Asynchronous completion and addressed handoff/reuse in D3
+   remain to be implemented and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production

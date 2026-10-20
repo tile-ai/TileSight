@@ -757,7 +757,7 @@ class SyncCohortCandidates:
 
 @dataclass(frozen=True)
 class SyncGenerationAssignment:
-    """Original memory wait and its symbolic release generation; -1 is initial."""
+    """Original endpoint and symbolic generation; memory -1 is an initial token."""
     family: SyncEventFamily = field(compare=False)
     cohort: BarrierCohortCandidate = field(compare=False)
     generation: Any = field(compare=False)
@@ -817,6 +817,34 @@ class NamedSourceRelations:
     relations: Tuple[NamedReleasePrecondition, ...] = field(default=(), compare=False)
     blocking: Tuple[NamedBlockingEndpoint, ...] = field(default=(), compare=False)
     unresolved: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class NamedNoOvertakeWitness:
+    """Guarded source path from the preceding completion to this arrival."""
+    family: SyncEventFamily = field(compare=False)
+    cohort: BarrierCohortCandidate = field(compare=False)
+    ordinal: Any = field(compare=False)
+    domain: Any = field(compare=False)
+    condition: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class NamedProgressionCertificate:
+    """Closed named-control association, relative to external prerequisites."""
+    cohorts: Tuple[BarrierCohortCandidate, ...] = field(compare=False)
+    assignments: Tuple[SyncGenerationAssignment, ...] = field(compare=False)
+    relations: Tuple[NamedReleasePrecondition, ...] = field(compare=False)
+    witnesses: Tuple[NamedNoOvertakeWitness, ...] = field(compare=False)
+
+
+@dataclass(frozen=True)
+class NamedGenerations:
+    sources: NamedSourceRelations = field(compare=False)
+    certificates: Tuple[NamedProgressionCertificate, ...] = field(default=(), compare=False)
+    assignments: Tuple[SyncGenerationAssignment, ...] = field(default=(), compare=False)
+    unassociated: Tuple[SyncEventFamily, ...] = field(default=(), compare=False)
     gaps: Tuple[InterpretationGap, ...] = ()
 
 
