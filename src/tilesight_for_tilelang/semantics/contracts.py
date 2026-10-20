@@ -627,6 +627,42 @@ class SyncContribution:
 
 
 @dataclass(frozen=True)
+class TransactionAmount:
+    """Bytes per source occurrence, not per loop or a generation closure."""
+    expression: Any = field(default=None, compare=False)
+    per_issuer_bytes: Any = field(default=None, compare=False)
+    issuer_count: Optional[int] = None
+    aggregate_bytes: Any = field(default=None, compare=False)
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CopyTransaction:
+    """One original copy with distinct implicit expect/completion endpoints."""
+    effect: SyncEffect = field(compare=False)
+    owner: Optional[OperationOwner] = field(default=None, compare=False)
+    expectation: Optional[SyncEffect] = field(default=None, compare=False)
+    completion: Optional[SyncEffect] = field(default=None, compare=False)
+    amount: TransactionAmount = field(default_factory=TransactionAmount)
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ExplicitTransactionExpectation:
+    effect: SyncEffect = field(compare=False)
+    amount: TransactionAmount = field(default_factory=TransactionAmount)
+
+
+@dataclass(frozen=True)
+class TransactionFacts:
+    inventory: SyncInventory = field(compare=False)
+    participants: ParticipantTransfer = field(compare=False)
+    copies: Tuple[CopyTransaction, ...] = ()
+    expectations: Tuple[ExplicitTransactionExpectation, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class SlotVisit:
     """Exact residue-class visits in original temporal coordinates."""
     axis: ExecutionAxis

@@ -4,7 +4,8 @@ Baseline: `df5871e`. Status: D3a design approved by independent review;
 shared arithmetic extraction and queue-prefix interpretation passed regression
 and independent code review. Per-cell completion cuts, source-group relations
 and factored collective-owner requirements are implemented and reviewed.
-Addressed transaction handoff remains open.
+Original TMA transaction identity and payload facts are also implemented and
+reviewed. Transaction-generation closure and addressed handoff remain open.
 This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
 participant cells, addressed memory/named associations and unique operation
 owners are inputs, not new parsers or alternative production paths.
@@ -181,11 +182,15 @@ relations. There is no global completeness/admission flag and no new cost.
 
 ## 5. Addressed transactions and data handoff
 
-Bind TMA expectations and copy completions to the D2 per-slot arrival cursor
-and established wait generation. Multiple copies may contribute bytes to one
-generation. Expected transaction bytes are not arrival counts and are not
-multiplied by all participating threads. Preserve elected issuers and deduplicate
-references to one original issued copy, not distinct copy operations.
+Bind TMA expectations and copy completions through source-order boundaries and
+established wait generations; a per-slot arrival cursor alone is not sufficient.
+Multiple copies may contribute bytes to one generation. Expected transaction
+bytes are not arrival counts. Implicit TMA expectations use the actual elected
+issuer domain, not participant reference cells or all producer threads.
+Explicit expect instructions use their own execution domain and byte-add
+semantics. Deduplicate references to one original issued copy, not distinct
+copy operations. See `middle-ir-transaction-handoff-plan.md` for the next
+bounded implementation and review sequence.
 
 Apply the pinned payload conversion rule to interpreted destination regions and
 dtype metadata. Explicit expect-byte operands remain separate obligations.
@@ -383,3 +388,16 @@ claimed by this checkpoint.
 
 The complete parser regression passed in `/tmp/queue-owners-r3.Q31CbI`:
 **822 passed, no skips, 341.86 seconds**.
+
+## 12. Original transaction fact checkpoint
+
+Slice A of `middle-ir-transaction-handoff-plan.md` preserves original copy
+identity, pairs implicit expect/completion endpoints and interprets payload
+bytes independently of arrival counts. Explicit expectations retain their
+own execution multiplicity. No generation is assigned by this fact layer.
+
+Independent code review passed. The complete regression in
+`/tmp/transactions-r3.09gnx6` passed **851 tests, no skips, in 313.80 seconds**.
+The focused 29-test suite separately passed in 14.30 seconds and in an
+independent 18.67-second run. FP4 conversion is tested as a pure payload rule,
+not as a kernel capture unsupported by the installed FFI.
