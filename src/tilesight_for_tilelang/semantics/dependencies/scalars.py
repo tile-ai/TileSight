@@ -6,6 +6,7 @@ from ...errors import Refusal
 from ..loops import escaped_scalar_addresses, escaped_scalars, scalar_writes
 from .domains import constant, resolve
 from .regions import _same, _true
+from .evaluation_scope import scope_for
 
 
 def eligible(buffer, context):
@@ -88,7 +89,8 @@ def store_exit(node, domain):
             value,reason=None,'scalar_store_not_interpreted:'+error.code
         if not reason:
             result=context.fork()
-            result.assign_scalar(stmt.buffer,value,evaluation_scope=node.source)
+            result.assign_scalar(stmt.buffer,value,evaluation_scope=scope_for(domain),
+                                 provenance=stmt.value)
             return result,()
     reason=node.source.node_id+':'+reason
     return invalidate(context,(stmt.buffer,),reason),(reason,)

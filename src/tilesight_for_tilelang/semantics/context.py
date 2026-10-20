@@ -91,9 +91,10 @@ class ExpressionContext:
             child.vmap[operand.variable] = operand.symbol
         return child
 
-    def _definition(self, value, scope):
+    def _definition(self, value, scope, provenance=None):
         return EvaluationDefinition(self.subst(value, capture=True, preserve_evaluation=True, symbolic=True),
-                                    tuple(self.ranges.items()), self.definition_refs(value), scope)
+                                    tuple(self.ranges.items()),
+                                    self.definition_refs(value if provenance is None else provenance), scope)
 
     @contextmanager
     def lexical_scope(self):
@@ -108,10 +109,10 @@ class ExpressionContext:
             self.definitions.update(definitions)
             self.vmap = bindings
 
-    def bind_value(self, var: Any, value: Any, *, evaluation_scope=None) -> None:
+    def bind_value(self, var: Any, value: Any, *, evaluation_scope=None, provenance=None) -> None:
         if str(var.dtype) == "handle":
             raise Refusal("ADDRESS_BINDING_UNSUPPORTED", "pointer-valued lexical bindings require address-preserving alias semantics")
-        definition = self._definition(value, evaluation_scope)
+        definition = self._definition(value, evaluation_scope, provenance)
         self.vmap[var] = definition.value
         self.definitions[var] = definition
 
@@ -122,9 +123,9 @@ class ExpressionContext:
         self.scalar_buffers[buffer.data] = buffer
         return buffer.data
 
-    def assign_scalar(self, buffer: Any, value: Any, *, evaluation_scope=None) -> None:
+    def assign_scalar(self, buffer: Any, value: Any, *, evaluation_scope=None, provenance=None) -> None:
         key = self.scalar(buffer)
-        definition = self._definition(value, evaluation_scope)
+        definition = self._definition(value, evaluation_scope, provenance)
         self.loads[key] = definition.value
         self.definitions[key] = definition
         self.unknown_loads.pop(key, None)

@@ -88,6 +88,7 @@ class EffectiveDomain:
     predicates: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     empty: bool = False
     gaps: Tuple[str, ...] = ()
+    selections: Tuple["SelectorBinding", ...] = ()
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,12 @@ class SelectorBinding:
 
 
 @dataclass(frozen=True)
+class BindingOutput:
+    variable: Any = field(compare=False, repr=False)
+    definition: Any = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True)
 class RecursiveNode:
     """Structured products, not a new flattened execution history."""
 
@@ -158,6 +165,7 @@ class RecursiveNode:
     selection: Optional[SelectorBinding] = None
     aggregate_basis: str = ""
     interpretation_status: str = "retained"
+    binding_output: Optional[BindingOutput] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

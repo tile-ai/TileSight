@@ -305,3 +305,56 @@ collection, recursive domains and scalar/selector state, ordinary and protocol
 wiring, all four primary examples, progress retention and report schedules.
 Local full tests passed 220 and skipped 500 without the native dependencies.
 Public entry replacement and full-catalog coverage gains remain unclaimed.
+
+## Unified definition ownership checkpoint
+
+Plan independently approved. The recursive route uses one immutable
+`scope_for(domain)` contract for definition creation and vocabulary use.
+It captures original execution axes, effective ranges, selected-slot bindings
+and predicates, not statement position or mutable scalar values. Variables
+compare by original identity; expressions compare structurally; range-map
+insertion order is irrelevant. Only literal true predicates are removed:
+facts proved under a narrowed execution range must not erase real guards.
+
+Selected-slot bindings are retained in EffectiveDomain even after their loop
+axis is eliminated. Successful lexical bindings expose a lightweight
+variable/actual-definition output on RecursiveNode. A standalone binding
+passes its already computed lexical context to the next sibling once; scoped
+bindings retain existing exit rules. No definition is reconstructed in
+population: `binding_context` installs the recorded pair in an entry-context
+fork and reports absence explicitly.
+
+ExpressionContext accepts optional raw provenance when binding a validated,
+expanded value. Parents are captured from that original RHS before the
+destination is overwritten. Scalar assignment uses the same contract.
+Default callers retain their current behavior. The old Walker's scope remains
+temporary until public cutover and is not substituted for the new contract.
+
+Validation covers creation count, alias parent identity, frozen scalar
+versions, scoped shadowing, distinct invocation domains, selectors, scratch
+installation without rebinding, and actual definition-domain consumers.
+Existing guards and lane-range constraints are not weakened by this patch.
+
+Independent code review identified diagnostic propagation lost when removing
+the second standalone-binding evaluation. The continuation now carries both
+the original child context and its localized gaps. Pointer and unresolved
+binding tests cover the subsequent sibling. The reviewer approved the
+corrected implementation.
+
+The corrected native regression bundle passed 384 tests in 439.31 seconds,
+without skips. It covers definition ownership, expression domains, source
+scope/hydration/invocation metadata, recursive scalar/selector/recurrence
+state, ordinary/queue/barrier wiring, the four primary examples, progress
+retention and report schedules. Local full tests passed 220 and skipped 514
+because the native dependencies are unavailable locally.
+
+The initial focused run had one test-construction failure from using LetStmt
+on the pinned TileLang version; the test now covers its actual Bind/SBlock
+form and the existing body-scoped structure contract separately. An earlier
+regression run was deliberately terminated with exit 143 after the code-review
+correction superseded it; it is not counted as validation. The final r3 log
+and exit code are retained in the remote integration checkout.
+
+No public-entry replacement or new full-catalog coverage is claimed by this
+checkpoint. The next reviewed step is recorded in
+`recursive-vocabulary-adapter-plan.md`.

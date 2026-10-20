@@ -7,12 +7,13 @@ the existing StatementNode tree remains the sole structural input.
 from dataclasses import replace
 
 from ..context import ExpressionContext
-from ..contracts import EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
+from ..contracts import BindingOutput, EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
                       partition, resolve, restrict, with_range as _range)
 from .participation import THREAD_TAGS, measure_domain
 from .regions import _same
 from . import recurrences, scalars, selectors
+from .evaluation_scope import scope_for
 
 
 CTA_TAGS = ('blockIdx.x', 'blockIdx.y', 'blockIdx.z')
@@ -56,13 +57,14 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 value,current.expression_context.vmap)
             nested.expression_context.definitions[variable]=None
             return replace(nested,expression_context=scalars.evaluation_exit(node,nested.expression_context,(value,)),
-                gaps=nested.gaps+('pointer_binding_retained_for_escape_inventory',))
+                gaps=nested.gaps+('pointer_binding_retained_for_escape_inventory',)), None
         bound, reason = resolve(value, current)
         if reason:
             return replace(nested,expression_context=scalars.evaluation_exit(node,nested.expression_context,(value,)),
-                gaps=nested.gaps + ('lexical_value_not_interpreted:' + reason,))
-        nested.expression_context.bind_value(node.attribute('var'), bound)
-        return nested
+                gaps=nested.gaps + ('lexical_value_not_interpreted:' + reason,)), None
+        nested.expression_context.bind_value(variable, bound,
+            evaluation_scope=scope_for(current), provenance=value)
+        return nested, BindingOutput(variable, nested.expression_context.definitions[variable])
 
     def scope_gaps(node,current):
         """One admission classification shared by visit and may-effect inventory."""
@@ -192,6 +194,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
     def visit(node, current, path):
         children, products, gaps, measure, selection = [], (), (), None, None
         status = 'interpreted'
+        binding_output = None
         outgoing=current.expression_context.fork()
         kind = node.kind
         def wrapped(nested, excluded=()):
@@ -227,10 +230,12 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 child_path = path + (OccurrenceOrder('sequence', node.source, position),)
                 parsed,child_exit=visit(child,_fork(sequence_context),child_path)
                 children.append((role,parsed))
-                sequence_context=replace(sequence_context,expression_context=scalars.export(
-                    sequence_context.expression_context,child_exit))
                 if child.kind == 'binding' and not child.children:
-                    sequence_context = bind(child, sequence_context)
+                    sequence_context=replace(sequence_context,expression_context=child_exit.fork(),
+                        gaps=tuple(dict.fromkeys(sequence_context.gaps+parsed.gaps)))
+                else:
+                    sequence_context=replace(sequence_context,expression_context=scalars.export(
+                        sequence_context.expression_context,child_exit))
             outgoing=scalars.export(current.expression_context,sequence_context.expression_context)
         elif kind == 'loop':
             axis,gaps=loop_axis(node,current)
@@ -244,7 +249,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     nested.expression_context,affected,'selector_may_modify_control'))
                 selection=selectors.recognize(node,axis,current,probe,opaque_scope=opaque)
                 if selection is not None:
-                    nested=_fork(current)
+                    nested=replace(_fork(current),selections=current.selections+(selection,))
                     nested.expression_context.vmap[axis.variable]=selection.value
                     nested.expression_context.definitions[axis.variable]=None
                     body,child_exit=visit(node.child('body'),nested,path)
@@ -303,9 +308,12 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     if not arm.empty:exits.append(child_exit)
             outgoing=scalars.merge(current.expression_context,exits)
         elif kind == 'binding':
-            nested = bind(node, current)
+            nested, binding_output = bind(node, current)
             gaps = nested.gaps
-            children,outgoing = wrapped(nested)
+            if node.children:
+                children,outgoing = wrapped(nested)
+            else:
+                outgoing=nested.expression_context.fork()
         elif kind in ('store', 'evaluate'):
             # Empty domains preserve the node but never invoke executable work.
             measure = measure_domain(current)
@@ -325,7 +333,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         # to execute under a guessed context. No flattening on this route.
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
                              tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node,
-                             interpretation_status=status),outgoing
+                             interpretation_status=status,binding_output=binding_output),outgoing
 
     return visit(tree, initial, ())[0]
 
