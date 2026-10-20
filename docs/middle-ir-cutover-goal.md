@@ -4,6 +4,27 @@ Baseline commit: `59f528d`. Status: active. The approved B1, B2a and B2b1
 implementation has been committed; its final focused suite passed 412 tests in
 49.02 seconds. Unrelated worktree experiments are not part of this baseline.
 
+## Current acceptance priority (2026-10-20)
+
+The user explicitly separated CTA-internal pipeline correctness from CTA
+execution-environment estimation. The current milestone is accepted only after
+all four frozen examples pass their applicable pipeline checks; individual
+queue/projector checkpoints are progress, not separate completion milestones.
+
+Validate operation/work accounting, source-to-Program identities, same-iteration
+and loop-carried dependencies, synchronization handoff/reuse, permitted overlap,
+and prologue/drain handling. Inspect the actual Program/analyze results and
+lowered schedule; report-only annotations do not count as consumed relationships.
+For serial examples, verify the applicable sequence/dependency structure rather
+than inventing a periodic pipeline.
+
+Keep residency and other CTA execution-environment assumptions unchanged during
+this milestone. Record them and whole-kernel latency, but do not tune them or use
+agreement with measured whole-kernel latency as this milestone's acceptance
+criterion. Occupancy accuracy and cross-CTA composition belong to a subsequent
+validation layer. This clarification takes precedence over the broad numerical
+gate below for the current pipeline milestone.
+
 ## Ordered milestones
 
 1. Normalize finite slot-selection loops into dependent slot coordinates.

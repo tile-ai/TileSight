@@ -881,11 +881,45 @@ class QueueInterpretation:
 
 
 @dataclass(frozen=True)
+class QueueOccurrenceMapping:
+    """Source occurrence to an actual canonical loop operation, not new work."""
+    key: Tuple[int, int]
+    target_path: Tuple[Any, ...]
+    target_loop: Tuple[Any, ...]
+    kind: str
+    source_axis: Any = field(compare=False)
+    source_interval: Optional[Tuple[int, int]]
+    iteration: Any = field(compare=False)
+    offset: int
+    target_interval: Tuple[int, int]
+    provenance: str = "identity_retained"
+
+
+@dataclass(frozen=True)
+class QueueBoundaryWitness:
+    launch: str
+    scope: tuple
+    source: str
+    target: str
+    distance: int
+    interval: Tuple[int, int]
+    source_key: Tuple[int, int]
+    target_key: Tuple[int, int]
+    waits: Tuple[SourceRef, ...]
+    provenance: str
+    kind: str = "source_fixed"
+    frontier: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class QueueProjection:
     status: str
     sources: Tuple[SourceRef, ...]
     reason: str = ""
     relations: Tuple["TypedRelation", ...] = ()
+    mappings: Tuple[QueueOccurrenceMapping, ...] = ()
+    fixed_coverage: Tuple[QueueBoundaryWitness, ...] = ()
+    template_extensions: Tuple[QueueBoundaryWitness, ...] = ()
 
 
 @dataclass(frozen=True)

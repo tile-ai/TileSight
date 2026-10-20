@@ -358,6 +358,7 @@ def project_boundaries(index):
                            tuple(freeze(binding.operation) for _, binding, _ in template), tuple(mappings), n, m, tuple(changes),
                            tuple(snapshot_at(candidate.before, path) for path in source_products
                                  if len(path) == 1 and path[0] < before_i and path in retained)))
+    index.boundary_projections = tuple(projections)
     return tuple(projections)
 
 
@@ -393,6 +394,8 @@ class ProtocolIndex:
         self.relations = []
         self.coverage = {}
         self.boundary_iterations = {}
+        self.boundary_projections = ()
+        self.queue_fixed_coverage = []
         self.serial_orders = []
         def serial(region):
             if isinstance(region, sight.Sequence):
@@ -1212,7 +1215,9 @@ def verify_groups(index, arrivals):
             return True
         return False
     plans, projections = [], []
-    for events in streams.values():
+    # Fixed boundary occurrences establish point witnesses before the retained
+    # body is considered. This changes projection order, not source issue order.
+    for events in sorted(streams.values(), key=lambda es: temporal_loop(es[0]) is not None):
         if not any(wgmma_wait(e) is not None or root_effect(e, {"tl.wait_wgmma", "tl.warpgroup_wait"}) for e in events):
             continue
         owner = temporal_loop(events[0])
@@ -1297,6 +1302,13 @@ def supplement(neutral, emitted, sight):
 def protocol_payload(result):
     if result is None:
         return None
+    def boundary_limitation(projection):
+        extensions = [w for q in result.queue_projections for w in q.template_extensions
+                      if w.provenance == projection.actor+':'+projection.policy]
+        notes = ["Template-prefix completion approximation at iteration 0: %s.done -> %s.start; "
+                 "the actual first frontier is %s. This is not an exact source edge."
+                 % (w.source,w.target,w.frontier) for w in extensions]
+        return " ".join([projection.limitation]+notes)
     def fact(value):
         if hasattr(value, 'fields') and hasattr(value, 'kind'):
             return {'type': value.kind, **{name: fact(item) for name, item in value.fields
@@ -1316,6 +1328,21 @@ def protocol_payload(result):
                               "executed_elements": a["executed_elements"]} for a in snapshot_accesses(snapshot)]}
     return {"queue_projection": [{"status": p.status, "reason": p.reason,
                 "sources": [s.node_id for s in p.sources],
+                "occurrence_mappings": [{"source_product": m.key, "target_path": m.target_path,
+                    "target_loop": m.target_loop, "kind": m.kind,
+                    "source_loop": m.source_axis.source.node_id if m.source_axis is not None else None,
+                    "source_interval": m.source_interval, "target_iteration": str(m.iteration),
+                    "target_interval": m.target_interval, "provenance": m.provenance}
+                    for m in p.mappings],
+                "fixed_point_coverage": [{"kind": w.kind, "source": w.source, "target": w.target,
+                    "distance": w.distance, "interval": w.interval, "source_product": w.source_key,
+                    "target_product": w.target_key, "waits": [s.node_id for s in w.waits],
+                    "provenance": w.provenance} for w in p.fixed_coverage],
+                "template_extensions": [{"kind": w.kind, "source": w.source, "target": w.target,
+                    "actual_frontier": w.frontier, "distance": w.distance, "interval": w.interval,
+                    "source_product": w.source_key, "target_product": w.target_key,
+                    "waits": [s.node_id for s in w.waits], "provenance": w.provenance}
+                    for w in p.template_extensions],
                 "relations": [r.name for r in p.relations]} for p in result.queue_projections],
             "effects": [{"event_id": c.event_id, "effect_index": c.effect_index, "treatment": c.treatment,
                           "source_node": c.source_node, "call": c.call,
@@ -1324,7 +1351,7 @@ def protocol_payload(result):
             "compiler_pipeline_schedules": [{"source_loop": p.source_loop, "iterations": p.iterations,
                 "statements": p.statements, "async_stages": p.async_stages, "completion_obligations": p.relations,
                 "coordinate_rule": p.coordinate_rule, "limitation": p.limitation} for p in result.compiler_schedules],
-            "boundary_approximations": [{"actor": p.actor, "policy": p.policy, "limitation": p.limitation,
+            "boundary_approximations": [{"actor": p.actor, "policy": p.policy, "limitation": boundary_limitation(p),
                 'scheduling_policy': 'default_macro_boundary_projection_not_literal_source_trace',
                 'source_initializations': [work(s) for s in p.source_initializations],
                 'source_first': [work(s) for s in p.source_first], 'source_last': [work(s) for s in p.source_last],

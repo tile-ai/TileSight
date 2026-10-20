@@ -6,8 +6,10 @@ No queue counting or wait-limit interpretation is repeated in this module.
 """
 from copy import copy
 
-from ..contracts import LoopN, QueueProjection
+from ..contracts import QueueProjection, QueueBoundaryWitness
 from .participants import _bounds
+from .queue_coordinates import (occurrence_mapping, mapped_distance,
+                                full_interval_covered, template_prefix_witness)
 
 
 def _same_occurrence(requirement, observer):
@@ -80,17 +82,23 @@ def _plan(index, events):
         if key in original_products:
             return None, 'recursive_queue_conditional_product_join_pending'
         original_products.add(key)
-        binding = index.bindings.get(key)
+        matches = [b for b in index.by_event.get(key[0], ()) if
+                   (b.event_id, b.product_index) == key] if key is not None else []
+        binding = matches[0] if len(matches) == 1 else None
         if binding is None or binding.operation.kind != 'gemm':
             return None, 'recursive_queue_original_product_not_retained'
         if len(binding.sites) != 1 or not binding.first.in_pipeline:
             return None, 'recursive_queue_target_scope_not_projected'
-        path = binding.canonical_path
-        loop = index.nodes.get(path[:-2]) if len(path) == 3 and path[-2] == 'body' else None
-        if (len(requirement.coordinates) != 1 or not isinstance(loop, LoopN) or
-                type(loop.trips) is not int or loop.trips != requirement.coordinates[0][0].extent or
-                binding.operation.window != 0):
+        mapping = occurrence_mapping(index, binding)
+        if mapping is None:
             return None, 'recursive_queue_canonical_iteration_mapping_pending'
+        if mapping.kind == 'fixed_boundary':
+            if requirement.coordinates:
+                return None, 'recursive_queue_fixed_source_has_loop_coordinates'
+        elif (len(requirement.coordinates) != 1 or
+              requirement.coordinates[0][0].source != mapping.source_axis.source or
+              not requirement.coordinates[0][0].variable.same_as(mapping.source_axis.variable)):
+            return None, 'recursive_queue_source_axis_mapping_mismatch'
         observers = []
         for cell in requirement.cells:
             if cell.gaps or len(cell.observers) != 1:
@@ -141,8 +149,18 @@ def project_queue_epoch(index, events, release_cover):
     # A local copy keeps an unsupported projection entirely transactional.
     staged = copy(index)
     staged.relations, staged.coverage = list(index.relations), dict(index.coverage)
+    staged.queue_fixed_coverage = list(getattr(index, 'queue_fixed_coverage', ()))
+    fixed_begin = len(staged.queue_fixed_coverage)
     begin = len(staged.relations)
     pending, waiting, previous = [], [], None
+    mappings = {}
+    extensions = []
+
+    def mapping(binding):
+        value = occurrence_mapping(staged, binding)
+        if value is not None:
+            mappings[value.key] = value
+        return value
 
     def record_waits(relations):
         for event in waiting:
@@ -156,16 +174,70 @@ def project_queue_epoch(index, events, release_cover):
         return (source.last.in_pipeline and target.first.in_pipeline and
                 source.last.chain == target.first.chain and source.last.launch == target.first.launch)
 
+    def project_frontier(target, event, next_iteration=False):
+        products = sorted(staged.by_event.get(event.event_id, ()), key=lambda b: b.product_index)
+        target_maps = [mapping(b) for b in products]
+        target_map = target_maps[0] if target_maps and all(m is not None for m in target_maps) else None
+        if target_map is not None and any(
+                (m.target_loop, m.kind, m.offset, m.target_interval) !=
+                (target_map.target_loop, target_map.kind, target_map.offset, target_map.target_interval)
+                for m in target_maps):
+            return None, 'recursive_queue_frontier_coordinates_disagree'
+        relations = []
+        for source in pending:
+            source_map = mapping(source)
+            if source_map is None:
+                return None, 'recursive_queue_source_coordinates_missing'
+            if source_map.kind == 'fixed_boundary':
+                if next_iteration:
+                    return None, 'recursive_queue_fixed_iteration_recurrence_pending'
+                if target_map is None:
+                    # Drained work can be consumed by the actual loop exit.
+                    # This is not a point witness for a body periodic relation.
+                    a, b = source.last, target.first
+                    if (a.launch == b.launch and a.chain[:-1] == b.chain[:-1] and
+                            a.chain and b.chain and a.chain[-1][0] == b.chain[-1][0] and
+                            (a.chain[-1][1], b.chain[-1][1]) == ('body', 'epilogue') and
+                            source_map.offset == staged.nodes[source_map.target_loop].trips-1 and
+                            staged.completion_covers(source, target, 0)):
+                        continue
+                    return None, 'recursive_queue_fixed_exit_not_represented'
+                distance = mapped_distance(source_map, target_map)
+                if distance is None or not staged.completion_covers(source, target, distance):
+                    return None, 'recursive_queue_fixed_relation_not_represented'
+                staged.queue_fixed_coverage.append(QueueBoundaryWitness(
+                    source.last.launch, source.last.chain, source.last.op.op_id,
+                    target.first.op.op_id, distance, source_map.target_interval,
+                    source_map.key, target_map.key, tuple(w.source for w in waiting), source_map.provenance))
+                continue
+            if target_map is None or not compatible(source, target):
+                return None, 'recursive_queue_successor_scope_pending'
+            distance = mapped_distance(source_map, target_map, next_iteration=next_iteration)
+            if distance is None or distance < 0:
+                return None, 'recursive_queue_iteration_relation_pending'
+            interval = (max(source_map.target_interval[0], target_map.target_interval[0]-distance),
+                        min(source_map.target_interval[1], target_map.target_interval[1]-distance))
+            fixed = [x.interval for x in staged.queue_fixed_coverage
+                     if (x.launch,x.scope,x.source,x.target,x.distance) ==
+                     (source.last.launch,source.last.chain,source.last.op.op_id,target.first.op.op_id,distance)]
+            if not full_interval_covered(staged.nodes[source_map.target_loop].trips, distance, interval, fixed):
+                extension = template_prefix_witness(staged, source, products[0], distance, interval)
+                if extension is None or not full_interval_covered(
+                        staged.nodes[source_map.target_loop].trips,distance,interval,fixed+[extension.interval]):
+                    return None, 'recursive_queue_periodic_interval_not_covered'
+                extensions.append(extension)
+            relations.append(staged.edge(source, target, distance=distance,
+                rule='recursive_wgmma_loop_completion' if next_iteration else 'recursive_wgmma_wait_completion',
+                witnesses=tuple(w.event_id for w in waiting)+(event.event_id,)))
+        return tuple(relations), ''
+
     for event in events:
         if staged.by_event.get(event.event_id):
             target = group_frontier(staged, event)
             if pending:
-                if any(not compatible(s, target) for s in pending):
-                    return QueueProjection('legacy_retained', sources, 'recursive_queue_successor_scope_pending')
-                relations = tuple(staged.edge(source, target,
-                    distance=target.window-source.operation.window,
-                    rule='recursive_wgmma_wait_completion',
-                    witnesses=tuple(w.event_id for w in waiting)+(event.event_id,)) for source in pending)
+                relations, reason = project_frontier(target, event)
+                if relations is None:
+                    return QueueProjection('legacy_retained', sources, reason)
                 record_waits(relations)
                 pending, waiting = [], []
             previous = target
@@ -197,14 +269,14 @@ def project_queue_epoch(index, events, release_cover):
                 return QueueProjection('legacy_retained', sources,
                                        'recursive_queue_iteration_prefix_projection_pending')
         target = group_frontier(staged, first)
-        if any(not compatible(s, target) for s in pending):
-            return QueueProjection('legacy_retained', sources, 'recursive_queue_iteration_scope_pending')
-        relations = tuple(staged.edge(source, target,
-            distance=1+target.window-source.operation.window,
-            rule='recursive_wgmma_loop_completion',
-            witnesses=tuple(w.event_id for w in waiting)) for source in pending)
+        relations, reason = project_frontier(target, first, next_iteration=True)
+        if relations is None:
+            return QueueProjection('legacy_retained', sources, reason)
         record_waits(relations)
     index.relations[:] = staged.relations
     index.coverage.clear()
     index.coverage.update(staged.coverage)
-    return QueueProjection('recursive_consumed', sources, relations=tuple(staged.relations[begin:]))
+    index.queue_fixed_coverage = staged.queue_fixed_coverage
+    return QueueProjection('recursive_consumed', sources, relations=tuple(staged.relations[begin:]),
+        mappings=tuple(mappings.values()), fixed_coverage=tuple(staged.queue_fixed_coverage[fixed_begin:]),
+        template_extensions=tuple(extensions))

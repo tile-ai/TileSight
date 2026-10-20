@@ -31,7 +31,7 @@ def test_real_finite_protocol_accounts_occurrences(name,count,relations):
         assert all(p.status == 'recursive_consumed' for p in result.queue_projections)
     if name=='gqa':
         assert Counter(r.rule for r in result.relations)=={
-            'free_arrival_issue_frontier':4,'wgmma_wait_completion':4,'named_finite_boundary_closure':2}
+            'free_arrival_issue_frontier':4,'recursive_wgmma_wait_completion':4,'named_finite_boundary_closure':2}
         assert sorted(r.distance for r in result.relations if r.rule=='free_arrival_issue_frontier')==[-1,-1,1,1]
         payload=protocol_payload(result)
         assert len(payload['boundary_approximations'])==2
@@ -155,7 +155,7 @@ def test_gqa_eight_constraints_and_two_boundary_closures_keep_steady_prediction(
         excluded={r.name for r in p.emitted.protocol.relations if r.rule in rules}
         body=replace(loop.body,dependencies=tuple(d for d in loop.body.dependencies if d.name not in excluded))
         return replace(official,launches=(replace(launch,body=replace(loop,body=body)),))
-    old=without({'free_arrival_issue_frontier','wgmma_wait_completion','named_finite_boundary_closure'})
+    old=without({'free_arrival_issue_frontier','recursive_wgmma_wait_completion','named_finite_boundary_closure'})
     eight=without({'named_finite_boundary_closure'})
     arch=backend.arch(p.tilesight)
     timings=[backend.analyze(p.tilesight,q,arch).launch('main').kernel_body_s for q in (old,eight,official)]
@@ -273,6 +273,7 @@ def test_protocol_reports_preserve_source_occurrences_and_schedule(tmp_path):
         assert any(a['source_operation']['accesses'] for a in boundary['source_first'])
     rendered=render_html(payload)
     assert 'Synchronization evidence' in rendered and 'Boundary model assumptions' in rendered
+    assert 'Template-prefix completion approximation at iteration 0' in rendered
     assert 'tl.wait_wgmma' in rendered
     paths=write_tables(payload,tmp_path)
     assert {'effects.csv','boundary_assumptions.csv'} <= {path.name for path in paths}
@@ -283,6 +284,9 @@ def test_protocol_reports_preserve_source_occurrences_and_schedule(tmp_path):
     for before,after in zip(old['traceEvents'],trace['traceEvents']):
         assert {k:v for k,v in before.items() if k!='args'} == {k:v for k,v in after.items() if k!='args'}
     assert any(e.get('args',{}).get('adapter_boundary_assumptions') for e in trace['traceEvents'])
+    assert any('Template-prefix completion approximation' in a['limitation']
+               for e in trace['traceEvents']
+               for a in e.get('args',{}).get('adapter_boundary_assumptions',()))
 
 
 @needs_tilesight
