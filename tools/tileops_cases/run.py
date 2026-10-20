@@ -84,7 +84,7 @@ def model_worker(args) -> int:
                              "traceback": traceback.format_exc()[-4000:]})
     result["seconds"] = round(time.time() - started, 2)
     write_json(args.output / "result.json", result)
-    return 0 if result["status"] == "complete" else 3 if result["status"] == "refused" else 2
+    return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
 
 
 def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float) -> dict:
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
             parser.error("model needs exactly one --case")
         result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error")}, default=str))
-        return 0 if result["status"] == "complete" else 3 if result["status"] == "refused" else 2
+        return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
     return coverage(args)
 
 

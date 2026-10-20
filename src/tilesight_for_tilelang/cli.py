@@ -1,6 +1,6 @@
 """``tilesight-tilelang-source``: profile one kernel and write the report.
 
-Exit status: 0 complete, 3 refused (the report names the missing fact),
+Exit status: 0 complete, 3 refused or partial (the report names the missing fact),
 2 failed (bad arguments or an unexpected error; the JSON records it).
 """
 
@@ -105,7 +105,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if arguments.report_dir:
         write_bundle(profile, arguments.report_dir)
     if profile.status != "complete":
-        print("refused: %(code)s: %(message)s" % profile.refusal, file=sys.stderr)
+        print(profile.status + ": %(code)s: %(message)s" % profile.refusal, file=sys.stderr)
         return 3
     print("%s: %.2f us" % (profile.payload()["launch"]["symbol"], profile.estimate.kernel_body_s * 1e6))
     return 0

@@ -69,10 +69,13 @@ class _Region:
 
 
 class _Walker:
-    def __init__(self, func: Any, capture: Capture, bindings: Mapping[str, Any]) -> None:
+    def __init__(self, func: Any, capture: Capture, bindings: Mapping[str, Any], *, progress=None) -> None:
         self.tirx = _tirx()
         self.func = func
         self.structure = extract_structure(func.body)
+        self.progress = progress
+        if progress is not None:
+            progress.source_tree(self.structure)
         self.capture = capture
         contents = {name: value for name, value in bindings.items() if not isinstance(value, int)}
         bindings = {name: value for name, value in bindings.items() if isinstance(value, int)}
@@ -682,6 +685,9 @@ class _Walker:
         start = len(out)
         previous = getattr(self, "_source", None)
         self._source = node.source
+        progress = getattr(self, "progress", None)
+        if progress is not None:
+            progress.visit(node.source, "entered")
         try:
             with self._event(node, actor) as event_id:
                 self._validate_site(node, actor)
@@ -704,6 +710,14 @@ class _Walker:
                 if event_id is not None:
                     stamp_outputs(out[start:], node.source)
                     self._events().finish(event_id, out[start:])
+        except Refusal as error:
+            if progress is not None:
+                progress.visit(node.source, "interrupted")
+                progress.interrupt(error.payload(), node.source)
+            raise
+        else:
+            if progress is not None:
+                progress.visit(node.source, "completed")
         finally:
             self._source = previous
         stamp_outputs(out[start:], node.source)

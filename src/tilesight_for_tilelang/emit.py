@@ -19,7 +19,9 @@ def build(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: 
 
 
 def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mechanisms: Tuple[str, ...] = (),
-                 metadata: Optional[Dict[str, Any]] = None) -> EmittedProgram:
+                 metadata: Optional[Dict[str, Any]] = None, progress=None) -> EmittedProgram:
+    if progress is not None:
+        progress.enter("target_emission")
     choices = copy_mechanisms(program, mechanisms)
     kb = sight.KernelBuilder("main", grid=dict(program.grid), threads=program.threads, residency=residency,
                              metadata=dict(metadata or {}))
@@ -179,6 +181,11 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
         units = sight.WorkUnits(groups=tuple((gid, sight.WorkGroup(loop_trip_counts=trips)) for gid, trips in program.work_groups),
                                 order=tuple(sight.WorkRun(gid, count) for gid, count in program.work_order))
     official = kb.program(name="kernel", work_units=units)
+    if progress is not None:
+        progress.target_snapshot(
+            sites=[{"launch": s.launch, "operation": s.op.op_id, "kind": type(s.op).__name__}
+                   for s in official.op_sites()], emission_finished=False)
+        progress.enter("target_attribution")
     # Capture Builder-derived reader attribution before adding adapter gates.
     sources = source_map(official, products, sight)
     relations = []
@@ -190,7 +197,18 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
                                         name="hint:%s->%s" % (last.op_id, first.op_id)))
     official = inject_relations(official, relations, sight)
     emitted = EmittedProgram(official, sources, tuple(relations), tuple(choices.items()))
+    if progress is not None:
+        from .semantics.emission import emitted_payload
+        progress.target_snapshot(attribution=emitted_payload(emitted))
+        progress.enter("protocol_supplementation")
     from .semantics.protocols import supplement
     emitted = supplement(program, emitted, sight)
+    if progress is not None:
+        progress.target_snapshot(attribution=emitted_payload(emitted))
+        progress.enter("ordinary_projection")
     from .semantics.dependencies.ordinary_projection import project_ordinary
-    return replace(emitted, ordinary=project_ordinary(program, emitted, sight, products))
+    emitted = replace(emitted, ordinary=project_ordinary(program, emitted, sight, products))
+    if progress is not None:
+        progress.target_snapshot(attribution=emitted_payload(emitted), emission_finished=True)
+        progress.enter("target_ready")
+    return emitted

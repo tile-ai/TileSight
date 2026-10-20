@@ -1,7 +1,7 @@
 # Legacy Admission and Consumption Inventory
 
-Inspected baseline: `113b992`. This is a source audit, not a completed
-full-catalog coverage result.
+Inspected baseline: `113b992`. The source audit and the completed frozen
+full-catalog baseline are recorded separately below.
 
 ## Current chain
 
@@ -58,6 +58,22 @@ The first preparation attempt used a source archive without Git metadata.
 `core.adapter_revision()` therefore failed before profiling; that aborted
 attempt is retained separately and is not a parser baseline.
 The corrected scan uses a detached checkout of the actual baseline commit.
+
+The corrected scan completed all 273 cases: 130 complete, 137 refused and six
+failed. These are baseline outcomes, not outcomes of the retirement work.
+The baseline manifest and per-case results remain in the remote run directory
+`/tmp/legacy-retirement-baseline-113b992.W4n2MH/results`.
+
+The largest refusal groups are access-region projection (23), index
+interpretation (21), nonconstant branch admission (18), device-kernel
+association (14), target access predicates (13), and expression domains (9).
+These categories are not all obsolete guards. A subsequent refusal after
+removing an earlier gate must be tracked against the same case identity.
+
+The 18 branch-admission cases include temporal conditions (`k_idx == 0`,
+`0 < ki`), CTA conditions (`by < 4`, `pid < 8`), mixed CTA/temporal conditions,
+address arithmetic, and data-dependent loads. A single unconditional branch
+flattening would therefore be incorrect.
 
 An early observed E1 instance is `gemm-ws-f16-8192`: the frozen TileOps case
 is refused at `0 < ki`, guarding a delayed WGMMA wait and free-barrier arrival.

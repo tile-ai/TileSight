@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-from .api import Profile
+from .api import Profile, SCHEMA
 from .semantics.emission import annotate_trace
 
 
@@ -71,6 +71,16 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
     directory.mkdir(parents=True, exist_ok=True)
     out = [_csv(directory / "diagnoses.csv", ("kind", "status", "severity", "scope", "summary"),
                 ((d["kind"], d["status"], d["severity"], d["scope"], d["summary"]) for d in payload.get("diagnoses", ())))]
+    progress = payload.get("analysis_progress") or {}
+    if progress.get("source_structure"):
+        out.append(_csv(directory / "source_progress.csv", ("source", "kind", "collection_state", "attributes"),
+                        ((n["source"], n["kind"], n["collection_state"], json.dumps(n["attributes"]))
+                         for n in progress["source_structure"])))
+    if progress.get("interruption"):
+        gap = progress["interruption"]
+        columns = ("stage", "source", "code", "message")
+        out.append(_csv(directory / "analysis_gaps.csv", columns,
+                        ([gap.get(k, "") for k in columns],)))
     if "ops" in payload:
         resources = sorted({r for op in payload["ops"] for r in op["service_s"]})
         out.append(_csv(directory / "ops.csv",
@@ -178,8 +188,26 @@ def render_html(payload: Dict[str, Any]) -> str:
              % (_e(title), _e(launch.get("symbol", "")), _e(request["target_arch"]), _e(payload["status"]))]
     if payload["status"] != "complete":
         refusal = payload.get("refusal") or {}
-        parts.append('<h2>Refused</h2><div class="card"><b>%s</b><p>%s</p></div>'
-                     % (_e(refusal.get("code", "")), _e(refusal.get("message", ""))))
+        heading = "Incomplete analysis" if payload["status"] == "partial" else "Analysis unavailable"
+        parts.append('<h2>%s</h2><div class="card"><b>%s</b><p>%s</p></div>'
+                     % (_e(heading), _e(refusal.get("code", "")), _e(refusal.get("message", ""))))
+    progress = payload.get("analysis_progress") or {}
+    if progress.get("interruption"):
+        gap = progress["interruption"]
+        parts.append("<h2>Retained analysis progress</h2>")
+        parts.append('<p>No complete latency or execution timeline is available. '
+                     'Raw structure is not interpreted work; unvisited nodes have unknown effects. '
+                     'Retained target checkpoints are diagnostic-only.</p>')
+        parts.append(_table(("stage", "source occurrence", "diagnostic"), [
+            (_e(gap["stage"]), _e(gap.get("source") or "not localized"), _e(gap.get("code", "")))]))
+        if progress.get("source_structure"):
+            parts.append(_table(("source occurrence", "structure", "collection state"), (
+                (_e(n["source"]), _e(n["kind"]), _e(n["collection_state"]))
+                for n in progress["source_structure"])))
+        if progress.get("collected") or progress.get("interpretations") or progress.get("target"):
+            parts.append('<details><summary>Collected facts and interpretation checkpoints</summary>'
+                         '<pre class="evidence"><code>%s</code></pre></details>' % _e(json.dumps({
+                             k: progress.get(k, {}) for k in ("collected", "interpretations", "target")}, indent=2)))
     estimate = payload.get("estimate")
     if estimate:
         residency = payload.get("residency", {})
@@ -332,10 +360,18 @@ def render_html(payload: Dict[str, Any]) -> str:
 
 
 def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> Dict[str, Path]:
-    """report.json, report.html, CSV tables and (for a complete analysis) trace.perfetto.json."""
+    """Reports and a schedule trace, or a clearly labeled diagnostic-only trace."""
 
     target = Path(directory)
     target.mkdir(parents=True, exist_ok=True)
+    previous = target / "report.json"
+    owns_previous = False
+    if previous.is_file():
+        try:
+            previous_payload = json.loads(previous.read_text(encoding="utf-8"))
+            owns_previous = isinstance(previous_payload, dict) and previous_payload.get("schema") == SCHEMA
+        except (ValueError, OSError):
+            pass
     payload = profile.payload()
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
@@ -348,4 +384,30 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
             annotate_trace(trace, profile.result, profile.emitted)
         _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
         out["perfetto"] = target / "trace.perfetto.json"
+    elif perfetto and (payload.get("analysis_progress") or {}).get("interruption"):
+        progress = payload["analysis_progress"]
+        trace = {
+            "displayTimeUnit": "ns",
+            "adapter_analysis_progress": progress,
+            "diagnostic_only": True,
+            "traceEvents": [
+                {"ph": "M", "name": "process_name", "pid": 1, "args": {"name": "Analysis diagnostics (not execution)"}},
+                {"ph": "i", "s": "g", "cat": "analysis.diagnostic", "name": "No complete execution timeline",
+                 "pid": 1, "tid": 1, "ts": 0,
+                 "args": {**progress["interruption"], "timestamp_basis": "diagnostic marker, not kernel time"}},
+            ],
+        }
+        _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
+        out["perfetto"] = target / "trace.perfetto.json"
+    if owns_previous:
+        # These exact filenames belong to this bundle writer, not arbitrary
+        # user files in the output directory. Never recurse or delete globs.
+        owned = {target / "trace.perfetto.json"} | {
+            target / "tables" / (name + ".csv") for name in (
+                "diagnoses", "ops", "loops", "ordinary_dependencies", "ordinary_gaps",
+                "effects", "boundary_assumptions", "compiler_pipeline_schedules",
+                "source_progress", "analysis_gaps")}
+        for obsolete in owned.difference(out.values()):
+            if obsolete.is_file():
+                obsolete.unlink()
     return out

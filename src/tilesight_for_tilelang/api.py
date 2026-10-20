@@ -26,6 +26,7 @@ from .residency import Residency, solve as solve_residency
 from .semantics.contracts import EmittedProgram, LoopN, Op, Program
 from .semantics.emission import emitted_payload, source_payload, with_residency
 from .translate import translate
+from .progress import AnalysisProgress, SEMANTIC_STAGES
 
 SCHEMA = "tilesight-tilelang-profile/v1"
 
@@ -47,6 +48,7 @@ class Profile:
     baseline_s: Optional[float] = None               # estimate from compile facts alone (joint analysis)
     notes: List[str] = field(default_factory=list)
     emitted: Optional[EmittedProgram] = None
+    progress: AnalysisProgress = field(default_factory=AnalysisProgress)
 
     @property
     def result(self) -> Any:
@@ -57,6 +59,7 @@ class Profile:
     def payload(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"schema": SCHEMA, "status": self.status, "request": self.request,
                                "refusal": self.refusal, "notes": list(self.notes)}
+        out["analysis_progress"] = self.progress.payload()
         if self.capture is not None:
             device = self.capture.device
             out["identity"] = {
@@ -221,9 +224,11 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
 def builder(profile: Profile) -> Any:
     """``residency -> tilesight Program`` for this profile's translated kernel."""
 
+    if profile.progress.interruption is not None:
+        raise ValueError("cannot execute an interrupted analysis; retained checkpoints are diagnostic-only")
     if profile.emitted is None:
         profile.emitted = emit_program(profile.program, profile.tilesight.sight, residency=1,
-                                       mechanisms=profile.capture.device.mechanisms)
+                                       mechanisms=profile.capture.device.mechanisms, progress=profile.progress)
     emitted = profile.emitted
     return lambda residency: with_residency(emitted, residency)
 
@@ -248,28 +253,40 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.notes.append("pass configs from %s" % resolved.pass_configs_source)
         else:
             configs = dict(kernel.pass_configs or {})
+        profile.progress.enter("capture")
         profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
         bindings = dict(kernel.bindings)
-        profile.program = translate(profile.capture, bindings)
+        profile.program = translate(profile.capture, bindings, progress=profile.progress)
         profile.notes.extend(profile.program.notes)
+        profile.progress.enter("backend_loading")
         ts = backend.load(tilesight_source_root)
         profile.tilesight = ts
         arch_obj = backend.arch(ts, arch, arch_profile)
-        profile.residency = solve_residency(builder(profile)(1), arch_obj, backend.options(ts))
+        target = builder(profile)(1)
+        profile.progress.enter("residency")
+        profile.residency = solve_residency(target, arch_obj, backend.options(ts))
         profile.notes.extend(profile.residency.notes)
         residency = residency_override or profile.residency.resident_ctas_per_sm
         context = None
         if clock_overrides:
             context = ts.sight.Context(clock_overrides=tuple(sorted(clock_overrides.items())), label="calibrated")
             profile.context = {"clock_overrides": dict(clock_overrides)}
+        profile.progress.enter("backend_analysis")
         profile.estimate = backend.estimate(ts, builder(profile), arch_obj, residency, context=context)
         profile.status = "complete"
+        profile.progress.enter("complete")
     except Refusal as refusal:
         profile.refusal = refusal.payload()
+        profile.progress.interrupt(profile.refusal)
+        if profile.progress.structure and profile.progress.stage in SEMANTIC_STAGES:
+            profile.status = "partial"
     except Exception as error:  # a TileSight contract violation is a refusal of this program, with the reason
         name = type(error).__name__
         if name in ("ContractError", "UnsupportedError", "ModelingValidationError", "LoweringError"):
             profile.refusal = {"code": "TILESIGHT_" + name.upper(), "message": str(error)}
+            profile.progress.interrupt(profile.refusal)
+            if profile.progress.structure and profile.progress.stage in SEMANTIC_STAGES:
+                profile.status = "partial"
         else:
             raise
     return profile
