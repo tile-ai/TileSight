@@ -401,3 +401,21 @@ Independent code review passed. The complete regression in
 The focused 29-test suite separately passed in 14.30 seconds and in an
 independent 18.67-second run. FP4 conversion is tested as a pure payload rule,
 not as a kernel capture unsupported by the installed FFI.
+
+## 13. Transaction-generation reference checkpoint
+
+Slice B1 associates original issue/expect references with guarded barrier
+generations using the existing arrival inverses and wait-return relations.
+It does not invert a nonadvancing transaction cursor or interpret an implicit
+completion effect's source position as a physical completion time.
+
+Partial source domains remain explicit: a known prefix survives an
+unassociated final suffix. Multiple participant references retain one original
+copy identity, without duplicating its payload. Whole-copy issuer coverage,
+byte-obligation collection and asynchronous completion remain separate work.
+
+Independent code review passed. The complete parser regression in
+`/tmp/transaction-generations-r3.ns63QU` passed **874 tests, no skips, in
+339.20 seconds**. The focused 23-test suite passed in 25.81 seconds and in an
+independent 20.38-second run. See `middle-ir-transaction-generation-plan.md`
+for source-coordinate tests and the reviewed association boundary.

@@ -998,6 +998,42 @@ class MemoryGenerations:
 
 
 @dataclass(frozen=True)
+class TransactionBoundaryOccurrence:
+    """Advancing endpoint projected into a transaction's original coordinates."""
+    family: SyncEventFamily = field(compare=False)
+    coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(compare=False)
+    condition: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class TransactionGenerationCase:
+    generation: Any = field(compare=False)
+    condition: Any = field(compare=False)
+    basis: str
+    upper: TransactionBoundaryOccurrence
+    lower: Tuple[TransactionBoundaryOccurrence, ...] = ()
+
+
+@dataclass(frozen=True)
+class TransactionGenerationReference:
+    """Per-cell association only, not whole-copy coverage or completion."""
+    transaction: Any = field(compare=False)
+    family: Optional[SyncEventFamily] = field(default=None, compare=False)
+    cohort: Optional[BarrierCohortCandidate] = field(default=None, compare=False)
+    cases: Tuple[TransactionGenerationCase, ...] = ()
+    residual: Any = field(default=None, compare=False)  # None: full uninterpreted domain
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TransactionGenerations:
+    facts: TransactionFacts = field(compare=False)
+    memory: MemoryGenerations = field(compare=False)
+    references: Tuple[TransactionGenerationReference, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
 class NamedReleasePrecondition:
     """A source release before an arrival, in the target ordinal coordinate.
 

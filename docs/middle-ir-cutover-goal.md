@@ -46,8 +46,12 @@ implementation has been committed; its final focused suite passed 412 tests in
    `middle-ir-owner-completion-plan.md`). Original TMA transaction identity
    and payload facts subsequently passed 851 parser tests in 313.80 seconds
    and independent code review (Slice A of
-   `middle-ir-transaction-handoff-plan.md`). Transaction-to-generation closure
-   and handoff/reuse in D3 remain to be implemented and reviewed.
+   `middle-ir-transaction-handoff-plan.md`). Source-bounded, per-reference
+   transaction-generation association subsequently passed 874 parser tests
+   in 339.20 seconds and independent code review (see
+   `middle-ir-transaction-generation-plan.md`). Whole-copy association,
+   byte-obligation closure and handoff/reuse in D3 remain to be implemented
+   and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production
