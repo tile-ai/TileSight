@@ -679,10 +679,11 @@ class AsyncQueueIdentity:
 
 @dataclass(frozen=True)
 class QueueChannel:
-    """Commit channel or one original wait family's occurrence channel."""
+    """Commit channel or one source wait's fixed-limit occurrence channel."""
     kind: str
     source: Optional[SourceRef] = None
     effect_index: int = -1
+    wait_limit: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -724,6 +725,55 @@ class QueueStreams:
     inventory: SyncInventory = field(compare=False)
     participants: ParticipantTransfer = field(compare=False)
     summaries: Tuple[QueueStreamSummary, ...] = ()
+    gaps: Tuple[InterpretationGap, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueCompletionWitness:
+    """A preceding wait occurrence in the receiving endpoint's coordinates."""
+    observer: QueueEndpoint = field(compare=False)
+    ordinal: Any = field(compare=False)
+    coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(compare=False)
+    condition: Any = field(compare=False)
+    completed_prefix: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class QueueCompletionCut:
+    """First-guarantee interval [before, after) only when gaps is empty.
+
+    Values are in the original wait's coordinates. With gaps, before/after are
+    only established lower bounds; never reattribute first completion from them.
+    """
+    queue: AsyncQueueIdentity
+    wait: QueueEndpoint = field(compare=False)
+    committed: Any = field(compare=False)
+    before: Any = field(compare=False)
+    after: Any = field(compare=False)
+    witnesses: Tuple[QueueCompletionWitness, ...] = ()
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueueGroupCompletion:
+    """A source group and its earliest established wait, not a whole-owner join.
+
+    source_coordinates map original commit axes into the target wait coordinates
+    (and possibly the symbolic group coordinate). condition retains exact image,
+    iteration domain and the newly guaranteed interval.
+    """
+    cut: QueueCompletionCut = field(compare=False)
+    commit: QueueEndpoint = field(compare=False)
+    group: Any = field(compare=False)
+    source_coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(compare=False)
+    condition: Any = field(compare=False)
+
+
+@dataclass(frozen=True)
+class QueueCompletions:
+    streams: QueueStreams = field(compare=False)
+    cuts: Tuple[QueueCompletionCut, ...] = ()
+    relations: Tuple[QueueGroupCompletion, ...] = ()
     gaps: Tuple[InterpretationGap, ...] = ()
 
 

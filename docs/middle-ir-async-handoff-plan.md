@@ -2,7 +2,8 @@
 
 Baseline: `df5871e`. Status: D3a design approved by independent review;
 shared arithmetic extraction and queue-prefix interpretation passed regression
-and independent code review. Queue completion itself remains open.
+and independent code review. Per-cell completion cuts and source-group relations
+are implemented; full collective-owner joining and addressed handoff remain open.
 This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
 participant cells, addressed memory/named associations and unique operation
 owners are inputs, not new parsers or alternative production paths.
@@ -307,3 +308,56 @@ Frozen GEMM has one consumer queue and GQA has two; each queue has 128 committed
 groups. GQA's body wait(1) has the expected before-commit cursor `2*k+1`.
 GELU and Sum receive no fictitious WGMMA queue. These checks establish source
 ordinals, not completion frontiers, collective joins or final work/latency.
+
+## 10. Source-qualified completion checkpoint
+
+`queue_completion.py` consumes the existing queue streams; it does not walk the
+statement tree again. Each wait retains the preceding completion witnesses,
+the guaranteed prefix before and after the wait, and the exact original commit
+groups newly covered by that wait. A subsequent equal or weaker wait does not
+replace the earlier observer. Unknown preceding wait limits preserve known
+lower bounds and diagnostics, without claiming a first-completion attribution.
+Fixed-limit fragments of one source wait have separate occurrence channels.
+
+Relations explicitly retain the receiving wait's temporal and coherent domain,
+the original source inverse image and the new completion interval. Physical
+participation remains in the queue identity. A relation valid inside a branch
+or loop is therefore not exported as an unconditional relation outside it.
+
+### Exact finite image partitions
+
+Independent review found two issues during development: omitted explicit target
+domains, and an unstable generic proof for seven interleaved commit families.
+The latter reproduced as `queue_occurrence_not_covered` for a mathematically
+complete image union. R2's full regression recorded **794 passed, 1 failed,
+342.47 seconds**; a green focused rerun did not supersede that failure.
+
+The reviewed correction establishes a query-independent finite partition:
+
+- Use every original source family and its already validated injective inverse.
+- Count only effective temporal coordinates, not physical participants or
+  fixed coherent parameters.
+- Require coherent source domains to contain the target domain by actual axis
+  identity and bounds; reject a certificate with unhandled image parameters.
+- Prove all original images lie inside an integer interval and are pairwise
+  disjoint. Their exact cardinalities must sum to that interval's length.
+- Retain the original output conditions. The certificate replaces only the
+  expensive union proof; the receiving query still must lie in the interval.
+
+The algorithm enumerates finite source families, never dynamic groups or loop
+iterations. Missing, duplicate and sparse families or incompatible coherent
+domains cannot obtain this certificate. The existing exact guarded lookup
+remains available when a certificate is inapplicable.
+
+Frozen candidate: `/tmp/queue-completion-r4.ZHALcA`. Independent code review
+passed. The 53-test queue suite passed in **122.68 seconds**; independent
+execution passed in **132.65 seconds**, and the two formerly unstable seeds
+also passed in an independent concurrent process in **21.88 seconds**.
+The complete parser regression (the previous 768 tests plus 34 completion
+tests) passed together: **802 passed, no skips, 292.96 seconds**.
+
+Frozen GQA preserves the distinct body cuts `2*k` for wait(1) and `2*k+1` for
+wait(0), including original commit coordinates. GEMM retains each round's
+drain; GELU and Sum acquire no artificial queue. These are per-cell relations,
+not full collective-owner completion, transaction handoff, production wiring
+or final numerical/report acceptance.

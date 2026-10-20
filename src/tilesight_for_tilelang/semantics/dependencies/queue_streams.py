@@ -14,8 +14,8 @@ from .sequence import _gap
 COMMIT = QueueChannel('commit')
 
 
-def _wait_channel(effect):
-    return QueueChannel('wait', effect.source, effect.effect_index)
+def _wait_channel(effect, limit):
+    return QueueChannel('wait', effect.source, effect.effect_index, limit)
 
 
 def _limit(effect):
@@ -173,8 +173,8 @@ def rank_queue_streams(inventory, participants):
                     if effect.kind == 'commit':
                         channel = COMMIT
                     elif effect.kind == 'group_wait':
-                        channel = _wait_channel(effect)
                         limit, reasons = _limit(effect)
+                        channel = _wait_channel(effect, limit)
                 row = QueueEndpoint(node.source, domain, 'effect', effect,
                     effect.owner_ids, channel if valid else None, limit, gaps=reasons)
                 rows.extend(offset([row], counts(terms, domain.axes)))

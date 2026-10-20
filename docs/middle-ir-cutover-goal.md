@@ -38,8 +38,11 @@ implementation has been committed; its final focused suite passed 412 tests in
    and independent code review (see `middle-ir-async-handoff-plan.md`).
    The shared recursive prefix fold and WGMMA commit/wait occurrence streams
    subsequently passed 768 parser tests and independent code review.
-   Completion cuts, collective-owner joins and addressed handoff/reuse in D3
-   remain to be implemented and reviewed.
+   Source-qualified per-cell completion cuts and group relations subsequently
+   passed 802 parser tests and independent code review, including target-domain
+   retention and exact finite image partitions (section 10 of that plan).
+   Collective-owner joins and addressed handoff/reuse in D3 remain to be
+   implemented and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production
