@@ -89,6 +89,46 @@ def resolve(expr, domain):
     return value, ''
 
 
+def capture_value(expr, domain):
+    """Retain a lexical data value; do not certify it as control or an index.
+
+    Expansion preserves load evaluation. Calls are checked before and after
+    alias expansion, including annotation operands, with the shared vocabulary.
+    No definition is created here; the recursive binder owns that transition.
+    """
+    from tvm_ffi.container import Array, Map
+    from ..operations import _op_name, pure_value_call
+    _, t = _tir()
+
+    def call_gap(value):
+        pending = [value]
+        while pending:
+            part = pending.pop()
+            if isinstance(part, (tuple, list, Array)):
+                pending.extend(part)
+            elif isinstance(part, (dict, Map)):
+                pending.extend(part.values())
+            elif isinstance(part, t.PrimExpr):
+                expanded, reason = expand_preserving_evaluation(part, domain)
+                if reason:
+                    return reason
+                calls = []
+                for expression in (part, expanded):
+                    t.stmt_functor.post_order_visit(
+                        expression, lambda node: calls.append(node) if isinstance(node, t.Call) else None)
+                for call in calls:
+                    name = _op_name(call)
+                    if not pure_value_call(name):
+                        return 'definition_call_not_value_only:' + name
+                    pending.append(getattr(call, 'annotations', None))
+        return ''
+
+    reason = call_gap(expr)
+    if reason:
+        return None, reason
+    return expand_preserving_evaluation(expr, domain)
+
+
 def constant(expr, domain):
     value, reason = resolve(expr, domain)
     if reason:

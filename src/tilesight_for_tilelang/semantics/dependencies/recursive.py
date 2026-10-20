@@ -9,7 +9,7 @@ from dataclasses import replace
 from ..context import ExpressionContext
 from ..contracts import BindingOutput, EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
-                      partition, resolve, restrict, with_range as _range)
+                      partition, capture_value, restrict, with_range as _range)
 from .participation import THREAD_TAGS, measure_domain
 from .regions import _same
 from . import recurrences, scalars, selectors
@@ -58,7 +58,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
             nested.expression_context.definitions[variable]=None
             return replace(nested,expression_context=scalars.evaluation_exit(node,nested.expression_context,(value,)),
                 gaps=nested.gaps+('pointer_binding_retained_for_escape_inventory',)), None
-        bound, reason = resolve(value, current)
+        bound, reason = capture_value(value, current)
         if reason:
             return replace(nested,expression_context=scalars.evaluation_exit(node,nested.expression_context,(value,)),
                 gaps=nested.gaps + ('lexical_value_not_interpreted:' + reason,)), None
