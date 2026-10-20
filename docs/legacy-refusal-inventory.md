@@ -180,6 +180,46 @@ Four cases stop at `ACCESS_REGION_UNSUPPORTED` (on-chip address coverage):
 `bx * 8192 + l_tile * 1024 + j`. These five need separate causal inspection;
 their checks must not be removed on the assumption that B2 explains them.
 
-The full native r3 test process is still running and is an earlier cutover
-candidate. Its eventual failures must be classified against the current
-checkpoint rather than treated as the final suite result for `97b34c4`.
+The full native r3 test process completed: 1,767 passed, 62 failed and two
+skipped in 4,429.57 seconds. Its JUnit report is
+`/tmp/public-entry-full-r3.fnSz4C/full-tests.xml` (1,831 collected tests).
+It is an earlier cutover candidate, before the fixes committed in `668e6cf`,
+`96e54df` and `18b1e76`; it is not the final suite result for `97b34c4` or the
+current checkpoint. The failures are being classified against current code.
+Do not call all 62 failures obsolete tests or all 62 current regressions.
+
+Initial signatures include unknown structural attributes, missing source-product
+ordinals in test wiring, partial protocol diagnostics observed at the former
+executable-output boundary, real element/access projection gaps, and queue
+identity assumptions. Classification and targeted reruns must preserve the
+original semantic assertions. The already verified B2.1 recovery is recorded
+in `structured-element-projection-plan.md`; it does not rewrite this historical
+scan or suite result.
+
+### Independent classification of the 62 historical test failures
+
+Read-only review against `18b1e76` classified each first failure once:
+
+| Category | Tests | Interpretation |
+| --- | ---: | --- |
+| Corresponding fix exists; rerun the original assertion | 20 | Nine compiler-scheduled example GEMM/WS-wrapper tests, seven migrated barrier-projection tests, and four GDN multi-product/frontier tests. |
+| Fixture or observation-point migration needed | 20 | Five element-product fixtures omit actual source-event inventories; nine inspect incomplete protocol objects at the former executable-output boundary; five hardcode queue event IDs; one uses the old copy-channel fixture before reaching its intended warpgroup counterexample. |
+| Production projection still incomplete | 21 | Seventeen compiler-plan tests are blocked by `threadblock_swizzle_pattern`; three guarded-read cases retain unconsumed floating bindings; one GLA case has incomplete on-chip access mapping. |
+| Further judgment required | 1 | The after-producer-loop publication test first encounters a replacement `Evaluate(0)` with no consumed semantics, before the intended helper assertion. |
+
+This classification is not a current-HEAD pass/fail count. In particular,
+the 17 compiler-plan failures are not explained by the already repaired exact
+`kWarpSpecializationScope` wrapper. The captured BMM/basic GEMM IR has a different
+swizzle attribute. Its cache/scheduling meaning must be handled explicitly,
+not dropped to let a downstream protocol test run.
+
+Migration must retain original semantic assertions: actual source ordinals and
+cross-invocation identity, precise unresolved protocol diagnostics, all five
+template-prefix counterexamples, and the actual partial-warpgroup input.
+An incomplete diagnostic object must not be passed to `analyze` as executable
+work. The publication test also requires a meaningful no-op/source-observation
+decision rather than merely accepting an earlier error.
+
+First rerun the 20 tests with corresponding fixes on the current isolated
+checkpoint. Subsequent bounded groups and the final full suite remain required;
+do not launch another full scan solely to reclassify these known signatures.
