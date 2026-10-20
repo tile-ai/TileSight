@@ -154,3 +154,161 @@ Each implementation checkpoint is independently reviewed before coding and
 after testing, then committed. Only the combined four-example acceptance closes
 this milestone. Report generation and compatible reused-observation feedback
 remain part of the wider delivery goal; no NCU recollection is required here.
+
+## Remaining-consumer inventory and next plan
+
+Status: implemented as the bounded ordinary Sequence integration below;
+independent R4 code review passed. Other listed consumers remain active.
+
+A read-only probe of the committed candidate used the real production
+translation and emission entries. It recorded the following:
+
+| Example | Official operations | Operations inside pipelines | Recursive queue epochs | Other production consumers still active |
+| --- | ---: | ---: | ---: | --- |
+| GEMM | 6 | 3 | 1 | Ready/free buffer lifetime and compiler operand fence; ring and register-carried state |
+| GQA | 46 | 26 | 4 | Named barrier hints, free-slot issue frontiers, finite boundary closure, ready/free lifetime; ring and register-carried state |
+| GELU | 3 | 0 | 0 | Official sequential load/compute/store |
+| Sum | 5 | 0 | 0 | Official sequential load, three compute operations and store |
+
+No periodic loop is emitted for the frozen GELU and Sum examples. Their source
+element loops are work within tile operations, not a missing pipeline to invent.
+The existing Program sequence is a legitimate backend consumer of their order.
+
+The recursive queue bridge preserves original vocabulary products, but does
+not yet promise complete ordinary data summaries. Its participant summary
+currently records zero closed data dependencies for these four real inputs.
+In GELU and Sum the observed reasons include unsupported ordinary load/store
+summaries, element-loop classification/ownership and participation projection.
+These are gaps in the new bridge, not evidence that the production Program
+has no data dependencies or that its existing sequence schedule failed.
+Do not suppress these records or mark the recursive cutover complete.
+
+The detailed source probe identifies two concrete bridge mismatches:
+
+- Ordinary vocabulary accesses currently retain `participant_semantics=
+  unspecified`. This cannot be repaired by indiscriminately relabeling every
+  access collective; the vocabulary's existing whole-tile versus indexed
+  access semantics must determine the annotation.
+- The Sum copy-to-fragment operation already accounts for 16,384 elements
+  (a serial axis of extent 2 and parallel axis of extent 8,192). The queue
+  bridge nevertheless classifies that serial element axis as temporal.
+  The collector uses `element_serial`/`element_parallel`, whereas the bridge
+  recognizes `serial_element`/`parallel_element`. GELU similarly already
+  accounts for its 128-by-16 element domain, totaling 2,048 elements.
+  Normalize the execution classes, then explicitly account for which original
+  axes the aggregate tile product has consumed. Label normalization alone
+  does not make the current temporal loop transfer suitable for element loops.
+
+### Bounded ordinary sequence integration
+
+1. Inventory actual source-product ownership, element axes and access domains
+   for GELU and Sum. Distinguish original statement ownership, tile-operation
+   work and temporal pipeline iterations. Reuse vocabulary-produced access
+   facts and source identities; do not create a second vocabulary or infer
+   ownership from names. A consumed element loop must not be counted again as
+   a temporal recurrence, nor may its execution multiplicity disappear.
+2. Define one source bridge shared with queue interpretation. It supplies the
+   existing recursive visitor with the correct product and loop execution
+   class. Any bounded extension of ordinary load/store transfer support uses
+   the existing region/frontier composition algebra. Asynchronous TMA,
+   cp.async, WGMMA and cross-role synchronization remain separate completion
+   obligations; they are not admitted as ordinary synchronous leaves.
+3. Carry ordinary relation results and their source-product endpoints to the
+   emitter. A relation already enforced by the actual official Sequence is
+   recorded as consumed by that sequence. Do not manufacture a Pipeline or
+   duplicate operation solely to emit a dependency. An explicit dependency
+   may be emitted only within a real supported pipeline scope. Preserve
+   unresolved subfragments as diagnostics rather than rejecting all results.
+4. Verify actual Program/analyze structure, work/access totals, source
+   attribution and generated reports. For GELU and Sum, explicitly verify no
+   periodic pipeline is advertised. The report must distinguish a structural
+   consumer from an explicitly added dependency.
+5. Independently review code and validation before committing. This bounded
+   slice does not retire `_mark_carried`, `_ssa`, named barrier or ready/free
+   handling for GEMM/GQA; their eventual replacement needs separate endpoint
+   and recurrence accounting. It must not change residency or timing policy.
+
+Acceptance includes synthetic negative cases for unclassified element loops,
+ambiguous product ownership and asynchronous operations, plus the two frozen
+examples. Compare work and memory totals before and after; assert source-to-
+target consumption, not merely report generation. If the source probe shows
+that broader transfer semantics are necessary, return the concrete evidence to
+plan review before expanding implementation.
+
+### Independent review conditions
+
+The reviewer approved the direction subject to the following explicit
+contracts. These are implementation requirements, not a wider protocol project.
+
+- **Consumed element axes:** bind execution classes and consumed axes through
+  actual source and TIR variable identities. Apply the aggregate product's
+  tile transfer once. Do not close a temporal recurrence or multiply work over
+  axes already aggregated by the vocabulary. Preserve genuinely temporal
+  enclosing loops. When several statements in one element nest interleave in
+  a way that cannot be expressed by the aggregate product, retain a local
+  diagnostic instead of assuming whole-tile sequential execution.
+- **Access and completion basis:** establish the applicable existing vocabulary
+  and access conditions separately for synchronous moves, aggregate elementwise
+  work and reductions. Retain address, guard and physical participant domains;
+  incomplete participant cells or unknown layout/address mappings are not
+  silently converted to full-tile images. Load/store admission requires a
+  known synchronous mechanism at the selected source layer. Asynchronous
+  engines/calls are excluded from this ordinary completion contract.
+- **Actual target consumption:** each consumption record identifies the source
+  event/product, actual Builder-produced endpoint sites, enclosing Sequence
+  positions and the completion-before-start structural path. Source statement
+  order or matching names are insufficient. Multiple target sites require
+  coverage of all relevant endpoints. This first slice may retain the existing
+  single-product transfer boundary established by the real examples.
+
+Required tests include the already aggregated 128-by-16 and 2-by-8192 domains
+without a second work multiplier; a real temporal loop enclosing an element
+nest; distinct variables with the same printed name; synchronous versus async
+move; a partial physical participant domain; absent or ambiguous product/site
+mapping; reversed or unrelated target structure; and actual three-/five-op
+Sequence analysis with unchanged per-operation work and accesses.
+
+### Ordinary integration results (2026-10-20)
+
+The common source bridge now normalizes element execution classes while
+preserving original source/Var identities and the existing selected-slot
+recognition path. The ordinary transfer view lifts a single aggregate product
+out of a perfect element nest, preserving its original work and access facts.
+It uses the existing region/frontier algebra on exact whole-tile images; it
+does not solve register layouts or model individual threads.
+
+GELU produces two RAW relationships over three actual official Sequence
+operations. Sum produces four RAW relationships over five operations. All
+associated Builder sites must precede the consumer in the same actual Sequence;
+multiple-site expansions are checked together. These relationships are
+consumed by existing completion order, not newly inserted dependencies.
+No artificial periodic loop or scheduling latency is introduced.
+
+JSON and Perfetto retain the source/product endpoints, consumed element axes,
+actual Sequence positions and local gaps. HTML explains the structural consumer
+and absence of an analyzable periodic pipeline for these two examples. CSV
+exports `ordinary_dependencies.csv` and `ordinary_gaps.csv`.
+
+Validation on isolated snapshots:
+
+- R3 recursive parser regression: 901 passed in 491.58 seconds.
+- R3 ordinary tests passed, but the shared bridge initially regressed GEMM's
+  selected-slot classification. The queue regression tests and independent
+  review both caught the fallback to the old queue consumer. R3 was not
+  accepted. R4 restores the existing selector path and adds identity/conflict
+  negatives rather than changing expected queue behavior.
+- Final R4 ordinary/queue/protocol/emission suite: 124 passed in 221.72 seconds.
+  The frozen tools fixture archive was included for its catalog-based cases.
+- Independent R4 ordinary and queue suites: 55 passed in 62.82 seconds, no
+  skips. Bounded code review: PASS. The final shared-bridge compatibility
+  change is covered by the R4 suites; the separate 901-test run was on R3.
+- Final production runner: all four primary examples and the pipelined GEMM
+  variant complete in 28.139 seconds. Predictions remain GEMM 1399.53
+  microseconds, GQA 448.34 microseconds, GELU 67.97 microseconds and Sum 36.05
+  microseconds. Per-operation work, access totals and sequential latency are
+  unchanged in the GELU/Sum integration assertions.
+
+No occupancy/residency or timing parameter was changed. Named barrier,
+ready/free lifetime and legacy state-version consumers for GEMM/GQA have not
+been retired by this checkpoint. Their inventory and remaining production
+integration still precede the combined four-example milestone.

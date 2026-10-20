@@ -88,6 +88,15 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
                             (loop["ii"] or {}).get(k) for k in ("selected_ii_s", "resource_ii_s", "recurrence_ii_s",
                                                                 "credit_ii_s"))
                          for loop in payload["loops"])))
+    ordinary = (payload.get("emission") or {}).get("ordinary_data") or {}
+    if ordinary:
+        columns = ("kind", "source_product", "target_product", "source_site", "target_site",
+                   "launch", "sequence_path", "positions", "events")
+        out.append(_csv(directory / "ordinary_dependencies.csv", columns,
+            ([json.dumps(c[k]) if isinstance(c[k], (tuple, list)) else c[k] for k in columns]
+             for c in ordinary.get("consumed", ()))))
+        out.append(_csv(directory / "ordinary_gaps.csv", ("reason",),
+                        ((g,) for g in ordinary.get("gaps", ()))))
     protocol = (payload.get("emission") or {}).get("protocol") or {}
     if protocol.get("effects"):
         columns = ("event_id", "effect_index", "source_node", "call", "treatment", "rule", "relations", "evidence")
@@ -258,6 +267,20 @@ def render_html(payload: Dict[str, Any]) -> str:
             parts.append("<h2>Transfer mechanism assumptions</h2>")
             parts.append(_table(("operation", "engine", "basis"), (
                 (_e(m["operation"]), _e(m["engine"]), _e(m["basis"])) for m in assumptions)))
+    ordinary = (payload.get("emission") or {}).get("ordinary_data") or {}
+    if ordinary:
+        parts.append("<h2>Ordinary data dependencies</h2>")
+        parts.append('<p class="muted">Consumed relationships are enforced by the actual '
+                     'TileSight Sequence completion order. No extra scheduling edge or time is added.</p>')
+        if ordinary.get("consumed"):
+            parts.append(_table(("kind", "source done", "target start", "Sequence positions"), (
+                (_e(c["kind"]), _e(c["source_site"]), _e(c["target_site"]), _e(c["positions"]))
+                for c in ordinary["consumed"])))
+            if not payload.get("loops"):
+                parts.append("<p>No analyzable periodic pipeline: this example uses sequential tile operations.</p>")
+        if ordinary.get("gaps"):
+            parts.append(_table(("Uninterpreted ordinary-data fragment",),
+                                ((_e(g),) for g in ordinary["gaps"])))
     protocol = (payload.get("emission") or {}).get("protocol") or {}
     if protocol.get("effects"):
         parts.append("<h2>Synchronization evidence</h2>")

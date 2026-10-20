@@ -1,6 +1,7 @@
 """Neutral tile program -> TileSight ``KernelBuilder`` calls."""
 
 from __future__ import annotations
+from dataclasses import replace
 
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -190,4 +191,6 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     official = inject_relations(official, relations, sight)
     emitted = EmittedProgram(official, sources, tuple(relations), tuple(choices.items()))
     from .semantics.protocols import supplement
-    return supplement(program, emitted, sight)
+    emitted = supplement(program, emitted, sight)
+    from .semantics.dependencies.ordinary_projection import project_ordinary
+    return replace(emitted, ordinary=project_ordinary(program, emitted, sight, products))

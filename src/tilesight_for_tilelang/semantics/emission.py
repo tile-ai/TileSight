@@ -123,7 +123,9 @@ def source_payload(source):
 
 def emitted_payload(emitted):
     from .protocols import protocol_payload
+    from .dependencies.ordinary_projection import ordinary_payload
     return {'sources': [source_payload(s) for s in emitted.sources],
+            'ordinary_data': ordinary_payload(emitted.ordinary),
             'protocol': protocol_payload(emitted.protocol),
             'mechanisms': [{'operation': name, 'engine': value.engine, 'basis': value.basis,
                             'assumption': value.assumption} for name, value in emitted.mechanisms],
@@ -137,6 +139,10 @@ def emitted_payload(emitted):
 def annotate_trace(trace, result, emitted):
     """Resolve trace intervals by actual operation identity, not path suffixes."""
     from .protocols import protocol_payload
+    from .dependencies.ordinary_projection import ordinary_payload
+    ordinary = ordinary_payload(emitted.ordinary)
+    if ordinary is not None:
+        trace['adapter_ordinary_data'] = ordinary
     protocol = protocol_payload(emitted.protocol) or {}
     sources = {(s.launch, s.operation): source_payload(s) for s in emitted.sources}
     aliases = {}
@@ -158,6 +164,11 @@ def annotate_trace(trace, result, emitted):
         source = aliases.get(args.get('path'))
         if source is not None:
             args['adapter_source'] = source
+            if ordinary is not None:
+                args['ordinary_data_consumer'] = ordinary['consumer']
+                args['ordinary_data_gaps'] = ordinary['gaps']
+                args['ordinary_data_relations'] = [c for c in ordinary['consumed']
+                    if source['operation'] in (c['source_site'], c['target_site'])]
             effects = [effect for effect in protocol.get('effects', ())
                        if effect['source_node'] in source['source_nodes']]
             if effects:

@@ -12,7 +12,12 @@ def translate(capture: Capture, bindings: Mapping[str, Any]) -> Program:
     initial_context = walker.env.fork()
     walked = walker.walk()
     from .semantics.dependencies.queue_input import interpret_queues
-    queues = interpret_queues(walker.structure, initial_context, walker._events())
+    from .semantics.dependencies.source_input import source_input
+    from .semantics.dependencies.ordinary_input import interpret_ordinary
+    source = source_input(walker.structure, initial_context, walker._events())
+    queues = interpret_queues(walker.structure, initial_context, walker._events(), source=source)
+    ordinary = interpret_ordinary(source)
     program = prepare_program(capture, walker, walked)
     program.queue_interpretation = queues
+    program.ordinary_interpretation = ordinary
     return program

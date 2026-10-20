@@ -91,7 +91,9 @@ def _leaf_bucket(storage, occurrences, context, *, participant_mode=False):
 
 
 def _operation(node, *, owner=None, participants=None, physical_accesses=None):
-    if len(node.products) != 1 or not _ordinary(node.products[0]):
+    aggregate = (len(node.products) == 1 and node.aggregate_basis == 'synchronous_tile' and
+                 node.products[0].kind in ('load', 'store', 'move', 'elementwise', 'reduce'))
+    if len(node.products) != 1 or not (_ordinary(node.products[0]) or aggregate):
         return SequenceTransfer(SequenceState(unknown_effects=True),
             gaps=(_gap(node.source, 'operation_completion_or_effects_not_interpreted'),))
     buckets, grouped = [], {}
