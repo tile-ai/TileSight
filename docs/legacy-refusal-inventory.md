@@ -82,3 +82,21 @@ must not be conflated with the example's validation.
 The recursive barrier and scalar-state consequences of this branch still need
 checking after entry extraction; this observation alone does not prove that
 removing E1 will produce a complete result.
+
+## Frozen product-test baseline
+
+The same frozen checkout completed its full suite with 1,457 passed, two
+skipped and one failed in 3,930.47 seconds. The skipped measured-feedback
+adoption tests use an observation compiled by a different TileLang version.
+The failure is
+`test_queue_coordinates.py::test_real_gqa_producer_full_loop_survives_role_window_shift`:
+all coordinate assertions pass, but its last assertion still expects
+`not_selected` after the barrier consumer has migrated to `recursive_consumed`.
+
+An independently approved test-only maintenance change updates that one
+obsolete stage expectation without accepting both statuses or removing its
+coordinate checks. Existing barrier-flip and boundary tests cover the migrated
+multi-consumer protocol and negative cases. The corrected test and these
+protocol tests passed together: 28 passed in 901.33 seconds on an isolated
+baseline checkout. Independent code review approved the test-only change.
+The frozen baseline result above remains unchanged in the record.

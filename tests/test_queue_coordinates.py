@@ -172,8 +172,8 @@ def test_real_gqa_producer_full_loop_survives_role_window_shift(gqa):
         assert mapping.source_interval == mapping.target_interval == (0, 64)
         assert mapping.offset == 0
         assert tvm.arith.Analyzer().can_prove(mapping.iteration == mapping.source_axis.variable)
-    # Coordinate availability is not a claim that the memory consumer migrated.
-    assert index.emitted.protocol.barrier_projection.status == "not_selected"
+    # The full-role coordinate remains intact after the memory consumer migration.
+    assert index.emitted.protocol.barrier_projection.status == "recursive_consumed"
 
 
 @needs_tilesight
