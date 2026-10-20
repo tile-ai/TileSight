@@ -123,3 +123,79 @@ materialization or memory-value versioning. The positive workload fixture is
 restricted to one same-domain terminal consumer without intervening writes or
 effects. Complete original/expanded-expression call classification is required.
 B2/B3 remain unapproved for implementation.
+
+## Launch-domain compatibility preflight
+
+The four-example internal intake probe found a common adapter boundary before
+operation collection. GEMM declares `threadIdx.x=256`, `threadIdx.y=1` and
+`threadIdx.z=1`. The frame currently rejects any non-x thread axis, whereas the
+old entry retains its range and uses x as the nontrivial participant interval.
+
+Bounded correction approved by independent plan and code review:
+
+- Allow y/z in the x-interval vocabulary projection only when both the declared
+  axis and effective range are exactly `[0, 1)`.
+- Preserve all original axes, ranges and launch metadata in the recursive
+  domain. Do not delete source dimensions or multiply work again.
+- Select the thread-x axis by tag, not by its position among physical axes.
+- Retain a local projection gap for a nontrivial y/z axis; do not linearize it
+  into guessed x-thread identities.
+- Test nested axes in different declaration orders, x-role selection, singleton
+  axis uses in indices, and the nontrivial-y counterexample.
+- Rerun the four internal intake probes and record the next boundary honestly;
+  successful intake alone is not public end-to-end acceptance.
+
+This preflight does not add an alternative parser, change launch occupancy,
+relax WS role/round boundaries or implement B2/B3.
+
+## Implementation checkpoint
+
+B1 and the launch-domain preflight have independent static code-review PASS.
+During B1 review, an added counterexample exposed an annotation alias whose
+unknown call was not visited by TileLang substitution. Capture now expands and
+checks annotation expressions through the same shared expression path, without
+creating another definition or changing the control resolver.
+
+Native checks on the pinned TileLang environment:
+
+- B1, recursive definition identity and source scopes: 43 passed.
+- B1 plus launch-domain preflight: 22 passed.
+- The earlier B1 focused bundle passed 360 tests before the annotation-alias
+  correction; it is not acceptance evidence for the final correction.
+- Expanded joint native regression, including examples and report tests:
+  543 passed in 525.07 seconds, exit code 0, no skips. The five changed
+  production/test files have matching SHA-256 hashes locally and remotely.
+  Local dependency-limited results are 220 passed and 568 skipped; skipped
+  tests are not native validation.
+
+The four-example probe uses default loop classification and only collects
+internal vocabulary. It does not invoke the final Program projection or
+establish public end-to-end coverage.
+
+| Example | Internal intake result | Next question |
+| --- | --- | --- |
+| GEMM | Stops at ring-index recognition after 25 events | The slot expression contains an int32/int64 cast chain; establish value-preserving coordinate normalization without discarding arbitrary casts. |
+| GQA | Collects 65 products in 167 events | Validate structured projection, protocol relationships and target consumption. |
+| GELU | Collects 3 products in 14 events | Validate element projection and target consumption. |
+| Sum | Stops at shared-buffer address coverage after 13 events | Inspect serial element-loop classification before attributing the failure to access semantics. |
+
+The public entry still uses the existing traversal. These observations guide
+the next reviewed migration slice, not a claim that public coverage increased.
+
+### Follow-up diagnostic results
+
+The actual GEMM numerator is
+`Cast("int32", Cast("int64", ki))`, with `ki: int32` and range `[0,128)`.
+The existing `dependencies.temporal._affine` returns `(1, 0)` after checking
+finite-width arithmetic through `regions._safe`. The vocabulary's older
+syntactic `_affine` rejects the casts. Keep the symbolic source expression and
+connect the shared value-preserving interpretation; do not strip arbitrary casts
+or use range simplification to replace an active iteration variable.
+
+For Sum, a diagnostic-only probe reused the old collector's source-identity
+loop classifications: outer `i` is `serial_element`, inner `j` is
+`parallel_element`, and the later output loop is `parallel_element`.
+With those classifications, recursive intake collected 5 products in 17 events.
+This isolates the missing classification hookup. The old collector must not
+become a production fallback or a second semantic authority. Production
+classification and structured target consumption still require the B2 plan.
