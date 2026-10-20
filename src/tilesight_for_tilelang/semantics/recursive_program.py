@@ -238,10 +238,14 @@ def lower_program(source, aggregation, adapter):
 
     walked = tuple(visit(source.root))
     from .recursive_bindings import consume_bindings
-    bindings, binding_gaps = consume_bindings(visited, source.root.syntax, events, consumed_structures)
+    bindings, binding_gaps = consume_bindings(visited, source.root.syntax, events, consumed_structures,
+                                            values=adapter.values)
     gaps.extend(binding_gaps)
     for event_id in dict.fromkeys(b.binding_event for b in bindings):
-        ledger.append(StructuralEventConsumption(event_id, "interpreted_control_definition_uses"))
+        basis = ("interpreted_data_definition_uses" if any(b.binding_event == event_id
+                 and b.basis == "captured_data_value_use" for b in bindings)
+                 else "interpreted_control_definition_uses")
+        ledger.append(StructuralEventConsumption(event_id, basis))
     if set(consumed) != set(source.originals):
         gaps.append("recursive_product_inventory_not_consumed")
     if seen_events != set(events):

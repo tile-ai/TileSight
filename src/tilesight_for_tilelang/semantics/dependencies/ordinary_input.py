@@ -6,7 +6,7 @@ may be grouped by statement only when their source lanes commute.
 from dataclasses import dataclass, replace
 
 from ..contracts import AggregateProduct, OrdinaryInterpretation
-from .domains import domain_gaps
+from .domains import domain_gaps, for_access
 from .participants import summarize_participants
 from .participation import ELEMENT_KINDS, measure_domain
 from .regions import _integer, _same, normalize
@@ -40,9 +40,9 @@ def _ordinary_basis(product, event, consumed, *, store_group=False):
         return (bool(consumed) and call is None and
                 ((product.kind == 'load' and product.engine == 'ldst') or
                  (product.kind == 'elementwise' and product.engine in (None, 'cuda'))))
-    if store_group:
+    if store_group or event.kind == 'store' and consumed:
         return (bool(consumed) and event.kind == 'store' and call is None and
-                ((product.kind in ('load', 'store') and product.engine == 'ldst') or
+                ((product.kind in ('load', 'store', 'move') and product.engine == 'ldst') or
                  (product.kind == 'elementwise' and product.engine in (None, 'cuda'))))
     if product.kind in ('load', 'store', 'move'):
         # A plain tile copy outside compiler-managed async stages, or an
@@ -140,20 +140,31 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False, role_doma
                 return None, 'aggregate_lane_coordinate_not_bound'
             context.bind_range(lane, tvm.ir.Range.from_min_extent(0, count))
             normalized.append((lane, count))
-        if any(not (any(_same(var, a.variable) and count == a.extent for a in consumed) or
-                    any(_same(var, lane) and count == size for lane, size in normalized))
+        # A lazy expression may issue a load for a strict lane prefix. Its
+        # validated predicate, not an arbitrary smaller count, owns this image.
+        access_domain = for_access(replace(leaf.domain, expression_context=context), access)
+        if domain_gaps(access_domain) or access_domain.empty:
+            return None, 'aggregate_access_activation_not_interpreted'
+        context = access_domain.expression_context
+        def lane_bound(var, count):
+            owned = (any(_same(var, a.variable) for a in consumed) or
+                     any(_same(var, lane) for lane, _ in normalized))
+            bounds = context.ranges.get(var)
+            return (owned and bounds is not None and _integer(bounds.min) == 0
+                    and _integer(bounds.extent) == count)
+        if any(not lane_bound(var, count)
                for var, count, _ in lanes):
             return None, 'aggregate_lane_identity_not_bound'
         physical = access.participation.physical_binding
         thread = next((a for a in leaf.domain.axes if a.execution == 'thread'
                        and _same(a.variable, physical)), None)
-        if role_domain is not None and not _role_participation(role_domain, access.participation):
+        if role_domain is not None and not _role_participation(access_domain, access.participation):
             return None, 'aggregate_role_access_not_exact'
         if role_domain is None and (access.participation.thread_selection is not None or
                 (physical is not None and (thread is None or
                  access.participation.physical_threads != (thread.start, thread.start + thread.extent)))):
             return None, 'aggregate_physical_address_not_interpreted'
-        region = normalize(access, replace(leaf.domain, expression_context=context))
+        region = normalize(access, access_domain)
         if region.bounds is None or region.empty:
             return None, 'aggregate_access_image:' + (region.reason or 'empty')
         starts = tuple(lo for lo, _ in region.bounds)
@@ -166,10 +177,32 @@ def aggregate_leaf(leaf, outer, consumed, event, *, store_group=False, role_doma
                               lane for lane, _ in normalized)
         if any(_same(v, var) for value in starts for v in _variables(value) for var in forbidden):
             return None, 'aggregate_image_still_participant_dependent'
-        participation = replace(access.participation, logical_lanes=(), lane_bindings=(), lane_coordinates=())
+        # The exact image above already includes pure lane predicates. Keeping
+        # their now-eliminated variables would make the transfer unreadable to
+        # ordinary dependence analysis. Preserve all source/work facts; only
+        # this transfer-only clone discharges those image-owned predicates.
+        def remaining_guards(predicates):
+            kept = []
+            for predicate in predicates:
+                variables = _variables(predicate)
+                eliminated = [v for v in variables if any(_same(v, a) for a in forbidden)]
+                if eliminated:
+                    if len(eliminated) != len(variables):
+                        return None
+                else:
+                    kept.append(predicate)
+            return tuple(kept)
+        guards = remaining_guards(access.predicate_expressions)
+        participant_guards = remaining_guards(access.participation.predicate_expressions)
+        if guards is None or participant_guards is None:
+            return None, 'aggregate_guard_still_participant_dependent'
+        participation = replace(access.participation, logical_lanes=(), lane_bindings=(), lane_coordinates=(),
+            predicates=tuple(map(str, participant_guards)), predicate_expressions=participant_guards,
+            guard_facts=())
         accesses.append(replace(access, participation=participation,
             normalized_expressions=starts, normalized_indices=tuple(map(str, starts)),
-            extents=extents, participant_semantics='collective_tile'))
+            extents=extents, participant_semantics='collective_tile',
+            predicate=' and '.join(map(str, guards)) or None, predicate_expressions=guards))
     clone = replace(product, accesses=tuple(accesses))
     return replace(leaf, kind='aggregate_tile', domain=outer.domain, children=(),
                    products=(clone,), measure=measure_domain(outer.domain),

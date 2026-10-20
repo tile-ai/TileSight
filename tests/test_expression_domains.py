@@ -300,9 +300,10 @@ def test_conditional_accumulation_requires_separate_terms_domain_proof():
 @needs_tilesight
 @pytest.mark.parametrize("case_id", ["all-edge-f16-2x8192x64", "any-edge-f16-2x8192x64", "count_nonzero-edge-f16-2x8192x64"])
 def test_fixed_catalog_guarded_reads_reach_public_analysis(case_id):
+    from collections import Counter
     from tools.tileops_cases.core import load_suite, build_source, profile_case
     from tilesight_for_tilelang.semantics.provenance import semantic_nodes
-    from tilesight_for_tilelang.semantics.contracts import Op
+    from tilesight_for_tilelang.semantics.contracts import LoopN, Op
     suite, _snapshot = load_suite()
     case = next(c for c in suite["cases"] if c["id"] == case_id)
     jit, prim = build_source(case)
@@ -312,23 +313,39 @@ def test_fixed_catalog_guarded_reads_reach_public_analysis(case_id):
     load, = [op for op in ops if op.kind == "load"]
     terms, = [op for op in ops if op.kind == "elementwise" and load.dst in op.inputs]
     assert terms.inputs == (load.dst,), "the old accumulator is not a term input"
-    assert profile.program.buffers[load.dst].shape == (2, 64)
-    assert profile.program.buffers[terms.output].shape == (2, 256)
-    assert load.accesses[0].executed_elements == 128
+    # Captures stay at their source evaluation point. The leading reduction
+    # remains a two-iteration loop, not a fused 2x256 temporary/reduction.
+    loop, = [n for n in semantic_nodes(profile.program.items) if isinstance(n, LoopN)]
+    assert loop.trips == 2 and load in loop.body and terms in loop.body
+    assert profile.program.buffers[load.dst].shape == (64,)
+    assert profile.program.buffers[terms.output].shape == (256,)
+    assert load.accesses[0].executed_elements == 64
     assert load.accesses[0].predicate == "j < 64"
-    assert dict((name, count * 512) for name, count, _ in terms.ops) == {
-        "convert": 128, "cmp": 1024, "select": 1024}
+    predicate, = [op for op in loop.body if terms.output in op.inputs]
+    update, = [op for op in loop.body if predicate.output in op.inputs]
+    assert predicate.inputs == (terms.output,)
+    assert update.output in update.inputs
+    assert any(d.reader == update.name and d.writers == (update.name,)
+               and d.iteration_distance == 1 and d.first_entry_required
+               for d in loop.state_dependencies)
     emitted = {site.op.op_id: site.op for site in profile.emitted.program.op_sites()}
     assert emitted[terms.name].reads == (load.dst,)
-    assert {op.op_class: op.count for op in emitted[terms.name].spec.operations} == {
+    assert emitted[predicate.name].reads == (terms.output,)
+    assert set(emitted[update.name].reads) == {predicate.output, update.output}
+    work = Counter()
+    for operation in (terms, predicate):
+        for op in emitted[operation.name].spec.operations:
+            work[op.op_class] += op.count * loop.trips
+    assert dict(work) == {
         "convert": 128, "cmp": 1024, "select": 1024}
     reductions = [op for op in ops if op.kind == "reduce"]
-    assert len(reductions) == 2
-    assert emitted[reductions[0].name].spec.reduction_axes[0].extent == 2
-    assert emitted[reductions[1].name].spec.reduction_axes[0].extent == 256
+    assert len(reductions) == 1
+    assert reductions[0].inputs == (update.output,)
+    assert emitted[reductions[0].name].spec.reduction_axes[0].extent == 256
     report = profile.payload()
     load_report, = [op for op in report["ops"] if op["kind"] == "load"]
     assert load_report["executed_bytes"] == 8192 * 2 * 64 * 2
+    assert load_report["count"] == 8192 * 2
     assert load_report["traffic"]["ddr_read_bytes"] == 8192 * 2 * 64 * 2
     assert profile.estimate.kernel_body_s > 0
 

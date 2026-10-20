@@ -252,6 +252,27 @@ class MaterializedValue:
 
 
 @dataclass(frozen=True)
+class ProducedDefinition:
+    """One captured value and its real source-product owners."""
+
+    record: Any = field(compare=False, repr=False)
+    operand: DefinitionOperand = field(compare=False, repr=False)
+    value: MaterializedValue = field(compare=False, repr=False)
+    products: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class DefinitionValueUse:
+    """A direct witness use, checked against actual invocation products."""
+
+    definition: Any = field(compare=False, repr=False)
+    producer_event: int
+    consumer_event: int
+    product_keys: Tuple[Tuple[int, int], ...]
+    value: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class DefinitionMaterializationStep:
     """Products owned by one original binding/store occurrence, in source order."""
 

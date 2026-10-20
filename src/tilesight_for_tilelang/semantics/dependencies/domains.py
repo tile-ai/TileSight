@@ -252,6 +252,16 @@ def restrict(domain, predicate):
                 gaps=domain.gaps + ('conditional_union_transfer_not_interpreted',))
 
 
+def for_access(domain, access):
+    """Intersect recorded access guards using the same finite-domain rules."""
+    from .evaluation_scope import _expression_equal
+    result = fork(domain)
+    for predicate in access.predicate_expressions:
+        if not any(_expression_equal(predicate, p) for p in result.predicates):
+            result = restrict(result, predicate)
+    return result
+
+
 def intersect(domain, constraint):
     """Narrow a source context without replacing its lexical bindings or axes."""
     result = fork(domain, empty=domain.empty or constraint.empty)

@@ -23,14 +23,16 @@ class DefinitionProjection:
     establish aliases. The projection never changes source expression contexts.
     """
 
-    def __init__(self, plan):
+    def __init__(self, plan=None):
         from tilelang import tvm
         self._operands = {}
-        for record in plan.definitions:
+        self.produced = {}
+        self.uses = []
+        for record in (() if plan is None else plan.definitions):
             var, raw = record.statement.var, record.statement.value
-            if var in self._operands or record.context.definitions.get(var) is not record.definition:
+            if self.resolve(record.definition) is not None or record.context.definitions.get(var) is not record.definition:
                 _reject("projection requires distinct definition identity witnesses")
-            parent = self._operands.get(raw) if isinstance(raw, tvm.tirx.Var) else None
+            parent = self.resolve(record.context.definitions.get(raw)) if isinstance(raw, tvm.tirx.Var) else None
             if parent is not None:
                 if record.context.definitions.get(raw) is not parent.definition or str(raw.dtype) != str(var.dtype):
                     _reject("original alias has no matching parent definition")
@@ -38,18 +40,52 @@ class DefinitionProjection:
             else:
                 # Fresh identity, not a lookup in source names or parameter maps.
                 symbol = tvm.tirx.Var("definition_value", var.dtype)
-            self._operands[var] = DefinitionOperand(var, record.definition, symbol)
+            self._operands[id(record.definition)] = DefinitionOperand(var, record.definition, symbol)
+
+    def resolve(self, witness):
+        operand = self._operands.get(id(witness))
+        return operand if operand is not None and operand.definition is witness else None
+
+    def publish(self, record, value, products):
+        """Publish one actual capture; no source-name or expression matching."""
+        from tilelang import tvm
+        from .contracts import ProducedDefinition
+        if record.event_id is None or self.resolve(record.definition) is not None:
+            _reject("definition capture must have one occurrence and witness")
+        if record.context.definitions.get(record.statement.var) is not record.definition:
+            _reject("definition capture does not own its immutable witness")
+        if any(item.record.event_id == record.event_id for item in self.produced.values()):
+            _reject("definition event already owns another value")
+        raw = record.statement.value
+        parent = self.captured(record.context.definitions.get(raw)) if isinstance(raw, tvm.tirx.Var) else None
+        symbol = (parent.operand.symbol if parent is not None and parent.value is value
+                  and str(raw.dtype) == str(record.statement.var.dtype)
+                  else tvm.tirx.Var("definition_value", record.statement.var.dtype))
+        operand = DefinitionOperand(record.statement.var, record.definition, symbol)
+        self._operands[id(record.definition)] = operand
+        self.produced[id(record.definition)] = ProducedDefinition(record, operand, value, tuple(products))
+        return operand
+
+    def captured(self, witness):
+        item = self.produced.get(id(witness))
+        return item if item is not None and item.record.definition is witness else None
 
     def for_context(self, context):
         result = []
-        for var, operand in self._operands.items():
+        for var, witness in context.definitions.items():
+            operand = self.resolve(witness)
+            if operand is not None:
+                if not var.same_as(operand.variable):
+                    _reject("definition witness is attached to another variable")
+                result.append(operand)
+        registered = [operand.variable for operand in self._operands.values()]
+        for var in registered:
             if var not in context.definitions:
                 if var in context.vmap:
                     _reject("value projection is missing this occurrence's definition witness")
-                continue  # Not defined yet at this occurrence.
-            if context.definitions[var] is not operand.definition:
+                continue
+            if self.resolve(context.definitions[var]) is None:
                 _reject("value projection does not match this occurrence's definition")
-            result.append(operand)
         return tuple(result)
 
 
@@ -89,11 +125,13 @@ class DefinitionInventory:
                 # is a global write, nor reason about outstanding async work.
                 self.hazards.append(source)
             for index, arg in enumerate(expr.args):
-                child_role = "control" if _op_name(expr) == "tirx.if_then_else" and index == 0 else role
+                # A value expression's condition is evaluated data, not a
+                # structural branch. Retain its parent/value use chain.
+                child_role = role
                 self._expr(arg, source, child_role if pure else "call", parent if pure else None)
             self._metadata(getattr(expr, "annotations", None), source)
         elif isinstance(expr, t.Select):
-            self._expr(expr.condition, source, "control")
+            self._expr(expr.condition, source, role, parent)
             self._expr(expr.true_value, source, role, parent)
             self._expr(expr.false_value, source, role, parent)
         elif isinstance(expr, t.Cast):

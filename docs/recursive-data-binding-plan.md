@@ -1,7 +1,9 @@
 # Recursive Data Binding and Single Evaluation
 
-Status: B2.2a independently approved; binding lifecycle foundation implemented
-and reviewed. Value materialization and actual use links remain unfinished.
+Status: B2.2a independently approved; binding lifecycle foundation committed.
+Value materialization and actual use links are implemented in the current
+candidate and under independent review. Superseded group machinery has not
+yet been retired; B2.2a and the parent coverage goal remain incomplete.
 Parent: `structured-element-projection-plan.md`, B2.2.
 Starting checkpoint: `18b1e76`.
 
@@ -255,3 +257,121 @@ Next: occurrence/witness value registry, shared expression materialization,
 actual producer/use evidence and guarded-evaluation consumer migration, followed
 by retirement of the superseded group materializer and its test injection.
 GroupNorm recovery and complete B2.2a acceptance remain unproven.
+
+## Value-materialization candidate and review findings
+
+The current candidate adds occurrence/witness-owned values at binding events,
+uses the same expression materializer for captures and stores, and records
+actual consumer product keys. Global loads receive distinct capture-time
+temporaries. Aliases share the original value identity; work counting preserves
+physical buffer identity rather than alpha-renaming distinct memory inputs.
+Conditional expressions in data definitions remain data uses, not structural
+branch consumers. Source/work facts are not replaced by dependence-only views.
+
+The r6 targeted native run produced 85 passes and three failures in 21.95 s
+(`/tmp/b22-values-r6.iVCFE4/values-r6.xml`). All three failures concerned old
+intermediate shape expectations for the fixed All/Any/CountNonzero cases.
+Their recursive representation retains the source two-iteration leading loop
+and materializes each binding per iteration. The test migration must validate
+the two capture stages, per-operation-class work summed across both rounds,
+accumulator recurrence, final reduction, and total input traffic. Merely
+changing `(2, 64)` to `(64,)` is insufficient.
+
+Independent r6 review also found two real correctness gaps:
+
+1. Individual guarded-domain injectivity does not prove safe statement-wise
+   grouping. Disjoint halves of `i % 8` can access the same locations at
+   different lane coordinates. The candidate now checks a common full-axis
+   mapping for potentially conflicting accesses. This widened view is used
+   only to establish lane identity; actual access images and work stay guarded.
+2. An exact aggregate image must not retain predicates on eliminated lane
+   coordinates in its dependence-only clone. Otherwise ordinary analysis
+   cannot recover load-to-compute RAW. After exact image construction, only
+   pure eliminated-coordinate predicates are discharged from the clone.
+   External predicates are retained; mixed predicates that cannot be projected
+   remain a local gap. Original access evidence, work, and reports keep their
+   predicates. Tests inspect `summary.local_complete` and the specific RAW
+   endpoints, not just the top-level aggregation gap list.
+
+The initial standalone probe in this round loaded the environment's installed
+adapter and is invalid evidence. Subsequent probes explicitly select candidate
+`src` and assert the imported module path before collecting any result.
+Candidate r6 reports complete public analysis for the fixed no-affine GroupNorm
+and the three guarded-read cases, but this is not a new whole-catalog count or
+a claim that all ordinary-dependence obligations are closed. Final candidate
+tests, code review, old materializer retirement and the full frozen scan remain
+required.
+
+### GQA count correction discovered by the primary regression
+
+Candidate r7 passed 130 of 131 targeted tests in 235.98 seconds; the only
+failure was the frozen GQA work digest. Source-level comparison isolated the
+change to the two `alpha` updates:
+`exp2(previous_max[i] * scale - current_max[i] * scale)`.
+The old structural-equality CSE merged the two multiplications even though
+the buffers have distinct physical identities and `current_max` is updated
+after its previous value is copied. The corrected per-element work is one
+multiply, one FMA and one exp2, rather than one multiply, one subtract and one
+exp2. Independent native review reproduced both counts by changing only the
+equality function and approved the correction.
+
+Both changed operations execute 65,536 times over 64 elements. Their useful
+FLOPs therefore increase from 12,582,912 to 16,777,216 each. Issue counts do not
+change. The candidate GQA latency remains exactly 0.0004483431869327951 seconds
+and the protocol digest remains
+`b2e1c8f42071051924b2f91f8ce729df962e50087e85c80c1a6275f6aa656860`.
+JSON/HTML/CSV/Perfetto were generated at
+`/tmp/b22-values-r7.XSky4z/gqa-b22-evidence/`.
+
+The frozen fixture is not rewritten. The primary test asserts the two exact
+corrected operation-class counts, reverses only this documented historical
+FLOP delta in its comparison copy, then checks the unchanged historical work
+digest, protocol digest and latency. The published report retains the correct
+new counts. This is a documented semantic correction, not a general relaxation
+of the no-regression gate.
+
+The r7 independent code review approved the guarded-domain fixes and actual
+source-to-target dependency consumption for basic, diamond, alias, load,
+identity and overwrite tests. Any/CountNonzero totals were independently
+compared to `113b992`, including reduction operations, and were unchanged.
+The r8 expanded run passed 320 tests and failed one migrated test because it
+looked up product keys on the pre-projection node rather than the source
+inventory; that test is being corrected to inspect the actual inventory key.
+No production result is claimed from this failing test assertion.
+
+The final r9 candidate passed all 335 tests in 270.38 seconds
+(`/tmp/b22-values-r9.2saMb8/values-r9.xml`). This includes the four primary
+examples and their JSON/HTML/CSV/Perfetto bundles, the explicit GQA count
+correction, and unchanged primary protocol/timing comparisons. SHA-256 hashes
+match between the remote candidate and all 20 changed/new local production and
+test files. Independent code review approved this bounded capture/use
+checkpoint. It is not full B2.2a acceptance or a new full-catalog result.
+
+### Reviewed retirement boundary
+
+The next checkpoint must retire the superseded group materializer, rather than
+leave two value-materialization authorities. Independent plan review identified
+the following obligations to migrate before removing its tests and APIs:
+
+- Preserve actual producer ownership for every synthetic read and dependency
+  ordering across capture, overwrite and later reads.
+- Cover parameter-inline roots, binding/store/alias/store order, distinct
+  same-named variables, supplied symbols and changed or missing witnesses.
+- Preserve physical thread-by-serial coordinates (`128*c + tx`, not an
+  execution-row-major replacement), original index aliases and real index-table
+  loads even when input contents are known.
+- Exercise identity, cast and pure-load captures through official analysis,
+  checking real stores, traffic, costs and sequence ordering.
+- Retain real BatchNorm producer-work assertions and Mamba identity/use gap
+  assertions through the recursive entry, without legacy visitor injection.
+- Retain alias, partial-write, cross-lane, unknown-effect and predicate
+  obligations; retire old blanket write/scope/multiple-consumer admission rules.
+
+After these migrations, delete `prepare_materialization`,
+`publish_materialization`, the projection constructor's old plan-loading path,
+`DefinitionInventory.prove/candidates` and their exclusively used helpers and
+contracts. Keep recursive definition/scope tests, use-role inventory,
+`terminal_uses`, `uses`, `incomplete`, and the produced-value/use contracts used
+by the current interpreter. Audit production, tests and subclass overrides
+before deleting any bookkeeping. This retirement is required follow-up work,
+not optional cleanup or a claim that B2.2a is already complete.

@@ -60,7 +60,11 @@ def test_same_value_different_definition_is_not_the_binding():
 def test_control_use_does_not_hide_additional_data_use():
     adapter, source = control_source(extra_value_use=True)
     lowered = lower_program(source, aggregate_element_work(source), adapter)
-    assert any(g.startswith('recursive_binding_not_consumed:') for g in lowered.gaps)
+    assert not lowered.gaps, lowered.gaps
+    assert {b.basis for b in lowered.bindings} == {'interpreted_execution_coordinate', 'captured_data_value_use'}
+    adapter.values.uses.clear()
+    unlinked = lower_program(source, aggregate_element_work(source), adapter)
+    assert any(g.startswith('recursive_binding_not_consumed:') for g in unlinked.gaps)
 
 
 def test_same_source_invocations_keep_separate_bindings():

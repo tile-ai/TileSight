@@ -32,12 +32,16 @@ class VocabularyAdapter:
 
     def __init__(self, vocabulary):
         from .element_loops import ElementLoopClassifier
+        from .definitions import DefinitionProjection
         self.vocabulary = vocabulary
         self.classify_loop = ElementLoopClassifier(vocabulary._control_store)
         self.launch_axes = {}
         self.axis_names = {}
         self.definitions = []
         self.gaps = []
+        self.definition_inventory = None
+        self.values = DefinitionProjection()
+        vocabulary.value_definitions = self.values
 
     def _name(self, axis):
         if axis.variable not in self.axis_names:
@@ -206,16 +210,28 @@ class VocabularyAdapter:
         if node.kind != "binding":
             raise RuntimeError("non-binding sent to the binding vocabulary")
         w, output = self.vocabulary, []
+        if self.definition_inventory is None:
+            from .definitions import DefinitionInventory
+            self.definition_inventory = DefinitionInventory(ancestors[0].syntax if ancestors else node.syntax)
+        record = value = None
         with self.installed(node, domain, ancestors) as frame:
             with w._collection_site(node.syntax, frame.actor, output,
                                     lanes=frame.lanes, force=True) as event_id:
                 if node.binding_output is not None:
-                    self.definitions.append(ElementDefinition(
+                    record = ElementDefinition(
                         node.syntax.statement, binding_context(node), node.binding_output.definition,
                         frame.lanes, node.source, w._event_domain(frame.actor, frame.lanes),
-                        scope_for(domain), event_id))
+                        scope_for(domain), event_id)
+                    self.definitions.append(record)
+                    if any(use.role == "value" for use in self.definition_inventory.terminal_uses(
+                            node.binding_output.variable)):
+                        from .materialization import materialize_expression
+                        value = materialize_expression(w, None, node.syntax.statement.value,
+                                                       list(frame.lanes), frame.actor, output, capture=True)
                 else:
                     self.gaps.extend((node.source, gap) for gap in node.gaps)
+            if value is not None:
+                self.values.publish(record, value, output)
         return event_id
 
     def leaf(self, node, domain, ancestors):

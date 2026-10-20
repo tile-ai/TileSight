@@ -71,11 +71,16 @@ def test_multistore_exact_product_accounting(dependent, start, nested):
         assert any(d.kind == 'RAW' for d in edges)
 
 
-def test_data_binding_is_not_silently_consumed_by_wrapper_projection():
+def test_data_binding_requires_actual_definition_and_operand_projection():
     adapter, source = source_case(binding=True)
     projected = aggregate_element_work(source)
     lowered = lower_program(source, projected, adapter)
-    assert any(g.startswith('recursive_binding_not_consumed:') for g in lowered.gaps)
+    assert not lowered.gaps, lowered.gaps
+    binding = next(n for n in nodes(source.root) if n.kind == 'binding')
+    produced = adapter.values.captured(binding.binding_output.definition)
+    assert produced is not None and binding.products
+    assert any(b.binding_event == binding.event_ids[0] and b.product_keys
+               and b.basis == 'captured_data_value_use' for b in lowered.bindings)
 
 
 @pytest.mark.parametrize('serial', [False, True])
@@ -115,6 +120,27 @@ def test_element_around_temporal_does_not_interchange_nesting():
     assert not projected.products
     assert any(n.kind == 'loop' and n.introduced_axis.execution == 'temporal'
                for n in nodes(projected.root))
+
+
+@pytest.mark.parametrize('other_mode', ['read', 'write'])
+@pytest.mark.parametrize('modulo', [False, True])
+def test_guarded_arm_injectivity_does_not_erase_cross_lane_hazards(other_mode, modulo):
+    _, source = source_case(dependent=True, serial=True)
+    ls = leaves(source)
+    access = next(a for p in ls[0][0].products for a in p.accesses
+                  if a.mode == 'write' and not a.storage.synthetic)
+    axis, = ls[0][1]
+    i = axis.variable
+    pairs = []
+    for (node, axes), mode, guard in zip(ls, ('write', other_mode), (i >= 8, i < 8)):
+        guarded = replace(access, mode=mode, normalized_expressions=(i % 8 if modulo else i,),
+            predicate=str(guard), predicate_expressions=(guard,))
+        pairs.append((replace(node, products=(replace(node.products[0], accesses=(guarded,)),)), axes))
+    gaps = interchange_gaps(pairs)
+    if modulo:
+        assert 'element_interchange_cross_lane_or_alias_conflict' in gaps
+    else:
+        assert not gaps, gaps
 
 
 def altered_facts(source, change):

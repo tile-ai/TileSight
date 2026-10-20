@@ -8,6 +8,7 @@ from math import prod
 
 from ..accesses import storage_compatible
 from .regions import _allocation, _integer, _same, compare, normalize
+from .domains import domain_gaps, for_access, fork, with_range
 
 
 def _canonical(access, node, axes):
@@ -54,11 +55,34 @@ def _injective(access, region, node, axes):
     sizes = tuple(_integer(context.analyzer.simplify(hi - lo)) for lo, hi in region.bounds)
     if any(n is None or n <= 0 for n in sizes):
         return False
+    counts = []
     for axis in axes:
         interval = context.ranges.get(axis.variable)
-        if interval is None or (_integer(interval.min), _integer(interval.extent)) != (axis.start, axis.extent):
+        if interval is None:
             return False
-    return prod(sizes) == prod(a.extent for a in axes)
+        start, extent = _integer(interval.min), _integer(interval.extent)
+        if (start is None or extent is None or extent <= 0
+                or not axis.start <= start < start + extent <= axis.start + axis.extent):
+            return False
+        counts.append(extent)
+    return prod(sizes) == prod(counts)
+
+
+def _whole_axis_map(access, node, axes):
+    """Prove lane identity on the common domain, not each guarded arm alone.
+
+    This is a proof-only view. The real access image and work stay guarded.
+    Two disjoint arms of i % 8 are individually injective but may communicate
+    between different lanes; their union must not be reordered by statement.
+    """
+    whole = fork(node.domain, predicates=())
+    for axis in axes:
+        whole = with_range(whole, axis.variable, axis.start, axis.extent)
+    unguarded = replace(access, predicate=None, predicate_expressions=(),
+        participation=replace(access.participation, predicates=(),
+                              predicate_expressions=(), guard_facts=()))
+    region = normalize(unguarded, whole)
+    return whole, _injective(unguarded, region, replace(node, domain=whole), axes)
 
 
 def interchange_gaps(leaves):
@@ -85,11 +109,15 @@ def interchange_gaps(leaves):
                 if canonical is None:
                     gaps.append('element_interchange_lane_map_missing')
                     continue
-                region = normalize(canonical, node.domain)
+                active = for_access(node.domain, canonical)
+                if domain_gaps(active) or active.empty:
+                    gaps.append('element_interchange_access_activation_not_interpreted')
+                    continue
+                region = normalize(canonical, active)
                 if region.bounds is None or region.empty:
                     gaps.append('element_interchange_access_image:' + (region.reason or 'empty'))
                     continue
-                injective = _injective(canonical, region, node, axes)
+                injective = _injective(canonical, region, replace(node, domain=active), axes)
                 if access.mode == 'write' and not injective:
                     gaps.append('element_interchange_noninjective_write')
                 facts.append((canonical, region, node, axes, injective))
@@ -105,11 +133,14 @@ def interchange_gaps(leaves):
                 a.source == b.source and _same(a.variable, b.variable)
                 and (a.start, a.extent) == (b.start, b.extent)
                 for a, b in zip(axes, other_axes))
-            context = node.domain.expression_context
+            whole, jointly_injective = _whole_axis_map(left, node, axes)
+            _, other_jointly_injective = _whole_axis_map(right, other, other_axes)
+            context = whole.expression_context
             same_map = (storage_compatible(left.storage, right.storage)
                 and len(left.normalized_expressions) == len(right.normalized_expressions)
                 and all(context.analyzer.can_prove_equal(a, b)
                         for a, b in zip(left.normalized_expressions, right.normalized_expressions)))
-            if not (same_axes and injective and other_injective and same_map):
+            if not (same_axes and injective and other_injective and same_map
+                    and jointly_injective and other_jointly_injective):
                 gaps.append('element_interchange_cross_lane_or_alias_conflict')
     return tuple(dict.fromkeys(gaps))

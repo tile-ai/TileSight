@@ -1571,180 +1571,9 @@ class _Walker:
                 self.tirx.Evaluate(expr), lambda n: found.append(n) if isinstance(n, self.tirx.Var) and n.same_as(var) else None)
         return bool(found)
 
-    def _elementwise(self, store: Any, value: Any, lanes: List[Tuple[Any, int, str]], actor: Any,
-                     out: List[Any]) -> None:
-        """One element statement -> loads of global reads, element work (and a reduce for an
-        accumulation ``t = t + f`` / ``max`` / ``min`` over lanes ``t`` is not indexed by), and a
-        store for a global target."""
-
-        tirx = self.tirx
-        store_predicate = getattr(store, "predicate", None)
-        if store_predicate is not None:
-            resolved_predicate = self.env.subst(store_predicate)
-            if isinstance(resolved_predicate, tirx.IntImm) and not bool(resolved_predicate):
-                return
-        self._require_access_predicate(store_predicate)
-        definitions = self.env.definition_refs(value)
-        captured_value = self.env.subst(value, capture=True, preserve_evaluation=True, symbolic=True)
-        original_loads = []
-        tirx.stmt_functor.post_order_visit(tirx.Evaluate(value), lambda node: original_loads.append(node)
-                                         if isinstance(node, tirx.BufferLoad) else None)
-        indices = [self.env.symbolic(i) for i in store.indices]
-        value = self.env.symbolic(value)
-        parallel = [l for l in lanes if l[2] == "parallel"]
-        scope = self._scope(store.buffer)
-        is_data_var = scope == "local.var"
-        thread_sub = {}
-        if not parallel and self.thread_var is not None:
-            per_thread = scope == "local" or is_data_var or self._refers(indices + [value], self.thread_var)
-            if per_thread:
-                var, extent, expr = self._thread_lane(actor)
-                sub = {self.thread_var: expr}
-                thread_sub = sub
-                indices = [self.env.symbolic(tirx.stmt_functor.substitute(i, sub)) for i in indices]
-                value = tirx.stmt_functor.substitute(value, sub)
-                captured_value = tirx.stmt_functor.substitute(captured_value, sub)
-                self.env.bind_range(var, _tvm().ir.Range.from_min_extent(0, extent))
-                lanes = [(var, extent, "thread")] + lanes
-        active = [l for l in lanes if l[1] > 1]
-        space = tuple(l[1] for l in active) or (1,)
-
-        evaluation = None
-        conditionals = []
-        tirx.stmt_functor.post_order_visit(captured_value, lambda n: conditionals.append(n)
-            if isinstance(n, tirx.Select) or isinstance(n, tirx.Call) and _op_name(n) == 'tirx.if_then_else' else None)
-        if conditionals:
-            candidate = ExpressionDomains(captured_value, lanes, self.env)
-            for load in candidate.unique(reads=True):
-                if self._scope(load.buffer) != 'global':
-                    continue
-                try:
-                    require_element_bounds(load.indices, tuple(self.env.const(d, 'shape') for d in load.buffer.shape),
-                                           self.env, what=load.buffer.name)
-                except Refusal:
-                    if candidate.domain(load).axis == -1:
-                        raise
-                    narrowed, child, _guard = candidate.read_projection(load)
-                    require_element_bounds(load.indices, tuple(child.const(d, 'shape') for d in load.buffer.shape),
-                                           child, what=load.buffer.name)
-                    evaluation = candidate
-            if evaluation is not None:
-                evaluation.validate_definitions(definitions, self._evaluation_scope(actor))
-                for load in evaluation.unique(reads=True):
-                    if self._scope(load.buffer) != 'global' and evaluation.domain(load).axis != -1:
-                        raise Refusal('TARGET_ACCESS_PREDICATE_UNSUPPORTED', 'guarded on-chip reads require a separate target contract')
-                value = captured_value
-
-        self._definition_consumers().observe(definitions, guarded=evaluation is not None)
-
-        # the target and the lanes that index it
-        target_kind, target, target_lanes = self._element_target(store, indices, lanes, actor)
-        reduced = [l for l in active if not any(l[0].same_as(v[0]) for v in target_lanes)]
-        combine = None
-        if reduced:
-            combine = self._combiner(store, value, unchanged_only=evaluation is not None)
-            value = combine[1]
-            if evaluation is not None:
-                terms = ExpressionDomains(value, lanes, self.env)
-                if any(terms.domain(expr) != evaluation.domain(expr) for expr in terms.unique()):
-                    raise Refusal("EXPRESSION_DOMAIN_UNSUPPORTED", "accumulation changes terms evaluation domains")
-                evaluation = terms
-        elif self._reads_other_element(store, indices, value, lanes):
-            raise Refusal("PARALLEL_UNSUPPORTED", "%s reads another element of itself across lanes "
-                          "(a recurrence)" % store.buffer.name)
-        loads: List[Any] = []
-        raw_loads: List[Any] = []
-
-        def collect(node):
-            if isinstance(node, tirx.BufferLoad) and not (
-                    self._scope(node.buffer) == "local.var" and node.buffer.data not in self.data_vars):
-                raw_loads.append(node)
-        if evaluation is not None:
-            raw_loads.extend(evaluation.unique(reads=True))
-        else:
-            tirx.stmt_functor.post_order_visit(tirx.Evaluate(value), collect)
-        # Do not raise Python semantic refusals inside TVM's FFI callback: TVM
-        # wraps them as generic RuntimeError and loses our typed refusal boundary.
-        for node in raw_loads:
-            self._check_storage_layout(node.buffer)
-            if self._scope(node.buffer) == "global":
-                self._declared_tensor(node.buffer)
-            if not any(node.buffer.data.same_as(previous.buffer.data)
-                       and storage_compatible(self._source_buffer(node.buffer), self._source_buffer(previous.buffer))
-                       and len(node.indices) == len(previous.indices)
-                       and all(_tvm().ir.structural_equal(a, b) for a, b in zip(node.indices, previous.indices))
-                       and _tvm().ir.structural_equal(getattr(node, "predicate", None), getattr(previous, "predicate", None))
-                       for previous in loads):
-                loads.append(node)
-        ops, compute = _count_ops(value, self.env, evaluation=evaluation)
-        if not ops:
-            ops = (("mov", 1.0, "cuda"),)
-        out_shape = target[1].shape if target_kind == "global" else target.shape
-        reads: List[str] = []
-        read_accesses = []
-        read_temporaries = set()
-        rows: List[str] = []
-        for load in loads:
-            original = next((node.indices for node in original_loads if node.buffer.data.same_as(load.buffer.data)
-                             and len(node.indices) == len(load.indices)
-                             and all(_tvm().ir.structural_equal(self.env.symbolic(
-                                         tirx.stmt_functor.substitute(self.env.symbolic(a), thread_sub)), b)
-                                     for a, b in zip(node.indices, load.indices))), load.indices)
-            if evaluation is not None and self._scope(load.buffer) == 'global':
-                read_lanes, read_env, guard = evaluation.read_projection(load)
-                with self._environment(read_env):
-                    name, shape, by_first, access = self._element_operand(
-                        load, read_lanes, actor, out, read_temporaries, original, proved_guard=guard)
-            else:
-                name, shape, by_first, access = self._element_operand(load, lanes, actor, out, read_temporaries, original)
-            read_accesses.append(access)
-            if name in reads:
-                continue
-            reads.append(name)
-            if by_first and not reduced and len(out_shape) >= 2 and shape[0] == out_shape[0]:
-                rows.append(name)
-
-        def mapped_for(shape: Tuple[int, ...]) -> Tuple[str, ...]:
-            return tuple(r for r in reads if r not in rows and not _broadcasts(self.bufs[r].shape, shape))
-
-        if reduced:
-            if target_kind == "global":
-                raise Refusal("PARALLEL_UNSUPPORTED", "accumulation into global %s" % store.buffer.name)
-            red = _elements(tuple(l[1] for l in reduced))
-            kept = _elements(tuple(l[1] for l in active if l not in reduced) or (1,))
-            if kept != _elements(target.shape):
-                raise Refusal("PARALLEL_UNSUPPORTED", "%d lanes accumulate into %s%r" % (kept, target.name, target.shape))
-            partial = self._hidden(target.name + "__terms", (red,) + target.shape, "float32" if compute == "fp32" else store.buffer.dtype)
-            write = self._element_access(store.buffer, target.name, "write", indices, lanes, actor, target,
-                                         proof_lanes=target_lanes, original_indices=store.indices, predicate=store_predicate)
-            out.append((actor, bind_accesses(Op("elementwise", self._unique("ew_" + partial.name), inputs=tuple(reads), output=partial.name,
-                                  ops=ops, compute_dtype=compute, mapped_inputs=mapped_for(partial.shape)),
-                                  *read_accesses, self._logical_access(partial, "write", actor, lanes))))
-            reducer = combine[0]
-            out.append((actor, bind_accesses(Op("reduce", self._unique("reduce_%s_%s" % (reducer, target.name)), inputs=(partial.name,),
-                                  output=target.name, axis=0, reducer=reducer,
-                                  ops=(({"sum": "add"}.get(reducer, reducer), 1.0, "cuda"),), accumulate=True),
-                                  self._logical_access(partial, "read", actor, lanes), access_mode(write, "read"), write)))
-            return
-        if target_kind == "global":
-            sl, hidden = target
-            out.append((actor, bind_accesses(Op("elementwise", self._unique("ew_" + hidden.name), inputs=tuple(reads), output=hidden.name,
-                                  ops=ops, compute_dtype=compute, row_inputs=tuple(rows),
-                                  mapped_inputs=mapped_for(hidden.shape)), *read_accesses,
-                                  self._logical_access(hidden, "write", actor, lanes))))
-            out.append((actor, bind_accesses(Op("store", self._unique("store_" + store.buffer.name), src=hidden.name, dst=sl, engine="ldst"),
-                                  self._logical_access(hidden, "read", actor, lanes),
-                                  self._element_access(store.buffer, sl.tensor, "write", indices, lanes, actor, hidden,
-                                                       original_indices=store.indices, predicate=store_predicate))))
-            return
-        elements, written = _elements(target.shape), _elements(space)
-        if written > elements:
-            raise Refusal("PARALLEL_UNSUPPORTED", "%d lanes write %s%r" % (written, target.name, target.shape))
-        write = self._element_access(store.buffer, target.name, "write", indices, lanes, actor, target,
-                                     original_indices=store.indices, predicate=store_predicate)
-        out.append((actor, bind_accesses(Op("elementwise", self._unique("ew_" + target.name), inputs=tuple(reads), output=target.name,
-                              ops=ops, compute_dtype=compute, row_inputs=tuple(rows),
-                              mapped_inputs=mapped_for(target.shape)), *read_accesses, write)))
+    def _elementwise(self, store, value, lanes, actor, out):
+        from .materialization import materialize_expression
+        return materialize_expression(self, store, value, lanes, actor, out)
 
     def _require_access_predicate(self, predicate):
         if predicate is None:
@@ -1842,7 +1671,7 @@ class _Walker:
         return used
 
     def _element_operand(self, load: Any, lanes: List[Tuple[Any, int, str]], actor: Any,
-                         out: List[Any], read_temporaries=None, original_indices=None, *, proved_guard=None) -> Tuple[str, Tuple[int, ...], bool, AccessFact]:
+                         out: List[Any], read_temporaries=None, original_indices=None, *, proved_guard=None, fresh=False) -> Tuple[str, Tuple[int, ...], bool, AccessFact]:
         """Register or on-chip tile an element statement reads; a global read becomes a load."""
 
         indices = [self.env.symbolic(i) for i in load.indices]
@@ -1850,7 +1679,8 @@ class _Walker:
         scope = self._scope(load.buffer)
         if scope == "global":
             sl, shape, _used = self._pointwise_slice(load.buffer, indices, lanes)
-            hidden = self._hidden("%s__reg" % load.buffer.name, shape, load.buffer.dtype)
+            base = "%s__reg" % load.buffer.name
+            hidden = self._hidden(self._unique(base) if fresh else base, shape, load.buffer.dtype)
             if read_temporaries is not None:
                 base, number = hidden.name, 1
                 while hidden.name in read_temporaries:
@@ -1859,8 +1689,21 @@ class _Walker:
                 read_temporaries.add(hidden.name)
             source = self._element_access(load.buffer, sl.tensor, "read", indices, lanes, actor, hidden,
                                           original_indices=original_indices, predicate=proved_guard if proved_guard is not None else getattr(load, "predicate", None))
+            if proved_guard is not None:
+                # This guard was established in the expression's enclosing
+                # domain. In the narrowed read context it simplifies to true;
+                # retain the original checked constraint for aggregation.
+                participation = source.participation
+                predicates = participation.predicate_expressions[:-1] + (proved_guard,)
+                participation = replace(participation, predicate_expressions=predicates,
+                    guard_facts=participation.guard_facts[:-1] + ((proved_guard, proved_guard),))
+                source = replace(source, participation=participation, predicate_expressions=predicates)
+            write = self._logical_access(hidden, "write", actor, lanes)
+            if proved_guard is not None:
+                write = replace(write, participation=source.participation,
+                                predicate=source.predicate, predicate_expressions=source.predicate_expressions)
             producer = bind_accesses(Op("load", self._unique("load_" + load.buffer.name), src=sl, dst=hidden.name, engine="ldst"),
-                                    source, self._logical_access(hidden, "write", actor, lanes))
+                                    source, write)
             out.append((actor, producer))
             read = replace(self._logical_access(hidden, "read", actor, lanes),
                            executed_elements=source.executed_elements, participation=source.participation,

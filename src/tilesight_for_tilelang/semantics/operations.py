@@ -343,6 +343,7 @@ def _count_ops(value: Any, env: _Env, *, evaluation=None) -> Tuple[Tuple[Tuple[s
     them once; a multiply whose only use is an add or subtract fuses into an FMA.
     """
 
+    from .expression_identity import value_equal
     tirx = _tirx()
     tvm = _tvm()
     nodes: List[Tuple[Any, str, str, Tuple[int, ...]]] = []
@@ -357,7 +358,7 @@ def _count_ops(value: Any, env: _Env, *, evaluation=None) -> Tuple[Tuple[Tuple[s
             return None
         key = int(tvm.ir.structural_hash(expr))
         for candidate in index.get(key, ()):
-            if tvm.ir.structural_equal(nodes[candidate][0], expr):
+            if value_equal(nodes[candidate][0], expr):
                 return candidate
         if isinstance(expr, tirx.Cast):
             cls, engine, children = "convert", "cuda", [expr.value]

@@ -30,6 +30,20 @@ def test_public_four_examples_without_old_visitor(name, monkeypatch, tmp_path):
                        r.target.event, r.distance) for r in profile.emitted.protocol.relations)
     digest = lambda value: hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
     reference = json.loads((Path(__file__).parent / 'fixtures' / 'public-entry-baseline.json').read_text())[name]
+    if name == 'gqa':
+        # Keep the frozen baseline immutable. Its alpha count incorrectly
+        # merged smp[i]*scale and sm[i]*scale despite distinct physical data.
+        # Verify the reviewed correction explicitly, then compare every other
+        # field to the historical digest. No protocol/timing tolerance changes.
+        emitted = {s.op.op_id: s.op for s in profile.emitted.program.op_sites()}
+        for operation in ('ew_alpha_24', 'ew_alpha_1_55'):
+            counted = {w.op_class: w.count for w in emitted[operation].spec.operations}
+            assert counted == {'exp2': 64, 'fma': 64, 'mul': 64}
+            row = work['main/k/' + operation]
+            assert row['useful_flops'] == row['count'] * 64 * 4
+            # Old mul+sub+exp2 cost three semantic FLOPs per element;
+            # correct mul+fma+exp2 costs four, with the same issue count.
+            row['useful_flops'] -= row['count'] * 64
     assert digest(work) == reference['work_sha256']
     assert digest(protocol) == reference['protocol_sha256']
     assert profile.estimate.kernel_body_s == pytest.approx(reference['kernel_body_s'], rel=1e-10)

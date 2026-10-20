@@ -20,9 +20,10 @@ def binding_products(*, keep_store=False, body_gap=False, body_effect=False,
     _, source = source_case(binding=True)
     definition = next(n for n in nodes(source.root) if n.kind == 'binding')
     assert definition.binding_output is not None
-    first, second = [n for n, _axes in leaves(source)]
+    first, second = [n for n, _axes in leaves(source) if n.kind == 'store']
     selected = tuple(replace(p, sources=(definition.source,))
-                     for p in (first.products if keep_store else first.products[:product_count]))
+                     for p in ((*definition.products, *first.products) if keep_store
+                               else definition.products[:product_count]))
     assert [p.kind for p in selected[:2]] == ['load', 'elementwise'][:len(selected[:2])]
     if async_load:
         selected = (replace(selected[0], engine='tma'), *selected[1:])
@@ -41,7 +42,7 @@ def binding_products(*, keep_store=False, body_gap=False, body_effect=False,
                                      for e in events[definition.source])
     if body_effect:
         events[second.source] = tuple(replace(e, effects=(object(),)) for e in events[second.source])
-    originals = {key: p for key, p in source.originals.items() if key[0] != removed_event}
+    originals = {key: p for key, p in source.originals.items() if key[0] not in (removed_event, event_id)}
     originals.update({(event_id, n): p for n, p in enumerate(selected)})
     return replace(source, root=rewrite(source.root), events=events,
                    originals=originals, products={id(p): key for key, p in originals.items()}), binding, second

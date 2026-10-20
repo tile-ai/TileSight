@@ -20,6 +20,8 @@ class BindingConsumption:
     use_events: tuple
     basis: str
     effects: tuple = ()
+    product_keys: tuple = ()
+    value: object = None
 
 
 def _contains(definition, target):
@@ -54,7 +56,7 @@ def _structural_use(node, context, witness):
     return False
 
 
-def consume_bindings(nodes, structure, events, consumed_structures):
+def consume_bindings(nodes, structure, events, consumed_structures, values=None):
     """Every terminal use must have a real structural/address/effect consumer."""
     from tilelang import tvm
     t = tvm.tirx
@@ -76,13 +78,17 @@ def consume_bindings(nodes, structure, events, consumed_structures):
             gaps.append(prefix)
             continue
         witness = output.definition
+        materialized = values.captured(witness) if values is not None else None
+        if materialized is not None and materialized.record.event_id != binding.event_ids[0]:
+            gaps.append(prefix)
+            continue
         raw_reads = []
         t.stmt_functor.post_order_visit(binding.syntax.statement.value,
             lambda expr: raw_reads.append(expr) if isinstance(expr, t.BufferLoad) else None)
         context = binding.domain.expression_context
         # Recurrence coordinates deliberately have no executable-definition
         # witness. Consume the recursive scalar state, not a fresh definition.
-        if any(not eligible(load.buffer, context)
+        if materialized is None and any(not eligible(load.buffer, context)
                or not _same(context.scalar_buffers.get(load.buffer.data), load.buffer)
                or load.buffer.data not in context.loads or load.buffer.data in context.unknown_loads
                or any(constant(index, binding.domain) != 0 for index in load.indices)
@@ -104,10 +110,11 @@ def consume_bindings(nodes, structure, events, consumed_structures):
         invalid = []
         tvm.tirx.stmt_functor.post_order_visit(witness.value, lambda expr:
             invalid.append(expr) if isinstance(expr, (t.BufferLoad, t.Call, t.FloatImm)) else None)
-        if invalid or not str(output.variable.dtype).startswith(('int', 'uint', 'bool')):
+        if materialized is None and (invalid or not str(output.variable.dtype).startswith(('int', 'uint', 'bool'))):
             gaps.append(prefix)
             continue
-        uses = inventory.terminal_uses(output.variable)
+        uses = (inventory.uses.get(output.variable, ()) if materialized is not None
+                else inventory.terminal_uses(output.variable))
         staged = []
         if not uses:
             gaps.append(prefix)
@@ -129,8 +136,32 @@ def consume_bindings(nodes, structure, events, consumed_structures):
                         complete = False
                     continue
                 matched = True
-                basis, effects = '', ()
+                basis, effects, product_keys, value_name = '', (), (), None
                 if node.interpretation_status == 'interpreted' and not node.gaps:
+                    if materialized is not None and use.role in ('value', 'parent') and actual is witness:
+                        links = [link for link in values.uses if link.definition is witness
+                                 and link.producer_event == binding.event_ids[0]
+                                 and link.consumer_event in node.event_ids]
+                        checked = []
+                        for link in links:
+                            if link.value is None:
+                                if materialized.value.scalar is not None:
+                                    checked.append(link)
+                                continue
+                            if link.product_keys and all(
+                                    eid in node.event_ids and 0 <= ordinal < len(node.products)
+                                    and any(a.mode == 'read' and a.value == link.value
+                                            and a.storage.storage_id == materialized.value.access.storage.storage_id
+                                            for a in node.products[ordinal].accesses)
+                                    for eid, ordinal in link.product_keys):
+                                checked.append(link)
+                            elif not link.product_keys and node.binding_output is not None:
+                                alias = values.captured(node.binding_output.definition)
+                                if alias is not None and alias.value is materialized.value:
+                                    checked.append(link)
+                        if len(checked) == 1:
+                            basis = 'captured_data_value_use'
+                            product_keys, value_name = checked[0].product_keys, checked[0].value
                     if (use.role in ('metadata', 'control', 'predicate') and
                             id(node) in consumed_structures and _structural_use(node, context, witness)):
                         basis = 'interpreted_execution_coordinate'
@@ -170,7 +201,7 @@ def consume_bindings(nodes, structure, events, consumed_structures):
                     complete = False
                 else:
                     staged.append(BindingConsumption(binding.event_ids[0], node.source,
-                                                     node.event_ids, basis, effects))
+                                                     node.event_ids, basis, effects, product_keys, value_name))
             # Entirely inactive source uses need no work, but must exist in the tree.
             if not matched:
                 if occurrences and all(n.domain.empty for n in occurrences):

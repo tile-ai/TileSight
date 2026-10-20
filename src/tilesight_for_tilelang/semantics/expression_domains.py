@@ -6,6 +6,7 @@ eager reads and computes domains before any arithmetic simplification or CSE.
 
 from .contracts import ExpressionOccurrence, LaneIntervals, DefinitionConsumption
 from ..errors import Refusal
+from .expression_identity import value_equal
 
 
 class DefinitionConsumers:
@@ -95,7 +96,7 @@ class ExpressionDomains:
             expr = occurrence.expression
             if reads and not isinstance(expr, self.t.BufferLoad):
                 continue
-            if not any(self.tvm.ir.structural_equal(expr, previous) for previous in result):
+            if not any(value_equal(expr, previous) for previous in result):
                 result.append(expr)
         return result
 
@@ -141,7 +142,7 @@ class ExpressionDomains:
 
     def domain(self, expression):
         boxes = [self._box(o.guards) for o in self.occurrences
-                 if self.tvm.ir.structural_equal(o.expression, expression)]
+                 if value_equal(o.expression, expression)]
         boxes = [box for box in boxes if box is not None]
         if not boxes:
             return LaneIntervals(-1, ())
@@ -182,7 +183,7 @@ class ExpressionDomains:
         if isinstance(resolved, t.IntImm):
             return [children[0], children[1 if bool(resolved) else 2]]
         occurrences = [o for o in self.occurrences
-                       if self.tvm.ir.structural_equal(o.expression, expression)]
+                       if value_equal(o.expression, expression)]
         result = [children[0]]
         for index, guard in ((1, condition), (2, t.Not(condition))):
             child = children[index]

@@ -100,19 +100,25 @@ def test_real_single_consumer_vocabulary_uses_captured_data_definition_once(monk
         return result
     monkeypatch.setattr(ExpressionContext, "_definition", tracked)
     forbid_old_visitor(w)
-    _, source = collect(w, t.For(i, 0, 16, t.ForKind.PARALLEL, t.SeqStmt([
+    adapter, source = collect(w, t.For(i, 0, 16, t.ForKind.PARALLEL, t.SeqStmt([
         t.Bind(value, t.BufferLoad(a, [i]) * t.FloatImm("float32", 2)),
         t.BufferStore(b, value + t.FloatImm("float32", 1), [i])])))
     binding = next(n for n in nodes(source.root) if n.binding_output)
     assert len(created) == 1 and binding.binding_output.definition is created[0]
-    leaf = next(n for n in nodes(source.root) if n.products)
-    assert [p.kind for p in leaf.products] == ["load", "elementwise", "store"]
-    counts = {name: count for name, count, _ in leaf.products[1].ops}
-    assert counts == {"fma": 1}  # Existing vocabulary fuses the multiply/add.
-    assert leaf.products[0].accesses[0].executed_elements == 16
-    assert source.event_for(binding.source, leaf.products[1]) is None
+    leaf = next(n for n in nodes(source.root) if n.kind == 'store')
+    assert [p.kind for p in binding.products] == ["load", "elementwise"]
+    assert [p.kind for p in leaf.products] == ["elementwise", "store"]
+    # Capture-time multiplication is not reexpanded or fused at the later use.
+    assert {name: count for name, count, _ in binding.products[1].ops} == {"mul": 1}
+    assert {name: count for name, count, _ in leaf.products[0].ops} == {"add": 1}
+    assert leaf.products[0].inputs == (binding.products[1].output,)
+    assert binding.products[0].accesses[0].executed_elements == 16
     event = next(e for e in w._events().events if e.source == binding.source)
-    assert w._events().original_products[event.event_id] == ()
+    assert source.event_for(binding.source, binding.products[1]) is event
+    assert len(w._events().original_products[event.event_id]) == 2
+    use, = adapter.values.uses
+    consumer_key = source.products[id(leaf.products[0])]
+    assert use.producer_event == event.event_id and use.product_keys == (consumer_key,)
 
 
 def test_temporal_binding_preserves_one_trip_coordinate():
