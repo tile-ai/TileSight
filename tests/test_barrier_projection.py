@@ -40,6 +40,33 @@ def emit(gemm):
     return emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
 
 
+def emit_diagnostic(gemm, monkeypatch):
+    """Observe the real partial result without making it an executable return."""
+    from tilesight_for_tilelang.errors import Refusal
+    from tilesight_for_tilelang.progress import AnalysisProgress, fact
+    original = protocols.supplement
+    captured_results = []
+    def observe(*args, **kwargs):
+        result = original(*args, **kwargs)
+        captured_results.append(result)
+        return result
+    neutral, captured = gemm
+    ts = backend.load()
+    progress = AnalysisProgress()
+    with monkeypatch.context() as patch:
+        patch.setattr(protocols, 'supplement', observe)
+        with pytest.raises(Refusal) as failure:
+            emit_program(neutral, ts.sight, residency=1,
+                         mechanisms=captured.device.mechanisms, progress=progress)
+    assert failure.value.code == 'SOURCE_EFFECT_PROJECTION_INCOMPLETE'
+    assert len(captured_results) == 1
+    diagnostic, = captured_results
+    assert progress.stage == 'protocol_supplementation'
+    assert progress.target['emission_finished'] is False
+    assert progress.target['attribution']['protocol'] == fact(emitted_payload(diagnostic)['protocol'])
+    return diagnostic
+
+
 @needs_tilesight
 def test_gemm_uses_barrier_handoffs_without_legacy_channels(gemm, monkeypatch):
     def forbidden(*args, **kwargs):
@@ -93,7 +120,7 @@ def test_unresolved_selected_handoff_stays_diagnostic(gemm, monkeypatch):
     monkeypatch.setattr(protocols, "copy_channels", lambda *a: pytest.fail("silent legacy fallback"))
     neutral, captured = gemm
     ts = backend.load()
-    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    emitted = emit_diagnostic(gemm, monkeypatch)
     assert emitted.protocol.barrier_projection.status == "unresolved"
     assert not emitted.protocol.barrier_projection.relations
     assert any(c.treatment == "uninterpreted" for c in emitted.protocol.coverage)
@@ -111,7 +138,7 @@ def test_expected_frontier_gap_is_local(gemm, monkeypatch):
     def unsupported(*a):
         raise Refusal("SYNC_PROTOCOL_UNPROVEN", "test missing frontier")
     monkeypatch.setattr(protocols, "previous_work", unsupported)
-    result = emit(gemm).protocol
+    result = emit_diagnostic(gemm, monkeypatch).protocol
     assert result.barrier_projection.status == "unresolved"
     assert "test missing frontier" in result.barrier_projection.gaps[0]
     assert all(p.status == "recursive_consumed" for p in result.queue_projections)
@@ -164,7 +191,7 @@ def test_unowned_slot_is_not_retired(gemm, monkeypatch):
             yield launch, scope, replace(pipeline, buffer_slots=tuple(
                 replace(s, capacity=s.capacity+1) for s in pipeline.buffer_slots))
     monkeypatch.setattr(emission, "pipelines", altered)
-    result = emit(gemm).protocol.barrier_projection
+    result = emit_diagnostic(gemm, monkeypatch).protocol.barrier_projection
     assert result.status == "unresolved"
     assert result.gaps == ("barrier_slot_lifetime_relations_not_owned",)
     assert not result.removed_slots
@@ -180,7 +207,7 @@ def test_explicit_extra_transaction_expectation_is_not_hidden(gemm, ledger, monk
     changed = replace(ledger, transactions=replace(ledger.transactions,
         associations=ledger.transactions.associations+(extra,)))
     monkeypatch.setattr(bp, "interpret_barriers", lambda queue: changed)
-    result = emit(gemm).protocol.barrier_projection
+    result = emit_diagnostic(gemm, monkeypatch).protocol.barrier_projection
     assert result.status == "unresolved"
     assert result.gaps == ("barrier_extra_expected_bytes_unresolved",)
 
@@ -204,12 +231,29 @@ def test_real_source_expectation_stays_diagnostic(gemm, monkeypatch, call_name):
         lambda node: t.SeqStmt([added, node]) if node.same_as(original) else None)
     captured = replace(captured, planned=captured.planned.with_body(body))
     neutral = translate(captured, example_request("gemm").bindings)
-    result = emit((neutral, captured)).protocol
+    result = emit_diagnostic((neutral, captured), monkeypatch).protocol
     assert result.barrier_projection.status == "unresolved"
     assert result.barrier_projection.gaps
     assert any(c.call == call_name and c.treatment == "uninterpreted"
                for c in result.coverage)
     assert all(p.status == "recursive_consumed" for p in result.queue_projections)
+
+    # The same modified real IR must remain diagnostic at the public boundary.
+    # Capture is reused, not replaced by a synthetic protocol/result stub.
+    from tilesight_for_tilelang import api
+    def forbidden(*args, **kwargs):
+        pytest.fail('unresolved source barrier reached latency analysis')
+    with monkeypatch.context() as patch:
+        patch.setattr(api, 'capture', lambda *a, **kw: captured)
+        patch.setattr(api.backend, 'estimate', forbidden)
+        profile = api.profile_request(example_request('gemm'), prim_func=captured.planned)
+    assert profile.status == 'partial'
+    assert profile.estimate is None and profile.emitted is None
+    assert profile.refusal['code'] == 'SOURCE_EFFECT_PROJECTION_INCOMPLETE'
+    recorded = profile.payload()['analysis_progress']['target']['attribution']['protocol']
+    assert recorded['barrier_projection']['status'] == 'unresolved'
+    assert any(c['call'] == call_name and c['treatment'] == 'uninterpreted'
+               for c in recorded['effects'])
 
 
 @needs_tilesight
@@ -244,6 +288,6 @@ def test_sparse_ordinal_domain_remains_diagnostic(gemm, monkeypatch):
             frame.view.image, frame.q % 2 == 0))
         return frame
     monkeypatch.setattr(bp._Index, "frame", sparse)
-    result = emit(gemm).protocol.barrier_projection
+    result = emit_diagnostic(gemm, monkeypatch).protocol.barrier_projection
     assert result.status == "unresolved"
     assert result.gaps == ("barrier_sparse_ordinal_image_pending",)

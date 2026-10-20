@@ -90,3 +90,24 @@ normalizer, SSA, reroll and target barrier handling where still in use.
    frozen work/protocol/timing references. Run complete tests and the unchanged
    catalog as required by the parent plan. Intermediate test groups do not prove
    full acceptance.
+
+### Independently reproduced diagnostic-observation migration
+
+While the full native suite and development catalog are running, the reviewed
+exception is limited to `tests/test_barrier_projection.py`. Its seven negative
+cases fail at the new incomplete-effect emission boundary; the three other
+cases pass (native baseline: 7 failed, 3 passed, 92.72 seconds). This does not
+classify any other full-suite failure.
+
+The tests observe the unchanged result of one real `protocols.supplement` call,
+require `SOURCE_EFFECT_PROJECTION_INCOMPLETE`, and retain their original
+relations, slots, queue and effect assertions. The diagnostic object is not an
+executable emission result. Modified real barrier IR also exercises the public
+entry and must retain diagnostics with neither an estimate nor an emitted
+program. No production bypass or compatibility mode is introduced.
+
+Independent plan and static code reviews passed. Native verification passed:
+10 tests, no skips, 120.76 seconds, in
+`/tmp/barrier-observation-review.FiwhNh/barrier-after.xml` on the pinned native
+environment. Other unclassified test migrations and obsolete visitor
+deletion remain gated on classification of the full-suite results.
