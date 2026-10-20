@@ -9,7 +9,7 @@ from ..contracts import (NamedReleasePrecondition, NamedBlockingEndpoint,
                          NamedSourceRelations)
 from .sequence import _gap
 from .sync_occurrences import _Index, _Unknown, _tir, _int, _and, _project
-from .sync_ordinals import _safe_rank, _coefficients
+from .ordinal_arithmetic import safe_rank as _safe_rank, affine_coefficients as _coefficients
 from .sync_streams import _visible
 
 

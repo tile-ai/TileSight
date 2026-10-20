@@ -648,6 +648,28 @@ class SlotVisits:
     gaps: Tuple[str, ...] = ()
 
 @dataclass(frozen=True)
+class OccurrenceTerm:
+    """One source occurrence domain, optionally restricted to residue visits."""
+    domain: EffectiveDomain = field(compare=False)
+    visit: Optional[SlotVisit] = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class OrdinalImage:
+    """Arithmetic inverse only; no queue/barrier ownership or completion claim.
+
+    Retain the original domain alongside image. Parameter/epoch conditions in
+    that domain are not replaced by the inclusive ordinal bounds.
+    """
+    domain: EffectiveDomain = field(compare=False)
+    ordinal: Any = field(compare=False)
+    coordinates: Tuple[Tuple[ExecutionAxis, Any], ...] = field(default=(), compare=False)
+    image: Any = field(default=None, compare=False)
+    bounds: Optional[Tuple[int, int]] = None
+    gaps: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SyncEventFamily:
     """A cell-qualified reference to an original effect, not additional work."""
     effect: SyncEffect = field(compare=False)

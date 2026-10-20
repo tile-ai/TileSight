@@ -9,6 +9,7 @@ from .participants import _bounds, select_participants
 from .regions import _same
 from .sequence import _gap
 from .sync_arithmetic import contribution, slot_visits, visit_count
+from .ordinal_arithmetic import count_occurrences
 
 LIMIT = 2**63 - 1
 ADDRESSED = ('arrive', 'arrive_wait', 'wait', 'expect_transaction',
@@ -71,49 +72,11 @@ def _raw_slot(effect):
 
 
 def _count(terms, fixed, prefix=None):
-    """Integrate independent inner axes; outer axes remain guarded coordinates."""
-    from tilelang import tvm
-    t = tvm.tirx
-    integer = lambda n: t.IntImm('int64', n)
-    total, upper = integer(0), 0
-    for term in terms:
-        value, bound = integer(1), 1
-        for axis in term.domain.axes:
-            if axis.execution == 'thread':
-                continue
-            lo, hi = _bounds(term.domain, axis)
-            visit = term.visit if term.visit is not None and term.visit.axis is axis else None
-            integrated = axis.execution == 'temporal' and not _member(axis, fixed)
-            if axis is prefix:
-                x = t.Cast('int64', axis.variable)
-                stop = t.Min(t.Max(x, integer(lo)), integer(hi))
-                if visit is None:
-                    factor, maximum = stop-integer(lo), hi-lo
-                else:
-                    factor = (t.floordiv(stop-integer(1+visit.residue), visit.period) -
-                              integer((lo-1-visit.residue)//visit.period))
-                    maximum = visit_count(visit)
-            elif integrated:
-                maximum = visit_count(visit) if visit is not None else hi-lo
-                factor = integer(maximum)
-            else:
-                x = t.Cast('int64', axis.variable)
-                condition = (t.const(True,'bool') if (lo,hi)==(axis.start,axis.start+axis.extent)
-                             else t.And(x >= integer(lo), x < integer(hi)))
-                if visit is not None:
-                    condition = t.And(condition, t.floormod(x, visit.period) == visit.residue)
-                factor, maximum = t.Select(condition, integer(1), integer(0)), 1
-            bound *= maximum
-            if bound > LIMIT:
-                raise OverflowError('sync_stream_count_exceeds_int64')
-            value = value * factor
-        upper += bound
-        if upper > LIMIT:
-            raise OverflowError('sync_stream_count_exceeds_int64')
-        total = total + value
-    # Never use an event's restricted analyzer here: it would erase guards that
-    # must still be evaluated in another branch/iteration's context.
-    return tvm.arith.Analyzer().simplify(total), upper
+    """Compatibility boundary for established stream diagnostics."""
+    try:
+        return count_occurrences(terms, fixed, prefix)
+    except OverflowError as error:
+        raise OverflowError(str(error).replace('ordinal_count_', 'sync_stream_count_')) from error
 
 
 def rank_sync_streams(inventory, participants):

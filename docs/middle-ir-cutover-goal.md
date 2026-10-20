@@ -33,8 +33,11 @@ implementation has been committed; its final focused suite passed 412 tests in
    passed 706 parser regression tests and independent review (section 8 of
    that plan). No-overtake, initial progress and closed named certificates
    subsequently passed 734 parser regression tests and independent review
-   (section 9). Asynchronous completion and addressed handoff/reuse in D3
-   remain to be implemented and reviewed.
+   (section 9). The D3a asynchronous-completion plan has passed independent
+   review; shared occurrence count/inverse extraction passed 749 parser tests
+   and independent code review (see `middle-ir-async-handoff-plan.md`).
+   Queue completion and addressed handoff/reuse in D3 remain to be implemented
+   and reviewed.
    Neither local transfers nor the fact inventory complete this milestone.
 3. Wire the single recursive interpretation into official Program/analyze,
    model and compatible reused-runtime joint reports; retire replaced production

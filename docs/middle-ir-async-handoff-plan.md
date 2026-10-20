@@ -1,0 +1,279 @@
+# Asynchronous Completion and Addressed Tile Handoff
+
+Baseline: `df5871e`. Status: D3a design approved by independent review;
+shared arithmetic extraction passed regression and independent code review.
+Queue completion itself remains open.
+This is D3 of `middle-ir-addressed-synchronization-plan.md`. The source tree,
+participant cells, addressed memory/named associations and unique operation
+owners are inputs, not new parsers or alternative production paths.
+
+## 1. Pinned implementation evidence
+
+The configured TileLang 0.1.12 source was inspected on tileops-jp:
+
+- `tilelang/cuda/intrinsics/macro/wgmma_macro_generator.py:282-357`:
+  one `wgmma`/`wgmma_rs` tile call emits its atoms, one commit, then an internal
+  wait only when `wg_wait >= 0`. Operand fences appear separately.
+  SHA-256: `82b233901d70cb342dfe09eb98ca9045e304efcdb253e4b47869257acd8d83c5`.
+- `src/tl_templates/cuda/intrin.h:66-71`: `warpgroup_wait<N>` and
+  `wait_wgmma<N>` both delegate to `cute::warpgroup_wait<N>`.
+  SHA-256: `88a8b7ec73c833f94bde974932a515b715138ed155c9702b2d2cb3c02b1203ec`.
+- `src/cuda/op/copy.cc:2030-2105`: a TMA store commits a bulk group; a
+  non-user-managed copy also inserts its wait. A user-managed TMA load emits
+  expected bytes and optionally an arrival, and does not implicitly wait.
+- `copy.cc:48-92`: transaction bytes use the shared tensor's payload element
+  bits, with unpacked FP4 explicitly counted as a packed 4-bit payload.
+  Bytes are `ceil(elements * payload_bits / 8)`, not always allocation bytes.
+- `tilelang/language/builtin.py:371-387`: a TMA store wait with `read=True`
+  guarantees source-read completion only. It does not establish destination
+  write completion. This must not inherit WGMMA's completion interpretation.
+
+No device-IR reverse attribution or GPU execution is required for this step.
+The final four-example gate still requires actual model/joint report runs.
+
+## 2. Queue identity and source order
+
+Use `(physical launch scope, issuing participant cell, mechanism)` as the
+source queue key. Cell references to one collective tile call do not create
+extra operation owners or extra work. They are merged only when their source
+occurrence and symbolic group relationship agree.
+Before marking a collective owner's operation complete, join references over
+its entire original participating domain. Every required cell must provide a
+compatible completion relation for the same dynamic commit/owner occurrence;
+a wait observed in one cell cannot complete the whole owner. Preserve both the
+per-cell relations and the join coverage. A missing cell or an uninterpreted
+dynamic-group correspondence is a local owner-completion gap, not a smaller
+participant count or a second work owner.
+
+WGMMA, cp.async and TMA-store groups are distinct mechanisms. TMA-load
+transactions use addressed mbarrier generations, not a WGMMA queue.
+The first queue consumer covers the WGMMA mechanism already decoded by D1.
+Other retained mechanisms stay explicit until their own completion semantics
+are implemented; a store read-wait must never be relabeled full completion.
+
+Use the existing RecursiveNode tree and SyncEffect order within each leaf:
+sequence composes prefixes, coherent alternatives retain their conditions,
+temporal loops summarize repetitions, and physical participant branches are
+independent queues. Do not reconstruct order from a globally sorted effect list.
+An implicit tile commit followed by its internal wait is two ordered endpoints
+of one source operation. Explicit empty commits consume a group ordinal.
+Ordinary blocks and temporal loops do not reset a queue. Its lifetime is the
+physical launch and actual issuing participant domain, qualified by mechanism.
+
+## 3. Symbolic completion frontier
+
+Number committed groups from zero. Let C be the number of commits before an
+endpoint, and D the exclusive prefix of groups whose completion is guaranteed.
+
+```text
+commit:   C' = C + 1, D' = D
+wait(N):  C' = C,     D' = max(D, max(0, C - N))
+fence:    C' = C,     D' = D
+```
+
+This is a guaranteed prefix, not a prediction of actual completion time.
+Spontaneous hardware progress is not invented. Prior waits cannot be undone:
+`commit A; wait(0); wait(1)` still guarantees A, while
+`commit A; commit B; wait(1)` guarantees A but not B.
+
+Retain the wait sources responsible for the prefix. A numerical maximum alone
+is insufficient for emitting dependencies or attributing completion.
+An empty commit remains in C even though it introduces no tile work.
+At each wait, retain both D_before and D_after. Only the half-open ordinal
+interval `[D_before, D_after)` is newly guaranteed by this wait. Earlier
+guarantees keep their original observers; a later equal/weaker wait must not
+move completion to a later source position or serially recharge that work.
+Downstream endpoints consume the accumulated source-qualified cuts, not a
+replacement edge to whichever wait happens to be last in the syntax.
+
+N is resolved from the original expression with existing finite-width/domain
+checks. The WGMMA slice accepts compile-time integer N in 0..7. An internal
+`wg_wait < 0` means that lowering emits no wait, not a negative-limit drain.
+Dynamic, out-of-range or uninterpreted limits preserve the endpoint and a local diagnostic;
+they are not guessed as zero or used to admit a larger queue.
+
+### Bounded symbolic implementation
+
+Reuse the existing count and occurrence-inverse arithmetic. Extract shared
+pure arithmetic/folding helpers only where needed; do not manufacture fake
+barrier identities for queue events and do not create a second expression
+interpreter. Existing addressed-stream schemas and results remain unchanged.
+
+The shared implementation seams are deliberately limited:
+
+1. Extract the pure `sync_streams._count(terms, fixed, prefix)` integration into
+   a shared ordinal-arithmetic helper. It consumes effective domains, optional
+   selector visits and original axes; neither barriers nor queue mechanisms
+   belong in that arithmetic. Keep an adapter at the existing call site.
+2. Extract the occurrence-inverse arithmetic behind `build_sync_ordinal_map`:
+   checked rank expression/bound, original effective domain, selector and epoch
+   axes in; exact coordinate substitutions, image, bounds and diagnostics out.
+   Existing ownership/channel validation stays in the synchronization wrapper,
+   which still returns the same `SyncOrdinalMap`. A queue wrapper validates its
+   own queue/family ownership before using the shared inverse. It also validates
+   original-axis identity for selectors/epochs, matching effective selector
+   bounds and positive periods. Its query ordinal is a fresh signed-int64 Var,
+   never an original source, participant or epoch coordinate.
+3. Factor only the recursive sequence/branch/loop prefix-composition skeleton
+   where duplication would otherwise occur. Event construction, channel keys,
+   synthetic release counting and lifetime policies remain consumer callbacks.
+   Addressed streams keep their public records; queue streams use explicit
+   queue records, never a fabricated SyncDeclaration.
+
+Queue channels are commits and waits partitioned by interpreted constant N.
+The summary retains commit_count, each wait family's occurrence_count, and
+the guarded commit/wait prefixes before every endpoint. Sequence adds prefixes,
+loops repeat them symbolically, and branches compose guarded alternatives
+through the same count fold.
+Each original commit/wait/fence, addressed synchronization endpoint and
+operation boundary retains the required before-channel cursors. Wait-family
+ordinals count waits, not commits. At a receiving endpoint with preceding wait
+count r, locate wait r-1 through that channel's exact inverse and evaluate that
+source's commit cursor C. At a wait itself, its own wait increment is absent
+from the before-state. Effect indices preserve implicit commit-before-wait.
+Never invert C to locate a wait: consecutive waits can have the same C but
+different occurrence ordinals.
+The source-conditioned union must cover the queried preceding occurrence;
+missing or ambiguous pieces remain local records, not implicit zero counts.
+
+Shared-helper extraction is independently tested against all 734 existing
+tests before queue interpretation is accepted. This does not replace or redesign
+the recursive scalar/region interpreter.
+
+For a fixed N, C at successive occurrences of that wait family is monotonic.
+Consequently its last preceding occurrence supplies its strongest completion
+cut. The incoming frontier is the maximum of these guarded, source-qualified
+cuts and the scope's incoming state. Keep different N values and mutually
+exclusive coherent cases separate until their guarded union is composed.
+
+Locate last occurrences using recursive prefixes and exact ordinal inverses,
+including prologue, loop-body and epilogue pieces. No enumeration of loop rounds,
+CTAs, threads or outstanding group instances is permitted in production.
+Do not substitute an independent maximum of C and N when they are correlated.
+For a constant repeated body, a symbolic summary may equivalently compose
+`(C,D) -> (C+c, max(D,C+r))`; iteration-dependent cases must retain their exact
+guarded occurrence domains rather than applying this constant-body formula.
+
+## 4. Central output contracts
+
+Maintain schemas in `semantics/contracts.py` and interpretation modules under
+`semantics/dependencies/`.
+
+- Queue identity: launch scope, mechanism and participant reference.
+- Group family: original commit effect, domain, symbolic ordinal and unique
+  work-owner references; an empty owner set is an explicit empty group.
+- Queue endpoint: original effect/operation boundary and before-commit cursor.
+- Completion cut: queue, observing wait, symbolic exclusive completed prefix,
+  previous prefix, applicability condition, completion kind and original source
+  coordinates.
+- Completion association: group/owner occurrence and the observing wait or
+  subsequent endpoint, with exact finite ordinal/iteration relation; an owner
+  join separately records full original participant coverage.
+- Transaction obligation: addressed barrier generation, original copy owner,
+  expected/completed payload bytes, issuer domain and original access regions.
+- Handoff relation: source/target operation endpoints, participant domains,
+  addressed storage region and original temporal-coordinate equation.
+
+Retain original inventories and unresolved facts alongside established
+relations. There is no global completeness/admission flag and no new cost.
+
+## 5. Addressed transactions and data handoff
+
+Bind TMA expectations and copy completions to the D2 per-slot arrival cursor
+and established wait generation. Multiple copies may contribute bytes to one
+generation. Expected transaction bytes are not arrival counts and are not
+multiplied by all participating threads. Preserve elected issuers and deduplicate
+references to one original issued copy, not distinct copy operations.
+
+Apply the pinned payload conversion rule to interpreted destination regions and
+dtype metadata. Explicit expect-byte operands remain separate obligations.
+Descriptor/cluster/multicast semantics lacking an interpretation stay recorded;
+they cannot disappear into a scalar byte total. A completed arrival count alone
+does not imply completion while attached transaction obligations remain open.
+
+Compose typed endpoints:
+
+```text
+copy issue/completion -> transaction obligation -> ready wait release
+group issue/commit -> applicable group wait -> free-slot arrival
+addressed ready/free generation -> receiving role's subsequent tile operations
+```
+
+Use participant transfer summaries and original regions to connect RAW,
+physical WAR and WAW. Async source reads remain live until their appropriate
+read-completion endpoint. Output writes become available only at the applicable
+completion endpoint. A fence expresses its particular ordering boundary, not
+a queue drain. Preserve source/target coordinates for periodic or boundary
+projection; do not force all finite prologue/tail edges into a periodic edge.
+
+The recursive state and addressed cohort choose communicating operation
+families; region intersection selects overlapping tile data. Do not restore
+global candidate-writer/shadow searches, compare printed buffer names, or impose
+a serial order merely because one role appears earlier in the syntax tree.
+
+## 6. Frozen example expectations
+
+The actual GQA inventory has eight WGMMA commit families and eight wait
+families (six wait(0), two wait(1)). Each consumer issues 128 dynamic groups:
+prologue QK at ordinal 0; body round k in 1..63 has QK at 2k-1 and previous-PV
+at 2k; the final PV has ordinal 127.
+
+At body wait(1), C=2k+1 and the guaranteed exclusive cut is 2k: QK is complete
+but that round's previous-PV group is not yet guaranteed complete. The later
+wait(0) advances the cut to 2k+1. This is the essential softmax/PV overlap to
+preserve when wiring the downstream Program.
+
+GEMM has 128 groups per consumer and a wait(0) before each free-slot arrival.
+GELU and Sum must not acquire fictitious asynchronous queues or transactions.
+For ordinary FP16 payloads, the expected transaction totals are 16,384 bytes
+per GEMM A/B copy, 8,192 per GQA half-Q copy and 16,384 per GQA K/V copy.
+Two half-Q copies share Q's one-shot barrier generation without merging owners.
+These byte checks do not imply a second charge to workload or memory timing.
+
+## 7. Implementation and review gates
+
+1. **D3a — group ordinals and completion cuts.** Review this design, then
+   implement shared arithmetic reuse, recursive queue prefixes, source-qualified
+   cuts and group-to-wait associations. Independently review code and run the
+   prior 734 parser tests plus new queue tests before committing.
+2. **D3b — transactions and addressed handoff.** Elaborate the concrete region/
+   endpoint projection against the completed D3a contracts; obtain a separate
+   detailed plan review before implementation. Validate byte obligations,
+   read/write completion, physical reuse and source attribution; independently
+   review and commit.
+3. **Production cutover.** Review the single Program/analyze and report wiring,
+   retire replaced production mechanisms, and run all four frozen examples.
+   D3 success alone is not final numerical/report acceptance.
+
+D3a tests include wait(0/1), a wait with fewer than N groups, an earlier drain,
+consecutive waits, empty commits, internal waits, split source families,
+nonzero loop origins, nested loops, coherent alternatives and independent
+participant/mechanism queues. Test-only concrete execution provides an
+independent group-list oracle; billion-round production cases stay symbolic.
+Assert frozen GQA's exact cuts and GEMM's per-round drain, not only success.
+
+D3b tests include multiple copies per barrier generation, transaction-byte versus
+arrival-count accounting, payload conversion, initial free tokens, overlapping
+and disjoint regions, asynchronous source lifetime, RAW/WAR/WAW reuse,
+unsupported source records and unchanged work-owner totals.
+
+## 8. Shared-arithmetic checkpoint
+
+The first D3a substep extracts the existing domain count, safe affine arithmetic
+and source-occurrence inverse into `dependencies/ordinal_arithmetic.py`.
+`OccurrenceTerm` and `OrdinalImage` are central, synchronization-independent
+contracts. The addressed-stream wrapper retains ownership, channel and lifetime
+validation, including its existing diagnostic names. No queue/barrier identity
+is manufactured to invoke the shared arithmetic.
+
+Frozen remote candidate: `/tmp/ordinal-arithmetic-r2.Uzldja`.
+The original 734 tests and 15 new arithmetic tests passed together:
+**749 passed, no skips, 227.92 seconds**. Independent review passed, with
+107 focused tests independently passing in 56.99 seconds. Initial R1 fixture
+failures were missing `IfThenElse` else arguments in two new tests; these were
+corrected without changing the arithmetic. Final local formatting removes only
+trailing empty lines from two extracted modules.
+
+This checkpoint establishes shared arithmetic without a second interpreter.
+It does not yet establish WGMMA completion cuts, collective-owner joins,
+transaction handoff or four-example end-to-end acceptance.

@@ -7,7 +7,8 @@ from itertools import combinations
 
 from .domains import expand_preserving_evaluation
 from .participants import _bounds
-from .sync_ordinals import build_sync_ordinal_map, _safe_rank
+from .sync_ordinals import build_sync_ordinal_map
+from .ordinal_arithmetic import safe_rank as _safe_rank
 from .sync_streams import lookup_sync_cursor
 
 

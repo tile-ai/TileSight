@@ -8,6 +8,18 @@ from .participation import measure_domain
 from .participants import _bounds
 from .regions import _integer, _same, _true
 from .temporal import _affine, _effective_interval
+from .ordinal_arithmetic import visit_count
+
+
+def visit_prefix(visit):
+    """TIR int64 rank expression before the current original loop coordinate."""
+    from tilelang import tvm
+    t = tvm.tirx
+    if visit.empty:
+        return t.IntImm('int64', 0)
+    x = t.Cast('int64', visit.axis.variable)
+    return (t.floordiv(x - t.IntImm('int64', 1 + visit.residue), visit.period) -
+            t.IntImm('int64', (visit.begin-1-visit.residue)//visit.period))
 
 
 def _separated(left, right):
@@ -125,25 +137,3 @@ def slot_visits(expression, axis, domain, slot_count):
             return gap('slot_prefix_width_not_interpreted')
         result.append(SlotVisit(axis, domain, s, lo, hi, residue, period, empty))
     return SlotVisits(expression, axis, domain, tuple(result))
-
-
-def visit_count(visit, stop=None):
-    """Exact Python-integer count in [begin, stop), for summaries/oracles."""
-    end = visit.end if stop is None else stop
-    if type(end) is not int or not visit.begin <= end <= visit.end:
-        raise ValueError('stop is outside the slot-visit domain')
-    if visit.empty:
-        return 0
-    return ((end-1-visit.residue)//visit.period -
-            (visit.begin-1-visit.residue)//visit.period)
-
-
-def visit_prefix(visit):
-    """TIR int64 rank expression before the current original loop coordinate."""
-    from tilelang import tvm
-    t = tvm.tirx
-    if visit.empty:
-        return t.IntImm('int64', 0)
-    x = t.Cast('int64', visit.axis.variable)
-    return (t.floordiv(x - t.IntImm('int64', 1 + visit.residue), visit.period) -
-            t.IntImm('int64', (visit.begin-1-visit.residue)//visit.period))
