@@ -8,7 +8,7 @@ from tilesight_for_tilelang.entry import resolve
 from tilesight_for_tilelang.capture import capture
 from tilesight_for_tilelang.semantics.analyze import _Walker
 from tilesight_for_tilelang.semantics.dependencies.ordinary_input import interpret_ordinary
-from tilesight_for_tilelang.semantics.recursive_program import lower_ordinary
+from tilesight_for_tilelang.semantics.recursive_program import lower_program
 
 pytestmark = needs_tilelang
 
@@ -22,7 +22,7 @@ def intake(name):
     forbid_old_visitor(walker)
     adapter, collected = collect(walker, walker.structure.statement)
     ordinary = interpret_ordinary(collected)
-    lowered = lower_ordinary(collected, ordinary, adapter)
+    lowered = lower_program(collected, ordinary, adapter)
     return request, captured, adapter, collected, ordinary, lowered
 
 
@@ -81,7 +81,7 @@ def test_identity_and_counting_faults_stay_explicit(real, fault):
                 return replace(n, products=n.products * 2) if fault == "double_product" else replace(n, event_ids=())
             return replace(n, children=tuple((r, rewrite(c)) for r, c in n.children))
         source = replace(source, root=rewrite(source.root))
-    lowered = lower_ordinary(source, ordinary, adapter)
+    lowered = lower_program(source, ordinary, adapter)
     assert lowered.gaps
     with pytest.raises(ValueError, match="unconsumed"):
         lowered.prepare(None, adapter)
@@ -92,7 +92,7 @@ def test_unknown_effect_is_not_no_work(real):
     events = {k: list(v) for k, v in source.events.items()}
     first = next(iter(events))
     events[first][0] = replace(events[first][0], effects=("unknown_effect",))
-    lowered = lower_ordinary(replace(source, events=events), ordinary, adapter)
+    lowered = lower_program(replace(source, events=events), ordinary, adapter)
     assert "recursive_effect_not_consumed:0" in lowered.gaps
     assert 0 not in {e.event_id for e in lowered.events}
 
@@ -100,13 +100,13 @@ def test_unknown_effect_is_not_no_work(real):
 def test_another_intake_cannot_supply_same_numbered_products():
     _, _, adapter, source, ordinary, _ = intake("gelu")
     _, _, other_adapter, _, _, _ = intake("gelu")
-    lowered = lower_ordinary(source, ordinary, other_adapter)
+    lowered = lower_program(source, ordinary, other_adapter)
     assert "recursive_collector_identity_mismatch" in lowered.gaps
     collector = adapter.vocabulary._events()
     keys = list(source.originals)
     first, second = keys[:2]
     collector._products[second[0]] = (collector.live_product(*first),)
-    lowered = lower_ordinary(source, ordinary, adapter)
+    lowered = lower_program(source, ordinary, adapter)
     assert "recursive_live_product_consumed_twice" in lowered.gaps
 
 
@@ -162,7 +162,7 @@ def synthetic(*, temporal=False, trips=1):
     adapter, source = collect(walker, body, classify_loop=lambda n, d:
         "temporal" if n.attribute("loop_var").same_as(k) else "parallel_element")
     ordinary = interpret_ordinary(source)
-    lowered = lower_ordinary(source, ordinary, adapter)
+    lowered = lower_program(source, ordinary, adapter)
     assert not lowered.gaps
     captured = SimpleNamespace(device=SimpleNamespace(threads=(32, 1, 1), thread_count=32))
     neutral = lowered.prepare(captured, adapter)
@@ -264,7 +264,7 @@ def test_recursive_profile_report_bundle(name, omit_operand, monkeypatch, tmp_pa
             cell, = ordinary.summary.cells
             ordinary = replace(ordinary, summary=replace(ordinary.summary, cells=(
                 replace(cell, physical_accesses=cell.physical_accesses[1:]),)))
-        lowered = lower_ordinary(source, ordinary, adapter)
+        lowered = lower_program(source, ordinary, adapter)
         assert not lowered.gaps
         neutral = lowered.prepare(captured, adapter)
         neutral.ordinary_interpretation = ordinary

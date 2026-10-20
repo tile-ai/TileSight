@@ -111,6 +111,14 @@ def call_facts(call, env):
                            for k, v in (getattr(call, "annotations", None) or {}).items()))
 
 
+def capture_effect_operands(call, env):
+    """One address/value capture convention for effect evidence and consumers."""
+    name = _op_name(call)
+    addresses = {0} if name in ("tl.mbarrier_wait_parity", "tl.mbarrier_expect_tx", "tirx.ptx_arrive_barrier") else (
+        {1} if name == "tl.warpgroup_fence_operand" else set())
+    return tuple(capture_operand(arg, env, i in addresses) for i, arg in enumerate(call.args))
+
+
 def validate_schema(call, env):
     t = _tirx()
     name, args = _op_name(call), call.args
@@ -237,8 +245,7 @@ def validate_expression(expr, env, *, source=None, loops=(), loop_sources=(), th
             if category:
                 # Capture definition-time state without requiring runtime data to
                 # be concrete. Opaque TIR operands retain object/storage identity.
-                address_positions = {0} if name in ("tl.mbarrier_wait_parity", "tl.mbarrier_expect_tx", "tirx.ptx_arrive_barrier") else ({1} if name == "tl.warpgroup_fence_operand" else set())
-                operands = tuple(capture_operand(a, env, i in address_positions) for i, a in enumerate(node.args))
+                operands = capture_effect_operands(node, env)
                 effects.append(EffectRecord(name, category, tuple(str(a) for a in node.args), source,
                                             tuple(loops), threads, guard, loop_sources=tuple(loop_sources),
                                             resolved_arguments=tuple(str(a) for a in operands), operands=operands,
