@@ -103,15 +103,8 @@ class AnalysisProgress:
     def interpretation(self, name, data):
         # Only existing results are projected: no new inference or context copy.
         if name == "source":
-            nodes = []
-            def walk(node):
-                nodes.append({"source": node.source.node_id, "kind": node.kind,
-                              "gaps": list(node.gaps), "axes": fact(node.domain.axes),
-                              "predicates": fact(node.domain.predicates)})
-                for _, child in node.children:
-                    walk(child)
-            walk(data.root)
-            value = {"nodes": nodes, "gaps": fact(data.reasons)}
+            self.source_interpretation(data.root, data.reasons)
+            return
         elif name == "queues":
             value = {"gaps": fact(data.gaps), "bindings": fact(data.bindings),
                      "requirements": fact(data.requirements.requirements),
@@ -120,6 +113,32 @@ class AnalysisProgress:
             value = {"gaps": fact(data.gaps), "summary_gaps": fact(data.summary.gaps),
                      "cells": fact(data.summary.cells)}
         self.interpretations[name] = value
+
+    def source_interpretation(self, root, reasons=()):
+        nodes = []
+        def walk(node, occurrence=()):
+            ranges = node.domain.expression_context.ranges
+            bounds = [{"axis": index, "source": axis.source.node_id,
+                       "min": fact(ranges[axis.variable].min),
+                       "extent": fact(ranges[axis.variable].extent)}
+                      for index, axis in enumerate(node.domain.axes) if axis.variable in ranges]
+            nodes.append({"source": node.source.node_id, "kind": node.kind,
+                          "occurrence": list(occurrence), "order": len(nodes),
+                          "status": node.interpretation_status,
+                          "domain": fact(node.domain),
+                          "effective_ranges": bounds,
+                          "gaps": list(node.gaps), "axes": fact(node.domain.axes),
+                          "predicates": fact(node.domain.predicates)})
+            for index, (role, child) in enumerate(node.children):
+                walk(child, occurrence + ((index, role),))
+        walk(root)
+        self.interpretations["source"] = {"nodes": nodes, "gaps": fact(reasons)}
+
+    def projection(self, lowered):
+        self.interpretations["projection"] = {
+            "gaps": fact(lowered.gaps), "products": fact(lowered.product_keys),
+            "pending_effects": fact(lowered.pending_effects),
+            "structural_events": fact(lowered.events), "metadata": fact(lowered.metadata)}
 
     def target_snapshot(self, **values):
         self.target.update(fact(values))

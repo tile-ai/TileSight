@@ -102,7 +102,7 @@ def test_non_private_or_non_scalar_storage_is_not_joined(scope, shape):
 
 
 def walker_for(context, t, tx):
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     walker = _Walker.__new__(_Walker)
     walker.tirx, walker.env = t, context
     walker.thread_var, walker.thread_extent = tx, 256

@@ -3,7 +3,6 @@ from dataclasses import dataclass, field, replace
 
 from .recursive import interpret, root_domain
 from .domains import fork
-from .regions import _same
 
 
 @dataclass(frozen=True)
@@ -48,15 +47,18 @@ def _source_index(collector):
     return events, products, originals
 
 
-def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None):
+def collect_source(tree, context, collector, vocabulary, *, classify_loop=None, scope=None, checkpoint=None):
     """Interpret structure once, then populate its actual vocabulary leaves.
 
     vocabulary(node_snapshot, scratch_domain, ancestors) returns a finalized event ID.
     Loop classification is supplied up front, or uses interpret's defaults.
-    This seam does not replace the public Walker until its hooks are migrated.
+    checkpoint receives the interpreted root before vocabulary hydration, so a
+    failed leaf cannot discard the already available structure and domains.
     """
     root = interpret(tree, lambda node, domain: (), domain=root_domain(context),
                      classify_loop=classify_loop)
+    if checkpoint is not None:
+        checkpoint(root)
     return hydrate_source(root, collector, vocabulary, scope=scope)
 
 
@@ -142,47 +144,3 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
     root = populate(root, ())
     events, products, originals = _source_index(collector)
     return SourceInput(root, events, products, (), originals, tuple(invocations))
-
-
-def loop_execution(node, axes):
-    names = {'element_serial': 'serial_element', 'element_parallel': 'parallel_element'}
-    if axes and any(not _same(a.variable, node.attribute('loop_var')) for a in axes):
-        return 'unclassified'
-    values = {names.get(a.execution, a.execution) for a in axes}
-    if len(values) == 1:
-        value, = values
-        # A selected slot is recognized by the existing recursive selector
-        # pass, not constructed by this vocabulary bridge.
-        if value == 'selected_slot':
-            return 'temporal'
-        if value in ('temporal', 'serial_element', 'parallel_element', 'thread'):
-            return value
-    if axes:
-        return 'unclassified'
-    from tilelang import tvm
-    return 'parallel_element' if node.attribute('kind') == tvm.tirx.ForKind.PARALLEL else 'temporal'
-
-
-def source_input(tree, context, collector):
-    events, products, originals = _source_index(collector)
-    classes, reasons, invocations = {}, [], []
-    for event in collector.events:
-        for axis in event.owning_loops:
-            classes.setdefault(axis.source, []).append(axis)
-
-    def leaf(node, domain):
-        matches = events.get(node.source, ())
-        if len(matches) > 1:
-            reasons.append('source_has_multiple_vocabularies:' + node.source.node_id)
-            return ()
-        if not matches:
-            return ()
-        event_id = matches[0].event_id
-        invocations.append(SourceInvocation(event_id, fork(domain)))
-        return collector.original_products.get(event_id, ())
-
-    def classify(node, domain):
-        return loop_execution(node, classes.get(node.source, ()))
-
-    root = interpret(tree, leaf, domain=root_domain(context), classify_loop=classify)
-    return SourceInput(root, events, products, tuple(dict.fromkeys(reasons)), originals, tuple(invocations))

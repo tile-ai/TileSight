@@ -29,16 +29,9 @@ def nodes(node):
         yield from nodes(child)
 
 
-def test_selected_slot_class_still_enters_recursive_selector_pass():
-    k = tvm.tirx.Var('slot', 'int32')
-    node = SimpleNamespace(attribute=lambda name: k if name == 'loop_var' else tvm.tirx.ForKind.SERIAL)
-    axis = SimpleNamespace(variable=k, execution='selected_slot')
-    assert bridge.loop_execution(node, (axis,)) == 'temporal'
-    alien = SimpleNamespace(variable=tvm.tirx.Var('slot', 'int32'), execution='selected_slot')
-    assert bridge.loop_execution(node, (alien,)) == 'unclassified'
-    assert bridge.loop_execution(node, (axis, alien)) == 'unclassified'
-    conflict = SimpleNamespace(variable=k, execution='element_serial')
-    assert bridge.loop_execution(node, (axis, conflict)) == 'unclassified'
+def test_event_replay_classifier_is_retired():
+    assert not hasattr(bridge, 'source_input')
+    assert not hasattr(bridge, 'loop_execution')
 
 
 @pytest.fixture(scope='module', params=['gelu', 'sum'])
@@ -47,7 +40,7 @@ def real(request):
     source = resolve(req)
     captured = capture(source.prim_func, target_arch=req.target_arch,
                        pass_configs=dict(source.pass_configs))
-    original, found = bridge.source_input, []
+    original, found = bridge.collect_source, []
 
     def observe(*args, **kwargs):
         result = original(*args, **kwargs)
@@ -55,7 +48,7 @@ def real(request):
         return result
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(bridge, 'source_input', observe)
+        patch.setattr(bridge, 'collect_source', observe)
         neutral = translate(captured, req.bindings)
     parsed, = found
     return request.param, neutral, captured, parsed

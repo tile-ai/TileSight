@@ -137,8 +137,7 @@ def test_real_four_example_delegations_and_report_trace_envelope(name):
     _, captured, adapter, source, _, lowered = intake(name)
     assert not lowered.gaps
     neutral = lowered.prepare(captured, adapter)
-    neutral.queue_interpretation = interpret_queues(adapter.vocabulary.structure,
-        adapter.vocabulary.env.fork(), adapter.vocabulary._events(), source=source)
+    neutral.queue_interpretation = interpret_queues(source)
     emitted = emit_program(neutral, backend.load().sight, residency=1,
                            mechanisms=captured.device.mechanisms)
     bindings = emitted.operand_bindings

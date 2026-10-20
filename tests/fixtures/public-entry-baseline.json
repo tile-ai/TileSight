@@ -1,0 +1,29 @@
+{
+  "_metadata": {
+    "implementation": "ec9ea76",
+    "tilesight": "75428c41b7a1127497151a3db4316a1223d342cf",
+    "tilelang": "0.1.12",
+    "residency_override": 1,
+    "source": "Unmodified pre-cutover public profile_request; work and protocol digests use sorted JSON."
+  },
+  "gemm": {
+    "kernel_body_s": 0.001765156982773906,
+    "work_sha256": "1a3611368286e784fd30b1484c9890fb0885b738f637bb393dfa67176c694e31",
+    "protocol_sha256": "93913504060d6a0ae4c2252ad52766af4feb5d9b1d4a32bc719b1fdc8e9d8521"
+  },
+  "gqa": {
+    "kernel_body_s": 0.0004483431869327951,
+    "work_sha256": "eb8682c91cbd8e0e89b7fecc94dca12d79ad0ada3adea7e60454f251bdbcf1f1",
+    "protocol_sha256": "b2e1c8f42071051924b2f91f8ce729df962e50087e85c80c1a6275f6aa656860"
+  },
+  "gelu": {
+    "kernel_body_s": 0.00012670029800225288,
+    "work_sha256": "7b7dc56f8bb978b20435d1fb933936daeb59bbe3df33d8ae0293b8ef734ffbcf",
+    "protocol_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "sum": {
+    "kernel_body_s": 3.85554072017082e-05,
+    "work_sha256": "79e476d462445f2c726ae5776040ff70ef5c2b50704e72d2724cb39af6e34727",
+    "protocol_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  }
+}

@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from ..contracts import ScalarRecurrence
 from ..loops import escaped_scalars, scalar_writes
+from ..structure import WS_SCOPE_ATTRIBUTE
 from . import scalars
 from .domains import constant, resolve
 from .regions import _safe, _same, _true
@@ -28,6 +29,21 @@ def _summary(context,buffer,value):
     context.writes.add(buffer.data)
 
 
+def _direct_statements(node):
+    """Inventory only: cross sequencing and known execution-neutral metadata.
+
+    All write/escape/alias checks still inspect the original complete body.
+    Conditional, repeated and lexical scopes are not direct statements.
+    """
+    if node.kind == 'sequence':
+        for _, child in node.children:
+            yield from _direct_statements(child)
+    elif node.kind == 'attribute' and node.attribute('attr_key') == WS_SCOPE_ATTRIBUTE:
+        yield from _direct_statements(node.child('body'))
+    else:
+        yield node
+
+
 def prepare(tree,axis,entry,body,*,opaque_scope=False):
     from tilelang import tvm
     t=tvm.tirx
@@ -35,7 +51,7 @@ def prepare(tree,axis,entry,body,*,opaque_scope=False):
     if opaque_scope or axis.execution not in ('temporal','serial_element') or axis.extent<=1:
         return context,()
     source=tree.child('body')
-    direct=tuple(child for _,child in source.children) if source.kind=='sequence' else (source,)
+    direct=tuple(_direct_statements(source))
     direct_stores={n.source for n in direct if n.kind=='store'}
     writes=scalar_writes(source,entry.expression_context.data_buffers)
     escaped=escaped_scalars(source,entry.expression_context.scalar_buffers,entry.expression_context.vmap)

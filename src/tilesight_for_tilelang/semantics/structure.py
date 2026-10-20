@@ -5,6 +5,9 @@ from typing import Any, Tuple
 from .contracts import SourceRef, StatementNode
 
 
+WS_SCOPE_ATTRIBUTE = 'kWarpSpecializationScope'
+
+
 def extract_structure(statement: Any, path: Tuple[str, ...] = ("root",)) -> StatementNode:
     """Keep every structural child, including inactive branches and block init.
 

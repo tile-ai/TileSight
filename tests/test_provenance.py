@@ -13,7 +13,7 @@ from tilesight_for_tilelang.semantics.contracts import (Buf, InitialWrite, LoopN
 from tilesight_for_tilelang.errors import Refusal
 from tilesight_for_tilelang.semantics.provenance import semantic_nodes, source_union
 from tilesight_for_tilelang.semantics.structure import extract_structure
-from tilesight_for_tilelang.translate import _reroll, _ssa, _structure
+from tilesight_for_tilelang.semantics.program import _reroll, _ssa, _structure
 
 
 def src(name):
@@ -127,7 +127,7 @@ def test_reroll_rejects_unproved_first_write_relocation():
 def test_shared_tir_object_has_distinct_occurrence_sources():
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.context import ExpressionContext
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     t = tvm.tirx
     shared = t.Evaluate(1)
     walker = _Walker.__new__(_Walker)
@@ -143,7 +143,7 @@ def test_shared_tir_object_has_distinct_occurrence_sources():
 def test_parallel_store_source_is_not_outer_loop():
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.context import ExpressionContext
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     t = tvm.tirx
     i = t.Var("i", "int32")
     output = t.decl_buffer((8,), "float32", scope="local")

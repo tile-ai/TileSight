@@ -49,6 +49,40 @@ def test_segmented_loops_use_previous_exact_counter_exit():
     assert constant(read(s),domains(result)[-1])==7
 
 
+def ws_scope(body):
+    return t.AttrStmt(tvm.runtime.convert([128,256]),'kWarpSpecializationScope',0,body)
+
+
+@pytest.mark.parametrize('depth',[0,1,2])
+def test_metadata_wrapping_preserves_recurrence_values_and_exit(depth):
+    s=scalar(); k=t.Var('k','int32')
+    body=t.SeqStmt([t.Evaluate(read(s)),store(s,read(s)+2),t.Evaluate(read(s))])
+    for _ in range(depth): body=ws_scope(body)
+    result=parse(store(s,3),loop(k,4,body),t.Evaluate(read(s)))
+    uses=[n.domain for n in walk(result) if n.kind=='evaluate' and n.domain.axes]
+    assert len(uses)==2
+    assert [at(read(s),uses[0],k,i) for i in range(4)]==[3,5,7,9]
+    assert [at(read(s),uses[1],k,i) for i in range(4)]==[5,7,9,11]
+    assert constant(read(s),domains(result)[-1])==11
+
+
+@pytest.mark.parametrize('mode',['branch','loop','multiple','escape','opaque','local','overflow'])
+def test_metadata_wrapping_does_not_hide_counter_obstacles(mode):
+    s=scalar(); k=t.Var('k','int32'); j=t.Var('j','int32'); p=t.Var('p','bool')
+    update=store(s,read(s)+1)
+    body=update
+    if mode=='branch': body=t.IfThenElse(p,update,None)
+    if mode=='loop': body=loop(j,2,update)
+    if mode=='multiple': body=t.SeqStmt([ws_scope(update),update])
+    if mode=='escape': body=t.SeqStmt([t.Evaluate(t.call_extern('int32','opaque',s.data)),update])
+    if mode=='opaque': body=t.AttrStmt(t.IntImm('int32',0),'unknown',1,update)
+    if mode=='local':
+        block=t.SBlock([],[],[],'local',store(s,0),alloc_buffers=[s])
+        body=t.SeqStmt([t.SBlockRealize([],t.const(True,'bool'),block),update])
+    result=parse(store(s,2**31-2 if mode=='overflow' else 0),loop(k,4,ws_scope(body)),t.Evaluate(read(s)))
+    assert constant(read(s),domains(result)[-1]) is None
+
+
 @pytest.mark.parametrize('mode',['conditional','multiple','nested','predicated','escape','opaque','parallel'])
 def test_unadmitted_counter_updates_remain_unknown(mode):
     s=scalar();k=t.Var('k','int32');j=t.Var('j','int32');p=t.Var('p','bool')

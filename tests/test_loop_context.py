@@ -14,7 +14,7 @@ pytestmark = needs_tilelang
 
 def fixture():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     t = tvm.tirx
     x = t.decl_buffer((1,), "int32", name="x", scope="local.var")
     k = t.Var("k", "int32")

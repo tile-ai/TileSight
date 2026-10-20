@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ..context import ExpressionContext
 from ..contracts import BindingOutput, EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
+from ..structure import WS_SCOPE_ATTRIBUTE
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
                       partition, capture_value, restrict, with_range as _range)
 from .participation import THREAD_TAGS, measure_domain
@@ -81,6 +82,10 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 for key in node.attribute('annotations') if str(key) not in DEFERRED_BLOCK_KEYS)
         elif kind=='attribute':
             key=node.attribute('attr_key')
+            if key == WS_SCOPE_ATTRIBUTE:
+                # Compiler role metadata, not a condition: TileLang emits
+                # value=0 here. The body's predicates define participation.
+                return ()
             if key=='thread_extent':
                 binding=node.attribute('node')
                 if not isinstance(binding,t.IterVar):return ('physical_binding_not_interpreted',)
@@ -287,7 +292,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                         children.append(body)
             else:
                 gaps = ('physical_binding_not_interpreted',)
-        elif kind == 'attribute' and node.attribute('attr_key') in ('tl.assume','warp_specialize'):
+        elif kind == 'attribute' and node.attribute('attr_key') in ('tl.assume','warp_specialize',WS_SCOPE_ATTRIBUTE):
             children,outgoing = wrapped(_fork(current))
         elif kind == 'branch':
             condition = node.attribute('condition')

@@ -218,6 +218,12 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     emitted = supplement(program, emitted, sight)
     if progress is not None:
         progress.target_snapshot(attribution=emitted_payload(emitted))
+    if program.pending_source_effects is not None:
+        from .semantics.recursive_program import pending_effect_gaps
+        gaps = pending_effect_gaps(program.pending_source_effects, emitted.protocol)
+        if gaps:
+            raise Refusal("SOURCE_EFFECT_PROJECTION_INCOMPLETE", "; ".join(gaps))
+    if progress is not None:
         progress.enter("ordinary_projection")
     from .semantics.dependencies.ordinary_projection import project_ordinary
     from .semantics.product_bindings import product_sites, bind_operands

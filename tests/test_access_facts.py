@@ -110,7 +110,7 @@ def test_storage_and_value_identity_are_distinct_and_serializable():
 
 def fixture():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     t = tvm.tirx
     w = _Walker.__new__(_Walker)
     w.tirx, w.env = t, ExpressionContext({})
@@ -140,7 +140,7 @@ def test_full_coverage_uses_addresses_not_lane_count():
 
 @needs_tilelang
 def test_on_chip_regions_require_complete_single_slots():
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     t, w = fixture()
     buffer = t.decl_buffer((8,), "float32", name="a", scope="shared")
     assert w._on_chip(_Region(buffer, (0,), (8,)), "full")[0].shape == (8,)
@@ -159,7 +159,7 @@ def test_on_chip_regions_require_complete_single_slots():
 ])
 def test_ring_slot_recognition_survives_finite_range_simplification(begin, extent, offset, modulo):
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     t, w = fixture()
     k = t.Var("k", "int32")
     w.env.bind_range(k, tvm.ir.Range.from_min_extent(begin, extent))
@@ -177,7 +177,7 @@ def test_ring_slot_recognition_survives_finite_range_simplification(begin, exten
                                  "outer", "same_name", "multiple"])
 def test_affine_slot_recognition_does_not_invent_modulo(case):
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     t, w = fixture()
     outer, k, other = (t.Var("k", "int32") for _ in range(3))
     w.loop_stack = [outer, k]
@@ -198,7 +198,7 @@ def test_affine_slot_recognition_does_not_invent_modulo(case):
 @needs_tilelang
 def test_singleton_ring_time_coordinates_do_not_reinterpret_literal_slots():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     from tilesight_for_tilelang.semantics.structure import extract_structure
     t, w = fixture()
     k, alias = t.Var("k", "int32"), t.Var("slot", "int32")

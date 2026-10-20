@@ -1,7 +1,7 @@
 """Consume interpreted structure into neutral operations, without reinterpreting TIR.
 
-This migration consumer is internal. It returns partial facts and explicit
-unconsumed obligations; it does not select a public parser or claim latency.
+Returns facts and concrete unprojected semantics for the single public parser.
+It does not infer latency from a partial execution tree.
 """
 from dataclasses import dataclass
 
@@ -11,6 +11,7 @@ from .dependencies.evaluation_scope import scope_for
 from .dependencies.ordinary_input import _role_participation
 from .dependencies.participation import ELEMENT_KINDS
 from .dependencies.regions import _same
+from .structure import WS_SCOPE_ATTRIBUTE
 from .dependencies.scalars import eligible
 from .source_loops import source_loop
 
@@ -44,24 +45,13 @@ class RecursiveProgramInput:
 
     def protocol_gaps(self, emitted):
         """Pending synchronization is closed only by actual target coverage."""
-        protocol = emitted.protocol
-        coverage = () if protocol is None else protocol.coverage
-        keys = [(c.event_id, c.effect_index) for c in coverage]
-        gaps = []
-        if len(keys) != len(set(keys)) or set(keys) != set(self.pending_effects):
-            gaps.append("recursive_effect_coverage_not_exact")
-        if any(c.treatment == "uninterpreted" for c in coverage):
-            gaps.append("recursive_effect_coverage_uninterpreted")
-        if any(m.name == "barrier_init" for m in self.metadata):
-            projection = None if protocol is None else protocol.barrier_projection
-            if projection is None or projection.status != "recursive_consumed" or projection.gaps:
-                gaps.append("recursive_barrier_metadata_not_consumed")
-        return tuple(gaps)
+        return pending_effect_gaps(self.pending_effects, emitted.protocol)
 
     def prepare(self, capture, adapter):
         """One normalization handoff; never substitute a narrowed leaf launch."""
         if self.gaps:
-            raise ValueError("recursive input still has unconsumed obligations")
+            from ..errors import Refusal
+            raise Refusal("SOURCE_PROJECTION_INCOMPLETE", "; ".join(self.gaps))
         from .program import prepare_program
         vocabulary = adapter.vocabulary
         vocabulary.grid = list(self.grid)
@@ -69,12 +59,30 @@ class RecursiveProgramInput:
         vocabulary.thread_var = self.thread_axis.variable
         vocabulary.thread_extent = self.thread_axis.extent
         vocabulary.loop_occurrences = list(self.loop_occurrences)
-        vocabulary.ws = any(role is not None for role, _ in self.walked)
+        vocabulary.ws = (any(role is not None for role, _ in self.walked)
+                         or any(m.name == WS_SCOPE_ATTRIBUTE for m in self.metadata))
         program = prepare_program(capture, vocabulary, list(self.walked))
+        program.pending_source_effects = self.pending_effects
         if any(m.name == "layout_map" for m in self.metadata):
             program.notes.append("Source layout_map retained as physical-layout metadata; "
                                  "register distribution and shared-bank conflicts are outside this tile-level model.")
         return program
+
+
+def pending_effect_gaps(expected, protocol):
+    """Reuse actual protocol coverage; no second synchronization interpreter."""
+    coverage = () if protocol is None else protocol.coverage
+    keys = [(c.event_id, c.effect_index) for c in coverage]
+    gaps = []
+    if len(keys) != len(set(keys)) or set(keys) != set(expected):
+        gaps.append("recursive_effect_coverage_not_exact")
+    if any(c.treatment == "uninterpreted" for c in coverage):
+        gaps.append("recursive_effect_coverage_uninterpreted")
+    projection = None if protocol is None else protocol.barrier_projection
+    if projection is not None and (projection.status == "unresolved" or
+            projection.status != "not_selected" and projection.gaps):
+        gaps.append("recursive_barrier_projection_incomplete")
+    return tuple(gaps)
 
 
 def lower_program(source, aggregation, adapter):
@@ -131,6 +139,10 @@ def lower_program(source, aggregation, adapter):
         gaps.extend(domain_gaps(node.domain))
         if node.interpretation_status != "interpreted":
             gaps.append("recursive_node_not_interpreted:" + node.source.node_id)
+        elif (node.kind == "attribute" and node.syntax is not None
+              and node.syntax.attribute("attr_key") == WS_SCOPE_ATTRIBUTE):
+            metadata.append(MetadataConsumption(node.source, WS_SCOPE_ATTRIBUTE,
+                                                "roles_from_body_thread_domains"))
         for event_id in node.event_ids:
             event = events.get(event_id)
             if event is None or event.source != node.source or event_id in seen_events:

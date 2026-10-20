@@ -1540,6 +1540,7 @@ class Program:
     queue_interpretation: Optional[QueueInterpretation] = field(default=None, compare=False, repr=False)
     ordinary_interpretation: Optional["OrdinaryInterpretation"] = field(default=None, compare=False, repr=False)
     loop_occurrences: Tuple[LoopOccurrence, ...] = field(default=(), compare=False, repr=False)
+    pending_source_effects: Optional[Tuple[Tuple[int, int], ...]] = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

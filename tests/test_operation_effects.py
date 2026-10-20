@@ -14,7 +14,7 @@ pytestmark = needs_tilelang
 
 def fixture():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     t = tvm.tirx
     walker = _Walker.__new__(_Walker)
     walker.tirx, walker.env = t, ExpressionContext({})
@@ -265,7 +265,7 @@ def test_copy_annotation_calls_are_checked_and_definition_time_facts_retained():
 
 def test_two_actual_gemm_calls_keep_independent_first_write_facts():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     t, walker = fixture()
     k = t.Var("k", "int32")
     buffers = [t.decl_buffer((16, 16), "float32", name=n, scope="local") for n in ("a", "b", "c")]
@@ -331,7 +331,7 @@ def test_handle_binding_cannot_replace_address_with_bound_tensor_contents():
 @pytest.mark.parametrize("kind,reducer", [("abssum", "sum"), ("absmax", "max")])
 def test_absolute_reducers_include_abs_and_the_correct_combiner(kind, reducer):
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.analyze import _Region
     t, walker = fixture()
     a, b = t.decl_buffer((8,), "float32", name="a", scope="local"), t.decl_buffer((1,), "float32", name="b", scope="local")
     walker._region = lambda arg: _Region(arg.buffer, (0,), tuple(int(e) for e in arg.buffer.shape))

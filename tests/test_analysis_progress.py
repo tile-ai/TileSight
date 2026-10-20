@@ -47,6 +47,33 @@ def test_reservation_is_not_an_empty_finalized_event():
     assert progress.visits["stmt:unknown"] == "event_reserved"
 
 
+def test_source_checkpoint_keeps_occurrence_ranges_and_selector_without_context():
+    from dataclasses import replace
+    from tilesight_for_tilelang.semantics.contracts import (
+        EffectiveDomain, ExecutionAxis, RecursiveNode, SelectorBinding)
+    variable = object()
+    source = SourceRef(('role',))
+    axis = ExecutionAxis(source, variable, 0, 256, 'thread', 'threadIdx.x')
+    first_context = SimpleNamespace(ranges={variable: SimpleNamespace(min=0, extent=128)})
+    second_context = SimpleNamespace(ranges={variable: SimpleNamespace(min=128, extent=128)})
+    selection = SelectorBinding(source, variable, 0, 3, 1)
+    domain = EffectiveDomain(first_context, (axis,), selections=(selection,))
+    first = RecursiveNode('evaluate', source, domain, interpretation_status='interpreted')
+    second = replace(first, domain=replace(domain, expression_context=second_context,
+                                          empty=True, gaps=('local_gap',)))
+    root = RecursiveNode('sequence', source, domain, children=(('a', first), ('b', second)))
+    progress = AnalysisProgress()
+    progress.source_interpretation(root)
+    first_context.ranges.clear()
+    a, b = progress.interpretations['source']['nodes'][1:]
+    assert a['source'] == b['source'] and a['occurrence'] != b['occurrence']
+    assert a['effective_ranges'][0]['min'] == 0 and b['effective_ranges'][0]['min'] == 128
+    assert a['effective_ranges'][0]['extent'] == 128
+    assert b['domain']['empty'] and b['domain']['gaps'] == ['local_gap']
+    assert a['domain']['selections'][0]['value'] == 1
+    assert 'expression_context' not in a['domain']
+
+
 def test_snapshots_do_not_alias_products_or_interpreter_contexts():
     @dataclass
     class Record:
@@ -249,7 +276,7 @@ def test_collection_failure_preserves_finished_and_unfinished_events(monkeypatch
     assert any(e["finalized"] for e in events)
     assert any(not e["finalized"] for e in events)
     assert progress.interruption["source"] is not None
-    assert not progress.interpretations
+    assert progress.interpretations['source']['nodes']
 
 
 @needs_tilelang
@@ -258,11 +285,12 @@ def test_prepare_failure_retains_completed_interpretations(monkeypatch, sum_capt
     progress = AnalysisProgress()
     def fail(*args):
         raise Refusal("TEST_PREPARE", "normalization unavailable")
-    monkeypatch.setattr(module, "prepare_program", fail)
+    from tilesight_for_tilelang.semantics import program
+    monkeypatch.setattr(program, "prepare_program", fail)
     with pytest.raises(Refusal, match="TEST_PREPARE"):
         module.translate(sum_capture, {}, progress=progress)
     assert progress.stage == "neutral_normalization"
-    assert set(progress.interpretations) == {"source", "queues", "ordinary"}
+    assert set(progress.interpretations) == {"source", "queues", "ordinary", "projection"}
     assert progress.interpretations["ordinary"]["cells"]
 
 

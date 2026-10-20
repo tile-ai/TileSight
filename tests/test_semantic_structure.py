@@ -91,7 +91,7 @@ def test_real_tir_loop_and_branch_expressions_remain_opaque():
 def test_walker_uses_extracted_branch_and_sequence_children():
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.context import ExpressionContext
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
 
     t = tvm.tirx
     root = t.SeqStmt([t.IfThenElse(t.IntImm("bool", 0), t.Evaluate(1), t.Evaluate(2)),

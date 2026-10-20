@@ -4,7 +4,6 @@ import ast
 import hashlib
 from pathlib import Path
 
-from tilesight_for_tilelang import translate
 from tilesight_for_tilelang.semantics import contracts
 
 
@@ -42,11 +41,7 @@ def dev_guard_class_source(source, node):
     return "\n".join(source.splitlines()[start - 1:node.end_lineno])
 
 
-def test_dev_guard_legacy_contract_imports_are_aliases():
-    """Protect Step 1 callers while contracts move to their central module.
-
-    Remove after all internal callers migrate and the independent review
-    confirms that no supported caller requires these compatibility aliases.
-    """
+def test_dev_guard_contracts_have_one_defining_module():
+    """Internal callers now import the owning contract module directly."""
     for name in (*EXPECTED, "Tensor", "Buf", "Op", "LoopN", "Program"):
-        assert getattr(translate, name) is getattr(contracts, name)
+        assert getattr(contracts, name).__module__ == contracts.__name__

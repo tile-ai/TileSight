@@ -9,7 +9,7 @@ from tilesight_for_tilelang.errors import Refusal
 from tilesight_for_tilelang.semantics.contracts import (
     AccessFact, Buf, InitialWrite, LoopN, Op, ParticipationDomain, SourceBuffer, SourceRef, Slice, ValueProjection)
 from tilesight_for_tilelang.semantics.accesses import validate_value_projection, validate_program_accesses, freeze_slice, access_payload
-from tilesight_for_tilelang.translate import _reads, _writes, _mark_carried, _ssa
+from tilesight_for_tilelang.semantics.program import _reads, _writes, _mark_carried, _ssa
 
 
 def fact(name, mode, *, scope="register", storage=None, excluded=None):
@@ -194,7 +194,7 @@ def test_load_projection_checks_actual_producer_and_domain_not_only_a_proof_tag(
 
 
 def test_projection_slice_and_producer_receive_the_same_proved_grid_split():
-    from tilesight_for_tilelang.translate import _apply_splits
+    from tilesight_for_tilelang.semantics.program import _apply_splits
     producer, consumer = projected_load()
     producer.src = Slice("global", (("pick", ["bx"]),))
     read = consumer.accesses[0]

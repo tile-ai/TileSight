@@ -40,7 +40,7 @@ def test_deferred_event_finalization_preserves_source_order():
 @needs_tilelang
 def test_flatten_store_effect_store_has_original_event_order():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     from tilesight_for_tilelang.semantics.context import ExpressionContext
     from tilesight_for_tilelang.semantics.structure import extract_structure
     t = tvm.tirx
@@ -100,7 +100,7 @@ def test_tile_call_is_captured_before_interpretation_changes_scalar_state():
 @needs_tilelang
 def test_expression_collectives_are_not_statement_issue_order():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     from tilesight_for_tilelang.semantics.context import ExpressionContext
     from tilesight_for_tilelang.semantics.structure import extract_structure
     t = tvm.tirx
@@ -130,7 +130,7 @@ def test_expression_collectives_are_not_statement_issue_order():
 @needs_tilelang
 def test_proven_true_element_guard_is_retained_at_reservation():
     from tilelang import tvm
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
     from tilesight_for_tilelang.semantics.context import ExpressionContext
     from tilesight_for_tilelang.semantics.structure import extract_structure
     t = tvm.tirx
@@ -204,7 +204,7 @@ def test_source_loop_extent_detaches_mutable_cta_trip_wrapper():
 
 def test_reroll_candidate_preserves_removed_work_and_pre_mutation_fields():
     from test_provenance import declared_op, src
-    from tilesight_for_tilelang.translate import _reroll
+    from tilesight_for_tilelang.semantics.program import _reroll
     from tilesight_for_tilelang.semantics.contracts import Buf
     buffers = {n: Buf(n, 'register', (32,), 'fp32', base=n) for n in ('a', 'b', 'c', 'd')}
     buffers['a'].slots = 2

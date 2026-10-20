@@ -178,6 +178,57 @@ def test_warp_marker_does_not_create_an_actor_or_an_edge():
     assert not selected_summary(result).complete
 
 
+def compiler_scope(body, key='kWarpSpecializationScope'):
+    return t.AttrStmt(tvm.runtime.convert([128,256]), key, 0, body)
+
+
+def test_compiler_ws_scope_zero_value_preserves_real_thread_branches():
+    tx=t.Var('tx','int32')
+    body=t.IfThenElse(tx < 128,t.Evaluate(11),t.Evaluate(22))
+    result=parse(binding(tx,'threadIdx.x',384,compiler_scope(body)))
+    items=tuple(leaves(result))
+    assert len(items)==2
+    assert not [g for n in nodes(result) for g in n.gaps]
+    assert [int(n.syntax.attribute('value')) for n in items]==[11,22]
+    assert [(int(n.domain.expression_context.ranges[tx].min),
+             int(n.domain.expression_context.ranges[tx].extent)) for n in items]==[(0,128),(128,256)]
+    assert all(len(n.domain.axes)==1 for n in items)
+    marker=next(n for n in nodes(result) if n.syntax.attribute('attr_key')=='kWarpSpecializationScope')
+    assert int(marker.syntax.attribute('value'))==0
+    assert tuple(map(int,marker.syntax.attribute('node')))==(128,256)
+
+
+def test_compiler_ws_scope_keeps_symbolic_loop_and_scalar_exit():
+    from tilesight_for_tilelang.semantics.dependencies.domains import constant
+    s=t.decl_buffer((1,),'int32',name='s',scope='local.var')
+    k=t.Var('k','int32')
+    read=t.BufferLoad(s,[0])
+    body=t.SeqStmt([t.BufferStore(s,read+1,[0]),t.Evaluate(k)])
+    result=parse(t.SeqStmt([t.BufferStore(s,0,[0]),
+        t.For(k,0,4,t.ForKind.SERIAL,compiler_scope(body)),t.Evaluate(read)]))
+    items=tuple(leaves(result))
+    assert not [g for n in nodes(result) for g in n.gaps]
+    assert constant(read,items[-1].domain)==4
+    symbolic=next(n for n in items if n.syntax.attribute('value') is not None
+                  and isinstance(n.syntax.attribute('value'),t.Var))
+    assert symbolic.domain.expression_context.subst(k).same_as(k)
+    assert [(a.start,a.extent,a.execution) for a in symbolic.domain.axes]==[(0,4,'temporal')]
+
+
+@pytest.mark.parametrize('outer_known',[False,True])
+def test_compiler_ws_scope_does_not_erase_unknown_inner_semantics(outer_known):
+    unknown=compiler_scope(t.Evaluate(1),key='unknown_compiler_scope')
+    result=parse(compiler_scope(unknown) if outer_known else unknown)
+    assert any('structure_not_interpreted:attribute' in n.gaps for n in nodes(result))
+    assert not tuple(leaves(result))
+
+
+def test_language_warp_marker_zero_is_not_compiler_scope_metadata():
+    result=parse(t.AttrStmt(t.IntImm('int32',0),'warp_specialize',0,t.Evaluate(1)))
+    assert result.gaps==('attribute_condition_not_interpreted:warp_specialize',)
+    assert not tuple(leaves(result))
+
+
 @pytest.mark.parametrize('name,threads,known_metadata',[
     ('gemm',256,True),('gqa',384,True),('gelu',128,False),('sum',128,False)])
 def test_frozen_examples_reach_leaves_through_original_kernel_wrappers(name,threads,known_metadata):

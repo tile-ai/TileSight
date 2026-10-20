@@ -38,7 +38,7 @@ def test_invalid_domains_are_rejected():
 def role_walker():
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.context import ExpressionContext
-    from tilesight_for_tilelang.translate import _Walker
+    from tilesight_for_tilelang.semantics.analyze import _Walker
 
     walker = _Walker.__new__(_Walker)
     walker.tirx = tvm.tirx
