@@ -126,10 +126,12 @@ class LoopState:
 
     def begin(self) -> ExpressionContext:
         t = _tirx()
+        self.child.temporal_vars.add(self.var)
         self.child.bind_range(self.var, _tvm().ir.Range.from_min_extent(
             self.start, self.extent if isinstance(self.extent, int) else self.extent.expr))
         if self.extent == 1:
-            self.child.bind_value(self.var, t.IntImm(self.var.dtype, self.start))
+            # One execution uses the entry scalar state, but its coordinate is
+            # still symbolic inside the retained loop.
             return self.child
         body = self.tree.child("body")
         direct = [node for _role, node in body.children] if body.kind == "sequence" else [body]
@@ -156,7 +158,7 @@ class LoopState:
             if not self.entry.scalar_store_enabled(site.statement):
                 continue
             try:
-                initial = self.entry.subst(load)
+                initial = self.entry.symbolic(load)
             except Refusal as error:
                 if error.code != "SCALAR_STATE_UNRESOLVED":
                     raise
@@ -181,7 +183,7 @@ class LoopState:
                 self.entry.invalidate_scalar(buffer, reason)
                 continue
             try:
-                value = self.child.subst(self.child.loads[key])
+                value = self.child.symbolic(self.child.loads[key])
             except Refusal as error:
                 if error.code != "SCALAR_STATE_UNRESOLVED":
                     raise
@@ -189,7 +191,7 @@ class LoopState:
                 continue
             value = t.stmt_functor.substitute(value, {
                 self.var: t.IntImm(self.var.dtype, self.start + self.extent - 1)})
-            value = self.child.analyzer.simplify(value)
+            value = self.entry.symbolic(value)
             leaked = any(refers(value, var) for var in self.child.ranges if var not in self.entry.ranges)
             if leaked:
                 self.entry.invalidate_scalar(buffer, reason + "; local iteration variable remains")

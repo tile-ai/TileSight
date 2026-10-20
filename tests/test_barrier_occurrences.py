@@ -7,6 +7,9 @@ from tilesight_for_tilelang.semantics.dependencies.barrier_occurrences import pr
 @pytest.mark.parametrize("pieces,begin,end,expected", [
     (((2, 0, 6, 4), (2, 1, 7, 4)), 0, 8, True),
     (((2, 0, 0, 1), (2, 2, 6, 3), (2, 1, 7, 4)), 0, 8, True),
+    (((1, 0, 0, 1), (2, 2, 6, 3), (2, 1, 7, 4)), 0, 8, True),
+    (((1, 0, 0, 1), (1, 1, 1, 1)), 0, 2, True),
+    (((1, 0, 0, 1), (2, 2, 6, 3), (3, 1, 7, 3)), 0, 8, False),
     (((2, 0, 4, 3), (2, 2, 6, 3), (2, 1, 7, 4)), 0, 8, True),
     (((2, 0, 6, 4), (2, 0, 6, 4)), 0, 8, False),
     (((2, 0, 0, 1), (2, 4, 6, 2), (2, 1, 7, 4)), 0, 8, False),

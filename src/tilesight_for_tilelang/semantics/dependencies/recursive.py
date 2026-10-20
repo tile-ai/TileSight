@@ -29,8 +29,10 @@ def root_domain(context=None):
 
 
 def enter_axis(domain, axis):
-    return replace(_range(domain, axis.variable, axis.start, axis.extent),
-                   axes=domain.axes + (axis,))
+    nested = _range(domain, axis.variable, axis.start, axis.extent)
+    if axis.execution == "temporal":
+        nested.expression_context.temporal_vars.add(axis.variable)
+    return replace(nested, axes=domain.axes + (axis,))
 
 
 def interpret(tree, leaf, *, domain=None, classify_loop=None):

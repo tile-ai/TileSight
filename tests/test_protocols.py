@@ -14,7 +14,7 @@ from tilesight_for_tilelang.semantics.protocols import (
 
 
 @needs_tilesight
-@pytest.mark.parametrize('name,count,relations', [('gemm',8,6),('gemm_pipelined',3,0),('gqa',43,10),('gelu',0,0),('sum',0,0)])
+@pytest.mark.parametrize('name,count,relations', [('gemm',8,6),('gemm_pipelined',3,0),('gqa',43,24),('gelu',0,0),('sum',0,0)])
 def test_real_finite_protocol_accounts_occurrences(name,count,relations):
     profile=example_profile(name)
     assert profile.status=='complete', profile.refusal
@@ -35,8 +35,9 @@ def test_real_finite_protocol_accounts_occurrences(name,count,relations):
         assert result.barrier_projection.status == 'not_selected'
     if name=='gqa':
         assert Counter(r.rule for r in result.relations)=={
-            'free_arrival_issue_frontier':4,'recursive_wgmma_wait_completion':4,'named_finite_boundary_closure':2}
-        assert sorted(r.distance for r in result.relations if r.rule=='free_arrival_issue_frontier')==[-1,-1,1,1]
+            'barrier_generation_handoff':18,'recursive_wgmma_wait_completion':4,'named_finite_boundary_closure':2}
+        assert result.barrier_projection.status == 'recursive_consumed'
+        assert len(result.barrier_projection.flips) == 2
         payload=protocol_payload(result)
         assert len(payload['boundary_approximations'])==2
         assert all(any(w['source'] is None for w in p['work_changes']) for p in payload['boundary_approximations'])
@@ -98,7 +99,14 @@ def test_real_gqa_protocol_variants_do_not_silently_pass(variant):
             args[0]=t.BufferLoad(pointer.buffer,[pointer.indices[0]+1])
         elif variant=='wrong_free_phase': args[1]=t.IntImm('int32',0)
         return t.Evaluate(t.Call(call.dtype,call.op,args,annotations=call.annotations))
-    with pytest.raises(Refusal): run_variant(p,event,change)
+    if variant in ('wrong_wait', 'wrong_free_slot', 'wrong_free_phase'):
+        emitted = run_variant(p,event,change)
+        projection = emitted.protocol.barrier_projection
+        assert projection.status == 'unresolved', projection
+        assert projection.gaps and not projection.relations and not projection.removed_slots and not projection.flips
+        assert any(c.treatment == 'uninterpreted' for c in emitted.protocol.coverage)
+    else:
+        with pytest.raises(Refusal): run_variant(p,event,change)
 
 
 @needs_tilesight
@@ -149,7 +157,7 @@ def test_modular_proof_rejects_an_unproved_period_even_when_samples_match():
 
 
 @needs_tilesight
-def test_gqa_eight_constraints_and_two_boundary_closures_keep_steady_prediction():
+def test_gqa_barrier_flips_and_two_named_boundary_closures_keep_steady_prediction():
     from tilesight_for_tilelang import backend
     p=example_profile('gqa')
     official=p.emitted.program
@@ -159,13 +167,11 @@ def test_gqa_eight_constraints_and_two_boundary_closures_keep_steady_prediction(
         excluded={r.name for r in p.emitted.protocol.relations if r.rule in rules}
         body=replace(loop.body,dependencies=tuple(d for d in loop.body.dependencies if d.name not in excluded))
         return replace(official,launches=(replace(launch,body=replace(loop,body=body)),))
-    old=without({'free_arrival_issue_frontier','recursive_wgmma_wait_completion','named_finite_boundary_closure'})
-    eight=without({'named_finite_boundary_closure'})
+    without_named=without({'named_finite_boundary_closure'})
     arch=backend.arch(p.tilesight)
-    timings=[backend.analyze(p.tilesight,q,arch).launch('main').kernel_body_s for q in (old,eight,official)]
-    assert timings[0]==pytest.approx(0.00044705435769780584,rel=1e-8)
-    assert timings[1]==pytest.approx(0.0004483431869327951,rel=1e-8)
-    assert timings[2]==pytest.approx(timings[1],rel=1e-12)
+    timings=[backend.analyze(p.tilesight,q,arch).launch('main').kernel_body_s for q in (without_named,official)]
+    assert timings[0]==pytest.approx(0.0004483431869327951,rel=1e-8)
+    assert timings[1]==pytest.approx(timings[0],rel=1e-12)
 
 
 @needs_tilesight
@@ -190,13 +196,12 @@ def test_real_tma_data_slot_retiming_keeps_projection_gap_local():
     emitted = emit_program(translate(capture,dict(p.request['bindings'])),p.tilesight.sight,
                            residency=1,mechanisms=capture.device.mechanisms)
     # The slot shift changes the canonical operation window, not the source
-    # barrier. This first migration only projects full retained-loop mappings.
-    # Keep that projection gap explicit; do not validate kernel correctness or
-    # silently install the unshifted handoff.
+    # barrier. Keep the unresolved occurrence mapping explicit; do not install
+    # an unshifted handoff or partially retire its storage lifetime.
     projection = emitted.protocol.barrier_projection
     assert projection.status == 'unresolved'
-    assert projection.gaps == ('barrier_full_loop_mapping_pending',)
-    assert not projection.relations and not projection.removed_slots
+    assert projection.gaps == ('barrier_occurrence_mapping_pending',)
+    assert not projection.relations and not projection.removed_slots and not projection.flips
     assert any(c.rule == 'recursive_barrier_unresolved' for c in emitted.protocol.coverage)
 
 
@@ -209,8 +214,11 @@ def test_real_implicit_wait_cannot_erase_previous_async_groups():
     def change(stmt):
         args=list(stmt.value.args); args[15]=t.IntImm('int32',0)
         return t.Evaluate(t.Call(stmt.value.dtype,stmt.value.op,args,annotations=stmt.value.annotations))
-    with pytest.raises(Refusal,match='implicit completion mixed') as error: run_variant(p,event,change)
-    assert error.value.code=='SYNC_PROTOCOL_UNPROVEN'
+    emitted = run_variant(p,event,change)
+    projection = emitted.protocol.barrier_projection
+    assert projection.status == 'unresolved', projection
+    assert projection.gaps and not projection.relations and not projection.removed_slots and not projection.flips
+    assert any(c.treatment == 'uninterpreted' for c in emitted.protocol.coverage)
 
 
 @needs_tilesight
@@ -319,7 +327,7 @@ def test_real_effect_between_ready_wait_and_read_is_not_skipped():
     def change(stmt):
         fence=t.Evaluate(t.call_intrin('handle',tvm.ir.Op.get('tl.fence_proxy_async')))
         return t.SeqStmt([stmt,fence])
-    with pytest.raises(Refusal,match='between ready wait') as error: run_variant(p,event,change)
+    with pytest.raises(Refusal,match='tl.fence_proxy_async.*lacks a checked protocol') as error: run_variant(p,event,change)
     assert error.value.code=='SYNC_PROTOCOL_UNPROVEN'
 
 

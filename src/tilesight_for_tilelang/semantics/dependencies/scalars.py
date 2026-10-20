@@ -108,7 +108,13 @@ def export(parent, child, *, excluded=()):
         value=None
         if key in child.loads and key not in child.unknown_loads:
             try:
-                value=child.analyzer.simplify(child.subst(child.loads[key],preserve_evaluation=True))
+                value=child.symbolic(child.loads[key])
+                # Only coordinates leaving this scope may become constants.
+                # Retained parent coordinates must survive a nested exit.
+                exiting = {v: child.ranges[v].min for v in local_vars
+                           if v in child.ranges and isinstance(child.ranges[v].extent, t.IntImm)
+                           and int(child.ranges[v].extent) == 1}
+                value=result.symbolic(t.stmt_functor.substitute(value, exiting))
             except Refusal as error:
                 reason='scalar_exit_not_interpreted:'+error.code
             if value is not None:

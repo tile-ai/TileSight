@@ -71,7 +71,7 @@ def expand_preserving_evaluation(expr, domain):
                 (predicate is not None and not _safe_value(predicate, ctx))):
             return None, 'load_index_or_predicate_not_interpreted'
     try:
-        value = ctx.subst(expr, preserve_evaluation=True)
+        value = ctx.subst(expr, preserve_evaluation=True, symbolic=True)
     except Refusal as error:
         if error.code not in ('SCALAR_STATE_UNSUPPORTED', 'SCALAR_STATE_UNRESOLVED'):
             raise

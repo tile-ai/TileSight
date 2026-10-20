@@ -289,7 +289,7 @@ class _Walker:
         source = getattr(self, "_source", None)
         size = _elements(extents)
         original = tuple(indices if original_indices is None else original_indices)
-        normalized = tuple(self.env.subst(i) for i in indices)
+        normalized = tuple(self.env.symbolic(i) for i in indices)
         domain = self._participation(actor, lanes)
         if predicate is not None:
             domain = replace(domain, predicates=domain.predicates + (str(predicate),),
@@ -452,7 +452,7 @@ class _Walker:
     def _pick_range(self, index: Any, what: str) -> Tuple[Tuple[str, ...], int, int]:
         """Axes of a single-element index and the contiguous index range they cover (start, length)."""
 
-        index = self._split_axes(self.env.subst(index))
+        index = self._split_axes(self.env.symbolic(index))
         terms = _affine(index, self._axis_vars())
         if terms is None or not terms[0]:
             raise Refusal("INDEX_UNSUPPORTED", "%s: index %s is not an axis pick" % (what, index))
@@ -529,7 +529,7 @@ class _Walker:
                     raise Refusal("INDEX_UNSUPPORTED", "%s: unit dimension %d of %s is not at 0" % (what, dim, base.name))
                 continue
             full = self.env.const(region.buffer.shape[dim], "shape")
-            start = self._split_axes(self.env.subst(start))
+            start = self._split_axes(self.env.symbolic(start))
             if extent == full and isinstance(start, self.tirx.IntImm) and int(start.value) == 0:
                 items.append(("full",))
                 tiled.append(extent)
@@ -764,7 +764,7 @@ class _Walker:
         for value in stmt.iter_values:
             self._external_definition_use(value)
             self._check_expr(value, actor)
-            values.append(self.env.subst(value))
+            values.append(self.env.symbolic(value))
         if len(values) != len(block.iter_vars):
             raise Refusal("BLOCK_BINDING_UNSUPPORTED", "block axis/value count mismatch")
         with self.env.lexical_scope():
@@ -1200,7 +1200,7 @@ class _Walker:
                             self.env, stage=kind is not None, what=what)
         if kind is None:
             return self._buf(region.buffer), None
-        index = self.env.subst(region.mins[0])
+        index = self.env.subst(region.mins[0]) if kind == "split" else self.env.symbolic(region.mins[0])
         if kind == "split":
             if not isinstance(index, tirx.IntImm):
                 raise Refusal("STAGE_VIEW_UNSUPPORTED", "%s stage index %s" % (region.buffer.name, index))
@@ -1536,12 +1536,12 @@ class _Walker:
                 return
         self._require_access_predicate(store_predicate)
         definitions = self.env.definition_refs(value)
-        captured_value = self.env.subst(value, capture=True, preserve_evaluation=True)
+        captured_value = self.env.subst(value, capture=True, preserve_evaluation=True, symbolic=True)
         original_loads = []
         tirx.stmt_functor.post_order_visit(tirx.Evaluate(value), lambda node: original_loads.append(node)
                                          if isinstance(node, tirx.BufferLoad) else None)
-        indices = [self.env.subst(i) for i in store.indices]
-        value = self.env.subst(value)
+        indices = [self.env.symbolic(i) for i in store.indices]
+        value = self.env.symbolic(value)
         parallel = [l for l in lanes if l[2] == "parallel"]
         scope = self._scope(store.buffer)
         is_data_var = scope == "local.var"
@@ -1552,7 +1552,7 @@ class _Walker:
                 var, extent, expr = self._thread_lane(actor)
                 sub = {self.thread_var: expr}
                 thread_sub = sub
-                indices = [self.env.analyzer.simplify(tirx.stmt_functor.substitute(i, sub)) for i in indices]
+                indices = [self.env.symbolic(tirx.stmt_functor.substitute(i, sub)) for i in indices]
                 value = tirx.stmt_functor.substitute(value, sub)
                 captured_value = tirx.stmt_functor.substitute(captured_value, sub)
                 self.env.bind_range(var, _tvm().ir.Range.from_min_extent(0, extent))
@@ -1638,8 +1638,8 @@ class _Walker:
         for load in loads:
             original = next((node.indices for node in original_loads if node.buffer.data.same_as(load.buffer.data)
                              and len(node.indices) == len(load.indices)
-                             and all(_tvm().ir.structural_equal(self.env.analyzer.simplify(
-                                         tirx.stmt_functor.substitute(self.env.subst(a), thread_sub)), b)
+                             and all(_tvm().ir.structural_equal(self.env.symbolic(
+                                         tirx.stmt_functor.substitute(self.env.symbolic(a), thread_sub)), b)
                                      for a, b in zip(node.indices, load.indices))), load.indices)
             if evaluation is not None and self._scope(load.buffer) == 'global':
                 read_lanes, read_env, guard = evaluation.read_projection(load)
@@ -1796,7 +1796,7 @@ class _Walker:
                          out: List[Any], read_temporaries=None, original_indices=None, *, proved_guard=None) -> Tuple[str, Tuple[int, ...], bool, AccessFact]:
         """Register or on-chip tile an element statement reads; a global read becomes a load."""
 
-        indices = [self.env.subst(i) for i in load.indices]
+        indices = [self.env.symbolic(i) for i in load.indices]
         self._require_access_predicate(getattr(load, "predicate", None))
         scope = self._scope(load.buffer)
         if scope == "global":
@@ -1944,7 +1944,7 @@ class _Walker:
         require_element_bounds(indices, tuple(self.env.const(d, "shape") for d in buffer.shape), self.env, what=buffer.name)
         tensor = self._declared_tensor(buffer)
         unit = {l[0]: tirx.IntImm(l[0].dtype, 0) for l in lanes if l[1] == 1}
-        indices = [self._split_axes(self.env.subst(tirx.stmt_functor.substitute(i, unit) if unit else i)) for i in indices]
+        indices = [self._split_axes(self.env.symbolic(tirx.stmt_functor.substitute(i, unit) if unit else i)) for i in indices]
         shape = [self.env.const(d, "shape") for d in buffer.shape]
         try:
             return self._element_slice(tensor, shape, indices, lanes)
@@ -1957,7 +1957,7 @@ class _Walker:
             declared = [self.env.const(x, "stride") for x in buffer.strides] if len(buffer.strides) else strides
             if declared != strides:
                 raise
-            flat = self.env.analyzer.simplify(sum((i * k for i, k in zip(indices, strides)), tirx.IntImm(indices[0].dtype, 0)))
+            flat = self.env.symbolic(sum((i * k for i, k in zip(indices, strides)), tirx.IntImm(indices[0].dtype, 0)))
             try:
                 return self._element_slice(self._flat(tensor, "%s element access" % tensor.name), [_elements(shape)], [flat], lanes)
             except Refusal:

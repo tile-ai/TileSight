@@ -32,6 +32,7 @@ class ExpressionContext:
         self.loads: Dict[Any, Any] = {}
         self.contents: Dict[Any, Tuple[Tuple[int, ...], Any]] = {}   # buffer data -> (shape, flat values | ("fill", v))
         self.ranges: Dict[Any, Any] = {}
+        self.temporal_vars: set = set()
         self.scalar_buffers: Dict[Any, Any] = {}
         self.unknown_loads: Dict[Any, str] = {}
         self.unknown_values: Dict[Any, str] = {}
@@ -54,6 +55,7 @@ class ExpressionContext:
         child.data_buffers = set(self.data_buffers)
         child.writes = set(self.writes)
         child.definitions = dict(self.definitions)
+        child.temporal_vars = set(self.temporal_vars)
         for var, bounds in self.ranges.items():
             child.bind_range(var, (range_overrides or {}).get(var, bounds))
         return child
@@ -90,7 +92,7 @@ class ExpressionContext:
         return child
 
     def _definition(self, value, scope):
-        return EvaluationDefinition(self.subst(value, capture=True, preserve_evaluation=True),
+        return EvaluationDefinition(self.subst(value, capture=True, preserve_evaluation=True, symbolic=True),
                                     tuple(self.ranges.items()), self.definition_refs(value), scope)
 
     @contextmanager
@@ -153,7 +155,7 @@ class ExpressionContext:
                 unknown[key] = "private scalar %s is not known on every reachable branch" % buffer.name
                 continue
             try:
-                values = [ctx.subst(ctx.loads[key]) for ctx in reachable]
+                values = [ctx.symbolic(ctx.loads[key]) for ctx in reachable]
             except Refusal as error:
                 if error.code != "SCALAR_STATE_UNRESOLVED":
                     raise
@@ -162,7 +164,7 @@ class ExpressionContext:
             if len(values) == 1 or _tvm().ir.structural_equal(values[0], values[1]):
                 known[key] = values[0]
             elif str(values[0].dtype) == str(values[1].dtype):
-                known[key] = self.analyzer.simplify(_tirx().Select(condition, values[0], values[1]))
+                known[key] = self.symbolic(_tirx().Select(condition, values[0], values[1]))
             else:
                 unknown[key] = "private scalar %s has incompatible branch types" % buffer.name
         self.scalar_buffers = buffers
@@ -178,12 +180,13 @@ class ExpressionContext:
         for ctx in reachable:
             self.writes.update(ctx.writes)
 
-    def _content(self, node: Any) -> Any:
+    def _content(self, node: Any, analyzer=None) -> Any:
         """A load of declared contents: a constant, or ``a*i + b`` when the values are affine along the index."""
 
         tirx = _tirx()
         shape, values = self.contents[node.buffer.data]
-        indices = [self.analyzer.simplify(i) for i in node.indices]
+        analyzer = self.analyzer if analyzer is None else analyzer
+        indices = [analyzer.simplify(i) for i in node.indices]
         const = lambda v: tirx.const(v, node.buffer.dtype)
         if isinstance(values, tuple) and values[0] == "fill":
             return const(values[1])
@@ -202,7 +205,7 @@ class ExpressionContext:
         if any(line[k] != line[0] + k * step for k in range(len(line))) or any(isinstance(v, float) for v in line):
             return None
         index = indices[d]
-        return self.analyzer.simplify(tirx.Cast(node.buffer.dtype, index * step + line[0])
+        return analyzer.simplify(tirx.Cast(node.buffer.dtype, index * step + line[0])
                                       if str(index.dtype) != str(node.buffer.dtype) else index * step + line[0])
 
     def scalar_store_enabled(self, stmt: Any) -> bool:
@@ -226,7 +229,16 @@ class ExpressionContext:
                 and str(buffer.dtype).startswith(("int", "uint", "bool"))
                 and all(isinstance(dim, _tirx().IntImm) and int(dim.value) == 1 for dim in buffer.shape))
 
-    def subst(self, expr: Any, *, capture: bool = False, preserve_evaluation: bool = False) -> Any:
+    def symbolic(self, expr: Any) -> Any:
+        """Resolve aliases without specializing active iteration coordinates.
+
+        Range-aware subst/const are queries; they must not replace the symbolic
+        expressions retained for addresses, versions or scope transitions.
+        """
+        return self.subst(expr, symbolic=True)
+
+    def subst(self, expr: Any, *, capture: bool = False, preserve_evaluation: bool = False,
+              symbolic: bool = False) -> Any:
         """Resolve facts; captures freeze unknown private reads at definition time.
 
         An opaque value represents the old unknown value, not a live read of
@@ -234,6 +246,11 @@ class ExpressionContext:
         data buffers retain their access expressions for workload extraction.
         """
         tirx = _tirx()
+        if isinstance(expr, (int, bool)):
+            expr = tirx.const(expr, "bool" if isinstance(expr, bool) else "int32")
+        # Do not import range facts into coordinate normalization: even a
+        # derived range can specialize a still-active temporal variable.
+        simplifier = _tvm().arith.Analyzer() if symbolic and self.temporal_vars else self.analyzer
         unresolved = []
         invalid = []
 
@@ -249,7 +266,7 @@ class ExpressionContext:
             if isinstance(node, tirx.BufferLoad):
                 tracked = node.buffer.data in self.loads or node.buffer.data in self.unknown_loads
                 private = self._private_value(node.buffer)
-                if preserve_evaluation and (tracked or private or node.buffer.data in self.contents):
+                if (preserve_evaluation or symbolic) and (tracked or private or node.buffer.data in self.contents):
                     predicate = getattr(node, "predicate", None)
                     if predicate is not None and not (isinstance(predicate, tirx.IntImm) and bool(predicate)):
                         invalid.append("substituted load predicate requires explicit evaluation proof")
@@ -272,7 +289,7 @@ class ExpressionContext:
                 if node.buffer.data in self.loads:
                     return self.loads[node.buffer.data]
                 if node.buffer.data in self.contents:
-                    return self._content(node)
+                    return self._content(node, simplifier)
                 if private:
                     return unknown(node, "private scalar %s was read before initialization" % node.buffer.name)
             return None
@@ -289,7 +306,7 @@ class ExpressionContext:
                 break
             expr = new
         if not preserve_evaluation:
-            expr = self.analyzer.simplify(expr)
+            expr = simplifier.simplify(expr)
         if not capture and self.unknown_values:
             tirx.stmt_functor.post_order_visit(expr, lambda node: unresolved.append(self.unknown_values[node])
                 if isinstance(node, tirx.Var) and node in self.unknown_values else None)

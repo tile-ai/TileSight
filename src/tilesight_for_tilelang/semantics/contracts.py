@@ -1635,6 +1635,17 @@ class BarrierArrivalWitness:
 
 
 @dataclass(frozen=True)
+class BarrierFlipMigration:
+    launch: str
+    scope: tuple
+    buffer: str
+    operation: str
+    actor: str
+    replaced_dependencies: tuple = field(default=(), compare=False)
+    sources: Tuple[SourceRef, ...] = ()
+
+
+@dataclass(frozen=True)
 class BarrierProjection:
     status: str
     relations: Tuple[TypedRelation, ...] = ()
@@ -1642,6 +1653,8 @@ class BarrierProjection:
     gaps: Tuple[str, ...] = ()
     families: int = 0
     handoffs: Tuple[BarrierHandoffRelations, ...] = field(default=(), compare=False)
+    flips: Tuple[BarrierFlipMigration, ...] = ()
+    structural_coverage: Tuple["EffectCoverage", ...] = ()
 
 
 @dataclass(frozen=True)

@@ -87,18 +87,18 @@ EFFECT_ARITY = {
 
 
 def capture_operand(value, env, address=False):
-    """Freeze values, but never substitute tensor contents for an address."""
+    """Capture lexical values while retaining active iteration coordinates."""
     t = _tirx()
     if address and isinstance(value, t.BufferLoad):
         predicate = getattr(value, "predicate", None)
-        return t.BufferLoad(value.buffer, [env.subst(i, capture=True) for i in value.indices],
-                            predicate=env.subst(predicate, capture=True) if predicate is not None else None)
+        return t.BufferLoad(value.buffer, [env.subst(i, capture=True, symbolic=True) for i in value.indices],
+                            predicate=env.subst(predicate, capture=True, symbolic=True) if predicate is not None else None)
     if address and isinstance(value, t.Call) and _op_name(value) in ADDRESS_CALLS:
         positions = {1} if _op_name(value) == "tirx.tvm_access_ptr" else {0}
         return t.Call(value.dtype, value.op,
                       [capture_operand(a, env, i in positions) for i, a in enumerate(value.args)],
                       annotations=getattr(value, "annotations", None))
-    return env.subst(value, capture=True) if isinstance(value, t.PrimExpr) else value
+    return env.subst(value, capture=True, symbolic=True) if isinstance(value, t.PrimExpr) else value
 
 
 def call_facts(call, env):

@@ -22,14 +22,42 @@ def fields(snapshot):
     return dict(snapshot.fields)
 
 
-def integer(value):
+def integer(value, event=None):
     if isinstance(value, bool):
         return int(value)
     if isinstance(value, int):
         return value
     if type(value).__name__ in ("IntImm", "Integer"):
         return int(value)
+    if event is not None:
+        analyzer = _event_analyzer(event, domain(event))
+        resolved = analyzer.simplify(value)
+        require(type(resolved).__name__ == "IntImm",
+                "protocol parameter is not constant over its event domain")
+        return int(resolved)
     raise Refusal("SYNC_PROTOCOL_UNPROVEN", "protocol requires a definition-time integer")
+
+
+def _event_analyzer(event, participants):
+    """Original event ranges, never a selected representative iteration."""
+    tvm = _tvm()
+    analyzer = tvm.arith.Analyzer()
+    def bind(var, start, extent):
+        analyzer.bind(var, tvm.ir.Range.from_min_extent(
+            tvm.tirx.IntImm(var.dtype, start) if isinstance(start, int) else start,
+            tvm.tirx.IntImm("int64", extent) if isinstance(extent, int) else extent))
+    fact = event.participation
+    if fact.physical_binding is not None:
+        lo, hi = participants
+        bind(fact.physical_binding, lo, hi-lo)
+    for var, _name, size in fact.coordinate_bindings:
+        bind(var, 0, size)
+    for var, size, _kind in fact.lane_bindings:
+        bind(var, 0, size)
+    for loop in event.owning_loops:
+        if loop.execution == "temporal":
+            bind(loop.variable, loop.start, loop.extent)
+    return analyzer
 
 
 def domain(event):
@@ -44,17 +72,7 @@ def domain(event):
         lo, hi = max(lo, start), min(hi, start + count)
     require(0 <= lo < hi, "empty or invalid participant domain")
     if fact.predicate_expressions:
-        tvm = _tvm()
-        analyzer = tvm.arith.Analyzer()
-        if fact.physical_binding is not None:
-            analyzer.bind(fact.physical_binding, tvm.ir.Range.from_min_extent(lo, hi-lo))
-        for var, _name, size in fact.coordinate_bindings:
-            analyzer.bind(var, tvm.ir.Range.from_min_extent(0, size))
-        for var, size, _kind in fact.lane_bindings:
-            analyzer.bind(var, tvm.ir.Range.from_min_extent(0, size))
-        for loop in event.owning_loops:
-            if loop.execution == 'temporal':
-                analyzer.bind(loop.variable, tvm.ir.Range.from_min_extent(loop.start, loop.extent))
+        analyzer = _event_analyzer(event, (lo, hi))
         for predicate in fact.predicate_expressions:
             require(analyzer.can_prove(predicate), 'protocol participation predicate is not proved throughout its domain')
     return lo, hi
@@ -532,7 +550,7 @@ def wgmma_wait(event):
     # TileLang's pinned tile GEMM schema puts wg_wait after policy. The explicit
     # call's remaining optional operands are validated by the central vocabulary.
     require(len(event.call.operands) == 19, "incomplete GEMM call schema")
-    keep = integer(event.call.operands[15])
+    keep = integer(event.call.operands[15], event)
     if event.call.name == 'tl.tileop.wgmma_gemm' or keep < 0:
         lo, hi = domain(event)
         require(lo % 128 == 0 and hi-lo == 128,
@@ -575,7 +593,7 @@ def group_relations(index, events, *, release_cover=None):
                     queue.append(target)
         for ordinal, effect in roots:
             if effect.call in ("tl.wait_wgmma", "tl.warpgroup_wait"):
-                keep = integer(effect.operands[0])
+                keep = integer(effect.operands[0], event)
                 require(0 <= keep <= 7, "WGMMA remaining-group count is outside [0,7]")
                 require(not pending, "consecutive waits need a combined frontier proof")
                 count = max(0, len(queue) - keep)
@@ -785,10 +803,10 @@ def copy_channels(index):
         require(0 <= ready_base and ready_base+size <= declaration.slots, "ready bank exceeds declaration")
         explicit = stream[b+1] if b+1 < len(stream) else None
         arrive = None if explicit is None else root_effect(explicit, ARRIVE)
-        implicit = integer(dict(last.call.annotations).get("emit_arrive", 0))
+        implicit = integer(dict(last.call.annotations).get("emit_arrive", 0), last)
         require(implicit in (0, 1), "unsupported TMA emit_arrive value")
         if implicit:
-            require(all(integer(dict(e.call.annotations).get("emit_arrive", 0)) == 0 for e in group[:-1]),
+            require(all(integer(dict(e.call.annotations).get("emit_arrive", 0), e) == 0 for e in group[:-1]),
                     "multiple elected arrivals in one TMA group")
             count, producer_arrive = 1, None
         else:
@@ -1003,11 +1021,11 @@ def verify_named(index):
         for ordinal in event.root_effect_indices:
             effect = event.effects[ordinal]
             if effect.call == "tl.named_barrier_arrive":
-                identifier, count = map(integer, effect.operands)
+                identifier, count = (integer(value, event) for value in effect.operands)
                 kind = "arrive"
             elif effect.call == "tirx.tvm_storage_sync" and len(effect.operands) == 3:
                 require(str(effect.operands[0]) in ('"shared"', 'shared'), "named barrier is not shared synchronization")
-                identifier, count = map(integer, effect.operands[1:])
+                identifier, count = (integer(value, event) for value in effect.operands[1:])
                 kind = "sync"
             else:
                 continue
@@ -1210,7 +1228,7 @@ def verify_groups(index, arrivals, *, local_unresolved=False):
                 return arrival_covers(witness, working, event, pending)
             return {b.last.op.op_id for b in pending} <= witness
         if effect.call == "tl.warpgroup_fence_operand":
-            require(len(effect.operands) == 4 and integer(effect.operands[2]) == 0,
+            require(len(effect.operands) == 4 and integer(effect.operands[2], event) == 0,
                     "unsupported WGMMA register fence range")
             data = effect.operands[1]
             writes = [access for binding in pending for access in binding.operation.accesses if access.mode == "write"]
@@ -1324,10 +1342,11 @@ def verify_effects(neutral, emitted, sight):
 
 def supplement(neutral, emitted, sight):
     result = verify_effects(neutral, emitted, sight)
-    official = inject_relations(emitted.program, result.relations, sight)
+    official = emitted.program
     projection = result.barrier_projection
     if projection is not None and projection.status == "recursive_consumed":
         removed = set(projection.removed_slots)
+        flips = {(f.launch, f.scope, f.operation): f for f in projection.flips}
         def rewrite(region, launch, scope=()):
             if isinstance(region, sight.Sequence):
                 return replace(region, children=tuple(rewrite(x, launch, scope) for x in region.children))
@@ -1336,11 +1355,23 @@ def supplement(neutral, emitted, sight):
                     rewrite(getattr(region, s), launch, scope+((region.loop_id, s),))
                     for s in ("prologue", "body", "epilogue")})
             if isinstance(region, sight.Pipeline):
-                return replace(region, buffer_slots=tuple(s for s in region.buffer_slots
-                    if (launch, scope, s.buffer) not in removed))
+                owned = [f for f in projection.flips if f.launch == launch and f.scope == scope]
+                return replace(region,
+                    buffer_slots=tuple(s for s in region.buffer_slots
+                        if (launch, scope, s.buffer) not in removed),
+                    dependencies=tuple(d for d in region.dependencies
+                        if not any(d in f.replaced_dependencies for f in owned)),
+                    actors=tuple(replace(a, sequence=(), resource=None)
+                        if any(a.name == f.actor for f in owned) else a for a in region.actors))
             return region
         official = replace(official, launches=tuple(replace(l, body=rewrite(l.body, l.name))
                                                     for l in official.launches))
+        emitted = replace(emitted, sources=tuple(
+            replace(s, origin="source_barrier_flip", source_nodes=tuple(
+                dict.fromkeys(s.source_nodes+tuple(n.node_id for n in flips[
+                    (s.launch, s.scope, s.operation)].sources))))
+            if (s.launch, s.scope, s.operation) in flips else s for s in emitted.sources))
+    official = inject_relations(official, result.relations, sight)
     return replace(emitted, program=official, relations=emitted.relations+result.relations, protocol=result)
 
 
@@ -1385,7 +1416,7 @@ def protocol_payload(result):
                 "epoch": [a.source.node_id for a in h.epoch],
                 "target_loop": fact(h.context.coordinate),
                 "ordinal_bounds_inclusive": [lower, upper],
-                "source_slot_visit": {"begin": visit.begin, "end": visit.end,
+                "source_slot_visit": None if visit is None else {"begin": visit.begin, "end": visit.end,
                                       "period": visit.period, "residue": visit.residue},
                 "initially_satisfied": h.initially_satisfied,
                 "incoming": [leg_payload(leg) for leg in h.incoming],
@@ -1393,6 +1424,9 @@ def protocol_payload(result):
                 "gaps": list(candidate.gaps)}
     return {"barrier_projection": None if barrier is None else {
                 "status": barrier.status, "families": barrier.families,
+                "retained_flips": [{"launch": f.launch, "scope": fact(f.scope),
+                                   "operation": f.operation, "buffer": f.buffer, "actor": f.actor,
+                                   "source_nodes": [s.node_id for s in f.sources]} for f in barrier.flips],
                 "gaps": list(barrier.gaps), "removed_slots": fact(barrier.removed_slots),
                 "slot_policy": ("retained_official_unverified_unmigrated"
                                 if barrier.status == "unresolved" else

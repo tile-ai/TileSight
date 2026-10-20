@@ -750,3 +750,94 @@ legs even when no outgoing wait exists. Test missing drain contributions,
 misaligned fixed points, odd trip counts, non-divisible slot periods and loops
 no longer than their stage count. This plan adds no counter interpreter and
 does not yet claim production GQA cutover.
+
+### G2 integrated consumer
+
+The implementation now activates the memory handoff consumer for GQA.
+Selection considers the participating wait/arrival domains, not unrelated
+initialization-only thread domains. It reuses the existing ledger and cohort
+join; there is no second GQA counter interpreter.
+
+The existing zero-work release node may become a source barrier flip only
+when its lifetime dependencies, storage-slot references and actor-sequence
+references are owned by this migration. Retirement precedes relation injection,
+so equal old and replacement dependencies cannot accidentally remove new
+completion edges. Publication coverage, slot retirement, flip attribution and
+new edges are committed as one immutable Program update.
+
+The first remote integration checkpoint passed 13 tests in 274.54 seconds:
+`/tmp/barrier-flips-r2.nHGfJw/regression.log` (`barrier-flips-r2.tgz`).
+Actual GQA used the new consumer with legacy memory-channel interpretation
+disabled and returned 448.343187 microseconds. The residency-one GEMM test
+returned 1765.156983 microseconds. Both match their respective prior baselines;
+no occupancy or timing calibration was changed.
+
+Expanded finite-boundary regression covers real two-, three- and five-iteration
+GQA programs, a missing drain contribution, unowned gate references, public
+completion edges and the broader example/report regressions.
+A loop no longer than storage capacity
+has real release arrivals but no subsequent slot-reuse wait; validation must
+not require an outgoing reuse edge for that empty finite domain.
+
+### Scoped symbolic coordinates
+
+Short-loop validation exposed an expression-lifetime problem before barrier
+projection: binding a singleton loop variable to its start and simplifying
+stored addresses erased the iteration coordinate. Restoring that coordinate
+later in individual ring or boundary consumers is not the intended solution.
+
+The shared expression context must distinguish persistent symbolic expressions
+from temporary range-aware evaluation:
+
+- Resolve loop bounds in the parent context before entering the loop.
+- Retain active temporal variables in stored addresses, slot expressions and
+  lexical aliases, including singleton loops.
+- Continue to use actual ranges when evaluating conditions, checking accesses
+  or obtaining a required constant. Such queries must not overwrite the stored
+  symbolic expression.
+- Branches inherit active temporal coordinates and merge symbolic exit values.
+  Loop exits substitute their final coordinate when exporting private state.
+- Explicit selector-loop elimination remains a distinct structural transform;
+  a selected concrete occurrence is not a retained temporal loop.
+
+Implement this distinction in the shared context and loop entry, then route
+coordinate consumers through it. Remove the uncommitted singleton-coordinate
+recovery in the ring consumer. Do not add boundary-specific reconstruction.
+Review and test aliases, branch joins, nested bounds, singleton/non-singleton
+loops, scope exits and the real short GQA cases before accepting the change.
+
+The implementation provides `ExpressionContext.symbolic()` for stored
+coordinates and retains `subst()` / `const()` for actual-domain queries.
+Known-content expansion follows the same distinction. `LoopState` records the
+active temporal variable without inserting its singleton value into lexical
+bindings. Only the exiting coordinate is substituted at a loop boundary;
+outer coordinates survive nested exits.
+
+Persistent call/effect operands also use symbolic capture. Protocol consumers
+that require an integer explicitly evaluate it in the original event's loop
+and participation ranges. A parameter that varies over that domain is not
+replaced by a representative iteration. No scheduler, cost or residency
+assumption changes are part of this correction.
+
+Independent final code review: PASS. Remote validation checkpoints:
+
+- `barrier-flips-r8`: 133 loop/context/access tests passed; actual two-iteration
+  GQA completed public `Program` / `analyze()` in a separate 33.07-second test.
+- `barrier-flips-r9`: 155 context/access/example/report tests passed in
+  203.86 seconds, including unchanged estimates for all four primary examples.
+- `barrier-flips-r10`: 22 symbolic-coordinate/protocol tests passed in
+  177.92 seconds. This includes the final event-domain integer consumer and
+  both int32 and int64 singleton coordinates.
+- `barrier-flips-r10`: all three real short/odd GQA cases (two, three and five
+  iterations) passed end to end in 246.09 seconds, with the superseded
+  memory-channel consumer disabled.
+
+- `barrier-flips-r9`: all 46 expanded barrier/occurrence-boundary/queue-wiring
+  tests passed in 915.53 seconds. They include actual scheduler feasibility,
+  tensor/CUDA overlap, complete consumer contributions, missing-drain and
+  unowned-reference cases, plus unchanged ordinary queue behavior.
+
+This completes the G2 model-path cutover and its scoped-coordinate prerequisite.
+It does not claim completion of the remaining runtime/report entry-point
+migration or retirement of every historical dependency mechanism. No GPU
+runtime measurements, occupancy assumptions or estimate baselines were changed.

@@ -196,6 +196,32 @@ def test_affine_slot_recognition_does_not_invent_modulo(case):
 
 
 @needs_tilelang
+def test_singleton_ring_time_coordinates_do_not_reinterpret_literal_slots():
+    from tilelang import tvm
+    from tilesight_for_tilelang.translate import _Region
+    from tilesight_for_tilelang.semantics.structure import extract_structure
+    t, w = fixture()
+    k, alias = t.Var("k", "int32"), t.Var("slot", "int32")
+    w.loop_stack = [k]
+    w.loop_sites = [(extract_structure(t.For(k, 1, 1, t.ForKind.SERIAL, t.Evaluate(0))), 1)]
+    w.env.bind_range(k, tvm.ir.Range.from_min_extent(1, 1))
+    w.env.temporal_vars.add(k)
+    w.env.bind_value(alias, (k-1) % 2)
+    buffer = t.decl_buffer((2, 8), "float32", name="ring", scope="shared")
+    w.stage_kind[w._name(buffer)] = "ring"
+    bindings = dict(w.env.vmap)
+    for expr, expected in ((k % 2, ("read", 0)), ((k-1) % 2, ("read", 1)),
+                           (t.IntImm("int32", 0), None), (alias, ("read", 1))):
+        physical = w.env.subst(expr)
+        _, ring = w._on_chip(_Region(buffer, (expr, t.IntImm("int32", 0)), (1, 8)), "ring")
+        assert ring == expected
+        assert tvm.ir.structural_equal(w.env.subst(expr), physical)
+        assert w.env.vmap.keys() == bindings.keys()
+        assert all(tvm.ir.structural_equal(w.env.vmap[v], value) for v, value in bindings.items())
+    assert int(w.env.subst(k == 1).value) == 1
+
+
+@needs_tilelang
 def test_storage_identity_is_data_not_display_name_and_strides_are_not_dropped():
     t, w = fixture()
     a, b = (t.decl_buffer((8,), "float32", name="same") for _ in range(2))

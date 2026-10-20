@@ -115,7 +115,7 @@ def test_one_shot_publication_is_pure_structural_coverage(projector, source):
     assert all(len([e for e in c.evidence if e.startswith("publication:")]) == 2
                for c in result)
     assert (index.coverage, tuple(index.relations)) == before
-    assert source[2].protocol.barrier_projection.status == "not_selected"
+    assert source[2].protocol.barrier_projection.status == "recursive_consumed"
 
 
 @pytest.mark.parametrize("missing", ["wait", "copy"])

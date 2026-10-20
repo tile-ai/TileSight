@@ -44,16 +44,16 @@ def progression_union_covers(pieces, begin, end):
     pieces = tuple(pieces)
     if not pieces:
         return begin >= end
-    period = pieces[0][0]
+    period = next((step for step, lo, hi, count in pieces if count > 1), pieces[0][0])
     if type(period) is not int or period <= 0:
         return False
     residues = {}
     for step, lo, hi, count in pieces:
-        if step != period or any(type(x) is not int for x in (step, lo, hi, count)):
+        if any(type(x) is not int for x in (step, lo, hi, count)) or step <= 0:
             return False
         if count == 0:
             continue
-        if (count < 0 or hi < lo or (hi-lo) % period or
+        if (count < 0 or (count > 1 and step != period) or hi < lo or (hi-lo) % period or
                 count != (hi-lo)//period+1 or not begin <= lo <= hi < end):
             return False
         residue = lo % period

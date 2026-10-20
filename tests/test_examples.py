@@ -7,8 +7,8 @@ from conftest import example_profile, needs_tilesight
 pytestmark = needs_tilesight
 
 # Estimates are regression values of this model, not accuracy claims; see docs/validation.md.
-# GQA changes because eight checked source wait/release constraints are now
-# represented; two redundant steady-path closures preserve finite startup.
+# GQA retains the wait/release prediction through source barrier flips;
+# two redundant named-barrier closures preserve finite startup.
 ESTIMATES_US = {"gemm": 1399.526, "gemm_pipelined": 1399.526, "gqa": 448.343, "gelu": 67.970, "sum": 36.049}
 
 
