@@ -1,6 +1,6 @@
 # Recursive Ordinary Consumption
 
-Status: independently reviewed; bounded ordinary internal wiring approved.
+Status: implemented in the internal ordinary path; public cutover remains pending.
 Parent: `recursive-element-classification-plan.md`.
 
 ## Purpose and boundary
@@ -121,3 +121,89 @@ Independent review approved this bounded slice. Acceptance must reconcile
 products, zero-product events/effects, relations and physical obligations
 separately. WS, general conditional consumption, B2-B/C and the public switch
 are not approved by this review.
+
+## Real intake inventory
+
+Both examples declare one full participant cell: `threadIdx=(128, 1, 1)`.
+All physical access images below are resolved synchronous collective tiles.
+Neither has unresolved local entry reads or deferred scope effects.
+
+| Example | Products | No-work structural events | Physical accesses | Data relations |
+| --- | ---: | ---: | --- | ---: |
+| GELU | 3 | 11 | Global input read and global output write | 2 RAW |
+| Sum | 5 | 12 | Global input read, shared write/read, global output write | 4 RAW |
+
+The no-work events are interpreted block/block-realize, launch attributes,
+sequences and element-loop headers. This inventory does not justify treating
+arbitrary zero-product operations as no-work events.
+
+GELU's element product consumes axes of extent 128 and 16. Sum's input cast
+consumes axes of extent 2 and 8192; its output cast consumes one axis of extent
+2. These are already counted in the vocabulary products and must not become
+additional execution loops.
+
+## Physical-access consumption contract
+
+Independent review approved recording discharge using existing transfer and
+official completion contracts, without adding a new synchronization rule:
+
+- Bind original product/operand, storage, image and participant domain to an
+  actual emitted operation through exact product identity.
+- Require all interpreted RAW/WAR/WAW relations to be consumed by actual target
+  order; a count of successful relations is insufficient.
+- Cover shared reads with their existing producer regions. Missing writers or
+  unresolved local demands remain gaps.
+- Label global input/output fragments only from the existing entry and final
+  writer frontiers. A global read following an internal write is not an external
+  input merely because its storage scope is global.
+- Preserve the original incomplete participant summary. Keep a separate
+  consumption ledger; it establishes neither cross-CTA synchronization nor a
+  newly discovered hardware barrier.
+
+Multiple participant cells, unbound operands and unresolved regions require
+their actual consumers before a complete result can be claimed.
+
+## Implementation and verification
+
+The shared recursive nodes now retain exact scope/leaf event IDs. The
+normalization handoff selects live products using event/ordinal keys and
+checks their original collector snapshots by object identity. Separate
+intakes with identical numeric IDs cannot exchange products. No source
+snapshot is renamed by normalization.
+
+Declared launch axes feed normalization once. Counted element axes disappear
+only against exact aggregation records. A nonzero-origin singleton temporal
+loop retains its `LoopOccurrence` through actual official emission.
+
+The physical-consumption ledger reverse-checks all source physical operands
+against the retained access inventory. It records actual target sites,
+relation consumption and entry/output fragments without modifying the source
+summary. Multi-round temporal physical coverage remains explicitly pending:
+spatial subtraction alone cannot establish coverage of first/steady/final
+iteration families. This is not a public-path change or a claim that temporal
+relations cannot be parsed.
+
+Validation on native TileLang/TileSight:
+
+- Expanded r3 bundle: 641 passed, 521.47 s, exit 0, no skips. Includes the
+  existing four-example public path and the new ordinary internal path.
+- After independent review strengthened the identity/physical ledger and
+  pre-analysis gate, final r4 focused bundle: 107 passed, 23.11 s, exit 0,
+  no skips. This is combined evidence, not a claim that r4 repeated the entire
+  expanded bundle.
+- Local suite: 220 passed, 643 skipped, 3.08 s. Skips are not native validation.
+
+GELU and Sum use the recursive consumer in the internal profile harness, with
+the consumption audit before analysis. Both generate JSON, HTML, CSV and
+Perfetto reports. Work and traffic match the reference; kernel latency remains
+approximately 67.970 microseconds and 36.049 microseconds respectively.
+
+Counterexamples cover cross-intake product identities, missing snapshots,
+wrong ordinals, duplicate live products, lost events, unconsumed effects,
+double-counted element axes, missing physical operands, missing shared
+writers, reverse target order and internal global reads mislabeled as inputs.
+An incomplete ledger prevents the internal harness from invoking analysis.
+
+The public translator still uses the old structural entry. The next approved
+slice is `recursive-ws-consumption-plan.md`; final catalog acceptance has not
+run on a switched public entry.

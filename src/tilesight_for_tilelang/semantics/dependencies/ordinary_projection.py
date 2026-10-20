@@ -83,7 +83,8 @@ def project_ordinary(neutral, emitted, sight, builder_products):
                     consumed.extend(proposed)
                     empty.extend(vacuous)
     return OrdinaryProjection(tuple(dict.fromkeys(consumed)), tuple(dict.fromkeys(gaps)),
-                              data.products, tuple(dict.fromkeys(empty)))
+                              data.products, tuple(dict.fromkeys(empty)),
+                              tuple(sorted(target_products.items())))
 
 
 def ordinary_payload(result):

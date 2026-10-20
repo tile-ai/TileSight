@@ -77,6 +77,15 @@ class EventCollector:
                      for event_id, products in sorted(self._products.items()) for index, item in enumerate(products)
                      for path in locations.get(id(item), ()))
 
+    def live_product(self, event_id, ordinal):
+        """Exact finalized product for normalization; never return a snapshot."""
+        if type(event_id) is not int or type(ordinal) is not int:
+            raise KeyError((event_id, ordinal))
+        products = self._products.get(event_id, ())
+        if ordinal < 0 or ordinal >= len(products):
+            raise KeyError((event_id, ordinal))
+        return products[ordinal]
+
     def source_products(self, items):
         owners = {}
         for event_id, products in self._products.items():

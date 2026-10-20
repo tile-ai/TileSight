@@ -168,6 +168,7 @@ class RecursiveNode:
     binding_output: Optional[BindingOutput] = field(default=None, compare=False)
     introduced_axis: Optional[ExecutionAxis] = field(default=None, compare=False)
     product_keys: Tuple[Tuple[int, int], ...] = ()
+    event_ids: Tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1764,6 +1765,7 @@ class OrdinaryProjection:
     gaps: Tuple[str, ...] = ()
     products: Tuple[AggregateProduct, ...] = ()
     empty: Tuple[OrdinaryConsumption, ...] = ()
+    product_sites: Tuple[Tuple[Tuple[int, int], tuple], ...] = ()
 
 
 @dataclass(frozen=True)

@@ -70,7 +70,7 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
     for registration/lexical cleanup only, not another structural interpreter.
     """
     def check_empty(node):
-        if node.products:
+        if node.products or node.event_ids:
             raise RuntimeError("source tree already has vocabulary products")
         for _, child in node.children:
             check_empty(child)
@@ -102,17 +102,19 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
         captured_domain = fork(node.domain)
         first_new = len(collector.events)
         event_id = vocabulary(snapshots((node,))[0], fork(node.domain), snapshots(ancestors))
-        return bind_event(event_id, node, captured_domain, first_new)
+        return bind_event(event_id, node, captured_domain, first_new), event_id
 
     def body(node, ancestors):
         products = ()
+        event_ids = ()
         if node.interpretation_status == "interpreted" and node.kind in ("store", "evaluate"):
             if node.measure is None or node.domain.empty:
                 raise RuntimeError("interpreted source leaf has inconsistent execution metadata")
-            products = tuple(leaf(node, ancestors))
+            found, event_id = leaf(node, ancestors)
+            products, event_ids = tuple(found), (event_id,)
         children = tuple((role, populate(child, ancestors + (node,)))
                          for role, child in node.children)
-        return replace(node, products=products, children=children)
+        return replace(node, products=products, children=children, event_ids=event_ids)
 
     def populate(node, ancestors):
         if (scope is None or node.interpretation_status != "interpreted"
@@ -124,7 +126,9 @@ def hydrate_source(root, collector, vocabulary, *, scope=None):
                 try:
                     for event_id in range(first_new, len(collector.events)):
                         bind_event(event_id, node, node.domain, first_new, effects_only=True)
+                    scope_events = tuple(range(first_new, len(collector.events)))
                     result = body(node, ancestors)
+                    result = replace(result, event_ids=scope_events + result.event_ids)
                     completed = True
                 finally:
                     before_exit = len(collector.events)
