@@ -11,6 +11,7 @@ from tilesight_for_tilelang.entry import resolve
 from tilesight_for_tilelang.capture import capture
 from tilesight_for_tilelang.translate import translate
 from tilesight_for_tilelang.emit import emit_program
+from protocol_observation import emit_diagnostic, supplementation_results, work_snapshot
 from tilesight_for_tilelang.semantics import protocols
 from tilesight_for_tilelang.semantics.contracts import QueueOccurrenceMapping, SourceRef
 from tilesight_for_tilelang.semantics.dependencies.queue_coordinates import (
@@ -197,9 +198,10 @@ def test_real_gqa_queue_reaches_program_analyze_without_old_counter(gqa,monkeypa
     ts = backend.load()
     def forbidden(*args,**kwargs):
         pytest.fail("migrated GQA epoch invoked legacy queue counting")
-    old_counter = protocols.group_relations
     monkeypatch.setattr(protocols,"group_relations",forbidden)
-    emitted = emit_program(neutral,ts.sight,residency=1,mechanisms=captured.device.mechanisms)
+    with supplementation_results(monkeypatch) as complete_results:
+        emitted = emit_program(neutral,ts.sight,residency=1,mechanisms=captured.device.mechanisms)
+    complete, = complete_results
     assert emitted.protocol.queue_projections
     assert all(p.status=="recursive_consumed" for p in emitted.protocol.queue_projections)
     from tilesight.modeling.program.periodic_diagnostics import capture_periodic_dags
@@ -219,22 +221,65 @@ def test_real_gqa_queue_reaches_program_analyze_without_old_counter(gqa,monkeypa
     pv, softmax = service("gemm_pcast_Vs_20"),service("reduce_max_sm_23")
     assert len(pv)>1 and len(softmax)>1
     assert max(pv[0][0],softmax[1][0]) < min(sum(pv[0]),sum(softmax[1]))
-    monkeypatch.setattr(protocols,"group_relations",old_counter)
-    reference = emit_program(replace(neutral,queue_interpretation=replace(
-        neutral.queue_interpretation,bindings=())),ts.sight,residency=1,mechanisms=captured.device.mechanisms)
-    old_result = backend.analyze(ts,reference.program,backend.arch(ts))
-    def work(r):
-        return {k:(v.count,v.useful_flops,v.executed_bytes,v.traffic_total) for k,v in r.ops.items()}
-    assert work(result)==work(old_result)
-    assert result.launch("main").traffic_total==old_result.launch("main").traffic_total
+    changed = replace(neutral,queue_interpretation=replace(neutral.queue_interpretation,bindings=()))
+    reference = emit_diagnostic((changed, captured), monkeypatch)
+    assert reference.protocol.queue_projections
+    assert all(p.status == 'unresolved' and p.reason for p in reference.protocol.queue_projections)
+    assert any(c.rule == 'recursive_queue_unresolved' for c in reference.protocol.coverage)
+    assert not any('recursive_wgmma' in r.rule for r in reference.relations)
+    assert work_snapshot(complete, ts.sight) == work_snapshot(reference, ts.sight)
+
+
+def prefix_endpoints(index):
+    """Select the original QK/score-copy roles, independently of the witness."""
+    owners = {(e, p) for _owner, e, p in index.neutral.queue_interpretation.bindings}
+    fixed = []
+    # Queue ownership also retains source operations absorbed by rerolling.
+    # Select real emitted bindings, then join them to the ownership inventory.
+    for key, binding in index.bindings.items():
+        if key not in owners or binding.operation.kind != 'gemm' or protocols.domain(index.events[key[0]]) != (0, 128):
+            continue
+        mapping = occurrence_mapping(index, binding)
+        if mapping.kind == 'fixed_boundary' and mapping.target_interval == (0, 1):
+            fixed.append(binding)
+    fixed, = fixed
+    source, = [binding for key, binding in index.bindings.items()
+               if key in owners and binding.operation.kind == 'gemm'
+               and binding.canonical_path == fixed.canonical_path
+               and occurrence_mapping(index, binding).kind == 'retained_body']
+    mapping = occurrence_mapping(index, source)
+    assert mapping.source_interval == mapping.target_interval == (1, 64)
+    assert source.operation.window == 1
+    candidates = set()
+    for projection in index.boundary_projections:
+        if projection.actor == source.operation.actor:
+            candidates.update(tuple(key) for kind, key, before, after in projection.work_changes
+                              if kind == 'first_template_only' and before is None)
+    target, = [binding for key, binding in index.bindings.items() if key in candidates
+               and binding.operation.kind == 'move' and binding.operation.src == source.operation.output]
+    assert target.operation.actor == source.operation.actor
+    assert target.operation.window == source.operation.window
+    assert occurrence_mapping(index, target).target_interval == (1, 64)
+    events = [index.events[b.event_id] for b in (fixed, source, target)]
+    assert len({e.source for e in events}) == 3
+    assert all(protocols.domain(e) == (0, 128) for e in events)
+    assert [e.call.name for e in events] == ['tl.tileop.wgmma_gemm',
+                                          'tl.tileop.wgmma_gemm', 'tl.tileop.copy']
+    extensions = [x for p in index.emitted.protocol.queue_projections for x in p.template_extensions]
+    assert len(extensions) == 2
+    assert all(x.interval == (0, 1) and x.frontier and x.waits for x in extensions)
+    assert len([x for x in extensions
+                if x.source_key == (fixed.event_id, fixed.product_index)
+                and x.target_key == (target.event_id, target.product_index)]) == 1
+    return source, target, fixed
 
 
 @needs_tilesight
 @pytest.mark.parametrize("mutation",["none","missing_marker","different_window","before_source","unconsumed"])
 def test_template_prefix_extension_is_narrow(gqa,mutation):
     index = make_index(gqa)
-    source,target = index.bindings[(32,0)],index.bindings[(39,0)]
-    fixed = protocols._stream(index,index.events[20])
+    source,target,fixed_binding = prefix_endpoints(index)
+    fixed = protocols._stream(index,index.events[fixed_binding.event_id])
     result = project_queue_epoch(index,fixed,lambda *args: True)
     assert result.status=="recursive_consumed"
     if mutation=="missing_marker":

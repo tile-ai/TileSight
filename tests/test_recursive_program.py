@@ -81,34 +81,35 @@ def test_identity_and_counting_faults_stay_explicit(real, fault):
                 return replace(n, products=n.products * 2) if fault == "double_product" else replace(n, event_ids=())
             return replace(n, children=tuple((r, rewrite(c)) for r, c in n.children))
         source = replace(source, root=rewrite(source.root))
-    lowered = lower_program(source, ordinary, adapter)
-    assert lowered.gaps
-    from tilesight_for_tilelang.errors import Refusal
-    with pytest.raises(Refusal, match="SOURCE_PROJECTION_INCOMPLETE"):
-        lowered.prepare(None, adapter)
+    if fault == 'element_axis':
+        lowered = lower_program(source, ordinary, adapter)
+        assert lowered.construction_missing
+        assert lowered.prepare(None, adapter) is None
+    else:
+        with pytest.raises(RuntimeError, match='recursive_'):
+            lower_program(source, ordinary, adapter)
 
 
-def test_unknown_effect_is_not_no_work(real):
+def test_foreign_event_cannot_replace_collector_identity(real):
     _, (_, _, adapter, source, ordinary, _) = real
     events = {k: list(v) for k, v in source.events.items()}
     first = next(iter(events))
     events[first][0] = replace(events[first][0], effects=("unknown_effect",))
-    lowered = lower_program(replace(source, events=events), ordinary, adapter)
-    assert "recursive_effect_not_consumed:0" in lowered.gaps
-    assert 0 not in {e.event_id for e in lowered.events}
+    with pytest.raises(RuntimeError, match='recursive_collector_event_identity_mismatch'):
+        lower_program(replace(source, events=events), ordinary, adapter)
 
 
 def test_another_intake_cannot_supply_same_numbered_products():
     _, _, adapter, source, ordinary, _ = intake("gelu")
     _, _, other_adapter, _, _, _ = intake("gelu")
-    lowered = lower_program(source, ordinary, other_adapter)
-    assert "recursive_collector_identity_mismatch" in lowered.gaps
+    with pytest.raises(RuntimeError, match='recursive_collector_event_identity_mismatch'):
+        lower_program(source, ordinary, other_adapter)
     collector = adapter.vocabulary._events()
     keys = list(source.originals)
     first, second = keys[:2]
     collector._products[second[0]] = (collector.live_product(*first),)
-    lowered = lower_program(source, ordinary, adapter)
-    assert "recursive_live_product_consumed_twice" in lowered.gaps
+    with pytest.raises(RuntimeError, match='recursive_live_product_consumed_twice'):
+        lower_program(source, ordinary, adapter)
 
 
 @needs_tilesight

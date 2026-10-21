@@ -74,7 +74,7 @@ def test_public_unknown_leaf_preserves_interpreted_root(monkeypatch):
     assert any(e['finalized'] for e in progress['collected']['events'])
     assert any(not e['finalized'] for e in progress['collected']['events'])
     assert all('occurrence' in n and 'status' in n for n in progress['interpretations']['source']['nodes'])
-    with pytest.raises(ValueError, match='interrupted'):
+    with pytest.raises(ValueError, match='actual Program'):
         api.builder(profile)
 
 
@@ -84,16 +84,32 @@ def test_public_unprojected_structure_has_report_not_generic_exception(monkeypat
     original = recursive_program.lower_program
     def unprojected(*args):
         result = original(*args)
-        return replace(result, gaps=result.gaps + ('stmt:body:conditional_activation_not_consumed',))
+        return replace(result, construction_missing=({'kind': 'structure', 'source': 'stmt:body',
+            'reason': 'conditional execution has no target representation'},))
     monkeypatch.setattr(recursive_program, 'lower_program', unprojected)
     profile = api.profile_request(example_request('sum'))
     assert profile.status == 'partial' and profile.estimate is None
-    assert profile.refusal['code'] == 'SOURCE_PROJECTION_INCOMPLETE'
-    assert 'conditional_activation' in profile.progress.interpretations['projection']['gaps'][-1]
+    assert profile.refusal is None and profile.program is None
+    assert profile.progress.interpretations['projection']['construction_missing']
+    assert any('conditional execution' in row['message'] for row in profile.payload()['analysis_progress']['issues'])
 
 
 @needs_tilesight
-def test_public_unconsumed_effect_never_enters_analyze(monkeypatch):
+def test_public_diagnostic_only_gap_keeps_real_program(monkeypatch):
+    from tilesight_for_tilelang.semantics import recursive_program
+    original = recursive_program.lower_program
+    def diagnosed(*args):
+        result = original(*args)
+        return replace(result, gaps=result.gaps + ('uninterpreted source metadata',))
+    monkeypatch.setattr(recursive_program, 'lower_program', diagnosed)
+    profile = api.profile_request(example_request('sum'))
+    assert profile.status == 'complete' and profile.estimate is not None
+    assert profile.payload()['source_coverage']['source_semantics_complete'] is False
+    assert 'uninterpreted source metadata' in profile.payload()['source_coverage']['limitations']
+
+
+@needs_tilesight
+def test_public_unconsumed_effect_qualifies_actual_analysis(monkeypatch):
     from tilesight_for_tilelang.semantics import protocols
     original = protocols.supplement
     def incomplete(*args):
@@ -101,13 +117,13 @@ def test_public_unconsumed_effect_never_enters_analyze(monkeypatch):
         coverage = tuple(replace(c, treatment='uninterpreted') for c in emitted.protocol.coverage)
         return replace(emitted, protocol=replace(emitted.protocol, coverage=coverage))
     monkeypatch.setattr(protocols, 'supplement', incomplete)
-    def unexpected(*args, **kwargs):
-        pytest.fail('uninterpreted synchronization reached backend analysis')
-    monkeypatch.setattr(api.backend, 'estimate', unexpected)
     profile = api.profile_request(example_request('gemm'))
-    assert profile.status == 'partial' and profile.emitted is None and profile.estimate is None
-    assert profile.refusal['code'] == 'SOURCE_EFFECT_PROJECTION_INCOMPLETE'
-    assert profile.progress.stage == 'protocol_supplementation'
+    assert profile.status == 'complete' and profile.emitted is not None and profile.estimate is not None
+    assert profile.refusal is None
+    qualification = profile.payload()['source_coverage']
+    assert qualification['source_semantics_complete'] is False
+    assert 'recursive_effect_coverage_uninterpreted' in qualification['limitations']
+    assert profile.emitted.ordinary is not None and profile.emitted.operand_bindings is not None
     assert profile.progress.target['attribution']['protocol']['effects']
 
 
@@ -133,9 +149,9 @@ def test_public_compiler_ws_scope_uses_recursive_body_roles(monkeypatch):
 
 
 @pytest.mark.parametrize('fault', ['missing','duplicate','uninterpreted','unresolved','selected_gap','none'])
-def test_pending_effect_validation_checks_consumption_not_implementation_selection(fault):
+def test_effect_coverage_is_a_report_not_an_admission_check(fault):
     from types import SimpleNamespace as NS
-    from tilesight_for_tilelang.semantics.recursive_program import pending_effect_gaps
+    from tilesight_for_tilelang.semantics.recursive_program import effect_coverage_gaps
     coverage=(NS(event_id=7,effect_index=0,treatment='represented_by_official_inference'),)
     projection=NS(status='not_selected',gaps=())
     if fault=='missing': coverage=()
@@ -143,5 +159,5 @@ def test_pending_effect_validation_checks_consumption_not_implementation_selecti
     if fault=='uninterpreted': coverage[0].treatment='uninterpreted'
     if fault=='unresolved': projection.status='unresolved'
     if fault=='selected_gap': projection=NS(status='recursive_consumed',gaps=('missing relation',))
-    gaps=pending_effect_gaps(((7,0),),NS(coverage=coverage,barrier_projection=projection))
+    gaps=effect_coverage_gaps(((7,0),),NS(coverage=coverage,barrier_projection=projection))
     assert bool(gaps)==(fault!='none')

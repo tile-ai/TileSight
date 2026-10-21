@@ -126,6 +126,7 @@ def emitted_payload(emitted):
     from .dependencies.ordinary_projection import ordinary_payload
     from .product_bindings import binding_payload
     return {'sources': [source_payload(s) for s in emitted.sources],
+            'source_coverage': {'gaps': list(emitted.source_limitations)},
             'operand_bindings': binding_payload(emitted.operand_bindings),
             'ordinary_data': ordinary_payload(emitted.ordinary),
             'protocol': protocol_payload(emitted.protocol),

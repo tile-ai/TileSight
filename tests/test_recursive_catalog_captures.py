@@ -31,8 +31,12 @@ def interrupted_case(case_id, operand):
     with pytest.raises(Refusal, match='ACCESS_REGION_UNSUPPORTED: ' + operand + ' does not prove full on-chip address coverage'):
         collect_source(walker.structure, walker.env.fork(), walker._events(), adapter.leaf,
                        scope=adapter.scope, binding=adapter.binding,
-                       classify_loop=adapter.classify_loop, checkpoint=checkpoints.append)
-    assert len(checkpoints) == 1
+                       classify_loop=adapter.classify_loop,
+                       checkpoint=lambda node, occurrence, state:
+                           checkpoints.append((node, occurrence, state)))
+    assert any(state == 'completed' for _, _, state in checkpoints)
+    assert any(state == 'interrupted' for _, _, state in checkpoints)
+    assert all(not node.children for node, _, state in checkpoints if state == 'entered')
     collector = walker._events()
     assert collector.original_products
     assert any(e.event_id not in collector.original_products for e in collector.events)

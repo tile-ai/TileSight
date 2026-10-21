@@ -28,7 +28,7 @@ class InvocationFrame:
 
 
 class VocabularyAdapter:
-    """Leaf/scope callbacks accepted by collect_source and hydrate_source."""
+    """Leaf/scope callbacks invoked by the sole recursive collection lifecycle."""
 
     def __init__(self, vocabulary):
         from .element_loops import ElementLoopClassifier

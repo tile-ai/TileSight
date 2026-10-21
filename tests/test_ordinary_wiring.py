@@ -193,6 +193,23 @@ def builder_fixture(neutral, emitted):
 
 
 @needs_tilesight
+def test_incomplete_cell_keeps_known_individual_relationships(real):
+    _, neutral, captured, _ = real
+    ts = backend.load()
+    emitted = emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
+    data = neutral.ordinary_interpretation
+    cells = tuple(replace(c, summary=replace(c.summary,
+        gaps=c.summary.gaps + (_gap(SourceRef(('uninterpreted',)), 'local_unknown'),)))
+        for c in data.summary.cells)
+    assert all(not c.summary.complete for c in cells)
+    changed = replace(neutral, ordinary_interpretation=replace(data,
+        summary=replace(data.summary, cells=cells)))
+    result = project_ordinary(changed, emitted, ts.sight, builder_fixture(neutral, emitted))
+    assert result.consumed == emitted.ordinary.consumed
+    assert result.consumed and 'local_unknown' in result.gaps
+
+
+@needs_tilesight
 @pytest.mark.parametrize('mutation', ['missing', 'ambiguous', 'reverse', 'global_gap'])
 def test_missing_or_unordered_actual_targets_do_not_claim_consumption(real, mutation):
     _, neutral, captured, _ = real

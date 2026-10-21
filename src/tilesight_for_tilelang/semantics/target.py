@@ -2,11 +2,11 @@
 
 from .contracts import MechanismChoice, Op
 from .provenance import semantic_nodes
-from .accesses import access_payload
+from .accesses import access_payload, require_mapped_read
 from ..errors import Refusal
 
 
-def mapped_input_descriptor(op, name):
+def mapped_input_descriptor(op, name, *, operand_shape=None):
     """Export proved input maps; element counts are not an address mapping.
 
     The semantic validator owns proof and producer consistency. TileSight's
@@ -15,12 +15,27 @@ def mapped_input_descriptor(op, name):
     the on-chip access, rather than claiming source indices address the value.
     """
     accesses = tuple(a for a in op.accesses if a.mode == 'read' and a.value == name)
-    if not accesses or any(a.coverage != 'full' or
-                           (not a.normalized_expressions and getattr(a, 'projection', None) is None)
-                           for a in accesses):
+    if not accesses:
         raise Refusal('TARGET_ACCESS_PROJECTION_UNSUPPORTED',
-                      '%s has no proved full-input map for %s' % (op.name, name))
-    return {'kind': 'affine', 'accesses': tuple(access_payload(a) for a in accesses)}
+                      '%s has no indexed read for %s' % (op.name, name))
+    for access in accesses:
+        require_mapped_read(access)
+    selected_input = any(access.coverage == 'selected' for access in accesses)
+    payloads = []
+    for access in accesses:
+        payload = access_payload(access)
+        if selected_input:
+            # _buf removes unit dimensions. Retain the physical map alongside
+            # its operand-coordinate projection, without parsing index text.
+            shape = tuple(n for n in access.storage.shape if n != 1) or (1,)
+            if operand_shape is not None and tuple(operand_shape) != shape:
+                raise Refusal('TARGET_ACCESS_PROJECTION_UNSUPPORTED',
+                              '%s selected map disagrees with its target shape' % name)
+            payload['operand_shape'] = shape
+            payload['operand_indices'] = tuple(str(index) for index, extent in zip(
+                access.normalized_expressions, access.storage.shape) if extent != 1) or ('0',)
+        payloads.append(payload)
+    return {'kind': 'affine', 'accesses': tuple(payloads)}
 
 
 def copy_mechanisms(program, mechanisms):

@@ -68,14 +68,19 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
 
 
 def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None) -> dict:
-    profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root)
-    if observation is not None and profile.status == "complete":
+    profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root,
+                              stop_after=getattr(args, 'stop_after', None))
+    from tilesight_for_tilelang.consumer_inputs import joint_inputs_available
+    if observation is not None and joint_inputs_available(profile):
         from tilesight_for_tilelang.joint import joint, load_observation
         profile = joint(profile, load_observation(observation))
     write_bundle(profile, directory)
     payload = profile.payload()
-    summary = {"case": name, "status": payload["status"], "output": str(directory)}
-    if profile.status == "complete":
+    summary = {"case": name, "status": payload["status"], "output": str(directory),
+               "source_coverage": payload.get('source_coverage')}
+    if payload.get('analysis_scope') == 'structure':
+        summary['structure'] = (payload.get('structure') or {}).get('summary')
+    if profile.estimate is not None:
         summary["estimate_us"] = round(profile.estimate.kernel_body_s * 1e6, 2)
         if profile.observation:
             summary["measured_us"] = round(profile.observation["kernel_time_s"] * 1e6, 2)
@@ -89,6 +94,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
+    parser.add_argument('--stop-after', choices=('structure',))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--device-uuid", help="GPU-... of the GPU to capture on")
@@ -96,12 +102,14 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
+    if args.stop_after and args.mode != 'model':
+        parser.error('--stop-after structure requires --mode model')
     names = list(CATALOG["cases"]) if args.case == "all" else [args.case]
     if args.mode in ("capture", "all") and not (args.device_uuid or "").startswith("GPU-"):
         parser.error("--mode %s needs --device-uuid GPU-..." % args.mode)
     if args.mode == "joint" and (args.observation is None or len(names) != 1):
         parser.error("--mode joint needs one case and --observation")
-    if args.mode != "capture" and not args.tilesight_source_root:
+    if args.mode != "capture" and not args.stop_after and not args.tilesight_source_root:
         parser.error("provide --tilesight-source-root or TILESIGHT_SOURCE_ROOT")
     status = 0
     for name in names:

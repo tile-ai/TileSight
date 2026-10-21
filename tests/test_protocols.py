@@ -8,6 +8,7 @@ import pytest
 
 from conftest import example_profile, example_request, needs_tilesight
 from tilesight_for_tilelang.errors import Refusal
+from protocol_observation import emit_diagnostic
 from tilesight_for_tilelang.semantics.protocols import (
     ProtocolIndex, copy_channels, domain, fields, integer, modular_values,
     protocol_payload, temporal_loop)
@@ -55,22 +56,27 @@ def source_statement(profile,event):
     return found[0]
 
 
-def run_variant(profile,event,replacement):
+def variant_source(profile,event,replacement):
     from tilelang import tvm
     from tilesight_for_tilelang.translate import translate
-    from tilesight_for_tilelang.emit import emit_program
     original=source_statement(profile,event)
     body=tvm.tirx.stmt_functor.ir_transform(profile.capture.planned.body,None,
         lambda node: replacement(node) if node.same_as(original) else None)
     capture=replace(profile.capture,planned=profile.capture.planned.with_body(body))
     neutral=translate(capture,dict(profile.request['bindings']))
+    return neutral, capture
+
+
+def run_variant(profile,event,replacement):
+    from tilesight_for_tilelang.emit import emit_program
+    neutral, capture = variant_source(profile,event,replacement)
     return emit_program(neutral,profile.tilesight.sight,residency=1,mechanisms=capture.device.mechanisms)
 
 
 @needs_tilesight
 @pytest.mark.parametrize('variant',['wrong_wait','wrong_named_count','wrong_free_slot','wrong_free_phase',
                                    'missing_initial_arrival','new_effect_between_wait_and_arrival'])
-def test_real_gqa_protocol_variants_do_not_silently_pass(variant):
+def test_real_gqa_protocol_variants_do_not_silently_pass(variant, monkeypatch):
     from tilelang import tvm
     t=tvm.tirx
     p=example_profile('gqa')
@@ -100,7 +106,7 @@ def test_real_gqa_protocol_variants_do_not_silently_pass(variant):
         elif variant=='wrong_free_phase': args[1]=t.IntImm('int32',0)
         return t.Evaluate(t.Call(call.dtype,call.op,args,annotations=call.annotations))
     if variant in ('wrong_wait', 'wrong_free_slot', 'wrong_free_phase'):
-        emitted = run_variant(p,event,change)
+        emitted = emit_diagnostic(variant_source(p,event,change), monkeypatch)
         projection = emitted.protocol.barrier_projection
         assert projection.status == 'unresolved', projection
         assert projection.gaps and not projection.relations and not projection.removed_slots and not projection.flips
@@ -175,7 +181,7 @@ def test_gqa_barrier_flips_and_two_named_boundary_closures_keep_steady_predictio
 
 
 @needs_tilesight
-def test_real_tma_data_slot_retiming_keeps_projection_gap_local():
+def test_real_tma_data_slot_retiming_keeps_projection_gap_local(monkeypatch):
     from tilelang import tvm
     from tilesight_for_tilelang.translate import translate
     from tilesight_for_tilelang.emit import emit_program
@@ -193,8 +199,7 @@ def test_real_tma_data_slot_retiming_keeps_projection_gap_local():
     body=t.stmt_functor.ir_transform(p.capture.planned.body,None,
         lambda node:change(node) if any(node.same_as(stmt) for stmt in original) else None)
     capture=replace(p.capture,planned=p.capture.planned.with_body(body))
-    emitted = emit_program(translate(capture,dict(p.request['bindings'])),p.tilesight.sight,
-                           residency=1,mechanisms=capture.device.mechanisms)
+    emitted = emit_diagnostic((translate(capture,dict(p.request['bindings'])), capture), monkeypatch)
     # The slot shift changes the canonical operation window, not the source
     # barrier. Keep the unresolved occurrence mapping explicit; do not install
     # an unshifted handoff or partially retire its storage lifetime.
@@ -206,7 +211,7 @@ def test_real_tma_data_slot_retiming_keeps_projection_gap_local():
 
 
 @needs_tilesight
-def test_real_implicit_wait_cannot_erase_previous_async_groups():
+def test_real_implicit_wait_cannot_erase_previous_async_groups(monkeypatch):
     from tilelang import tvm
     t=tvm.tirx; p=example_profile('gqa')
     event=next(e for e in p.program.source_events if e.call and e.call.name=='tl.tileop.wgmma_gemm'
@@ -214,7 +219,7 @@ def test_real_implicit_wait_cannot_erase_previous_async_groups():
     def change(stmt):
         args=list(stmt.value.args); args[15]=t.IntImm('int32',0)
         return t.Evaluate(t.Call(stmt.value.dtype,stmt.value.op,args,annotations=stmt.value.annotations))
-    emitted = run_variant(p,event,change)
+    emitted = emit_diagnostic(variant_source(p,event,change), monkeypatch)
     projection = emitted.protocol.barrier_projection
     assert projection.status == 'unresolved', projection
     assert projection.gaps and not projection.relations and not projection.removed_slots and not projection.flips
@@ -357,13 +362,13 @@ def test_real_loop_tail_wait_is_not_replaced_by_accumulator_recurrence():
 
 
 @needs_tilesight
-def test_real_loop_tail_wait_with_live_groups_is_diagnostic_not_completion():
+def test_real_loop_tail_wait_with_live_groups_is_diagnostic_not_completion(monkeypatch):
     from tilelang import tvm
     t=tvm.tirx; p=example_profile('gemm')
     event=next(e for e in p.program.source_events if any(f.call=='tl.wait_wgmma' for f in e.effects))
     def change(stmt):
         return t.Evaluate(t.Call(stmt.value.dtype,stmt.value.op,[t.IntImm('int32',1)],annotations=stmt.value.annotations))
-    emitted = run_variant(p,event,change)
+    emitted = emit_diagnostic(variant_source(p,event,change), monkeypatch)
     result = emitted.protocol
     assert result.barrier_projection.status == 'unresolved'
     assert result.barrier_projection.gaps

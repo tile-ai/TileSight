@@ -90,7 +90,8 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
         if name in op.row_inputs:
             return kb.row_state(ref(name))
         if name in op.mapped_inputs:
-            return kb.mapped(ref(name), mapped_input_descriptor(op, name))
+            value = ref(name)
+            return kb.mapped(value, mapped_input_descriptor(op, name, operand_shape=value.shape))
         return ref(name)
 
     def emit(op: Op) -> None:
@@ -221,10 +222,9 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     if progress is not None:
         progress.target_snapshot(attribution=emitted_payload(emitted))
     if program.pending_source_effects is not None:
-        from .semantics.recursive_program import pending_effect_gaps
-        gaps = pending_effect_gaps(program.pending_source_effects, emitted.protocol)
-        if gaps:
-            raise Refusal("SOURCE_EFFECT_PROJECTION_INCOMPLETE", "; ".join(gaps))
+        from .semantics.recursive_program import effect_coverage_gaps
+        emitted = replace(emitted, source_limitations=effect_coverage_gaps(
+            program.pending_source_effects, emitted.protocol))
     if progress is not None:
         progress.enter("ordinary_projection")
     from .semantics.dependencies.ordinary_projection import project_ordinary

@@ -1,5 +1,10 @@
 # Single Recursive Public Entry
 
+> Admission, continuation and test-retirement policies are superseded by
+> [Recursive Capability and Output Contracts](recursive-capability-and-output-contract-plan.md)
+> (2026-10-21). Implementation history is retained; global interruption and
+> pending-effect admission requirements below are not the new design.
+
 Parent: `legacy-refusal-retirement-plan.md`. Implementation and catalog baseline
 remain `113b992` and TileOps `ec7637d9bc886aceb861a4c99782ac9b42c614cf`.
 Status: public-entry implementation independently reviewed; targeted native

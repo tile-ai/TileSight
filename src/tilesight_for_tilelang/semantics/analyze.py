@@ -10,7 +10,7 @@ from ..errors import Refusal
 from .contracts import Buf, CtaTrips, LoopN, Op, Slice, Tensor
 from .contracts import ElementDefinition, ElementStatement, StatementNode, ThreadDomain, SourceBuffer, ParticipationDomain, AccessFact, ValueProjection
 from .accesses import bind_accesses, access_mode, require_full_region, full_element_coverage, require_element_bounds, linear_footprint, storage_compatible, freeze_slice
-from .context import ExpressionContext as _Env
+from .context import ExpressionContext as _Env, input_context, shape_symbols
 from .expression_domains import ExpressionDomains, DefinitionConsumers
 from .loops import LoopState, escaped_scalars, refers, scalar_writes
 from .structure import extract_structure
@@ -78,31 +78,7 @@ class _Walker:
         if progress is not None:
             progress.source_tree(self.structure)
         self.capture = capture
-        contents = {name: value for name, value in bindings.items() if not isinstance(value, int)}
-        bindings = {name: value for name, value in bindings.items() if isinstance(value, int)}
-        free = self._free_vars(func)
-        unbound = sorted(name for name in free if name not in bindings)
-        if unbound:
-            raise Refusal("UNBOUND_SYMBOL", "bind the shape symbols %s" % ", ".join(unbound))
-        scalars = {p.name: p for p in func.params if p not in func.buffer_map and str(p.dtype).startswith("int")
-                   and p.name in bindings and p.name not in free}
-        free.update(scalars)
-        self.env = _Env({var: int(bindings[var.name]) for var in free.values()})
-        self.bindings = tuple(sorted((name, int(bindings[name])) for name in free))
-        for param in func.params:
-            buffer = func.buffer_map.get(param)
-            if buffer is None or buffer.name not in contents:
-                continue
-            shape = tuple(self.env.const(d, "shape of %s" % buffer.name) for d in buffer.shape)
-            value = contents[buffer.name]
-            if isinstance(value, Mapping) and set(value) == {"fill"}:
-                self.env.contents[buffer.data] = (shape, ("fill", value["fill"]))
-            elif isinstance(value, (list, tuple)) and len(value) == _elements(shape):
-                self.env.contents[buffer.data] = (shape, tuple(value))
-            else:
-                raise Refusal("BINDING_INVALID", "contents of %s must be %d values or {'fill': v}"
-                              % (buffer.name, _elements(shape)))
-            self.bindings += (("%s[...]" % buffer.name, "declared contents"),)
+        self.env, self.bindings, _ = input_context(func, bindings)
         self.grid: List[Tuple[Any, str, int]] = []
         self.grid_tags: Dict[Any, str] = {}
         self.splits: Dict[str, Tuple[str, str, int]] = {}
@@ -134,18 +110,7 @@ class _Walker:
     # -- discovery ---------------------------------------------------------------
 
     def _free_vars(self, func: Any) -> Dict[str, Any]:
-        tirx = self.tirx
-        found: Dict[str, Any] = {}
-
-        def visit(node):
-            if isinstance(node, tirx.Var) and str(node.dtype).startswith("int"):
-                found.setdefault(node.name, node)
-
-        for buffer in func.buffer_map.values():
-            for dim in list(buffer.shape) + list(buffer.strides):
-                if not isinstance(dim, int):
-                    tirx.stmt_functor.post_order_visit(tirx.Evaluate(dim), visit)
-        return found
+        return shape_symbols(func)
 
     def _prescan(self, func: Any) -> Dict[str, str]:
         """Shared buffers with a stage dimension: ``ring`` (some loop-indexed slot) or ``split`` (constants only)."""
@@ -1586,6 +1551,7 @@ class _Walker:
         scope = self._scope(buffer)
         self._check_storage_layout(buffer)
         projection_indices, projection_shape = list(indices), shape
+        coverage, footprint = "full", _elements(logical.shape)
         if scope == "local.var":
             if _elements(shape) != 1 or any(self.env.const(index, "private scalar index") != 0 for index in indices):
                 raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s is not a single private lane value" % buffer.name)
@@ -1597,7 +1563,18 @@ class _Walker:
                 projection_shape = tuple(lane[1] for lane in thread) + shape
             if scope != "global" and not full_element_coverage(projection_indices, projection_shape,
                     lanes if proof_lanes is None else proof_lanes, self.env, allow_repeated=mode == "read"):
-                raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s does not prove full on-chip address coverage" % buffer.name)
+                # Selection does not change the allocation or imply a full write.
+                # Match _buf's unit-axis removal only; private/staged views
+                # need a different physical-to-logical map.
+                if (mode != "read" or not (scope.startswith("shared") or scope == "local.fragment")
+                        or tuple(logical.shape) != (tuple(n for n in shape if n != 1) or (1,))
+                        or logical.slots is not None):
+                    raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s selected access requires a physical-to-logical region mapping" % buffer.name)
+                require_element_bounds(indices, shape, self.env, what=buffer.name)
+                footprint = linear_footprint(indices, shape, lanes, self.env)
+                if footprint is None:
+                    raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s selected address image is unresolved" % buffer.name)
+                coverage = "selected"
             if scope == "global":
                 require_element_bounds(indices, shape, self.env, what=buffer.name)
                 footprint = linear_footprint(indices, shape, lanes, self.env)
@@ -1605,11 +1582,12 @@ class _Walker:
                     raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s lane image does not prove the projected tile footprint" % buffer.name)
                 if mode == "write" and footprint != _elements(tuple(n for _var, n, _kind in lanes)):
                     raise Refusal("ACCESS_REGION_UNSUPPORTED", "%s has repeated global writes in its execution domain" % buffer.name)
-            proof = "global_element_projection" if scope == "global" else "contiguous_address_coverage"
+            proof = ("global_element_projection" if scope == "global" else
+                     "selected_element_image" if coverage == "selected" else "contiguous_address_coverage")
         execution_lanes = proof_lanes if mode == "write" and proof_lanes is not None else lanes
         execution = _elements(tuple(n for _var, n, _kind in execution_lanes))
         return self._access(buffer, value, mode, indices, tuple(1 for _ in indices), actor, execution_lanes,
-                            proof=proof, executed=execution, footprint=_elements(logical.shape),
+                            proof=proof, executed=execution, footprint=footprint, coverage=coverage,
                             original_indices=original_indices, predicate=predicate)
 
     def _element_target(self, store: Any, indices: List[Any], lanes: List[Tuple[Any, int, str]], actor: Any):

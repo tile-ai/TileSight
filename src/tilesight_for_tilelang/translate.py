@@ -1,12 +1,12 @@
 """Public planned-IR translation entry; one interpreter and normalizer."""
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 from .capture import Capture
 from .semantics.contracts import Program
 from .semantics.analyze import _Walker
 
 
-def translate(capture: Capture, bindings: Mapping[str, Any], *, progress=None) -> Program:
+def translate(capture: Capture, bindings: Mapping[str, Any], *, progress=None) -> Optional[Program]:
     if progress is not None:
         progress.enter("source_initialization")
     walker = _Walker(capture.planned, capture, bindings, progress=progress)
@@ -23,7 +23,7 @@ def translate(capture: Capture, bindings: Mapping[str, Any], *, progress=None) -
         source = collect_source(walker.structure, initial_context, walker._events(),
             adapter.leaf, classify_loop=adapter.classify_loop, scope=adapter.scope,
             binding=adapter.binding,
-            checkpoint=None if progress is None else progress.source_interpretation)
+            checkpoint=None if progress is None else progress.source_occurrence)
     finally:
         if progress is not None:
             progress.collect(walker)
@@ -44,6 +44,8 @@ def translate(capture: Capture, bindings: Mapping[str, Any], *, progress=None) -
     if progress is not None:
         progress.projection(lowered)
     program = lowered.prepare(capture, adapter)
+    if program is None:
+        return None
     program.queue_interpretation = queues
     program.ordinary_interpretation = ordinary
     return program

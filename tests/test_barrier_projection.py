@@ -11,6 +11,7 @@ from tilesight_for_tilelang.translate import translate
 from tilesight_for_tilelang.emit import emit_program
 from tilesight_for_tilelang.semantics import protocols
 from tilesight_for_tilelang.semantics.emission import pipelines, emitted_payload
+from protocol_observation import emit_diagnostic
 
 
 @pytest.fixture(scope="module")
@@ -38,33 +39,6 @@ def emit(gemm):
     neutral, captured = gemm
     ts = backend.load()
     return emit_program(neutral, ts.sight, residency=1, mechanisms=captured.device.mechanisms)
-
-
-def emit_diagnostic(gemm, monkeypatch):
-    """Observe the real partial result without making it an executable return."""
-    from tilesight_for_tilelang.errors import Refusal
-    from tilesight_for_tilelang.progress import AnalysisProgress, fact
-    original = protocols.supplement
-    captured_results = []
-    def observe(*args, **kwargs):
-        result = original(*args, **kwargs)
-        captured_results.append(result)
-        return result
-    neutral, captured = gemm
-    ts = backend.load()
-    progress = AnalysisProgress()
-    with monkeypatch.context() as patch:
-        patch.setattr(protocols, 'supplement', observe)
-        with pytest.raises(Refusal) as failure:
-            emit_program(neutral, ts.sight, residency=1,
-                         mechanisms=captured.device.mechanisms, progress=progress)
-    assert failure.value.code == 'SOURCE_EFFECT_PROJECTION_INCOMPLETE'
-    assert len(captured_results) == 1
-    diagnostic, = captured_results
-    assert progress.stage == 'protocol_supplementation'
-    assert progress.target['emission_finished'] is False
-    assert progress.target['attribution']['protocol'] == fact(emitted_payload(diagnostic)['protocol'])
-    return diagnostic
 
 
 @needs_tilesight

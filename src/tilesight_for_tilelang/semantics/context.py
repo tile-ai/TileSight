@@ -20,6 +20,60 @@ def _tirx():
     return _tvm().tirx
 
 
+def shape_symbols(func):
+    """Input declaration symbols, not locally bound loop/let variables."""
+    t = _tirx()
+    found = {}
+    def visit(node):
+        if isinstance(node, t.Var) and str(node.dtype).startswith('int'):
+            found.setdefault(node.name, node)
+    for buffer in func.buffer_map.values():
+        for dim in list(buffer.shape) + list(buffer.strides):
+            if not isinstance(dim, int):
+                t.stmt_functor.post_order_visit(t.Evaluate(dim), visit)
+    return found
+
+
+def input_context(func, bindings, *, require_complete=True):
+    """Shared input hydration; structural inspection may retain missing inputs.
+
+    Returns context, bound-input records, local hydration limitations. It does
+    not resolve operations, allocate target buffers or call the semantic Walker.
+    """
+    from math import prod
+    contents = {name: value for name, value in bindings.items() if not isinstance(value, int)}
+    integers = {name: value for name, value in bindings.items() if isinstance(value, int)}
+    free = shape_symbols(func)
+    unbound = sorted(name for name in free if name not in integers)
+    if unbound and require_complete:
+        raise Refusal('UNBOUND_SYMBOL', 'bind the shape symbols %s' % ', '.join(unbound))
+    issues = [('UNBOUND_SYMBOL', 'unbound shape symbol: ' + name) for name in unbound]
+    free.update({p.name: p for p in func.params if p not in func.buffer_map
+                 and str(p.dtype).startswith('int') and p.name in integers and p.name not in free})
+    ctx = ExpressionContext({var: int(integers[name]) for name, var in free.items() if name in integers})
+    records = tuple(sorted((name, int(integers[name])) for name in free if name in integers))
+    for param in func.params:
+        buffer = func.buffer_map.get(param)
+        if buffer is None or buffer.name not in contents:
+            continue
+        try:
+            shape = tuple(ctx.const(d, 'shape of %s' % buffer.name) for d in buffer.shape)
+            value = contents[buffer.name]
+            if isinstance(value, Mapping) and set(value) == {'fill'}:
+                ctx.contents[buffer.data] = (shape, ('fill', value['fill']))
+            elif isinstance(value, (list, tuple)) and len(value) == prod(shape):
+                ctx.contents[buffer.data] = (shape, tuple(value))
+            else:
+                raise Refusal('BINDING_INVALID', "contents of %s must be %d values or {'fill': v}"
+                              % (buffer.name, prod(shape)))
+            records += (("%s[...]" % buffer.name, 'declared contents'),)
+        except Refusal as error:
+            if require_complete:
+                raise
+            issues.append((error.code, error.message))
+    return ctx, records, tuple(issues)
+
+
 class ExpressionContext:
     """Substitutions for shape symbols, let-bound names, scalar ``local.var`` values and
     declared input contents (``bindings`` may give the values of a small input tensor

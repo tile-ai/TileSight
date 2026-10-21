@@ -16,6 +16,12 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from .api import Profile, SCHEMA
 from .semantics.emission import annotate_trace
+from .progress import interpretation_issues
+
+
+def _issues(payload):
+    progress = payload.get('analysis_progress') or {}
+    return progress['issues'] if 'issues' in progress else interpretation_issues(progress)
 
 
 def _publish(temporary: str, path: Path) -> None:
@@ -42,6 +48,42 @@ def write_json(profile: Profile, path: Any) -> Path:
     target = Path(path)
     _atomic_write(target, json.dumps(profile.payload(), indent=1, sort_keys=True, default=str) + "\n")
     return target
+
+
+def render_structure_markdown(payload):
+    """Render stage artifacts, never reinterpret source expressions."""
+    artifact = payload.get('structure') or {}
+    summary = artifact.get('summary') or {}
+    lines = ['# Recursive structure report', '',
+             'Scope: entry, capture and recursive structure only. Workload, dependencies and latency were not analyzed.',
+             '', '| Stage | Execution | Coverage / reason |', '| --- | --- | --- |']
+    for name, stage in payload.get('passes', {}).items():
+        lines.append('| %s | %s | %s |' % (name, stage.get('execution_status'),
+                     stage.get('coverage_status') or stage.get('reason') or '—'))
+    lines += ['', '## Summary', '', '```json', json.dumps(summary, indent=2, ensure_ascii=False), '```']
+    for key, title in (('raw_tree', 'Original structure'), ('normalized_tree', 'Contextual structure')):
+        lines += ['', '## ' + title, '', '```text']
+        def walk(node, level=0, role='root'):
+            detail = node.get('context_status', '')
+            attrs = node.get('attributes') or {}
+            detail += ' ' + '; '.join(k + '=' + str(v).replace('\n', ' ')[:180]
+                                     for k, v in attrs.items() if k in ('condition', 'extent', 'min', 'attr_key', 'value'))
+            ranges = node.get('ranges') or []
+            if ranges:
+                detail += ' ranges=' + json.dumps(ranges, ensure_ascii=False)
+            lines.append('  ' * level + '%s: %s [%s] %s' % (role, node.get('kind'), node.get('source'), detail.strip()))
+            for child in node.get('children', []):
+                walk(child['node'], level + 1, child['role'])
+        if artifact.get(key):
+            walk(artifact[key])
+        else:
+            lines.append('Not available; see stage outcome.')
+        lines.append('```')
+    lines += ['', '## Input and stage diagnostics', '', '```json',
+              json.dumps({'input_issues': artifact.get('input_issues', []),
+                          'stage_problem': payload.get('refusal'),
+                          'structure_issues': summary.get('issues', [])}, indent=2, ensure_ascii=False), '```', '']
+    return '\n'.join(lines)
 
 
 # --------------------------------------------------------------------------- CSV
@@ -80,11 +122,16 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
         out.append(_csv(directory / "source_progress.csv", ("source", "kind", "collection_state", "attributes"),
                         ((n["source"], n["kind"], n["collection_state"], json.dumps(n["attributes"]))
                          for n in progress["source_structure"])))
-    if progress.get("interruption"):
-        gap = progress["interruption"]
-        columns = ("stage", "source", "code", "message")
+    issues = _issues(payload)
+    if issues:
+        columns = ("stage", "source", "code", "message", "sources", "occurrence",
+                   "evidence_path", "affected_outputs")
         out.append(_csv(directory / "analysis_gaps.csv", columns,
-                        ([gap.get(k, "") for k in columns],)))
+                        ([_schedule_value(gap[k]) if gap[k] is not None else "unspecified"
+                          for k in columns] for gap in issues)))
+    if payload.get('source_coverage'):
+        out.append(_csv(directory / 'source_coverage.csv', ('field', 'value'),
+                        ((key, _schedule_value(value)) for key, value in payload['source_coverage'].items())))
     if "ops" in payload:
         resources = sorted({r for op in payload["ops"] for r in op["service_s"]})
         out.append(_csv(directory / "ops.csv",
@@ -186,6 +233,11 @@ def _bars(values: Dict[str, float], n: int = 4) -> str:
 
 
 def render_html(payload: Dict[str, Any]) -> str:
+    if payload.get('analysis_scope') == 'structure':
+        return ('<!doctype html><html lang="en"><meta charset="utf-8">'
+                '<title>Recursive structure report</title>'
+                '<style>body{font:15px system-ui;margin:2rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
+                '<body><pre>' + html.escape(render_structure_markdown(payload)) + '</pre></body></html>')
     request = payload["request"]
     launch = payload.get("launch", {})
     title = "%s:%s" % (Path(request["file"]).name, request["function"])
@@ -194,18 +246,33 @@ def render_html(payload: Dict[str, Any]) -> str:
              "<title>TileSight profile</title><style>%s</style></head><body><main>" % _CSS,
              "<h1>%s</h1><div class=\"muted\">%s · target %s · %s</div>"
              % (_e(title), _e(launch.get("symbol", "")), _e(request["target_arch"]), _e(payload["status"]))]
-    if payload["status"] != "complete":
+    if payload["status"] != "complete" and not payload.get('estimate'):
         refusal = payload.get("refusal") or {}
         heading = "Incomplete analysis" if payload["status"] == "partial" else "Analysis unavailable"
         parts.append('<h2>%s</h2><div class="card"><b>%s</b><p>%s</p></div>'
                      % (_e(heading), _e(refusal.get("code", "")), _e(refusal.get("message", ""))))
     progress = payload.get("analysis_progress") or {}
+    issues = _issues(payload)
+    if issues:
+        parts.append('<h2>Parsing and interpretation diagnostics</h2>')
+        parts.append('<p>Recorded gaps and deferred interpretations, not kernel-validity verdicts. '
+                     'Locations refer to the captured IR. Unspecified impact has not been assessed; '
+                     'affected results are not certified by these records. '
+                     'Only visited analysis is covered; repeated records may share a cause.</p>')
+        parts.append(_table(('stage', 'IR source / occurrence', 'reason', 'affected outputs', 'evidence path'), (
+            (_e(g['stage'] or 'unspecified'),
+             _e(_schedule_value(g['sources']) if g['sources'] else 'unspecified') + '<br>' +
+             _e(_schedule_value(g['occurrence']) if g['occurrence'] is not None else 'unspecified'),
+             _e(g['code']) + '<br>' + _e(g['message']),
+             _e(_schedule_value(g['affected_outputs']) if g['affected_outputs'] is not None else 'unspecified'),
+             _e(g['evidence_path'])) for g in issues)))
     if progress.get("interruption"):
         gap = progress["interruption"]
         parts.append("<h2>Retained analysis progress</h2>")
-        parts.append('<p>No complete latency or execution timeline is available. '
+        parts.append(('<p>No complete latency or execution timeline is available. '
                      'Raw structure is not interpreted work; unvisited nodes have unknown effects. '
-                     'Retained target checkpoints are diagnostic-only.</p>')
+                     'Retained target checkpoints are diagnostic-only.</p>') if not payload.get('estimate') else
+                     '<p>A prior diagnostic checkpoint is retained below; the available estimate describes the represented Program.</p>')
         parts.append(_table(("stage", "source occurrence", "diagnostic"), [
             (_e(gap["stage"]), _e(gap.get("source") or "not localized"), _e(gap.get("code", "")))]))
         if progress.get("source_structure"):
@@ -217,6 +284,11 @@ def render_html(payload: Dict[str, Any]) -> str:
                          '<pre class="evidence"><code>%s</code></pre></details>' % _e(json.dumps({
                              k: progress.get(k, {}) for k in ("collected", "interpretations", "target")}, indent=2)))
     estimate = payload.get("estimate")
+    coverage = payload.get('source_coverage') or {}
+    if estimate and coverage.get('source_semantics_complete') is not True:
+        parts.append('<h2>Qualified prediction</h2><div class="card">'
+                     '%s<ul>%s</ul></div>' % (_e(_coverage_message(coverage)),
+                     ''.join('<li>%s</li>' % _e(reason) for reason in coverage.get('limitations', ()))))
     if estimate:
         residency = payload.get("residency", {})
         resident = estimate["resident_ctas_per_sm"]
@@ -371,6 +443,32 @@ def render_html(payload: Dict[str, Any]) -> str:
     return "".join(parts)
 
 
+def _coverage_message(coverage):
+    state = ('Source semantics are not fully covered.' if coverage.get('source_semantics_complete') is False
+             else 'Source semantic coverage has not been assessed.')
+    return ('The estimate and timeline describe the represented Program. ' + state +
+            ' This is not certified as a complete source-kernel prediction.')
+
+
+def _trace_issues(trace, issues, *, metadata_key='adapter_analysis_issues'):
+    """Append diagnostic markers on a separate process; never alter a schedule."""
+    if not issues:
+        return
+    events = trace.setdefault('traceEvents', [])
+    used = {event.get('pid') for event in events}
+    pid = -1
+    while pid in used:
+        pid -= 1
+    events.append({'ph': 'M', 'name': 'process_name', 'pid': pid,
+                   'args': {'name': 'Parsing diagnostics (not execution)'}})
+    events.extend({'ph': 'i', 's': 't', 'cat': 'analysis.diagnostic',
+                   'name': issue['code'] or 'Recorded interpretation gap',
+                   'pid': pid, 'tid': 1, 'ts': 0,
+                   'args': {**issue, 'timestamp_basis': 'diagnostic marker, not kernel time'}}
+                  for issue in issues)
+    trace[metadata_key] = issues
+
+
 def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> Dict[str, Path]:
     """Reports and a schedule trace, or a clearly labeled diagnostic-only trace."""
 
@@ -385,20 +483,31 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         except (ValueError, OSError):
             pass
     payload = profile.payload()
+    structure_only = payload.get('analysis_scope') == 'structure'
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
     out["html"] = target / "report.html"
-    for path in write_tables(payload, target / "tables"):
+    if structure_only:
+        _atomic_write(target / 'report.md', render_structure_markdown(payload))
+        out['markdown'] = target / 'report.md'
+    for path in (() if structure_only else write_tables(payload, target / "tables")):
         out["table:" + path.stem] = path
-    if perfetto and profile.result is not None:
+    if not structure_only and perfetto and profile.result is not None:
         trace = profile.tilesight.sight.perfetto.perfetto_trace(profile.result)
         if profile.emitted is not None:
             annotate_trace(trace, profile.result, profile.emitted)
         if (payload.get("program") or {}).get("cta_dispatch"):
             trace["adapter_cta_dispatch"] = payload["program"]["cta_dispatch"]
+        _trace_issues(trace, _issues(payload))
+        trace['adapter_source_coverage'] = payload.get('source_coverage')
+        coverage = payload.get('source_coverage') or {}
+        if coverage.get('source_semantics_complete') is not True:
+            _trace_issues(trace, [{'stage': 'analysis', 'code': 'Qualified prediction',
+                'message': _coverage_message(coverage),
+                **coverage}], metadata_key='adapter_prediction_qualifications')
         _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
         out["perfetto"] = target / "trace.perfetto.json"
-    elif perfetto and (payload.get("analysis_progress") or {}).get("interruption"):
+    elif not structure_only and perfetto and _issues(payload):
         progress = payload["analysis_progress"]
         trace = {
             "displayTimeUnit": "ns",
@@ -410,19 +519,20 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
                 {"ph": "M", "name": "process_name", "pid": 1, "args": {"name": "Analysis diagnostics (not execution)"}},
                 {"ph": "i", "s": "g", "cat": "analysis.diagnostic", "name": "No complete execution timeline",
                  "pid": 1, "tid": 1, "ts": 0,
-                 "args": {**progress["interruption"], "timestamp_basis": "diagnostic marker, not kernel time"}},
+                 "args": {**(progress.get("interruption") or {}), "timestamp_basis": "diagnostic marker, not kernel time"}},
             ],
         }
+        _trace_issues(trace, _issues(payload))
         _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
         out["perfetto"] = target / "trace.perfetto.json"
     if owns_previous:
         # These exact filenames belong to this bundle writer, not arbitrary
         # user files in the output directory. Never recurse or delete globs.
-        owned = {target / "trace.perfetto.json"} | {
+        owned = {target / "trace.perfetto.json", target / 'report.md'} | {
             target / "tables" / (name + ".csv") for name in (
                 "diagnoses", "ops", "loops", "ordinary_dependencies", "ordinary_gaps",
                 "effects", "boundary_assumptions", "compiler_pipeline_schedules",
-                "source_progress", "analysis_gaps", "cta_dispatch")}
+                "source_progress", "analysis_gaps", "source_coverage", "cta_dispatch")}
         for obsolete in owned.difference(out.values()):
             if obsolete.is_file():
                 obsolete.unlink()

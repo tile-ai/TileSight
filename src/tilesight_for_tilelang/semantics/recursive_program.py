@@ -43,16 +43,16 @@ class RecursiveProgramInput:
     bindings: tuple = ()
     metadata: tuple = ()
     cta_swizzle: object = None
+    construction_missing: tuple = ()
 
     def protocol_gaps(self, emitted):
         """Pending synchronization is closed only by actual target coverage."""
-        return pending_effect_gaps(self.pending_effects, emitted.protocol)
+        return effect_coverage_gaps(self.pending_effects, emitted.protocol)
 
     def prepare(self, capture, adapter):
         """One normalization handoff; never substitute a narrowed leaf launch."""
-        if self.gaps:
-            from ..errors import Refusal
-            raise Refusal("SOURCE_PROJECTION_INCOMPLETE", "; ".join(self.gaps))
+        if self.construction_missing:
+            return None
         from .program import prepare_program
         vocabulary = adapter.vocabulary
         vocabulary.grid = list(self.grid)
@@ -64,14 +64,15 @@ class RecursiveProgramInput:
                          or any(m.name == WS_SCOPE_ATTRIBUTE for m in self.metadata))
         program = prepare_program(capture, vocabulary, list(self.walked), cta_swizzle=self.cta_swizzle)
         program.pending_source_effects = self.pending_effects
+        program.source_limitations = self.gaps
         if any(m.name == "layout_map" for m in self.metadata):
             program.notes.append("Source layout_map retained as physical-layout metadata; "
                                  "register distribution and shared-bank conflicts are outside this tile-level model.")
         return program
 
 
-def pending_effect_gaps(expected, protocol):
-    """Reuse actual protocol coverage; no second synchronization interpreter."""
+def effect_coverage_gaps(expected, protocol):
+    """Report source coverage only; never an eligibility decision."""
     coverage = () if protocol is None else protocol.coverage
     keys = [(c.event_id, c.effect_index) for c in coverage]
     gaps = []
@@ -97,21 +98,25 @@ def lower_program(source, aggregation, adapter):
     gaps = list(source.reasons) + list(aggregation.gaps)
     events = {e.event_id: e for group in source.events.values() for e in group}
     if len(events) != sum(map(len, source.events.values())):
-        gaps.append("recursive_duplicate_event_identity")
+        raise RuntimeError("recursive_duplicate_event_identity")
     if set(events) != {event.event_id for event in collector.events}:
-        gaps.append("recursive_collector_event_inventory_mismatch")
+        raise RuntimeError("recursive_collector_event_inventory_mismatch")
     for event_id, event in events.items():
         if event_id >= len(collector.events) or collector.events[event_id] is not event:
-            gaps.append("recursive_collector_event_identity_mismatch")
+            raise RuntimeError("recursive_collector_event_identity_mismatch")
         expected = {(event_id, i) for i in range(len(event.products))}
         if {key for key in source.originals if key[0] == event_id} != expected:
-            gaps.append("recursive_event_product_inventory_mismatch")
+            raise RuntimeError("recursive_event_product_inventory_mismatch")
     aggregates = {p.key: p for p in aggregation.products}
     if len(aggregates) != len(aggregation.products):
-        gaps.append("recursive_duplicate_aggregate_identity")
+        raise RuntimeError("recursive_duplicate_aggregate_identity")
     consumed, seen_events, ledger, loops, live_ids = [], set(), [], [], set()
     pending_effects = []
     visited, consumed_structures, metadata = [], set(), []
+    construction_missing = []
+    def missing(kind, source, reason):
+        construction_missing.append({'kind': kind,
+            'source': None if source is None else source.node_id, 'reason': reason})
     wrappers = {"block_realize", "block", "attribute", "sequence", "identity"}
 
     def same_axes(left, right):
@@ -125,7 +130,7 @@ def lower_program(source, aggregation, adapter):
         if node.domain.empty and node.interpretation_status == "empty":
             # Hydration never produces events or products for an inactive arm.
             if node.event_ids or node.products:
-                gaps.append("recursive_inactive_work_or_event")
+                raise RuntimeError("recursive_inactive_work_or_event")
             for _, child in node.children:
                 visit(child, element_axes)
             return []
@@ -140,6 +145,7 @@ def lower_program(source, aggregation, adapter):
         gaps.extend(domain_gaps(node.domain))
         if node.interpretation_status != "interpreted":
             gaps.append("recursive_node_not_interpreted:" + node.source.node_id)
+            missing('structure', node.source, 'active structure has no interpreted representation')
         elif (node.kind == "attribute" and node.syntax is not None
               and node.syntax.attribute("attr_key") == WS_SCOPE_ATTRIBUTE):
             metadata.append(MetadataConsumption(node.source, WS_SCOPE_ATTRIBUTE,
@@ -147,8 +153,7 @@ def lower_program(source, aggregation, adapter):
         for event_id in node.event_ids:
             event = events.get(event_id)
             if event is None or event.source != node.source or event_id in seen_events:
-                gaps.append("recursive_event_binding_not_exact")
-                continue
+                raise RuntimeError("recursive_event_binding_not_exact")
             seen_events.add(event_id)
             if event.effects:
                 if all(isinstance(effect, EffectRecord) for effect in event.effects):
@@ -169,12 +174,14 @@ def lower_program(source, aggregation, adapter):
 
         if node.kind not in wrappers | {"loop", "store", "evaluate", "branch", "selector", "binding"}:
             gaps.append("recursive_structure_not_consumed:" + node.kind)
+            missing('structure', node.source, 'no target constructor for ' + node.kind)
         if node.kind in ("branch", "selector"):
             valid = _consumable_branch(node) if node.kind == "branch" else _consumable_selector(node)
             if valid:
                 consumed_structures.add(id(node))
             else:
                 gaps.append("recursive_" + node.kind + "_not_consumed:" + node.source.node_id)
+                missing('structure', node.source, 'no execution-preserving target for ' + node.kind)
         axis = node.introduced_axis if node.kind == "loop" else None
         counted = element_axes + (axis,) if axis is not None and axis.execution in ELEMENT_KINDS else element_axes
         items = []
@@ -184,32 +191,32 @@ def lower_program(source, aggregation, adapter):
             if (key is None or source.originals.get(key) is not original
                     or key[0] not in node.event_ids
                     or record is not None and (record.original is not original or record.source != node.source)):
-                gaps.append("recursive_product_binding_not_exact")
-                continue
+                raise RuntimeError("recursive_product_binding_not_exact")
             if key in consumed:
-                gaps.append("recursive_product_consumed_twice")
-                continue
+                raise RuntimeError("recursive_product_consumed_twice")
             if (counted and record is None or
                     record is not None and not same_axes(counted, record.consumed_axes)):
                 gaps.append("recursive_element_counting_not_exact")
+                missing('operation', node.source, 'element execution count has no target representation')
                 continue
             try:
                 live = collector.live_product(*key)
             except KeyError:
-                gaps.append("recursive_live_product_missing")
-                continue
+                raise RuntimeError("recursive_live_product_missing") from None
             snapshots = collector.original_products.get(key[0], ())
             if key[1] >= len(snapshots) or snapshots[key[1]] is not original:
-                gaps.append("recursive_collector_identity_mismatch")
-                continue
+                raise RuntimeError("recursive_collector_identity_mismatch")
             if id(live) in live_ids:
-                gaps.append("recursive_live_product_consumed_twice")
-                continue
+                raise RuntimeError("recursive_live_product_consumed_twice")
             event = events[key[0]]
             if not _role_participation(node.domain, event.participation):
                 gaps.append("recursive_role_domain_not_exact")
+                missing('operation', node.source, 'target participation is unavailable')
                 continue
-            declared = adapter.launch_axes["threadIdx.x"]
+            declared = adapter.launch_axes.get("threadIdx.x")
+            if declared is None:
+                missing('launch', node.source, 'physical thread extent is unavailable')
+                continue
             interval = event.participation.physical_threads
             role = None if interval == (declared.start, declared.start + declared.extent) else interval
             consumed.append(key)
@@ -220,6 +227,7 @@ def lower_program(source, aggregation, adapter):
         if axis is not None and axis.execution not in ELEMENT_KINDS:
             if axis.execution != "temporal" or node.selection is not None or node.syntax is None:
                 gaps.append("recursive_loop_execution_not_consumed")
+                missing('structure', node.source, 'loop execution has no target representation')
             else:
                 consumed_structures.add(id(node))
                 if axis.extent == 0 and not items:
@@ -229,6 +237,7 @@ def lower_program(source, aggregation, adapter):
                 roles = {role for role, _ in items}
                 if len(roles) > 1:
                     gaps.append("recursive_loop_contains_multiple_roles")
+                    missing('structure', node.source, 'one temporal loop cannot be assigned to multiple target roles')
                 loop = LoopN(adapter.axis_names[axis.variable], axis.extent,
                              int(stages) if stages is not None else None,
                              body=[item for _, item in items], sources=(node.source,))
@@ -249,26 +258,31 @@ def lower_program(source, aggregation, adapter):
         ledger.append(StructuralEventConsumption(event_id, basis))
     if set(consumed) != set(source.originals):
         gaps.append("recursive_product_inventory_not_consumed")
+        missing('operation', None, 'not all source products have an actual neutral operation')
     if seen_events != set(events):
-        gaps.append("recursive_event_inventory_not_consumed")
+        raise RuntimeError("recursive_event_inventory_not_consumed")
     axes = adapter.launch_axes
     thread = axes.get("threadIdx.x")
     if thread is None:
         gaps.append("recursive_launch_thread_missing")
+        missing('launch', None, 'threadIdx.x is required by the neutral constructor')
     grid = tuple((a.variable, adapter.axis_names[a.variable], a.extent)
                  for tag, a in sorted(axes.items()) if tag.startswith("blockIdx."))
     tags = tuple((a.variable, tag) for tag, a in axes.items() if tag.startswith("blockIdx."))
     if not grid:
         gaps.append("recursive_launch_grid_missing")
+        missing('launch', None, 'launch grid is required by the neutral constructor')
     from .dispatch_projection import select_dispatch
     swizzle, dispatch_gaps = select_dispatch(visited, axes)
     gaps.extend(dispatch_gaps)
+    if dispatch_gaps:
+        missing('launch', None, 'source CTA coordinate mapper has no launch-wide target representation')
     if swizzle is not None and not dispatch_gaps:
         metadata.append(MetadataConsumption(swizzle.source, "threadblock_swizzle_pattern",
                                             "launch_coordinate_scope_selected"))
     return RecursiveProgramInput(walked, tuple(consumed), tuple(ledger), tuple(loops),
                                  grid, tags, thread, tuple(dict.fromkeys(gaps)), tuple(pending_effects),
-                                 bindings, tuple(metadata), swizzle)
+                                 bindings, tuple(metadata), swizzle, tuple(construction_missing))
 
 
 def _consumable_selector(node):

@@ -7,6 +7,11 @@ from .contracts import SourceRef, StatementNode
 
 WS_SCOPE_ATTRIBUTE = 'kWarpSpecializationScope'
 
+# P0 can traverse these bodies without interpreting their operation effects.
+# Only async_scope defers publication of affected scalar completion values.
+P0_SCOPE_ATTRIBUTES = {'reduce_scope': 'reduction_context',
+                       'async_scope': 'deferred_completion'}
+
 
 def extract_structure(statement: Any, path: Tuple[str, ...] = ("root",)) -> StatementNode:
     """Keep every structural child, including inactive branches and block init.

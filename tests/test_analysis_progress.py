@@ -74,6 +74,25 @@ def test_source_checkpoint_keeps_occurrence_ranges_and_selector_without_context(
     assert 'expression_context' not in a['domain']
 
 
+def test_incremental_source_records_distinguish_same_source_occurrences():
+    from dataclasses import replace
+    from tilesight_for_tilelang.semantics.contracts import EffectiveDomain, RecursiveNode
+    source = SourceRef(('same',))
+    node = RecursiveNode('evaluate', source, EffectiveDomain(SimpleNamespace(ranges={})),
+                         interpretation_status='interpreted')
+    progress = AnalysisProgress()
+    first, second = ((0, 'then'),), ((1, 'then'),)
+    progress.source_occurrence(node, first, 'entered')
+    progress.source_occurrence(node, first, 'completed')
+    progress.source_occurrence(node, second, 'entered')
+    progress.source_occurrence(replace(node, gaps=('local_gap',)), second, 'interrupted')
+    rows = progress.payload()['interpretations']['source']['nodes']
+    assert len(rows) == 2 and rows[0]['source'] == rows[1]['source']
+    assert rows[0]['occurrence'] != rows[1]['occurrence']
+    assert rows[0]['visit_state'] == 'completed' and not rows[0]['gaps']
+    assert rows[1]['visit_state'] == 'interrupted' and rows[1]['gaps'] == ['local_gap']
+
+
 def test_snapshots_do_not_alias_products_or_interpreter_contexts():
     @dataclass
     class Record:
@@ -152,11 +171,11 @@ def test_innermost_interruption_is_not_replaced_by_parent():
 def test_incomplete_model_cannot_enter_builder_or_joint():
     from tilesight_for_tilelang.joint import joint
     profile = partial()
-    # Even a mistakenly present target does not bypass the interrupted stage.
+    # Detached diagnostics and an arbitrary object are not executable inputs.
     profile.emitted = object()
-    with pytest.raises(ValueError, match="interrupted"):
+    with pytest.raises(ValueError, match="actual Program"):
         api.builder(profile)
-    with pytest.raises(ValueError, match="complete model"):
+    with pytest.raises(ValueError, match="requires"):
         joint(profile, {})
 
 
@@ -283,7 +302,8 @@ def test_collection_failure_preserves_finished_and_unfinished_events(monkeypatch
 def test_prepare_failure_retains_completed_interpretations(monkeypatch, sum_capture):
     import tilesight_for_tilelang.translate as module
     progress = AnalysisProgress()
-    def fail(*args):
+    def fail(*args, **kwargs):
+        assert 'cta_swizzle' in kwargs
         raise Refusal("TEST_PREPARE", "normalization unavailable")
     from tilesight_for_tilelang.semantics import program
     monkeypatch.setattr(program, "prepare_program", fail)
@@ -307,7 +327,8 @@ def test_protocol_failure_never_publishes_executable_target(monkeypatch):
     assert progress["interruption"]["stage"] == "protocol_supplementation"
     assert progress["target"]["sites"] and progress["target"]["attribution"]["sources"]
     assert progress["target"]["emission_finished"] is False
-    with pytest.raises(ValueError, match="interrupted"):
+    # Re-entry tries real construction, not the historical interruption flag.
+    with pytest.raises(Refusal, match="TEST_SUPPLEMENT"):
         api.builder(profile)
 
 

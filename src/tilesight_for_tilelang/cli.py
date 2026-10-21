@@ -49,6 +49,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
+    p.add_argument('--stop-after', choices=('structure',), help='inspect structure without workload, dependencies or timing')
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
     return p
 
@@ -69,6 +70,8 @@ def _check_targets(arguments: argparse.Namespace) -> Optional[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = parser()
     arguments = p.parse_args(argv)
+    if arguments.stop_after and arguments.observation:
+        p.error('--stop-after structure cannot be combined with --observation')
     problem = _check_targets(arguments)
     if problem:
         p.error(problem)
@@ -90,8 +93,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             bindings=_json_object(arguments.bindings, "--bindings"),
             prim_func_name=arguments.prim_func,
             tilesight_source_root=arguments.tilesight_source_root,
-            arch=arguments.arch, arch_profile=arguments.arch_profile)
-        if observation is not None and profile.status == "complete":
+            arch=arguments.arch, arch_profile=arguments.arch_profile, stop_after=arguments.stop_after)
+        from .consumer_inputs import joint_inputs_available
+        if observation is not None and joint_inputs_available(profile):
             from .joint import joint
             profile = joint(profile, observation)
     except Exception as error:  # the JSON report is the only data channel; record the failure there
@@ -105,9 +109,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if arguments.report_dir:
         write_bundle(profile, arguments.report_dir)
     if profile.status != "complete":
-        print(profile.status + ": %(code)s: %(message)s" % profile.refusal, file=sys.stderr)
+        diagnostic = profile.refusal or {'code': 'TARGET_INPUT_UNAVAILABLE',
+                                        'message': 'See the retained construction inputs and diagnostics.'}
+        print(profile.status + ": %(code)s: %(message)s" % diagnostic, file=sys.stderr)
         return 3
-    print("%s: %.2f us" % (profile.payload()["launch"]["symbol"], profile.estimate.kernel_body_s * 1e6))
+    if arguments.stop_after == 'structure':
+        print('structure completed: ' + profile.structure_report['summary']['coverage_status'])
+    else:
+        print("%s: %.2f us" % (profile.payload()["launch"]["symbol"], profile.estimate.kernel_body_s * 1e6))
     return 0
 
 

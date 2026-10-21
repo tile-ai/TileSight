@@ -96,13 +96,13 @@ def store_exit(node, domain):
     return invalidate(context,(stmt.buffer,),reason),(reason,)
 
 
-def export(parent, child, *, excluded=()):
+def export(parent, child, *, excluded=(), leaving_variables=()):
     """Import only expanded scalar facts; restore lexical/range ownership."""
     from tilelang import tvm
     t=tvm.tirx
     result=parent.fork()
     local_vars=tuple(v for v in child.ranges if v not in parent.ranges)+tuple(
-        v for v in child.vmap if v not in parent.vmap)
+        v for v in child.vmap if v not in parent.vmap)+tuple(leaving_variables)
     for key in child.writes:
         if key in excluded or key not in child.scalar_buffers:continue
         buffer=child.scalar_buffers[key]

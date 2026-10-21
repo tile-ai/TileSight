@@ -94,6 +94,50 @@ class StatementNode:
         return dict(self.attributes).get(name, default)
 
 
+@dataclass(frozen=True, eq=False)
+class ScopedExpr:
+    """Captured at one scope entry, never a live query against later state."""
+
+    original: Any = field(compare=False, repr=False)
+    value: Any = field(compare=False, repr=False)
+    scope: SourceRef
+    definition_refs: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    protected_variables: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
+    status: str = 'unresolved'       # constant | symbolic | unresolved
+    diagnostics: Tuple[str, ...] = ()
+
+    @property
+    def integer_value(self) -> Optional[int]:
+        # Pure projection: no analyzer, range queries, or compiler imports.
+        if self.status != 'constant':
+            return None
+        if type(self.value) is int:
+            return self.value
+        if type(self.value).__name__ == 'IntImm':
+            return int(self.value)
+        return None
+
+
+@dataclass(frozen=True, eq=False)
+class LoopDomain:
+    """Symbolic header; optional numeric facts are not body admission rules."""
+
+    source: SourceRef
+    variable: Any = field(compare=False, repr=False)
+    minimum: ScopedExpr
+    extent: ScopedExpr
+    execution: str
+    physical_tag: Optional[str] = None
+
+    @property
+    def numeric_minimum(self) -> Optional[int]:
+        return self.minimum.integer_value
+
+    @property
+    def numeric_extent(self) -> Optional[int]:
+        return self.extent.integer_value
+
+
 @dataclass(frozen=True)
 class ExecutionAxis:
     source: SourceRef
@@ -102,6 +146,55 @@ class ExecutionAxis:
     extent: int
     execution: str                 # serial_element, parallel_element, temporal, thread, coherent_parameter
     physical_tag: Optional[str] = None
+
+
+@dataclass(frozen=True, eq=False)
+class ExpressionSnapshot:
+    """Detached tables; mutable analyzers are rebuilt only as private scratch."""
+
+    tables: Tuple[Tuple[str, Tuple[Tuple[Any, Any], ...]], ...]
+    sets: Tuple[Tuple[str, frozenset], ...]
+
+
+@dataclass(frozen=True, eq=False)
+class ContextSnapshot:
+    scope: SourceRef
+    expressions: ExpressionSnapshot
+    axes: Tuple[LoopDomain, ...] = ()
+    predicates: Tuple[ScopedExpr, ...] = ()
+    empty: bool = False
+    diagnostics: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class BranchFact:
+    condition: ScopedExpr
+    classification: str       # uniform | participant_partition | unresolved
+
+
+@dataclass(frozen=True, eq=False)
+class ContextNode:
+    kind: str
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    context: ContextSnapshot
+    children: Tuple[Tuple[str, 'ContextNode'], ...] = ()
+    syntax: Optional[StatementNode] = field(default=None, repr=False)
+    loop: Optional[LoopDomain] = None
+    branch: Optional[BranchFact] = None
+    binding: Optional[ScopedExpr] = None
+    diagnostics: Tuple[str, ...] = ()
+    status: str = 'interpreted'  # interpreted | inactive | unknown_context
+
+
+@dataclass(frozen=True, eq=False)
+class WSStructureGroup:
+    """Role partitions under one compiler marker, not a flattened actor list."""
+
+    marker: SourceRef
+    marker_occurrence: Tuple[int, ...]
+    partitions: Tuple[ContextNode, ...]
+    common: Tuple[ContextNode, ...]
 
 
 @dataclass(frozen=True)
@@ -195,6 +288,41 @@ class RecursiveNode:
     product_keys: Tuple[Tuple[int, int], ...] = ()
     event_ids: Tuple[int, ...] = ()
     cta_swizzle: Optional[CtaSwizzle] = None
+
+
+@dataclass(frozen=True)
+class StructureIssue:
+    source: SourceRef
+    reason: str
+    status: str
+    occurrence: Tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class ThreadPartitionFact:
+    """Structural branch classification, not a producer/consumer dependency."""
+
+    source: SourceRef
+    status: str                       # thread_partition / uniform / unresolved
+    compiler_ws_scope: Optional[SourceRef] = None
+    roles: Tuple[Tuple[str, SourceRef], ...] = ()
+    occurrence: Tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class StructureResult:
+    """P0 syntax and context artifact; no operation/work or target products."""
+
+    raw_root: StatementNode
+    normalized_root: RecursiveNode
+    partitions: Tuple[ThreadPartitionFact, ...] = ()
+    issues: Tuple[StructureIssue, ...] = ()
+    retained_sources: Tuple[SourceRef, ...] = ()
+    missing_sources: Tuple[SourceRef, ...] = ()
+
+    @property
+    def coverage_status(self) -> str:
+        return 'limited' if self.issues or self.retained_sources or self.missing_sources else 'complete'
 
 
 @dataclass(frozen=True)
@@ -1558,6 +1686,7 @@ class Program:
     loop_occurrences: Tuple[LoopOccurrence, ...] = field(default=(), compare=False, repr=False)
     pending_source_effects: Optional[Tuple[Tuple[int, int], ...]] = field(default=None, compare=False)
     cta_dispatch: Optional[CtaDispatch] = None
+    source_limitations: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1733,6 +1862,7 @@ class EmittedProgram:
     ordinary: Optional["OrdinaryProjection"] = field(default=None, compare=False)
     loop_emissions: Tuple[LoopEmission, ...] = field(default=(), compare=False, repr=False)
     operand_bindings: Optional["TargetBindings"] = field(default=None, compare=False)
+    source_limitations: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,7 @@ from conftest import needs_tilelang
 from test_access_facts import fixture
 from tilesight_for_tilelang.errors import Refusal
 from tilesight_for_tilelang.semantics.dependencies.evaluation_scope import scope_for
-from tilesight_for_tilelang.semantics.dependencies.source_input import collect_source, hydrate_source
+from tilesight_for_tilelang.semantics.dependencies.source_input import collect_source
 from tilesight_for_tilelang.semantics.dependencies.recursive import interpret, root_domain
 from tilesight_for_tilelang.semantics.structure import extract_structure
 from tilesight_for_tilelang.semantics.vocabulary_adapter import VocabularyAdapter
@@ -142,20 +142,33 @@ def test_scope_owned_effect_and_barrier_declaration_are_finalized_once():
     assert adapter.gaps and any(n.gaps for n in nodes(result.root))
 
 
-def test_binding_and_scalar_updates_are_not_reexecuted_during_hydration(monkeypatch):
+def test_binding_and_scalar_updates_execute_once_in_live_collection(monkeypatch):
     t, w = fixture()
     scalar = t.decl_buffer((1,), "int32", name="counter", scope="local.var")
     v = t.Var("v", "int32")
     tree = extract_structure(t.SeqStmt([t.BufferStore(scalar, 2, [0]),
         t.Bind(v, t.BufferLoad(scalar, [0]) + 1), t.Evaluate(v)]))
-    root = interpret(tree, lambda n, d: (), domain=root_domain(w.env))
-    binding = next(n for n in nodes(root) if n.binding_output is not None)
-    def forbidden(*args, **kwargs):
-        pytest.fail("hydration repeated a source binding or scalar store")
-    monkeypatch.setattr(type(w.env), "bind_value", forbidden)
-    monkeypatch.setattr(type(w.env), "assign_scalar", forbidden)
+    context_type = type(w.env)
+    original_bind, original_store = context_type.bind_value, context_type.assign_scalar
+    bound, stored = [], []
+    def bind(self, variable, *args, **kwargs):
+        result = original_bind(self, variable, *args, **kwargs)
+        if variable.same_as(v):
+            bound.append(self.definitions[variable])
+        return result
+    def store(self, buffer, *args, **kwargs):
+        result = original_store(self, buffer, *args, **kwargs)
+        if buffer.data.same_as(scalar.data):
+            stored.append(self.definitions[buffer.data])
+        return result
+    monkeypatch.setattr(context_type, 'bind_value', bind)
+    monkeypatch.setattr(context_type, 'assign_scalar', store)
     adapter = VocabularyAdapter(w)
-    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
+    result = collect_source(tree, w.env, w._events(), adapter.leaf,
+                            scope=adapter.scope, binding=adapter.binding)
+    binding = next(n for n in nodes(result.root) if n.binding_output is not None)
+    assert len(bound) == len(stored) == 1
+    assert binding.binding_output.definition is bound[0]
     definition, = adapter.definitions
     assert definition.definition is binding.binding_output.definition
     assert definition.context.definitions[v] is definition.definition
@@ -207,13 +220,15 @@ def test_actual_elementwise_consumer_uses_invocation_definition_scope(same_scope
     adapter = VocabularyAdapter(w)
     if not same_scope:
         with pytest.raises(Refusal, match="different execution scopes"):
-            hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
+            with adapter.scope(root, root.domain, ()):
+                adapter.leaf(leaf, leaf.domain, (root,))
         assert not hasattr(w, "_invocation_evaluation_scope")
         return
-    result = hydrate_source(root, w._events(), adapter.leaf, scope=adapter.scope, binding=adapter.binding)
-    product_leaf = result.root.children[0][1]
-    assert product_leaf.products[0].accesses[0].executed_elements == 64
-    assert product_leaf.products[-1].accesses[-1].executed_elements == 256
+    with adapter.scope(root, root.domain, ()):
+        event_id = adapter.leaf(leaf, leaf.domain, (root,))
+    products = w._events().original_products[event_id]
+    assert products[0].accesses[0].executed_elements == 64
+    assert products[-1].accesses[-1].executed_elements == 256
     assert not hasattr(w, "_invocation_evaluation_scope")
 
 

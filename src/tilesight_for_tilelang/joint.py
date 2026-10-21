@@ -127,8 +127,9 @@ def _scaled_traffic(profile: Profile, facts: Dict[str, Optional[float]], sight: 
 
 
 def joint(profile: Profile, observation: Dict[str, Any]) -> Profile:
-    if profile.status != "complete" or profile.estimate is None or profile.progress.interruption is not None:
-        raise ValueError("joint analysis requires a complete model; diagnostic checkpoints cannot be executed")
+    from .consumer_inputs import joint_inputs_available
+    if not joint_inputs_available(profile):
+        raise ValueError("joint analysis requires actual model, capture, backend and estimate inputs")
     facts = measured(observation)
     problems = associate(profile, observation)
     record: Dict[str, Any] = {

@@ -36,6 +36,56 @@ refusal code, never as a time.
 
 ## Coverage
 
+### Background model scans
+
+Activate the model environment and run from a frozen checkout. No GPU or NCU
+collection is used. Output directories must be new; previous results are never
+silently reused.
+
+```bash
+python -m tools.tileops_cases.background start --case abs-regcopy-bf16-67108864 --output /path/to/abs-smoke
+python -m tools.tileops_cases.background status --output /path/to/abs-smoke
+# After the smoke report is inspected:
+python -m tools.tileops_cases.background start --output /path/to/full-scan --jobs 4 --timeout 900
+python -m tools.tileops_cases.background status --output /path/to/full-scan
+```
+
+`run.json` records source/catalog hashes, base commit, TileOps/TileSight revisions,
+Python executable and scan options. `launch.json` identifies the detached worker;
+`scan.log` stores its output. `state.json` records the worker's last reported state
+and terminal exit code (it is not an OS liveness check after an external kill).
+`coverage.json` is atomically refreshed after each case. Each case retains its
+`worker.log`, `result.json`, captured TIR and JSON/HTML/CSV reports. Bulk scanning
+does not export Perfetto timelines. `coverage.csv` is written at completion.
+
+A finished scan means every selected case has a recorded outcome, not that all
+cases are supported. The summary separates latency with complete source coverage,
+latency with gaps, latency with unassessed coverage, and no latency. Source coverage
+and diagnostic counts remain available even for successful backend execution.
+
+### Structure-only stage validation
+
+Use the same request and catalog entry, stopping before operation/work analysis,
+dependency projection, residency, or TileSight execution:
+
+```sh
+python -m tools.tileops_cases.run model --case abs-regcopy-bf16-67108864 --stop-after structure --output reports/structure-smoke
+python -m tools.tileops_cases.background start --stop-after structure --output reports/structure-scan --jobs 4 --timeout 300
+python -m tools.tileops_cases.background status --output reports/structure-scan
+```
+
+Each case writes JSON, Markdown and HTML containing the raw and contextual
+structure trees, source identities, loop/branch/thread domains, explicit call
+nodes, unresolved contexts, and stage execution records. This stage does not
+claim operation semantics, workload, dependency or latency coverage. Unresolved
+nodes remain visible; `completed` execution and `limited` coverage are distinct.
+Downstream stages are `not_run` with reason `requested_stage_stop`.
+The scan produces `coverage.md` and distinguishes entry/capture failures,
+structure failures, complete/limited structure coverage, and report failures.
+No timing CSV tables or Perfetto trace are generated for an individual P0 report.
+
+### Historical baseline
+
 `coverage.csv` lists the status of all 273 cases with TileLang 0.1.12, TileSight
 `75428c4` and the `H200_SXM` / `set_to_microbench` architecture: 130 complete,
 137 refused, six failed while building the kernel (2026-10-15, R1a).

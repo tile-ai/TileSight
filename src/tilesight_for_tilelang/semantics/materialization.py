@@ -286,8 +286,15 @@ def _materialize_expression(self, store, value, lanes, actor, out, *, capture=Fa
 
     self._definition_consumers().observe(definitions, guarded=evaluation is not None)
 
+    # A buffer can have a row-compatible access and a different selected access
+    # in the same operation. Select after collecting *all* maps, not at the
+    # first occurrence of its name. The emitter checks row inputs first.
+    selected = {a.value for a in read_accesses if a.coverage == "selected"}
+    rows = [name for name in rows if name not in selected]
+
     def mapped_for(shape: Tuple[int, ...]) -> Tuple[str, ...]:
-        return tuple(r for r in reads if r not in rows and not _broadcasts(self.bufs[r].shape, shape))
+        return tuple(r for r in reads if r in selected or
+                     (r not in rows and not _broadcasts(self.bufs[r].shape, shape)))
 
     if capture:
         if not ops:

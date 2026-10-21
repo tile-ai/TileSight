@@ -75,12 +75,41 @@ def validate_value_projection(op, producers=None, *, verify_producers=True):
         raise Refusal("ACCESS_FACTS_INCONSISTENT", "%s mapped operands are not proved reads" % op.name)
     for name in op.mapped_inputs:
         mapped = [a for a in op.accesses if a.mode == "read" and a.value == name]
-        if any((not a.normalized_expressions and a.projection is None) or a.coverage != "full" for a in mapped):
-            raise Refusal("TARGET_ACCESS_PROJECTION_UNSUPPORTED", "%s lacks an actual indexed full-input projection" % name)
+        for access in mapped:
+            require_mapped_read(access)
     if verify_producers:
         for access in op.accesses:
             if access.projection is not None:
                 validate_load_projection(access, producers)
+
+
+def require_mapped_read(access):
+    """Consume retained address facts, without rebuilding their source context.
+
+    Selected reads describe an image inside the original allocation. They are
+    not producing-load projections, full writes, or new physical buffers.
+    """
+    valid = (access.mode == "read" and
+             (bool(access.normalized_expressions) or access.projection is not None))
+    if access.coverage == "selected":
+        storage, domain = access.storage, access.participation
+        rank = len(storage.shape)
+        valid = valid and (
+            (storage.scope.startswith("shared") or storage.scope == "local.fragment")
+            and access.projection is None
+            and len(access.normalized_expressions) == rank
+            and len(access.index_expressions) == rank
+            and access.extents == (1,) * rank
+            and access.footprint_elements is not None
+            and 0 < access.footprint_elements <= prod(storage.shape)
+            and access.footprint_elements <= access.executed_elements
+            and access.executed_elements == prod(n for _v, n, _kind in domain.lane_bindings)
+            and domain.logical_lanes == tuple((str(v), n, kind) for v, n, kind in domain.lane_bindings))
+    else:
+        valid = valid and access.coverage == "full"
+    if not valid:
+        raise Refusal("TARGET_ACCESS_PROJECTION_UNSUPPORTED",
+                      "%s lacks a consistent indexed read representation" % access.value)
 
 
 def validate_program_accesses(operations):

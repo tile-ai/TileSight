@@ -6,7 +6,7 @@ from test_source_invocations import native, event, branch_tree
 from test_source_hydration import sample, walk
 from tilesight_for_tilelang.semantics.collector import EventCollector
 from tilesight_for_tilelang.semantics.contracts import Op, ParticipationDomain, SourceRef
-from tilesight_for_tilelang.semantics.dependencies.source_input import hydrate_source
+from tilesight_for_tilelang.semantics.dependencies.source_input import collect_source
 
 
 def interpret(tree, context):
@@ -32,7 +32,7 @@ def test_status_controls_hooks_without_changing_original_structure(kind):
     def vocabulary(node, domain, ancestors):
         visits.append(("leaf", node.source, node.kind))
         return event(collector, node.source, ())
-    result = hydrate_source(root, collector, vocabulary, scope=scope)
+    result = collect_source(tree, context, collector, vocabulary, scope=scope)
     expected = []
     def trace(node):
         eligible = node.interpretation_status == "interpreted" and node.kind != "identity"
@@ -48,7 +48,7 @@ def test_status_controls_hooks_without_changing_original_structure(kind):
     assert len(result.invocations) == len(collector.events)
     for old, new in zip(walk(root), walk(result.root), strict=True):
         assert old.interpretation_status == new.interpretation_status
-        assert old.domain is new.domain and old.gaps is new.gaps
+        assert old.gaps == new.gaps and old.source == new.source
     if kind == "retained":
         assert root.interpretation_status == "reached_unresolved"
         assert root.children[0][1].interpretation_status == "retained"
@@ -84,7 +84,7 @@ def test_standalone_binding_and_deferred_declaration_use_entry_context_once():
             recorded.append(("block", tuple(int(n) for n in counts)))
             assert int(domain.expression_context.subst(v)) == 4
         yield
-    result = hydrate_source(root, collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
+    result = collect_source(tree, Context({}), collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
     assert recorded == [("binding", 4), ("block", (128, 256))]
     assert len(result.invocations) == 2  # Store/evaluate; scope hooks emitted no events.
 
@@ -107,7 +107,7 @@ def test_same_scope_source_in_disjoint_domains_keeps_launch_extent_and_invocatio
             blocks.append((node.source, int(bounds.min), int(bounds.extent)))
             event(collector, node.source, ())
         yield
-    result = hydrate_source(root, collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
+    result = collect_source(tree, Context({}), collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
     assert len(blocks) == 2 and blocks[0][0] == blocks[1][0]
     assert sorted((b[1], b[2]) for b in blocks) == [(0, 2), (3, 1)]
     assert len(result.events[blocks[0][0]]) == 2
@@ -127,7 +127,7 @@ def test_missing_else_identity_does_not_revalidate_branch_condition():
     def scope(node, domain, ancestors):
         kinds.append(node.kind)
         yield
-    hydrate_source(root, collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
+    collect_source(tree, context, collector, lambda n, d, a: event(collector, n.source, ()), scope=scope)
     assert kinds.count("branch") == 1 and "identity" not in kinds
 
 
@@ -157,7 +157,7 @@ def test_invalid_scope_hooks_are_internal_errors(mistake):
             raise ValueError("leaf failed")
         return event(collector, node.source, ())
     with pytest.raises(RuntimeError, match="finalized|source|work|exit|suppressed"):
-        hydrate_source(root, collector, vocabulary, scope=scope)
+        collect_source(tree, context, collector, vocabulary, scope=scope)
 
 
 @needs_tilelang
@@ -175,6 +175,35 @@ def test_scope_cleanup_runs_on_failure_and_no_later_leaf_is_collected():
         trace.append("leaf")
         raise ValueError("stop")
     with pytest.raises(ValueError, match="stop"):
-        hydrate_source(root, collector, vocabulary, scope=scope)
+        collect_source(tree, context, collector, vocabulary, scope=scope)
     assert trace == ["enter", "leaf", "exit"]
     assert not collector.events
+
+
+@needs_tilelang
+@pytest.mark.parametrize('form', ['attribute', 'for'])
+@pytest.mark.parametrize('selection', ['value', 'range'])
+def test_unresolved_cta_selection_is_known_before_scope_registration(form, selection):
+    tvm, t, Context, extract, _ = native()
+    bx, unknown = t.Var('bx', 'int32'), t.Var('unknown', 'int32')
+    axis = t.IterVar(tvm.ir.Range(0, 4), bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    statement = (t.AttrStmt(axis, 'thread_extent', 4, t.Evaluate(1))
+                 if form == 'attribute' else
+                 t.For(bx, 0, 4, t.ForKind.THREAD_BINDING, t.Evaluate(1), thread_binding=axis))
+    context = Context({})
+    if selection == 'value':
+        context.vmap[bx] = unknown
+    else:
+        context.ranges[bx] = tvm.ir.Range.from_min_extent(0, unknown)
+    collector = EventCollector()
+    @contextmanager
+    def scope(*args):
+        pytest.fail('unresolved physical scope must not register an invocation')
+        yield
+    def leaf(*args):
+        pytest.fail('retained body must not execute')
+    result = collect_source(extract(statement), context, collector, leaf, scope=scope)
+    assert result.root.interpretation_status == 'reached_unresolved'
+    assert 'cta_selection_' + selection + '_not_interpreted' in result.root.gaps
+    assert result.root.children[0][1].interpretation_status == 'retained'
+    assert not result.invocations and not collector.events

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional
 
@@ -26,7 +27,8 @@ from .residency import Residency, solve as solve_residency
 from .semantics.contracts import EmittedProgram, LoopN, Op, Program
 from .semantics.emission import emitted_payload, source_payload, with_residency
 from .translate import translate
-from .progress import AnalysisProgress, SEMANTIC_STAGES
+from .progress import AnalysisProgress, SEMANTIC_STAGES, fact
+from .consumer_inputs import model_inputs_available, source_coverage
 
 SCHEMA = "tilesight-tilelang-profile/v1"
 
@@ -49,6 +51,9 @@ class Profile:
     notes: List[str] = field(default_factory=list)
     emitted: Optional[EmittedProgram] = None
     progress: AnalysisProgress = field(default_factory=AnalysisProgress)
+    stop_after: Optional[str] = None
+    structure_report: Optional[Dict[str, Any]] = None
+    stage_results: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def result(self) -> Any:
@@ -60,6 +65,14 @@ class Profile:
         out: Dict[str, Any] = {"schema": SCHEMA, "status": self.status, "request": self.request,
                                "refusal": self.refusal, "notes": list(self.notes)}
         out["analysis_progress"] = self.progress.payload()
+        out["source_coverage"] = source_coverage(self)
+        if self.stop_after == 'structure':
+            out['analysis_scope'] = 'structure'
+            out['passes'] = fact(self.stage_results)
+            reason = 'requested_stage_stop' if self.structure_report is not None and self.status == 'complete' else 'upstream_not_completed'
+            for stage in ('entry', 'capture', 'structure', 'semantics', 'dependencies', 'program', 'analysis'):
+                out['passes'].setdefault(stage, {'execution_status': 'not_run', 'reason': reason})
+            out['structure'] = fact(self.structure_report)
         if self.capture is not None:
             device = self.capture.device
             out["identity"] = {
@@ -226,8 +239,8 @@ def _analysis_payload(profile: Profile) -> Dict[str, Any]:
 def builder(profile: Profile) -> Any:
     """``residency -> tilesight Program`` for this profile's translated kernel."""
 
-    if profile.progress.interruption is not None:
-        raise ValueError("cannot execute an interrupted analysis; retained checkpoints are diagnostic-only")
+    if not model_inputs_available(profile):
+        raise ValueError("model analysis requires an actual Program and backend inputs; diagnostics are not executable")
     if profile.emitted is None:
         profile.emitted = emit_program(profile.program, profile.tilesight.sight, residency=1,
                                        mechanisms=profile.capture.device.mechanisms, progress=profile.progress)
@@ -246,19 +259,59 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     arch: str = "H200_SXM", arch_profile: str = "set_to_microbench",
                     clock_overrides: Optional[Mapping[str, float]] = None,
                     residency_override: Optional[int] = None,
-                    prim_func: Any = None) -> Profile:
+                    prim_func: Any = None, stop_after: Optional[str] = None) -> Profile:
+    if stop_after not in (None, 'structure'):
+        raise ValueError('stop_after must be None or structure')
     profile = Profile("refused", _request(kernel), arch_name=arch, arch_profile=arch_profile)
+    profile.stop_after = stop_after
+    stage_started = time.perf_counter()
+    def enter(stage):
+        nonlocal stage_started
+        if stop_after:
+            previous = profile.progress.stage
+            if previous in profile.stage_results:
+                profile.stage_results[previous].update(execution_status='completed',
+                    elapsed_seconds=time.perf_counter() - stage_started)
+            profile.stage_results[stage] = {'execution_status': 'running'}
+        profile.progress.enter(stage)
+        stage_started = time.perf_counter()
     try:
+        enter('entry')
         if prim_func is None:
             resolved = resolve(kernel)
             prim_func, configs = resolved.prim_func, dict(resolved.pass_configs)
             profile.notes.append("pass configs from %s" % resolved.pass_configs_source)
         else:
             configs = dict(kernel.pass_configs or {})
-        profile.progress.enter("capture")
+        enter('capture')
         profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
         bindings = dict(kernel.bindings)
+        if stop_after == 'structure':
+            from .semantics.context import input_context
+            from .semantics.structure import extract_structure
+            from .semantics.structure_pass import normalize_structure, structure_report, syntax_report
+            enter('structure')
+            tree = extract_structure(profile.capture.planned.body)
+            profile.structure_report = {'schema_version': 1, 'raw_tree': syntax_report(tree),
+                'summary': {'stage': 'structure', 'execution_status': 'running', 'coverage_status': 'unknown'}}
+            context, records, issues = input_context(profile.capture.planned, bindings, require_complete=False)
+            result = normalize_structure(tree, context)
+            artifact = structure_report(result)
+            artifact['input_bindings'] = dict(records)
+            artifact['input_issues'] = [dict(code=code, message=message) for code, message in issues]
+            if issues:
+                artifact['summary']['coverage_status'] = 'limited'
+            profile.structure_report = artifact
+            profile.stage_results['structure'].update(execution_status='completed',
+                coverage_status=artifact['summary']['coverage_status'],
+                elapsed_seconds=time.perf_counter() - stage_started)
+            profile.status = 'complete'
+            profile.progress.enter('structure_complete')
+            return profile
         profile.program = translate(profile.capture, bindings, progress=profile.progress)
+        if profile.program is None:
+            profile.status = 'partial'
+            return profile
         profile.notes.extend(profile.program.notes)
         profile.progress.enter("backend_loading")
         ts = backend.load(tilesight_source_root)
@@ -284,13 +337,23 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.status = "partial"
     except Exception as error:  # a TileSight contract violation is a refusal of this program, with the reason
         name = type(error).__name__
-        if name in ("ContractError", "UnsupportedError", "ModelingValidationError", "LoweringError"):
+        if stop_after == 'structure':
+            profile.status = 'failed'
+            profile.refusal = {'code': 'STRUCTURE_STAGE_ERROR', 'type': name, 'message': str(error)}
+            profile.progress.interrupt(profile.refusal)
+        elif name in ("ContractError", "UnsupportedError", "ModelingValidationError", "LoweringError"):
             profile.refusal = {"code": "TILESIGHT_" + name.upper(), "message": str(error)}
             profile.progress.interrupt(profile.refusal)
             if profile.progress.structure and profile.progress.stage in SEMANTIC_STAGES:
                 profile.status = "partial"
         else:
             raise
+    if stop_after:
+        profile.stage_results.setdefault(profile.progress.stage, {}).update(
+            execution_status='failed', elapsed_seconds=time.perf_counter() - stage_started,
+            problem=profile.refusal)
+        if profile.structure_report is not None:
+            profile.structure_report['summary']['execution_status'] = 'failed'
     return profile
 
 

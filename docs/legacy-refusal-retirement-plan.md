@@ -1,5 +1,10 @@
 # Legacy Refusal Retirement
 
+> Superseded policy (2026-10-21): see
+> [Recursive Capability and Output Contracts](recursive-capability-and-output-contract-plan.md).
+> Retire the old admission mechanism as a whole; this historical refusal-by-refusal
+> migration plan is no longer the current implementation specification.
+
 Status: independently reviewed plan (2026-10-20); implementation slices require
 their own review.
 

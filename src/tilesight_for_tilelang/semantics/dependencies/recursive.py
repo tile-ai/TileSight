@@ -1,14 +1,16 @@
 """Scoped domains and occurrence order; no writer/WS resolver or source flattening.
 
-This is an internal pre-cutover seam. Leaf vocabulary is supplied by the caller;
-the existing StatementNode tree remains the sole structural input.
+Invocation extraction is supplied by the caller; the existing StatementNode
+tree remains the sole structural input.
 """
 
 from dataclasses import replace
+from contextlib import ExitStack
 
+from ...errors import Refusal
 from ..context import ExpressionContext
 from ..contracts import BindingOutput, EffectiveDomain, ExecutionAxis, OccurrenceOrder, RecursiveNode
-from ..structure import WS_SCOPE_ATTRIBUTE
+from ..structure import WS_SCOPE_ATTRIBUTE, P0_SCOPE_ATTRIBUTES
 from .domains import (constant as _constant, domain_gaps, fork as _fork,
                       partition, capture_value, restrict, with_range as _range)
 from .participation import THREAD_TAGS, measure_domain
@@ -38,15 +40,24 @@ def enter_axis(domain, axis):
     return replace(nested, axes=domain.axes + (axis,))
 
 
-def interpret(tree, leaf, *, domain=None, classify_loop=None):
+def interpret(tree, leaf=None, *, domain=None, classify_loop=None, lifecycle=None,
+              checkpoint=None, structure_only=False):
     """Visit one symbolic body per loop; leaf(node, effective_domain) -> products.
 
     ``leaf`` receives a private snapshot and the original source occurrence.
     It must not mutate that context or interpret child structure again. Serial
     loops need explicit classification; a raw serial For is otherwise temporal.
+    Production uses ``lifecycle(entry, ancestors)`` instead of ``leaf``. It
+    registers facts at entry and retains lexical registration until exit;
+    neither hook interprets children. Checkpoints observe actual occurrences.
     """
+    if leaf is not None and lifecycle is not None:
+        raise TypeError("choose one invocation extractor")
+    if structure_only and any(hook is not None for hook in (leaf, lifecycle, classify_loop)):
+        raise TypeError("structure-only traversal cannot invoke semantic hooks")
     tvm, t = _tir()
     initial = domain or root_domain()
+    ancestors = []
 
     def bind(node, current):
         nested = _fork(current)
@@ -83,6 +94,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 for key in node.attribute('annotations') if str(key) not in DEFERRED_BLOCK_KEYS)
         elif kind=='attribute':
             key=node.attribute('attr_key')
+            if structure_only and key in P0_SCOPE_ATTRIBUTES:
+                return ()
             if key == SWIZZLE_ATTRIBUTE:
                 return ()  # Scoped coordinate metadata is consumed after body interpretation.
             if key == WS_SCOPE_ATTRIBUTE:
@@ -96,11 +109,18 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 return physical_axis(node,current,binding.var,binding,start,
                                      _constant(node.attribute('value'),current))[1]
             if key in ('tl.assume','warp_specialize'):
+                if structure_only and key == 'tl.assume':
+                    # This annotation declares an assumption, not a runtime
+                    # branch. Retain it without claiming its truth or using it
+                    # to narrow execution; unknown value does not hide the body.
+                    return ()
                 value=node.attribute('node') if key=='tl.assume' else node.attribute('value')
                 return () if _constant(value,current)==1 else ('attribute_condition_not_interpreted:'+key,)
             return ('structure_not_interpreted:'+kind,)
         elif kind=='loop':
             return loop_axis(node,current)[1]
+        elif structure_only and kind == 'declaration':
+            return ()
         elif kind not in ('sequence','branch','binding','store','evaluate'):
             return ('structure_not_interpreted:'+kind,)
         return ()
@@ -125,6 +145,11 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         return buffers,unknown_scope
 
     def retained(node, current, path):
+        if structure_only:
+            # Syntax retained beneath an uninterpreted scope is not an execution
+            # snapshot. Do not leak parent constants/ranges into unknown scope.
+            current = EffectiveDomain(ExpressionContext({}),
+                gaps=('enclosing_structure_not_interpreted',))
         return RecursiveNode(node.kind, node.source, current,
             tuple((role, retained(child, current, path)) for role, child in node.children),
             order=path, gaps=('enclosing_structure_not_interpreted',),syntax=node,
@@ -186,59 +211,139 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         nested = _range(current,axis.variable,begin,0 if empty else end-begin)
         return replace(nested,axes=current.axes+(axis,)), ()
 
-    def thread_body(node, current, path, axis):
-        nested,gaps = (launch_domain(current,axis) if axis.physical_tag in CTA_TAGS
-                       else (enter_axis(current,axis),()))
-        if gaps:
-            return None,gaps,current.expression_context.fork()
+    def thread_body(node, current, path, axis, occurrence, nested):
         if axis.extent > 1:
             nested=replace(nested,expression_context=scalars.invalidate(
                 nested.expression_context,potential_effects(node.child('body'),nested)[0],
                 'participant_entry_value_not_uniform'))
         body,exit_context=visit(node.child('body'),nested,
-            path + (OccurrenceOrder('parallel',node.source,axis.variable),))
+            path + (OccurrenceOrder('parallel',node.source,axis.variable),),
+            occurrence + ((0,'body'),))
         return ('body',body),(),scalars.export(current.expression_context,exit_context)
 
-    def visit(node, current, path):
+    def visit(node, current, path, occurrence=()):
+        """Keep registration open while the unique semantic visitor runs children."""
+        header = None
+        with ExitStack() as stack:
+            def activate(entry):
+                nonlocal header
+                if header is not None:
+                    raise RuntimeError("source occurrence entered twice")
+                header = entry
+                if checkpoint is not None:
+                    checkpoint(entry, occurrence, 'entered')
+                publication = (stack.enter_context(lifecycle(entry, tuple(ancestors)))
+                               if lifecycle is not None else None)
+                ancestors.append(entry)
+                stack.callback(ancestors.pop)
+                return publication
+            try:
+                result, outgoing = visit_body(node, current, path, occurrence, activate)
+                if header is None:
+                    raise RuntimeError("source occurrence has no entry")
+                # Registration cleanup must succeed before reporting completion.
+                stack.close()
+            except Refusal as error:
+                if not structure_only:
+                    if checkpoint is not None and header is not None:
+                        checkpoint(header, occurrence, 'interrupted')
+                    raise
+                # This boundary records unavailable structural interpretation,
+                # not kernel validity. Preserve every descendant as syntax.
+                result = RecursiveNode(node.kind, node.source, current,
+                    tuple((role, retained(child, current, path)) for role, child in node.children),
+                    order=path, syntax=node, interpretation_status='reached_unresolved',
+                    gaps=('structure_context_unresolved:' + error.code + ':' + error.message,))
+                outgoing = scalars.invalidate(current.expression_context,
+                    current.expression_context.scalar_buffers.values(), 'uninterpreted_scope_scalar_effect')
+                if header is None:
+                    activate(result)
+                stack.close()
+            except BaseException:
+                if checkpoint is not None and header is not None:
+                    checkpoint(header, occurrence, 'interrupted')
+                raise
+            if checkpoint is not None:
+                checkpoint(result, occurrence, 'completed')
+            return result, outgoing
+
+    def visit_body(node, current, path, occurrence, activate):
         children, products, gaps, measure, selection = [], (), (), None, None
+        event_ids = ()
         status = 'interpreted'
         binding_output = None
         introduced_axis = None
         cta_swizzle = None
         outgoing=current.expression_context.fork()
         kind = node.kind
+        def entry(entry_kind=None):
+            nonlocal products, event_ids
+            header = RecursiveNode(entry_kind or kind, node.source, current, order=path,
+                gaps=tuple(dict.fromkeys(gaps + domain_gaps(current))), measure=measure,
+                syntax=node, interpretation_status=status, binding_output=binding_output,
+                introduced_axis=introduced_axis, cta_swizzle=cta_swizzle, selection=selection)
+            publication = activate(header)
+            if publication is not None:
+                products, event_ids = publication.products, publication.event_ids
         def wrapped(nested, excluded=()):
             result=[]
             state=nested.expression_context
-            for role,child in node.children:
-                parsed,state=visit(child,replace(nested,expression_context=state.fork()),path)
+            for index,(role,child) in enumerate(node.children):
+                parsed,state=visit(child,replace(nested,expression_context=state.fork()),path,
+                                   occurrence + ((index,role),))
                 result.append((role,parsed))
             return result,scalars.export(current.expression_context,state,excluded=excluded)
 
+        def physical_body(axis):
+            nonlocal gaps, status, outgoing
+            nested,gaps = (launch_domain(current,axis) if axis.physical_tag in CTA_TAGS
+                           else (enter_axis(current,axis),()))
+            if gaps:
+                status = 'reached_unresolved'
+                entry()
+                return
+            entry()
+            body,gaps,outgoing = thread_body(node,current,path,axis,occurrence,nested)
+            children.append(body)
+
         if current.empty:
-            children=[(role,visit(child,_fork(current),path)[0]) for role,child in node.children]
+            status = 'empty'
+            entry()
+            children=[(role,visit(child,_fork(current),path,occurrence+((index,role),))[0])
+                      for index,(role,child) in enumerate(node.children)]
             return RecursiveNode(kind,node.source,current,tuple(children),(),path,
                                  domain_gaps(current),None,node,
                                  interpretation_status='empty'),outgoing
-        gaps=scope_gaps(node,current)
+        axis_info = loop_axis(node,current) if kind == 'loop' else None
+        gaps = axis_info[1] if axis_info is not None else scope_gaps(node,current)
         if gaps:
             status = 'reached_unresolved'
+            entry()
             children=[(role,retained(child,current,path)) for role,child in node.children]
             outgoing=scalars.invalidate(current.expression_context,
                 current.expression_context.scalar_buffers.values(),'uninterpreted_scope_scalar_effect')
         elif kind == 'block_realize':
+            entry()
             nested=_fork(current,empty=_constant(node.attribute('predicate'),current)==0)
             children,outgoing=wrapped(nested)
         elif kind == 'block':
             keys = tuple(str(key) for key in node.attribute('annotations'))
             gaps = tuple('block_effect_deferred:'+key for key in keys)
+            entry()
             children,outgoing = wrapped(_fork(current),
                 excluded=tuple(b.data for b in node.attribute('alloc_buffers')))
+        elif structure_only and kind == 'declaration':
+            entry()
+            if node.children:
+                buffer = node.attribute('buffer')
+                children,outgoing = wrapped(_fork(current), excluded=(buffer.data,))
         elif kind == 'sequence':
+            entry()
             sequence_context = _fork(current)
             for position, (role, child) in enumerate(node.children):
                 child_path = path + (OccurrenceOrder('sequence', node.source, position),)
-                parsed,child_exit=visit(child,_fork(sequence_context),child_path)
+                parsed,child_exit=visit(child,_fork(sequence_context),child_path,
+                                        occurrence+((position,role),))
                 children.append((role,parsed))
                 if child.kind == 'binding' and not child.children:
                     sequence_context=replace(sequence_context,expression_context=child_exit.fork(),
@@ -246,28 +351,40 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 else:
                     sequence_context=replace(sequence_context,expression_context=scalars.export(
                         sequence_context.expression_context,child_exit))
-            outgoing=scalars.export(current.expression_context,sequence_context.expression_context)
+            # Standalone TIRx allocations live through the remaining sequence,
+            # not beyond its lexical exit. Nested scopes export themselves.
+            # DeclBuffer may alias outer storage and is not a new allocation.
+            allocations = (tuple(child.attribute('buffer').data
+                for _,child in node.children
+                if child.kind == 'declaration' and not child.children
+                and type(child.statement).__name__ == 'AllocBuffer')
+                if structure_only else ())
+            outgoing=scalars.export(current.expression_context,sequence_context.expression_context,
+                                    excluded=allocations)
         elif kind == 'loop':
-            axis,gaps=loop_axis(node,current)
+            axis,gaps=axis_info
             introduced_axis = axis
             if axis.physical_tag:
-                body,gaps,outgoing=thread_body(node,current,path,axis)
-                if body is not None:children.append(body)
+                physical_body(axis)
             else:
                 nested = enter_axis(current, axis)
                 affected,opaque=potential_effects(node.child('body'),nested)
                 probe=replace(nested,expression_context=scalars.invalidate(
                     nested.expression_context,affected,'selector_may_modify_control'))
-                selection=selectors.recognize(node,axis,current,probe,opaque_scope=opaque)
+                selection=(None if structure_only else
+                           selectors.recognize(node,axis,current,probe,opaque_scope=opaque))
                 if selection is not None:
+                    entry('selector')
                     nested=replace(_fork(current),selections=current.selections+(selection,))
                     nested.expression_context.vmap[axis.variable]=selection.value
                     nested.expression_context.definitions[axis.variable]=None
-                    body,child_exit=visit(node.child('body'),nested,path)
+                    body,child_exit=visit(node.child('body'),nested,path,occurrence+((0,'body'),))
                     outgoing=scalars.export(current.expression_context,child_exit)
                     return RecursiveNode('selector',node.source,current,(('body',body),),
                         order=path,syntax=node,selection=selection,
-                        interpretation_status='interpreted',introduced_axis=axis),outgoing
+                        interpretation_status='interpreted',introduced_axis=axis,
+                        event_ids=event_ids),outgoing
+                entry()
                 proofs=()
                 if axis.extent > 1:
                     nested=replace(nested,expression_context=scalars.invalidate(
@@ -277,7 +394,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                     nested=replace(nested,expression_context=state)
                 order_kind = 'serial' if axis.execution in ('serial_element', 'temporal') else 'parallel'
                 body,child_exit=visit(node.child('body'),nested,
-                    path + (OccurrenceOrder(order_kind,node.source,axis.variable),))
+                    path + (OccurrenceOrder(order_kind,node.source,axis.variable),),
+                    occurrence+((0,'body'),))
                 children.append(('body',body))
                 if axis.extent:
                     outgoing=scalars.export(current.expression_context,child_exit)
@@ -291,17 +409,37 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 axis,gaps = physical_axis(node,current,binding.var,binding,start,extent)
                 introduced_axis = axis
                 if axis is not None:
-                    body,gaps,outgoing = thread_body(node,current,path,axis)
-                    if body is not None:
-                        children.append(body)
+                    physical_body(axis)
+                else:
+                    status = 'reached_unresolved'
+                    entry()
             else:
                 gaps = ('physical_binding_not_interpreted',)
+                entry()
         elif kind == 'attribute' and node.attribute('attr_key') == SWIZZLE_ATTRIBUTE:
-            cta_swizzle, gaps = decode_swizzle(node)
+            if not structure_only:
+                cta_swizzle, gaps = decode_swizzle(node)
+            entry()
             children,outgoing = wrapped(_fork(current))
+        elif structure_only and kind == 'attribute' and node.attribute('attr_key') in P0_SCOPE_ATTRIBUTES:
+            # Structural scopes retain their metadata and lexical body; no
+            # collective/copy work or completion relation is inferred here.
+            entry()
+            affected = scalars.effects(node, current.expression_context)
+            children,outgoing = wrapped(_fork(current))
+            if P0_SCOPE_ATTRIBUTES[node.attribute('attr_key')] == 'deferred_completion':
+                # Export has already discarded local allocations. Keep older
+                # unknown/escape evidence and include newly written scalars.
+                visible = tuple(buffer for buffer in affected
+                    if buffer.data in outgoing.scalar_buffers
+                    and buffer.data not in outgoing.unknown_loads)
+                outgoing = scalars.invalidate(outgoing, visible,
+                    'async_scope_completion_value_deferred')
         elif kind == 'attribute' and node.attribute('attr_key') in ('tl.assume','warp_specialize',WS_SCOPE_ATTRIBUTE):
+            entry()
             children,outgoing = wrapped(_fork(current))
         elif kind == 'branch':
+            entry()
             condition = node.attribute('condition')
             evaluated=replace(current,expression_context=scalars.evaluation_exit(
                 node,current.expression_context,(condition,)))
@@ -314,7 +452,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 order = path + (OccurrenceOrder('choice', node.source, role),)
                 for arm in arms:
                     if child is not None:
-                        parsed,child_exit=visit(child,arm,order)
+                        parsed,child_exit=visit(child,arm,order,occurrence+((len(children),role),))
                     else:
                         parsed=RecursiveNode('identity',node.source,arm,order=order,syntax=node,
                             interpretation_status='empty' if arm.empty else 'interpreted')
@@ -325,23 +463,27 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         elif kind == 'binding':
             # A definition can own evaluated value work at this occurrence,
             # independently of whether it also has a lexical body.
-            measure = measure_domain(current)
+            measure = None if structure_only else measure_domain(current)
             nested, binding_output = bind(node, current)
             gaps = nested.gaps
+            entry()
             if node.children:
                 children,outgoing = wrapped(nested)
             else:
                 outgoing=nested.expression_context.fork()
         elif kind in ('store', 'evaluate'):
             # Empty domains preserve the node but never invoke executable work.
-            measure = measure_domain(current)
+            measure = None if structure_only else measure_domain(current)
+            entry()
             if not current.empty:
-                products = tuple(leaf(node, _fork(current)))
+                if leaf is not None:
+                    products = tuple(leaf(node, _fork(current)))
                 if kind=='store':outgoing,gaps=scalars.store_exit(node,current)
                 else:outgoing=scalars.evaluation_exit(node,current.expression_context,(node.attribute('value'),))
         else:
             gaps = ('structure_not_interpreted:' + kind,)
             status = 'reached_unresolved'
+            entry()
         if gaps and not children and node.children:
             status = 'reached_unresolved'
             children = [(role, retained(child, current, path)) for role, child in node.children]
@@ -352,7 +494,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
                              tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node,
                              interpretation_status=status,binding_output=binding_output,
-                             introduced_axis=introduced_axis,cta_swizzle=cta_swizzle),outgoing
+                             introduced_axis=introduced_axis,cta_swizzle=cta_swizzle,
+                             event_ids=event_ids),outgoing
 
     return visit(tree, initial, ())[0]
 

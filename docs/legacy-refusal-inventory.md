@@ -3,7 +3,7 @@
 Inspected baseline: `113b992`. The source audit and the completed frozen
 full-catalog baseline are recorded separately below.
 
-## Current chain
+## Frozen baseline chain
 
 `translate()` first runs `_Walker.walk()`, then constructs `source_input()`,
 queue interpretation and ordinary interpretation. Only afterward does
@@ -13,6 +13,13 @@ Program, supplements protocol relations and accounts for ordinary relations.
 Consequently, a new recursive interpreter's supported structure does not prove
 that the public entry reaches it. Conversely, recording an interpreted relation
 does not prove that the emitted Program consumes it.
+
+The current development entry has since moved to `collect_source` using the
+recursive interpreter and vocabulary adapter, followed by queue/ordinary
+interpretation, recursive program projection, and the common normalizer.
+`_Walker.walk()` is no longer the public structural entry. The matrix below
+remains the frozen audit inventory; later evidence records individual repairs
+and does not imply that every listed consumer gap has been closed.
 
 ## Priority matrix
 
@@ -230,3 +237,39 @@ no skips, in 97.81 seconds. Evidence:
 was changed for this rerun. This confirms this group only; the remaining
 20 fixture/observation cases, 21 production-gap cases and one unresolved test
 still require their planned work and verification.
+
+### GLA selected-region investigation
+
+An independent read-only native probe of `gla-fwd-output-s8192` on the
+compiler-plan binding candidate confirms a real operand-projection gap, not
+missing recursive coordinates. The shared `q_s` buffer has shape `(64,128)`;
+the read indices are `(i_t,i_k)`. The interpreter retains `i_k` as a temporal
+axis over `[0,128)` and `i_t,i_j` as element axes of extent 64 each. The current
+`_element_operand` supplies the whole buffer, while `_element_access` requires
+whole-buffer on-chip coverage. One column per iteration cannot satisfy that
+contract even though its indices and bounds are available.
+
+Keep the following quantities separate:
+
+| Quantity | Elements |
+| --- | ---: |
+| Unique addresses in one iteration | 64 |
+| Scalar reads in one iteration, including broadcast reuse | 4,096 |
+| Scalar reads over 128 iterations | 524,288 |
+| Union of addresses over those iterations | 8,192 |
+
+The repair needs an actual selected-region operand projection retaining
+storage identity, symbolic indices and temporal coordinates, together with
+its mapped-operand and dependency consumers. Removing the coverage check or
+substituting the cross-iteration union for the per-iteration footprint is not
+a repair. Preserve broadcast multiplicity, accumulator recurrence and the
+distinct `g_cumsum_s` read mappings. This is a separate production slice from
+compiler-plan identity binding and test-observation migration.
+
+The frozen `113b992` result uses a different abstraction: `i_k` is a serial
+element lane producing synthetic `A_frag__terms` of shape `(128,64,64)`, followed
+by a reduction. Its `414.302348` microsecond estimate is historical evidence,
+not an established timing invariant for a temporal-loop projection. Any
+replacement must reconcile work, reads, recurrence and official loop/reduction
+semantics before interpreting a timing difference. The probe preserved the
+original partial result; it changed neither production code nor the kernel.

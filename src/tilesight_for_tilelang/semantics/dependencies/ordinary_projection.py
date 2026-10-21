@@ -28,7 +28,6 @@ def project_ordinary(neutral, emitted, sight, builder_products, *, bindings=None
             gaps.extend(g.reason for g in cell.summary.gaps)
             gaps.extend(g.reason for case in cell.summary.cases for g in case.transfer.gaps)
             gaps.append('ordinary_cell_transfer_incomplete')
-            continue
         for case_id, case in enumerate(cell.summary.cases):
             for relation_id, edge in enumerate(case.transfer.dependencies):
                 left, right = edge.source.product_key, edge.target.product_key

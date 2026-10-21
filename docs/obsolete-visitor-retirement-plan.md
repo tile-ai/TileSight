@@ -1,5 +1,10 @@
 # Obsolete Structural Visitor Retirement
 
+> Superseded policy (2026-10-21): see
+> [Recursive Capability and Output Contracts](recursive-capability-and-output-contract-plan.md).
+> Old-refusal test migration is suspended, not a prerequisite to the replacement
+> design. Preserve uncommitted comparison work; retire admission-only assertions.
+
 Status: independently reviewed implementation plan; public cutover verification
 and classification of the full native candidate precede implementation.
 Parent: `recursive-public-entry-plan.md`.
@@ -181,3 +186,143 @@ invocations of one source else arm and both inner/outer sibling restoration
 are asserted explicitly. No production code or full-kernel acceptance claim
 is part of this slice. Independent final code review passed, including direct
 inspection of the native XML and the unchanged stride obligation.
+
+## Proposed next migration: protocol observation and occurrence identity
+
+This test-only slice follows compiler-plan statement binding. Independent
+read-only inventory identified the following obsolete observation points;
+the running protocol/queue regression must first establish their exact current
+failures. Do not label an unobserved failure as a fixture problem.
+
+### One diagnostic observation utility
+
+Move the already reviewed `test_barrier_projection.emit_diagnostic` mechanism
+to `tests/protocol_observation.py`. It observes the return of one real
+`protocols.supplement` call without changing that return or the emission path.
+Require the actual outer emitter to raise
+`SOURCE_EFFECT_PROJECTION_INCOMPLETE`, preserve its protocol snapshot in
+`AnalysisProgress`, and report `emission_finished=False` at supplementation.
+No pending-effect bypass, alternate emitter or invocation of `analyze` on the
+diagnostic object is permitted. If supplementation itself raises, there is no
+returned diagnostic object; keep that test at its actual exception boundary.
+
+Separate modified-IR construction from emission in the existing protocol test
+helper. Positive variants retain normal emission. Only tests that explicitly
+expect incomplete effect consumption use the diagnostic observer; do not add
+a catch-all mode that silently returns a failed emission.
+
+### Preserve semantic obligations
+
+Candidates in `test_protocols.py` are the three wrong wait/free slot/free phase
+variants, TMA data-slot retiming, implicit wait with previous asynchronous
+groups, and the live-group tail wait. Keep their original exact unresolved
+reasons, empty incorrect relation/slot/flip sets and uninterpreted coverage
+assertions. Other negative tests retain their original refusal checks.
+
+The missing-bindings cases in `test_queue_wiring.py` and the second half of
+`test_queue_coordinates.test_real_gqa_queue_reaches_program_analyze_without_old_counter`
+must no longer analyze an incomplete program. Preserve no-legacy-fallback and
+no-partial-commit checks. Compare the actual workload at the same
+supplementation checkpoint on complete and deliberately incomplete runs:
+actual Compute/Load/Store specs, operands, reads/writes, work-owning actors,
+loop paths/trips and memory access descriptions including shape/dtype must be
+unchanged. Do not compare entire protocol actors: successful supplementation
+may legitimately retire BufferSlots, replace dependencies and clean up flip
+actors' sequence/resource entries, while an incomplete projection must retain
+those objects. Preserve the original exact protocol assertions separately;
+excluding protocol objects from work comparison does not waive their checks.
+An observation-only wrapper can retain the complete run's supplementation
+return before later operand projection; do not compare different stages or
+weaken the obligation to operation count alone. The complete run still uses
+the real analyzer. Existing primary-example work/traffic/timing assertions and
+GQA DAG, prefix-extension and PV/softmax overlap assertions remain intact.
+
+### Replace real historical event numbers, not synthetic fixture identities
+
+`test_queue_coordinates.test_template_prefix_extension_is_narrow` currently
+selects real operations using `(32, 0)`, `(39, 0)` and event `20`. Select those
+same semantic endpoints from real queue requirements, owner bindings and
+fixed/boundary coverage instead, then assert unique source, participant and
+iteration roles. Do not search arbitrary pairs until a witness succeeds.
+Retain all five variants: normal, missing marker, different window, absent
+issue coverage and unconsumed fixed coverage. Hand-built fixture IDs in
+unrelated unit tests need no cosmetic replacement.
+
+### Gates
+
+Before implementation, classify the actual regression results and obtain
+independent review of the concrete helper, endpoint selectors and same-stage
+work comparison. Keep this separate from the production compiler-plan commit.
+Run the original affected tests, barrier-observation tests, protocol/queue
+regression and four primary examples. Code review precedes its own commit.
+Wrong distances, lost overlap, changed work/traffic, missing real bindings or
+failed complete baselines are production issues, not test migrations.
+
+Independent plan review: bounded PASS with the work-versus-protocol comparison
+distinction above. Terminal regression now confirms the eight diagnostic
+observation and five historical-ID failures. The unchanged parent reproduces
+each exact failure message; see `compiler-plan-occurrence-binding-plan.md`.
+The separate partial-warpgroup fixture and real GLA projection failure are not
+included in this migration. Implementation may proceed after the production
+compiler-plan commit is closed.
+
+Read-only native probes now establish the original prefix-test endpoints in
+both the frozen `113b992` tree and the current recursive tree:
+
+| Semantic endpoint, first consumer `[0,128)` | Frozen event/product | Current event/product |
+| --- | --- | --- |
+| QK GEMM in the retained `(1,64)` source loop, window 1 | `(32,0)` | `(61,0)` |
+| Following score-state copy used as the completion frontier input | `(39,0)` | `(70,0)` |
+| Fixed initial QK GEMM at template prefix `(0,1)` | `(20,0)` | `(43,0)` |
+
+SourceRef paths, operation identities and the two actual prefix-extension
+witnesses agree across the probes; only event numbering changed. These new
+numbers are evidence, not replacements to hardcode into the tests. Native
+logs are `/tmp/ang-gao-tilesight-migration-20261015/prefix-endpoints-baseline.log`
+and `prefix-endpoints-current.log`. The migration must select those semantic
+roles from retained owner/mapping facts and fail if selection is ambiguous.
+
+Endpoint selector review requires an independent anchor, not selecting solely
+from `template_extensions` (which is produced by the helper under test):
+select the unique `[0,128)` fixed QK owner with `fixed_boundary` interval `(0,1)`;
+join its canonical path to the retained QK with source/target interval `(1,64)`
+and window 1; select the real copy target from that role's
+`first_template_only` boundary work change. Assert the actual calls and the
+three source identities established by the probes. The two existing extension
+witnesses are a cross-check, not the selector. Freeze the selected endpoints
+before applying each original mutation; never select again after mutation.
+
+### Migration implementation and initial verification
+
+The shared observer now lives in `tests/protocol_observation.py`; the original
+barrier tests import it rather than keep another implementation. Negative
+protocol variants explicitly request a diagnostic observation after building
+their modified source. The complete path remains the ordinary emitter.
+
+Missing-binding comparisons retain the actual supplementation return from
+both runs. Their snapshot includes complete Compute/Load/Store contracts,
+enclosing loop paths/trips, work-owning actor fields and every non-body Launch
+field, including work axes, grid, threads and WorkGroup overrides. Protocol
+Sync/slot/dependency objects remain covered by their original specific
+assertions. A new actual-GEMM counterexample changes grid, threads, work axes
+and effective fractions while leaving static operations unchanged; the
+snapshot must detect each change.
+
+Initial native diagnostic verification: 13 passed, no skips, 233.22 s in
+`/tmp/protocol-observation-r1.uwiG3A/observation-smoke.xml`. This covers the ten
+existing barrier tests, GEMM missing queue bindings, TMA slot retiming and
+live-group tail wait. It precedes the added launch-context assertions.
+
+The initial GQA selection failed because queue ownership retains absorbed
+source operations without emitted bindings. The run was deliberately
+interrupted after that observed failure (one failed test, 241.65 s), not
+counted as a completed regression. Selection now starts from real emitted
+bindings and joins the owner inventory; uniqueness and semantic-role checks
+remain. No production behavior changed. Independent static review passed
+after this correction and the launch-context snapshot addition. R2 native
+verification is now terminal: `observation-r2-smoke.xml` has 2 passed and 1 failed
+(221.17 s; prefix endpoint selector found zero candidates), while
+`observation-r2-public.xml` has 14 passed (198.36 s), including four primary public
+reports. Both are in `/tmp/protocol-observation-r2.9E8i4d`. This migration is not
+accepted or committed and is suspended by the replacement plan. These results
+remain comparison evidence, not approval to continue old-refusal test migration.
