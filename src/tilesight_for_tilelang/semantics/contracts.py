@@ -223,17 +223,6 @@ class DefinitionUse:
 
 
 @dataclass(frozen=True)
-class DefinitionOwnershipPlan:
-    """Admission evidence only; this record does not emit or price work."""
-
-    group: SourceRef
-    definitions: Tuple[ElementDefinition, ...]
-    consumers: Tuple[SourceRef, ...]
-    stable_through: SourceRef
-    rule: str = "same_domain_stable_global_reads_disjoint_full_writes"
-
-
-@dataclass(frozen=True)
 class DefinitionOperand:
     """A proved definition's value operand, not a replacement address fact."""
 
@@ -270,26 +259,6 @@ class DefinitionValueUse:
     consumer_event: int
     product_keys: Tuple[Tuple[int, int], ...]
     value: Optional[str] = None
-
-
-@dataclass(frozen=True)
-class DefinitionMaterializationStep:
-    """Products owned by one original binding/store occurrence, in source order."""
-
-    record: Any = field(compare=False, repr=False)
-    treatment: str
-    lanes: Tuple[Any, ...] = field(compare=False, repr=False)
-    products: Tuple[Any, ...] = field(compare=False, repr=False)
-
-
-@dataclass(frozen=True)
-class DefinitionMaterializationPlan:
-    """A proved common value layout and its ordered neutral products."""
-
-    ownership: DefinitionOwnershipPlan
-    shape: Tuple[int, ...]
-    coordinates: Tuple[Any, ...] = field(compare=False, repr=False)
-    steps: Tuple[DefinitionMaterializationStep, ...]
 
 
 @dataclass(frozen=True)

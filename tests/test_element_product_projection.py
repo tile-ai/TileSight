@@ -167,6 +167,7 @@ def test_target_mapping_does_not_borrow_another_same_source_invocation():
     _, source = collect(w, launch(t, bx, "blockIdx.x", 4, t.IfThenElse(bx != 2, loop, None)))
     items = [p for products in w._events()._products.values() for p in products]
     neutral = Program(OrderedDict([("bx", 4)]), 32, w.tensors, w.bufs, items, (), False,
+                      source_events=tuple(w._events().events),
                       source_product_bindings=w._events().bindings(items))
     ts = backend.load()
     # A target identity fixture, not a claimed translation of the conditional:
@@ -186,6 +187,7 @@ def test_target_mapping_does_not_borrow_another_same_source_invocation():
             b for b in selected.source_product_bindings if b.event_id != event))
         failed = project_ordinary(missing, emitted, ts.sight, products)
         assert failed.gaps and not failed.consumed
+        assert 'ordinary_actual_endpoint_missing' in failed.gaps
 
 
 def neutral_fixture():
@@ -194,12 +196,13 @@ def neutral_fixture():
     w, source = store_fixture()
     items = [p for products in w._events()._products.values() for p in products]
     return Program(OrderedDict([("cta", 1)]), 32, w.tensors, w.bufs, items, (), False,
+        source_events=tuple(w._events().events),
         source_product_bindings=w._events().bindings(items),
         ordinary_interpretation=interpret_ordinary(source))
 
 
 @needs_tilesight
-@pytest.mark.parametrize("mutation", [None, "ordinal", "missing", "reverse"])
+@pytest.mark.parametrize("mutation", [None, "ordinal", "missing", "reverse", "source_events"])
 def test_real_official_sequence_consumes_exact_products(mutation):
     from tilesight_for_tilelang import backend
     from tilesight_for_tilelang.emit import emit_program
@@ -216,6 +219,8 @@ def test_real_official_sequence_consumes_exact_products(mutation):
             replace(b, product_index=b.product_index + 10) for b in neutral.source_product_bindings))
     elif mutation == "missing":
         products.clear()
+    elif mutation == "source_events":
+        neutral = replace(neutral, source_events=())
     elif mutation == "reverse":
         launch, = emitted.program.launches
         emitted = replace(emitted, program=replace(emitted.program, launches=(
@@ -223,6 +228,9 @@ def test_real_official_sequence_consumes_exact_products(mutation):
     result = project_ordinary(neutral, emitted, ts.sight, products)
     if mutation:
         assert result.gaps and not result.consumed
+        expected = {'ordinal': 'source_ordinal_missing', 'source_events': 'source_ordinal_missing',
+                    'missing': 'builder_site_missing', 'reverse': 'ordinary_sequence_order_reversed'}[mutation]
+        assert any(g.endswith(expected) for g in result.gaps), result.gaps
     else:
         assert not result.gaps and len(result.consumed) == 2
         old = emit_program(replace(neutral, ordinary_interpretation=None), ts.sight, residency=1)

@@ -1,7 +1,9 @@
 # Structured Element Projection on the Single Recursive Path
 
-Status: B2.1 implemented and natively verified after independent revision review; B2.2/B2.3 remain
-proposed and are not approved for implementation.
+Status: B2.1 is implemented and natively verified. B2.2 capture-time values and
+use links are implemented through `048946b`; the separately approved retirement
+slice in `recursive-data-binding-plan.md` removes the old group engine.
+B2.2 selected on-chip reads and B2.3 remain separate incomplete work items.
 Parent: `obsolete-visitor-retirement-plan.md` and B2 in
 `recursive-element-body-plan.md`.
 
@@ -116,8 +118,8 @@ relations and must not disappear through SSA naming.
 
 Extend hydration deliberately: a binding invocation may own its planned value
 products and finalize its event once. Existing declaration-only scope hooks
-remain product-free. Do not call `publish_materialization` on an already
-finalized event. A consumer's value-operand context differs from its address
+remain product-free. Never publish products twice into a finalized event.
+A consumer's value-operand context differs from its address
 context; actual addresses continue to use the original captured context.
 
 Reuse/refactor the expression counting and load/operand construction in
@@ -147,9 +149,9 @@ not by marking float bindings as consumed without work.
   effective element coordinates and activation. Different invocations of one
   Var must not overwrite or accidentally share values. Cross-domain broadcast
   or activation that lacks an existing target consumer remains a local gap.
-- Do not call `DefinitionInventory.prove()` as a whole-function admission gate.
-  Its group-level conditional/repeated-execution restrictions are replaced by
-  actual invocation domains; its intervening-write rejection is replaced by a
+- The old whole-function group proof is retired, not an admission gate for
+  recursive captures. Its conditional/repeated-execution restrictions are
+  replaced by actual invocation domains; its intervening-write rejection by a
   producer at the original capture point. Keep real address/effect diagnostics
   and use identity. Retire superseded branches and their old traversal callers
   rather than preserving both materialization routes.

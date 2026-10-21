@@ -12,6 +12,39 @@ from tilesight_for_tilelang.semantics.recursive_program import lower_program
 pytestmark = needs_tilelang
 
 
+def test_one_missing_consumer_is_visible_even_with_two_other_real_consumers():
+    from test_access_facts import fixture
+    from test_vocabulary_adapter import collect, forbid_old_visitor, launch
+    t, walker = fixture()
+    bx, tx, i = [t.Var(name, 'int32') for name in ('bx', 'tx', 'i')]
+    value = t.Var('value', 'float32')
+    a = t.decl_buffer((8,), 'float32', name='a')
+    outputs = [t.decl_buffer((8,), 'float32', name=name, scope='shared') for name in ('s', 'z', 'w')]
+    body = t.For(i, 0, 8, t.ForKind.PARALLEL, t.SeqStmt([
+        t.Bind(value, t.BufferLoad(a, [i]) * 2),
+        *[t.BufferStore(out, expression, [i]) for out, expression in
+          zip(outputs, (value + 1, value - 1, value * 3))],
+    ]))
+    forbid_old_visitor(walker)
+    adapter, source = collect(walker, launch(t, bx, 'blockIdx.x', 1,
+        launch(t, tx, 'threadIdx.x', 32, body)))
+    aggregation = aggregate_element_work(source)
+    clean = lower_program(source, aggregation, adapter)
+    assert not clean.gaps and len(clean.bindings) == 3
+    capture, = adapter.values.produced.values()
+    binding = next(n for n in nodes(source.root) if n.kind == 'binding')
+    uses = tuple(adapter.values.uses)
+    assert len(uses) == 3 and len({u.consumer_event for u in uses}) == 3
+    assert all(u.definition is capture.record.definition and u.product_keys for u in uses)
+    original_products = tuple(source.originals.items())
+    adapter.values.uses.remove(uses[1])
+    incomplete = lower_program(source, aggregation, adapter)
+    assert incomplete.gaps == ('recursive_binding_not_consumed:' + binding.source.node_id,)
+    assert tuple(adapter.values.uses) == (uses[0], uses[2])
+    assert adapter.values.captured(capture.record.definition) is capture
+    assert tuple(source.originals.items()) == original_products
+
+
 def emitted_case(family, **options):
     return emitted_source(*case(family, **options))
 

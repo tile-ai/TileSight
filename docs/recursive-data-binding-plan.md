@@ -1,9 +1,12 @@
 # Recursive Data Binding and Single Evaluation
 
-Status: B2.2a independently approved; binding lifecycle foundation committed.
-Value materialization and actual use links are implemented in the current
-candidate and under independent review. Superseded group machinery has not
-yet been retired; B2.2a and the parent coverage goal remain incomplete.
+Status: capture-time materialization, actual use links and physical/logical
+coordinate restoration are committed through `048946b`. The independently
+approved old group-engine deletion passed native regression and final independent
+code/evidence review; this bounded retirement slice is ready for commit.
+B2.2a and the parent coverage goal remain incomplete; later selected on-chip
+reads and other explicitly recorded projection gaps are not covered by this
+retirement slice. Sections below retain the staged design and evidence history.
 Parent: `structured-element-projection-plan.md`, B2.2.
 Starting checkpoint: `18b1e76`.
 
@@ -466,3 +469,99 @@ fragment pricing is not a complete-kernel latency claim.
 This is a restoration checkpoint before removal of the old group engine.
 Retirement of that engine, remaining fixture migration and final unchanged
 273-case acceptance are still required.
+
+### Old group-engine removal plan
+
+At `048946b`, production constructs `DefinitionProjection()` without a plan and
+materializes through `VocabularyAdapter.binding/leaf`. The only callers of
+`DefinitionInventory.prove`, `prepare_materialization` and
+`publish_materialization` are the two legacy development test modules.
+
+Removal scope:
+
+1. Delete the group-plan constructor path, group ownership proof, group
+   materializer/publisher and their three plan/step contracts. Retain actual
+   capture/use contracts and the common expression materializer.
+2. Reduce `DefinitionInventory` to original use-role and incomplete-metadata
+   inventory. Retain alias parent chains, unknown-call operand roles and every
+   original address/predicate/metadata use. Remove unused group candidate,
+   write-hazard, allocation-dominance and ordering bookkeeping. This inventory
+   must not decide program order or create target products.
+3. Remove the two development test modules that invoke the retired engine,
+   only after their live obligations below are covered. Add direct use-role
+   inventory tests and test that loss of one actual captured-value consumer
+   remains a localized consumption gap.
+4. Migrate the five already reproduced element-product fixture failures by
+   supplying actual original source-product records, not weakening official
+   endpoint validation. Retain all deliberate ordinal/missing/reverse mutations
+   and cross-invocation isolation assertions. Inspect the exact current
+   source/target binding contract before selecting the fixture update.
+5. Run native recursive/materialization/access/role regressions and four main
+   examples, then independently review code and evidence before committing.
+   No production behavior change is intended in the deletion slice. Full-suite
+   and catalog acceptance remain later goal gates.
+
+Legacy-test obligation mapping:
+
+| Retired test group | Maintained monitoring |
+| --- | --- |
+| Single evaluation, alias/diamond, literal/parameter, same-name identity | `test_recursive_value_materialization.py`, `test_recursive_materialization_retirement.py` |
+| Producer before consumers, interleaved alias, overwrite stability | Actual capture/store event ordering, `test_overwrite_retains_physical_war_raw_and_official_sequence_order`, `test_later_read_of_same_physical_input_cannot_overwrite_captured_value` |
+| Physical thread/serial coordinates and shape changes | `test_physical_lane_coordinates.py`, capture logical/physical region and official mapped-input tests |
+| Source index aliases, known input contents/index tables | Original-index and real-load retention tests in both recursive materialization modules |
+| Physical read identity/CSE | Distinct-buffer and same-buffer sqrt/multiply cases in recursive value/materialization tests |
+| Actual official stores and costs | Recursive identity/cast/load tests and uniform shared/shared.dyn store tests |
+| BatchNorm producer and Mamba residual gap | `test_recursive_catalog_captures.py`; complete prefixes are not full-kernel claims |
+| Missing/forged witness, scope/participant/guard changes | Recursive definition-identity, binding-consumption and registry tests |
+| Extra non-value/external/opaque uses | Retained original-use inventory plus recursive binding consumption; do not hide extra uses behind two successful consumers |
+| Whole-function global-write/branch/parent-loop prohibition | Retired policy, replaced by actual capture-time values and recursive order/activation; no equivalent blanket prohibition |
+| Selected/partial writes, recurrence and aliases | Structured element interchange, exact access images and physical lane conflict tests; preserve local unsupported cases, not the old group admission policy |
+| Single-consumer non-admission and canonical same-map admission | Retired engine-specific policy; recursive single-consumer captures and actual mapped-input checks are authoritative |
+
+The old ownership/projection test names are not public API. Deleting their
+implementation does not retire the `uses`, `terminal_uses` or `incomplete`
+contracts used by the live interpreter. No compatibility alias or fallback to
+the old group mechanism will be left behind.
+
+### Group-engine retirement verification
+
+The deletion candidate removes the old group admission/projection constructor,
+materialization preflight/publisher and their three plan contracts. Actual
+capture-time materialization and value-use links are unchanged. Original-use
+inventory keeps alias parents, unknown-call arguments, call annotations,
+BufferLoad predicates, buffer metadata and localized unexamined metadata.
+
+The two old-engine test modules are removed only after migrating the useful
+obligations listed above. A new three-consumer test removes one real consumer
+link while preserving the real producer, source products and the two other
+links; the missing use remains a localized binding-consumption gap. New inventory
+tests assert the original reference roles directly. These are not tests of a
+replacement whole-function admission gate.
+
+The five prior element-product fixture failures are resolved by passing the
+actual finalized collector events into `Program.source_events` alongside the
+existing source-product bindings. Endpoint validation is unchanged. Deliberate
+ordinal, missing-target, reversed-order, missing-source-event and cross-invocation
+mutations still diagnose their specific missing or invalid mapping.
+
+| Native evidence | Outcome | Scope |
+| --- | --- | --- |
+| `/tmp/b22-group-retirement-r1.1P4tcI/group-retirement-targeted.xml` | 55 passed; 2.87 s | Original-use inventory, element-product fixture migration, actual capture/store retirement obligations |
+| `/tmp/b22-group-retirement-r1.1P4tcI/group-retirement-regression.xml` | 557 passed; 578.14 s | Recursive domains, values, selectors, scalar state, WS, source identities/scopes, physical lanes, accesses, expressions, four public examples/report bundles and default-residency examples |
+| `/tmp/b22-group-retirement-r2.zTQWzp/group-retirement-additional.xml` | 178 passed; 4.36 s | Stronger specific-diagnostic assertions, structured elements, participation/work, element classification/images and operation effects |
+
+These are overlapping runs, not an additive unique-test total. Neither run
+skipped native requirements. The r2 production files are identical to r1; only
+test assertions and documentation changed. All three changed production files
+were SHA-256 matched to the local candidate. Local compileall and diff whitespace
+checks passed; they do not replace native testing.
+
+The four fixed-residency examples retain the reviewed work/traffic, protocol
+and timing comparisons and generate JSON, HTML, CSV and Perfetto. The earlier
+explicit GQA arithmetic correction is still tested against the immutable
+historical fixture. No new timing change is attributed to this deletion.
+
+Independent final code/evidence review passed after checking deletion callers,
+remaining inventory consumers, migrated obligations and native outcomes. This checkpoint does
+not retire the remaining structural visitor or establish full-suite/catalog
+acceptance. The unchanged 273-case final scan remains required by the goal.
