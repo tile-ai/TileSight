@@ -1108,6 +1108,55 @@ def verify_named(index):
         pending -= ready
 
 
+def compiler_plan_events(index, owner, events):
+    """Bind direct plan statements without treating their container as work.
+
+    The retained recursive occurrence supplies the sole container exemption;
+    neither event order nor an empty product snapshot identifies a statement.
+    The complete event stream remains available to other protocol consumers.
+    """
+    statements = owner.pipeline_schedule.statements
+    require(len(set(statements)) == len(statements), 'compiler plan has duplicate statement identities')
+    require(len({e.event_id for e in events}) == len(events), 'compiler plan has duplicate event identities')
+    by_source = {}
+    for event in events:
+        by_source.setdefault(event.source, []).append(event)
+    require(all(len(by_source.get(source, ())) == 1 for source in statements),
+            'compiler plan needs unique direct statement occurrences, not conditional/nested products')
+    ordered = tuple(by_source[source][0] for source in statements)
+    extra = tuple(e for e in events if e.source not in statements)
+    if not extra:
+        return ordered
+    interpretation = index.neutral.queue_interpretation
+    require(interpretation is not None, 'compiler plan container lacks recursive occurrence metadata')
+    root = interpretation.requirements.completions.streams.inventory.root
+    pending, matches = [root], []
+    while pending:
+        node = pending.pop()
+        if node.source == owner.source:
+            matches.append(node)
+        pending.extend(child for _, child in node.children)
+    require(len(matches) == 1 and matches[0].kind == 'loop'
+            and matches[0].interpretation_status == 'interpreted' and not matches[0].gaps,
+            'compiler plan needs a unique interpreted loop occurrence')
+    bodies = [child for role, child in matches[0].children if role == 'body']
+    require(len(bodies) == 1, 'compiler plan needs a unique recursive body')
+    body = bodies[0]
+    require(body.kind == 'sequence' and body.interpretation_status == 'interpreted'
+            and not body.domain.empty and not body.gaps and not body.products and not body.product_keys,
+            'compiler plan extra occurrence is not an empty interpreted sequence container')
+    require(tuple(child.source for _, child in body.children) == statements,
+            'compiler plan direct children disagree with statement order')
+    require(len(extra) == 1 and body.event_ids == (extra[0].event_id,),
+            'compiler plan contains unbound executable or repeated occurrences')
+    container = extra[0]
+    require(container.source == body.source and container.kind == 'sequence'
+            and container.call is None and not container.products and not container.effects
+            and not index.by_event.get(container.event_id),
+            'compiler plan container carries executable work or effects')
+    return ordered
+
+
 def verify_compiler_schedule(index, events):
     """Finite direct-copy/synchronous-GEMM plan, before InjectSoftwarePipeline.
 
@@ -1121,12 +1170,7 @@ def verify_compiler_schedule(index, events):
     require(integer(owner.start) == 0 and count > 0, 'compiler plan needs a known zero-based source range')
     require(all(len(e.owning_loops) == 1 and temporal_loop(e).source == owner.source for e in events),
             'compiler plan crosses source loop scopes')
-    require(len(events) == len(plan.statements) and len(set(plan.statements)) == len(plan.statements),
-            'compiler plan statement/event binding is incomplete')
-    by_source = {e.source: e for e in events}
-    require(len(by_source) == len(events) and set(by_source) == set(plan.statements),
-            'compiler plan needs unique direct statement occurrences, not conditional/nested products')
-    ordered = [by_source[source] for source in plan.statements]
+    ordered = compiler_plan_events(index, owner, events)
     raw = dict(plan.annotations)
     def array(name):
         require(name in raw, 'compiler plan is missing ' + name)

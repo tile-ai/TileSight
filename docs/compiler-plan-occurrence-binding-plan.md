@@ -1,6 +1,8 @@
 # Compiler Plan Occurrence Binding
 
-Status: independently plan-reviewed, PASS; implementation is the next slice.
+Status: implemented; independent plan and static code reviews PASS. Targeted
+native tests pass. Related regression is terminal with 15 pre-existing failures
+reproduced unchanged on the parent. Independent final bounded review PASS.
 Parent: `legacy-refusal-inventory.md` and `cta-swizzle-consumption-plan.md`.
 
 ## Observed mismatch
@@ -73,3 +75,51 @@ must remain an explicit consumer gap rather than triggering an old visitor.
 Replace the obsolete equality between total retained events and direct plan
 statements. Do not delete structural events or relax completeness of the
 statement binding. Do not retire valid compiler-plan semantic checks.
+
+## Implementation and targeted evidence
+
+`compiler_plan_events` now binds actual statements by SourceRef and preserves
+the full source-event inventory. Its only additional accepted occurrence is
+the unique retained body sequence, with the reviewed recursive/event/target
+identity checks. The rest of `verify_compiler_schedule`, including the physical
+epoch and finite-domain formulas, is unchanged.
+
+- Original 17 tests unchanged: 17 passed in 35.84 s, no skips, candidate
+  `/tmp/compiler-plan-binding-r1.duRcEX`, `compiler-plan-original.xml`.
+- The original tests and 30 added binding/diagnostic tests: 47 passed in
+  32.42 s, no skips, candidate `/tmp/compiler-plan-binding-r2.QtUROp`,
+  `compiler-plan-binding.xml`. Thirty other protocol tests were deselected,
+  not passed or skipped. One initial shell invocation lost its quoted test
+  selection and collected no tests; it is not included in this evidence.
+- Both original BMM/basic-GEMM positive cases now return `complete` through
+  the real public catalog profile. Their existing completion distances, work
+  domain bounds and official-inference assertions pass. This establishes
+  those two results only, not a current full-catalog total.
+- New negative tests preserve unmatched work, explicit effects, duplicate or
+  missing statement/event identities, missing/ambiguous recursive ownership,
+  altered body children, gaps and target bindings. An empty event is never
+  sufficient by itself to authorize exclusion.
+- All eight original annotation mutations are reused unchanged, with added
+  assertions for their actual error detail. Missing stage, array length,
+  invalid order, inconsistent stage, producer membership/group and conditional
+  statement cases reach their intended semantic checks rather than the old
+  cardinality error.
+- Related protocol/queue/public-entry regression: 187 passed, 15 failed, no
+  skips, 2,566.24 s in `/tmp/compiler-plan-binding-r2.QtUROp`,
+  `compiler-plan-regression.xml`. All four
+  `test_public_four_examples_without_old_visitor` cases passed, preserving
+  work/protocol digests, timing assertions and JSON/HTML/CSV/Perfetto output.
+- The unchanged parent was independently rerun on the 19 selected comparison
+  tests: four passed and 15 failed, no skips, 1,589.34 s in
+  `/tmp/compiler-plan-parent-check.e5YygL`, `parent-observation.xml`.
+  A read-only comparison of terminal JUnit records matched all 15 candidate
+  failures by class/name and exact failure message. No unmatched new failure
+  was observed in this regression group. This is not a passing full suite.
+- Eight failures need the reviewed incomplete-protocol observation migration;
+  five use historical hardcoded event IDs; one partial-warpgroup fixture calls
+  the old copy-channel interpreter before reaching its intended counterexample;
+  one is the real GLA selected-region gap. These remain explicit follow-up work,
+  not removed tests or accepted regressions in the full goal.
+- Independent code review: final bounded PASS after directly inspecting both
+  terminal XML files and all four public-example outcomes. Final unchanged
+  catalog/full-suite gates remain outstanding.
