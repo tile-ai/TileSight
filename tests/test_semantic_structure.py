@@ -88,20 +88,26 @@ def test_real_tir_loop_and_branch_expressions_remain_opaque():
 
 
 @needs_tilelang
-def test_walker_uses_extracted_branch_and_sequence_children():
+def test_recursive_entry_uses_extracted_branch_and_sequence_children():
     from tilelang import tvm
-    from tilesight_for_tilelang.semantics.context import ExpressionContext
-    from tilesight_for_tilelang.semantics.analyze import _Walker
+    from tilesight_for_tilelang.semantics.dependencies.recursive import interpret, root_domain
 
     t = tvm.tirx
     root = t.SeqStmt([t.IfThenElse(t.IntImm("bool", 0), t.Evaluate(1), t.Evaluate(2)),
                       t.Evaluate(3)])
-    walker = _Walker.__new__(_Walker)
-    walker.tirx, walker.thread_var = t, None
-    walker.env = ExpressionContext({})
-    walker.structure = extract_structure(root)
-    walker._evaluate = lambda value, actor, out: out.append(int(value))
-    assert walker.walk() == [2, 3]
+    syntax, initial, observed = extract_structure(root), root_domain(), []
+    def record(node, domain):
+        observed.append((int(node.statement.value), node.source))
+        return ()
+    result = interpret(syntax, record, domain=initial)
+    branch = result.children[0][1]
+    inactive = next(n for role, n in branch.children if role == 'then')
+    assert inactive.domain.empty and inactive.interpretation_status == 'empty'
+    assert inactive.syntax is syntax.child('item:0').child('then')
+    assert observed == [(2, syntax.child('item:0').child('else').source),
+                        (3, syntax.child('item:1').source)]
+    assert not result.gaps and not branch.gaps
+    assert not initial.axes and not initial.expression_context.ranges
 
 
 @needs_tilelang

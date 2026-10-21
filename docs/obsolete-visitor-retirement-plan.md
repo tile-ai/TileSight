@@ -111,3 +111,73 @@ Independent plan and static code reviews passed. Native verification passed:
 `/tmp/barrier-observation-review.FiwhNh/barrier-after.xml` on the pinned native
 environment. Other unclassified test migrations and obsolete visitor
 deletion remain gated on classification of the full-suite results.
+
+## Next bounded migration: structural and participant tests
+
+This slice follows the separately reviewed group-engine retirement. It changes
+tests only; deletion of the structural visitor remains gated on all callers.
+The exact initial files are `test_semantic_structure.py` and
+`test_thread_domains.py`. Preserve their compiler-independent extraction and
+`ThreadDomain` arithmetic tests.
+
+Replace the one structural `_Walker.walk()` test and the three interval-based role-walker tests
+with the production recursive `interpret()` entry and an observation-only leaf
+callback. Use real TIR launch bindings and nested predicates, not an actor
+argument or monkeypatched `_element_body`/`_stmt`. A callback may record source
+identity, the original leaf value and the interpreted domain; it must not
+evaluate branches, partition threads or emulate vocabulary work.
+
+Required semantic comparisons:
+
+- Constant branch followed by a sequence item visits values 2 then 3, preserving
+  source occurrence order and retaining the inactive branch in the tree.
+- Nested thread branches retain exactly `[0,64)`, `[64,128)`, `[128,256)`.
+- The impossible inner arm `tx >= 200` inside `tx < 128` is inactive and never
+  invokes the callback; the other arm retains `[0,128)`.
+- The same central thread interval is tested inside a narrowed parent and in
+  the full launch. Preserve both sides of a disconnected complement instead
+  of preserving the old visitor's blanket two-sided-complement refusal. This
+  is structure/domain acceptance only, not a claim that multiple intervals are
+  one WS actor or a fully modeled kernel.
+- A following sibling retains its immediate enclosing parent domain, showing
+  no selection-state leakage. A sibling outside both thread predicates is in
+  the full launch domain; a sibling inside an outer predicate retains that
+  outer predicate's domain.
+
+The fourth role test, stride selection, is **not migrated by this slice**.
+Independent plan inspection identified a real gap: `domains._atom` currently
+handles a bound variable compared with a constant, but not `tx % 32 == 0` on
+`[64,128)`. Preserve the old positive stride test and its necessary helper
+until an independently designed congruence-domain extension can represent the
+actual predicates. Its later acceptance must model that modulo predicate and
+then `tx % 64 == 0`, selecting threads 64 and 96 respectively. Do not replace
+the positive obligation with a passing gap assertion, pre-enumerated singleton
+branches or a special-case parser. This is a prerequisite for final old-visitor
+deletion, not an accepted regression in the parent goal.
+
+Assertions use the interpreted domain/membership and source order, not a second
+test parser or expected-event count alone. Any genuine unsupported recursive
+case is recorded and reviewed separately; do not change production or weaken
+the semantic assertion merely to finish this test migration. No production
+fallback, compatibility wrapper or new universal admission condition is added.
+
+Gate: independent plan review, native migrated tests plus recursive-domain,
+kernel-context and vocabulary-adapter tests, then independent code review and
+a separate commit. The complete suite and unchanged catalog remain final gates.
+
+### Structural/interval migration evidence
+
+The narrowed plan passed independent review. The implementation changes tests
+only: constant-branch/sequence traversal and the three interval-participant
+tests now use `interpret` with actual launch/predicate syntax. The observer
+returns no products and only reads the resulting source/domain information.
+The original stride test remains unchanged apart from a helper comment.
+
+Native verification in `/tmp/visitor-domain-migration-r1.ukRpZS` passed all
+86 tests in 16.71 seconds, with no skips (`visitor-domain-migration.xml`):
+structural extraction, thread domains, recursive domains, kernel contexts and
+the vocabulary adapter. Half-open complements, inactive syntax, distinct
+invocations of one source else arm and both inner/outer sibling restoration
+are asserted explicitly. No production code or full-kernel acceptance claim
+is part of this slice. Independent final code review passed, including direct
+inspection of the native XML and the unchanged stride obligation.

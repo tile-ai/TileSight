@@ -36,6 +36,7 @@ def test_invalid_domains_are_rejected():
 
 
 def role_walker():
+    """Retained only for the unmigrated positive stride-selection obligation."""
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.context import ExpressionContext
     from tilesight_for_tilelang.semantics.analyze import _Walker
@@ -54,36 +55,74 @@ def role_walker():
     return walker
 
 
+def interpret_roles(t, tx, statement):
+    """Observe the actual recursive domains; do not interpret predicates here."""
+    from tilelang import tvm
+    from tilesight_for_tilelang.semantics.dependencies.recursive import interpret, root_domain
+    iv = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    syntax = extract_structure(t.AttrStmt(iv, 'thread_extent', 256, statement))
+    initial, observed = root_domain(), []
+    def record(node, domain):
+        bound = domain.expression_context.ranges[tx]
+        begin, count = int(bound.min), int(bound.extent)
+        observed.append((int(node.statement.value), (begin, begin + count), node.source))
+        return ()
+    result = interpret(syntax, record, domain=initial)
+    def nodes(node):
+        yield node
+        for _, child in node.children:
+            yield from nodes(child)
+    assert not [(n.source, n.gaps) for n in nodes(result) if n.gaps]
+    assert not initial.axes and not initial.expression_context.ranges
+    return observed, tuple(nodes(result)), syntax
+
+
 @needs_tilelang
 def test_nested_else_excludes_threads_outside_outer_then():
-    walker = role_walker()
-    t, tx = walker.tirx, walker.thread_var
+    from tilelang import tvm
+    t = tvm.tirx
+    tx = t.Var('tx', 'int32')
     inner = t.IfThenElse(tx < 64, t.Evaluate(1), t.Evaluate(2))
-    walker.structure = extract_structure(t.IfThenElse(tx < 128, inner, t.Evaluate(3)))
-    assert walker.walk() == [(1, (0, 64)), (2, (64, 128)), (3, (128, 256))]
+    outer = t.IfThenElse(tx < 128, t.SeqStmt([inner, t.Evaluate(5)]), t.Evaluate(3))
+    observed, _, _ = interpret_roles(t, tx, t.SeqStmt([outer, t.Evaluate(4)]))
+    # Parallel branch traversal order is not inter-thread execution order.
+    assert {(value, bounds) for value, bounds, _ in observed} == {
+        (1, (0, 64)), (2, (64, 128)), (3, (128, 256)),
+        (5, (0, 128)), (4, (0, 256)),
+    }
+    assert len(observed) == 5
 
 
 @needs_tilelang
 def test_unreachable_thread_arm_is_not_visited():
-    walker = role_walker()
-    t, tx = walker.tirx, walker.thread_var
+    from tilelang import tvm
+    t = tvm.tirx
+    tx = t.Var('tx', 'int32')
     inner = t.IfThenElse(tx >= 200, t.Evaluate(1), t.Evaluate(2))
-    walker.structure = extract_structure(t.IfThenElse(tx < 128, inner, None))
-    assert walker.walk() == [(2, (0, 128))]
+    observed, nodes, _ = interpret_roles(t, tx, t.IfThenElse(tx < 128, inner, None))
+    assert [(value, bounds) for value, bounds, _ in observed] == [(2, (0, 128))]
+    inactive, = [n for n in nodes if n.kind == 'evaluate' and int(n.syntax.statement.value) == 1]
+    assert inactive.domain.empty and inactive.interpretation_status == 'empty'
 
 
 @needs_tilelang
 def test_two_sided_complement_is_checked_against_parent():
-    from tilesight_for_tilelang.errors import Refusal
-
-    walker = role_walker()
-    t, tx = walker.tirx, walker.thread_var
-    node = extract_structure(t.IfThenElse(t.And(tx >= 64, tx < 128), t.Evaluate(1), t.Evaluate(2)))
-    out = []
-    walker._stmt(node, (64, 192), out)
-    assert out == [(1, (64, 128)), (2, (128, 192))]
-    with pytest.raises(Refusal, match="two-sided"):
-        walker._stmt(node, None, [])
+    from tilelang import tvm
+    t = tvm.tirx
+    tx = t.Var('tx', 'int32')
+    central = t.IfThenElse(t.And(tx >= 64, tx < 128), t.Evaluate(1), t.Evaluate(2))
+    narrowed = t.IfThenElse(t.And(tx >= 64, tx < 192), central, None)
+    observed, _, _ = interpret_roles(t, tx, narrowed)
+    assert {(value, bounds) for value, bounds, _ in observed} == {(1, (64, 128)), (2, (128, 192))}
+    assert len(observed) == 2
+    observed, _, _ = interpret_roles(t, tx, central)
+    yes = [(bounds, source) for value, bounds, source in observed if value == 1]
+    no = sorted((bounds, source) for value, bounds, source in observed if value == 2)
+    assert len(yes) == 1 and yes[0][0] == (64, 128)
+    assert [bounds for bounds, _ in no] == [(0, 64), (128, 256)]
+    # One original else occurrence, two disjoint domain invocations. Neither
+    # interpretation claims they form one WS actor or complete kernel latency.
+    assert no[0][1] == no[1][1] and no[0][1] != yes[0][1]
 
 
 @needs_tilelang
