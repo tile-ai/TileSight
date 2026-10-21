@@ -973,8 +973,8 @@ class _Walker:
         raise Refusal("UNBOUND_SYMBOL", "loop extent of %s is not constant: %s (bind the symbols it uses)"
                       % (loop.loop_var.name, extent))
 
-    def work_units(self, loops: List["LoopN"]) -> Tuple[Tuple[Any, ...], Tuple[Tuple[str, int], ...]]:
-        """Group CTAs by the trip counts of CTA-dependent loops; runs follow the linear block id (x fastest)."""
+    def work_units(self, loops: List["LoopN"], *, coordinates=None) -> Tuple[Tuple[Any, ...], Tuple[Tuple[str, int], ...]]:
+        """Group logical CTA coordinates in dispatch order (default: X fastest)."""
 
         tirx = self.tirx
         order = {"blockIdx.x": 0, "blockIdx.y": 1, "blockIdx.z": 2}
@@ -989,8 +989,10 @@ class _Walker:
             tables.append((loop.name, loop.trips.expr, used, cache))
         groups: "OrderedDict[Tuple[int, ...], str]" = OrderedDict()
         runs: List[List[Any]] = []
-        index = [0] * len(axes)
-        for _ in range(total):
+        if coordinates is None:
+            from itertools import product
+            coordinates = (tuple(reversed(row)) for row in product(*(range(e) for _, _, e in reversed(axes))))
+        for index in coordinates:
             key = []
             for _name, expr, used, cache in tables:
                 coords = tuple(index[i] for i in used)
@@ -1006,11 +1008,6 @@ class _Walker:
                 runs[-1][1] += 1
             else:
                 runs.append([gid, 1])
-            for i in range(len(axes)):              # x fastest
-                index[i] += 1
-                if index[i] < axes[i][2]:
-                    break
-                index[i] = 0
         work_groups = tuple((gid, tuple((name, n) for (name, _e, _u, _c), n in zip(tables, key)))
                             for key, gid in groups.items())
         return work_groups, tuple((gid, count) for gid, count in runs)

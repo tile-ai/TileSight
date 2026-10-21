@@ -15,6 +15,7 @@ from .participation import THREAD_TAGS, measure_domain
 from .regions import _same
 from . import recurrences, scalars, selectors
 from .evaluation_scope import scope_for
+from ..dispatch import SWIZZLE_ATTRIBUTE, decode_swizzle
 
 
 CTA_TAGS = ('blockIdx.x', 'blockIdx.y', 'blockIdx.z')
@@ -82,6 +83,8 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                 for key in node.attribute('annotations') if str(key) not in DEFERRED_BLOCK_KEYS)
         elif kind=='attribute':
             key=node.attribute('attr_key')
+            if key == SWIZZLE_ATTRIBUTE:
+                return ()  # Scoped coordinate metadata is consumed after body interpretation.
             if key == WS_SCOPE_ATTRIBUTE:
                 # Compiler role metadata, not a condition: TileLang emits
                 # value=0 here. The body's predicates define participation.
@@ -201,6 +204,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         status = 'interpreted'
         binding_output = None
         introduced_axis = None
+        cta_swizzle = None
         outgoing=current.expression_context.fork()
         kind = node.kind
         def wrapped(nested, excluded=()):
@@ -292,6 +296,9 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
                         children.append(body)
             else:
                 gaps = ('physical_binding_not_interpreted',)
+        elif kind == 'attribute' and node.attribute('attr_key') == SWIZZLE_ATTRIBUTE:
+            cta_swizzle, gaps = decode_swizzle(node)
+            children,outgoing = wrapped(_fork(current))
         elif kind == 'attribute' and node.attribute('attr_key') in ('tl.assume','warp_specialize',WS_SCOPE_ATTRIBUTE):
             children,outgoing = wrapped(_fork(current))
         elif kind == 'branch':
@@ -345,7 +352,7 @@ def interpret(tree, leaf, *, domain=None, classify_loop=None):
         return RecursiveNode(kind, node.source, current, tuple(children), products, path,
                              tuple(dict.fromkeys(gaps + domain_gaps(current))),measure,node,
                              interpretation_status=status,binding_output=binding_output,
-                             introduced_axis=introduced_axis),outgoing
+                             introduced_axis=introduced_axis,cta_swizzle=cta_swizzle),outgoing
 
     return visit(tree, initial, ())[0]
 

@@ -63,6 +63,18 @@ class CtaSwizzle:
 
 
 @dataclass(frozen=True)
+class CtaDispatch:
+    """Consumed launch mapping; order follows official normalized work axes."""
+
+    swizzle: CtaSwizzle
+    physical_grid: Tuple[int, int, int]
+    original_axes: Tuple[Tuple[str, str], ...]  # physical tag -> logical axis name
+    work_axes: Tuple[str, ...]
+    splits: Tuple[Tuple[str, Tuple[str, str, int]], ...]
+    order: Tuple[Tuple[int, ...], ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
 class StatementNode:
     """Structure and unevaluated facts; interpretation belongs to the visitor."""
 
@@ -182,6 +194,7 @@ class RecursiveNode:
     introduced_axis: Optional[ExecutionAxis] = field(default=None, compare=False)
     product_keys: Tuple[Tuple[int, int], ...] = ()
     event_ids: Tuple[int, ...] = ()
+    cta_swizzle: Optional[CtaSwizzle] = None
 
 
 @dataclass(frozen=True)
@@ -1544,6 +1557,7 @@ class Program:
     ordinary_interpretation: Optional["OrdinaryInterpretation"] = field(default=None, compare=False, repr=False)
     loop_occurrences: Tuple[LoopOccurrence, ...] = field(default=(), compare=False, repr=False)
     pending_source_effects: Optional[Tuple[Tuple[int, int], ...]] = field(default=None, compare=False)
+    cta_dispatch: Optional[CtaDispatch] = None
 
 
 @dataclass(frozen=True)

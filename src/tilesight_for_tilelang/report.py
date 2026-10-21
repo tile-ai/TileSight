@@ -72,6 +72,10 @@ def write_tables(payload: Dict[str, Any], directory: Path) -> List[Path]:
     out = [_csv(directory / "diagnoses.csv", ("kind", "status", "severity", "scope", "summary"),
                 ((d["kind"], d["status"], d["severity"], d["scope"], d["summary"]) for d in payload.get("diagnoses", ())))]
     progress = payload.get("analysis_progress") or {}
+    dispatch = (payload.get("program") or {}).get("cta_dispatch")
+    if dispatch:
+        out.append(_csv(directory / "cta_dispatch.csv", ("field", "value"),
+                        ((key, _schedule_value(value)) for key, value in dispatch.items())))
     if progress.get("source_structure"):
         out.append(_csv(directory / "source_progress.csv", ("source", "kind", "collection_state", "attributes"),
                         ((n["source"], n["kind"], n["collection_state"], json.dumps(n["attributes"]))
@@ -390,6 +394,8 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         trace = profile.tilesight.sight.perfetto.perfetto_trace(profile.result)
         if profile.emitted is not None:
             annotate_trace(trace, profile.result, profile.emitted)
+        if (payload.get("program") or {}).get("cta_dispatch"):
+            trace["adapter_cta_dispatch"] = payload["program"]["cta_dispatch"]
         _atomic_write(target / "trace.perfetto.json", json.dumps(trace))
         out["perfetto"] = target / "trace.perfetto.json"
     elif perfetto and (payload.get("analysis_progress") or {}).get("interruption"):
@@ -398,6 +404,8 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
             "displayTimeUnit": "ns",
             "adapter_analysis_progress": progress,
             "diagnostic_only": True,
+            **({"adapter_cta_dispatch": payload["program"]["cta_dispatch"]}
+               if (payload.get("program") or {}).get("cta_dispatch") else {}),
             "traceEvents": [
                 {"ph": "M", "name": "process_name", "pid": 1, "args": {"name": "Analysis diagnostics (not execution)"}},
                 {"ph": "i", "s": "g", "cat": "analysis.diagnostic", "name": "No complete execution timeline",
@@ -414,7 +422,7 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
             target / "tables" / (name + ".csv") for name in (
                 "diagnoses", "ops", "loops", "ordinary_dependencies", "ordinary_gaps",
                 "effects", "boundary_assumptions", "compiler_pipeline_schedules",
-                "source_progress", "analysis_gaps")}
+                "source_progress", "analysis_gaps", "cta_dispatch")}
         for obsolete in owned.difference(out.values()):
             if obsolete.is_file():
                 obsolete.unlink()

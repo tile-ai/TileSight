@@ -1,7 +1,8 @@
 # CTA Dispatch Mapping Consumption
 
-Status: implementation plan independently approved; checkpoint A implemented
-and independently code-reviewed. Public consumption remains incomplete.
+Status: checkpoints A and B implemented, independently code-reviewed and
+natively verified; original compiler-plan protocol failures remain a separate
+downstream slice.
 Parent: `legacy-refusal-inventory.md`. Candidate base: `820d8d2`.
 
 ## Observed failure, not an ignored annotation
@@ -125,6 +126,10 @@ existing structured source and interpreted occurrence metadata:
   information and official launch context must agree before emitting a
   cluster-aware mapping. A cluster path without that consumer stays explicitly
   incomplete; it is not approximated by a noncluster permutation.
+  Preserve the presence of `cluster_dims` separately from its tuple value:
+  explicit `(1, 1, 1)` still selects the WithCluster CUDA template, whose signed
+  intermediate arithmetic differs from the noncluster template. This slice
+  consumes only an explicitly captured noncluster launch.
 
 This slice implements the two noncluster row/column mechanisms and the complete
 normalization/emission path for them. Cluster-aware launch integration is a
@@ -213,3 +218,42 @@ scope, device-grid or cluster acceptance.
   header and its hash, independently ran all 65 geometry tests (0.39 s), and
   inspected the native 135-test XML with no skips or failures. Caller search
   confirmed the helper has not yet changed any public admission or emission.
+
+## Checkpoint B evidence
+
+The recursive interpreter now retains the scoped CTA mapping fact. One shared
+projection validates its launch scope and final physical XYZ, normalizes split
+axes, and supplies the same logical-coordinate sequence to work grouping and
+the official `ExplicitOrder` mapper. Model and joint paths preserve this field;
+JSON, HTML, CSV and Perfetto carry a compact dispatch summary. No new pipeline
+events are fabricated for report presentation.
+
+The actual native swizzled-copy integration test inspects the official cache
+consumer's `CacheProblem` traversal, not only adapter metadata. It also runs
+joint frequency feedback and emits both report bundles. Unit fixtures are not
+replacement catalog cases and do not increase the catalog coverage count.
+
+- Native R3: 125 passed in 10.87 s, no failures or skips; geometry, source
+  projection, recursive context and shared contracts.
+- Native R4: 195 passed in 226.40 s, no failures or skips, including all four
+  primary examples, their work/protocol digests, fixed-residency timing and
+  public report output. Candidate `/tmp/cta-swizzle-b-r4.cYSfHx`,
+  `swizzle-wiring-regression.xml` and `.log`.
+- Independent code review identified a missing distinction between absent
+  cluster metadata and explicit unit clusters. `DeviceFacts.cluster_launch`
+  now preserves that source fact. The reviewer rechecked the fix and returned
+  PASS. Final native R5 revalidation: 199 passed in 227.89 s, no failures or
+  skips, including the four additional capture/projection cases and the same
+  four-example work, protocol, timing and report assertions. Candidate:
+  `/tmp/cta-swizzle-b-r5.Rd8Lm7`, `swizzle-wiring-regression-r5.xml` and `.log`.
+- Final local geometry/contracts/report tests: 74 passed in 0.57 s. This
+  supplements, rather than substitutes for, the native compiler/backend run.
+- Original 17 compiler-plan tests: 8 passed, 9 failed in 21.33 s. The swizzle
+  attribute no longer causes their refusal. The remaining mismatch is between
+  three plan statements and four retained events (the fourth is the body
+  sequence container). See `compiler-plan-occurrence-binding-plan.md` for the
+  separate reviewed-before-implementation repair. The negative tests must be
+  rerun after binding is fixed; their present pass can mask intended checks.
+
+Neither two restored catalog results nor a new full-catalog success count is
+claimed here. Final unchanged 273-case and full-suite acceptance remain open.

@@ -526,7 +526,7 @@ def _apply_splits(items: List[Any], splits: Dict[str, Tuple[str, str, int]]) -> 
             if a.projection is not None else a for a in op.accesses)
 
 
-def prepare_program(capture: Capture, walker: _Walker, walked) -> Program:
+def prepare_program(capture: Capture, walker: _Walker, walked, *, cta_swizzle=None) -> Program:
     if walker.thread_extent is None:
         raise Refusal("LAUNCH_UNSUPPORTED", "no threadIdx.x binding in the planned kernel")
     if walker.thread_extent != capture.device.threads[0]:
@@ -567,7 +567,14 @@ def prepare_program(capture: Capture, walker: _Walker, walked) -> Program:
                 collect(node.prologue + node.body + node.epilogue)
 
     collect(items)
-    groups, order_runs = walker.work_units(varying) if varying else ((), ())
+    dispatch, coordinates = None, None
+    if cta_swizzle is not None:
+        from .dispatch_projection import project_dispatch
+        dispatch, coordinates = project_dispatch(cta_swizzle, capture, walker, grid)
+        walker.notes.append("CTA dispatch uses TileLang %s(panel_width=%d), source %s; "
+                            "logical coordinates feed the official ExplicitOrder cache traversal and work groups."
+                            % (cta_swizzle.mechanism, cta_swizzle.panel_width, cta_swizzle.source.node_id))
+    groups, order_runs = walker.work_units(varying, coordinates=coordinates) if varying else ((), ())
     if varying:
         walker.notes.append("trip counts vary with the CTA (%s): %d work groups"
                             % (", ".join("%s = %s" % (l.name, l.trips) for l in varying), len(groups)))
@@ -580,4 +587,4 @@ def prepare_program(capture: Capture, walker: _Walker, walked) -> Program:
                    barrier_declarations=tuple(walker._events().declarations),
                    reroll_candidates=tuple(walker.reroll_candidates),
                    source_product_bindings=walker._events().bindings(items),
-                   loop_occurrences=tuple(getattr(walker, "loop_occurrences", ())))
+                   loop_occurrences=tuple(getattr(walker, "loop_occurrences", ())), cta_dispatch=dispatch)

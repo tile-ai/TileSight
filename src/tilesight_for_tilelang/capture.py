@@ -36,6 +36,8 @@ class DeviceFacts:
     threads: Tuple[int, int, int]  # threadIdx.x/y/z
     dynamic_shared_bytes: Optional[int]
     mechanisms: Tuple[str, ...]    # instruction families seen in the generated source
+    cluster: Optional[Tuple[int, int, int]] = None  # None means not captured, not noncluster
+    cluster_launch: Optional[bool] = None  # Explicit unit clusters also select a different CUDA template.
 
     @property
     def thread_count(self) -> int:
@@ -120,6 +122,8 @@ def _device_facts(artifact: Any) -> DeviceFacts:
         threads=threads,  # type: ignore[arg-type]
         dynamic_shared_bytes=None if dyn is None else int(dyn),
         mechanisms=mechanisms,
+        cluster=tuple(int(n) for n in func.attrs["cluster_dims"]) if "cluster_dims" in func.attrs else (1, 1, 1),
+        cluster_launch="cluster_dims" in func.attrs,
     )
 
 

@@ -42,6 +42,7 @@ class RecursiveProgramInput:
     pending_effects: tuple = ()
     bindings: tuple = ()
     metadata: tuple = ()
+    cta_swizzle: object = None
 
     def protocol_gaps(self, emitted):
         """Pending synchronization is closed only by actual target coverage."""
@@ -61,7 +62,7 @@ class RecursiveProgramInput:
         vocabulary.loop_occurrences = list(self.loop_occurrences)
         vocabulary.ws = (any(role is not None for role, _ in self.walked)
                          or any(m.name == WS_SCOPE_ATTRIBUTE for m in self.metadata))
-        program = prepare_program(capture, vocabulary, list(self.walked))
+        program = prepare_program(capture, vocabulary, list(self.walked), cta_swizzle=self.cta_swizzle)
         program.pending_source_effects = self.pending_effects
         if any(m.name == "layout_map" for m in self.metadata):
             program.notes.append("Source layout_map retained as physical-layout metadata; "
@@ -259,9 +260,15 @@ def lower_program(source, aggregation, adapter):
     tags = tuple((a.variable, tag) for tag, a in axes.items() if tag.startswith("blockIdx."))
     if not grid:
         gaps.append("recursive_launch_grid_missing")
+    from .dispatch_projection import select_dispatch
+    swizzle, dispatch_gaps = select_dispatch(visited, axes)
+    gaps.extend(dispatch_gaps)
+    if swizzle is not None and not dispatch_gaps:
+        metadata.append(MetadataConsumption(swizzle.source, "threadblock_swizzle_pattern",
+                                            "launch_coordinate_scope_selected"))
     return RecursiveProgramInput(walked, tuple(consumed), tuple(ledger), tuple(loops),
                                  grid, tags, thread, tuple(dict.fromkeys(gaps)), tuple(pending_effects),
-                                 bindings, tuple(metadata))
+                                 bindings, tuple(metadata), swizzle)
 
 
 def _consumable_selector(node):

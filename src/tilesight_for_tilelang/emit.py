@@ -23,8 +23,10 @@ def emit_program(program: Program, sight: Any, *, residency: Any = "auto", mecha
     if progress is not None:
         progress.enter("target_emission")
     choices = copy_mechanisms(program, mechanisms)
+    dispatch = (sight.ExplicitOrder(program.cta_dispatch.order, label="tilelang_cta_swizzle")
+                if program.cta_dispatch is not None else "linear_block_id")
     kb = sight.KernelBuilder("main", grid=dict(program.grid), threads=program.threads, residency=residency,
-                             metadata=dict(metadata or {}))
+                             dispatch_order=dispatch, metadata=dict(metadata or {}))
     tiles = sight.tiles
     tensors = {name: kb.tensor(name, t.shape, t.dtype) for name, t in program.tensors.items()}
     refs: Dict[str, Any] = {}

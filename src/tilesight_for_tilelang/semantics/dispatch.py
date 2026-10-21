@@ -15,6 +15,23 @@ COLUMN = "rasterization2DColumn"
 _UINT_MAX = (1 << 32) - 1
 _INT_MAX = (1 << 31) - 1
 Coordinate = Tuple[int, int, int]
+SWIZZLE_ATTRIBUTE = "threadblock_swizzle_pattern"
+
+
+def decode_swizzle(node):
+    """Decode the compiler tuple once; the recursive node retains the result."""
+    from tilelang import tvm
+    t = tvm.tirx
+    value = node.attribute("value")
+    if (not isinstance(value, t.Call) or
+            getattr(value.op, "name", "") not in ("tir.tvm_tuple", "tirx.tvm_tuple") or
+            len(value.args) < 2 or not isinstance(value.args[0], t.StringImm) or
+            not isinstance(value.args[1], t.IntImm)):
+        return None, ("cta_swizzle_tuple_not_interpreted",)
+    spec = CtaSwizzle(str(value.args[0].value), int(value.args[1]), node.source)
+    # Geometry-independent checks share the exact same mechanism/panel rules.
+    gap = swizzle_gap(spec, (1, 1, 1))
+    return spec, (gap,) if gap else ()
 
 
 def swizzle_gap(spec: CtaSwizzle, grid: Coordinate) -> str | None:
@@ -92,3 +109,16 @@ def swizzle_coordinates(spec: CtaSwizzle, grid: Coordinate) -> Iterator[Coordina
         for y in range(gy):
             for x in range(gx):
                 yield _coordinate(spec, grid, (x, y, z), geometry)
+
+
+def dispatch_payload(dispatch):
+    """Compact, public evidence; full permutations remain in the target IR."""
+    if dispatch is None:
+        return None
+    return {"mapper": "explicit_order", "mechanism": dispatch.swizzle.mechanism,
+            "panel_width": dispatch.swizzle.panel_width,
+            "source": dispatch.swizzle.source.node_id, "scope": "launch",
+            "physical_grid": list(dispatch.physical_grid),
+            "original_axes": dict(dispatch.original_axes), "work_axes": list(dispatch.work_axes),
+            "splits": {name: list(parts) for name, parts in dispatch.splits},
+            "coordinate_count": len(dispatch.order)}

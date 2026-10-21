@@ -138,7 +138,8 @@ class AnalysisProgress:
         self.interpretations["projection"] = {
             "gaps": fact(lowered.gaps), "products": fact(lowered.product_keys),
             "pending_effects": fact(lowered.pending_effects),
-            "structural_events": fact(lowered.events), "metadata": fact(lowered.metadata)}
+            "structural_events": fact(lowered.events), "metadata": fact(lowered.metadata),
+            "cta_swizzle": fact(lowered.cta_swizzle)}
 
     def target_snapshot(self, **values):
         self.target.update(fact(values))

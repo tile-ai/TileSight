@@ -78,6 +78,9 @@ def associate(profile: Profile, observation: Dict[str, Any]) -> List[str]:
         threads = int(dims["block"][0] * dims["block"][1] * dims["block"][2])
         if ctas != launch.physical_ctas:
             problems.append("grid of %d CTAs, model %d" % (ctas, launch.physical_ctas))
+        dispatch = profile.program.cta_dispatch
+        if dispatch is not None and tuple(dims["grid"]) != dispatch.physical_grid:
+            problems.append("physical XYZ grid %r, mapped model %r" % (tuple(dims["grid"]), dispatch.physical_grid))
         if threads != device.thread_count:
             problems.append("%d threads per CTA, model %d" % (threads, device.thread_count))
     dynamic = metric(observation, "smem_dynamic")

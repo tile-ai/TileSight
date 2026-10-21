@@ -123,6 +123,7 @@ def _comparison(profile: "Profile", payload: Dict[str, Any]) -> List[Dict[str, A
 
 def _program_payload(program: Program) -> Dict[str, Any]:
     from .semantics.accesses import access_payload, participation_payload
+    from .semantics.dispatch import dispatch_payload
     def item(x: Any) -> Dict[str, Any]:
         if isinstance(x, LoopN):
             return {"loop": x.name, "trips": x.trips if isinstance(x.trips, int) else str(x.trips), "stages": x.stages,
@@ -155,6 +156,7 @@ def _program_payload(program: Program) -> Dict[str, Any]:
                     "loop": op.initialization.loop.node_id, "predicate": op.initialization.predicate,
                     "rule": op.initialization.rule}}
     return {
+        **({"cta_dispatch": dispatch_payload(program.cta_dispatch)} if program.cta_dispatch is not None else {}),
         "tensors": {n: {"shape": list(t.shape), "dtype": t.dtype, "source": t.source,
                         "view": None if t.view is None else list(t.view)} for n, t in program.tensors.items()},
         "buffers": {n: {"storage": b.storage, "shape": list(b.shape), "dtype": b.dtype, "slots": b.slots,
