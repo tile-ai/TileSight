@@ -50,6 +50,19 @@ class SourceRef:
 
 
 @dataclass(frozen=True)
+class CtaSwizzle:
+    """A lexical TileLang dispatch attribute, not yet a launch-wide mapper.
+
+    A decoded fact does not imply that its scope or integer geometry has been
+    consumed. Source identity is retained through later projection.
+    """
+
+    mechanism: str
+    panel_width: int
+    source: SourceRef
+
+
+@dataclass(frozen=True)
 class StatementNode:
     """Structure and unevaluated facts; interpretation belongs to the visitor."""
 
