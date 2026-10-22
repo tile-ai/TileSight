@@ -42,7 +42,9 @@ def write_csv(results, path: Path) -> None:
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow(("case_id", "op", "kernel", "status", "estimate_us", "resident_ctas_per_sm", "refusal_code",
-                         "refusal", "source_semantics_complete", "source_limitations"))
+                         "refusal", "source_semantics_complete", "source_limitations", "analysis_scope",
+                         "structure_execution", "structure_coverage", "workload_execution", "workload_coverage",
+                         "workload_diagnostics", "inherited_context_findings", "report_status"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -52,7 +54,16 @@ def write_csv(results, path: Path) -> None:
                              "" if r.get("estimate_us") is None else "%.3f" % r["estimate_us"], r.get("residency", ""),
                              problem.get("code") or problem.get("type") or "", message.replace("\n", " ")[:300],
                              'not_assessed' if complete is None else str(complete).lower(),
-                             json.dumps(coverage.get('limitations', []), ensure_ascii=False)))
+                             json.dumps(coverage.get('limitations', []), ensure_ascii=False),
+                             r.get('analysis_scope', 'model'),
+                             (r.get('passes') or {}).get('structure', {}).get('execution_status', 'not_observed'),
+                             (r.get('structure') or {}).get('coverage_status', 'not_assessed'),
+                             (r.get('passes') or {}).get('workload', {}).get('execution_status', 'not_observed'),
+                             (r.get('workload') or {}).get('coverage_status', 'not_assessed'),
+                             json.dumps((r.get('workload') or {}).get('diagnostic_codes', {})),
+                             json.dumps({'structure_issues': (r.get('structure') or {}).get('issues', []),
+                                         'input_issues': r.get('input_issues', [])}, ensure_ascii=False),
+                             r.get('report_status', 'not_observed')))
 
 
 def find_case(case_id: str):
@@ -91,6 +102,8 @@ def model_worker(args) -> int:
             result['passes'] = payload['passes']
             result['structure'] = (payload.get('structure') or {}).get('summary')
             result['input_issues'] = (payload.get('structure') or {}).get('input_issues', [])
+            if stop_after == 'workload':
+                result['workload'] = (payload.get('workload') or {}).get('summary')
         if profile.estimate is not None:
             result["estimate_us"] = profile.estimate.kernel_body_s * 1e6
             result["residency"] = profile.estimate.residency
@@ -138,6 +151,31 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
 
 
 def coverage_summary(results, stop_after=None):
+    if stop_after == 'workload':
+        outcomes, reasons, inherited = collections.Counter(), collections.Counter(), collections.Counter()
+        for row in results:
+            passes, work = row.get('passes') or {}, row.get('workload') or {}
+            if passes.get('workload', {}).get('execution_status') == 'completed':
+                outcome = 'workload_' + work.get('coverage_status', 'unknown')
+                reasons.update(work.get('diagnostic_codes', {}).keys())
+                if work.get('unresolved_quantity_count'):
+                    reasons['unresolved_quantity'] += 1
+            else:
+                failed = next((s for s in ('entry', 'capture', 'structure', 'workload')
+                               if passes.get(s, {}).get('execution_status') == 'failed'), None)
+                outcome = ('entry_or_capture_failed' if failed in ('entry', 'capture') or row.get('stage') in ('case', 'build')
+                           else failed + '_failed' if failed else
+                           'timeout' if row.get('stage') == 'timeout' else 'worker_or_stage_unknown')
+                problem = row.get('refusal') or row.get('error') or {}
+                reasons[problem.get('code') or problem.get('type') or outcome] += 1
+            outcomes[outcome] += 1
+            inherited.update(set(i['reason'] for i in (row.get('structure') or {}).get('issues', [])))
+            inherited.update(set(i['code'] for i in row.get('input_issues', [])))
+        return {'cases': len(results), 'analysis_scope': 'workload', 'scope': 'per_invocation',
+                'outcomes': dict(outcomes), 'local_or_execution_reasons': dict(reasons.most_common()),
+                'inherited_context_reasons': dict(inherited.most_common()),
+                'report_failures': sum(r.get('report_status') == 'failed' for r in results),
+                'status': dict(collections.Counter(r['status'] for r in results))}
     if stop_after == 'structure':
         outcomes, reasons = collections.Counter(), collections.Counter()
         for row in results:
@@ -217,6 +255,8 @@ def coverage(args) -> int:
     summary = coverage_summary(results, stop_after)
     if stop_after == 'structure':
         write_structure_ledger(results, args.output / 'coverage.md', summary)
+    elif stop_after == 'workload':
+        write_workload_ledger(results, args.output / 'coverage.md', summary)
     checkpoint('finished')
     print(json.dumps(summary, indent=1))
     return 0
@@ -248,6 +288,32 @@ def write_structure_ledger(results, path, summary):
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
+def write_workload_ledger(results, path, summary):
+    def cell(value):
+        return str(value).replace('|', '\\|').replace('\n', ' ')
+    lines = ['# TileOps single-operation workload scan', '',
+             'Per-invocation facts only; no aggregate work or latency requested.', '',
+             '```json', json.dumps(summary, indent=2), '```', '',
+             '| Op | Case | Entry | Capture | Structure execution / coverage | Workload execution / coverage | Local findings | Inherited findings | Report |',
+             '| --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    for row in results:
+        passes, structure, work = row.get('passes') or {}, row.get('structure') or {}, row.get('workload') or {}
+        def execution(stage):
+            return passes.get(stage, {}).get('execution_status', 'not_observed')
+        inherited = [i['reason'] for i in structure.get('issues', [])] + [i['code'] for i in row.get('input_issues', [])]
+        local = dict(work.get('diagnostic_codes', {}))
+        if work.get('unresolved_quantity_count'):
+            local['unresolved_quantities'] = work['unresolved_quantity_count']
+        problem = row.get('refusal') or row.get('error')
+        if problem:
+            local['execution_problem'] = problem
+        lines.append('| ' + ' | '.join(map(cell, (row.get('op', ''), row['case_id'], execution('entry'), execution('capture'),
+            execution('structure') + ' / ' + structure.get('coverage_status', 'not_assessed'),
+            execution('workload') + ' / ' + work.get('coverage_status', 'not_assessed'),
+            json.dumps(local, ensure_ascii=False), '; '.join(sorted(set(inherited))), row.get('report_status', 'not_observed')))) + ' |')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("mode", choices=("list", "check", "model", "coverage", "_model"))
@@ -256,7 +322,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=900)
-    parser.add_argument('--stop-after', choices=('structure',))
+    parser.add_argument('--stop-after', choices=('structure', 'workload'))
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.mode == "list":
@@ -278,7 +344,8 @@ def main(argv=None) -> int:
             parser.error("model needs exactly one --case")
         result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout, args.stop_after)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error",
-                                                   "source_coverage", "passes", "structure")}, default=str))
+                                                   "source_coverage", "passes", "structure", "analysis_scope",
+                                                   "workload", "input_issues", "report_status")}, default=str))
         return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
     return coverage(args)
 

@@ -4,6 +4,13 @@ Date: 2026-10-21. Status: independently reviewed design (PASS for the current
 entry/P0a/P0b milestone), with the staged entry implemented. Later checkpoints require
 their own implementation-plan and code reviews.
 
+Current checkpoint (2026-10-22): structure/issuer/shared-access and single-operation
+workload stages are implemented and validated. The completed 273-case workload
+scan and remaining gaps are recorded in section 18.14 and
+[the capability ledger](recursive-capability-gaps.md#current-staged-checkpoint-2026-10-22).
+Earlier priorities below are historical sequencing. The next milestone is an
+independent dependency pass consuming StructureResult, not workload output.
+
 Design revision (2026-10-21): section 11 specifies separate context and workload
 interpreters over shared scoped expressions. It supersedes the coarse B/C plan
 in section 10 and clarifies the proposed P0/P1 boundary in section 3. Section 11
@@ -3021,3 +3028,637 @@ zero unavailable work, or hide upstream diagnostics in later pass reports.
 Continue with a separately reviewed workload-pass plan, then validate the four
 primary examples, elementwise, and the same fixed catalog. Summarize new scan
 findings before any repair.
+
+## 18. Workload pass: implementation plan after structure acceptance
+
+Status: overall direction and C1a detailed plan independently reviewed PASS;
+C1b operation rules and C2/C3 retain their separate implementation reviews.
+Base commit: `6b2656a`. This section
+supersedes the earlier requirement that every structural diagnostic must be
+resolved before Stage II. The accepted structure stage remains immutable during
+this slice; its 17 limited cases are deferred, not reclassified as complete.
+
+### 18.1 Input, outputs, and ownership
+
+The workload pass consumes `StructureResult.normalized_root`, the existing
+`QueryIndex`, contextual snapshots, and issuer bindings. It must not invoke
+`Walker._stmt`, reconstruct control flow from a flattened operation list, solve
+dependencies/barriers, assign hardware resources, or call TileSight.
+
+Use a small `semantics/workload/` package with `operations.py` (local decoding),
+`queries.py` (root selection), `aggregate.py` (recursive counts), and `pass_.py`
+(orchestration/report projection). Public immutable contracts remain in
+`semantics/contracts.py`:
+
+- `OperationFact`: stable identity `(source, occurrence, expression_path)`,
+  operation family, context/issuer references, operand facts, synchronization
+  metadata, per-invocation quantities, and local diagnostics. One statement may
+  produce several facts; helper expressions are not independent tile operations.
+- `WorkQuantity`: metric and unit, formula, numeric value when available,
+  basis (`scalar_invocation` or `collective_invocation`), owned axes/group domain,
+  and status (`exact_numeric`, `exact_symbolic`, `runtime`, `unresolved`). Logical
+  read/write bytes retain memory scope and operand identity; they are not cache
+  transactions. An unknown quantity is never a numeric zero.
+- `ScopeWork`: source/context identity, typed aggregate expressions, child/leaf
+  references, local issues, and affected metrics. Aggregate forms are explicit
+  `Sum`, `Repeat`, `Choice`, or `DomainSum`, not strings used as solver inputs.
+- `WorkloadResult`: operation facts, scope summaries, independent query log,
+  local findings, and references to inherited structure findings. Coverage and
+  numeric availability are distinct, reported per metric and per subtree.
+
+The formulas are workload results, not replacement source expressions. Loop and
+thread symbols in the structure artifact remain unchanged. Initially report
+per-CTA formulas; a grid-wide total must explicitly integrate CTA coordinates,
+not multiply one sampled CTA by grid size. Kernel latency selection is deferred.
+
+### 18.2 C1: local operation facts and workload queries
+
+`extract_operations(structure)` visits each contextual occurrence once. Reuse
+the existing `operations.py` call classification and tile-family vocabulary.
+Move reusable local decoding/counting rules out of `analyze.py` callbacks into
+pure helpers where possible; do not copy the Walker or inherit its full-region,
+dependency, ring-binding, or hardware admission requirements.
+
+Register root demands before resolution: operation extents/dimensions, dtype
+widths, reduction axis/initialization flags, multiplicity-related loop bounds,
+and execution predicates. Scalar expression syntax is counted, not numerically
+executed. Do not recursively demand accumulator/data-result values merely to
+count arithmetic. A data value may be demanded only when it reaches one of the
+declared count/control roots, with the same shared resolver stopping rules.
+
+The index currently records whole statement operands. Add consumer-neutral
+subexpression-use projection identified by parent use and child path, preserving
+definition-time reference IDs; querying one size argument must not evaluate its
+entire enclosing tile call. The resolver already supports internal
+`query_use(..., child_path=())`: expose a default-empty `ExpressionQuery.child_path`
+and reuse that traversal, without cloning QueryUse or rebuilding references.
+Include the path in query identity and reports; invalid paths produce an explicit
+unresolved query diagnostic, never a fallback to evaluating the entire call.
+Buffer dimension metadata not already indexed must
+be captured at its declaration scope. No value lookup by display name, second
+definition registry, or workload-specific expression evaluator is allowed.
+
+Initial rule coverage targets GEMM, copy, fill, reduction, scalar/elementwise
+expressions, and explicit synchronization records. GEMM records `2*M*N*K`
+FLOPs per collective invocation. Reduction exposes its arithmetic convention
+(e.g. N-1 combines for a fresh N-element reduction, accumulation separately).
+Copy records source/destination logical element extents and dtype-sized bytes;
+tail validity and issued tile size are separate quantities when they differ.
+Scalar loads/stores and full/partial tiles do not require dependency overlap
+solving. Synchronization is retained as metadata/events, not invented FLOPs or
+an assumed zero latency. Unknown calls remain local operation gaps.
+
+Source arithmetic counting must not call `_count_ops` or `env.subst`: those
+currently combine value substitution, CSE, FMA fusion and engine assumptions.
+Count a binding RHS at its definition occurrence once; a consumer Var references
+the result and does not expand/recount that RHS. Distinguish eager `Select`
+operand evaluation from lazy `if_then_else` arm evaluation. Arithmetic FLOPs and
+operation-class counts have separate documented units; no hardware engine is
+chosen by the source work pass. Reuse the vocabulary, not the old fused pipeline.
+Address arithmetic is excluded from data FLOPs; if exposed later it must use a
+separate address-operation metric. Shuffle is counted per participating lane
+where appropriate, not automatically once per collective group. Unknown context
+retains operation candidates without asserting execution; a retained binding
+does not make syntactically countable RHS arithmetic unknown.
+
+Issuer identity is not independent collective-group cardinality. Each operation
+rule must declare its owned axes/group domain; unknown group multiplicity makes
+only the affected quantity unresolved. Neither the number of issuer IDs nor the
+number of member threads establishes independent collective invocations.
+
+First implementation checkpoint (C1a) is deliberately bounded: expose and test
+subexpression queries, request identities and report projection using the
+existing resolver. Test direct/aliased arguments, definition-time bindings,
+same-name variables, inactive sibling calls, protected loop coordinates, query
+form/context isolation, invalid paths and round-trip report fields. No operation
+extractor, source-counting convention, aggregation, or public stage cutover is
+introduced in C1a. Review its code and run native tests before proceeding to
+the per-family operation rules.
+
+### 18.3 C2: recursive aggregation
+
+`aggregate_work(structure, operations)` follows the accepted tree:
+
+- Sequence sums executed work; it does not infer execution-time serialization.
+- Loop sums a per-iteration formula over the captured range. Constant work uses
+  multiplication; dependent/nested ranges retain `DomainSum` unless supported
+  arithmetic resolves them exactly. Do not sample k=0 or enumerate tensor data.
+- Branch uses the captured predicate. Known conditions select the live arm;
+  symbolic conditions retain `Choice`/guarded sums. A loop-dependent condition
+  remains inside the loop sum. Missing runtime values do not justify summing both
+  mutually exclusive arms or using a default maximum-arm value.
+- Physical participation refines the counting domain. Scalar per-thread work
+  counts participants; collective work counts independent groups, not member
+  threads. Each metric records axes already included in its invocation size.
+  Logical tile lanes and physical thread distribution must not multiply twice.
+- WS reuses ordinary recursion inside each role and sums executing role work.
+  Common operations count once. Distinct role IDs alone neither duplicate work
+  nor imply parallel timing; no barrier/round dependency solve occurs here.
+- Inactive nodes contribute exact zero due to proved inactivity. Unknown nodes
+  contribute a named unknown term; known siblings remain separately available.
+
+Bounds, predicates and group ownership unresolved by current rules remain local
+findings. The workload pass must not opportunistically repair the deferred
+structure/query cases to improve this scan.
+
+### 18.4 C3: public stage and migration
+
+Expose `stop_after="workload"` in the API, example runner, case runner and
+background scanner. Use the same capture/structure artifacts in sequence and
+serialize recorded facts only. Add a workload report section in JSON and human
+reports, listing quantities, source/issuer links, counting basis, formulas and
+local/inherited findings. Dependencies, Program, and latency remain `not_run`.
+No `structure.coverage_status == complete` prerequisite is introduced.
+
+Keep the existing end-to-end route unchanged until this independent pass is
+validated. Label that route as not yet migrated, not as an oracle for the new
+pass. Later pipeline integration must replace duplicate legacy workload owners
+and consume these facts, rather than maintain two permanent implementations.
+Do not remove dependency logic merely because it shares old work helpers.
+
+### 18.5 Acceptance and checkpoints
+
+Obtain independent plan review before implementation and code review after
+each C1/C2/C3 slice. Tests must cover source/occurrence identity, per-metric
+unknown propagation, direct/aliased size roots, no eager tensor-value execution,
+symbolic loop preservation, partial/scalar/full accesses, both branch/loop
+nestings, overlapping predicates without double counting, zero/one/many trips,
+thread subsets, collective vs scalar work, WS/common work, and dtype byte units.
+Use hand-computed counts, not old/new-parser agreement as the correctness test.
+
+Before the catalog scan: validate GEMM, GQA, GELU and Sum (new pass counts and
+unchanged existing end-to-end assertions), then an elementwise smoke. Finally
+scan the fixed 273 cases at the workload stage. Verify every eligible source
+occurrence is accounted for, issues are local and visible, and downstream stages
+did not execute. A completed scan with diagnosed limits is an acceptable
+checkpoint; unknown work is not silently considered complete. Summarize results
+and discuss any new failures before repair. Commit only reviewed/validated
+checkpoints; do not change case inputs or kernels to manufacture success.
+
+### 18.6 C1a implementation checkpoint
+
+The shared query contract now accepts an optional child path, preserving the
+original operand/reference/definition identities. Invalid paths produce a local
+diagnostic; empty paths retain existing behavior and query identity. Paths are
+included in query identities and report records. This adds no operation-work
+extractor, aggregation, or public workload stage.
+
+Independent static code review passed; its additional multi-level positive test
+was included before native validation. Frozen candidate:
+`/data/home/ang.gao/development/workload-c1a.vg4bxj/repo`.
+Archive SHA256:
+`eb3af0f939f41d31c8c51ed4fb217f2718468e80aa7683b032d1eb1c2790cf80`.
+Shared/query/structure tests: **388 passed, 1 known xfailed, 12 primary cases
+deselected**, 30.66 s. Primary structural checks: **12 passed**, 31.82 s.
+Primary end-to-end checks: **8 passed**, 163.49 s, using the unchanged latency,
+launch, roles, barriers and workload regression assertions. No source or test
+changes were made after this candidate was frozen. This bounded checkpoint does
+not claim workload-pass coverage; the C1/C2/C3 catalog acceptance remains pending.
+
+### 18.7 C1b: explicit reduction and scalar-expression work
+
+Status: plan and implementation independently reviewed; frozen native validation
+is recorded below. This implements the user's
+explicit-reduction versus scalar-expression distinction, not implicit reduction
+recognition, aggregate workload, or the new public stage.
+
+Add immutable `LocalWorkQuantity`, `OperationFact`, and `OperationWorkResult` to
+the centralized contracts. An operation fact owns source, normalized occurrence,
+expression path, context/issuer reference, execution status, explicit local
+guard/predicate paths (including arm polarity), family, name,
+quantities, and local diagnostics. Quantity fields are metric, unit, formula,
+availability, basis, optional buffer identity/scope, and internally covered axes.
+The result holds operations, inherited issues, and the workload query log.
+Report projection is pure and JSON-compatible. Candidate facts under inactive
+or unknown contexts keep that status; numeric single-invocation work is not a
+claim that the operation executes.
+
+`semantics/workload/operations.py::extract_operation_work(structure)` recursively
+visits the accepted ContextNode tree without altering it. It obtains issuer
+bindings by occurrence, not actor-name guesses. Count standalone binding RHS,
+store RHS/store, and evaluated expressions; every binding occurrence includes
+its RHS (including body-bearing LetStmt), followed by normal body traversal.
+Loop/branch headers and address
+arithmetic are control/metadata, excluded from these local data-work metrics.
+Scalar Var references never expand definitions for counting.
+
+1. Explicit `tl.tileop.reduce` is recognized by the central TILE_FAMILIES table.
+   Query only region extents, reducer name, axis and clear flag through the
+   existing index/resolver with protected scope axes. Decode region wrappers as
+   metadata, never as reads of their pointer argument. No buffer layout or
+   dependency admission is consulted. Each invocation reports logical reads,
+   writes, combine count, optional absolute-value operations, and sum FLOPs for
+   floating types. R is the original region extent at the reduction axis; O is
+   the product of the other original region extents, including unit dimensions.
+   Out-of-range axes, negative extents, or unverified/mismatched destination
+   cardinality prevent exact combine counts; independently known source and
+   destination access amounts remain available. O=0 has no output work. For
+   R=0 and O>0, clear still writes O identities (no combines); accumulation
+   retains the accumulator with zero combines and uses the documented logical
+   read/write convention, not a claim about optimized machine instructions.
+   For reduction length R and output cardinality O, a fresh
+   reduction uses `O*max(R-1,0)` combines; accumulation uses `O*R`, with separate
+   accumulator reads. The rule describes algorithmic work, not lowered shuffle
+   or synchronization instruction counts. The scalar invocation case `R=1`
+   and the valid zero-work cases require explicit tests.
+2. Ordinary scalar expression nodes use source syntax: Add/Sub/Mul/Div/etc.,
+   registered pure/math/shuffle calls, BufferLoad and BufferStore. Record one
+   fact per expression occurrence, without CSE, FMA inference, `env.subst`, or
+   executing scalar data. Basic floating Add/Sub/Mul/Div contribute one FLOP
+   per scalar lane; comparisons/SFU/integer operations use operation counts,
+   not arbitrary FLOP equivalents. Vector widths are explicit; unsupported
+   widths are local unknown quantities. Reads/writes are logical dtype-sized
+   bytes with scope/operand identity, not unique-address or cache counts.
+3. Eager Select counts both value expressions and its condition. Lazy
+   `tirx.if_then_else` records then/else expression facts with local guard-path
+   references; it does not add both arms into an unconditional total. Predicated
+   accesses retain their predicate reference. No lazy guard is evaluated here.
+4. `acc[0] = acc[0] + A[k]` remains ordinary scalar work, including its read and
+   write facts. No `_combiner`, recurrence, overlap, or implicit reduction pass
+   is called. The later structure reducer supplies K invocations.
+5. Explicit synchronization/register-control calls remain identified event
+   facts without arithmetic work/latency assumptions. Other tile families are
+   retained as `operation_rule_pending` until their own small rules land; do
+   not recurse through their metadata as scalar math. Unknown scalar calls
+   remain local gaps; preserve identifiable argument work without claiming
+   unknown execution/evaluation semantics are fully known. Such argument facts
+   carry an explicit unknown-call-evaluation guard through report serialization.
+
+Reuse source identity and pure vocabulary classification only. Workload root
+queries reuse the original index and restored contextual scratch; no second
+symbol table, control traversal, or value interpreter. Add one query/report
+helper under workload if needed, not a new general framework.
+
+Validate with hand-computed local facts: explicit sum/max/min/abssum, clear vs
+accumulate, scalar source/target, symbolic bounds, same-name bindings, dtype
+widths, lazy vs eager arms, duplicate syntactic expressions, alias RHS counted
+once, hand-written accumulation, inactive/unknown contexts, inherited structure
+issues and unknown operation siblings. Test that the extractor never calls
+legacy Walker, `_count_ops`, dependencies, or backend. Native validation includes
+shared/query/structure regressions and the four unchanged example end-to-end
+checks. Full-catalog workload acceptance remains at C3; C1b reports pending tile
+families honestly and is not a coverage claim. Code review precedes frozen
+validation; report failures rather than repairing the acceptance candidate.
+
+### 18.8 C1b implementation checkpoint
+
+`semantics/workload/operations.py` now produces occurrence-owned local operation
+facts and a detached JSON report. Explicit reductions retain the original axis
+and region cardinalities. Scalar expressions are counted from syntax without
+expanding Var uses, inferring FMA/CSE, or executing tensor values. Handwritten
+accumulation stays scalar. Loop/thread multiplicities and conditional selection
+remain the responsibility of the next aggregation stage.
+
+Independent review required two corrections before freezing: retained symbolic
+extents must pass the shared finite-width arithmetic safety check before a
+nonnegative proof, and report projection must normalize all fields through the
+existing `fact` helper. Tests cover both, including an overflowing intermediate
+hidden by algebraic cancellation and recursive exact-builtin JSON checks.
+Quantities have identity equality, not partial value equality that ignores their
+formula. The pinned TIRx IfThenElse fixture supplies its explicit else argument.
+The production revision passed independent static review before native testing.
+
+Frozen candidate: `/data/home/ang.gao/development/workload-c1b.wzUlni/repo`.
+Archive SHA256:
+`b162471d88debb19e9a539ef92114d08a1671cdd47e20f32cae00e1660f98807`.
+Shared/query/structure/local-work tests: **423 passed, 1 known xfailed**, 29.89 s.
+Primary structure tests: **12 passed**, 29.24 s. Primary end-to-end validation:
+**8 passed**, 213.22 s. The unchanged regression assertions cover GEMM, GQA,
+GELU and Sum latency, launch configuration, roles, barriers and workload-related
+environment facts. Latency reference values remain 1399.526, 448.343, 67.970 and
+36.049 microseconds respectively (relative tolerance 1e-4); these are model
+regression references, not accuracy claims. No source or test changes were made
+after this candidate was frozen. All three native stages exited successfully.
+
+This slice deliberately has no public workload-stage entry or aggregate totals.
+Other tile families remain explicitly pending. It does not change the existing
+model/backend path or claim a full-catalog workload acceptance.
+
+### 18.9 C1c: remaining single-invocation tile rules
+
+User clarification: per-operation work is the immediate deliverable. Do not
+make recursive loop/branch/thread aggregation a prerequisite of this stage.
+Keep context/issuer references and protected iteration variables; do not replay
+control flow, multiply by loop trips/threads, or rebuild dependency relations.
+The C2 aggregation design remains separate, not part of this implementation.
+
+Scope: add GEMM, copy and fill to the same local extractor and report. Reuse a
+small region decoder for reduction and the new rules. It reads the original
+region wrapper and resolves only extents through indexed child-path queries.
+Direct scalar BufferLoad operands have one element per original dimension.
+Vector-indexed BufferLoad/Ramp/Broadcast regions remain local unsupported region
+forms; they are not treated as one cell. Scalar-coordinate vector-typed cells
+retain their own dtype lane width.
+It does not evaluate the region's pointer load, data values, strides or indices.
+Unsupported region forms keep local diagnostics and independent quantities.
+
+Pinned TileLang sources inspected on the validation host:
+`tilelang/language/gemm_op.py::_gemm_impl` emits 19 arguments: A/B/C regions,
+transpose flags at 3/4, M/N/K at 5/6/7, policy at 8, clear at 9, stride/offset/
+packing/wait/barrier/C coordinates thereafter. `language.copy` normalizes two
+regions; `language.fill` emits a destination region and fill value. Use this
+call contract, not the old Walker's layout, full-buffer or dependency admission.
+Native registry inspection confirms `gemm` and `wgmma_gemm`. The legacy vocabulary
+also contains `gemm_py`, but it is not registered in this pinned compiler; do not
+invent its ABI from the family name. Retain `gemm_call_schema_unverified` if met.
+
+- GEMM: query M/N/K and retain transpose/clear attributes and the exact call
+  spelling. Count `2*M*N*K` floating operations per declared matrix invocation,
+  with nonnegative, integer-safe dimensions. Integer GEMM uses a separate
+  arithmetic-operation count, not floating FLOPs. A/B declared reads and C
+  declared writes are region-sized; C's declared read is zero for clear=true,
+  region-sized for clear=false, or an explicit symbolic choice for symbolic
+  clear. An exact symbolic selector must be a safe scalar bool or a safe integer
+  expression proved to lie in {0,1}; retain its typed AST. Runtime/unresolved
+  placeholders, constants such as 2 and unsafe flags make only C reads unknown.
+  Do not execute the accumulator or infer its initialization from order.
+  Unknown flags do not invalidate independently known matrix dimensions.
+  Classify arithmetic from all A/B/C types: scalar floating inputs/accumulator
+  yield FLOPs, scalar integer inputs/accumulator yield arithmetic-operation
+  counts; mixed integer/floating, unknown or vector types remain unclassified.
+  Multi-CTA annotations retain a local group-accounting limitation; do not claim
+  per-CTA apportionment. No engine selection or hardware pricing.
+- Copy: all three registered spellings share the region-sized rule. Record each
+  side independently using its own dtype, including type-converting copies,
+  partial regions and scalar operands. Report `declared_read_bytes` and
+  `declared_write_bytes`, never physical traffic or bounds-clipped effective
+  accesses. Different source/destination extents retain a local range-selection
+  diagnostic rather than assuming broadcasting or inventing iteration space.
+  Effective tail masking/clipping is explicitly not evaluated in this slice;
+  retain the original operation reference for the later access analysis.
+- Fill: report declared destination elements and write bytes. Do not query the
+  fill value or count pointer metadata as reads. No FLOPs are invented for a
+  constant assignment.
+
+Add optional immutable attributes to OperationFact for rule parameters and
+measurement interpretation; serialize through the existing detached `fact`
+projection. Mathematical products and symbolic clear choices use LocalWorkFormula,
+not finite-width source arithmetic. Keep existing reduction/scalar quantities
+unchanged. Validate arity locally, with no global rejection of other operations.
+
+Tests: known hand counts, all registered spellings, transpose and clear flags,
+symbolic dimensions retaining loop coordinates, zero/negative/unsafe dimensions,
+integer versus floating GEMM, partial/scalar/mixed-dtype copy, independent known
+side with an unresolved opposite side, unknown fill data, unsupported arity and
+region forms, same-buffer operands, inactive/unknown contexts and detached JSON.
+Instrument no calls to legacy Walker, dependency or backend paths. Exercise
+local extraction on the four captured primary structures before checking their
+unchanged end-to-end results. Plan review precedes implementation; code review
+precedes frozen native tests. A failed frozen run is diagnosed and recorded,
+not patched in place. No full-catalog workload acceptance or public stage switch
+is claimed here.
+
+### 18.10 C1c implementation checkpoint
+
+Plan review accepted the single-invocation scope after making the symbolic-clear
+selector contract explicit. Independent implementation review passed after
+scalar-coordinate checks were added to the shared region decoder. The vector
+index limitation is not a demonstrated catalog failure: source inspection and
+text searches over 267 saved r8 reports found no Ramp/Broadcast expression.
+The user accepted retaining this local limitation without expanding this slice.
+
+Implemented GEMM, copy and fill rules retain original occurrence/context/issuer
+references. They do not aggregate loops/branches, infer dependency overlap,
+choose hardware resources, or change Program/TileSight input. Declared operand
+bytes are explicitly separate from effective or physical traffic. Unknown flags
+affect only the relevant quantity; unknown regions do not erase known siblings.
+
+Frozen candidate: `/data/home/ang.gao/development/workload-c1c.QajQFa/repo`.
+Archive SHA256:
+`3cae6c4390bca29842351fe1d26fb097107defca09975fb1efcecaaa8c887d8e`.
+Native validation completed successfully:
+
+- Shared/query/structure/local-work: **456 passed, 1 known xfailed**, 38.14 s.
+- Primary structure/local-work: **16 passed**, 51.81 s. This includes the four
+  new real-middle-IR local extraction checks, with the later backend disabled.
+- Primary end-to-end: **8 passed**, 218.58 s. Unchanged latency references and
+  launch/role/barrier checks all passed for GEMM, GQA, GELU and Sum.
+
+No source or test changes were made after freezing. This accepts the bounded
+single-invocation rule checkpoint, not recursive totals, public workload entry,
+full-catalog workload coverage, or migration of existing latency consumers.
+
+### 18.11 Single-operation workload stage infrastructure
+
+Implement `stop_after="workload"` alongside the existing structure stop. The
+execution chain is entry -> capture -> structure -> operation_work, then return.
+The public artifact/pass/CLI name is uniformly `workload`; `operation_work`
+denotes only the internal extractor function family, not a second stage name.
+Reuse the exact accepted StructureResult, including issuer/query indexes; do not
+rebuild or replay it in the workload extractor. Limited structure/input findings
+do not block operation extraction. No aggregation, dependency interpreter,
+Program construction, residency, TileSight loading, NCU or latency is requested.
+The default full-model path remains unchanged and is not silently migrated.
+
+Publish stage execution status separately from interpretation coverage. The
+workload artifact contains single-invocation facts, queries, and a summary with
+operation/quantity counts, family counts, local diagnostic codes and unresolved
+quantity counts. Structure/input findings remain in their own artifact and in
+an explicitly inherited-context summary, not counted as local workload bugs.
+Local limitations do not fail execution; empty work is a valid completed result
+only when extraction ran. An extraction exception marks workload failed while
+preserving completed structure. Entry/capture/structure failures leave workload
+not_run. Reports never fabricate zero work for failed extraction.
+
+API and report changes: add workload artifact to Profile; distinguish active
+stage in failures. Extend the existing staged bundle to JSON, Markdown and HTML
+without a synthetic Perfetto timeline or latency tables. Markdown lists each
+operation identity/path, context/issuer/status, quantities/formulas/units/basis,
+conditions, attributes and diagnostics. Link to the same preserved structure
+artifact. Rendering uses recorded JSON only. Keep owned-file cleanup behavior
+when replacing a previous model bundle; do not remove unrelated files.
+
+Tools: propagate workload through examples/run.py, explicit-case runner and
+detached background scanner. Record requested scope, per-stage statuses, local
+coverage, inherited structure/input limitations and report status in the case
+ledger. Coverage outcomes distinguish completed/limited local workload,
+entry-or-capture failure, structure failure, workload failure, timeout and worker
+failure. Count report failures separately even if analysis completed. Do not
+classify an intentional stop as missing latency. Preserve unique output folders,
+attempt identity and source/catalog fingerprints. Add a readable coverage.md and
+stage fields to coverage.csv; no new parser or alternate test catalog.
+
+Validation: independent plan review -> implementation -> independent code review
+-> frozen native candidate. Test stop-before-backend, limited inputs, empty work,
+workload exception preserving structure, entry/structure failures, diagnostic
+retention, detached JSON/Markdown/HTML, stale output cleanup, scan classification
+and CLI forwarding. Run four primary examples through the public workload entry
+and unchanged model checks, then Abs, then start the complete pinned 273-case
+catalog in the background. Record scan findings without changing the candidate;
+discuss parsing changes separately. No requirement of universal pass or latency.
+
+### 18.12 Workload-entry acceptance record
+
+Independent plan and code reviews passed. The code review closed main-CLI
+forwarding, workload-import failure attribution, single-case stdout fields and
+CSV inherited-context retention before freezing. The API, main CLI, example
+runner and case/background tools use the single stage name `workload`.
+
+Frozen candidate: `/data/home/ang.gao/development/workload-entry-r1.YZFOG7/repo`.
+Archive SHA256:
+`8451e460ba8c69b351b721af0f880513bf953d1f32680b771ee8e1646b5866f0`.
+Native validation completed before the catalog scan was launched:
+
+- Shared infrastructure/structure/workload/report tests: **487 passed, 1 known
+  xfailed**, 42.93 s.
+- Primary structure/local-work/public-workload-entry tests: **20 passed**, 45.95 s.
+- Unchanged primary model end-to-end tests: **8 passed**, 203.65 s.
+- `abs-regcopy-bf16-67108864`: structure and local workload complete, **5 operation
+  facts / 7 quantity facts**, zero unresolved quantities and zero local diagnostic
+  codes. Workload extraction took 0.01568 s. JSON, Markdown and HTML were written;
+  aggregation/dependencies/Program/analysis correctly remained not_run.
+
+Abs reports two declared copy operations (4096 bytes per side per invocation),
+one scalar read (2 bytes), one abs operation and one scalar store (2 bytes).
+These are not summed across loops/threads or presented as kernel totals.
+
+The frozen **273-case** background workload scan is running at
+`/data/home/ang.gao/development/workload-entry-r1.YZFOG7/full-scan`, PID 3287339.
+The initial checkpoint had 7 results: 5 local-workload complete and 2 limited
+(`copy_range_selection_unverified`), with zero report failures. This is not the
+final scan result. Source/tests remain frozen; findings are recorded, not fixed.
+
+### 18.13 Shared access descriptions and workload vocabulary (implementation plan)
+
+The frozen scan finished: 273 cases, 170 workload-complete, 82 workload-limited,
+21 entry/capture failures, no structure/workload execution or report failures.
+Seventy cases contain 263 numeric copy pairs differing only in unit dimensions;
+two of these also contain four symbolic NSA copy pairs. Twenty-six cases have
+unclassified calls (14 overlap the copy cases). No changes were made to that run.
+
+The accepted boundary is structure -> independent workload and dependency
+consumers. Put syntactic operation/operand access records in StructureResult,
+not in the workload module. Identity is source + contextual occurrence +
+expression path + operand position. Preserve storage identity, original view,
+indices, extents, strides/compact-layout marker, element offset, dtype, access
+mode, predicates and context/issuer references. Do not flatten coordinates,
+remove unit axes, substitute active loop coordinates, or solve alias overlap
+while decoding. Unknown fields are local; they do not invalidate known lengths.
+Represent scalar addresses, tile regions and linear access_ptr spans distinctly.
+Address/descriptor arguments are metadata, not implicit data reads. Structure
+reports expose these records without running workload or dependency analysis.
+
+Workload queries only extent/control operands through the existing position-aware
+resolver. Copy reports independent declared bytes; equality of operand shapes is
+not an acceptance condition, and effective clipping/mapping remains not_evaluated.
+Retain typed symbolic formulas separately from extent validation. Do not turn an
+unsafe/unresolved expression into an exact quantity by algebraic cancellation;
+unverified ranges remain visible instead of deleting the formula. No new general
+address-overlap solver or dependency consumer migration belongs in this slice.
+
+Centralize supplementary call descriptions with pinned TileLang source schemas:
+address/descriptor metadata; loop-break and async-barrier events; tile/scalar
+atomic add; inclusive cumsum; RNG initialization/generation; thread allreduce.
+Count source-level operations, not physical lowered instructions. Atomic work
+records updates and logical RMW bytes, not cache transactions. Cumsum records
+logical scan combinations, not a guessed parallel algorithm. RNG records init
+and sample counts, not guessed FLOPs. Thread allreduce preserves tuple arity,
+predicate/reducer/participant information; report only quantities whose scope
+is known, and keep missing collective details local. External calls retain
+external_implementation_unavailable and are never guessed from helper names.
+Do not broaden legacy parser acceptance accidentally by modifying shared legacy
+validation tables; new descriptive schemas may live beside those tables.
+
+Acceptance: independent plan review, implementation, independent code review,
+then freeze. Tests cover shared structure records, scalar/partial/unit-axis and
+mixed-dtype copies, symbolic/unsafe extents, control/address argument exclusion,
+atomic RMW and return-value no-double-counting, scan axis/zero length, RNG counts,
+allreduce scope and external gaps. Run four primary stage/model examples, Abs,
+then the pinned 273-case workload catalog. Summarize frozen failures without
+further fixes. No commit/push or latency-consumer change is included implicitly.
+
+### 18.14 Shared access/vocabulary implementation checkpoint
+
+The plan and implementation passed independent review. `StructureResult` now
+owns `OperationSite` / `AccessDescription` records (structure report schema 5).
+The workload pass iterates these sites; it no longer recursively inventories
+scalar expressions or independently decodes region operands. Storage and view
+identities are separate, original typed coordinates/strides/element offsets,
+access masks and predicates are retained. Structure Markdown/HTML/JSON expose
+the unsolved inventory. Dependency consumers remain unchanged in this slice.
+
+Supplementary descriptive schemas are independent of legacy admission tables.
+Atomic logical RMW counts, inclusive scan combinations, RNG initialization/sample
+counts and scoped thread-allreduce counts are supported. Descriptor/address and
+control/synchronization calls are recorded without invented arithmetic or zero
+hardware-cost claims. External implementations remain explicitly unavailable.
+Allreduce uses the same literal tuple-size schema in both passes; missing or
+partial participant domains and undecodable outputs retain local diagnostics.
+Collective-group counts are distinguished from per-thread result accesses.
+
+Development verification found only report-version assertion updates in the
+existing test set; the updated tests retain all other assertions. Review also
+closed allreduce schema/participation/output-diagnostic handling and preservation
+of store predicates. New positive/negative tests cover those boundaries.
+
+The NSA diagnostic was localized with a read-only probe: the symbolic extent
+`min(32, (i_c + 1) // 32 - i_loop * 32)` is successfully resolved, but the restored
+workload context contains CTA/thread ranges and no range for `i_loop`. Both the
+finite-width safety and nonnegative checks fail. The mathematical work formula
+is retained with unresolved availability. Completing correlated symbolic-loop
+range validation is a recorded gap, not guessed from a representative iteration.
+
+Frozen candidate: `/data/home/ang.gao/development/workload-vocabulary-r1.SYnc4T/repo`.
+Archive SHA256:
+`eff2bd51167058f8d6af75f5ec5edf1dc35a0b4b0e8f4d7376ffbea19006e540`.
+Native unit/infrastructure tests: **509 passed, 1 known xfailed**, 30.35 s.
+Primary structure/workload-stage tests: **20 passed**, 46.76 s.
+Primary model regression: **8 passed**, 164.20 s. Existing GEMM/GQA/GELU/Sum
+latency, launch and role/barrier assertions passed unchanged. Abs also completed
+with 5 operation sites, 7 quantities, zero unresolved quantities and zero local
+diagnostics; workload extraction took 0.01690 s and reports were produced.
+
+The **273-case** background scan finished successfully at
+`/data/home/ang.gao/development/workload-vocabulary-r1.SYnc4T/full-scan`,
+PID 4068541, exit code 0. Worker elapsed time was 962.24 s; catalog scan time
+was 955.65 s. Final outcomes: **249 workload-complete, 3 workload-limited,
+21 entry/capture failures**, zero workload execution exceptions and zero report
+failures. Exact case-status reconciliation: 170 complete remained complete,
+79 limited became complete, 3 limited remained limited, all 21 entry/capture
+outcomes remained unchanged. This is a stage-status comparison, not proof of
+unchanged numerical quantities for every catalog case or full latency coverage.
+
+The three remaining workload-limited cases are FP8 attention (24 unknown external
+implementations), NSA Compress and NSA TopK (symbolic extent range validation;
+two copy sites and four unresolved quantities per case). Inherited structure
+findings remain separate and are not erased by local workload completion.
+Source/tests were unchanged after freezing; no scan-driven fixes were made.
+
+### 19. Next milestone: independent dependency pass (draft, not implemented)
+
+Input is exactly StructureResult: normalized structure, operation sites, original
+typed access operands, issuer/context/query identities and synchronization calls.
+OperationWorkResult is not an input. Workload availability cannot gate relations.
+Reuse the position-aware expression resolver with dependency-specific query roots;
+do not reconstruct structure or operation semantics through the legacy Walker.
+
+1. Define DependencyResult and its standalone report before wiring consumers.
+   Record operation endpoints, relation kind (RAW/WAR/WAW, applicable issue order,
+   explicit synchronization), loop/axis identity, relative iteration distance,
+   condition/participation domain, origin and conservative/precise interpretation.
+   Keep unresolved relations and affected scopes explicit; missing distance is
+   not silently replaced by zero. No kernel latency or hardware cost is produced.
+2. Ordinary structures: recursively transfer region state through sequence,
+   branch and loop boundaries; compare regions rather than entire buffer names.
+   Known nonoverlap removes an edge; unknown overlap is possible overlap in the
+   applicable program order. Preserve symbolic current-loop coordinates, incoming
+   versions and physical-slot WAR/WAW across iterations. Shared expression/range
+   gaps are recorded, not solved by inventing values or discarding operations.
+3. WS structures: adapt existing addressed barrier/queue generation algorithms to
+   the structural inventory. Keep barrier storage/element, slot, generation,
+   initial state and all contributor amounts. Cross-role handoff follows barrier
+   state; do not serialize branches by their printed order. Keep the agreed
+   one-temporal-loop-per-role and matching-trip-count composition boundary.
+4. Add the staged public entry/report, then validate four primary examples, Abs
+   and the pinned catalog without calling workload, Program or TileSight.
+   Program/analyze integration is a later separately reviewed step. Existing
+   default latency consumers remain unchanged until that step is accepted.
+
+First inspect which existing pure region, version and synchronization functions
+can consume the new facts without replaying legacy source extraction. Produce a
+concrete interface/function migration table and submit the implementation plan
+for independent review before changing dependency code. Tests must establish
+that workload failure/absence does not block dependency facts, unresolved work
+does not become zero, and known four-example relations remain attributable.
+After implementation/code review, freeze the candidate and summarize catalog
+findings without hotfixes. This draft is not an implementation acceptance claim.

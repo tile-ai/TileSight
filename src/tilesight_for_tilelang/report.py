@@ -65,6 +65,10 @@ def render_structure_markdown(payload):
               'Issuer IDs are structural identities, not independent hardware resources or completion-order constraints.',
               '', '```json', json.dumps((artifact.get('issuers') or {}).get('scopes', []),
                                        indent=2, ensure_ascii=False), '```']
+    lines += ['', '## Operation and access inventory', '',
+              'Unsolved source operands shared by independent workload and dependency consumers. '
+              'Storage/view identities and symbolic coordinates do not imply verified overlap or effective traffic.',
+              '', '```json', json.dumps(artifact.get('operation_sites', []), indent=2, ensure_ascii=False), '```']
     queries = artifact.get('expression_queries') or {}
     lines += ['', '## Position-aware expression queries', '',
               'Only structure headers and predicates are query roots. Runtime values and deferred state are retained, not executed.',
@@ -106,6 +110,31 @@ def render_structure_markdown(payload):
               json.dumps({'input_issues': artifact.get('input_issues', []),
                           'stage_problem': payload.get('refusal'),
                           'structure_issues': summary.get('issues', [])}, indent=2, ensure_ascii=False), '```', '']
+    return '\n'.join(lines)
+
+
+def render_workload_markdown(payload):
+    """Render local work without summing conditions, loops or participants."""
+    work = payload.get('workload') or {}
+    lines = ['# Single-operation workload report', '',
+             'Scope: per invocation. Counts below are fact entries, not execution counts.',
+             'Aggregation, dependencies, Program, hardware pricing and latency were not analyzed.', '',
+             '## Stage outcomes', '', '```json', json.dumps(payload.get('passes', {}), indent=2), '```',
+             '', '## Local workload summary', '', '```json', json.dumps(work.get('summary'), indent=2), '```',
+             '', '## Inherited context limitations', '', '```json',
+             json.dumps(work.get('inherited_context', {}), indent=2), '```', '',
+             '## Operation facts', '',
+             'Declared bytes are not bounds-clipped effective accesses or physical traffic. '
+             'Inactive/conditional candidates are not unconditional work.']
+    if not work:
+        lines += ['', 'Workload artifact unavailable; no zero-work result is implied.', '', '```json',
+                  json.dumps(payload.get('refusal'), indent=2), '```']
+    for i, op in enumerate(work.get('operations', [])):
+        lines += ['', '### Operation %d' % i, '', '```json', json.dumps(op, indent=2), '```']
+    lines += ['', '## Workload expression queries', '', '```json',
+              json.dumps(work.get('queries', {}), indent=2), '```', '', '## Preserved structure artifact', '',
+              'The same report.json contains structure trees, issuer scopes, input findings and query identities.',
+              '```json', json.dumps((payload.get('structure') or {}).get('summary', {}), indent=2), '```', '']
     return '\n'.join(lines)
 
 
@@ -256,11 +285,12 @@ def _bars(values: Dict[str, float], n: int = 4) -> str:
 
 
 def render_html(payload: Dict[str, Any]) -> str:
-    if payload.get('analysis_scope') == 'structure':
+    if payload.get('analysis_scope') in ('structure', 'workload'):
+        renderer = render_workload_markdown if payload['analysis_scope'] == 'workload' else render_structure_markdown
         return ('<!doctype html><html lang="en"><meta charset="utf-8">'
-                '<title>Recursive structure report</title>'
+                '<title>Staged analysis report</title>'
                 '<style>body{font:15px system-ui;margin:2rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
-                '<body><pre>' + html.escape(render_structure_markdown(payload)) + '</pre></body></html>')
+                '<body><pre>' + html.escape(renderer(payload)) + '</pre></body></html>')
     request = payload["request"]
     launch = payload.get("launch", {})
     title = "%s:%s" % (Path(request["file"]).name, request["function"])
@@ -506,12 +536,13 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         except (ValueError, OSError):
             pass
     payload = profile.payload()
-    structure_only = payload.get('analysis_scope') == 'structure'
+    structure_only = payload.get('analysis_scope') in ('structure', 'workload')
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
     out["html"] = target / "report.html"
     if structure_only:
-        _atomic_write(target / 'report.md', render_structure_markdown(payload))
+        renderer = render_workload_markdown if payload['analysis_scope'] == 'workload' else render_structure_markdown
+        _atomic_write(target / 'report.md', renderer(payload))
         out['markdown'] = target / 'report.md'
     for path in (() if structure_only else write_tables(payload, target / "tables")):
         out["table:" + path.stem] = path

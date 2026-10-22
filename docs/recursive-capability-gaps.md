@@ -2,6 +2,80 @@
 
 Date: 2026-10-21. Audited checkpoint: `ea43e70`.
 
+## Current staged checkpoint (2026-10-22)
+
+This update concerns the independent structure and single-operation workload
+passes. Historical downstream entries below are not closed by this scan.
+The default latency path and dependency consumers have not been migrated to the
+new StructureResult/OperationSite interface. No whole-kernel workload totals,
+effective/physical memory traffic or new latency coverage are claimed here.
+
+Frozen evidence: `/data/home/ang.gao/development/workload-vocabulary-r1.SYnc4T/full-scan`
+on tileops-jp; `coverage.json` contains exact case identities and separate local,
+inherited and entry/capture outcomes. Archive SHA256:
+`eff2bd51167058f8d6af75f5ec5edf1dc35a0b4b0e8f4d7376ffbea19006e540`.
+Pinned TileOps: `ec7637d9bc886aceb861a4c99782ac9b42c614cf`.
+
+Final workload results: 273 cases, 249 locally complete, 3 locally limited,
+21 entry/capture failures; zero workload execution/report failures. Relative to
+the preceding workload-entry scan, 79 cases changed limited -> complete,
+170 remained complete, 3 remained limited, and 21 entry/capture outcomes were
+unchanged. Independent plan/code review passed; native acceptance was 509 tests
+passed plus one known xfail, 20 primary stage tests and 8 unchanged primary
+model tests passed, followed by successful Abs and catalog execution.
+
+### Remaining local workload gaps
+
+| ID | Cases | Missing capability | Preserved result / next action |
+| --- | --- | --- | --- |
+| W01 | `attention-dense-fp8-s8192` | 24 external implementation calls have no internal work contract | Keep `external_implementation_unavailable`; do not infer work from CUDA helper names |
+| W02 | `attention-nsa-compress-s8192-h16-d128`, `attention-nsa-topk-s8192-h16-d128` | Correlated symbolic-loop extent validation: restored work context has no inner loop-variable range | Keep symbolic formulas and local `copy_extent_unverified`; each case has two affected copy sites/four unresolved quantities. Design range propagation separately |
+
+The copy unit-axis mismatch diagnostic and the observed address/control/sync,
+atomic, cumsum, RNG and thread-allreduce classification gaps were addressed in
+this workload slice. This does not assert complete execution semantics for a
+recognized break/barrier, physical traffic for an atomic, or a lowered parallel
+algorithm for scan/allreduce.
+
+### Inherited structure/query findings (not new workload failures)
+
+Counts are case counts and may overlap. Preserve them as separate diagnostics:
+
+| Reason | Cases |
+| --- | ---: |
+| `branch_participation_unresolved` | 15 |
+| `memory_version_unresolved` | 13 |
+| `loop_state_rule_unavailable` | 6 |
+| `computed_value_not_available:tl.shfl_xor_sync` | 2 |
+| `supplied_input_index_unresolved` | 1 |
+| `supplied_input_lookup:SCALAR_STATE_UNSUPPORTED` | 1 |
+| `call_rule_unavailable:tl.access_ptr` | 1 |
+| `definition_rule_unavailable:allocation` | 1 |
+| `call_rule_unavailable:tl.atomic_add_ret_elem_op` | 1 |
+
+Recognizing a call in the workload vocabulary does not resolve its value in a
+structural query. Classify future fixes by the actual consumer; do not clear
+these findings merely because local work is now available.
+
+### Entry/capture and deliberate local boundaries
+
+- Entry/capture: 14 multi-device-kernel cases (`KERNEL_COUNT_UNSUPPORTED`),
+  4 RuntimeError, 2 InternalError, 1 LOWERING_FAILED. All remain outside this
+  workload milestone; refer to the exact cases/errors in coverage.json.
+- Tile regions with vector-valued coordinates remain locally unsupported by
+  region-sized rules; ordinary scalar vector loads still count their lanes.
+- Thread allreduce with an unknown group/reducer/output remains locally limited;
+  a partial thread branch cannot be treated as the full declared group.
+- Declared bytes are not verified clipping, alias mapping or physical traffic.
+  Unknown address overlap is a dependency-pass concern, not a work admission rule.
+- The next dependency pass must independently consume StructureResult. Neither
+  a successful workload pass nor numerical work quantities are prerequisites.
+
+No fixes were made after the candidate freeze. Remaining items are recorded for
+subsequent design, not treated as permanent kernel eligibility restrictions.
+
+## Historical downstream gap register
+
 Design update: the [Middle-IR pass architecture](middle-ir-pass-architecture.md)
 defines the proposed ownership and interfaces for addressing these gaps.
 Independent access-expansion patches after A1 are paused pending that review.

@@ -95,7 +95,7 @@ def main(argv=None):
     parser.add_argument('--case', action='append')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--timeout', type=float, default=900)
-    parser.add_argument('--stop-after', choices=('structure',))
+    parser.add_argument('--stop-after', choices=('structure', 'workload'))
     parser.add_argument('--tilesight-source-root', default=os.environ.get('TILESIGHT_SOURCE_ROOT'))
     args = parser.parse_args(argv)
     args.output = args.output.resolve()

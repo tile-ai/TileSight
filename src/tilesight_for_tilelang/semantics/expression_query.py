@@ -52,6 +52,14 @@ class ExpressionResolver:
         protected = set(protected_coordinates)
         memo, active, opaque, opaque_status = {}, set(), {}, {}
         root = self.uses[request.use_id]
+        # Validate without evaluating siblings or rebuilding definition references.
+        selected = root.expression
+        for component in request.child_path:
+            children = dict(expression_children(selected))
+            if component not in children:
+                return QueryResult(request, None, 'unresolved',
+                                   reasons=('query_child_path_invalid',))
+            selected = children[component]
 
         def safe_simplification(expr):
             if isinstance(expr, (t.IntImm, t.FloatImm, t.StringImm, t.Var)):
@@ -457,7 +465,7 @@ class ExpressionResolver:
             memo[key] = result
             return result
 
-        value = query_use(root.use_id)
+        value = query_use(root.use_id, child_path=request.child_path)
         bounds = None
         if request.requested_form == 'range' and value.status in ('constant', 'symbolic'):
             if not safe_simplification(value.expression):

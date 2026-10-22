@@ -340,7 +340,7 @@ def test_schema_two_preserves_distinct_axis_identity_without_rendering_queries(m
     monkeypatch.setattr(context_traversal, 'normalize_context', forbidden)
     monkeypatch.setattr(dependencies.domains, 'resolve', forbidden)
     report = json.loads(json.dumps(structure_report(result)))
-    assert report['schema_version'] == 4
+    assert report['schema_version'] == 5
     tree = report['normalized_tree']
     second = tree['children'][0]['node']
     branch = second['children'][0]['node']

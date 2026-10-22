@@ -18,6 +18,20 @@ and dependencies from their TIR rather than a handwritten example DAG.
 Shape/configuration files are in `configs/`; compilation and collection
 settings are centralized in `runtime_config.json`.
 
+## Inspect single-operation workload
+
+The staged entry can stop after structure and local workload extraction:
+
+```sh
+python examples/run.py gemm --mode model --stop-after workload --output-dir reports/workload
+```
+
+Replace `gemm` with `gqa`, `gelu` or `sum`. This requires the pinned TileLang
+environment but does not load TileSight or run a GPU kernel. JSON, Markdown and
+HTML preserve the structural context and single-invocation quantities. They
+separate local workload findings from inherited context limitations. Loop totals,
+dependency analysis and latency are not requested; no Perfetto timeline is made.
+
 ## Model: run both paths separately
 
 From the repository root, use a new output directory for every run:

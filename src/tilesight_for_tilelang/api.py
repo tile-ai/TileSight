@@ -53,6 +53,7 @@ class Profile:
     progress: AnalysisProgress = field(default_factory=AnalysisProgress)
     stop_after: Optional[str] = None
     structure_report: Optional[Dict[str, Any]] = None
+    workload_report: Optional[Dict[str, Any]] = None
     stage_results: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -66,13 +67,15 @@ class Profile:
                                "refusal": self.refusal, "notes": list(self.notes)}
         out["analysis_progress"] = self.progress.payload()
         out["source_coverage"] = source_coverage(self)
-        if self.stop_after == 'structure':
-            out['analysis_scope'] = 'structure'
+        if self.stop_after in ('structure', 'workload'):
+            out['analysis_scope'] = self.stop_after
             out['passes'] = fact(self.stage_results)
             reason = 'requested_stage_stop' if self.structure_report is not None and self.status == 'complete' else 'upstream_not_completed'
-            for stage in ('entry', 'capture', 'structure', 'semantics', 'dependencies', 'program', 'analysis'):
+            for stage in ('entry', 'capture', 'structure', 'workload', 'aggregation', 'semantics', 'dependencies', 'program', 'analysis'):
                 out['passes'].setdefault(stage, {'execution_status': 'not_run', 'reason': reason})
             out['structure'] = fact(self.structure_report)
+            if self.stop_after == 'workload':
+                out['workload'] = fact(self.workload_report)
         if self.capture is not None:
             device = self.capture.device
             out["identity"] = {
@@ -260,8 +263,8 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     clock_overrides: Optional[Mapping[str, float]] = None,
                     residency_override: Optional[int] = None,
                     prim_func: Any = None, stop_after: Optional[str] = None) -> Profile:
-    if stop_after not in (None, 'structure'):
-        raise ValueError('stop_after must be None or structure')
+    if stop_after not in (None, 'structure', 'workload'):
+        raise ValueError('stop_after must be None, structure or workload')
     profile = Profile("refused", _request(kernel), arch_name=arch, arch_profile=arch_profile)
     profile.stop_after = stop_after
     stage_started = time.perf_counter()
@@ -286,7 +289,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         enter('capture')
         profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
         bindings = dict(kernel.bindings)
-        if stop_after == 'structure':
+        if stop_after in ('structure', 'workload'):
             from .semantics.context import input_context
             from .semantics.structure import extract_structure
             from .semantics.structure_pass import normalize_structure, structure_report, syntax_report, STRUCTURE_SCHEMA_VERSION
@@ -305,8 +308,20 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.stage_results['structure'].update(execution_status='completed',
                 coverage_status=artifact['summary']['coverage_status'],
                 elapsed_seconds=time.perf_counter() - stage_started)
+            if stop_after == 'workload':
+                enter('workload')
+                from .semantics.workload import extract_operation_work, operation_work_report
+                profile.workload_report = operation_work_report(extract_operation_work(result))
+                profile.workload_report['inherited_context'] = {
+                    'structure_coverage_status': artifact['summary']['coverage_status'],
+                    'structure_issues': artifact['summary'].get('issues', []),
+                    'missing_sources': artifact['summary'].get('missing_sources', []),
+                    'input_issues': artifact['input_issues']}
+                profile.stage_results['workload'].update(execution_status='completed',
+                    coverage_status=profile.workload_report['summary']['coverage_status'],
+                    elapsed_seconds=time.perf_counter() - stage_started)
             profile.status = 'complete'
-            profile.progress.enter('structure_complete')
+            profile.progress.enter(stop_after + '_complete')
             return profile
         profile.program = translate(profile.capture, bindings, progress=profile.progress)
         if profile.program is None:
@@ -337,9 +352,9 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.status = "partial"
     except Exception as error:  # a TileSight contract violation is a refusal of this program, with the reason
         name = type(error).__name__
-        if stop_after == 'structure':
+        if stop_after:
             profile.status = 'failed'
-            profile.refusal = {'code': 'STRUCTURE_STAGE_ERROR', 'type': name, 'message': str(error)}
+            profile.refusal = {'code': profile.progress.stage.upper() + '_STAGE_ERROR', 'type': name, 'message': str(error)}
             profile.progress.interrupt(profile.refusal)
         elif name in ("ContractError", "UnsupportedError", "ModelingValidationError", "LoweringError"):
             profile.refusal = {"code": "TILESIGHT_" + name.upper(), "message": str(error)}
@@ -352,7 +367,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         profile.stage_results.setdefault(profile.progress.stage, {}).update(
             execution_status='failed', elapsed_seconds=time.perf_counter() - stage_started,
             problem=profile.refusal)
-        if profile.structure_report is not None:
+        if profile.structure_report is not None and profile.progress.stage == 'structure':
             profile.structure_report['summary']['execution_status'] = 'failed'
     return profile
 

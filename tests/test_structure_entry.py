@@ -57,7 +57,7 @@ def test_structure_entry_stops_before_every_downstream_and_hydrates_shapes(monke
     payload = profile.payload()
     assert profile.status == 'complete' and profile.estimate is None
     assert payload['structure']['summary']['coverage_status'] == 'complete'
-    assert payload['structure']['schema_version'] == 4
+    assert payload['structure']['schema_version'] == 5
     assert payload['structure']['summary']['issuers']['binding_count'] > 0
     assert payload['structure']['issuers']['scopes'][0]['kind'] == 'cta_default'
     assert payload['structure']['input_bindings'] == {'n': 7}
@@ -86,7 +86,7 @@ def test_structure_entry_stops_before_every_downstream_and_hydrates_shapes(monke
     failed = api.profile_primfunc(prim, stop_after='structure').payload()
     assert failed['status'] == 'failed'
     assert failed['structure']['raw_tree']['kind'] == 'loop'
-    assert failed['structure']['schema_version'] == 4
+    assert failed['structure']['schema_version'] == 5
     assert failed['passes']['structure']['execution_status'] == 'failed'
 
 

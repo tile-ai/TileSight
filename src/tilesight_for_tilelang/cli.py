@@ -49,7 +49,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
-    p.add_argument('--stop-after', choices=('structure',), help='inspect structure without workload, dependencies or timing')
+    p.add_argument('--stop-after', choices=('structure', 'workload'), help='inspect a stage without dependencies or timing')
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
     return p
 
@@ -71,7 +71,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p = parser()
     arguments = p.parse_args(argv)
     if arguments.stop_after and arguments.observation:
-        p.error('--stop-after structure cannot be combined with --observation')
+        p.error('--stop-after cannot be combined with --observation')
     problem = _check_targets(arguments)
     if problem:
         p.error(problem)
@@ -113,8 +113,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                         'message': 'See the retained construction inputs and diagnostics.'}
         print(profile.status + ": %(code)s: %(message)s" % diagnostic, file=sys.stderr)
         return 3
-    if arguments.stop_after == 'structure':
-        print('structure completed: ' + profile.structure_report['summary']['coverage_status'])
+    if arguments.stop_after:
+        artifact = profile.workload_report if arguments.stop_after == 'workload' else profile.structure_report
+        print(arguments.stop_after + ' completed: ' + artifact['summary']['coverage_status'])
     else:
         print("%s: %.2f us" % (profile.payload()["launch"]["symbol"], profile.estimate.kernel_body_s * 1e6))
     return 0

@@ -84,6 +84,30 @@ The scan produces `coverage.md` and distinguishes entry/capture failures,
 structure failures, complete/limited structure coverage, and report failures.
 No timing CSV tables or Perfetto trace are generated for an individual P0 report.
 
+### Single-operation workload validation
+
+Use the same catalog and frozen source version, without dependency or latency
+analysis. This stage does not require a TileSight checkout or an available GPU:
+
+```sh
+python -m tools.tileops_cases.run model --case abs-regcopy-bf16-67108864 --stop-after workload --output reports/workload-smoke
+python -m tools.tileops_cases.background start --stop-after workload --output reports/workload-scan --jobs 4 --timeout 900
+python -m tools.tileops_cases.background status --output reports/workload-scan
+```
+
+Each report contains the preserved structure and per-invocation operation facts,
+quantities, formulae, units, issuer/context links and local diagnostics. Workload
+coverage and inherited structure/input limitations are reported separately.
+`complete` execution does not imply complete interpretation. No loop/thread
+multiplicity is applied, no total kernel work is claimed, and no timeline is
+generated. Declared region bytes are not effective or physical traffic.
+
+The background scanner writes `coverage.json`, `coverage.md` and `coverage.csv`.
+Entry/capture failures, structure failures, workload failures, local limitations,
+timeouts, worker failures and report failures remain distinguishable. Inspect
+the recorded findings before proposing parser changes; do not repair a frozen
+scan candidate during acceptance.
+
 ### Historical baseline
 
 `coverage.csv` lists the status of all 273 cases with TileLang 0.1.12, TileSight

@@ -103,6 +103,7 @@ class ExpressionQuery:
     stage: str = 'structure'  # Attribution only; never selects semantic rules.
     occurrence: Tuple[int, ...] = ()
     requested_form: str = 'symbolic'
+    child_path: Tuple[str, ...] = ()  # Original path inside the indexed operand.
 
 
 @dataclass(frozen=True, eq=False)
@@ -453,7 +454,7 @@ class IssuerAnalysis:
 
 @dataclass(frozen=True)
 class StructureResult:
-    """P0 syntax and context artifact; no operation/work or target products."""
+    """Syntax, operation operands and context; no work/dependency products."""
 
     raw_root: StatementNode
     normalized_root: ContextNode
@@ -464,10 +465,96 @@ class StructureResult:
     ws_groups: Tuple[WSStructureGroup, ...] = ()
     issuers: Optional[IssuerAnalysis] = None
     queries: Optional[StructureQueryLog] = None
+    operation_sites: Tuple['OperationSite', ...] = ()
 
     @property
     def coverage_status(self) -> str:
         return 'limited' if self.issues or self.retained_sources or self.missing_sources else 'complete'
+
+
+@dataclass(frozen=True)
+class LocalWorkFormula:
+    """Mathematical work arithmetic, not finite-width source evaluation."""
+    operator: str
+    operands: Tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class WorkGuard:
+    kind: str
+    operand: str
+    path: Tuple[str, ...] = ()
+    polarity: Optional[bool] = None
+
+
+@dataclass(frozen=True, eq=False)
+class AccessDescription:
+    """Unsolved operand geometry. Buffer identity is not its printed name."""
+    operand: str
+    mode: str
+    form: str
+    buffer: Any = field(compare=False, repr=False)
+    storage_ref: Optional[str] = None
+    view_ref: Optional[str] = None
+    offsets: Tuple[Any, ...] = field(default=(), compare=False)
+    extents: Tuple[Any, ...] = field(default=(), compare=False)
+    extent_paths: Tuple[Optional[Tuple[str, ...]], ...] = ()
+    strides: Tuple[Any, ...] = field(default=(), compare=False)
+    element_offset: Any = field(default=None, compare=False)
+    predicate: Any = field(default=None, compare=False)
+    layout: str = 'compact'
+    diagnostics: Tuple[str, ...] = ()
+    access_mask: Any = field(default=None, compare=False)
+
+
+@dataclass(frozen=True, eq=False)
+class OperationSite:
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    expression_path: Tuple[str, ...]
+    use_id: Optional[str]
+    kind: str
+    name: str
+    expression: Any = field(compare=False, repr=False)
+    accesses: Tuple[AccessDescription, ...] = ()
+    guards: Tuple[WorkGuard, ...] = ()
+    reducer: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True, eq=False)
+class LocalWorkQuantity:
+    """Occurrence-owned quantity; symbolic formula equality is not Python equality."""
+    metric: str
+    unit: str
+    formula: Any = field(compare=False)
+    availability: str
+    basis: str
+    buffer_ref: Optional[str] = None
+    memory_scope: Optional[str] = None
+    covered_dimensions: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OperationFact:
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    expression_path: Tuple[str, ...]
+    context_ref: str
+    issuer_ref: Optional[str]
+    execution_status: str
+    family: str
+    name: str
+    quantities: Tuple[LocalWorkQuantity, ...] = ()
+    guards: Tuple[WorkGuard, ...] = ()
+    diagnostics: Tuple[str, ...] = ()
+    attributes: Tuple[Tuple[str, Any], ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class OperationWorkResult:
+    operations: Tuple[OperationFact, ...]
+    queries: StructureQueryLog
+    inherited_issues: Tuple[StructureIssue, ...] = ()
 
 
 @dataclass(frozen=True)

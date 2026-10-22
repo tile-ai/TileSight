@@ -33,7 +33,11 @@ def structure_root_uses(tree, index):
 def query_reference(request):
     """Occurrence plus operand/form identifies a normalized query, not a Var."""
     occurrence = '.'.join(map(str, request.occurrence)) or 'root'
-    return request.use_id + '@' + occurrence + '/' + request.requested_form
+    identity = request.use_id + '@' + occurrence + '/' + request.requested_form
+    if request.child_path:
+        import json
+        identity += '/path=' + json.dumps(request.child_path, separators=(',', ':'))
+    return identity
 
 
 class StructureQuerySession:
@@ -78,6 +82,7 @@ def structure_query_report(log):
         results=[dict(query_ref=query_reference(r.request), use_id=r.request.use_id,
             stage=r.request.stage, occurrence=list(r.request.occurrence),
             requested_form=r.request.requested_form, status=r.status,
+            child_path=list(r.request.child_path),
             value=str(r.value), dtype=str(getattr(r.value, 'dtype', '')),
             reference_ids=list(r.reference_ids), definition_ids=list(r.definition_ids),
             reasons=list(r.reasons), bounds=r.bounds,

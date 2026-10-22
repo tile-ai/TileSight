@@ -7,8 +7,9 @@ from .structure import WS_SCOPE_ATTRIBUTE, extract_structure
 from .issuers import bind_issuers, context_reference, issuer_report
 from .structure_queries import StructureQuerySession, structure_query_report
 from ..progress import fact
+from .access_descriptions import describe_operations, access_inventory_report
 
-STRUCTURE_SCHEMA_VERSION = 4
+STRUCTURE_SCHEMA_VERSION = 5
 
 
 def walk_structure(root):
@@ -44,8 +45,10 @@ def normalize_structure(tree, context=None):
     visit(root)
     represented = {node.source for node in walk_structure(root)}
     missing = tuple(node.source for node in walk_structure(tree) if node.source not in represented)
+    query_log = queries.finish()
     return StructureResult(tree, root, tuple(partitions), tuple(issues),
-                           tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), bind_issuers(root), queries.finish())
+                           tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), bind_issuers(root), query_log,
+                           describe_operations(root, query_log.index))
 
 
 def analyze_structure(statement, context=None):
@@ -64,6 +67,7 @@ def structure_summary(result):
         'stage': 'structure', 'execution_status': 'completed',
         'coverage_status': result.coverage_status,
         'source_nodes': len(syntax), 'normalized_occurrences': len(normalized),
+        'operation_site_count': len(result.operation_sites),
         'node_kinds': dict(sorted(Counter(n.kind for n in syntax).items())),
         'ws_classification': 'identified' if confirmed else 'unresolved' if marked or partitioned else 'absent',
         'partitions': [dict(source=p.source.node_id, occurrence=list(p.occurrence), status=p.status,
@@ -133,6 +137,7 @@ def structure_report(result):
         )
 
     return fact(dict(schema_version=STRUCTURE_SCHEMA_VERSION, summary=structure_summary(result),
+                operation_sites=access_inventory_report(result.operation_sites),
                 raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root),
                 issuers=None if result.issuers is None else issuer_report(result.issuers),
                 expression_queries=None if result.queries is None else structure_query_report(result.queries),
