@@ -4,6 +4,7 @@ from dataclasses import replace
 from math import gcd, prod
 
 from ..errors import Refusal
+from .views import dense_strides
 
 
 def bind_accesses(op, *accesses):
@@ -127,11 +128,7 @@ def storage_compatible(left, right):
     def layout(source):
         strides = source.strides
         if not strides:
-            value, effective = 1, []
-            for extent in reversed(source.shape):
-                effective.insert(0, str(value))
-                value *= extent
-            strides = tuple(effective)
+            strides = tuple(map(str, dense_strides(source.shape)))
         return (source.storage_id, source.scope, source.dtype, source.shape,
                 strides, source.element_offset, source.synthetic)
     return layout(left) == layout(right)

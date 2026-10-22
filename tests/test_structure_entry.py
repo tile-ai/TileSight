@@ -37,6 +37,8 @@ def test_structure_entry_stops_before_every_downstream_and_hydrates_shapes(monke
     from tilelang import tvm
     from tilesight_for_tilelang.report import write_bundle
     from tilesight_for_tilelang.semantics import structure_pass
+    from tilesight_for_tilelang.semantics import analyze as semantic_analysis
+    from tilesight_for_tilelang.semantics.dependencies import recursive
     t = tvm.tirx
     n, k, handle = t.Var('n', 'int32'), t.Var('k', 'int32'), t.Var('input', 'handle')
     buffer = t.decl_buffer((n,), 'float32', name='input')
@@ -47,12 +49,17 @@ def test_structure_entry_stops_before_every_downstream_and_hydrates_shapes(monke
     def forbidden(*args, **kwargs):
         raise AssertionError('P0 invoked model code')
     monkeypatch.setattr(api, 'translate', forbidden)
+    monkeypatch.setattr(recursive, 'interpret', forbidden)
+    monkeypatch.setattr(semantic_analysis, '_Walker', forbidden)
     monkeypatch.setattr(api.backend, 'load', forbidden)
     monkeypatch.setattr(api, 'solve_residency', forbidden)
     profile = api.profile_primfunc(prim, bindings={'n': 7}, stop_after='structure')
     payload = profile.payload()
     assert profile.status == 'complete' and profile.estimate is None
     assert payload['structure']['summary']['coverage_status'] == 'complete'
+    assert payload['structure']['schema_version'] == 4
+    assert payload['structure']['summary']['issuers']['binding_count'] > 0
+    assert payload['structure']['issuers']['scopes'][0]['kind'] == 'cta_default'
     assert payload['structure']['input_bindings'] == {'n': 7}
     for stage in ('entry', 'capture', 'structure'):
         assert payload['passes'][stage]['execution_status'] == 'completed'
@@ -79,6 +86,7 @@ def test_structure_entry_stops_before_every_downstream_and_hydrates_shapes(monke
     failed = api.profile_primfunc(prim, stop_after='structure').payload()
     assert failed['status'] == 'failed'
     assert failed['structure']['raw_tree']['kind'] == 'loop'
+    assert failed['structure']['schema_version'] == 4
     assert failed['passes']['structure']['execution_status'] == 'failed'
 
 

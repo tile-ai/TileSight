@@ -289,10 +289,10 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         if stop_after == 'structure':
             from .semantics.context import input_context
             from .semantics.structure import extract_structure
-            from .semantics.structure_pass import normalize_structure, structure_report, syntax_report
+            from .semantics.structure_pass import normalize_structure, structure_report, syntax_report, STRUCTURE_SCHEMA_VERSION
             enter('structure')
             tree = extract_structure(profile.capture.planned.body)
-            profile.structure_report = {'schema_version': 1, 'raw_tree': syntax_report(tree),
+            profile.structure_report = {'schema_version': STRUCTURE_SCHEMA_VERSION, 'raw_tree': syntax_report(tree),
                 'summary': {'stage': 'structure', 'execution_status': 'running', 'coverage_status': 'unknown'}}
             context, records, issues = input_context(profile.capture.planned, bindings, require_complete=False)
             result = normalize_structure(tree, context)

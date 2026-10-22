@@ -1494,3 +1494,1530 @@ loop/thread/WS facts without invoking workload or TileSight.
 Finish with independent code review and a structure-only scan ledger. Discuss
 remaining context gaps before C1 (operation work facts) or C2 (recursive work
 aggregation). This checkpoint does not claim full-kernel latency recovery.
+
+## 15. Issuer and workload goal (2026-10-21)
+
+### B3 implementation checkpoint while the issuer decision is pending
+
+The separately approved B3 entry/report/retirement changes have been implemented
+without choosing the pending role-grouping contract. Public P0 now consumes
+ContextNode; schema 2 carries symbolic axes, occurrence references, branch and
+activation facts. The old `interpret(..., structure_only=...)` owner and its
+P0-specific branches are removed. The ordinary semantic interpreter's default
+behavior is retained. Entry tests prohibit its use, semantic Walker and backend
+calls on P0. Pure report helpers normalize native FFI values to built-in JSON
+types; same-name axis references remain distinct.
+
+Independent B3 code review passed after the JSON-type correction. Initial native
+regression: 272 passed in 62.84 seconds. Final frozen candidate:
+`/data/home/ang.gao/development/structure-b3-r2.WzUpNX/repo`.
+Its expanded 12-file native regression completed: 309 passed in 217.30 seconds.
+Local report/entry/tool tests: 22 passed, 29 skipped due to missing TileLang.
+
+Final-candidate Abs public catalog smoke completed with 14/14 source nodes,
+complete structure coverage, no issues/missing nodes and completed report output.
+Capture took 0.149 seconds; structure took 0.045 seconds. All downstream stages
+remained not_run. Reports are under the candidate's sibling `abs-smoke` folder.
+
+The fixed 273-case structure scan finished under sibling `full-scan`, launched
+by the existing detached runner with 4 workers and 300-second case timeout.
+The exact worker PID 2507861 was absent at terminal reconciliation; coverage
+state is `finished`, elapsed 834.62 seconds, all 273 outcomes present.
+
+| Structure-only outcome | Old P0 | B3 candidate |
+| --- | ---: | ---: |
+| Complete | 196 | 216 |
+| Completed with diagnostics | 56 | 36 |
+| Entry/capture failures | 21 | 21 |
+
+All 20 coverage changes are limited-to-complete; no complete-to-limited changes
+or entry-status changes occurred. There were zero missing-source cases and zero
+report failures. The read-only verifier inspected all 252 actual structure
+reports and found no schema/occurrence/axis-reference contract failures. The 16
+context-dependent-loop cases retain symbolic loop and branch facts, including
+their unresolved conditions/bounds. This is not issuer-stage acceptance: 36
+diagnostic cases require the agreed design discussion, and issuer binding is
+not yet implemented. Read-only
+reconciliation helper is `/tmp/ang-gao-tilesight-migration-20261015/inspect_structure_scan.py`.
+No B3/issuer/workload commit is authorized by these results. No issuer
+contract or workload implementation has changed in this checkpoint.
+
+Initial diagnostic evidence, retained for design discussion rather than repairs:
+
+- Conv1D: a condition resolves to pure bitwise boolean operations on CTA index
+  `bx`, but branch classification treats every surviving TIR Call as unknown
+  runtime data. This conflates expression representation with dependency on
+  input values; structural classification and condition evaluation need distinct
+  contracts.
+- Mamba decode reproduces the same classification issue with the symbolic
+  condition `nn < T.shift_right(32, _d + 1)`: a pure expression of active loop
+  coordinates, not a missing runtime data value. This is not an operator-specific
+  correction and does not require unrolling the symbolic loop coordinates.
+- Argmax/Argmin: shuffle operations are registered, but their returned values
+  cannot be substituted as pure scalar definitions. Subsequent data-dependent
+  comparisons remain unresolved. Preserve runtime definitions and predicates;
+  do not make a collective call pure merely to remove a diagnostic.
+- Pooling: a store value can depend on a prior-iteration accumulator whose value
+  is unavailable. Determine whether that value affects a structural condition,
+  extent or participant domain before treating it as a structure failure. Data
+  contents alone need not be solved to retain operation syntax and scope.
+
+These observations do not establish complete issuer or workload coverage.
+Any proposed interpretation change requires user discussion and renewed review.
+
+The 226-case checkpoint adds a useful contrast: `attention-sliding-f16-s8192`
+retains two symbolic loops, one thread partition and one uniform branch with
+complete structure coverage. Both `shared-expert-dense-down` and
+`shared-expert-dense-gate-up` retain three symbolic loops, six thread partitions
+and 34 uniform branch occurrences, with zero unknown-context nodes and valid
+axis references, yet remain diagnostic because scalar recurrence/branch-exit
+values are unavailable. These are occurrence counts, not unique source branch
+counts. They demonstrate why runtime-value diagnostics and structural facts
+must be examined separately; they do not justify erasing either diagnostic.
+
+Counterexamples prevent treating every remaining diagnostic as value-only:
+NSA Compress retains conditions containing `logsum[i]`, so uniformity cannot be
+inferred just from the absence of explicit thread IDs. FP8 Lightning Indexer
+retains two loops whose extent is `(cu_k_e_max[0] + 63 - cu_k_s_min[0]) // 64`;
+known-input load substitution fails its original-address bounds checks and the
+dependent loop extent remains unresolved. The syntax and loop identity survive,
+but workload cannot count these loops as though their bounds were evaluated.
+
+Read-only independent diagnostic review confirms the distinction above. The
+proposed contract separates structural retention, scope/participant association,
+and runtime-value solvability. An unavailable accumulator must not regain its
+first-iteration constant; a shuffle result must not become a pure substituted
+expression. If an unavailable value actually prevents representation of a loop
+domain or participation condition, retain that specific gap. This is a proposal,
+not approval to relabel the current diagnostic results or change the parser.
+
+The checkpoint before this goal is commit `419806e`. The user approved two
+ordered stages: issuer analysis, then workload analysis. Each stage requires
+an independently reviewed implementation plan, implementation and code review,
+then the entire locked 273-case catalog. Commit only after that stage's catalog
+acceptance. Do not push automatically. Keep the 21 previously excluded entry /
+capture failures visible and separate; do not silently change the denominator.
+
+If a catalog scan reveals a stage interpretation failure, retain the reports,
+identify the cause, and discuss the design with the user before code changes.
+Do not hotfix a scan failure or relabel a diagnostic result as a complete pass.
+No latency claim is part of these two stage-specific acceptances.
+
+### 15.1 Stage I: issuer binding and public context integration
+
+Historical proposal, superseded by the approved decisions and implementation
+plan in section 16. In particular, nested thread subsets may be distinct issuer
+identities; the obsolete marker-only/elected-thread role requirements below are
+not acceptance requirements. No stage commit yet.
+
+Issuer identity and participation are distinct. The default issuer is the
+current CTA's common execution role, not a thread identifier or a hardware
+resource. Physical thread bindings describe its available participants. Sequence
+and ordinary loop traversal inherit the role. Uniform conditions only change
+activation. Thread predicates refine participation; an identified WS role
+partition can additionally select a different role. A single elected thread
+inside a producer remains part of the producer role. Scope exit restores the
+parent binding. No completion-order edge follows solely from role equality.
+
+Add frozen contracts beside ContextNode:
+
+```python
+IssuerScope(
+    scope_id,                # kernel-local stable identity; not a display name
+    kind,                    # cta_default | ws_role
+    owner_source, owner_occurrence,
+    ws_marker_ref=None,
+    role_domain_ref=None,
+)
+IssuerBinding(
+    source, occurrence,
+    issuer_ref,              # absent if context/role association is unresolved
+    context_ref,             # exact immutable ContextSnapshot, not new parsing
+    status,                  # bound | inactive | unresolved
+    diagnostics=(),
+)
+IssuerAnalysis(scopes, bindings, diagnostics)
+```
+
+The context reference supplies canonical physical axes, numeric query ranges,
+scoped predicates and loop coordinates. It is the participation reference: do
+not copy an independently interpreted participant domain. Each leaf occurrence
+(including explicit sync and unknown operation syntax) receives a binding.
+Later C1 attaches the exact binding to each OperationFact emitted from that leaf;
+one leaf may produce multiple operations with the same issuer context. This
+stage does not fabricate tile operations or infer their collective work basis.
+Operation-specific elected-issuer semantics, when not already explicit in the
+tree, belong to C1 vocabulary interpretation, not structural role guessing.
+
+Implement `bind_issuers(context_root)` as a deterministic walk over accepted
+context facts and WS classification. It must not call the old recursive visitor,
+semantic Walker, expression capture, workload measurement or TileSight.
+Publish binding/scopes through StructureResult and schema-2 reports as part of
+the reviewed B3 integration/retirement in section 14, not an isolated debug path.
+The raw/context tree remains unchanged; a source occurrence and normalized
+occurrence are both retained. Output IDs must not depend on variable spellings.
+
+Role grouping needs explicit tests before implementation:
+
+- Common operations outside WS role arms use the default role exactly once.
+- Nested uniform predicates and loops do not create roles. Nested election
+  within an already established role only refines participation.
+- Repeated compiler-split role predicates within one marker should reuse the
+  same role when their thread domains are demonstrably identical. Scope/marker
+  identity prevents unrelated groups from being merged.
+- An else-if chain partitioning a WS domain into multiple roles must not turn
+  all remaining consumers into one role. Before selecting the exact grouping
+  algorithm, inspect recorded GEMM/GQA branch/marker/domain facts and compare
+  nested role partition versus within-role election. Do not use operation kinds
+  or producer/consumer display labels to decide identity.
+- Unmarked thread partitions retain their actual participating domain, without
+  claiming WS. Unknown contexts cannot acquire a guessed default role as though
+  they were interpreted. Inactive syntax stays present and inactive.
+
+Tests cover default CTA, nested thread binding, uniform branch, two-role WS,
+three-role else-if, producer election, repeated role fragments, nested markers,
+common nodes, unknown and inactive contexts, plus real four-example facts.
+Reports must show issuer reference and participant-context reference for every
+operation/sync leaf, with resolvable source/occurrence IDs. An entry test forbids
+old interpretation and downstream callbacks. Existing default full-semantic
+behavior is unchanged until its separately planned operation migration.
+
+Run native targeted tests and an elementwise public CLI check first. Then scan
+all 273 cases with structure/issuer output, reconciling missing source nodes,
+missing/ambiguous bindings, stage failures, report failures and entry failures
+separately. Every new issuer gap or unresolved context that prevents issuer
+binding is a discussion item, not a successful bound operation. Full-scan
+problems trigger the user-discussion boundary above before any repair/commit.
+
+#### Stage I design evidence checkpoint
+
+A read-only native probe of the accepted B2 context owner found no
+`WS_SCOPE_ATTRIBUTE` marker in either the primary GEMM or GQA planned tree.
+GEMM has a `tx < 128` partition of 256 threads. GQA has separate statement
+fragments for `tx >= 256`, narrower setup fragments for `256 <= tx < 288`,
+and body domains `tx >= 256`, `tx < 128`, `128 <= tx < 256` in a 384-thread
+CTA. GELU and Sum have no thread-dependent branches in this probe.
+
+Thus marker-only role binding is not an acceptable implementation of Stage I.
+Review also notes that nested thread predicates alone do not generally tell
+whether a child is a new semantic role or an elected subset of its parent.
+Thread domains are available even when that semantic role grouping is not.
+
+Proposal for discussion before implementation: bind the effective issuing
+thread domain and lexical parent references as the mandatory facts. Treat
+producer/consumer role grouping as separate optional metadata, not a condition
+for retaining the binding or a new global gate. Preserve parent/subdomain
+relationships without asserting that every nested thread branch is either a
+new actor or the same semantic actor. Confirm this interpretation with the user
+and revise/re-review the contracts above before implementing. No workload or
+dependency behavior has been changed by this investigation.
+
+### 15.2 Stage II: workload analysis
+
+Detailed plan review follows Stage I acceptance, using the actual accepted
+contracts. Implement C1 per-invocation operation work and C2 recursive work
+aggregation from section 11, including operation binding to Stage I issuers.
+Keep structural scope resolution, operation vocabulary and metric-specific
+aggregation separate. Preserve symbolic loop variables for dependencies; scope
+sums eliminate variables only in the workload result. Treat thread participants,
+collective group multiplicity and already-covered domains explicitly. Neither
+role equality nor a count of threads multiplies tile collective work blindly.
+
+Publish independent operation/work reports and a public stage stop before
+dependencies, Program or latency. Validate branch(loop), loop(branch), nested
+loops, uniform and thread branches, WS roles, partial/scalar/full accesses,
+collective and per-thread basis, numeric and symbolic input cases. Scan the same
+catalog and stop to discuss failures before repairs. Unknown work is not zero;
+diagnostics remain visible and cannot be counted as complete workload coverage.
+
+## 16. Issuer and demand-directed context revision (2026-10-21)
+
+Status: user approved the design direction. I-B/I-C, I-A0 and I-D1/I-D2 have
+received bounded independent plan/code review; remaining I-A runtime-definition
+encoding still requires its concrete design review. This section supersedes the pending decisions in
+15.1, not the two-stage goal, fixed catalog, or stop-to-discuss policy.
+
+### 16.1 Contracts and boundaries
+
+1. Issuer identities are structural, not semantic producer/consumer names. Start
+   with one CTA-default issuer; each branch arm refining physical participation
+   can introduce a child issuer, including a nested elected subset. Keep source,
+   normalized occurrence, parent issuer and exact context reference. Equal or
+   overlapping participant domains do not require merging IDs. Repeated split
+   fragments can retain separate IDs. WS markers are optional grouping metadata.
+   Issuer inequality does not prove concurrency; equality does not imply
+   completion order. Later launch-order analysis uses domain intersection,
+   structural order, mutual exclusion and iteration coordinates together.
+2. Structure owns lexical shape, symbolic loop headers, predicates and physical
+   bindings. It does not solve general data results. Distinguish structure
+   diagnostics from retained value-evaluation notes in typed fields, both public.
+   A failed data-value substitution must invalidate stale scalar facts as before;
+   moving a diagnostic must never restore a first-iteration value.
+3. Required expression uses are loop bounds/steps, branch conditions, thread
+   bindings/participation, and later C1 operation extents/reduction axes. Follow
+   intermediate definitions needed by those uses. A branch can be represented
+   without deciding its truth. Buffer loads/collective/random results are not
+   automatically uniform. Unknown input-dependent bounds remain visibly
+   unresolved; no kernel execution, inferred numeric default or unknown-as-zero.
+4. Calls use the existing central operation vocabulary. Pure scalar arithmetic,
+   bitwise, shifts and min/max are classified by their operands, not by the mere
+   presence of a Call node. Collective/data-producing calls retain their source
+   identity and result definitions, not duplicated evaluation. Effects/sync
+   remain explicit leaves. Unsupported calls remain diagnosed.
+5. Inputs include explicit scalar/tensor recipes. The FP8 case supplies uniform
+   KS=0 and KE=1024, block_Q=4 and block_N=64. Its expected static result is 16
+   iterations with valid indices bx*4+j in [0,128). Investigate and fix the
+   general range/substitution/finite min-max summary chain, not its case name.
+   Preserve outer loop/CTA symbols in the body; numeric query ranges may prove
+   bounds but must not specialize canonical coordinates. Arbitrary reductions
+   over unavailable data are out of the supported static solver, not an excuse
+   to execute the kernel or silently omit workload.
+
+### 16.2 Implementation sequence and core interfaces
+
+Implement/review I-B and I-C first as the independently testable issuer slice;
+they consume the existing context facts without changing classification or
+diagnostic accounting. I-A runtime-definition encoding must receive a separate
+concrete contract review before its implementation. This order does not permit
+stage-I acceptance/commit before all required slices and catalog validation.
+
+I-A. Separate context facts from value evaluation. Extend ContextNode with
+retained value notes (definition source/occurrence remains resolvable). Stores
+and ordinary value bindings keep unknown-value invalidation, but only failed
+uses in structural sinks contribute structural gaps. Public JSON/Markdown/HTML
+show both categories. Introduce a shared branch-expression classification helper
+using pure-call semantics, physical axes and explicit runtime dependencies.
+Retain unresolved required uses; do not relabel all 36 cases as complete.
+For runtime definitions, ensure their identity and downstream reference survives
+without treating a collective call as a pure expression or losing evaluation
+scope. Inspect the existing definition contracts before choosing its encoding.
+
+I-B. Add frozen IssuerScope(scope_id, kind, parent_ref, source, occurrence,
+context_ref) and IssuerBinding(source, occurrence, issuer_ref, context_ref,
+status), collected in IssuerAnalysis. Implement bind_issuers(ContextNode) as a
+pure traversal, no expression re-evaluation or backend callbacks. Physical
+thread bindings establish available participants; thread partitions create
+child scopes per normalized arm; uniform branches/loops inherit identity.
+Runtime/unresolved predicates retain a conditional binding, not an invented
+fixed domain: introduce a `conditional` child issuer per arm and keep every
+predicate in its referenced context. A classified thread partition uses kind
+`thread_subset`; a uniform arm inherits its parent's identity. Binding status
+is `inactive`, `unresolved_context`, `conditional`, or `bound`, in that precedence
+order. `conditional` includes unevaluated data predicates and unknown condition
+expressions, not ordinary supported symbolic coordinate predicates. An unknown
+context has no issuer reference; inactive syntax keeps its inherited reference
+without claiming it executes. Thread bindings remain in context axes and do not
+create semantic producer/consumer identities. Non-If activation predicates
+(e.g. BlockRealize) with no existing classification are conservatively conditional
+unless literal; this slice must not run a new solver to classify them.
+Inactive/unknown-context nodes remain explicitly marked. Every contextual node
+has exactly one binding, including operation-bearing leaves, explicit sync and
+the binding node itself when it has a body. Parent and context references are immutable and
+resolvable; C1 will attach these references to emitted operations.
+
+I-C. Integrate issuer tables and per-node references into the public structure
+artifact (version the schema if required). Preserve raw tree and context IDs,
+the public CLI stage stop, and no downstream analysis at this stage. Retire the
+superseded 15.1 marker-only role logic rather than retaining competing paths.
+
+I-D. Validate the general explicit-input index/loop-bound chain, including FP8
+uniform-input static min/max. Use synthetic positive/negative cases before the
+native FP8 case; no changes to fixture inputs or target. If bounded static
+summarization needs an additional contract, document/review it before editing.
+The candidate idempotent summary is an extension of the existing recurrence
+owner, not a new interpreter: only a single unconditional self-update to a
+tracked control scalar, invariant RHS over the loop, no competing write/escape.
+For a known positive trip count the exit is min/max(entry, RHS); zero trip keeps
+entry; an unknown trip count must retain the zero-trip alternative. Never feed
+the exit summary into the generic-iteration body. Index-bound proofs may use
+explicitly bound shape values without mutating buffer metadata or canonical
+active coordinates. Test each exclusion and first/subsequent iteration behavior.
+
+### 16.3 Tests, review and acceptance
+
+- Structure: pure Call on CTA/loop/thread coordinates; nested loop and branch;
+  runtime data condition retained without guessing truth or uniformity; unknown
+  call; accumulator used only as data versus used as a loop bound; escaped
+  scalar and cross-iteration invalidation; known-input symbolic index bounds.
+- Issuers: default CTA, x/y/z bindings, uniform branches, nested thread subsets,
+  else-if arms, repeated fragments, unmarked GEMM/GQA partitions, inactive and
+  unknown contexts. All references resolve; no dependency or work is fabricated.
+- Workload remains stage II: validate input-derived ranges and operation-sized
+  expressions then, never interpret a P0 complete flag as workload completeness.
+- Run local available tests and native targeted suites; independent code review;
+  public elementwise smoke; four main examples' structure/issuer facts; then
+  the fixed 273-case full catalog. Keep the immutable B3 scan as the baseline.
+- Report syntax retention, issuer binding and required-expression solvability
+  separately. Conditional-but-represented facts are not numeric workload claims.
+  Retained value notes must remain visible and are not silently deleted.
+- Any new full-scan failure or required-field gap triggers user discussion before
+  further repairs. Commit only after stage acceptance; no automatic push. Only
+  after stage I is accepted, finalize/review and implement stage II.
+
+Independent review permits I-B/I-C implementation with the non-If activation and
+body-bearing-binding provisions above. This approval excludes I-A and I-D and
+does not authorize a stage commit or alteration of the existing diagnostic counts.
+
+I-B/I-C implementation checkpoint: issuer tables and per-occurrence references
+are now public in structure schema 3 and rendered in Markdown/HTML. Independent
+limited code review passed. Local tests: 18 passed, 36 skipped (no TileLang).
+Native r2 candidate `/data/home/ang.gao/development/issuer-slice-r2.8Rcbcs/repo`:
+80 passed in 32.42 seconds, including all four primary examples through the public
+structure entry. Three additional compiler-independent combination assertions
+passed locally after that candidate. An earlier native run had three test
+construction TypeErrors (omitted IfThenElse else_case), fixed without changing
+production semantics. This remains an uncommitted partial implementation.
+
+### 16.4 Pure-call classification substep (I-A0)
+
+Plan for independent review: use the existing central `pure_value_call` contract
+inside a scoped-expression branch classification helper. Traverse the captured
+value and all nested arguments: any BufferLoad or non-pure Call remains runtime/
+unresolved; physical thread variables imply participant_partition; otherwise
+the captured expression is uniform. A missing captured value remains unresolved.
+No binding, scalar state, diagnostic accounting or runtime-definition encoding
+changes in this substep. Existing capture rejects opaque alias definitions, so
+they cannot accidentally enter this path as untainted free variables. Tests:
+pure bitwise/shift on CTA and loop coordinates; pure expression on thread IDs;
+same expression containing BufferLoad; unsupported/collective binding followed
+by pure arithmetic remains unresolved; original symbolic coordinates retained.
+This isolates the confirmed Conv1D/Mamba classification defect without admitting
+new calls, adding case-name rules, or claiming the remaining I-A design is done.
+
+I-A0 checkpoint: independent limited code review passed. Native candidate
+`/data/home/ang.gao/development/issuer-call-r2.yjELDp/repo` passed all 101
+issuer, classification, structure-entry, structure-pass, context-traversal and
+scoped-context tests in 26.81 seconds. An earlier test used an invalid TVM call
+constructor for a TileLang operation; only the fixture constructor was corrected.
+
+### 16.5 Explicit-input bound substep (I-D1)
+
+The existing load-bound check examines a buffer's original shape expression but
+does not substitute known shape parameters. Therefore an input with shape `(n,)`,
+binding `n=128` and index `bx*4+j` can fail while the identical static shape passes.
+Keep this separate from loop-exit summarization.
+
+Proposed implementation: in the existing expression-context load-bound query,
+substitute only available literal integer bindings into the shape expression.
+Never substitute protected temporal variables or unavailable values. Use the
+existing analyzer and original index expressions to prove the lower and upper
+bounds. Do not mutate the buffer, indices, ranges, input recipe, dtype, definition
+table or canonical expressions. Do not infer a missing shape binding from the
+length of the input recipe. Existing non-constant, out-of-range and unavailable
+cases retain their diagnostics; this is not a new arbitrary list interpreter.
+
+Native tests must cover dynamic and static shapes, fill and explicit affine
+lists, multidimensional bounds, missing shape input, out-of-range coordinates,
+singleton protected axes and unchanged source metadata. Run the existing
+expression/context and structure suites because ExpressionContext is shared.
+Independent plan review precedes implementation; code review precedes acceptance.
+
+I-D1 plan and limited static code review passed. Native r1 candidate
+`/data/home/ang.gao/development/issuer-bounds-r1.NP8KWV/repo` passed 116 tests in
+50.13 seconds. The review-requested additional public `input_context` int64-shape
+test exposed a preexisting hydration limitation: ExpressionContext constructs an
+int32 literal for an int64 variable, and TVM substitution rejects the type
+mismatch before reaching the load-bound query. This is outside the agreed entry/
+capture repair scope; the constructor is unchanged. Keep the exact mismatch as
+a strict, narrowly matched known-limitation xfail, separately counted in results.
+Unrelated failures remain failures; successful hydration becomes strict XPASS.
+Do not claim public int64-shape input support from the manually typed unit tests.
+
+Expanded native regression candidate
+`/data/home/ang.gao/development/issuer-bounds-r3.N9YZBn/repo`: 360 passed,
+1 narrowly matched known-limitation xfailed, 66.27 seconds. This includes existing
+scalar/recurrence, loop/branch, expression-domain and kernel-context suites in
+addition to the issuer/structure tests. The read-only symbolic-index probe now
+reports no issues for either static or bound dynamic shapes; the min/max exit
+probe remains unresolved as expected before I-D2. No new 273-case scan or
+stage-level acceptance/commit has been performed for these incremental slices.
+
+### 16.6 Idempotent loop-exit substep (I-D2)
+
+Use a separate exit-summary proof type rather than pretending that min/max is a
+constant-step recurrence. RHS invariance includes original buffer reads, aliases
+and transitive definitions: folding an explicit input to a constant must not hide
+an in-loop write or an address escape. A single unconditional direct update,
+stable entry, compatible integer type and known positive count are necessary.
+Only publish the result at the loop exit. The generic body remains symbolic and
+must not receive the final min/max value. Zero iterations preserve entry; unknown
+counts keep the zero-trip alternative.
+
+First implementation slice: constant-RHS integer min/max, not an arbitrary
+reduction interpreter. `recurrences.constant_extrema_exits(tree, axis, entry,
+body)` returns immutable `IdempotentExitSummary` records (loop/store source,
+buffer, operator, initial, RHS and final value). It does not modify either
+context. The scoped visitor applies those summaries only after visiting and
+exporting the symbolic body, retaining the records on the loop's public report.
+The existing constant-step recurrence algorithm is unchanged.
+
+Eligibility is deliberately syntactic and sufficient, rather than case-specific:
+
+- Known positive serial trip count and initialized int32/int64 `local.var`
+  scalar; one unconditional direct self min/max store with exact zero-index
+  identity and true load/store predicates. No alternative view of that storage,
+  local reallocation, or hidden/conditional additional update.
+- For this first slice the complete loop body may write only that scalar.
+  Inventory all original stores, including nested stores and alias views, not
+  only stores found after simplification. All calls, including their annotation
+  operands, must be centrally recognized value-only calls; any pointer escape,
+  collective or opaque effect disqualifies this exit shortcut. This proves that
+  external input buffers and their aliases cannot be modified by the loop.
+- Resolve RHS against the generic-body context, with the modified scalar still
+  invalidated and the loop/outer coordinates protected. Use the original RHS
+  and the existing captured-definition chain, never just a pre-folded literal.
+  Require a safe literal integer of the scalar's dtype after capture. Values
+  captured in immutable pre-loop aliases remain frozen, not reread each round.
+  A remaining coordinate, runtime read or unavailable definition gets no summary.
+- A zero-trip loop retains the entry by existing behavior; one iteration uses
+  the existing store/exit transfer. Unknown counts get no positive-count summary.
+  Failure to qualify does not introduce a refusal or a new structural gate.
+
+Tests include min/max and both operand orders, explicit filled-input indexed by
+inner/outer coordinates, nested pure min/max, zero/one/many/unknown trip counts,
+generic-body conditions not pruned with the exit value, RHS varying by iteration,
+unavailable data, source-buffer writes (including alias views), target views,
+conditional/multiple stores and opaque calls/address escapes. Verify the fixed
+FP8 case only after these general tests. A successful exit-bound result does not
+erase retained generic-body value notes or claim Stage I fully accepted.
+
+Implementation checkpoint: independent plan and bounded code review passed.
+`IdempotentExitSummary` uses identity equality; facts appear as exit-only records
+in JSON/Markdown/HTML. Native r1
+`/data/home/ang.gao/development/issuer-extrema-r1.SkFuc5/repo` passed 396 tests
+with 1 known-entry xfail in 95.97 seconds. Native r2
+`/data/home/ang.gao/development/issuer-extrema-r2.m00BwH/repo` additionally checks
+int64 results and unsafe original RHS cancellation: its scoped suite passed
+93 tests with 1 known-entry xfail in 9.91 seconds.
+
+The unchanged fixed `fp8-lightning-indexer` case now derives both WS branches'
+`cu_k_s_min=0`, `cu_k_e_max=1024` and `nbn_i` extent 16 from supplied inputs,
+without executing the kernel. All 53 source nodes remain represented in 54
+context occurrences; all 54 have issuer bindings, across 3 structural issuer
+scopes. Structure time was 0.238 seconds (capture 1.423 seconds). Four generic
+body accumulator-value diagnostics remain visible, so this is still reported
+as limited, not silently relabelled complete. Workload/dependencies/latency were
+not run. Their separation from structural required-use diagnostics belongs to
+the remaining reviewed-before-implementation I-A slice.
+
+Checkpoint scan started against the immutable r2 candidate: fixed 273 cases,
+4 CPU workers, 900-second case timeout, `--stop-after structure`, output
+`/data/home/ang.gao/development/issuer-extrema-r2.m00BwH/full-scan`, worker PID
+2923354. TileSight remains `75428c41b7a1127497151a3db4316a1223d342cf` and the
+TileOps catalog remains `ec7637d9bc886aceb861a4c99782ac9b42c614cf`. This is an
+in-progress checkpoint, not final acceptance. Compare against the completed B3
+scan, including all schema-3 issuer references, retained source nodes and entry
+failures. New failures still require discussion before repairs. Do not commit
+the stage before the remaining I-A contract and final catalog reconciliation.
+
+## 17. Demand-directed expression analysis and definition identity
+
+Current design authority: section 17.8 supersedes the initial global selection
+strategy and eager runtime classification below. Sections 17.1-17.7 retain the
+review/implementation history and failed-candidate evidence; they do not authorize
+continuing the first implementation unchanged.
+
+Status: proposed for independent review; implementation is not yet authorized by
+that review. This section supersedes the remaining I-A proposal to evaluate every
+binding. Existing completed slices and their evidence remain intact.
+
+Checkpoint update: independent plan review passed, including the bounded
+implementation as static demand selection plus the existing contextual
+interpreter. A first candidate was implemented and tested, but has NOT passed
+code review or stage acceptance. See section 17.7; the proposed status above
+describes the plan's initial state, not an implementation approval claim.
+
+### 17.1 Baseline and acceptance boundary
+
+The immutable `issuer-extrema-r2.m00BwH/full-scan` checkpoint finished all 273
+cases in 925.63 seconds: 219 structure-complete, 33 structure-limited, and 21
+entry/capture failures. Compared with B3, the two explicit Conv1D cases and Mamba
+Decode became complete; no case regressed. All 252 generated reports passed the
+schema-3 reference checks. These are structure results, not latency results.
+
+The user requires: review the plan, implement its agreed scope, run the catalog,
+then summarize findings without fixing them. Once final catalog validation starts,
+freeze the candidate. Do not repair production code, alter fixtures, relabel
+unexpected failures, or start a follow-up fixing cycle on the basis of its results.
+Entry/capture repairs remain excluded. No automatic commit or push is authorized.
+
+### 17.2 Shared facts, different query roots
+
+The structure pass must not evaluate ordinary data assignments as a side effect
+of walking the tree. Building a definition index records facts, not values. Each
+consumer selects its own query roots and uses the same position-aware lookup.
+
+| Consumer | Query roots | Required result | Stop boundary |
+| --- | --- | --- | --- |
+| Structure/issuer | thread extents, loop bounds, branch/block predicates | symbolic structure, optional constants, participation classification | runtime computation or data content; retain the predicate, do not execute it |
+| Workload (later stage) | operation sizes, multiplicities, count-relevant predicates and participant domains | symbolic/numeric workload | unavailable runtime-dependent count; report the affected quantity |
+| Dependency (later stage) | access coordinates, synchronization operands, slot/generation/count expressions | symbolic access/synchronization relations | unsupported relation; report the affected relation |
+
+`accum`, `logsum[i]`, shuffle results and random-number results are not independent
+structure query roots. A predicate can reference them, but resolution stops at
+the runtime leaf. The operation and original expression are still recorded. No
+name-based special case is permitted. Cross-nested-loop counters such as Shared
+Expert `gi` are retained, not solved by prefix sums or execution/unrolling in this
+iteration. A known simple relationship may be reused only when already supported
+and required by a selected query; do not broaden recurrence solving in this task.
+
+### 17.3 Identity rules
+
+Identifiers are local to one captured kernel snapshot. Report provenance supplies
+the kernel/commit namespace. They are not cross-lowering or cross-version IDs.
+
+| Identity | Rule |
+| --- | --- |
+| Source | existing `SourceRef.path`; two occurrences of the same compiler node have distinct source paths |
+| Symbol | compiler Var/storage identity internally; deterministic declaration/first-reference source plus field ordinal in reports; names are display-only |
+| Definition | source path plus definition kind and field ordinal; retain original RHS, dtype, lexical scope and incoming definition references |
+| Use | source path plus operand field and expression-child path; a use is evaluated in that statement's entry environment |
+| Context occurrence | existing normalized occurrence tuple; combines with a Use ID for a particular query, without changing the source definition |
+| Query | stage, Use ID, occurrence and policy revision; never cache only by expression text or variable name |
+
+Buffer identity is based on storage identity, with the original view and indices
+retained. An exact private scalar cell can participate in scalar lookup. General
+array contents, aliases and partial writes are not solved by this index; retain
+them as memory references rather than choosing a writer by textual name. Do not
+introduce a second data-dependency or region solver.
+
+### 17.4 Contracts and recursive lookup
+
+Use small immutable records in the central semantic contracts:
+
+- `DefinitionRecord`: ID, source, symbol, kind, original RHS, dtype, enclosing
+  scope, predecessor references and relevant branch/loop boundary references.
+- `ExpressionUse`: ID, source, operand field, original expression and entry-state
+  reference. No eager evaluation.
+- `DefinitionIndex`: symbol/definition/use tables and structural entry/exit links.
+- `ExpressionQuery`: stage, use, context occurrence, protected coordinates and
+  policy. Structure policy owns the initial root selection.
+- `ExpressionQueryResult`: retained expression, resolved expression when available,
+  referenced definitions, classification, stop reason and affected output.
+
+The exact records may be reduced during review if existing contracts can carry
+the same facts. Do not duplicate `SourceRef`, `ScopedExpr`, loop domains or issuer
+tables. Original compiler nodes remain internal; public records contain stable
+references and printable expressions, not a TIR deserialization format.
+
+Lookup rules:
+
+1. Sequence: a use sees preceding definitions only. Definition RHS references
+   the state before that definition, not a later reassignment. Immutable aliases
+   therefore capture the correct old definition.
+2. Lexical scopes: restore shadowed variables on exit; export only visible
+   mutable scalar effects. Same textual names never merge distinct compiler Vars.
+3. Branches: analyze both arms from the same entry. Retain a conditional join and
+   both incoming definitions (including an unchanged arm); do not evaluate both
+   arms as one sequence. A runtime condition stays runtime even through aliases.
+4. Loops: keep the induction variable symbolic in the body. Distinguish entry,
+   generic iteration and exit. Do not substitute an initial scalar value into all
+   iterations or use a loop's final value in its body. Complex recurrence/join
+   nodes are explicit stop points; zero-trip behavior remains visible.
+5. Thread/WS partitions: identities and predicates remain scoped to their
+   participant domains. A sibling role's stores are not earlier local definitions
+   of the current role; cross-role synchronization remains a later-stage concern.
+6. Calls: pure arithmetic may be represented/substituted; collective, random or
+   opaque computation returns a runtime leaf. Never duplicate execution by
+   substituting an effectful Call as though it were pure arithmetic. Preserve a
+   result reference. Unknown effects cannot make a stale scalar constant valid.
+7. Data reads: explicit supplied input contents may use existing safe lookup when
+   requested; other array reads are runtime leaves. An address need not be solved
+   merely to retain a data read in a structural predicate.
+
+Query recursion is bounded by visited definition identities. Cycles terminate at
+a retained loop/state reference, not by executing iterations. Existing compiler
+substitution/simplification helpers remain shared; exact-region arithmetic checks
+must not become requirements for syntactic expression retention.
+
+### 17.5 Implementation sequence and retirement
+
+1. Implement and test the immutable definition/use index and identity rules from
+   the existing raw structure tree. No backend or normal-path switch yet.
+2. Implement structure query-root selection and demand lookup, then route the
+   existing context traversal's headers/predicates through it. Ordinary bindings
+   and stores register definitions without eager RHS evaluation. Preserve existing
+   supported constant-input/simple-bound behavior. Retire the eager structure-only
+   binding/store evaluation route rather than retaining parallel competing paths.
+   Legacy full-semantic consumers are not silently switched to the new query
+   policy; their migration is a separate workload/dependency task.
+3. Publish root queries, identity references and stop reasons through the existing
+   JSON/Markdown/HTML structure report. Separate represented runtime conditions
+   from missing structural interpretation. A retained runtime predicate is not a
+   missing branch; a runtime loop count remains unavailable for numeric workload.
+   No empty diagnostic list may be interpreted as complete workload or latency.
+4. Independent code review, local tests and native focused tests; then freeze an
+   immutable candidate and run the same fixed 273-case structure scan. Stop at a
+   reconciliation report, including all unexpected failures and regressions.
+
+### 17.6 Required verification
+
+Identity tests: same names/different Vars, reassignment before/after a use, alias
+capture, scoped shadowing, repeated source objects, different normalized
+occurrences, stable IDs across repeat extraction, and every public reference
+resolving within its report.
+
+Demand tests: an unused shuffle/random/accumulator does not trigger a value query;
+a used shuffle predicate retains a runtime result reference; data-dependent
+branches retain both arms; pure parameter/thread arithmetic remains classified;
+`logsum[i]` is a runtime leaf, never numerically interpreted; integer aliases of
+runtime values do not become free uniform parameters.
+
+State tests: sequential overwrite, branch joins including missing else, loop
+entry/body/exit distinction, zero trip, nested-loop `gi` stop, protected loop
+variables, sibling WS roles, opaque call effects and stale input bindings. No new
+general recurrence, register layout, GPU execution, dependency inference or work
+aggregation is introduced.
+
+Catalog reconciliation: list all 273 outcomes, compare the 219/33/21 baseline,
+inspect remaining diagnostics by selected query/affected output, and check all
+source/occurrence/issuer/definition/use references. Show stage accounting changes
+separately from genuinely newly resolved expressions. The 21 excluded entry
+failures stay visible. The known public int64-shape hydration xfail stays separate.
+
+### 17.7 First implementation validation: stopped without repairs
+
+Candidate: `/data/home/ang.gao/development/expression-demand-r1.vQG77z/repo`.
+The corresponding local changes are uncommitted. Local collection skipped all
+11 new tests because TileLang is unavailable locally; this is not a passing
+implementation result. Native `tests/test_expression_demand.py` ran 11 tests:
+6 passed and 5 failed in 0.62 seconds.
+
+All five observed failures hit the same implementation error: the existing
+`handle()` local named `selected` (a selected CTA coordinate) shadows the new
+outer demand-source set. Binding/store paths read an uninitialized local and
+raise `UnboundLocalError`. Loops can also encounter the wrong local type. This
+prevents the native run from validating later semantic behavior; six passing
+tests do not establish correct integration.
+
+Independent code review did not pass. Read-only native probes and static review
+established the following additional findings (no source substitutions or patches
+were used to bypass the integration error):
+
+| Finding | Evidence and boundary |
+| --- | --- |
+| Supplied-input predicate loses existing constant resolution | A supplied fill-zero input tested against zero is classified runtime/complete with both arms active; the runtime shortcut does not consult supplied contents. Native confirmation. |
+| Complex loop stop loses zero-trip entry demand | For initialization `s=4`, a zero-trip outer loop containing a nested write, and a later loop using `s`, the initializer is not selected. Index probe confirms the missing demand; final contextual behavior is blocked by the integration error. Simple zero-trip loops do retain their entry demand. |
+| Predicated scalar store loses the unchanged alternative | Its definition omits the old scalar definition; initialization is absent from demand selection. Index probe confirms this, without establishing downstream execution. |
+| Data reads through aliases have inconsistent stopping | `x=A[0]; if x>0` selects `x` for value interpretation with no runtime stop, whereas a direct `if A[0]>0` stops. Static/index confirmation; final contextual behavior is blocked by the integration error. |
+| Public ordinary-memory identity is incomplete | Two distinct global storage objects with the same display name produce indistinguishable printed loads and empty reference lists. Native report confirmation. Original compiler objects remain distinct internally. |
+
+No Call-annotation omission was confirmed in the native probe; it is not counted
+as a defect. The review distinguishes confirmed inventory defects from final
+contextual behaviors that could not be tested because of the integration error.
+
+The user explicitly requested validation findings without fixes. No production
+or test repair was made after this native validation. The known-failing candidate
+has not been promoted to final catalog validation; the last completed fixed-273
+baseline remains 219 complete / 33 limited / 21 entry-capture failures. No commit
+or push was performed. Further implementation requires a subsequent agreed
+fixing step; the candidate is retained for discussion, not accepted for release.
+
+### 17.8 Revised strategy: position-aware queries before runtime classification
+
+User agreement after the first review: keep a complete definition inventory,
+select query roots per consumer, and resolve each root at its use position.
+Do not compute a global selected-assignment set and then evaluate those
+assignments opportunistically during structural traversal. Do not classify
+BufferLoad, shuffle, or random results as runtime before checking applicable
+facts and supported rules. This is a design revision, not a repair of candidate r1.
+
+#### Ownership and identities
+
+1. The immutable definition inventory records source definitions, references,
+   lexical scopes, writes/effect boundaries, and branch/loop entry and exit
+   alternatives. It does not compute values or discard definitions when a query
+   stops. Ordinary array storage identities must also be recorded, not only
+   private scalars; names and printed expressions are display-only.
+2. A query request names the consumer stage, source use (statement plus operand),
+   normalized occurrence, entry context, and policy revision. A whole-operand
+   use may contain several symbol/storage references. Distinct references are
+   resolved by compiler identity and source definition, not spelling. These are
+   snapshot-local identifiers, not cross-lowering tracking IDs.
+3. Structural traversal owns active axes, participant domains, predicates and
+   CTA specialization. The query request and traversal state are separate
+   objects; demand membership must not share mutable state with CTA selection.
+4. Query results are separate from definitions. Memoization is scoped to the
+   request context/policy. Cycle detection uses the active recursion chain;
+   reuse of a completed definition is not a cycle. Stop reasons retain the
+   affected target and its definition/reference chain.
+
+#### One recursive rule for direct references and aliases
+
+Start with a selected use, identify its definition at that position, follow the
+definition's operands in its definition-time context, and apply the same source
+rules regardless of the number of aliases. A captured read is not re-executed at
+a later use: `x=A[0]; A[0]=...; if x>0` refers to the earlier read result.
+
+| Reached source | Attempt | Retained outcome if not resolved |
+| --- | --- | --- |
+| Literal or bound parameter | Substitute the available fact | Unbound input remains an identified input reference |
+| Loop/thread coordinate | Preserve symbolic identity and available domain; simplify without replacing the current loop coordinate by a representative iteration | Symbolic expression, not an unavailable runtime value |
+| Alias or algebraic expression | Recursively query operands using their definition positions; use existing sound simplification | Preserve unresolved operands and reasons; aliases do not change stopping rules |
+| Input-memory read | Consult explicitly supplied contents and supported index/bound evaluation, provided that fact still applies at the read position | Missing input content may imply runtime dependence; inability to establish address/validity is unresolved, not automatically runtime |
+| Computed result | Try existing applicable facts and supported rules without executing or duplicating an effectful operation | Record runtime dependence only when established; unsupported operation semantics remain unresolved |
+| Conditional definition | Retain written and unchanged alternatives; query the condition and applicable definitions | Keep conditional relation; do not discard the pre-write definition |
+| Loop-carried state | Distinguish entry, generic iteration, zero-trip continuation and exit; reuse supported simple rules only when demanded | Complex nested `gi` remains unresolved in this iteration; stopping recurrence analysis does not erase its entry alternative |
+
+Statuses distinguish constant, symbolic, established runtime dependence, and
+unresolved analysis. Runtime is a result of attempted resolution, not a node-kind
+admission rule. If unresolved semantics prevent deciding whether a result is
+runtime-dependent, report unresolved rather than asserting runtime. Multiple
+identified causes may be retained without masking implementation limitations.
+
+The attempt is bounded: no kernel execution, simulation of tensor data, new
+general recurrence solver, or prefix-sum solution for nested `gi`. No operation
+result becomes an independent root merely because it appears in the syntax.
+`accum` and `logsum[i]` are not structure roots; if a selected predicate refers to
+them, the query checks applicable existing facts and stops with the appropriate
+reference when those do not resolve the target. Classification must not depend
+on variable names.
+
+#### Consumers and reports
+
+Structure selects thread ranges, loop headers and structural predicates.
+Workload will select sizes/counts/participation-sensitive work. Dependency will
+select access coordinates and synchronization operands. The latter two policies
+are not implemented in this structure-stage change. They share definitions and
+query machinery, not a single global required-variable set.
+
+The shared machinery is explicitly consumer-neutral. The following interface
+boundary is mandatory for later workload and dependency reuse:
+
+| Component | Shared responsibility | Excluded responsibility |
+| --- | --- | --- |
+| Definition inventory | identities, definition-time references, source/operand/expression-child use locations, scopes and state alternatives for arbitrary recorded values | structure-specific filtering or deleting records not currently queried |
+| Root selector | consumer chooses expression uses and requested outputs | a global assignment-evaluation list or separate copies of the resolver |
+| Query resolver | position-aware lookup, recursive substitution, finite rule application, context-scoped results and stop reasons | workload aggregation, producer selection, overlap solving, or barrier state-machine analysis |
+| Consumer | interpret shared results for structure, work or dependencies | mutate shared definitions or reuse a cached answer from a different context |
+
+An abstract query accepts an expression/use reference, its entry context and
+protected coordinates, and the requested form (for example, a retained symbolic
+expression, constant, or a supported range). The stage label is attribution, not
+a hidden switch selecting different definition semantics. With identical source
+facts, context, requested form and rule version, different consumers must receive
+equivalent resolution results. A downstream consumer may request an additional
+fact without reimplementing alias traversal or the runtime/unresolved decision.
+
+Do not equate a numeric interval with an exact access set. The dependency consumer
+uses symbolic coordinates and reference identities to construct its own relations;
+the workload consumer aggregates counts along the structural tree. These distinct
+analyses do not turn the common resolver into a universal solver. Unsupported
+requested forms are recorded explicitly rather than approximated silently.
+
+The inventory distinguishes `A[0]` and `A[1]` by expression-child/use identities
+while retaining their common storage identity; it also distinguishes equal names
+with different storage. Repeated normalized occurrences retain their context
+identity. Structural simplification must not destructively overwrite the facts
+needed by a later consumer.
+
+Acceptance includes a compiler-level reuse test: structure, workload-shaped and
+dependency-shaped root requests address the same definition at the same use and
+obtain consistent shared results without invoking workload/dependency engines.
+Also test different roots, requested forms and contexts independently. This
+validates the reusable boundary without claiming the later passes are implemented.
+
+A retained conditional branch can be structurally complete while its truth or
+active-thread count is unavailable. Report structural representation, query
+outcome and affected downstream quantity separately. Do not hide an unsupported
+definition rule behind a generic runtime label, or claim numeric workload from
+structure completeness.
+
+#### Revised verification and execution boundary
+
+Before implementation, independently review this revision. Tests must pair direct
+and alias-mediated uses with the same source facts, including bound/unbound input
+contents, intervening writes, same-name distinct storage, runtime-result aliases,
+conditional writes with unchanged alternatives, zero-trip nested loops, and
+deferred `gi` state. Unused computation must not trigger value queries. Known
+input controls must retain the baseline's supported resolution. Verify the
+definition inventory independently of the query result.
+
+The previous failed candidate and findings remain unchanged. This revision only
+changes the plan. After a separately authorized implementation and code review,
+freeze a candidate, run the fixed 273-case scan, and summarize findings without
+post-validation fixes or fixture changes. No automatic commit or push.
+
+Independent review of section 17.8 passed the revised design boundary (not the
+failed implementation). It specifically requires per-expression reference
+identities, finite query evaluation, and context/policy-safe caching. The additional
+consumer-neutral interface requirements above reflect the user's subsequent
+explicit reuse requirement; no production or test code was changed in this step.
+
+### 17.9 Shared-query implementation slice (foundation verified; integration pending)
+
+The first implementation slice is independent of structural normalization. It
+introduces `QueryIndex`, position-specific `QueryReference` and `QueryDefinition`
+records, `ExpressionQuery`, and `QueryResult`. `expression_index.py` inventories
+the source tree; `expression_query.py` resolves an explicitly requested use.
+Consumer labels are attribution only. Query memoization is local to one request.
+
+State handling is part of the inventory rather than a second value interpreter:
+
+- An alias records its operands' reaching definitions at capture time.
+- Branch and predicated-write joins retain written and unchanged alternatives.
+- Loop closure inventories the body once, collects its exported changes
+  (including implicit pointer effects), and introduces entry/body/exit records.
+  Only references captured inside the loop are rebound to generic-iteration
+  state; aliases captured before entry keep their original definitions.
+- Address aliases are followed through recorded definition references. Taking
+  an address is not itself a write. Passing it to an uninterpreted effectful
+  call records a possible modification, without attempting to execute the call.
+- Allocation boundaries and buffer-view declarations are distinct. Scalar
+  substitution requires a compatible definition view, not storage identity alone.
+- Unknown or asynchronous scopes retain their internal records but do not
+  publish their writes as known completed values.
+- Simplification must not erase unchecked arithmetic intermediates. Input
+  lookup uses supplied contents only at a compatible memory version and after
+  index checks. Missing contents and unresolved addresses have different outcomes.
+
+The initial static code review identified omissions in these boundaries. They
+were addressed before candidate freezing. A subsequent independent static review
+passed. Supplied-content view metadata is preserved by both context forks and
+snapshot/restore; retained unresolved values are separated by result dtype/view.
+The failed r1 structural integration has not yet been replaced. No new
+full-catalog coverage result is claimed.
+
+After independent review, validate the shared layer separately, record all
+findings, and stop on failures without post-validation fixes. Only an accepted
+shared layer proceeds to the atomic structural-entry migration: retire the old
+global-selection mechanism, select structural query roots, and expose query
+results in the per-pass report. Workload aggregation and dependency analysis
+remain outside this slice.
+
+#### Native validation of the frozen foundation candidate
+
+Candidate: `/data/home/ang.gao/development/expression-query-r2.492eon/repo`.
+Archive: `artifacts/expression-query-foundation-r2.tar`, SHA-256
+`99ad201685687088dc361b987f75bfeca481fdbfc5a26d154c1ef1d655a8a47d`.
+Validation used the existing remote TileLang environment, without GPU execution.
+
+| Suite | Actual result | Duration |
+| --- | --- | --- |
+| `tests/test_expression_queries.py` | 36 passed | 0.44 s |
+| `tests/test_scoped_context.py`, `tests/test_input_content_bounds.py`, `tests/test_expression_domains.py` | 73 passed, 1 expected failure | 24.17 s |
+
+The expected failure is the already recorded input-hydration mismatch that binds
+an int64 shape variable to an int32 constant. It was not introduced or repaired
+in this slice. No new test failure was observed, and no source/test changes were
+made after these native runs. The results validate the shared-query foundation
+and the listed regressions only, not structural-entry integration, full-catalog
+coverage, workload analysis, dependencies, or end-to-end latency. No commit/push
+was performed. The next slice is the reviewed structural-entry migration.
+
+### 17.10 Structural-entry migration plan
+
+The shared foundation is verified, but replacing the call site alone would
+retain two competing value interpreters. The migration therefore separates the
+following responsibilities and retires the old assignment-selection path.
+
+#### Interfaces and ownership
+
+1. `build_query_index(raw_tree)` constructs one immutable inventory per captured
+   kernel. It retains loop nodes needed by existing bounded summary rules as
+   well as source/use/definition identities. It never evaluates tensor results.
+2. `StructureQuerySession` owns the structural root selector, an
+   `ExpressionResolver`, and recorded requests/results. It is local to one
+   normalization run, not global or shared mutable state. Roots are loop bounds,
+   physical-binding bounds, branch conditions, and block predicates. Bind/store
+   RHSs are not independent structural roots. Descendant expression references
+   are followed only when reached from one of these requests.
+3. `normalize_context` owns recursive structure, active symbolic axes, range
+   constraints, participant splitting, inactive children, and WS grouping. It
+   requests each root at its normalized occurrence and supplies the contextual
+   facts. It no longer evaluates ordinary Bind/BufferStore statements or merges
+   mutable scalar values; their effects and alternatives already live in the
+   definition index. Unknown structures remain represented with local issues.
+4. `ExpressionResolver` owns all definition-time value resolution. Direct reads
+   and aliases use the same rules. Canonical current-loop coordinates remain
+   symbolic; CTA selection and participant ranges constrain a query without
+   rewriting the canonical launch domain. Physical/thread coordinates are not
+   temporal scalar recurrence axes.
+5. `StructureQuerySession.finish()` returns an immutable `StructureQueries`
+   record containing the shared index, declared roots, and actual per-occurrence
+   results. Reports serialize these facts without re-running an analyzer.
+
+Synthetic constraints used only to partition a known CTA/thread domain are
+derived from already-resolved domain facts; they are not a second source-value
+parser. Original physical binding minimum/extent expressions must themselves
+have recorded use identities rather than bypassing the resolver.
+
+The query-to-structure adapter carries status and reference provenance, not just
+the returned expression. Runtime/unresolved placeholders are retained result
+identities, not known parameters: they must not be classified as uniform merely
+because their compiler representation is a `Var`. Only resolved constant or
+symbolic results can enter truth/range pruning. Runtime and unresolved conditions
+retain both arms and produce conditional/limited issuer facts as appropriate.
+Test direct and alias-mediated predicates through both branch classification
+and issuer binding.
+
+Loop headers form one evaluation boundary. If one bound has a possible pointer
+effect on storage read by another bound, their source uses must not both borrow
+the old entry value and imply a false zero-trip loop. The index must retain that
+common effect boundary; unknown operand evaluation order is not guessed. Test
+`opaque(&s)` in either minimum or extent with the other bound reading an entry
+`s=0`, including retention of the body and continuation. This protection belongs
+to definition inventory, not a post-query syntax shortcut in structural traversal.
+
+#### Bounded loop summaries must survive the ownership change
+
+Before switching the entry, preserve the previously accepted constant-step and
+constant-RHS min/max cases as demand-driven shared rules. Do not run an eager
+summary sweep over every loop, and do not reconstruct a mutable context by
+evaluating all preceding assignments.
+
+- A loop-state query first resolves its entry definition, bounds, and relevant
+  update operands using the same reference resolver. Use the existing bounded
+  recurrence/exit rule predicates and arithmetic checks; factor their rule
+  implementation if necessary, rather than adding a second general interpreter.
+- Constant-step rules may produce a symbolic generic-iteration value and a
+  distinct exit value. Constant-RHS min/max provides an exit fact only; it must
+  not replace the generic iteration's incoming state with the final value.
+- Zero and single iterations retain the verified foundation behavior. Unknown
+  trip counts, nested/conditional recurrences, unsupported views, escapes and
+  complex `gi` remain local unresolved results, with their entry alternatives
+  intact. No simulation or new prefix-sum solver is introduced.
+- A rule result is tied to its source definition, occurrence, context and read
+  view. It must not leak through a query cache into another scope or query form.
+- Existing helper tests that exercise bounded rules remain. Assertions about
+  eagerly populated structural scalar tables are replaced by queries of the
+  same semantic values at actual control uses, not by weakened expected values.
+
+#### Retirement and reporting
+
+Delete `expression_demand.py`, `DemandSelection`, and the obsolete
+`DefinitionRecord`/`ExpressionUse`/`DefinitionIndex` contracts after replacing
+their references. Keep only the new shared inventory. Remove the selected-source
+set, runtime-syntax shortcut, selected-assignment evaluation, and eager scalar
+state/recurrence ownership from `context_traversal.py`. Do not leave a legacy
+fallback behind the new entry.
+
+Update the structure report schema and text renderer together. Report declared
+roots separately from executed occurrence queries (inactive roots need not run).
+Each result includes its use, occurrence, status, retained expression, referenced
+definitions, and stop reasons. Runtime dependence and unresolved analysis remain
+distinct. A retained binding with no query is not a failed expression and does
+not create a diagnostic. Expose loop summaries through the query that consumed
+them, not as a promise that every loop has been analyzed for values.
+
+The later workload and dependency engines are not migrated in this slice. Their
+existing modules remain; the structure query session must not import them to
+execute workload/dependency analysis. Reusing a small bounded arithmetic rule is
+not permission to run those passes. Any downstream assumption about eagerly
+populated structure snapshots must be identified explicitly, not silently fed
+empty values or claimed to work.
+
+#### Review and validation sequence
+
+1. Independently review this plan before implementing the migration.
+2. Implement/review the bounded shared loop-rule integration first, preserving
+   the supported semantic examples without global assignment evaluation.
+3. Replace structural traversal wiring and report projection atomically; retire
+   old contracts and tests that specify the rejected global-selection design.
+   Add direct/alias controls, supplied-input conditions, no-query accum/logsum,
+   zero-trip effects, nested-loop symbolic headers, WS/participant scopes,
+   occurrence-qualified identities, and report-reference closure tests.
+4. Independently review the code before freezing a validation candidate. Run
+   shared-layer and structural tests, then all four primary examples (GEMM,
+   GQA, GELU, Sum) against the frozen baseline, then one elementwise example,
+   then the fixed 273-case structure-only scan. The four-example gate precedes
+   the elementwise and catalog gates. Check structure/report integrity and
+   unchanged full-model outputs separately; no new NCU collection is required.
+5. Compare the scan with 219 complete / 33 limited / 21 entry-capture failures.
+   List case-level transitions and query reasons, separating entry failures from
+   structural representation and numeric-value limitations. Stop and report
+   failures/regressions; do not repair code or change fixtures after validation
+   without further discussion. No automatic commit/push.
+
+#### Entry-contract preparation and native verification
+
+The section 17.10 plan passed independent review after explicitly adding query
+status propagation and the common loop-header effect boundary. A preparatory
+entry-contract slice has been implemented and independently reviewed:
+
+- `structure_queries.py`: structural root selection, one session per run,
+  per-occurrence capture, immutable `StructureQueryLog`, and pure report output.
+- Runtime/unresolved results retain their identities in the query log but expose
+  no value for structural pruning. Branch classification consumes status first.
+- The shared index records physical-binding bounds and applies the common header
+  effect boundary before recording loop-bound references.
+- Report output passes through the existing exact-builtin `fact` normalization.
+  A query reference links a contextual expression to its occurrence result.
+
+This is preparation, not public-entry activation: `context_traversal` and
+`structure_pass` still use the old unaccepted r1 wiring. No extra active runtime
+route has been added. The bounded loop-rule migration and atomic replacement/
+retirement remain required before structural-entry acceptance or a full scan.
+
+Frozen candidate:
+`/data/home/ang.gao/development/structure-query-entry-r3.O6GEWH/repo`.
+Archive: `artifacts/structure-query-entry-r3.tar`, SHA-256
+`7d272ba3a4a3327bf76a834e213325e781cd3ab5893b9666f4dae9444a41ec41`.
+
+Native command scope: `tests/test_structure_queries.py`,
+`tests/test_expression_queries.py`, `tests/test_scoped_context.py`,
+`tests/test_input_content_bounds.py`, and `tests/test_expression_domains.py`.
+Actual result: **123 passed, 1 expected failure in 26.28 s**, including 14 new
+entry-contract cases. The expected failure remains the previously recorded int64
+shape hydration mismatch. No new failure was observed. No source/test changes
+were made after validation, and no commit/push or full-catalog scan was performed.
+
+#### Bounded loop-rule integration: r4 validation failure
+
+The next slice reuses the existing constant-step and constant-RHS min/max rules
+inside the shared, demand-driven expression resolver. Query results carry loop
+summaries and definition references. Generic-iteration step expressions remain
+distinct from exit values; min/max summaries apply only at the exit. This slice
+does not activate the new structural entry.
+
+Independent static review required two additional boundaries before freezing:
+an update must read the loop's incoming state rather than an intervening opaque
+pointer effect, and temporary loop ranges must preserve the axis dtype without
+mutating the caller's context. Tests were added for direct/aliased effects,
+int32/int64 ranges, narrowed caller ranges, and repeated queries. Static review
+then passed, authorizing native validation only.
+
+Frozen candidate:
+`/data/home/ang.gao/development/query-loop-rules-r4.lGKBPp/repo`.
+Archive: `artifacts/query-loop-rules-r4.tar`, SHA-256
+`1f68ff3fb9b52b33d0f4bca75c9b2de4f6e841254532498f1d098ed6c0d53485`.
+
+Native validation ran `tests/test_query_loop_rules.py` together with the five
+r3 test files listed above. Actual result: **14 failed, 141 passed, 1 expected
+failure in 22.62 s**. All 14 failures reached the same confirmed adapter defect:
+`expression_query.py` reads `ScalarRecurrence.store`, while the shared contract
+defines `ScalarRecurrence.update`. Thirteen failures are new loop-rule cases;
+one is an existing expression-query regression. The expected failure remains
+the unrelated int64 input-shape hydration mismatch.
+
+The exception prevents validation of the affected constant-step paths and their
+later state/range checks. Passing min/max and other boundary tests does not
+establish acceptance of this slice. Correcting the field reference alone has
+not been tested and must not be presented as sufficient to pass the suite.
+
+Per the agreed validation discipline, implementation stopped after recording
+the failure. No source or test repair, public-entry switch, full-catalog scan,
+commit, or push followed this validation. The r3 result remains the last passing
+preparatory checkpoint; the old public-entry wiring is still pending replacement.
+
+#### Authorized r5 correction and native verification
+
+After review of the r4 findings, the user authorized a correction without changing
+the query strategy. The sole source change relative to r4 is the step-proof
+lookup from `p.store` to `p.update`. `prepare()` supplies the update's source in
+that field; the separate min/max exit contract continues to use `store`.
+Independent review passed before native validation. The test files are unchanged.
+
+Archive: `artifacts/query-loop-rules-r5.tar`, SHA-256
+`1073592c0407d381e33b67d7b9d99384937597737961a5f79c3d003af8ad5a44`.
+An initial isolated extraction omitted the supporting `tools` directory and
+produced 152 passed, 3 import failures, and 1 expected failure in 1.74 s. That
+incomplete test environment is retained at
+`/data/home/ang.gao/development/query-loop-rules-r5.QRfqCZ`; it is not an accepted
+validation result.
+
+The complete candidate copies the r4 repository and overlays the same r5 archive:
+`/data/home/ang.gao/development/query-loop-rules-r5-full.NDeraN/repo`.
+Source/test directory comparison confirmed that only `expression_query.py`
+differs from r4. The same six-file native test scope produced **155 passed,
+1 expected failure in 22.04 s**. All 14 r4 failures are resolved; the existing
+int64 input-shape hydration expected failure remains unchanged. The sibling
+`validation.log` and `exit-code` retain the run result.
+
+This accepts the bounded loop-rule preparatory slice, not the public structural
+entry or full-catalog coverage. Atomic structural-entry replacement, retirement
+of the old demand mechanism, independent review, elementwise validation, and
+the fixed-catalog structure scan remain subsequent work. No commit or push was
+performed in this correction.
+
+#### Public-entry cutover acceptance order
+
+The user explicitly requires the four primary examples before the elementwise
+smoke test. For the cutover, compare each example with the r5 frozen repository
+using identical TileLang/TileSight versions and request parameters. Retain raw
+structure coverage, issuer/WS classification, query/report references, and the
+full-model latency and diagnostic outcomes as separate observations. The full
+model still owns its existing workload/dependency path; successful structure
+tests alone do not demonstrate unchanged model behavior. A pre-existing failure
+in the baseline is not a successful example and must be reported as such.
+
+Do not proceed to elementwise or the catalog scan if any primary example
+regresses or cannot complete. Freeze and report a validation failure before
+making further implementation changes.
+
+#### Cutover implementation pending acceptance
+
+The replacement `normalize_context` traverses domains and occurrences only. It
+queries source controls through `StructureQuerySession`; ordinary bindings and
+stores remain in the definition inventory without eager evaluation. The old
+global-selected visitor, `expression_demand.py`, and its five obsolete contracts
+are removed. The bounded scalar helpers remain available to their existing
+consumers and to explicitly requested shared queries, not as a structural sweep.
+
+Structure schema 4 publishes declared roots and executed occurrence queries,
+with status, reasons and loop summaries attached to the query that consumed
+them. `ContextNode.exit_summaries` is retired: an unqueried loop does not claim a
+summary. Runtime and unresolved controls retain both arms and cannot supply a
+pruning value. Source-use references and occurrence-qualified query references
+remain distinct.
+
+Tests of eager scalar tables are being replaced with demands at equivalent
+control/value uses. Numeric expectations are retained. This includes the older
+multi-iteration constant overwrite expectation; it must not be weakened merely
+because the initial shared rule set concentrates on step and min/max summaries.
+The old global-demand test file is retired; shared inventory tests plus the new
+public-cutover tests cover identities, aliases, unused values, supplied inputs,
+inactive roots and report-reference closure. This section records implemented
+intent, not a passing review or acceptance result.
+
+#### Cutover static review: three blocking contract gaps
+
+Independent code review did not pass the cutover. No candidate native tests,
+primary-example acceptance, elementwise smoke test or catalog scan followed it.
+The following findings are static counterexamples, not measured scan outcomes:
+
+1. **Constant overwrite at a loop exit.** For
+   `s = 0; for k in range(3): ...; s = 1; after(s == 1)` (with `s = 1`
+   unconditionally inside the loop), the last reaching definition is a scalar
+   write but has no self-read. The shared step/minmax rule requires a self-read,
+   so the query returns `loop_state_rule_unavailable` rather than the expected
+   exit value 1. Preserve the existing numerical expectation. A future rule
+   should resolve the final reaching write at the exit, keep zero-trip entry
+   separate, and never use an exit fact as generic-iteration incoming state.
+2. **Unsupported execution scopes disagree between owners.** Structural traversal
+   retains blocks with unknown annotations, iterator/match-buffer binding or init
+   as unknown context, while the definition index can export their scalar writes
+   as definite. For `s = 0; unknown_block { s = 9 }; if s == 9`, the later query
+   can incorrectly prune an arm. The structural scope classification and inventory
+   exit treatment must share one support contract. Retain definitions and affected
+   entry/body alternatives, but do not certify an unknown scope's body exit.
+3. **Seed scalar definitions are retained but not consumed.** A caller's
+   `ExpressionContext.assign_scalar(s, 7)` survives in snapshots but a use with no
+   inventory definition currently returns `private_cell_entry_unavailable`.
+   Seed values need an explicit entry-definition/view contract and must be used
+   only if no intervening indexed definition/effect supersedes them. The same
+   direct/alias rules and existing unknown-state reasons must apply.
+
+The reviewer also requires actual read/control queries for allocation visibility,
+scope non-escape and prior invalidation tests. Assertions against snapshot tables
+alone no longer exercise these obligations after eager scalar mutation is removed.
+The min/max tests' conversion to explicit queries retains their numerical and
+negative-case requirements; no regression expectation is to be weakened.
+
+Schema 4 reference projection and retirement of old demand call sites had no
+additional static blocker in this review. They are not independently sufficient
+to accept the cutover. These three contract gaps require a coherent follow-up
+design/review before further implementation; no fixes were applied after this
+review. The frozen r5 repository remains the passing preparatory checkpoint.
+
+Four-example **baseline only**: the unchanged r5 repository passed the four
+`test_estimate` cases for GEMM/GQA/GELU/Sum plus
+`test_hand_written_warp_specialized_gemm`, `test_attention_roles_and_barriers`
+and the two `test_memory_bound_kernels` cases: **8 passed in 171.59 s**.
+Log: `/data/home/ang.gao/development/structure-cutover-baseline.bWrVzX/examples.log`.
+These retain the existing latency, launch, roles, barriers and work assertions;
+they do not validate the new cutover. An earlier invocation at
+`structure-cutover-baseline.uHJncb` had a shell argument-quoting error and collected
+no tests; the successful run used explicit test node IDs instead.
+
+### 17.11 Close cutover contracts without reinstating eager interpretation
+
+All three corrections belong to the shared definition/query contract, not to
+separate structure, workload or dependency interpreters. Stage root selectors
+remain independent. No global assignment replay or runtime execution is added.
+
+1. **Loop exits use the final reaching definition.** Add a bounded exit-only
+   constant-overwrite rule for known positive, representable serial/unrolled
+   loops. The inventory's final reaching definition must be an unconditional
+   exact private-scalar store with the requested view. Resolve its RHS through
+   the same recursive query under the full symbolic iteration range; accept only
+   a constant independent of any unresolved loop-carried state. Do not select a
+   particular iteration or simulate the loop. Conditional stores, intervening
+   effects at the exit, unknown scopes and nested-loop exits remain their own
+   definition kinds, not scalar overwrites. Zero iterations still select entry;
+   generic-body queries never consume the exit constant. Existing step/minmax
+   rules remain distinct. Report the exit rule and source definition identity.
+2. **One scope-support function.** Centralize syntax-level block/attribute support
+   in a pure structural helper consumed by both context traversal and definition
+   inventory. Unsupported block iterator/init/match-buffer/annotation forms and
+   unknown body wrappers retain their subtrees, but all affected outward storage
+   gets a scope-exit record with entry/body alternatives. `async_scope` remains
+   traversable while its affected completion values are deferred. Unaffected
+   storage remains usable. Local allocations are explicit inventory definitions;
+   their values cannot escape scope or silently inherit an external seed value.
+3. **Seed definitions are entry facts, never a fallback after a write.** Snapshot
+   caller private-scalar values, views and invalidation reasons for each query.
+   Read them only at a missing entry definition, including unchanged/zero-trip
+   alternatives. An indexed write/effect always wins over a seed. Require the
+   same private-cell view, index and predicate checks as source reads; preserve
+   dtype and definition-time expression identity. Do not re-substitute a stored
+   entry expression using later bindings. Propagate prior invalidation reasons.
+   Ordinary tensor contents continue through their existing explicit-input path.
+
+Test obligations include real queries (not just table snapshots): zero/one/many
+overwrite exits, generic-body state, conditional overwrite and post-write escape,
+unsupported block exits versus unaffected storage, local allocation visibility
+and non-escape, direct/aliased seed reads, mismatched views, seed invalidation,
+intervening writes/effects and unchanged/zero-trip seed alternatives. Retain the
+older numerical expectations. Review this plan before implementation and review
+the code before freezing native tests. A failed validation stops further fixes.
+The four primary-example gate precedes elementwise and the full catalog scan.
+
+#### Implementation and frozen r6 validation
+
+The three contracts above were implemented and independently reviewed with a
+limited static PASS before native execution. This is not acceptance of the
+cutover. The shared scope helper is `semantics/scope_support.py`; the definition
+inventory exports uncertain scope exits and explicit allocation definitions.
+`ExpressionResolver` owns an immutable entry snapshot and reports consumed entry
+facts separately from source definitions. Constant overwrites are an exit-only
+summary and do not replace generic loop-body state.
+
+Test monitoring was updated explicitly: a final unconditional `s = 3` is an
+overwrite exit rather than a min/max exit; an unused pointer alias does not imply
+an escape, while a subsequent effectful call through that alias remains a
+negative case. Runtime private-array reads retain both branch arms.
+
+Frozen candidate: `structure-query-cutover-r6.iuAmuJ`, under
+`/data/home/ang.gao/development/`. The input archive SHA256 is
+`f0b2ea7b1f4cfc1fba7ef37dc6077122b73f24161bfac8c08ff9dd1e755bd799`.
+Supporting files came from the frozen r5 repository; `src` and `tests` were
+extracted into a fresh directory, so retired files were not retained by overlay.
+
+Native validation of 14 shared-query/structural test files, excluding primary
+examples, returned **307 passed, 8 failed, 1 known xfailed, 12 deselected in
+37.24 s**. The saved process exit code is 1. Evidence is in
+`structure-query-cutover-r6.iuAmuJ/shared-structure.log` and
+`shared-structure.exit`. Local `compileall` passed. Failure classification:
+
+| Count | Finding | Interpretation |
+| --- | --- | --- |
+| 4 | New seed-contract tests construct a single-statement `SeqStmt`, prohibited by this TVM version | Test construction fails before the resolver; invalidation, view, index and predicate checks are not validated by these four cases |
+| 1 | Escape test expects `definition_rule_unavailable:effect`, but receives `memory_version_unresolved` | Value remains unavailable and the loop is not pruned; the diagnostic assertion is stale |
+| 2 | Symbolic inner bound `i + 1` becomes unavailable when the outer range is symbolic | Structural expression retention is incorrectly coupled to safe algebraic simplification |
+| 1 | A known runtime shuffle value, through an alias and `+ 1`, becomes unresolved | The same simplification gate overrides runtime classification |
+
+The last three failures point to `ExpressionResolver.finish`: failure to prove
+that an algebraic rewrite is safe currently marks arithmetic as uninterpreted,
+even when the original typed expression can be retained without that rewrite.
+Expression retention, rewrite permission, and numerical/domain evaluation need
+distinct contracts. This is a finding for discussion, not a repair applied to
+the frozen candidate. Existing overflow-negative tests must remain meaningful.
+
+No implementation or test repairs followed this validation. Candidate primary
+examples, elementwise smoke and the 273-case scan were **not started**. The r5
+four-example baseline remains valid only for r5; no r6 no-regression claim is made.
+
+### 17.12 Separate expression retention from numerical interpretation
+
+The r6 findings require a contract correction, not separate exceptions for a
+loop bound or shuffle. The shared query resolver keeps the original typed
+arithmetic after resolving definition references. `symbolic` means that this
+expression is retained; it does not certify a mathematical-integer rewrite,
+finite range, or constant value. Known runtime producers remain `runtime`
+through pure arithmetic. Missing definitions and unsupported operations remain
+`unresolved`, including through aliases and parent expressions.
+
+Implementation scope, subject to independent plan review:
+
+1. `finish` uses the existing finite-width safety check only to permit rewriting.
+   If that check fails, preserve the rebuilt typed expression without adding an
+   unresolved status. Safety is checked recursively before simplification, so
+   an overflowing intermediate cannot disappear by cancellation in its parent.
+2. Numerical consumers retain their own obligations. A requested range must pass
+   the safety check before querying bounds. Supplied-input indexing/predicates
+   must pass it before content lookup, including alias-expanded expressions.
+   Constant requests cannot accept a merely retained symbolic expression.
+   Existing branch partitioning checks original arithmetic before proving an
+   arm; loop summaries still require a concrete result. No runtime execution,
+   axis substitution, eager assignment replay or new solver is introduced.
+3. Update the four tests that construct prohibited single-child `SeqStmt`
+   objects to use the child directly when no prefix exists. Update the stale
+   effect diagnostic assertion while retaining checks that the extent is
+   unavailable and the loop body is not pruned.
+4. Test the distinction explicitly: unbounded `i + 1` remains typed/symbolic;
+   runtime arithmetic remains runtime; unsafe cancellation is retained rather
+   than folded and cannot prune a branch, supply a constant/range, establish a
+   recurrence summary or index supplied contents. Bounded safe arithmetic must
+   still support numerical results. Run identical queries for all three stage
+   labels to confirm consumer-neutral semantics.
+
+Review implementation before freezing the next candidate. Validation remains:
+shared/structural suite, four primary examples (structure plus end-to-end
+latency/role/barrier/work assertions), elementwise smoke, then the fixed full
+structure scan. Stop and summarize new failures rather than repairing them
+during acceptance. The r6 snapshot and failure evidence remain unchanged.
+
+#### r7 review and validation checkpoint
+
+Both the §17.12 plan and implementation received independent static PASS. No
+additional evaluation-state field was introduced: the retained typed expression
+is the source for subsequent numerical checks. Runtime/unknown status remains
+producer-derived; supplied-content and range consumers check safety before
+invoking their evaluators.
+
+The frozen native candidate is
+`/data/home/ang.gao/development/structure-query-cutover-r7.xDwYFf/repo`.
+Archive SHA256:
+`2323f7b8489af53e24de9c697788bb4c3bc845c01c1de048d73888137ba1edce`.
+Source/tests were frozen before validation; no implementation or test repair
+was applied during this run.
+
+- Shared/structural suite: **328 passed, 1 known xfailed, 12 primary-example
+  cases deselected**, 37.92 s (`shared-structure.log`, exit 0).
+- Four-primary-example structural checks: **12 passed**, 48.32 s
+  (`primary-structure.log`, exit 0).
+- Four-primary-example end-to-end checks: **8 passed**, 176.35 s
+  (`primary-end-to-end.log`, exit 0). These are the same four latency assertions
+  and launch/role/barrier/work assertions as the frozen r5 baseline, without
+  changing expected values or tolerances. This is regression validation, not
+  a new latency-accuracy claim or a new NCU collection.
+- Elementwise smoke, `abs-regcopy-bf16-67108864`: structure complete, 14 source
+  nodes and 14 normalized occurrences, no issues or missing sources; all 22
+  executed structural queries constant. Workload/dependencies/backend were not
+  requested by this structure-only run.
+- The fixed **273-case structure-only scan** was started only after the above
+  stages passed. Output: `structure-query-cutover-r7.xDwYFf/full-scan`, worker
+  PID 1719831. At this checkpoint it is running; no full-catalog acceptance or
+  coverage improvement is claimed yet. Compare its final results with frozen
+  `issuer-extrema-r2.m00BwH/full-scan` (219 complete / 33 limited / 21 entry or
+  capture failures). Summarize remaining findings without modifying the frozen
+  candidate during validation.
+
+#### r7 completed scan and input-view regression diagnosis
+
+The r7 scan finished: **224 structure complete / 28 limited / 21 entry or capture
+failures**, 273 cases, zero missing-node cases and zero report failures. Scan
+time was 1061.29 s (worker lifetime 1071.19 s). Against the older 219/33/21
+checkpoint, 11 cases improved and 6 regressed from complete to limited.
+
+All six regressions were independently reproduced without changing resolver
+answers: DSA basic decode, MHA paged no-split decode, NSA selected attention,
+paged no-split decode, sliding varlen attention, and varlen attention. Their
+provided input declarations and failing reads reference the identical Buffer
+objects, with equal dtype, shape and offset. Explicit dense strides such as
+`(1,)`, `(2,1)` and `(256,256,256,1)` trigger the query-specific blanket rejection
+of any nonempty strides. This is an input-view compatibility regression, not
+lost input contents or evidence of a changed kernel. Recovery after removing
+that obstacle still requires validation; downstream gaps may remain.
+
+### 17.13 Input views: coordinate equivalence without stale-value reuse
+
+Input recipes describe values in the logical coordinates of their declaration,
+not a raw physical-memory dump. The query resolver must not reject a declaration
+merely because its layout is explicit. This slice does not add arbitrary view
+remapping, tensor-write execution, or region-sensitive input-value updates.
+
+Plan for independent review:
+
+1. Centralize the query's coordinate-view comparison in a small view helper.
+   An identical declaration uses its own logical coordinates directly. Distinct
+   views must share the same data identity, scope, dtype, shape, offset and axis
+   separators. Equal explicit strides are accepted. Implicit strides and explicit
+   dense strides are equivalent for constant shapes with no axis separators;
+   separated output axes must retain their existing exact layout. Symbolic metadata must
+   already be structurally equal, with no new symbolic layout solver.
+2. Reuse one constant-shape dense-stride constructor in this helper and the
+   existing `accesses.storage_compatible` normalization. Keep the raw TIR Buffer
+   and SourceBuffer representations: do not serialize TIR expressions to prove
+   symbolic equality, introduce a second storage registry, or change the
+   dependency engine's geometry/layout admission in this slice.
+3. Remove the query-local nonempty-stride/zero-offset blanket check. Same-view
+   nonzero offsets and strided layouts do not change a recipe's logical indices.
+   Different offsets/strides/shapes requiring coordinate conversion remain a
+   reported lookup limitation. Keep bounds, predicate and finite-width checks
+   before input-content evaluation.
+4. Preserve the source-position definition inventory without modification.
+   An indexed write/effect takes precedence over entry contents. A scalar alias
+   bound before a write retains its old value; a fresh load after a write cannot
+   fall back to old input contents. Ordinary writes still invalidate the whole
+   storage for value queries; partial tensor-state simulation is out of scope.
+
+Tests must cover identical explicit dense/non-dense declarations and nonzero
+offsets, implicit/explicit dense equivalence, distinct equivalent views, negative
+   dtype/shape/offset/stride/storage/scope/axis-separator cases, and definition-time alias versus fresh
+reads after writes through a different view. Include direct/aliased expressions
+and all three query stage labels. Existing dependency layout and byte-alias
+tests remain unchanged and must pass.
+
+After plan PASS, implement and obtain independent code review. Freeze r8 before
+native acceptance: shared/structural tests plus view/dependency regression tests;
+the six real structure cases; the four primary examples (structure and the same
+end-to-end assertions); elementwise; fixed 273-case structure scan. A diagnostic
+in any of the six recovery cases stops later stages. No implementation or test
+repairs during validation: summarize failures for discussion. No automatic
+commit or push is authorized by this slice.
+
+Static code review additionally required an equal-separator counterexample:
+shape `(2,2)`, separator `(1,)`, implicit layout yields output coordinates
+`(i,j)`, whereas explicit `(2,1)` yields `(2*i,j)`. The pinned native
+`tvm/src/tirx/ir/buffer.cc`, `BufferNode::ElemOffset` lines 294–305, confirms this
+distinction. Restrict implicit/explicit normalization to no separators; identical
+declarations and already equal layouts still work. This refinement was applied
+before native validation and returned for independent code review.
+
+#### r8 validation checkpoint
+
+Independent plan review and final static code review passed before freezing
+`/data/home/ang.gao/development/structure-query-cutover-r8.0rcyC7/repo`.
+Archive SHA256:
+`86f5b62cc9a432b5ff48735beddb65938a50c695975cefedd4903c7c1e1e5818`.
+No implementation or test changes are permitted during this acceptance run.
+
+- Shared/structural and input-view suite: **376 passed, 1 known xfailed,
+  12 primary cases deselected**, 23.76 s.
+- Existing dependency/layout regression tests: **4 passed**, 0.42 s.
+- All six real r7 regression cases recovered **complete structure coverage**,
+  with no issues or missing source nodes; reports completed. Results are in
+  `six-cases/acceptance.json`, and `six-regressions.exit` is 0.
+- Primary-example structural checks: **12 passed**, 43.38 s.
+- Primary end-to-end regression checks: **8 passed**, 177.59 s. Expected latency
+  values and tolerances were unchanged (GEMM 1399.526 us, GQA 448.343 us, GELU
+  67.970 us, Sum 36.049 us; relative tolerance 1e-4). This verifies regression
+  stability, not agreement with newly collected hardware measurements.
+- Elementwise smoke, `abs-regcopy-bf16-67108864`: structure complete, 14 source
+  nodes and normalized occurrences, no issues or missing nodes; 22 constant
+  structural queries.
+- The fixed **273-case structure-only scan** started after all preceding checks
+  passed: `structure-query-cutover-r8.0rcyC7/full-scan`, worker PID 2426625.
+  Full-catalog results are pending. Compare against both the r7 224/28/21
+  checkpoint and the older 219/33/21 checkpoint; summarize findings without
+  repairing code during validation.
+
+Structure completion is not a claim of complete workload or dependency
+analysis for the six recovery cases or the structure-only catalog scan.
+
+#### r8 final acceptance and deferred structure findings
+
+The fixed scan completed all **273 cases** (worker exit 0): **235 structure
+complete / 17 limited / 21 entry or capture failures**. Scan time was 984.36 s;
+worker lifetime was 994.45 s. Against r7, 11 cases became complete, with no
+regressions, missing-node cases, or report failures. The six recovery cases,
+four paged-prefill variants, and FP8 Lightning Indexer account for the 11 gains.
+
+The user accepted this checkpoint on 2026-10-22. A pass does not require every
+catalog case to be complete before the next pass can be developed. Keep the
+findings below attributable to the structure/query stage; revisit them after
+the staged pipeline is connected. They are not new global admission gates.
+The 21 entry/capture failures remain outside this slice.
+
+| Deferred cases (exact case IDs) | Recorded query/structure limitation |
+| --- | --- |
+| `argmax-cta-f16-8192x8192`, `argmin-cta-f16-8192x8192` | Data-dependent comparisons, memory versions, and unavailable shuffle results |
+| `attention-dense-fp8-s8192` | Loop-state rule and branch participation |
+| `attention-nsa-compress-s8192-h16-d128`, `attention-nsa-topk-s8192-h16-d128` | Memory versions and branch participation |
+| `grouped-gemm-nt-m8192-g8` | Supplied-input index, memory versions, and branch participation |
+| `moe-align-count`, `moe-align-small`, `moe-contiguous-aligned-scan` | Memory versions and branch participation |
+| `moe-fused-topk`, `moe-grouped-gemm-tight` | Loop state, memory versions, and branch participation |
+| `rope-position-ids` | Supplied-input lookup reports `SCALAR_STATE_UNSUPPORTED`; branch participation |
+| `shared-expert-dense-down`, `shared-expert-dense-gate-up` | Memory-version query for loop extent `k_iters` |
+| `topk-selector` | Memory/loop state, allocation, `tl.access_ptr`, atomic return-value rules, and branch participation |
+| `unmapped-gqa-ws-persistent-causal-8192`, `unmapped-gqa-ws-persistent-noncausal-8192` | Loop-carried control counters and branch participation |
+
+These labels are observations, not 17 confirmed implementation bugs. Subsequent
+triage must distinguish runtime-content dependence, unsupported static rules,
+and reporting policy. Do not execute kernels to resolve data results, silently
+zero unavailable work, or hide upstream diagnostics in later pass reports.
+Continue with a separately reviewed workload-pass plan, then validate the four
+primary examples, elementwise, and the same fixed catalog. Summarize new scan
+findings before any repair.

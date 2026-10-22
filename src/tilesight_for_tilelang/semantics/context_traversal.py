@@ -1,4 +1,8 @@
-"""The scoped-context owner; no operation, dependency or target callbacks."""
+"""Structural domains and occurrences; values belong to the query session.
+
+No assignment evaluation or mutable scalar-state export/merge occurs here.
+Definitions, effects and scope exits belong to the shared immutable inventory.
+"""
 
 from dataclasses import dataclass, replace
 
@@ -6,11 +10,11 @@ from ..errors import Refusal
 from .context import ExpressionContext
 from .contracts import (BranchFact, ContextNode, ContextSnapshot, EffectiveDomain,
                         ExecutionAxis, LoopDomain, ScopedExpr, WSStructureGroup)
-from .scoped_context import capture_expression, capture_loop_domain, snapshot_expressions
-from .structure import P0_SCOPE_ATTRIBUTES, WS_SCOPE_ATTRIBUTE
-from .dispatch import SWIZZLE_ATTRIBUTE
-from .dependencies import scalars, recurrences
+from .scoped_context import capture_expression, snapshot_expressions, classify_branch_expression
+from .structure import WS_SCOPE_ATTRIBUTE
+from .scope_support import scope_issue
 from .dependencies.domains import partition, with_range
+from .structure_queries import StructureQuerySession
 
 
 @dataclass(frozen=True)
@@ -22,14 +26,11 @@ class _Frame:
 
 
 def _effective(frame):
-    # Legacy arithmetic/scalar helpers receive numeric QUERY axes only. The
-    # canonical, possibly symbolic domains live exclusively in frame.axes.
     axes = tuple(ExecutionAxis(a.source, a.variable, a.numeric_minimum, a.numeric_extent,
                                a.execution, a.physical_tag) for a in frame.axes
                  if a.numeric_minimum is not None and a.numeric_extent is not None)
     return EffectiveDomain(frame.engine, axes=axes,
-                           predicates=tuple(p.value for p in frame.predicates if p.value is not None),
-                           empty=frame.empty)
+        predicates=tuple(p.value for p in frame.predicates if p.value is not None), empty=frame.empty)
 
 
 def _snapshot(source, frame):
@@ -37,291 +38,151 @@ def _snapshot(source, frame):
                            frame.predicates, frame.empty)
 
 
-def _allocations(tree):
-    result = set()
-    if tree.kind == 'block':
-        result.update(b.data for b in tree.attribute('alloc_buffers'))
-    if tree.kind == 'declaration' and type(tree.statement).__name__ == 'AllocBuffer':
-        result.add(tree.attribute('buffer').data)
-    for _, child in tree.children:
-        result.update(_allocations(child))
-    return result
-
-
-def normalize_context(tree, context=None):
-    """Return immutable context facts; B3 owns public-entry migration."""
+def normalize_context(tree, context=None, *, queries=None):
+    """Build contextual structure without a mutable scalar-state interpreter."""
     from tilelang import tvm
     t = tvm.tirx
+    session = queries if queries is not None else StructureQuerySession(tree)
 
-    def capture(value, source, frame):
+    def capture(node, operand, frame, occurrence):
+        return session.capture(node.source, operand, frame.engine, occurrence=occurrence,
+                               protected_coordinates=tuple(a.variable for a in frame.axes))
+
+    def selection_predicate(value, source, frame):
+        # Derived caller-selection constraint, not a second source value query.
         return capture_expression(value, frame.engine, scope=source,
                                   protected_variables=tuple(a.variable for a in frame.axes))
 
-    def affected(tree, frame):
-        return scalars.effects(tree, frame.engine)
-
-    def unknown(tree, frame, occurrence, reason):
+    def unknown(node, frame, occurrence, reason):
         clean = _Frame(ExpressionContext({}))
-        def retain(node, path):
-            return ContextNode(node.kind, node.source, path, _snapshot(node.source, clean),
-                tuple((role, retain(child, path + (index,)))
-                      for index, (role, child) in enumerate(node.children)), syntax=node,
+        def retain(child, path):
+            return ContextNode(child.kind, child.source, path, _snapshot(child.source, clean),
+                tuple((role, retain(nested, path + (index,)))
+                      for index, (role, nested) in enumerate(child.children)), syntax=child,
                 diagnostics=('enclosing_structure_unknown',), status='unknown_context')
-        result = ContextNode(tree.kind, tree.source, occurrence, _snapshot(tree.source, frame),
+        return ContextNode(node.kind, node.source, occurrence, _snapshot(node.source, frame),
             tuple((role, retain(child, occurrence + (index,)))
-                  for index, (role, child) in enumerate(tree.children)), syntax=tree,
+                  for index, (role, child) in enumerate(node.children)), syntax=node,
             diagnostics=(reason,), status='unknown_context')
-        local = _allocations(tree)
-        outgoing = scalars.invalidate(frame.engine,
-            (buffer for buffer in affected(tree, frame) if buffer.data not in local
-             and buffer.data not in frame.engine.unknown_loads),
-            'unknown_scope_scalar_effect')
-        return result, outgoing
 
-    def inactive(tree, frame, occurrence):
-        return ContextNode(tree.kind, tree.source, occurrence, _snapshot(tree.source, frame),
+    def inactive(node, frame, occurrence):
+        return ContextNode(node.kind, node.source, occurrence, _snapshot(node.source, frame),
             tuple((role, inactive(child, frame, occurrence + (index,)))
-                  for index, (role, child) in enumerate(tree.children)),
-            syntax=tree, status='inactive')
+                  for index, (role, child) in enumerate(node.children)), syntax=node, status='inactive')
 
-    def visit(tree, frame, occurrence):
+    def visit(node, frame, occurrence):
         if frame.empty:
-            return inactive(tree, frame, occurrence), frame.engine.fork()
+            return inactive(node, frame, occurrence)
         try:
-            return handle(tree, frame, occurrence)
+            return handle(node, frame, occurrence)
         except Refusal as error:
-            return unknown(tree, frame, occurrence, 'context_unavailable:' + error.code + ':' + error.message)
+            return unknown(node, frame, occurrence, 'context_unavailable:' + error.code + ':' + error.message)
 
-    def handle(tree, frame, occurrence):
-        kind = tree.kind
-        snapshot = _snapshot(tree.source, frame)
+    def handle(node, frame, occurrence):
+        kind = node.kind
+        issue = scope_issue(node)
+        if issue:
+            return unknown(node, frame, occurrence, issue)
         children, diagnostics = [], []
         loop = branch = binding = None
-        outgoing = frame.engine.fork()
 
-        def wrapped(nested, excluded=()):
-            parsed = []
-            state = nested.engine
-            for index, (role, child) in enumerate(tree.children):
-                node, state = visit(child, replace(nested, engine=state.fork()), occurrence + (index,))
-                parsed.append((role, node))
-            return parsed, scalars.export(frame.engine, state, excluded=excluded)
+        def wrapped(nested):
+            return [(role, visit(child, replace(nested, engine=nested.engine.fork()), occurrence + (index,)))
+                    for index, (role, child) in enumerate(node.children)]
 
-        if kind == 'sequence':
-            state = frame.engine.fork()
-            for index, (role, child) in enumerate(tree.children):
-                node, end = visit(child, replace(frame, engine=state.fork()), occurrence + (index,))
-                children.append((role, node))
-                state = (end if child.kind == 'binding' and not child.children else
-                         scalars.export(state, end))
-            local = tuple(child.attribute('buffer').data for _, child in tree.children
-                          if child.kind == 'declaration' and not child.children
-                          and type(child.statement).__name__ == 'AllocBuffer')
-            outgoing = scalars.export(frame.engine, state, excluded=local)
-        elif kind == 'binding':
-            variable, value = tree.attribute('var'), tree.attribute('value')
-            state = frame.engine.fork()
-            if str(variable.dtype) == 'handle':
-                state.vmap[variable] = t.stmt_functor.substitute(value, state.vmap)
-                state.definitions[variable] = None
-                state = scalars.evaluation_exit(tree, state, (value,))
-                diagnostics.append('pointer_binding_retained_for_escape_inventory')
-            else:
-                binding = capture(value, tree.source, frame)
-                if binding.value is None:
-                    state.vmap.pop(variable, None)
-                    state.definitions.pop(variable, None)
-                    state.unknown_values[variable] = ';'.join(binding.diagnostics)
-                    state = scalars.evaluation_exit(tree, state, (value,))
-                    diagnostics.extend(binding.diagnostics)
-                else:
-                    state.unknown_values.pop(variable, None)
-                    state.bind_value(variable, binding.value, evaluation_scope=tree.source, provenance=value)
-            if tree.children:
-                children, outgoing = wrapped(replace(frame, engine=state))
-            else:
-                outgoing = state
-        elif kind == 'loop' or kind == 'attribute' and tree.attribute('attr_key') == 'thread_extent':
-            if kind == 'loop':
-                loop = capture_loop_domain(tree, frame.engine,
-                    protected_variables=tuple(a.variable for a in frame.axes))
-            else:
-                physical = tree.attribute('node')
-                if not isinstance(physical, t.IterVar):
-                    return unknown(tree, frame, occurrence, 'physical_binding_not_interpreted')
-                tag = str(physical.thread_tag)
-                minimum = capture(physical.dom.min if physical.dom is not None else 0, tree.source, frame)
-                extent = capture(tree.attribute('value'), tree.source, frame)
-                loop = LoopDomain(tree.source, physical.var, minimum, extent,
-                    'coherent_parameter' if tag.startswith('blockIdx.') else 'thread', tag)
-            operands = ((tree.attribute('min'), tree.attribute('extent')) if kind == 'loop'
-                        else (tree.attribute('value'),))
-            # Capture the header in its entry scope, then apply effects of its
-            # actual evaluation even when the body is empty or unavailable.
-            frame = replace(frame, engine=scalars.evaluation_exit(tree, frame.engine, operands))
-            outgoing = frame.engine.fork()
-            def stable_bound(bound):
-                reads = []
-                if not isinstance(bound.original, (int, bool)):
-                    t.stmt_functor.post_order_visit(bound.original,
-                        lambda part: reads.append(part.buffer.data) if isinstance(part, t.BufferLoad) else None)
-                if any(key in frame.engine.unknown_loads for key in reads):
-                    return replace(bound, value=None, status='unresolved',
-                        diagnostics=bound.diagnostics + ('loop_header_scalar_effect_order_unavailable',))
-                return bound
-            # A bound may read a scalar escaped by the other bound. Do not
-            # use a stale constant to prune the body or invent evaluation order.
-            loop = replace(loop, minimum=stable_bound(loop.minimum), extent=stable_bound(loop.extent))
-            diagnostics.extend(loop.minimum.diagnostics + loop.extent.diagnostics)
+        if kind == 'binding':
+            binding = ScopedExpr(node.attribute('value'), None, node.source,
+                protected_variables=tuple(a.variable for a in frame.axes), status='retained')
+            children = wrapped(frame)
+        elif kind == 'loop' or kind == 'attribute' and node.attribute('attr_key') == 'thread_extent':
+            physical = node.attribute('thread_binding') if kind == 'loop' else node.attribute('node')
+            if kind != 'loop' and not isinstance(physical, t.IterVar):
+                return unknown(node, frame, occurrence, 'physical_binding_not_interpreted')
+            tag = str(physical.thread_tag) if physical is not None else None
+            variable = node.attribute('loop_var') if kind == 'loop' else physical.var
+            minimum = capture(node, 'minimum', frame, occurrence)
+            extent = capture(node, 'extent', frame, occurrence)
+            execution = ('coherent_parameter' if tag and tag.startswith('blockIdx.') else
+                         'thread' if tag else
+                         'parallel_element' if node.attribute('kind') == t.ForKind.PARALLEL else 'temporal')
+            loop = LoopDomain(node.source, variable, minimum, extent, execution, tag)
+            diagnostics.extend(minimum.diagnostics + extent.diagnostics)
             start, count = loop.numeric_minimum, loop.numeric_extent
             if count is not None and count < 0:
-                result, end = unknown(tree, frame, occurrence, 'negative_loop_extent_not_interpreted')
-                return replace(result, loop=loop), end
+                return replace(unknown(node, frame, occurrence, 'negative_loop_extent_not_interpreted'), loop=loop)
             state = frame.engine.fork()
-            # Query specialization is separate from canonical LoopDomain.
-            selected = state.vmap.pop(loop.variable, None)
-            selected_range = state.ranges.get(loop.variable)
-            state.definitions.pop(loop.variable, None)
-            if loop.physical_tag:
-                valid_tags = ('threadIdx.x', 'threadIdx.y', 'threadIdx.z',
-                              'blockIdx.x', 'blockIdx.y', 'blockIdx.z')
-                if loop.physical_tag not in valid_tags or any(a.physical_tag == loop.physical_tag for a in frame.axes):
-                    return unknown(tree, frame, occurrence, 'physical_binding_not_interpreted')
+            selected_value = state.vmap.pop(variable, None)
+            selected_range = state.ranges.get(variable)
+            state.definitions.pop(variable, None)
+            if tag:
+                valid = ('threadIdx.x', 'threadIdx.y', 'threadIdx.z',
+                         'blockIdx.x', 'blockIdx.y', 'blockIdx.z')
+                if tag not in valid or any(a.physical_tag == tag for a in frame.axes):
+                    return unknown(node, frame, occurrence, 'physical_binding_not_interpreted')
                 if start != 0 or count is None or count < 0:
-                    return unknown(tree, frame, occurrence, 'physical_binding_range_not_interpreted')
-                physical = tree.attribute('thread_binding') if kind == 'loop' else tree.attribute('node')
-                if not physical.var.same_as(loop.variable):
-                    return unknown(tree, frame, occurrence, 'physical_binding_variable_mismatch')
+                    return unknown(node, frame, occurrence, 'physical_binding_range_not_interpreted')
+                if not physical.var.same_as(variable):
+                    return unknown(node, frame, occurrence, 'physical_binding_variable_mismatch')
                 if physical.dom is not None:
-                    lower = capture(physical.dom.min, tree.source, frame).integer_value
-                    size = capture(physical.dom.extent, tree.source, frame).integer_value
-                    if lower != start or size != count:
-                        return unknown(tree, frame, occurrence, 'physical_binding_domain_mismatch')
+                    lower = capture(node, 'binding_minimum', frame, occurrence)
+                    size = capture(node, 'binding_extent', frame, occurrence)
+                    if lower.integer_value != start or size.integer_value != count:
+                        return unknown(node, frame, occurrence, 'physical_binding_domain_mismatch')
             nested = replace(frame, engine=state, axes=frame.axes + (loop,), empty=count == 0)
-            if start is not None and count is not None and count >= 0:
-                query = with_range(_effective(nested), loop.variable, start, count)
-                nested = replace(nested, engine=query.expression_context, empty=query.empty)
-            if loop.physical_tag and selected_range is not None:
-                constraint = t.And(loop.variable >= selected_range.min,
-                    loop.variable < selected_range.min + selected_range.extent)
+            if start is not None and count is not None:
+                ranged = with_range(_effective(nested), variable, start, count)
+                nested = replace(nested, engine=ranged.expression_context, empty=ranged.empty)
+            constraints = []
+            if tag and selected_range is not None:
+                constraints.append(t.And(variable >= selected_range.min,
+                    variable < selected_range.min + selected_range.extent))
+            if tag and selected_value is not None:
+                constraints.append(variable == selected_value)
+            for constraint in constraints:
                 split = partition(_effective(nested), constraint)
                 if split.complete and len(split.domains) <= 1:
-                    nested = replace(nested, engine=(split.domains[0].expression_context if split.domains else nested.engine),
-                                     empty=nested.empty or not split.domains)
-                nested = replace(nested, predicates=nested.predicates + (capture(constraint, tree.source, nested),))
-            if loop.physical_tag and selected is not None:
-                split = partition(_effective(nested), loop.variable == selected)
-                if split.complete and len(split.domains) <= 1:
-                    nested = replace(nested, engine=(split.domains[0].expression_context if split.domains else nested.engine),
-                                     empty=nested.empty or not split.domains)
+                    nested = replace(nested,
+                        engine=split.domains[0].expression_context if split.domains else nested.engine,
+                        empty=nested.empty or not split.domains)
                 else:
                     diagnostics.append('cta_selection_retained_symbolically')
                 nested = replace(nested, predicates=nested.predicates +
-                    (capture(loop.variable == selected, tree.source, nested),))
-            nested.engine.temporal_vars.add(loop.variable)
-            effects = affected(tree.child('body'), nested)
-            proofs = ()
-            if not loop.physical_tag and (count is None or count > 1):
-                nested = replace(nested, engine=scalars.invalidate(nested.engine, effects,
-                    'generic_iteration_entry_value_unavailable'))
-                if count is not None and start is not None and not loop.physical_tag:
-                    axis = ExecutionAxis(loop.source, loop.variable, start, count, loop.execution)
-                    state, proofs = recurrences.prepare(tree, axis, _effective(frame), _effective(nested))
-                    nested = replace(nested, engine=state)
-            body, end = visit(tree.child('body'), nested, occurrence + (0,))
-            children.append(('body', body))
-            if not nested.empty:
-                outgoing = scalars.export(frame.engine, end, leaving_variables=(loop.variable,))
-                if count is None or start is None:
-                    # Include the zero-trip alternative; never publish one body.
-                    local = _allocations(tree.child('body'))
-                    outgoing = scalars.invalidate(frame.engine,
-                        (b for b in effects if b.data not in local), 'symbolic_loop_exit_value_unavailable')
-                elif proofs:
-                    outgoing, reasons = recurrences.finish(proofs, axis, _effective(nested), end, outgoing)
-                    diagnostics.extend(reasons)
+                    (selection_predicate(constraint, node.source, nested),))
+            nested.engine.temporal_vars.add(variable)
+            children = [('body', visit(node.child('body'), nested, occurrence + (0,)))]
         elif kind == 'branch':
-            condition = capture(tree.attribute('condition'), tree.source, frame)
-            variables, runtime_values = [], []
-            if condition.value is not None:
-                def inspect(value):
-                    if isinstance(value, t.Var):
-                        variables.append(value)
-                    elif isinstance(value, (t.BufferLoad, t.Call)):
-                        runtime_values.append(value)
-                t.stmt_functor.post_order_visit(condition.value, inspect)
-            classification = ('unresolved' if condition.value is None or runtime_values else 'participant_partition'
-                if any(v.same_as(a.variable) for v in variables for a in frame.axes if a.execution == 'thread') else 'uniform')
-            branch = BranchFact(condition, classification)
-            evaluated = replace(frame, engine=scalars.evaluation_exit(tree, frame.engine, (tree.attribute('condition'),)))
-            ends = []
+            condition = capture(node, 'condition', frame, occurrence)
+            branch = BranchFact(condition, classify_branch_expression(condition, frame.axes))
+            diagnostics.extend(condition.diagnostics)
             for role in ('then', 'else'):
-                child = next((child for key, child in tree.children if key == role), None)
-                guard = (condition if role == 'then' else ScopedExpr(t.Not(condition.original),
-                    None if condition.value is None else t.Not(condition.value), tree.source,
-                    condition.definition_refs, condition.protected_variables,
-                    'unresolved' if condition.value is None else 'symbolic', condition.diagnostics))
-                split = partition(_effective(evaluated), guard.value) if guard.value is not None else None
-                queries = (split.domains if split is not None and split.complete else ())
-                arms = ([replace(evaluated, engine=q.expression_context, empty=q.empty) for q in queries]
-                        if queries else [replace(evaluated, engine=evaluated.engine.fork(),
+                child = next((child for key, child in node.children if key == role), None)
+                guard = condition if role == 'then' else replace(condition,
+                    original=t.Not(condition.original),
+                    value=None if condition.value is None else t.Not(condition.value))
+                split = partition(_effective(frame), guard.value) if guard.value is not None else None
+                domains = split.domains if split is not None and split.complete else ()
+                arms = ([replace(frame, engine=q.expression_context, empty=q.empty) for q in domains]
+                        if domains else [replace(frame, engine=frame.engine.fork(),
                             empty=split is not None and split.complete)])
                 for arm in arms:
                     arm = replace(arm, predicates=arm.predicates + (guard,))
                     path = occurrence + (len(children),)
-                    if child is None:
-                        parsed = ContextNode('identity', tree.source, path, _snapshot(tree.source, arm),
-                                             status='inactive' if arm.empty else 'interpreted')
-                        end = arm.engine
-                    else:
-                        parsed, end = visit(child, arm, path)
+                    parsed = (ContextNode('identity', node.source, path, _snapshot(node.source, arm),
+                        status='inactive' if arm.empty else 'interpreted') if child is None else visit(child, arm, path))
                     children.append((role, parsed))
-                    if not arm.empty:
-                        ends.append(end)
-            outgoing = scalars.merge(frame.engine, ends)
-            diagnostics.extend(condition.diagnostics)
         elif kind == 'block_realize':
-            if tree.attribute('iter_values'):
-                return unknown(tree, frame, occurrence, 'block_iterator_binding_not_interpreted')
-            predicate = capture(tree.attribute('predicate'), tree.source, frame)
-            frame = replace(frame, engine=scalars.evaluation_exit(
-                tree, frame.engine, (tree.attribute('predicate'),)))
-            nested = replace(frame, empty=predicate.integer_value == 0,
-                             predicates=frame.predicates + (predicate,))
-            children, outgoing = wrapped(nested)
-            if predicate.integer_value is None:
-                outgoing = scalars.merge(frame.engine, (frame.engine, outgoing))
+            predicate = capture(node, 'predicate', frame, occurrence)
             diagnostics.extend(predicate.diagnostics)
-        elif kind == 'block':
-            if tree.attribute('iter_vars') or tree.attribute('match_buffers') or any(role == 'init' for role, _ in tree.children):
-                return unknown(tree, frame, occurrence, 'block_execution_binding_not_interpreted')
-            if any(str(key) not in ('layout_map', 'barrier_init') for key in tree.attribute('annotations')):
-                return unknown(tree, frame, occurrence, 'block_annotation_not_interpreted')
-            children, outgoing = wrapped(frame, tuple(b.data for b in tree.attribute('alloc_buffers')))
-        elif kind == 'declaration':
-            if tree.children:
-                children, outgoing = wrapped(frame, (tree.attribute('buffer').data,))
-        elif kind == 'attribute':
-            key = tree.attribute('attr_key')
-            if key not in (*P0_SCOPE_ATTRIBUTES, WS_SCOPE_ATTRIBUTE, SWIZZLE_ATTRIBUTE, 'tl.assume', 'warp_specialize'):
-                return unknown(tree, frame, occurrence, 'attribute_not_interpreted:' + key)
-            children, outgoing = wrapped(frame)
-            if key == 'async_scope':
-                effects = affected(tree, frame)
-                outgoing = scalars.invalidate(outgoing, (b for b in effects
-                    if b.data in outgoing.scalar_buffers and b.data not in outgoing.unknown_loads),
-                    'async_scope_completion_value_deferred')
-        elif kind == 'store':
-            outgoing, reasons = scalars.store_exit(tree, _effective(frame))
-            diagnostics.extend(reasons)
-        elif kind == 'evaluate':
-            outgoing = scalars.evaluation_exit(tree, frame.engine, (tree.attribute('value'),))
+            children = wrapped(replace(frame, empty=predicate.integer_value == 0,
+                                       predicates=frame.predicates + (predicate,)))
+        elif kind in ('block', 'attribute', 'sequence', 'declaration', 'store', 'evaluate'):
+            children = wrapped(frame)
         else:
-            return unknown(tree, frame, occurrence, 'structure_not_interpreted:' + kind)
-        return ContextNode(kind, tree.source, occurrence, snapshot, tuple(children), tree,
-                           loop, branch, binding, tuple(diagnostics)), outgoing
+            return unknown(node, frame, occurrence, 'structure_not_interpreted:' + kind)
+        return ContextNode(kind, node.source, occurrence, _snapshot(node.source, frame), tuple(children),
+                           node, loop, branch, binding, tuple(diagnostics))
 
-    return visit(tree, _Frame((context or ExpressionContext({})).fork()), ())[0]
+    return visit(tree, _Frame((context or ExpressionContext({})).fork()), ())
 
 
 def classify_ws_structure(root):

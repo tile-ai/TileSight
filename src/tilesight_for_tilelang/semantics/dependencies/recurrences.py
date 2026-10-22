@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from ..contracts import ScalarRecurrence
+from ..contracts import IdempotentExitSummary, ScalarRecurrence
 from ..loops import escaped_scalars, scalar_writes
 from ..structure import WS_SCOPE_ATTRIBUTE
 from . import scalars
@@ -131,3 +131,117 @@ def finish(proofs,axis,body,child_exit,parent_exit):
         final=int(proof.initial)+axis.extent*proof.delta
         _summary(result,proof.buffer,t.IntImm(proof.buffer.dtype,final))
     return result,tuple(dict.fromkeys(gaps))
+
+
+def constant_extrema_exits(tree, axis, entry, body, *, capture_rhs=None):
+    """A sufficient, bounded exit rule; failure adds neither a gap nor a gate.
+
+    Inspect the original body before folding RHS. Only one direct scalar store
+    and value-only evaluations are admitted, through sequence/neutral metadata.
+    Therefore neither original input storage nor aliases can be written here.
+    The supplied body context must be the invalidated generic entry, not exit.
+    """
+    from tilelang import tvm
+    from tvm_ffi.container import Array, Map
+    from ..operations import _op_name, pure_value_call
+    from ..scoped_context import capture_expression
+    t = tvm.tirx
+    if axis.execution not in ('temporal', 'serial_element') or axis.extent <= 1:
+        return ()
+    source = tree.child('body')
+    direct = tuple(_direct_statements(source))
+    if any(node.kind not in ('store', 'evaluate') for node in direct):
+        return ()
+    stores = [node for node in direct if node.kind == 'store']
+    if len(stores) != 1:
+        return ()
+    site = stores[0]
+    stmt, buffer = site.statement, site.statement.buffer
+    key = buffer.data
+    original = entry.expression_context.scalar_buffers.get(key)
+    if (not scalars.eligible(buffer, body.expression_context) or
+            str(buffer.dtype) not in ('int32', 'int64') or
+            original is None or not _same(original, buffer)):
+        return ()
+    value = stmt.value
+    if not isinstance(value, (t.Min, t.Max)):
+        return ()
+    load, rhs = value.a, value.b
+    if not (isinstance(load, t.BufferLoad) and _same(load.buffer, buffer)):
+        load, rhs = rhs, load
+    if not (isinstance(load, t.BufferLoad) and _same(load.buffer, buffer)):
+        return ()
+    if any(constant(index, body) != 0 for index in tuple(stmt.indices) + tuple(load.indices)):
+        return ()
+    if any(constant(predicate, body) != 1 for predicate in
+           (getattr(stmt, 'predicate', None), getattr(load, 'predicate', None)) if predicate is not None):
+        return ()
+
+    invalid, pending = [], [source.statement]
+
+    def original_part(part):
+        if isinstance(part, (t.BufferLoad, t.BufferStore)) and _same(part.buffer.data, key):
+            if not _same(part.buffer, buffer):
+                invalid.append('target_view')
+        if isinstance(part, t.Var) and str(part.dtype) == 'handle':
+            invalid.append('pointer_operand')
+        if isinstance(part, t.Call):
+            if not pure_value_call(_op_name(part)):
+                invalid.append('non_value_call')
+            pending.append(getattr(part, 'annotations', None))
+
+    while pending:
+        item = pending.pop()
+        if isinstance(item, (dict, Map)):
+            pending.extend(item.values())
+        elif isinstance(item, (tuple, list, Array)):
+            pending.extend(item)
+        elif isinstance(item, (t.PrimExpr, t.Stmt)):
+            t.stmt_functor.post_order_visit(item, original_part)
+    if invalid:
+        return ()
+
+    # Include preexisting pointer/definition aliases, without treating a frozen
+    # value alias as a fresh runtime evaluation. Unknown provenance is not used
+    # to invent a constant RHS; capture below still owns value resolution.
+    aliases = list(entry.expression_context.vmap.values())
+    definitions = list(entry.expression_context.definitions.values())
+    seen = set()
+    while definitions:
+        definition = definitions.pop()
+        if definition is None or id(definition) in seen:
+            continue
+        seen.add(id(definition))
+        aliases.append(definition.value)
+        definitions.extend(definition.parents)
+    def target_alias(part):
+        if isinstance(part, t.Var) and _same(part, key):
+            invalid.append('target_pointer_alias')
+        if isinstance(part, t.BufferLoad) and _same(part.buffer.data, key) and not _same(part.buffer, buffer):
+            invalid.append('target_view_alias')
+    for alias in aliases:
+        if isinstance(alias, t.PrimExpr):
+            t.stmt_functor.post_order_visit(alias, target_alias)
+    if invalid:
+        return ()
+    initial = constant(t.BufferLoad(buffer, [0] * len(buffer.shape)), entry)
+    if initial is None:
+        return ()
+    captured = (capture_rhs(site, rhs) if capture_rhs is not None else
+        capture_expression(rhs, body.expression_context, scope=site.source,
+            protected_variables=tuple(a.variable for a in body.axes)))
+    if captured.integer_value is None or str(captured.value.dtype) != str(buffer.dtype):
+        return ()
+    number = captured.integer_value
+    operator = 'min' if isinstance(value, t.Min) else 'max'
+    final = min(initial, number) if operator == 'min' else max(initial, number)
+    return (IdempotentExitSummary(tree.source, site.source, buffer, operator, initial, number, final),)
+
+
+def apply_extrema_exits(summaries, parent_exit):
+    """Publish independently proved exits; no generic-body state is modified."""
+    from tilelang import tvm
+    result = parent_exit.fork()
+    for summary in summaries:
+        _summary(result, summary.buffer, tvm.tirx.IntImm(summary.buffer.dtype, summary.final))
+    return result

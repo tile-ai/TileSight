@@ -1,147 +1,141 @@
-"""Standalone P0 boundary using the shared recursive/context implementation.
-
-No semantic Walker, operation materialization, dependency solver or TileSight
-Builder is involved. Callers supply an ExpressionContext when bindings exist.
-"""
+"""Public structure stage: immutable contextual facts, no semantic callbacks."""
 
 from .contracts import StructureIssue, StructureResult, ThreadPartitionFact
+from .context_traversal import normalize_context, classify_ws_structure
+from .scoped_context import scoped_expression_report, loop_domain_report
 from .structure import WS_SCOPE_ATTRIBUTE, extract_structure
+from .issuers import bind_issuers, context_reference, issuer_report
+from .structure_queries import StructureQuerySession, structure_query_report
+from ..progress import fact
+
+STRUCTURE_SCHEMA_VERSION = 4
 
 
 def walk_structure(root):
-    """Ordered occurrences; source IDs may repeat after domain partitioning."""
+    """Ordered occurrences; a source can appear in several contextual domains."""
     yield root
     for _, child in root.children:
         yield from walk_structure(child)
 
 
-def _partition(node, ws_scope, occurrence):
-    from tilelang import tvm
-    from .dependencies.domains import resolve
-    from .dependencies.regions import _same
-    from ..errors import Refusal
-
-    roles = tuple((role, child.source) for role, child in node.children)
-    if node.interpretation_status not in ('interpreted', 'empty'):
-        return ThreadPartitionFact(node.source, 'unresolved', ws_scope, roles, occurrence)
-    try:
-        predicate, reason = resolve(node.syntax.attribute('condition'), node.domain)
-    except Refusal:
-        return ThreadPartitionFact(node.source, 'unresolved', ws_scope, roles, occurrence)
-    if reason:
-        return ThreadPartitionFact(node.source, 'unresolved', ws_scope, roles, occurrence)
-    variables = []
-    if isinstance(predicate, tvm.tirx.PrimExpr):
-        tvm.tirx.stmt_functor.post_order_visit(predicate,
-            lambda x: variables.append(x) if isinstance(x, tvm.tirx.Var) else None)
-    threads = tuple(a.variable for a in node.domain.axes if a.execution == 'thread')
-    status = ('thread_partition' if any(_same(v, t) for v in variables for t in threads)
-              else 'uniform')
-    return ThreadPartitionFact(node.source, status, ws_scope, roles, occurrence)
-
-
 def normalize_structure(tree, context=None):
-    """Preserve source syntax and normalize only available structural context.
-
-    Symbolic loop bounds remain in syntax; unavailable effective domains are
-    explicit limitations, not fabricated counts. This pass does not assert
-    operation semantics completeness, even if structural coverage is complete.
-    """
-    from .dependencies.recursive import interpret, root_domain
-
-    root = interpret(tree, domain=root_domain(context), structure_only=True)
+    queries = StructureQuerySession(tree)
+    root = normalize_context(tree, context, queries=queries)
     issues, partitions, retained = [], [], []
 
-    def visit(node, ws_scope=None, occurrence=()):
+    def visit(node, ws_scope=None):
         syntax = node.syntax
         if syntax is not None and syntax.kind == 'attribute' and syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE:
             ws_scope = syntax.source
-        for gap in node.gaps:
-            # These are preserved annotations, not failed structure parsing.
-            if not gap.startswith('block_effect_deferred:'):
-                issues.append(StructureIssue(node.source, gap, node.interpretation_status, occurrence))
-        if node.interpretation_status == 'retained':
+        for reason in dict.fromkeys(node.diagnostics + node.context.diagnostics):
+            issues.append(StructureIssue(node.source, reason, node.status, node.occurrence))
+        if node.status == 'unknown_context':
             retained.append(node.source)
         if node.kind == 'branch':
-            partitions.append(_partition(node, ws_scope, occurrence))
-        for index, (_, child) in enumerate(node.children):
-            visit(child, ws_scope, occurrence + (index,))
+            classification = node.branch.classification if node.branch is not None else 'unresolved'
+            status = 'thread_partition' if classification == 'participant_partition' else classification
+            partitions.append(ThreadPartitionFact(node.source, status, ws_scope,
+                tuple((role, child.source) for role, child in node.children), node.occurrence))
+            if classification == 'unresolved' and node.status == 'interpreted':
+                issues.append(StructureIssue(node.source, 'branch_participation_unresolved', node.status, node.occurrence))
+        for _, child in node.children:
+            visit(child, ws_scope)
 
     visit(root)
     represented = {node.source for node in walk_structure(root)}
     missing = tuple(node.source for node in walk_structure(tree) if node.source not in represented)
     return StructureResult(tree, root, tuple(partitions), tuple(issues),
-                           tuple(dict.fromkeys(retained)), missing)
+                           tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), bind_issuers(root), queries.finish())
 
 
 def analyze_structure(statement, context=None):
-    """P0a + P0b only; accepts a captured statement, not a compiled kernel."""
     return normalize_structure(extract_structure(statement), context)
 
 
 def structure_summary(result):
-    """Small JSON-safe stage summary; no source interpretation during rendering."""
+    """Pure stage summary. WS classification does not depend on other gaps."""
     from collections import Counter
-
     syntax = tuple(walk_structure(result.raw_root))
     normalized = tuple(walk_structure(result.normalized_root))
-    marked = any(n.kind == 'attribute' and n.attribute('attr_key') == WS_SCOPE_ATTRIBUTE for n in syntax)
+    marked = bool(result.ws_groups)
     partitioned = any(p.status == 'thread_partition' for p in result.partitions)
-    # A thread partition alone can be reduction, not necessarily WS.
-    confirmed = any(p.status == 'thread_partition' and p.compiler_ws_scope is not None
-                    for p in result.partitions)
-    ws = ('identified' if confirmed else
-          'unresolved' if marked or partitioned or result.coverage_status != 'complete' else 'absent')
+    confirmed = any(group.partitions for group in result.ws_groups)
     return {
         'stage': 'structure', 'execution_status': 'completed',
         'coverage_status': result.coverage_status,
         'source_nodes': len(syntax), 'normalized_occurrences': len(normalized),
         'node_kinds': dict(sorted(Counter(n.kind for n in syntax).items())),
-        'ws_classification': ws,
+        'ws_classification': 'identified' if confirmed else 'unresolved' if marked or partitioned else 'absent',
         'partitions': [dict(source=p.source.node_id, occurrence=list(p.occurrence), status=p.status,
                             compiler_ws_scope=None if p.compiler_ws_scope is None else p.compiler_ws_scope.node_id,
                             roles=[dict(role=role, source=source.node_id) for role, source in p.roles])
                        for p in result.partitions],
-        'issues': [dict(source=i.source.node_id, occurrence=list(i.occurrence),
-                        reason=i.reason, status=i.status) for i in result.issues],
+        'issues': [dict(source=i.source.node_id, occurrence=list(i.occurrence), reason=i.reason, status=i.status)
+                   for i in result.issues],
         'retained_sources': [s.node_id for s in result.retained_sources],
         'missing_sources': [s.node_id for s in result.missing_sources],
+        'issuers': (dict(scope_count=len(result.issuers.scopes),
+                         binding_count=len(result.issuers.bindings),
+                         statuses=dict(sorted(Counter(b.status for b in result.issuers.bindings).items())))
+                    if result.issuers is not None else {'execution_status': 'not_analyzed'}),
         'workload': 'not_analyzed', 'dependencies': 'not_analyzed',
+        'expression_queries': (dict(policy='structure-position-query-v2',
+            roots=len(result.queries.root_uses), executed=len(result.queries.results),
+            statuses=dict(sorted(Counter(q.status for q in result.queries.results).items())))
+            if result.queries else None),
     }
 
 
 def syntax_report(node):
-    """Serialize P0a even when later context normalization cannot finish."""
-    return dict(source=node.source.node_id, kind=node.kind,
-                statement_type=type(node.statement).__name__,
+    return fact(dict(source=node.source.node_id, kind=node.kind, statement_type=type(node.statement).__name__,
                 attributes={key: str(value) for key, value in node.attributes},
-                children=[dict(role=role, node=syntax_report(child)) for role, child in node.children])
+                children=[dict(role=role, node=syntax_report(child)) for role, child in node.children]))
 
 
 def structure_report(result):
-    """Serialize the preserved trees; no expression solving or target imports."""
-    def normalized(node, path=()):
-        ctx = node.domain.expression_context
-        unresolved = any(not gap.startswith('block_effect_deferred:')
-                         for gap in node.gaps + node.domain.gaps)
-        status = ('unknown_context' if node.interpretation_status == 'retained' else
-                  'inactive' if node.interpretation_status == 'empty' else
-                  'limited' if unresolved or node.interpretation_status == 'reached_unresolved' else
-                  'resolved' if node.interpretation_status == 'interpreted' else 'unknown')
+    """Project recorded identities/expressions. Never reconstruct an analyzer."""
+    nodes = tuple(walk_structure(result.normalized_root))
+    def reference(node):
+        return context_reference(node.occurrence)
+    axes = {id(node.loop): reference(node) for node in nodes if node.loop is not None}
+    issuers = {b.occurrence: b for b in result.issuers.bindings} if result.issuers is not None else {}
+    use_refs = {}
+    if result.queries:
+        for use in result.queries.index.uses:
+            use_refs.setdefault(use.source, []).append(use.use_id)
+
+    def normalized(node):
+        ctx = node.context
+        tables = dict(ctx.expressions.tables)
+        axis_refs = {axis.variable: axes[id(axis)] for axis in ctx.axes}
+        expression = lambda item: scoped_expression_report(item)
         return dict(
-            occurrence=list(path), source=node.source.node_id, kind=node.kind,
-            context_status=status,
-            empty=node.domain.empty,
-            axes=[dict(source=a.source.node_id, variable=str(a.variable), start=str(a.start),
-                       extent=str(a.extent), execution=a.execution, physical_tag=a.physical_tag)
-                  for a in node.domain.axes],
-            ranges=[dict(variable=str(var), start=str(bounds.min), extent=str(bounds.extent))
-                    for var, bounds in ctx.ranges.items()],
-            predicates=[str(p) for p in node.domain.predicates],
-            gaps=list(node.gaps),
-            children=[dict(role=role, node=normalized(child, path + (index,)))
-                      for index, (role, child) in enumerate(node.children)],
+            context_ref=reference(node), occurrence=list(node.occurrence), source=node.source.node_id, kind=node.kind,
+            expression_uses=use_refs.get(node.source, []),
+            issuer_ref=issuers[node.occurrence].issuer_ref if node.occurrence in issuers else None,
+            issuer_status=issuers[node.occurrence].status if node.occurrence in issuers else 'not_analyzed',
+            context_status=(node.status if node.status != 'interpreted' else
+                            'limited' if node.diagnostics or ctx.diagnostics else 'resolved'),
+            empty=ctx.empty,
+            activation_status=('inactive' if ctx.empty else 'unresolved' if any(p.value is None for p in ctx.predicates)
+                               else 'symbolic' if any(p.integer_value is None for p in ctx.predicates) else 'known'),
+            axes=[dict(axis_ref=axes[id(a)], **loop_domain_report(a)) for a in ctx.axes],
+            ranges=[dict(axis_ref=axis_refs.get(var), variable=str(var), start=str(bounds.min), extent=str(bounds.extent))
+                    for var, bounds in tables.get('ranges', ())],
+            predicates=[dict(context_ref=reference(node), axis_refs=list(axis_refs.values()), **expression(p))
+                        for p in ctx.predicates],
+            loop=None if node.loop is None else dict(axis_ref=axes[id(node.loop)], **loop_domain_report(node.loop)),
+            branch=None if node.branch is None else dict(classification=node.branch.classification,
+                                                        condition=expression(node.branch.condition)),
+            binding=None if node.binding is None else expression(node.binding),
+            gaps=list(dict.fromkeys(node.diagnostics + ctx.diagnostics)),
+            children=[dict(role=role, node=normalized(child)) for role, child in node.children],
         )
 
-    return dict(schema_version=1, summary=structure_summary(result),
-                raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root))
+    return fact(dict(schema_version=STRUCTURE_SCHEMA_VERSION, summary=structure_summary(result),
+                raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root),
+                issuers=None if result.issuers is None else issuer_report(result.issuers),
+                expression_queries=None if result.queries is None else structure_query_report(result.queries),
+                ws_groups=[dict(marker=g.marker.node_id, marker_occurrence=list(g.marker_occurrence),
+                    partitions=[reference(n) for n in g.partitions], common=[reference(n) for n in g.common])
+                    for g in result.ws_groups]))

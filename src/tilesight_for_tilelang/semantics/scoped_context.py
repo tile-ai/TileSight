@@ -8,7 +8,7 @@ from .contracts import EffectiveDomain, ExpressionSnapshot, LoopDomain, ScopedEx
 from ..progress import fact
 
 
-_TABLES = ('vmap', 'loads', 'contents', 'ranges', 'scalar_buffers', 'unknown_loads',
+_TABLES = ('vmap', 'loads', 'contents', 'content_views', 'ranges', 'scalar_buffers', 'unknown_loads',
            'unknown_values', 'definitions')
 _SETS = ('temporal_vars', 'data_buffers', 'writes')
 
@@ -87,6 +87,50 @@ def capture_expression(expr, context, *, scope, protected_variables=()):
     return _capture(expr, _scratch(context, protected), scope, protected)
 
 
+def classify_branch_expression(condition, axes):
+    """Classify dependencies, not truth, arithmetic safety or evaluability.
+
+    A pure Call inherits the dependencies of its operands and annotations.
+    Runtime buffer values and unrecognized/effectful calls are never assumed
+    thread-uniform. Capture already preserves unavailable alias diagnostics.
+    """
+    from tilelang import tvm
+    from tvm_ffi.container import Array, Map
+    from .operations import _op_name, pure_value_call
+    t = tvm.tirx
+    if condition.status == 'runtime':
+        return 'runtime'
+    if condition.status == 'unresolved':
+        return 'unresolved'
+    if condition.value is None:
+        return 'unresolved'
+    variables, runtime = [], []
+    pending = [condition.value]
+
+    def inspect(part):
+        if isinstance(part, t.Var):
+            variables.append(part)
+        elif isinstance(part, t.BufferLoad):
+            runtime.append(part)
+        elif isinstance(part, t.Call):
+            if not pure_value_call(_op_name(part)):
+                runtime.append(part)
+            pending.append(getattr(part, 'annotations', None))
+
+    while pending:
+        value = pending.pop()
+        if isinstance(value, (dict, Map)):
+            pending.extend(value.values())
+        elif isinstance(value, (tuple, list, Array)):
+            pending.extend(value)
+        elif isinstance(value, t.PrimExpr):
+            t.stmt_functor.post_order_visit(value, inspect)
+    if runtime:
+        return 'unresolved'
+    return ('participant_partition' if any(v.same_as(a.variable) for v in variables
+            for a in axes if a.execution == 'thread') else 'uniform')
+
+
 def capture_loop_domain(node, context, *, protected_variables=(), execution=None):
     """Capture both For bounds against one parent state; do not enter its body."""
     from tilelang import tvm
@@ -106,7 +150,7 @@ def capture_loop_domain(node, context, *, protected_variables=(), execution=None
 
 def scoped_expression_report(expression):
     """JSON-safe projection only; strings are not a TIR deserialization format."""
-    return fact(dict(scope=expression.scope.node_id, status=expression.status,
+    return fact(dict(scope=expression.scope.node_id, status=expression.status, query_ref=expression.query_ref,
                 original=str(expression.original),
                 value=None if expression.value is None else str(expression.value),
                 dtype=None if expression.value is None else str(getattr(expression.value, 'dtype', '')),

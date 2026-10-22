@@ -66,6 +66,7 @@ def input_context(func, bindings, *, require_complete=True):
             else:
                 raise Refusal('BINDING_INVALID', "contents of %s must be %d values or {'fill': v}"
                               % (buffer.name, prod(shape)))
+            ctx.content_views[buffer.data] = buffer
             records += (("%s[...]" % buffer.name, 'declared contents'),)
         except Refusal as error:
             if require_complete:
@@ -85,6 +86,7 @@ class ExpressionContext:
         self.vmap: Dict[Any, Any] = {var: tvm.tirx.IntImm("int32", value) for var, value in bindings.items()}
         self.loads: Dict[Any, Any] = {}
         self.contents: Dict[Any, Tuple[Tuple[int, ...], Any]] = {}   # buffer data -> (shape, flat values | ("fill", v))
+        self.content_views: Dict[Any, Any] = {}  # declaration whose coordinates the recipe uses
         self.ranges: Dict[Any, Any] = {}
         self.temporal_vars: set = set()
         self.scalar_buffers: Dict[Any, Any] = {}
@@ -103,6 +105,7 @@ class ExpressionContext:
         child.vmap = dict(self.vmap)
         child.loads = dict(self.loads)
         child.contents = dict(self.contents)
+        child.content_views = dict(self.content_views)
         child.scalar_buffers = dict(self.scalar_buffers)
         child.unknown_loads = dict(self.unknown_loads)
         child.unknown_values = dict(self.unknown_values)
@@ -284,6 +287,22 @@ class ExpressionContext:
                 and str(buffer.dtype).startswith(("int", "uint", "bool"))
                 and all(isinstance(dim, _tirx().IntImm) and int(dim.value) == 1 for dim in buffer.shape))
 
+    def _content_load_in_bounds(self, node: Any) -> bool:
+        """Query the original view using available constant shape parameters.
+
+        This does not specialize active coordinates or rewrite buffer metadata.
+        Recipe dimensions cannot stand in for an unbound declaration dimension.
+        """
+        tirx = _tirx()
+        shape_bindings = {var: value for var, value in self.vmap.items()
+                          if isinstance(value, tirx.IntImm)
+                          and var not in self.temporal_vars
+                          and var not in self.unknown_values}
+        return len(node.indices) == len(node.buffer.shape) and all(
+            self.analyzer.can_prove(index >= 0) and self.analyzer.can_prove(
+                index < tirx.stmt_functor.substitute(extent, shape_bindings))
+            for index, extent in zip(node.indices, node.buffer.shape))
+
     def symbolic(self, expr: Any) -> Any:
         """Resolve aliases without specializing active iteration coordinates.
 
@@ -326,9 +345,7 @@ class ExpressionContext:
                     if predicate is not None and not (isinstance(predicate, tirx.IntImm) and bool(predicate)):
                         invalid.append("substituted load predicate requires explicit evaluation proof")
                         return None
-                    if node.buffer.data in self.contents and not all(
-                            self.analyzer.can_prove(index >= 0) and self.analyzer.can_prove(index < extent)
-                            for index, extent in zip(node.indices, node.buffer.shape)):
+                    if node.buffer.data in self.contents and not self._content_load_in_bounds(node):
                         invalid.append("known-content substitution requires proven original load bounds")
                         return None
                 if tracked or private:

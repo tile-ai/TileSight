@@ -61,6 +61,15 @@ def render_structure_markdown(payload):
         lines.append('| %s | %s | %s |' % (name, stage.get('execution_status'),
                      stage.get('coverage_status') or stage.get('reason') or '—'))
     lines += ['', '## Summary', '', '```json', json.dumps(summary, indent=2, ensure_ascii=False), '```']
+    lines += ['', '## Issuer scopes', '',
+              'Issuer IDs are structural identities, not independent hardware resources or completion-order constraints.',
+              '', '```json', json.dumps((artifact.get('issuers') or {}).get('scopes', []),
+                                       indent=2, ensure_ascii=False), '```']
+    queries = artifact.get('expression_queries') or {}
+    lines += ['', '## Position-aware expression queries', '',
+              'Only structure headers and predicates are query roots. Runtime values and deferred state are retained, not executed.',
+              'Definition IDs belong to this captured kernel; use IDs combine with context occurrences for interpretation.',
+              '', '```json', json.dumps(queries, indent=2, ensure_ascii=False), '```']
     for key, title in (('raw_tree', 'Original structure'), ('normalized_tree', 'Contextual structure')):
         lines += ['', '## ' + title, '', '```text']
         def walk(node, level=0, role='root'):
@@ -71,6 +80,20 @@ def render_structure_markdown(payload):
             ranges = node.get('ranges') or []
             if ranges:
                 detail += ' ranges=' + json.dumps(ranges, ensure_ascii=False)
+            if node.get('context_ref'):
+                detail += ' context=' + node['context_ref']
+            if node.get('issuer_status'):
+                detail += ' issuer=' + str(node.get('issuer_ref')) + ' (' + node['issuer_status'] + ')'
+            if node.get('loop'):
+                loop = node['loop']
+                detail += ' loop=' + json.dumps({key: loop[key] for key in
+                    ('axis_ref', 'variable', 'minimum', 'extent')}, ensure_ascii=False)
+            if node.get('branch'):
+                detail += ' branch=' + json.dumps(node['branch'], ensure_ascii=False)
+            if node.get('predicates'):
+                detail += ' predicates=' + json.dumps(node['predicates'], ensure_ascii=False)
+            if node.get('gaps'):
+                detail += ' diagnostics=' + json.dumps(node['gaps'], ensure_ascii=False)
             lines.append('  ' * level + '%s: %s [%s] %s' % (role, node.get('kind'), node.get('source'), detail.strip()))
             for child in node.get('children', []):
                 walk(child['node'], level + 1, child['role'])

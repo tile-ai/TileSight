@@ -49,6 +49,105 @@ class SourceRef:
         return "stmt:" + "/".join(self.path)
 
 
+@dataclass(frozen=True, eq=False)
+class SymbolRecord:
+    symbol_id: str
+    variable: Any = field(repr=False)
+    name: str
+    dtype: str
+
+
+@dataclass(frozen=True, eq=False)
+class QueryReference:
+    reference_id: str
+    symbol_id: str
+    definition_id: Optional[str]
+    path: Tuple[str, ...]
+    expression: Any = field(repr=False)
+    kind: str = 'variable'
+
+
+@dataclass(frozen=True, eq=False)
+class QueryUse:
+    use_id: str
+    source: SourceRef
+    operand: str
+    expression: Any = field(repr=False)
+    references: Tuple[QueryReference, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class QueryDefinition:
+    definition_id: str
+    source: SourceRef
+    symbol_id: str
+    kind: str
+    value_use: Optional[str] = None
+    condition_use: Optional[str] = None
+    alternatives: Tuple[Tuple[str, Optional[str]], ...] = ()
+    loop_source: Optional[SourceRef] = None
+    target_view: Any = field(default=None, repr=False)
+
+
+@dataclass(frozen=True, eq=False)
+class QueryIndex:
+    symbols: Tuple[SymbolRecord, ...]
+    uses: Tuple[QueryUse, ...]
+    definitions: Tuple[QueryDefinition, ...]
+    loops: Tuple['StatementNode', ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class ExpressionQuery:
+    use_id: str
+    stage: str = 'structure'  # Attribution only; never selects semantic rules.
+    occurrence: Tuple[int, ...] = ()
+    requested_form: str = 'symbolic'
+
+
+@dataclass(frozen=True, eq=False)
+class QueryResult:
+    request: ExpressionQuery
+    value: Any = field(repr=False)
+    status: str  # constant | symbolic | runtime | unresolved
+    reference_ids: Tuple[str, ...] = ()
+    definition_ids: Tuple[str, ...] = ()
+    reasons: Tuple[str, ...] = ()
+    bounds: Optional[Tuple[int, int]] = None
+    loop_summaries: Tuple['QueryLoopSummary', ...] = ()
+    entry_facts: Tuple['QueryEntryFact', ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class QueryEntryFact:
+    """A caller's immutable scalar entry fact, not a source statement definition."""
+
+    symbol_id: str
+    view: Any = field(repr=False)
+    value: Any = field(default=None, repr=False)
+    reason: str = ''
+
+
+@dataclass(frozen=True)
+class QueryLoopSummary:
+    definition_id: str
+    loop_source: SourceRef
+    kind: str
+    initial: Optional[int]
+    operand: int
+    final: int
+    iterations: int
+
+
+@dataclass(frozen=True, eq=False)
+class StructureQueryLog:
+    """Immutable per-run query record; no global selected assignments."""
+
+    index: QueryIndex
+    root_uses: Tuple[str, ...] = ()
+    results: Tuple[QueryResult, ...] = ()
+
+
 @dataclass(frozen=True)
 class CtaSwizzle:
     """A lexical TileLang dispatch attribute, not yet a launch-wide mapper.
@@ -105,6 +204,7 @@ class ScopedExpr:
     protected_variables: Tuple[Any, ...] = field(default=(), compare=False, repr=False)
     status: str = 'unresolved'       # constant | symbolic | unresolved
     diagnostics: Tuple[str, ...] = ()
+    query_ref: Optional[str] = None
 
     @property
     def integer_value(self) -> Optional[int]:
@@ -185,6 +285,19 @@ class ContextNode:
     binding: Optional[ScopedExpr] = None
     diagnostics: Tuple[str, ...] = ()
     status: str = 'interpreted'  # interpreted | inactive | unknown_context
+
+
+@dataclass(frozen=True, eq=False)
+class IdempotentExitSummary:
+    """Constant-RHS min/max exit fact, never a representative-body value."""
+
+    loop: SourceRef
+    store: SourceRef
+    buffer: Any = field(compare=False, repr=False)
+    operator: str
+    initial: int
+    rhs: int
+    final: int
 
 
 @dataclass(frozen=True, eq=False)
@@ -310,15 +423,47 @@ class ThreadPartitionFact:
 
 
 @dataclass(frozen=True)
+class IssuerScope:
+    """Structural issuer identity; neither a hardware resource nor a serial actor."""
+
+    scope_id: str
+    kind: str                 # cta_default | thread_subset | conditional
+    parent_ref: Optional[str]
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    context_ref: str
+
+
+@dataclass(frozen=True)
+class IssuerBinding:
+    """One contextual occurrence; participation is owned by its ContextSnapshot."""
+
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    issuer_ref: Optional[str]
+    context_ref: str
+    status: str               # bound | conditional | inactive | unresolved_context
+
+
+@dataclass(frozen=True)
+class IssuerAnalysis:
+    scopes: Tuple[IssuerScope, ...] = ()
+    bindings: Tuple[IssuerBinding, ...] = ()
+
+
+@dataclass(frozen=True)
 class StructureResult:
     """P0 syntax and context artifact; no operation/work or target products."""
 
     raw_root: StatementNode
-    normalized_root: RecursiveNode
+    normalized_root: ContextNode
     partitions: Tuple[ThreadPartitionFact, ...] = ()
     issues: Tuple[StructureIssue, ...] = ()
     retained_sources: Tuple[SourceRef, ...] = ()
     missing_sources: Tuple[SourceRef, ...] = ()
+    ws_groups: Tuple[WSStructureGroup, ...] = ()
+    issuers: Optional[IssuerAnalysis] = None
+    queries: Optional[StructureQueryLog] = None
 
     @property
     def coverage_status(self) -> str:

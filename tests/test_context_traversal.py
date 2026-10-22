@@ -53,12 +53,13 @@ def test_nested_symbolic_loop_protects_coordinates_and_exit():
     i, k, n = (t.Var(name, 'int32') for name in ('i', 'k', 'n'))
     value = t.decl_buffer((1,), 'int32', scope='local.var', name='value')
     inner = t.For(k, 2, i + 1, t.ForKind.SERIAL, t.BufferStore(value, k, [0]))
-    root = parse(t.SeqStmt([t.For(i, 0, n, t.ForKind.SERIAL, inner), t.Evaluate(0)]))
+    root = parse(t.SeqStmt([t.For(i, 0, n, t.ForKind.SERIAL, inner),
+        t.IfThenElse(t.BufferLoad(value, [0]) == 0, t.Evaluate(1), t.Evaluate(2))]))
     loops = [x for x in walk(root) if x.loop is not None]
     assert tvm.ir.structural_equal(loops[1].loop.extent.value, i + 1)
     assert loops[0].loop.numeric_extent is None and loops[1].loop.numeric_extent is None
     assert not any(x.status == 'unknown_context' for x in walk(root))
-    assert value.data in engine(root.children[-1][1]).unknown_loads
+    assert root.children[-1][1].branch.condition.status == 'unresolved'
 
 
 @pytest.mark.parametrize('count', [0, 1, 3, None])
@@ -69,7 +70,8 @@ def test_generic_iteration_does_not_reuse_first_iteration_control(count):
     body = t.SeqStmt([t.IfThenElse(t.BufferLoad(s, [0]) == 0, t.Evaluate(1), t.Evaluate(2)),
                       t.BufferStore(s, 1, [0])])
     root = parse(t.SeqStmt([t.BufferStore(s, 0, [0]),
-        t.For(k, 0, n if count is None else count, t.ForKind.SERIAL, body), t.Evaluate(0)]))
+        t.For(k, 0, n if count is None else count, t.ForKind.SERIAL, body),
+        t.IfThenElse(t.BufferLoad(s, [0]) == (0 if count == 0 else 1), t.Evaluate(1), t.Evaluate(2))]))
     loop = root.children[1][1]
     choice = loop.children[0][1].children[0][1]
     if count == 0:
@@ -78,11 +80,11 @@ def test_generic_iteration_does_not_reuse_first_iteration_control(count):
         assert dict(choice.children)['else'].status == 'inactive'
     else:
         assert all(child.status != 'inactive' for _, child in choice.children)
-    after = engine(root.children[-1][1])
+    after = root.children[-1][1].branch.condition
     if count is None:
-        assert s.data in after.unknown_loads
+        assert after.status == 'unresolved'
     else:
-        assert int(after.loads[s.data]) == (0 if count == 0 else 1)
+        assert after.integer_value == 1
 
 
 def test_both_branch_nesting_orders_keep_scope_and_conditions():
@@ -108,16 +110,17 @@ def test_zero_count_with_symbolic_start_is_inactive_and_negative_count_is_report
     scalar = t.decl_buffer((1,), 'int32', scope='local.var')
     for count in (0, -1):
         root = parse(t.SeqStmt([t.BufferStore(scalar, 1, [0]),
-            t.For(k, n, count, t.ForKind.SERIAL, t.BufferStore(scalar, 9, [0])), t.Evaluate(0)]))
+            t.For(k, n, count, t.ForKind.SERIAL, t.BufferStore(scalar, 9, [0])),
+            t.IfThenElse(t.BufferLoad(scalar, [0]) == 1, t.Evaluate(1), t.Evaluate(2))]))
         loop = root.children[1][1]
-        after = engine(root.children[-1][1])
+        after = root.children[-1][1].branch.condition
         if count == 0:
             assert loop.children[0][1].status == 'inactive'
-            assert int(after.loads[scalar.data]) == 1
+            assert after.integer_value == 1
         else:
             assert 'negative_loop_extent_not_interpreted' in loop.diagnostics
             assert loop.children[0][1].status == 'unknown_context'
-            assert scalar.data not in after.loads or int(after.loads[scalar.data]) != 9
+            assert after.status == 'unresolved'
 
 
 def test_unresolved_binding_does_not_leave_stale_value():
@@ -137,9 +140,11 @@ def test_wrapper_exit_preserves_unknown_and_excludes_local_allocations(attribute
     inner = t.decl_buffer((1,), 'int32', scope='local.var', name='inner')
     body = t.SeqStmt([t.AllocBuffer(inner), t.BufferStore(inner, 3, [0]), t.BufferStore(outer, 4, [0])])
     root = parse(t.SeqStmt([t.BufferStore(outer, 1, [0]),
-        t.AttrStmt(t.StringImm('default'), attribute, 1, body), t.Evaluate(0)]))
+        t.AttrStmt(t.StringImm('default'), attribute, 1, body),
+        t.IfThenElse(t.BufferLoad(outer, [0]) == 4, t.Evaluate(1), t.Evaluate(2))]))
     after = engine(root.children[-1][1])
-    assert outer.data in after.unknown_loads and inner.data not in after.scalar_buffers
+    assert root.children[-1][1].branch.condition.status == 'unresolved'
+    assert inner.data not in after.scalar_buffers
 
 
 def test_unknown_wrapper_does_not_invalidate_unaffected_values_or_replace_prior_reason():
@@ -151,10 +156,10 @@ def test_unknown_wrapper_does_not_invalidate_unaffected_values_or_replace_prior_
     context.invalidate_scalar(affected, 'prior_escape')
     root = parse(t.SeqStmt([
         t.AttrStmt(t.StringImm('x'), 'unknown', 1, t.BufferStore(affected, 3, [0])),
-        t.Evaluate(0)]), context)
-    after = engine(root.children[-1][1])
-    assert int(after.loads[stable.data]) == 7
-    assert after.unknown_loads[affected.data] == 'prior_escape'
+        t.IfThenElse(t.BufferLoad(affected, [0]) == 3, t.Evaluate(1), t.Evaluate(0)),
+        t.IfThenElse(t.BufferLoad(stable, [0]) == 7, t.Evaluate(1), t.Evaluate(0))]), context)
+    assert 'prior_escape' in root.children[-2][1].branch.condition.diagnostics
+    assert root.children[-1][1].branch.condition.integer_value == 1
 
 
 @pytest.mark.parametrize('tag', ['threadIdx.x', 'blockIdx.x'])
@@ -220,7 +225,7 @@ def test_control_header_escape_reaches_body_and_continuation(boundary):
     choices = [node for node in walk(root) if node.branch is not None]
     assert len(choices) == 2
     for node in choices:
-        assert scalar.data in engine(node).unknown_loads
+        assert node.branch.condition.status == 'unresolved'
         assert all(child.status != 'inactive' for _, child in node.children)
 
 
@@ -234,12 +239,12 @@ def test_one_bound_escape_cannot_freeze_other_bound_to_stale_zero():
     loop = root.children[-1][1]
     assert loop.loop.extent.value is None
     assert loop.children[0][1].status != 'inactive'
-    assert 'loop_header_scalar_effect_order_unavailable' in loop.diagnostics
+    assert 'memory_version_unresolved' in loop.diagnostics
 
 
 @pytest.mark.parametrize('condition_kind,classification', [
     ('thread', 'participant_partition'), ('literal', 'uniform'),
-    ('private', 'unresolved'), ('mixed', 'unresolved')])
+    ('private', 'runtime'), ('mixed', 'runtime')])
 def test_branch_classification_does_not_assume_private_load_is_uniform(condition_kind, classification):
     tvm, t, _ = native()
     tx = t.Var('tx', 'int32')
@@ -252,6 +257,10 @@ def test_branch_classification_does_not_assume_private_load_is_uniform(condition
                           t.IfThenElse(condition, t.Evaluate(1), t.Evaluate(2))))
     branch = next(node for node in walk(root) if node.branch is not None)
     assert branch.branch.classification == classification
+    if condition_kind in ('private', 'mixed'):
+        assert branch.branch.condition.value is None
+        assert len(branch.children) == 2
+        assert all(child.status != 'inactive' for _, child in branch.children)
 
 
 @pytest.mark.parametrize('name', ['gemm', 'gqa', 'gelu', 'sum'])
