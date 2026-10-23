@@ -114,7 +114,7 @@ def test_nested_thread_subsets_keep_parent_domains_and_uniform_loop_context(tag)
     nested = [s for s in scopes if s.parent_ref not in (None, 'issuer:cta')]
     assert nested and all(s.kind == 'thread_subset' for s in nested)
     assert result.issuers.bindings[-1].issuer_ref == 'issuer:cta'
-    assert report['schema_version'] == 5
+    assert report['schema_version'] == 8
     assert not result.issues
 
 

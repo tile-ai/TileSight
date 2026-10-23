@@ -51,6 +51,9 @@ def input_context(func, bindings, *, require_complete=True):
     free.update({p.name: p for p in func.params if p not in func.buffer_map
                  and str(p.dtype).startswith('int') and p.name in integers and p.name not in free})
     ctx = ExpressionContext({var: int(integers[name]) for name, var in free.items() if name in integers})
+    ctx.input_symbols.update(free.values())
+    ctx.input_symbols.update(p for p in func.params if p not in func.buffer_map)
+    ctx.input_buffers.update(b.data for b in func.buffer_map.values())
     records = tuple(sorted((name, int(integers[name])) for name in free if name in integers))
     for param in func.params:
         buffer = func.buffer_map.get(param)
@@ -89,6 +92,8 @@ class ExpressionContext:
         self.content_views: Dict[Any, Any] = {}  # declaration whose coordinates the recipe uses
         self.ranges: Dict[Any, Any] = {}
         self.temporal_vars: set = set()
+        self.input_symbols: set = set(bindings)
+        self.input_buffers: set = set()
         self.scalar_buffers: Dict[Any, Any] = {}
         self.unknown_loads: Dict[Any, str] = {}
         self.unknown_values: Dict[Any, str] = {}
@@ -113,6 +118,8 @@ class ExpressionContext:
         child.writes = set(self.writes)
         child.definitions = dict(self.definitions)
         child.temporal_vars = set(self.temporal_vars)
+        child.input_symbols = set(self.input_symbols)
+        child.input_buffers = set(self.input_buffers)
         for var, bounds in self.ranges.items():
             child.bind_range(var, (range_overrides or {}).get(var, bounds))
         return child

@@ -1,5 +1,43 @@
 # Middle-IR Analysis Pass Architecture
 
+## Latest checkpoint: selected structural scenarios (2026-10-23)
+
+The staged pipeline now has one explicit selection boundary:
+
+```text
+Middle IR -> StructureResult -> select_branches -> SelectedStructureResult
+                                                  |-> operation workload
+                                                  `-> ordinary dependencies
+```
+
+Both staged consumers receive the exact selected artifact; neither consumes the
+other's result. Ordinary structural conditions are resolved where possible and
+otherwise select the first arm as a recorded scenario assumption. The assumption
+does not narrow a loop's iteration range. Thread partitions and WS roles remain
+domain groups; numerical expression selects and conditional memory operands are
+not structural branches to delete. Unknown physical thread ranges retain domain
+identity and a limitation rather than causing role deletion.
+
+Source, symbol, use and reference identities remain stable. Context occurrences
+belong to the new scenario. Explicit domain-parent and normalization projections
+prevent a query from borrowing a sibling domain's choice. Original structure
+diagnostics remain separately visible. Pruning decisions authorize exclusions;
+source and occurrence inventory audits are not disabled for selected trees.
+
+Entry points accept `--stop-after selection`, `--stop-after workload` and
+`--stop-after dependency`. Each JSON/Markdown/HTML report contains its stage's
+result; downstream bundles retain the full selection artifact and its assumptions.
+The default latency path still uses its existing translator. This checkpoint does
+not migrate Program/analyze, modify workload formulas, or complete WS dependency
+inference. See [the reviewed plan](branch-selection-pass-plan.md).
+
+Independent code review passed. The frozen r3 native test subset passed 134 tests
+in 62.34 seconds, including the four primary examples at all three stage stops.
+Final native acceptance passed 142 tests. All three 273-case frozen scans are
+complete: selection 242 complete/10 limited, workload 249 complete/3 limited,
+dependency 10 complete/206 limited/36 WS skips, with the same 21 upstream failures
+and no stage/report execution failures. See [validation results](branch-selection-pass-validation.md).
+
 Date: 2026-10-21. Status: independently reviewed design (PASS for the current
 entry/P0a/P0b milestone), with the staged entry implemented. Later checkpoints require
 their own implementation-plan and code reviews.
@@ -3624,7 +3662,15 @@ two copy sites and four unresolved quantities per case). Inherited structure
 findings remain separate and are not erased by local workload completion.
 Source/tests were unchanged after freezing; no scan-driven fixes were made.
 
-### 19. Next milestone: independent dependency pass (draft, not implemented)
+### 19. Next milestone: clean dependency pass and staged infrastructure (not implemented)
+
+Decision (2026-10-22): build a coherent replacement, not an adapter assembled from
+the old dependency implementations. Do not extend the old ordinary/WS paths while
+building the replacement. Existing algorithms/tests document useful behavior,
+but are not a second inference engine, runtime fallback or correctness oracle.
+The production structure/access inventory and position-aware expression service
+remain shared infrastructure; this is a dependency-layer rebuild, not a rewrite
+of structure or workload extraction.
 
 Input is exactly StructureResult: normalized structure, operation sites, original
 typed access operands, issuer/context/query identities and synchronization calls.
@@ -3644,8 +3690,9 @@ do not reconstruct structure or operation semantics through the legacy Walker.
    applicable program order. Preserve symbolic current-loop coordinates, incoming
    versions and physical-slot WAR/WAW across iterations. Shared expression/range
    gaps are recorded, not solved by inventing values or discarding operations.
-3. WS structures: adapt existing addressed barrier/queue generation algorithms to
-   the structural inventory. Keep barrier storage/element, slot, generation,
+3. WS structures: consume StructureResult.ws_groups and issuer bindings rather
+   than rediscovering roles. Reimplement the agreed addressed barrier/queue
+   semantics within the new dependency pass. Keep barrier storage/element, slot, generation,
    initial state and all contributor amounts. Cross-role handoff follows barrier
    state; do not serialize branches by their printed order. Keep the agreed
    one-temporal-loop-per-role and matching-trip-count composition boundary.
@@ -3654,11 +3701,874 @@ do not reconstruct structure or operation semantics through the legacy Walker.
    Program/analyze integration is a later separately reviewed step. Existing
    default latency consumers remain unchanged until that step is accepted.
 
-First inspect which existing pure region, version and synchronization functions
-can consume the new facts without replaying legacy source extraction. Produce a
-concrete interface/function migration table and submit the implementation plan
-for independent review before changing dependency code. Tests must establish
-that workload failure/absence does not block dependency facts, unresolved work
-does not become zero, and known four-example relations remain attributable.
-After implementation/code review, freeze the candidate and summarize catalog
-findings without hotfixes. This draft is not an implementation acceptance claim.
+#### 19.1 Replacement organization and relation semantics
+
+Use a single new package, provisionally semantics/dependency_pass/, with contracts,
+entry, access relations, recursive state transfer, temporal relations, WS handoff
+and reporting modules. Avoid permanent v2/legacy-compatible public interfaces.
+Define the concrete classes and signatures in the implementation plan before
+coding. The public entry takes StructureResult and returns DependencyResult;
+it must not invoke the legacy Walker, workload extraction or legacy dependency
+inference. Shared expression resolution uses dependency-specific query roots.
+
+Recursive transfer owns sequence, conditional alternatives and loop entry/exit
+state. An access relation query returns disjoint, exact overlap or possible
+overlap, separately from overwrite certainty. Possible overlap may add an edge
+in the applicable order but cannot erase an earlier writer. Private storage
+identity includes the applicable participant domain. Unknown operand effects
+remain visible local gaps, not invented read/write facts.
+
+Temporal relations cover fixed offsets/steps and constant-positive-modulus ring
+coordinates. Preserve source axis identity and current-loop symbols. Address
+equality or congruence yields candidate iteration relationships, not a final
+reaching writer. State transfer resolves ordering, intervening writes, boundary
+versions and physical-slot WAR/WAW. Do not enumerate all iterations or silently
+turn unresolved distance into zero. Correlated branch conditions remain attached
+to summaries; inner-loop summaries retain outer coordinates.
+
+WS handoff uses the previously agreed addressed barrier model: all contributor
+amounts, initialization, slots/generations, completion and waits. Ordinary
+structures retain both data dependencies and explicit blocking constraints.
+The new pass owns both paths under one result contract; no fallback to old
+dependency inference is introduced when a relation is unresolved.
+
+#### 19.2 Dependency-stage infrastructure
+
+Build the infrastructure with the result contract, not after backend integration:
+
+- API, CLI, examples and the centralized TileOps runner expose
+  `stop_after='dependency'` / `--stop-after dependency`. The dependency-only path
+  runs capture -> structure -> dependency, not workload -> dependency. Existing
+  workload extraction remains an independent sibling consumer.
+- Emit versioned JSON, readable Markdown and HTML stage reports. Include the
+  structure tree/WS scope references, operation and issuer endpoints, access
+  references, RAW/WAR/WAW/issue/synchronization kinds, axis/distance/conditions,
+  precise versus conservative relations, source provenance and unresolved local
+  facts. Report explicit empty relations separately from analysis not performed.
+- Keep inherited structure diagnostics separate from dependency-local findings.
+  Preserve entry/capture failures, stage execution failures, completed results
+  with local gaps and complete results as distinct outcomes. A local gap does
+  not erase other relations or become a global admission gate. Completion does
+  not imply precise coverage of all semantics.
+- Program construction, scheduling and latency remain not_run. Do not emit a
+  fabricated Perfetto schedule or require TileSight analysis merely to inspect
+  this pass. Capture still requires the configured TileLang environment.
+- Reuse process isolation, timeouts, background execution and progress tracking
+  in the existing catalog runner. Persist each case's report, commit, upstream
+  versions, case/configuration identity and elapsed time. Aggregate diagnostics
+  by source category and retain individual case paths for inspection.
+- Test serialization, endpoint identity, diagnostic retention and stage-stop
+  behavior; dependency results must be obtainable with workload absent or failed.
+  No unsupported relation is silently converted to an exact edge or omitted from
+  the stage report.
+
+#### 19.3 Implementation, validation and retirement sequence
+
+1. Independently review the concrete contracts, module responsibilities and
+   infrastructure plan before implementation.
+2. Implement the isolated result/report/entry scaffold, then recursive ordinary
+   relations and WS handoff using that same contract. A scaffold with unexecuted
+   relation analysis must say not_run, never complete.
+3. Review implementation; validate focused relation fixtures, the four primary
+   examples and their existing model regressions, then Abs, then the pinned
+   273-case dependency-stage catalog. Four existing latency examples are a
+   regression baseline, not proof that the replacement was exercised. Assert
+   new stage endpoints, distances, slot reuse and barrier handoffs explicitly.
+4. Freeze and summarize catalog findings without hotfixes. Entry/capture gaps
+   remain separate. Record unsupported local cases in the capability ledger.
+5. Review Program/analyze integration separately. After it consumes the new
+   DependencyResult and passes regression, remove superseded old inference,
+   projection/admission branches and obsolete implementation-coupled tests.
+   Preserve behavior tests by porting them to the new contract. Remove dead
+   imports/configuration/documentation and confirm only one production dependency
+   implementation remains. The existing default model path is frozen until this
+   cutover; temporary coexistence is not a permanent dual-path design.
+
+This section records the approved direction and pending review/implementation;
+it does not claim the dependency-stage infrastructure is already available.
+
+#### 19.4 First implementation slice: contract and executable reporting scaffold
+
+This slice implements no dependency inference. It makes the new stage observable
+without pretending an empty edge list means independence. The entry can complete
+inventory/report preparation while relation analysis remains explicitly not_run.
+
+New package responsibilities and proposed interfaces:
+
+- contracts.py: frozen DependencyEndpoint (operation ID, source node ID,
+  contextual occurrence, expression path, issuer/context references, access
+  references, local guards and activation status); DependencyRelation (ID,
+  source/target endpoint IDs and explicit issue/start/completion event points, kind, typed
+  axis-coordinate constraints, conditions, precise/conservative interpretation,
+  provenance); DependencyIssue (code, scope, endpoints, explanation);
+  DependencyResult (endpoints, relations, issues, structural/WS references,
+  inventory status, relation-analysis status). Do not overload execution status
+  with coverage. Exact relation/distance validation belongs in this contract.
+  Inventory endpoints do not imply a chosen event point. A relation must supply
+  both event points explicitly, never default an issue frontier to completion.
+  IDs use full source identity + contextual occurrence + expression path, with
+  access operand position/ordinal appended. Keep original OperationSite and
+  ContextNode references internally for native guards/activation and later
+  queries; report IDs must be resolvable in the same StructureResult. Do not use
+  printed variable names or global list positions as semantic identity.
+- entry.py: analyze_dependencies(structure: StructureResult) -> DependencyResult.
+  For this scaffold it inventories endpoints and WS references only, and marks
+  relation analysis not_run with reason dependency_inference_not_implemented.
+  It does not synthesize dependency facts or infer an empty valid program.
+- reporting.py: dependency_report(result) -> JSON-compatible dict, schema version
+  1. Preserve operation/occurrence/operand identity, source structure links and
+  issuer references. Native expressions remain native internally; report them
+  as explicit display text, never round-trip them as inference input.
+
+Public stage execution status is completed when the scaffold executes, coverage
+is not_assessed, and relation_analysis.execution_status is not_run. The catalog
+must classify this as dependency_not_assessed, not dependency_complete or limited.
+The same remains true for an empty input until relation inference is implemented.
+The Profile payload uses analysis_scope=dependency and a dependency report, with
+the existing passes.dependencies key representing this stage; workload and
+aggregation remain not_run. All entry/CLI/report/scan paths share this mapping.
+
+A thin rendering extension reuses existing stage artifact writers for JSON,
+Markdown and HTML. It shows inventory, WS references, explicit unexecuted relation
+analysis and inherited structure/input diagnostics. Report-generation failure is
+separate from successful analysis/inventory, and partial report files do not
+count as successful reports. Background and isolated worker options must retain
+the selected stage. The scan summary and CSV/Markdown ledger expose both stage
+and relation execution status, local versus inherited findings, elapsed time and
+artifact locations. No new CSV/spreadsheet artifact design is required.
+
+Acceptance for this slice: pure contract/report tests without TileLang; fake
+capture/structure entry tests guarding against workload, legacy translate and
+TileSight calls; report and scan outcome tests for not_run, not_assessed,
+limited/complete future results, upstream/stage/report failure and timeout;
+native four-example stage smoke tests plus unchanged model regression, then Abs.
+Do not run or advertise a full dependency coverage scan of an inference-free
+scaffold. Full catalog dependency validation follows implemented relation passes.
+Independent plan and code review are required. No commit/push is implicit.
+
+#### 19.5 Agreed traversal and ordering boundary
+
+Traverse sequences in source order while transferring regional reader/writer
+state. Analyze ordinary mutually exclusive arms from the same incoming state,
+then merge conditional exits. Recursively summarize a symbolic loop body before
+closing inter-iteration relations; retain outer coordinates and loop-entry
+versions. Do not flatten branches or enumerate iterations. Collect a complete WS
+group before resolving addressed barrier contributions and generation handoffs.
+
+Keep address conflict, issuer/program issue order and completion constraints
+distinct. Actor labels alone neither establish disjoint participation nor impose
+whole-phase completion order. For sequential W1 (threads 0..3 writing A[0:4])
+and W2 (threads 2..5 writing A[2:6]) to common shared storage, the overlap concerns
+threads 2..3 and A[2:4]. After both writes the latest regions are W1 for A[0:2]
+and W2 for A[2:6]. This does not imply threads 4..5 wait for threads 0..1.
+Record region/participant qualifiers on future inferred relations. Any target
+projection that promotes a partial constraint to whole-phase completion order
+must explicitly report that conservative approximation. Unknown cross-thread
+ordering retains candidate versions and a local finding, not a source-order guess.
+Conflicting constraints must retain their condition/distance/provenance; do not
+delete edges to obtain a schedule. Scheduling itself remains TileSight's task.
+
+Inventory-review clarification: ws_groups contains only compiler-marked scopes;
+hand-written GEMM/GQA can instead retain thread partitions and issuer bindings
+without a marked WS group. Preserve and report both categories, without asserting
+that a thread partition proves WS. The subsequent WS interpretation design must
+explicitly account for these already represented hand-written role structures;
+the inventory scaffold must not fabricate a group to satisfy an example test.
+
+#### 19.6 Dependency infrastructure checkpoint (2026-10-22)
+
+The §19.4 scaffold is implemented and independently reviewed. Contracts and
+inventory live in semantics/dependency_pass; existing dependency inference and
+default Program/model analysis are unchanged. CLI/API/examples/catalog runners
+accept the dependency stop. JSON/Markdown/HTML expose endpoints, original access
+operands, activation/issuer references, marked WS scopes, thread partitions,
+local findings and inherited context. Relation inference is still not_run and
+coverage is not_assessed, including empty inventory. No new scheduling or latency
+is produced by this stop, and no inference-free full-catalog scan was performed.
+
+Frozen candidate: `/data/home/ang.gao/development/dependency-stage-r1.xcskd9/repo`.
+Overlay SHA256:
+`47b6dc2a9715f9490655d1281a0034d6ce937ffadc3741613c60712f7a4fb188`.
+Local tests: 34 passed, 158 skipped because native TileLang is unavailable.
+Native stage/infrastructure validation: **192 passed**, 85.52 s, including the
+four primary dependency entries and generated reports. Unchanged primary model
+regression: **8 passed**, 196.73 s, retaining existing estimates/role/barrier
+assertions. An initial regression command had a shell argument quoting error and
+ran no tests; the successful run used explicit pytest node IDs.
+
+The isolated catalog runner also completed `abs-regcopy-bf16-67108864`:
+5 endpoints, zero local diagnostics, JSON/Markdown/HTML report_status=completed.
+The dependency inventory/report stage took 0.009006 s (not inference latency).
+Relation analysis remained not_run; no estimate was returned. Evidence is in
+`/data/home/ang.gao/development/dependency-stage-r1.xcskd9/abs-dependency`;
+native logs are `stage-tests.log` and `model-regression-r2.log` in its parent.
+Source/tests were unchanged after freezing; this record is documentation only.
+
+Example commands in the configured TileLang environment:
+
+```bash
+python examples/run.py gemm --mode model --stop-after dependency --output-dir reports/dependency
+python -m tools.tileops_cases.run model --case abs-regcopy-bf16-67108864 \
+  --stop-after dependency --output reports/abs-dependency
+```
+
+Next: review and implement actual recursive ordinary relation transfer, symbolic
+iteration closure and WS handoff against this contract. Stage execution success
+above must not be cited as dependency correctness or expanded kernel coverage.
+
+### 20. Ordinary dependency implementation plan (before WS migration)
+
+Implement and review ordinary dependencies before migrating WS. Do not remove
+the old production model until both replacement paths and the Program bridge
+have passed their separate acceptance. The replacement never consults old
+dependency answers as an oracle or fallback.
+
+#### 20.1 Core state and transfer contract
+
+Create a small, compiler-independent regional transfer core in dependency_pass.
+Its input is AccessEvent: source endpoint/access reference, storage/view identity,
+half-open regional box (or unknown geometry), read/write mode, occurrence-local
+participation identity and conditions. Its output is RegionalSummary: entry
+demands, first-write frontier, outgoing writers/readers and qualified relations.
+A FrontierItem carries the original access event and the remaining regional
+piece, remaining participant domain and choice conditions; splitting a piece must
+not change its endpoint identity. Overwrite subtraction operates on their joint
+applicability, not address alone, and requires an ordering basis. If a residual
+cannot be represented exactly, keep the old candidate. A relation records
+the overlapping region, source/target participation and conditions, plus the
+separate ordering basis. Address overlap alone never chooses an event point or
+asserts a cross-thread completion order.
+
+The first-slice core produces QualifiedConflict candidates, not public
+DependencyRelation edges. Candidates can have an absent ordering basis and never
+choose issue/start/completion points. A later projection needs an explicit
+ordering/event witness. For this pure core, an ordering callback is supplied by
+the caller; it is not guessed from actor names. It states common-participant or
+all-participant applicability and a provenance reason. Private instances always
+retain participant identity even under all-participant synchronization.
+
+For sequence composition, compare only incoming frontier state with the next
+summary boundary, not all historical writes. Emit RAW/WAR/WAW for overlapping
+pieces in their applicable order. Subtract only definitely overwritten pieces;
+possible alias/overlap retains old candidates. First reads/writes remain explicit
+for enclosing loop closure; do not lose entry demands when composing locally.
+Treat a read-modify-write as one event transaction (reads before writes), excluding
+self edges while preserving its incoming/outgoing effects.
+
+Conditional summaries retain separate alternatives from the same incoming state.
+Use a structural choice identity plus arm identity, not printed condition text,
+to avoid linking mutually exclusive arms. The implicit unchanged arm of an if
+without else must remain represented. A participant partition is not a coherent
+choice: union its participant-qualified effects without feeding one arm's exit
+into another. Subsequent source statements may overlap those participant sets;
+ordering must be established for the common participants, not actor labels.
+
+#### 20.2 Three implementation slices within the ordinary milestone
+
+1. **Regional state algebra and recursive sequence/choice composition.** Implement
+   pure rectangular intersection/subtraction and conservative unknown geometry;
+   per-view exactness, same-storage alias conservatism and private-instance
+   qualifiers. Unit-test partial overwrite, read-modify-write, unchanged branch
+   arm, independent arm transfer and unknown-overlap retention. This first slice
+   does not change the public stage from inventory-only; it is the tested core,
+   not a claim that ordinary extraction is wired or complete.
+2. **Native access projection and symbolic loop closure.** Query only dependency
+   operands against the structure-owned definition index. Explicitly inventory
+   any missing coordinate use paths rather than resolving expressions by name.
+   Preserve symbolic iteration/outer coordinates. Handle invariant, affine-offset
+   and constant-modulus slot maps with finite-domain conditions; use entry/exit
+   regional summaries to choose reaching versions and retain physical WAR/WAW.
+   Boundary versions and nested/conditional exits are part of the same transfer
+   contract. Unsupported geometry remains a conservative candidate relation;
+   unresolved iteration distance remains an explicit local finding.
+3. **Ordinary stage integration and execution constraints.** Traverse the existing
+   ContextNode tree and consume operation/access/issuer facts; retain local guards,
+   intra-expression value flow and explicit non-WS synchronization. Distinguish
+   required issue order, data/version relationships and completion blocking.
+   Do not infer role/WS handoff in this slice; record that migration as pending.
+   Report each analyzed scope, skipped WS scope and unresolved relation separately.
+
+Do not extrapolate slice 1 numeric geometry into a claim of full symbolic index
+support. Numeric coordinates are useful for invariant boxes and test fixtures;
+slice 2 must not specialize active loop variables to representative values.
+
+#### 20.3 Acceptance and handoff
+
+Independently review this plan before implementation and each completed core/
+integration slice before relying on it downstream. Use executable finite trace
+oracles only in small unit tests, never production analysis or old inference.
+Test the user's partial thread-overlap example with explicit address and
+participant qualifiers, plus disjoint-participant conflicting-address examples
+that must not invent an order. Include positive/negative offsets, modulo reuse,
+zero/one/multiple trips, nested loops and branch entry/exit conditions in later
+closure tests. Compare raw dependencies and qualifiers, not only latency.
+
+After native ordinary-stage integration, run four primary stage/model regressions
+and independently review the ordinary implementation, then run Abs and a frozen
+full-catalog dependency scan BEFORE beginning WS migration. For this ordinary-only
+scan, skip cases containing WS and record them separately as `skipped_ws`, with
+the structural classification basis. Do not remove them from the catalog, count
+them as ordinary successes, or route them through legacy WS inference. Preserve
+capture failures and unresolved structure classifications separately; an unknown
+classification is not evidence that a case is ordinary. Hand-written thread
+partitions must be considered alongside compiler WS markers, without classifying
+every thread-dependent branch as WS.
+
+Report ordinary completions, completions with diagnostics, failures, WS skips and
+unresolved classifications separately. Any ordinary success rate must state its
+eligible denominator and exclude WS skips. Summarize findings and discuss design
+changes rather than hotfixing cases during acceptance. WS migration follows this
+ordinary-only catalog review, not merely the implementation's code review.
+Existing four-example model regression success is not evidence that the new
+ordinary pass has analyzed skipped WS examples.
+
+#### 20.4 Regional core checkpoint (2026-10-22)
+
+The first slice is implemented in dependency_pass/geometry.py, regional.py and
+transfer.py, independently of old dependency inference. Independent plan review
+required joint address/participant/condition residuals and a separate unordered
+conflict contract; both were implemented. Independent code review passed the
+pure rectangular state algebra. The suggested composition-grouping test was also
+added and passed; no inference rules were changed after review.
+
+Nine pure tests passed. Tests include 100 finite rectangular intersection/
+subtraction comparisons and 60 randomized eight-event traces under both branch
+outcomes. They compare entry reads, first writes, outgoing writers/readers AND
+qualified RAW/WAR/WAW conflicts against an independent finite oracle. Differently
+parenthesized sequence composition produces the same represented relations and
+boundary states. Point enumeration is test-only; production uses rectangular
+subtraction and conditional cubes. The A[t] overlapping-thread fixture explicitly
+preserves the address-to-participant pairing; it does not pretend that the
+Cartesian product of an address interval and a thread interval represents A[t].
+
+Additional tests retain unknown alias/geometry/order, private-instance identity
+under global handoff, RMW entry demand, unchanged conditional state and shared
+conflicts without an order. Combined local dependency/stage/structure/workload
+entry checks: 33 passed, 14 skipped (native TileLang unavailable locally).
+
+This checkpoint is NOT completion of the ordinary milestone. Native operand
+queries, symbolic loop closure, explicit blocking/issue constraints and public
+stage inference remain pending. The stage still reports relation analysis not_run;
+WS migration has not begun. The preceding four-example native regression belongs
+to infrastructure acceptance and is not evidence of this core's native integration.
+
+#### 20.5 Native operand query linkage (slice 2a)
+
+Before symbolic loop closure, link the source access inventory to the existing
+consumer-neutral expression resolver. Structure records an `OperandLocation`
+(indexed statement operand plus child path) for each coordinate and optional
+access predicate. A store destination references its `index:N` operands, not the
+store value. A region/access-pointer coordinate references its nested BufferLoad;
+casts must retain the additional child path. Extent paths keep their existing
+meaning. These are source positions, not printed variable names or new solvers.
+
+The dependency projection retains the original AccessDescription, endpoint,
+context and issuer, and returns per-field values/status/query references. It
+queries offsets, extents and access predicates only. Every active context axis
+remains protected, including unit-length axes. Definition-time aliases and
+explicit input contents use the shared resolver. Runtime/unresolved operands
+remain local findings; they never remove an endpoint or invent a numeric address.
+Buffer layout, strides and element offset remain native metadata: this slice
+does not evaluate declaration metadata using an unrelated statement's bindings,
+nor claim that a linear span is a multidimensional rectangular tile.
+
+Reports add an explicit access-query substage and its query log. Relation inference
+remains `not_run`; coordinate availability is not dependency coverage. Existing
+workload/default model behavior must be unchanged. In particular, no tensor
+arithmetic result is queried just because it appears beside an address.
+
+Plan review precedes implementation. Acceptance includes real native store/read
+positions, nested region/access-pointer paths, casts, aliases and shadowing,
+protected loop coordinates, explicit contents and unknown indices/predicates.
+Assert that every recorded location selects the original expression, not merely
+an equal-looking expression. Run four native primary examples and existing
+structure/workload/query tests. Review code before symbolic loop closure; do not
+start WS migration or claim a completed ordinary dependency pass at this checkpoint.
+
+#### 20.6 Access-query checkpoint (2026-10-22)
+
+Independent plan and code reviews passed slice 2a. Structure schema version 6
+adds source operand locations without changing operation/workload classification.
+`dependency_pass/accesses.py` queries that inventory through the shared resolver;
+it does not parse expression text, replay GPU computation, invoke workload, or
+reuse old dependency inference. Original ASTs and resolved field results coexist.
+`symbolic` is query availability, not a proof of arithmetic safety, legal bounds,
+overlap, or a producer relationship. Layout metadata remains unevaluated.
+
+Native acceptance on tileops-jp:
+
+- First candidate: 42 access/query/vocabulary tests and 179 dependency/structure/
+  workload/CLI tests passed, including all four primary dependency-stage entries.
+- The unchanged default model path passed 8 example regressions in 186.86 seconds.
+- Final candidate added stronger original-expression and public query-path
+  assertions plus type annotations; 56 access/stage/query/vocabulary tests passed,
+  including all four primary dependency-stage entries again. These test sets
+  overlap and must not be added into a unique-test coverage count.
+- Abs (`abs-regcopy-bf16-67108864`) completed capture, structure, access queries
+  and JSON/HTML/Markdown reporting: 5 operation endpoints, 6 access descriptions,
+  zero local dependency diagnostics. Capture took 0.1488 s, structure 0.0246 s,
+  and the dependency inventory/query/report stage 0.0156 s. There is no latency
+  at this requested stop and no asserted relation.
+
+First candidate: `/data/home/ang.gao/development/dependency-access-r1.qjaQbK`;
+logs `access-tests.log`, `stage-tests.log`, `model-regression.log`.
+Final candidate: `/data/home/ang.gao/development/dependency-access-r2.XqOceK`;
+log `access-stage-tests.log`, artifacts `abs-dependency`.
+Final code archive SHA256:
+`82f27bbd650f6c437105c4f6150c6edc8df65d4d02e41045935a5ccc05f3e4a4`.
+
+The public dependency stage now reports access queries as completed, but relation
+inference remains `not_run` and coverage remains `not_assessed`. The next slice
+is symbolic cross-iteration closure and ordinary tree integration; WS migration
+still follows acceptance of the ordinary dependency milestone. No full-catalog
+dependency coverage increase or historical gap closure is asserted here.
+
+#### 21. Relative iteration geometry (slice 2b)
+
+The next building block solves access-region overlap in relative iteration
+coordinates. It does not choose reaching writers by comparing every historical
+write, and does not specialize a loop to individual integer iterations.
+
+Let the source execute at `i`, the target at `j = i + d`, and restrict `d >= 1`
+for cross-iteration queries. A loop's actual variable is `minimum + ordinal`;
+distance is always in ordinals, not the address increment. A region describes
+half-open element intervals, not a physical byte layout. Preserve the original
+native fields and accept only resolved scalar integer coordinates with constant
+nonnegative extents for this algebra. Vector coordinates, linear access_ptr
+spans, different/unknown views and unsupported expressions remain explicit
+unresolved geometry; they are not disjointness proofs.
+
+Normalize scalar coordinates into an integer affine form (symbol identity to
+coefficient plus constant), optionally wrapped in positive constant floor-mod.
+Native variable identity comes from the structure query index, never its printed
+name. The selected loop axis is distinguished from retained outer/thread/input
+symbols. Retained coefficients cancel only when the caller supplies an explicit
+same-value binding for those symbols across the two executions. In particular,
+the same thread Var does not prove equal source/target threads: shared
+`A[4*k+tx]` can overlap across rounds at different `tx`. Without that binding,
+retain unresolved geometry before any distance pruning; later participant
+qualifiers cannot recover pairs discarded by a false disjointness proof.
+Different coefficients or
+nonlinear forms remain unresolved in this slice; the existing original access
+and context remain available to a later relational extension. Do not erase
+narrowing/unsigned casts or assume machine arithmetic cannot wrap; native
+recognition must have a range-safety basis for arithmetic normalization.
+
+For affine intervals with equal loop coefficient `a`, overlap requires
+`source_offset - target_offset - target_extent < a*d <
+source_offset + source_extent - target_offset`. Solve the integer interval,
+including negative/zero coefficients, and intersect across dimensions. For a
+unit slot `(a*k+c) % m` on both sides with the same positive `m`, solve
+`a*d = c_source-c_target (mod m)`. Combine multiple modular dimensions by
+generalized CRT, not by enumerating slots or distances. Wider modular intervals
+are retained as unresolved, not reduced to point equality. Static dimensions
+can prove disjointness even if another dimension is unresolved.
+
+The output is a relative-overlap result: empty, exact distance family, or
+unresolved, with explicit reasons. An exact family is a bounded arithmetic
+progression (or unbounded when loop trip count is unknown), together with the
+source-iteration domain `0 <= i < trip_count-d` when known. Zero/one-trip loops
+have no positive-distance instances. A family describes potential address
+overlap, not a RAW/WAR/WAW edge or completion ordering. A static endpoint can
+relate to itself across iterations; the same-invocation self-edge suppression
+must not be reused here.
+
+Branch conditions are occurrence-relative. Keep source and target condition
+sets separately: `then(i)` and `else(i+d)` are not mutually exclusive merely
+because their structural branch ID matches. Likewise participation/address
+correlations and private-instance identity remain qualifications for subsequent
+transfer. This geometry helper must not merge thread domains or remove frontier
+state. Loop closure will apply it to the already summarized entry/exit frontiers
+and choose reaching versions using ordering and intervening coverage, not label
+every matching address pair a producer.
+
+Implementation and acceptance:
+
+1. A compiler-independent affine/modular region and distance-family algebra;
+   finite test-only oracles compare all source/target iteration pairs, including
+   negative offsets/slopes, nonzero loop minima, mixed dimensions and incompatible
+   modular constraints. Production never enumerates iterations or residues.
+2. A small native normalizer consumes ProjectedAccess and the shared structure
+   index/context, with checked arithmetic and retained unresolved reasons. No
+   second expression resolver or workload dependency is introduced.
+3. Independent code review of this building block before using it for loop
+   closure. Public relation analysis remains not_run until ordinary transfer and
+   event projection are actually integrated. This is not WS migration.
+
+A zero extent proves the region empty before applying positive-length overlap
+inequalities. Unknown dimensions can retain necessary constraints from known
+dimensions, but never turn a partially solved family into an exact result.
+
+Code review identified a further required native boundary: logical indices may
+only prove storage disjointness in an injective coordinate frame. Same Buffer/view
+identity alone is insufficient (zero stride, overlapping two-dimensional strides,
+or compact multidimensional coordinates extending outside their declared axes).
+`SymbolicRegion` therefore carries an explicit frame basis. Without it, keep the
+native dimensions but return unresolved before pruning on those dimensions.
+Only distinct known storage or a known empty access can still prove emptiness.
+
+For this slice the native basis is limited to a compact scalar/one-dimensional
+view with constant element offset, or a compact multidimensional view with literal
+positive shape and all accessed intervals proven within that shape using the
+existing occurrence ranges. Explicit strides, symbolic view offsets and other
+layouts retain their metadata and a local frame limitation; they are not input
+errors or global admission failures. Physical affine view normalization is a
+separate extension, not an implicit assumption of this helper. Regression tests
+include zero/overlapping strides, out-of-axis compact aliases, symbolic offsets
+and a valid compact multidimensional control.
+
+#### 21.1 Reviewed implementation checkpoint (2026-10-22)
+
+Implemented `dependency_pass/relative.py` (pure relative geometry) and
+`dependency_pass/access_maps.py` (checked native recognition). Independent plan
+review required explicit same-value qualifiers for retained symbols and zero-size
+handling; independent code review required an injective storage-coordinate frame.
+Those requirements were implemented and the code review passed on re-review.
+
+The pure tests compare 500 randomized affine/modular rectangular access pairs
+against a finite oracle over every source/target iteration pair and three outer
+coordinate values. Test domains include negative slopes and offsets, nonzero loop
+minima, zero/one trips, empty regions and non-coprime modular constraints. A
+large-period test combines moduli 1,000,000,007 and 1,000,000,009 directly; the
+implementation does not enumerate their residues. Other tests retain unresolved
+shared-thread coordinates, possible view aliases and unknown geometry.
+
+Native tests verify offset and modulo queries, retained thread coordinates,
+overflow/narrowing/nonlinear/runtime limitations, safe casts, access_ptr retention,
+zero/overlapping strides, symbolic view offsets, compact multidimensional domain
+bounds and branch conditions kept on their separate source/target endpoints.
+No operation, context, participation qualifier or original query result is
+discarded by map recognition. Conditional activation is not decided by this
+geometry helper.
+
+Frozen native acceptance:
+`/data/home/ang.gao/development/dependency-relative-r3.6K7Ncw` on tileops-jp;
+`geometry-stage-tests.log`: **89 passed in 14.04 seconds**, including four primary
+dependency-stage entries. Archive SHA256:
+`399c7b72cffa17f809b24a6e494ed19d95b6d9d29ae3efc583f18bf8b1614b2f`.
+Local selected stage/core checks: 43 passed, 36 skipped (native environment absent).
+No default latency path was modified by this slice; its preceding regression
+evidence remains the access-query checkpoint, not a new latency result here.
+
+This component is not yet invoked by public relation inference. `exact` means
+the represented, qualified address geometry is solved; it does not mean an
+actual producer or execution edge has been selected. Next, ordinary loop closure
+must use entry/exit regional state to retain intervening coverage, conditional
+versions and physical WAR/WAW. After ordinary tree/event integration and review,
+run the ordinary-only catalog acceptance defined in section 20.3 before WS
+migration. No full-catalog dependency coverage claim is made.
+
+#### 22. Loop-boundary carry selection
+
+Close a loop using its body summary, not an all-history write search. The input
+is `LoopBoundary`: the existing entry-read, first-write, outgoing-writer and
+outgoing-reader frontiers, each paired with its residual SymbolicRegion. The
+region must describe the frontier piece, not the original pre-subtraction access.
+Preserve endpoint, access, participant and branch-condition identities. A helper
+can lift invariant rectangular frontiers directly; symbolic frontiers must be
+supplied explicitly until the native tree transfer supports their residuals.
+
+Generate qualified carries from outgoing writers to entry reads (RAW), outgoing
+writers to first writes (WAW), and outgoing readers to first writes (WAR). Query
+relative geometry at positive ordinal distances. Same static endpoint is allowed
+on both sides; no same-invocation self-edge filter applies. Keep source and target
+conditions separately and retain absent/partial ordering, possible aliases and
+unknown geometry as candidate relations. Distinct private participants can be
+disjoint; shared addresses cannot be discarded merely because issuers differ.
+
+The first exact-selection rule is deliberately small: a mandatory repeated write
+that fully covers the opposite frontier at the nearest possible distance can
+replace farther candidates, but only when no competing write can occur sooner or
+at the same distance. For RAW/WAW, group by target boundary piece and choose the
+nearest outgoing writer; for WAR, group by source reader and choose the earliest
+future first write. This is a regional rule, not a kernel-name or operator pattern.
+
+The nearest selector requires all of:
+
+- The candidate geometry is exact; finite iteration/initial ranges are retained.
+- At the selected distance, the repeated write contains the entire read/target
+  write region, not merely a partial overlap. Compare affine interval bounds or
+  congruent unit slots algebraically; do not sample an iteration.
+- The repeated writer is unconditional (source for RAW/WAW, target for WAR).
+  A read or target WAW condition remains attached to its own iteration.
+- Participation is fully known and equal for the two frontier pieces, private
+  storage qualification agrees, and an explicit ordering basis applies. Partial
+  participant overlap is retained as a candidate for later subdivision.
+- The order covers every aliasing participant pair used for elimination. For
+  shared storage this requires all-participant order, or the same known singleton
+  issuer domain. Equal multi-thread boxes do not establish cross-thread order.
+  A known participant box must contain every issuer axis; an omitted unresolved
+  axis cannot establish a singleton. Private storage still uses participant
+  intersections, even with all-participant order.
+- Every competing candidate is ruled out at or before this nearest distance.
+  An unresolved competitor cannot be silently treated as absent. Ties or only
+  partial coverage keep the full candidate families and an explicit limitation.
+- Every removed farther family has a complete overwrite-order chain on the same
+  applicable domain: farther writer -> mandatory covering writer -> target for
+  RAW/WAW, or reader -> mandatory first write -> farther write for WAR. This also
+  applies to farther recurrences of the selected static write itself. The caller
+  must supply ordering for the symbolic distance family between these events;
+  a smaller ordinal alone is not the witness. If a competitor cannot be removed,
+  retain the group as candidates rather than claim a unique nearest predecessor.
+
+The `covers_alias_pairs` policy is shared with regional frontier subtraction:
+ordinary body summaries must not delete shared cross-thread candidate versions
+before loop closure receives them. The policy is applied to the chosen carry and
+every overwrite chain, including self-recurrences of a static writer. Weaker
+same-thread order remains attached to conflicts; it is not discarded merely
+because it cannot eliminate a version. No global rejection is added. A future
+address-to-thread injectivity rule may support more precise subtraction, but is
+not assumed by this contract.
+
+Conditional writes may skip arbitrarily many rounds. Do not force their distance
+to one or the first slot period. Preserve their distance family plus separate
+iteration conditions; no global refusal and no quantified historical-write solver
+is introduced. Likewise preserve partial-region alternatives when the above
+whole-piece rule cannot select a unique predecessor. This stage's `nearest`
+relations are version/order facts, not completion-to-start scheduling edges.
+
+For a selected RAW distance d, retain an incoming read requirement for target
+ordinals [0,d), intersected with the actual loop domain even when the trip count
+is unknown. If no exact producer is selected, retain the unsolved incoming
+requirement over the full loop domain. A zero-trip loop has no carries or read
+requirements. A one-trip loop retains its original entry reads and has no positive
+distance relation. Do not summarize all loop output as the last body execution:
+the closure result retains the body boundary and trip count as a repeated
+transfer; outer-scope footprint composition remains a separate integration step.
+
+Review before implementation. Tests compare selected RAW/WAR/WAW against a finite
+trace oracle for invariant and unit-slot loops, include multiple writes/reads,
+same-endpoint RMW, positive offsets, conditional writes, partial participants,
+unknown geometry, short loops and no-body-write input requirements. The oracle
+may enumerate tiny traces; production may not enumerate iterations or residues.
+Independent code review precedes native tree integration. Public relation
+analysis stays not_run until the new transfer actually owns that path.
+
+Plan-review acceptance additionally requires a farther shared-memory writer from
+an unordered participant domain to survive selection, and a same-participant,
+fully ordered positive control. The helper may conservatively decline selection
+for unequal participant domains even when a later subdivision could prove it.
+Code review additionally identified shared same-address, same-multi-thread-domain
+counterexamples. Regression checks retain these candidates under same-thread
+order, select only under full handoff or a known singleton, and check overwrite
+ordering separately from carry ordering. This does not require a new barrier for
+ordinary shared operations; it limits claims of unique version selection.
+
+#### 22.1 Reviewed helper checkpoint (2026-10-22)
+
+Implemented `dependency_pass/loop_closure.py`, independently of the old inference
+path. Plan review and code review passed after unifying alias-pair ordering with
+regional frontier subtraction. Pure tests cover invariant and unit-modular loops,
+constant offsets, conditional writers, partial coverage, same-endpoint cross-round
+relations, and missing carry/overwrite order. A test-only finite trace oracle
+checks 150 generated loops; production does not expand iterations.
+
+Local selected dependency tests: **42 passed, 28 skipped** (TileLang absent).
+Frozen native candidate on tileops-jp:
+`/data/home/ang.gao/development/dependency-loop-r1.MP6xSe`.
+`loop-stage-tests.log`: **70 passed in 21.22 seconds**, including four primary
+dependency-stage entries. Archive SHA256:
+`dae97352f110c03c41344a074f6add148de40129b6abdad410811031a9c87f37`.
+Two native bridge tests preserve query-owned endpoint/symbol identities and select
+RAW distance 2 for an offset, and distance 3 for slot reuse. Their body frontiers
+and single-issuer order are explicit fixtures, not an automatic tree-transfer
+implementation.
+
+The same frozen candidate passed **8 existing model regressions in 185.71 seconds**
+(`model-regression.log`): four primary examples plus hand-written/compiler-planned
+GEMM and attention role/barrier checks. This confirms the existing model path's
+tested behavior, not the new dependency pass's end-to-end latency coverage.
+
+Remaining integration is explicit: native structure recursion must construct
+qualified frontier summaries, retain repeated loop transfers at outer boundaries,
+add issue/blocking facts, and publish relations and limitations. No public relation
+analysis or WS migration is claimed by this helper checkpoint. The model entry
+continues to use its existing implementation until the new pass is integrated
+and independently accepted.
+
+### 23. Native ordinary-stage wiring and scan plan
+
+Consume the existing ContextNode tree, OperationSite inventory, issuer bindings
+and projected access queries. Do not call workload extraction or legacy relation
+inference. Traverse children recursively; sequence transfers state, coherent
+branches start from the same incoming state, participant partitions combine
+qualified effects without serializing their arms, and temporal loops retain a
+repeated body transfer plus relative carries. Inactive nodes contribute no work
+or relations. Unknown nodes retain their known children and local findings.
+
+The native bridge first supports exact constant rectangular frontiers. Symbolic
+accesses retain their full normalized map and unknown rectangular footprint;
+they must not be evaluated at a representative iteration. Loop closure consumes
+the retained symbolic maps. For enclosing-scope composition, a varying repeated
+footprint remains unknown rather than becoming the last iteration. Record this
+limitation locally while retaining candidates. Predicated/conditional writes
+cannot unconditionally erase versions. Unknown effects remain diagnostics, not
+invented reads or writes.
+
+Each scope report records its kind, source/occurrence, active endpoint identities,
+frontier counts, loop domain and local limitations. Relation records distinguish
+data candidates (RAW/WAR/WAW), required issue order, and explicit blocking. Data
+candidates retain regional, participant, condition and relative-distance facts;
+an unresolved family is not reduced to an arbitrary integer distance. Only
+relations with explicit event semantics are published as event constraints.
+Candidate-only interpretation is retained in the report, not hidden as an empty
+dependency list. The report must distinguish completed traversal from complete
+relation/event interpretation.
+
+Before ordinary traversal, identify compiler-marked WS and hand-written role
+partitions with barrier handoffs. Skip these kernels as `skipped_ws`, preserving
+the structural basis. A thread partition alone is not WS; uncertain handoff
+classification is separately reported, not silently treated as ordinary. The
+default model path is unchanged. This scan tests the new dependency-stage output,
+not latency or the Program bridge.
+
+Review this wiring contract before implementation. Add native sequence, branch,
+loop/offset/modulo, private/shared participation, unknown-effect, explicit-sync
+and WS-skip tests. Run primary regressions and independent code review before
+launching the frozen full catalog directly. Preserve all fixed case identities;
+record and discuss scan findings without modifying cases or hotfixing inference.
+
+Plan-review refinements: each native summary retains its source scope, regional
+frontiers, piece-to-symbolic-map association, optional repeated-loop transfer,
+and local findings. An `opaque_effect` boundary propagates when an unknown effect,
+unsupported activation/control or unprojected synchronization is encountered.
+Composition across that boundary retains candidates but does not eliminate
+versions or assert completion order; loop closure cannot select a unique writer
+through it. If the affected storage cannot be determined, the boundary applies
+to the containing transfer, without inventing a write or guessing a storage class.
+
+Public data candidates are distinct from event constraints. Inventory order does
+not order expression siblings. Ordinary statement sequencing contributes only
+qualified common-participant issue order. In this slice, synchronization calls
+are retained with an explicit `synchronization_projection_pending` finding; no
+source-order-only completion or all-participant ordering is generated. This is a
+reported coverage limitation, not a traversal refusal or silent omission.
+
+Compiler WS markers are sufficient skip evidence. For hand-written WS screening,
+require a participant partition plus role-handoff vocabulary (mbarrier, named
+barrier, addressed barrier arrival/wait). Do not solve generations or contributions
+to make this decision. Ordinary CTA storage sync, sync_threads, shuffle and
+register-control calls alone are not hand-written WS evidence. Handoff calls with
+unclassified participation remain `unclassified_ws`, not ordinary completion.
+Record the decision basis and endpoint identities in the report.
+
+Native tests must include opaque write/read boundaries, symbolic inner-loop
+exports, shared same-thread order, expression siblings, and separate ordinary
+partition / CTA sync / explicit WS / uncertain WS cases. Completion of traversal
+does not mean every candidate has become a schedulable event edge.
+
+Issue-order state uses the same conditional participant-region algebra as memory
+frontiers, with a separate synthetic private state key (not a memory access or
+hardware resource). This preserves the incoming issuer on an implicit empty arm,
+on unmodified thread subdomains, and when a symbolic-trip loop executes zero
+times. Expression siblings are combined without issue sequencing; operand-value
+relations follow expression ancestry instead of inventory order.
+
+Participant partitions are concurrent, not coherent alternatives. Their known
+scoped effects are compared across arms for unordered shared-address conflicts,
+including intermediate writes that another arm could observe. This is local
+concurrent-arm conflict discovery, not a global historical-write producer search.
+Runtime and unclassified branch activation propagates an opaque boundary into
+children; neither may fall through as an unconditional participant partition.
+
+#### 23.1 Native candidate-discovery checkpoint (2026-10-22)
+
+The dependency entry now runs the native ordinary transfer, independently of the
+workload and legacy model paths. It reports scope summaries, qualified data
+candidates, loop carries, issue-order/value constraints and retained explicit
+synchronization. Compiler-marked WS and structural role-handoff partitions are
+skipped; unresolved handoff classification is counted separately.
+
+Independent code review identified and resolved four integration defects before
+scan acceptance: runtime branch activation, conditional/partial-thread issue
+frontier preservation, unordered cross-arm shared conflicts, and side-effecting
+expression siblings. Same-operation RMW and actual expression ancestry have
+explicit order; inventory siblings do not. The regression suite includes unknown
+effects between write/read, symbolic loop exports and zero-trip identity paths.
+
+Frozen native candidate:
+`/data/home/ang.gao/development/dependency-native-r4.HAeRC4` on tileops-jp.
+`native-tests.log`: **84 passed in 21.85 seconds**. Archive SHA256:
+`fc2adca8aac01e32cb2848018c5b28a402e45e5a44e14bb50d4fe14be2816467`.
+Independent production-code review passed; the atomic-expression fixture uses
+the pinned native Op registry and passed in the frozen environment.
+
+Coverage is intentionally separate from traversal completion. Qualified data
+candidates are not yet published as completion edges (`data_event_projection_pending`).
+Explicit synchronization is retained without guessed blocking edges
+(`synchronization_projection_pending`). Scalar definition flow and symbolic loop
+exit event projection also have named local findings. These are implementation
+gaps for the catalog to expose, not claims that ordinary event projection or
+Program integration is complete. The default latency/model path is unchanged.
+
+The same frozen candidate passed **8 existing model regressions in 214.11 seconds**
+(`model-regression.log`), covering the four primary examples and GEMM/attention
+structure checks. After review and these tests, the ordinary-only dependency
+catalog scan was started directly with four CPU workers and a 900-second per-case
+timeout; output is `dependency-native-r4.HAeRC4/ordinary-catalog`, launch PID
+2193385. `run.json` records source hashes, pinned TileOps revision and environment.
+The scan is in progress, not yet accepted or counted as full-catalog success.
+No inference or case changes are permitted during this frozen acceptance run;
+findings will be summarized before any subsequent fixes or WS migration.
+
+### 24. Ordinary dependency projection increment (2026-10-23)
+
+The completed r4 scan has 273 cases: 214 ordinary limited, 2 ordinary complete,
+36 intentionally skipped WS, and 21 entry/capture failures. The following
+increment addresses agreed common mechanisms, not operator-specific exceptions.
+
+1. Add affine (constant, add/subtract, constant multiplication) range envelopes
+   using identity-bound contextual domains. Keep the original symbolic map.
+   Disjoint envelopes prove disjointness; an exact full region may contain an
+   envelope. An envelope is never a must-write footprint and cannot erase older
+   versions. Preserve temporal axes for relative-iteration analysis.
+2. Export ordinary loops as qualified repeated-access summaries, not the last
+   body. Record explicit scope-boundary iteration selectors when converting
+   ordered RAW/WAR candidates. Distinguish semantic conservative constraints
+   from observed compiler synchronization. Cross-loop, cross-thread shared WAW
+   remains reported without an edge per the agreed probe exception. Unknown
+   direction/distance, async completion and WS inference are not guessed.
+3. Register scalar definition/use effects by QueryIndex definition identity and
+   contextual occurrence. Reuse the regional dependency transfer with private
+   unit regions. These are logical values, not physical memory traffic or new
+   workload operations. Do not evaluate scalar values to connect their uses.
+
+Changes remain inside the new dependency pass, apart from additive reporting
+and tests; no legacy inference, workload totals or default Program behavior is
+changed. Keep local diagnostics for unsupported facts rather than kernel-wide
+refusal. Review the plan before implementation and the code after focused tests.
+Run the four primary model regressions before the elementwise/dependency
+catalog validation. Freeze the candidate for the scan; report findings without
+unplanned fixes. No automatic commit/push is included in this increment.
+
+#### 24.1 Reviewed implementation and validation snapshot
+
+The independent code review passed after checking three additional boundaries:
+element loops need explicit instance selectors; scalar uses in addresses must
+be connected while unsupported control uses remain diagnosed; and lazy operand
+guards/metadata must not become unconditional scalar reads. Async completion is
+checked across every repeated scope, not just temporal loops. Synchronous fill
+is recognized explicitly; other unresolved call completion remains pending.
+
+The final focused native suite passed **99 tests in 24.62 seconds**. The source
+archive is `dependency-projection-r5.tar.gz`, SHA256
+`0aa5e0e028362dd2eefa3779e4a034058ded290557ffad0cfd4b3fe24bf6dcc4`.
+The frozen remote checkout is
+`/data/home/ang.gao/development/dependency-projection-accepted.kVp3NT/repo`,
+based on `55a333d03eea4560f784fa8c9a3782a900bb5ab4` with the archived overlay.
+Per-file hashes, rather than the base commit alone, identify the scanned code.
+
+These tests validate dependency-pass results, not consumption by Program or new
+latency estimates. Relative-iteration candidates, unresolved explicit sync,
+conditional activation and unsupported scalar control uses remain reported.
+The earlier ordinary r4 catalog remains the comparison baseline. An initial
+elementwise invocation from an archive-only directory failed during Git revision
+capture before parsing; it is retained separately and is not a parser regression.
+
+The repeated Abs case (`abs-regcopy-bf16-67108864`, `elementwise-r2`) completed
+entry, capture, structure, dependency analysis and report generation. Dependency
+coverage is **limited**, with `data_event_projection_pending`; successful stage
+execution does not imply complete dependency coverage. The frozen ordinary-only
+catalog is running in `dependency-projection-accepted.kVp3NT/ordinary-catalog`
+with four CPU workers (launch PID 2239783). WS is skipped explicitly. No catalog
+coverage improvement is claimed until the complete, case-aligned comparison.

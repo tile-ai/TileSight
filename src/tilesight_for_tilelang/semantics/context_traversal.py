@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 from ..errors import Refusal
 from .context import ExpressionContext
-from .contracts import (BranchFact, ContextNode, ContextSnapshot, EffectiveDomain,
+from .contracts import (BranchFact, ParticipationFact, ExecutionConditionFact, ContextNode, ContextSnapshot, EffectiveDomain,
                         ExecutionAxis, LoopDomain, ScopedExpr, WSStructureGroup)
 from .scoped_context import capture_expression, snapshot_expressions, classify_branch_expression
 from .structure import WS_SCOPE_ATTRIBUTE
@@ -23,6 +23,7 @@ class _Frame:
     axes: tuple = ()
     predicates: tuple = ()
     empty: bool = False
+    scenario_domain: str = 'root'
 
 
 def _effective(frame):
@@ -43,6 +44,7 @@ def normalize_context(tree, context=None, *, queries=None):
     from tilelang import tvm
     t = tvm.tirx
     session = queries if queries is not None else StructureQuerySession(tree)
+    selecting = hasattr(session, 'select')
 
     def capture(node, operand, frame, occurrence):
         return session.capture(node.source, operand, frame.engine, occurrence=occurrence,
@@ -54,6 +56,14 @@ def normalize_context(tree, context=None, *, queries=None):
                                   protected_variables=tuple(a.variable for a in frame.axes))
 
     def unknown(node, frame, occurrence, reason):
+        if selecting:
+            # Keep the limitation, but normalize descendants under fresh facts.
+            # Unknown ancestors must not hide unselected ordinary branches.
+            clean = replace(frame, engine=ExpressionContext({}))
+            children = tuple((role, visit(child, clean, occurrence + (index,)))
+                             for index, (role, child) in enumerate(node.children))
+            return ContextNode('sequence', node.source, occurrence, _snapshot(node.source, frame),
+                children, syntax=node, diagnostics=(reason,), status='unknown_context')
         clean = _Frame(ExpressionContext({}))
         def retain(child, path):
             return ContextNode(child.kind, child.source, path, _snapshot(child.source, clean),
@@ -71,7 +81,13 @@ def normalize_context(tree, context=None, *, queries=None):
                   for index, (role, child) in enumerate(node.children)), syntax=node, status='inactive')
 
     def visit(node, frame, occurrence):
+        if selecting:
+            session.register(occurrence, frame.scenario_domain, node.source)
         if frame.empty:
+            if selecting:
+                session.exclude(node, occurrence, 'inactive_domain')
+                return ContextNode('identity', node.source, occurrence, _snapshot(node.source, frame),
+                                   syntax=node, status='inactive')
             return inactive(node, frame, occurrence)
         try:
             return handle(node, frame, occurrence)
@@ -154,22 +170,61 @@ def normalize_context(tree, context=None, *, queries=None):
             condition = capture(node, 'condition', frame, occurrence)
             branch = BranchFact(condition, classify_branch_expression(condition, frame.axes))
             diagnostics.extend(condition.diagnostics)
+            if selecting:
+                arm = session.select(node, condition, frame, occurrence)
+                evaluation = session.condition_node(node, frame, occurrence + (0,), _snapshot(node.source, frame))
+                if arm != 'preserve_domain':
+                    children.append(('condition', evaluation))
+                    child = next((c for role, c in node.children if role == arm), None)
+                    if child is not None:
+                        children.append(('selected', visit(child, frame, occurrence + (1,))))
+                    # An assumed arm is not a proof of a predicate or a narrowed range.
+                    return ContextNode('sequence', node.source, occurrence, _snapshot(node.source, frame),
+                                       tuple(children), syntax=node)
+                kinds = session.coordinate_kinds(condition)
+                kind = 'domain_group' if kinds == ('thread',) else 'execution_group'
+                attribution = session.attribution(condition)
+                if not attribution.attribution_complete:
+                    diagnostics.extend(attribution.attribution_reasons)
+                    branch = BranchFact(condition, 'unresolved')
+                if (kind == 'domain_group' and branch.classification in ('uniform', 'participant_partition')
+                        and not session.thread_domain_available(condition, frame.axes)):
+                    branch = BranchFact(condition, 'unresolved')
+                    diagnostics.append('thread_domain_range_unresolved')
             for role in ('then', 'else'):
                 child = next((child for key, child in node.children if key == role), None)
                 guard = condition if role == 'then' else replace(condition,
                     original=t.Not(condition.original),
                     value=None if condition.value is None else t.Not(condition.value))
-                split = partition(_effective(frame), guard.value) if guard.value is not None else None
+                split = (partition(_effective(frame), guard.value)
+                         if guard.value is not None and kind != 'execution_group' else None)
                 domains = split.domains if split is not None and split.complete else ()
                 arms = ([replace(frame, engine=q.expression_context, empty=q.empty) for q in domains]
                         if domains else [replace(frame, engine=frame.engine.fork(),
                             empty=split is not None and split.complete)])
                 for arm in arms:
                     arm = replace(arm, predicates=arm.predicates + (guard,))
-                    path = occurrence + (len(children),)
+                    path = occurrence + ((1, len(children)) if selecting else (len(children),))
+                    if selecting:
+                        arm = replace(arm, scenario_domain=session.fork_domain(frame.scenario_domain, path))
+                        session.register(path, arm.scenario_domain, node.source if child is None else child.source)
                     parsed = (ContextNode('identity', node.source, path, _snapshot(node.source, arm),
                         status='inactive' if arm.empty else 'interpreted') if child is None else visit(child, arm, path))
                     children.append((role, parsed))
+            if selecting:
+                group_path = occurrence + (1,)
+                session.register(group_path, frame.scenario_domain, node.source)
+                attribution = session.attribution(condition)
+                group = ContextNode(kind, node.source, group_path, _snapshot(node.source, frame),
+                    tuple(children), node,
+                    participation=ParticipationFact(condition, branch.classification, tuple(diagnostics))
+                        if kind == 'domain_group' else None,
+                    execution_condition=ExecutionConditionFact(condition, attribution.coordinate_ids,
+                        kinds, attribution.attribution_complete,
+                        tuple(dict.fromkeys((*diagnostics, *attribution.attribution_reasons))))
+                        if kind == 'execution_group' else None)
+                return ContextNode('sequence', node.source, occurrence, _snapshot(node.source, frame),
+                                   (('condition', evaluation), ('domains', group)), syntax=node)
         elif kind == 'block_realize':
             predicate = capture(node, 'predicate', frame, occurrence)
             diagnostics.extend(predicate.diagnostics)
@@ -195,7 +250,7 @@ def classify_ws_structure(root):
                 if child is not node and child.kind == 'attribute' and child.syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE:
                     walk(child)
                     return
-                partitioned = child.branch is not None and child.branch.classification == 'participant_partition'
+                partitioned = child.domain_fact is not None and child.domain_fact.classification == 'participant_partition'
                 if partitioned:
                     parts.append(child)
                 if not child.children and not in_role and not partitioned:

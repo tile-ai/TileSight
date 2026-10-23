@@ -9,7 +9,7 @@ from .structure_queries import StructureQuerySession, structure_query_report
 from ..progress import fact
 from .access_descriptions import describe_operations, access_inventory_report
 
-STRUCTURE_SCHEMA_VERSION = 5
+STRUCTURE_SCHEMA_VERSION = 8
 
 
 def walk_structure(root):
@@ -22,6 +22,11 @@ def walk_structure(root):
 def normalize_structure(tree, context=None):
     queries = StructureQuerySession(tree)
     root = normalize_context(tree, context, queries=queries)
+    return assemble_structure(tree, root, queries.finish())
+
+
+def assemble_structure(tree, root, query_log, *, excluded_sources=()):
+    """Rebuild inventories from one contextual tree and its own query view."""
     issues, partitions, retained = [], [], []
 
     def visit(node, ws_scope=None):
@@ -32,20 +37,30 @@ def normalize_structure(tree, context=None):
             issues.append(StructureIssue(node.source, reason, node.status, node.occurrence))
         if node.status == 'unknown_context':
             retained.append(node.source)
-        if node.kind == 'branch':
-            classification = node.branch.classification if node.branch is not None else 'unresolved'
+        if node.execution_condition is not None:
+            issues.extend(StructureIssue(node.source, reason, node.status, node.occurrence,
+                          'condition_attribution') for reason in node.execution_condition.diagnostics)
+        if node.kind in ('branch', 'domain_group'):
+            classification = node.domain_fact.classification if node.domain_fact is not None else 'unresolved'
             status = 'thread_partition' if classification == 'participant_partition' else classification
             partitions.append(ThreadPartitionFact(node.source, status, ws_scope,
                 tuple((role, child.source) for role, child in node.children), node.occurrence))
-            if classification == 'unresolved' and node.status == 'interpreted':
+            if node.participation is not None:
+                reasons = list(node.participation.diagnostics)
+                if classification not in ('uniform', 'participant_partition'):
+                    reasons.append('participant_domain_unresolved')
+                issues.extend(StructureIssue(node.source, reason, node.status, node.occurrence,
+                                              'thread_participation') for reason in dict.fromkeys(reasons))
+            elif classification == 'unresolved' and node.status == 'interpreted':
                 issues.append(StructureIssue(node.source, 'branch_participation_unresolved', node.status, node.occurrence))
         for _, child in node.children:
             visit(child, ws_scope)
 
     visit(root)
     represented = {node.source for node in walk_structure(root)}
-    missing = tuple(node.source for node in walk_structure(tree) if node.source not in represented)
-    query_log = queries.finish()
+    excluded = set(excluded_sources)
+    missing = tuple(node.source for node in walk_structure(tree)
+                    if node.source not in represented and node.source not in excluded)
     return StructureResult(tree, root, tuple(partitions), tuple(issues),
                            tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), bind_issuers(root), query_log,
                            describe_operations(root, query_log.index))
@@ -74,7 +89,8 @@ def structure_summary(result):
                             compiler_ws_scope=None if p.compiler_ws_scope is None else p.compiler_ws_scope.node_id,
                             roles=[dict(role=role, source=source.node_id) for role, source in p.roles])
                        for p in result.partitions],
-        'issues': [dict(source=i.source.node_id, occurrence=list(i.occurrence), reason=i.reason, status=i.status)
+        'issues': [dict(source=i.source.node_id, occurrence=list(i.occurrence), reason=i.reason, status=i.status,
+                        category=i.category)
                    for i in result.issues],
         'retained_sources': [s.node_id for s in result.retained_sources],
         'missing_sources': [s.node_id for s in result.missing_sources],
@@ -131,6 +147,18 @@ def structure_report(result):
             loop=None if node.loop is None else dict(axis_ref=axes[id(node.loop)], **loop_domain_report(node.loop)),
             branch=None if node.branch is None else dict(classification=node.branch.classification,
                                                         condition=expression(node.branch.condition)),
+            participation=None if node.participation is None else dict(
+                classification=node.participation.classification,
+                condition=expression(node.participation.condition),
+                gaps=list(node.participation.diagnostics),
+                meaning='Child predicates constrain participating threads; children are not control-path choices.'),
+            execution_condition=None if node.execution_condition is None else dict(
+                condition=expression(node.execution_condition.condition),
+                coordinate_ids=list(node.execution_condition.coordinate_ids),
+                coordinate_kinds=list(node.execution_condition.coordinate_kinds),
+                attribution_complete=node.execution_condition.attribution_complete,
+                gaps=list(node.execution_condition.diagnostics),
+                meaning='Guarded alternatives; not sequential children. Coordinates remain symbolic.'),
             binding=None if node.binding is None else expression(node.binding),
             gaps=list(dict.fromkeys(node.diagnostics + ctx.diagnostics)),
             children=[dict(role=role, node=normalized(child)) for role, child in node.children],

@@ -90,11 +90,39 @@ class QueryDefinition:
 
 
 @dataclass(frozen=True, eq=False)
+class QueryCoordinate:
+    symbol_id: str
+    source: SourceRef
+    kind: str  # loop | thread | cta
+    physical_tag: Optional[str] = None
+
+
+@dataclass(frozen=True, eq=False)
 class QueryIndex:
     symbols: Tuple[SymbolRecord, ...]
     uses: Tuple[QueryUse, ...]
     definitions: Tuple[QueryDefinition, ...]
     loops: Tuple['StatementNode', ...] = field(default=(), repr=False)
+    scenario: Optional['QueryScenario'] = None
+    coordinates: Tuple[QueryCoordinate, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueryScenario:
+    """Explicit execution domains; no sibling/prefix inference is permitted."""
+    domains: Tuple[Tuple[str, Optional[str]], ...] = (('root', None),)
+    occurrences: Tuple[Tuple[Tuple[int, ...], str], ...] = ()
+    choices: Tuple[Tuple[SourceRef, str, str], ...] = ()
+
+    def choice(self, source, occurrence):
+        domain = dict(self.occurrences).get(occurrence)
+        parents = dict(self.domains)
+        choices = {(s, d): arm for s, d, arm in self.choices}
+        while domain is not None:
+            if (source, domain) in choices:
+                return choices[source, domain]
+            domain = parents.get(domain)
+        return None
 
 
 @dataclass(frozen=True)
@@ -117,6 +145,9 @@ class QueryResult:
     bounds: Optional[Tuple[int, int]] = None
     loop_summaries: Tuple['QueryLoopSummary', ...] = ()
     entry_facts: Tuple['QueryEntryFact', ...] = ()
+    coordinate_ids: Tuple[str, ...] = ()
+    attribution_complete: bool = False
+    attribution_reasons: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -274,6 +305,29 @@ class BranchFact:
 
 
 @dataclass(frozen=True, eq=False)
+class ParticipationFact:
+    """A thread-domain split, not a selectable control-flow alternative.
+
+    Each child carries the positive/negative predicate in its context. Unknown
+    membership does not invalidate the tree or authorize dropping either child.
+    """
+    condition: ScopedExpr
+    classification: str
+    diagnostics: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class ExecutionConditionFact:
+    """Guarded alternatives; not sequential arms or inferred WS roles."""
+    condition: ScopedExpr
+    coordinate_ids: Tuple[str, ...]
+    coordinate_kinds: Tuple[str, ...]
+    attribution_complete: bool
+    diagnostics: Tuple[str, ...] = ()
+    classification: str = 'execution_condition'
+
+
+@dataclass(frozen=True, eq=False)
 class ContextNode:
     kind: str
     source: SourceRef
@@ -286,6 +340,15 @@ class ContextNode:
     binding: Optional[ScopedExpr] = None
     diagnostics: Tuple[str, ...] = ()
     status: str = 'interpreted'  # interpreted | inactive | unknown_context
+    participation: Optional[ParticipationFact] = None
+    execution_condition: Optional[ExecutionConditionFact] = None
+
+    @property
+    def domain_fact(self):
+        """Shared consumer view; selected trees have no control BranchFact."""
+        if self.execution_condition is not None:
+            return self.execution_condition
+        return self.participation if self.participation is not None else self.branch
 
 
 @dataclass(frozen=True, eq=False)
@@ -410,6 +473,7 @@ class StructureIssue:
     reason: str
     status: str
     occurrence: Tuple[int, ...] = ()
+    category: str = 'structure_context'
 
 
 @dataclass(frozen=True)
@@ -473,6 +537,29 @@ class StructureResult:
 
 
 @dataclass(frozen=True)
+class BranchSelection:
+    source: SourceRef
+    occurrence: Tuple[int, ...]
+    domain: str
+    condition_use: str
+    condition: str
+    arm: str
+    basis: str
+    coordinate_ids: Tuple[str, ...] = ()
+    attribution_complete: bool = False
+    attribution_reasons: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SelectedStructureResult(StructureResult):
+    original: Optional[StructureResult] = field(default=None, repr=False, compare=False)
+    selections: Tuple[BranchSelection, ...] = ()
+    policy: str = 'first'
+    exclusions: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
+    normalization_projection: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
+
+
+@dataclass(frozen=True)
 class LocalWorkFormula:
     """Mathematical work arithmetic, not finite-width source evaluation."""
     operator: str
@@ -485,6 +572,22 @@ class WorkGuard:
     operand: str
     path: Tuple[str, ...] = ()
     polarity: Optional[bool] = None
+
+
+@dataclass(frozen=True)
+class OperandLocation:
+    """Path inside an indexed operand at the owning operation's source statement."""
+    operand: str
+    child_path: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, eq=False)
+class AccessEffect:
+    """An effect on one operand's geometry, conditional on an original selector."""
+    mode: str
+    selector: Any = field(default=None, compare=False)
+    selector_location: Optional[OperandLocation] = None
+    polarity: bool = True
 
 
 @dataclass(frozen=True, eq=False)
@@ -505,6 +608,9 @@ class AccessDescription:
     layout: str = 'compact'
     diagnostics: Tuple[str, ...] = ()
     access_mask: Any = field(default=None, compare=False)
+    offset_locations: Tuple[OperandLocation, ...] = ()
+    predicate_location: Optional[OperandLocation] = None
+    effects: Tuple[AccessEffect, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)

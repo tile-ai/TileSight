@@ -4,8 +4,9 @@ This decoder never substitutes coordinates or computes workload/dependencies.
 Typed expressions and original query positions remain the source of truth.
 """
 from dataclasses import replace
-from .contracts import AccessDescription, OperationSite, WorkGuard
+from .contracts import AccessDescription, OperandLocation, OperationSite, WorkGuard
 from .call_descriptions import CALL_DESCRIPTIONS
+from .access_effects import destination_effects
 from .expression_index import expression_children
 from .operations import TILE_FAMILIES, ADDRESS_CALLS, _REGION_CALLS, _SYNC_CALLS, _SFU, _CUDA_CALLS, _LEAF_CALLS, _op_name
 
@@ -18,19 +19,23 @@ def describe_operations(root, query_index):
 
     def decode(expr, path, operand, mode):
         form, extents, paths, load, mask = 'point', (), (), expr, None
+        load_path = path
         if isinstance(expr, t.Call) and _op_name(expr) in _REGION_CALLS:
             form = 'tile_region'
             if len(expr.args) >= 2:
                 load = expr.args[0]
+                load_path = path + ('arg:0',)
                 mask = expr.args[1]
                 extents = tuple(expr.args[2:])
                 paths = tuple(path + (f'arg:{i}',) for i in range(2, len(expr.args)))
         elif isinstance(expr, t.Call) and _op_name(expr) == 'tl.access_ptr' and len(expr.args) == 3:
             form, load, extents = 'linear_span', expr.args[0], (expr.args[1],)
+            load_path = path + ('arg:0',)
             paths = (path + ('arg:1',),)
             mask = expr.args[2]
         elif isinstance(expr, t.Call) and _op_name(expr) == 'tirx.address_of' and len(expr.args) == 1:
             load = expr.args[0]
+            load_path = path + ('arg:0',)
         if not isinstance(load, t.BufferLoad):
             return AccessDescription(operand, mode, 'unknown', None, diagnostics=('region_unavailable',))
         buf = load.buffer
@@ -47,7 +52,9 @@ def describe_operations(root, query_index):
             issues.append('region_rank_mismatch')
         return AccessDescription(operand, mode, form, buf, sr, vr, tuple(load.indices), extents, paths,
             tuple(buf.strides), buf.elem_offset, getattr(load, 'predicate', None),
-            'explicit_strides' if len(buf.strides) else 'compact', tuple(issues), mask)
+            'explicit_strides' if len(buf.strides) else 'compact', tuple(issues), mask,
+            tuple(OperandLocation('value', load_path + (f'index:{i}',)) for i in range(len(load.indices))),
+            OperandLocation('value', load_path + ('predicate',)) if getattr(load, 'predicate', None) is not None else None)
 
     def visit(node, reducer=None):
         syntax = node.syntax
@@ -79,6 +86,8 @@ def describe_operations(root, query_index):
                         roles = desc.access_roles
                     accesses = [decode(expr.args[i], path[1:] + (f'arg:{i}',), f'arg:{i}', mode)
                                 for i, mode in roles if i < len(expr.args)]
+                    accesses = [replace(a, effects=destination_effects(name, expr.args, path, a.operand))
+                                for a in accesses]
                     if desc and desc.category == 'address':
                         accesses = [decode(expr, path[1:], 'pointer', 'intent')]
                     if desc and desc.category == 'allreduce' and expr.args and isinstance(expr.args[0], t.IntImm):
@@ -88,8 +97,10 @@ def describe_operations(root, query_index):
                                 scalar(expr.args[i], path + (f'arg:{i}',), guards)
                             for i in range(size + 2, size * 2 + 2):
                                 dest = expr.args[i]
-                                if isinstance(dest, t.Cast): dest = dest.value
-                                accesses.append(decode(dest, path[1:] + (f'arg:{i}',), f'arg:{i}', 'write'))
+                                dest_path = path[1:] + (f'arg:{i}',)
+                                if isinstance(dest, t.Cast):
+                                    dest, dest_path = dest.value, dest_path + ('value',)
+                                accesses.append(decode(dest, dest_path, f'arg:{i}', 'write'))
                     elif desc and desc.category in ('atomic_tile', 'atomic_scalar'):
                         for i in desc.value_arguments:
                             if i < len(expr.args) and (desc.category != 'atomic_tile' or accesses[0].buffer is None):
@@ -119,7 +130,9 @@ def describe_operations(root, query_index):
             if node.kind == 'store':
                 load = t.BufferLoad(syntax.attribute('buffer'), syntax.attribute('indices'))
                 access = decode(load, (), 'destination', 'write')
-                access = replace(access, predicate=predicate)
+                access = replace(access, predicate=predicate,
+                    offset_locations=tuple(OperandLocation(f'index:{i}') for i in range(len(load.indices))),
+                    predicate_location=OperandLocation('predicate') if predicate is not None else None)
                 emit(syntax.attribute('value'), ('store',), 'store', 'store', (access,), guards)
         for _, child in node.children: visit(child, reducer)
 
@@ -136,4 +149,5 @@ def access_inventory_report(sites):
             dtype=None if a.buffer is None else str(a.buffer.dtype), offsets=a.offsets,
             extents=a.extents, extent_paths=a.extent_paths, strides=a.strides, layout=a.layout,
             element_offset=a.element_offset, predicate=a.predicate, access_mask=a.access_mask,
-            diagnostics=a.diagnostics) for a in s.accesses]) for s in sites])
+            offset_locations=a.offset_locations, predicate_location=a.predicate_location,
+            diagnostics=a.diagnostics, effects=a.effects) for a in s.accesses]) for s in sites])

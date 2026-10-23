@@ -54,6 +54,8 @@ class Profile:
     stop_after: Optional[str] = None
     structure_report: Optional[Dict[str, Any]] = None
     workload_report: Optional[Dict[str, Any]] = None
+    dependency_report: Optional[Dict[str, Any]] = None
+    selection_report: Optional[Dict[str, Any]] = None
     stage_results: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -67,15 +69,19 @@ class Profile:
                                "refusal": self.refusal, "notes": list(self.notes)}
         out["analysis_progress"] = self.progress.payload()
         out["source_coverage"] = source_coverage(self)
-        if self.stop_after in ('structure', 'workload'):
+        if self.stop_after in ('structure', 'selection', 'workload', 'dependency'):
             out['analysis_scope'] = self.stop_after
             out['passes'] = fact(self.stage_results)
             reason = 'requested_stage_stop' if self.structure_report is not None and self.status == 'complete' else 'upstream_not_completed'
-            for stage in ('entry', 'capture', 'structure', 'workload', 'aggregation', 'semantics', 'dependencies', 'program', 'analysis'):
+            for stage in ('entry', 'capture', 'structure', 'selection', 'workload', 'aggregation', 'semantics', 'dependencies', 'program', 'analysis'):
                 out['passes'].setdefault(stage, {'execution_status': 'not_run', 'reason': reason})
             out['structure'] = fact(self.structure_report)
+            if self.selection_report is not None:
+                out['selection'] = fact(self.selection_report)
             if self.stop_after == 'workload':
                 out['workload'] = fact(self.workload_report)
+            if self.stop_after == 'dependency':
+                out['dependency'] = fact(self.dependency_report)
         if self.capture is not None:
             device = self.capture.device
             out["identity"] = {
@@ -263,8 +269,8 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     clock_overrides: Optional[Mapping[str, float]] = None,
                     residency_override: Optional[int] = None,
                     prim_func: Any = None, stop_after: Optional[str] = None) -> Profile:
-    if stop_after not in (None, 'structure', 'workload'):
-        raise ValueError('stop_after must be None, structure or workload')
+    if stop_after not in (None, 'structure', 'selection', 'workload', 'dependency'):
+        raise ValueError('stop_after must be None, structure, selection, workload or dependency')
     profile = Profile("refused", _request(kernel), arch_name=arch, arch_profile=arch_profile)
     profile.stop_after = stop_after
     stage_started = time.perf_counter()
@@ -289,7 +295,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         enter('capture')
         profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
         bindings = dict(kernel.bindings)
-        if stop_after in ('structure', 'workload'):
+        if stop_after in ('structure', 'selection', 'workload', 'dependency'):
             from .semantics.context import input_context
             from .semantics.structure import extract_structure
             from .semantics.structure_pass import normalize_structure, structure_report, syntax_report, STRUCTURE_SCHEMA_VERSION
@@ -308,17 +314,49 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.stage_results['structure'].update(execution_status='completed',
                 coverage_status=artifact['summary']['coverage_status'],
                 elapsed_seconds=time.perf_counter() - stage_started)
+            if stop_after != 'structure':
+                enter('selection')
+                from .semantics.branch_selection import select_branches, branch_selection_report
+                result = select_branches(result)
+                selected = branch_selection_report(result)
+                selected['input_issues'] = artifact['input_issues']
+                selected['input_bindings'] = artifact['input_bindings']
+                if issues:
+                    selected['summary']['coverage_status'] = 'limited'
+                profile.selection_report = selected
+                profile.stage_results['selection'].update(execution_status='completed',
+                    coverage_status=selected['summary']['coverage_status'],
+                    elapsed_seconds=time.perf_counter() - stage_started)
             if stop_after == 'workload':
                 enter('workload')
                 from .semantics.workload import extract_operation_work, operation_work_report
                 profile.workload_report = operation_work_report(extract_operation_work(result))
                 profile.workload_report['inherited_context'] = {
+                    'selection_summary': selected['summary'],
+                    'selections': selected['selections'],
+                    'selected_structure_issues': selected['summary'].get('issues', []),
                     'structure_coverage_status': artifact['summary']['coverage_status'],
                     'structure_issues': artifact['summary'].get('issues', []),
                     'missing_sources': artifact['summary'].get('missing_sources', []),
                     'input_issues': artifact['input_issues']}
                 profile.stage_results['workload'].update(execution_status='completed',
                     coverage_status=profile.workload_report['summary']['coverage_status'],
+                    elapsed_seconds=time.perf_counter() - stage_started)
+            if stop_after == 'dependency':
+                enter('dependencies')
+                from .semantics.dependency_pass import analyze_dependencies, dependency_report
+                profile.dependency_report = dependency_report(analyze_dependencies(result))
+                profile.dependency_report['inherited_context'] = {
+                    'selection_summary': selected['summary'],
+                    'selections': selected['selections'],
+                    'selected_structure_issues': selected['summary'].get('issues', []),
+                    'structure_coverage_status': artifact['summary']['coverage_status'],
+                    'structure_issues': artifact['summary'].get('issues', []),
+                    'missing_sources': artifact['summary'].get('missing_sources', []),
+                    'input_issues': artifact['input_issues']}
+                profile.stage_results['dependencies'].update(execution_status='completed',
+                    coverage_status=profile.dependency_report['summary']['coverage_status'],
+                    relation_analysis=profile.dependency_report['relation_analysis'],
                     elapsed_seconds=time.perf_counter() - stage_started)
             profile.status = 'complete'
             profile.progress.enter(stop_after + '_complete')

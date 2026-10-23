@@ -10,7 +10,7 @@ from ..progress import fact
 
 _TABLES = ('vmap', 'loads', 'contents', 'content_views', 'ranges', 'scalar_buffers', 'unknown_loads',
            'unknown_values', 'definitions')
-_SETS = ('temporal_vars', 'data_buffers', 'writes')
+_SETS = ('temporal_vars', 'data_buffers', 'writes', 'input_symbols', 'input_buffers')
 
 
 def _freeze(value):

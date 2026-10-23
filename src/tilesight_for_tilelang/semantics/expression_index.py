@@ -7,7 +7,7 @@ Memory tokens record modifications, not data producers or exact overlap.
 
 from dataclasses import replace
 
-from .contracts import QueryDefinition, QueryIndex, QueryReference, QueryUse, SymbolRecord
+from .contracts import QueryCoordinate, QueryDefinition, QueryIndex, QueryReference, QueryUse, SymbolRecord
 from .scope_support import defers_scope_exit
 
 
@@ -60,6 +60,7 @@ def build_query_index(tree):
     t = _tir()
     from .operations import ADDRESS_CALLS, _op_name, pure_value_call
     symbols, ids, uses, definitions = [], {}, {}, {}
+    coordinates = []
 
     def sid(var, source):
         if var not in ids:
@@ -249,6 +250,10 @@ def build_query_index(tree):
             loop_entry = dict(env)
             if var is not None:
                 env[var] = define(node, var, 'coordinate')
+                tag = str(getattr(binding, 'thread_tag', '')) or None
+                coordinates.append(QueryCoordinate(sid(var, node.source), node.source,
+                    'thread' if tag and tag.startswith('threadIdx.') else
+                    'cta' if tag and tag.startswith('blockIdx.') else 'loop', tag))
             # Inventory the body once, then close its state boundary. This sees
             # stores AND implicit effects without a second semantic traversal.
             prior_uses, prior_defs = set(uses), set(definitions)
@@ -308,11 +313,13 @@ def build_query_index(tree):
 
     visit(tree, {})
     return QueryIndex(tuple(symbols), tuple(uses.values()), tuple(definitions.values()),
-                      tuple(n for n in scan(tree) if n.kind == 'loop'))
+                      tuple(n for n in scan(tree) if n.kind == 'loop'), coordinates=tuple(coordinates))
 
 
 def query_index_report(index):
     return dict(symbols=[dict(symbol_id=s.symbol_id, name=s.name, dtype=s.dtype) for s in index.symbols],
+        coordinates=[dict(symbol_id=c.symbol_id, source=c.source.node_id,
+                          kind=c.kind, physical_tag=c.physical_tag) for c in index.coordinates],
         definitions=[dict(definition_id=d.definition_id, source=d.source.node_id, symbol_id=d.symbol_id,
             kind=d.kind, value_use=d.value_use, condition_use=d.condition_use,
             alternatives=[dict(role=role, definition_id=did) for role, did in d.alternatives],

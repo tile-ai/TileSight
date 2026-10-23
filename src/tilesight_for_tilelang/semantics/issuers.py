@@ -31,7 +31,7 @@ def bind_issuers(root):
         bindings.append(IssuerBinding(node.source, node.occurrence,
             None if unknown else issuer, context_reference(node.occurrence), status))
 
-        classification = node.branch.classification if node.branch is not None else None
+        classification = node.domain_fact.classification if node.domain_fact is not None else None
         for _, child in node.children:
             child_issuer, child_trusted = issuer, trusted
             child_conditional = conditional
@@ -41,7 +41,9 @@ def bind_issuers(root):
                     child_trusted = trusted | frozenset(id(p) for p in additions)
                 else:
                     child_conditional = True
-                if (classification != 'uniform' and child.status not in ('inactive', 'unknown_context')
+                changes_threads = (node.execution_condition is None or
+                                   'thread' in node.execution_condition.coordinate_kinds)
+                if (classification != 'uniform' and changes_threads and child.status not in ('inactive', 'unknown_context')
                         and not child.context.empty):
                     child_issuer = 'issuer:' + '.'.join(map(str, child.occurrence))
                     scopes.append(IssuerScope(child_issuer,

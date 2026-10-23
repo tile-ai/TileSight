@@ -12,6 +12,7 @@ from ..scoped_context import restore_expressions
 from ..structure_pass import walk_structure
 from ..structure_queries import structure_query_report
 from ..call_descriptions import CALL_DESCRIPTIONS
+from ..access_effects import clear_location
 
 
 def _formula(operator, *values):
@@ -108,8 +109,8 @@ def extract_operation_work(structure):
                 status, family, name, tuple(quantities), tuple(guards), tuple(dict.fromkeys(diagnostics)),
                 tuple(attributes)))
 
-        def query(path, diagnostics):
-            use = uses[(node.source, 'value')]
+        def query(path, diagnostics, operand='value'):
+            use = uses[(node.source, operand)]
             request = ExpressionQuery(use.use_id, 'workload', node.occurrence, child_path=path)
             result = resolver.resolve(request, context, protected_coordinates=protected)
             queries.append(result)
@@ -124,6 +125,13 @@ def extract_operation_work(structure):
             access = next((a for a in active_site.accesses if a.operand == f'arg:{arg}'), None)
             return _region(access, query, context, issues, family)
 
+        def query_clear(issues):
+            location = clear_location(active_site)
+            if location is None:
+                issues.append('clear_selector_schema_unavailable')
+                return None
+            return query(location.child_path, issues, location.operand)
+
         def reduction(call, path, guards):
             issues = []
             base = path[1:]  # The public query path is relative to statement value.
@@ -135,7 +143,7 @@ def extract_operation_work(structure):
             dst, out_shape, dst_ok = region_arg(1, issues, 'reduction')
             kind = query(base + ('arg:2',), issues)
             axis = query(base + ('arg:3',), issues)
-            clear = query(base + ('arg:4',), issues)
+            clear = query_clear(issues)
             clear_known = type(clear) is int and clear in (0, 1)
             count, out_count = _formula('product', *shape), _formula('product', *out_shape)
             local = []
@@ -210,7 +218,7 @@ def extract_operation_work(structure):
                 dims_ok = all(_nonnegative_extent(n, context) for n in dims)
                 if not dims_ok:
                     issues.append('gemm_dimensions_unverified')
-                flags = tuple(query(base + (f'arg:{i}',), issues) for i in (3, 4, 9))
+                flags = tuple(query(base + (f'arg:{i}',), issues) for i in (3, 4)) + (query_clear(issues),)
                 for name, value in zip(('transpose_a', 'transpose_b', 'clear'), flags):
                     attrs.append((name, value))
                     if not _boolean_selector(value, context):

@@ -21,6 +21,8 @@ class _Value:
     reasons: tuple = ()
     summaries: tuple = ()
     entries: tuple = ()
+    coordinates: tuple = ()
+    attribution_reasons: tuple = ()
 
 
 def _unique(items):
@@ -49,6 +51,9 @@ class ExpressionResolver:
         entry_seed = context.fork()
         entry_facts = {}
         symbol_ids = {s.variable: s.symbol_id for s in self.index.symbols}
+        coordinate_ids = {c.symbol_id for c in self.index.coordinates}
+        coordinate_vars = {s.variable: s.symbol_id for s in self.index.symbols
+                           if s.symbol_id in coordinate_ids}
         protected = set(protected_coordinates)
         memo, active, opaque, opaque_status = {}, set(), {}, {}
         root = self.uses[request.use_id]
@@ -70,13 +75,14 @@ class ExpressionResolver:
                 return safe_simplification(expr.a) and safe_simplification(expr.b)
             return _safe_value(expr, seed)
 
-        def leaf(identity, expression, status, reason):
+        def leaf(identity, expression, status, reason, *, external=False):
             identity = (identity, str(expression.dtype),
                         expression.buffer if isinstance(expression, t.BufferLoad) else None)
             if identity not in opaque:
                 opaque[identity] = t.Var('result_' + str(len(opaque)), expression.dtype)
                 opaque_status[opaque[identity]] = status
-            return _Value(opaque[identity], status, reasons=(reason,))
+            return _Value(opaque[identity], status, reasons=(reason,),
+                          attribution_reasons=() if external else (reason,))
 
         def compatible_content_view(buffer):
             return same_coordinate_view(seed.content_views.get(buffer.data), buffer)
@@ -87,6 +93,22 @@ class ExpressionResolver:
             reasons = _unique(r for p in parts for r in p.reasons)
             summaries = _unique(r for p in parts for r in p.summaries)
             entries = _unique(r for p in parts for r in p.entries)
+            coordinates = list(c for p in parts for c in p.coordinates)
+            attribution = list(r for p in parts for r in p.attribution_reasons)
+            # Captured expressions are definition-time values. Inspect identity,
+            # never recursively substitute them through the later mutable seed.
+            def inspect(node):
+                if isinstance(node, t.Var):
+                    if node in coordinate_vars:
+                        coordinates.append(coordinate_vars[node])
+                    elif node not in opaque_status and node not in seed.input_symbols:
+                        attribution.append('unattributed_symbol:' + symbol_ids.get(node, str(node)))
+                elif isinstance(node, t.BufferLoad):
+                    attribution.append('uncaptured_memory_value')
+                elif isinstance(node, t.Call) and not pure_value_call(_op_name(node)):
+                    attribution.append('uncaptured_call:' + _op_name(node))
+            if isinstance(expression, t.PrimExpr):
+                t.stmt_functor.post_order_visit(expression, inspect)
             unresolved = any(p.status == 'unresolved' for p in parts)
             # Retention is not numerical interpretation. An unchecked typed
             # expression stays symbolic/runtime; only proven-safe rewrites run.
@@ -99,7 +121,8 @@ class ExpressionResolver:
                 lambda n: remaining.append(opaque_status[n]) if isinstance(n, t.Var) and n in opaque_status else None)
             status = ('unresolved' if unresolved else 'runtime' if 'runtime' in remaining else
                       'constant' if isinstance(simplified, (t.IntImm, t.FloatImm, t.StringImm)) else 'symbolic')
-            return _Value(simplified, status, refs, defs, reasons, summaries, entries)
+            return _Value(simplified, status, refs, defs, reasons, summaries, entries,
+                          _unique(coordinates), _unique(attribution))
 
         def private_read_issue(expected, indices, predicate):
             if any(p.status != 'constant' or not isinstance(p.expression, t.IntImm)
@@ -158,7 +181,7 @@ class ExpressionResolver:
                         bound = seed.vmap[expr]
                         value = finish(bound)
                     else:
-                        value = _Value(expr)
+                        value = finish(expr)
                     return replace(value, references=_unique((ref.reference_id, *value.references)))
                 if isinstance(expr, t.BufferLoad):
                     ref = references[path]
@@ -217,7 +240,8 @@ class ExpressionResolver:
                                      and all(safe_simplification(p.expression) for p in parts)
                                      and seed._content_load_in_bounds(read))
                         result = leaf(ref.reference_id, expr, 'runtime' if in_bounds else 'unresolved',
-                                      'input_content_not_supplied' if in_bounds else 'input_address_unresolved')
+                                      'input_content_not_supplied' if in_bounds else 'input_address_unresolved',
+                                      external=in_bounds and expr.buffer.data in seed.input_buffers)
                     result = finish(result.expression, (*parts, result))
                     return replace(result, references=_unique((ref.reference_id, *result.references)))
                 if isinstance(expr, t.Call):
@@ -249,6 +273,9 @@ class ExpressionResolver:
                 if isinstance(expr, t.Select):
                     parts = [walk(expr.condition, path + ('condition',)),
                              walk(expr.true_value, path + ('true',)), walk(expr.false_value, path + ('false',))]
+                    if parts[0].status == 'constant':
+                        chosen = parts[1] if bool(parts[0].expression) else parts[2]
+                        return finish(chosen.expression, (parts[0], chosen))
                     return finish(t.Select(*(p.expression for p in parts)), parts)
                 if hasattr(expr, 'a') and hasattr(expr, 'b'):
                     a, b = walk(expr.a, path + ('a',)), walk(expr.b, path + ('b',))
@@ -405,12 +432,22 @@ class ExpressionResolver:
             if d.kind == 'coordinate':
                 replacement = dict(overrides).get(did)
                 variable = self.symbols[d.symbol_id].variable
-                result = _Value(variable) if replacement is None else _Value(t.IntImm(variable.dtype, replacement), 'constant')
+                result = (finish(variable) if replacement is None else
+                          _Value(t.IntImm(variable.dtype, replacement), 'constant'))
             elif d.kind == 'scalar' and (not isinstance(expected, t.BufferLoad)
                     or d.target_view is None or not tvm.ir.structural_equal(d.target_view, expected.buffer)):
                 result = leaf(did + ':view:' + str(expected.dtype), expected, 'unresolved', 'scalar_view_mismatch')
             elif d.kind in ('binding', 'scalar'):
                 result = query_use(d.value_use, overrides)
+            elif d.kind == 'join' and self.index.scenario is not None and (
+                    self.index.scenario.choice(d.source, request.occurrence) != 'preserve_domain'):
+                arm = self.index.scenario.choice(d.source, request.occurrence)
+                if arm is None:
+                    result = leaf(did, expected, 'unresolved', 'selection_context_unresolved')
+                else:
+                    target = alternatives[arm]
+                    result = (query_definition(target, expected, overrides) if target else
+                              entry_value(expected, did + ':entry'))
             elif d.kind in ('conditional_store', 'join', 'block_join'):
                 condition = query_use(d.condition_use, overrides)
                 if condition.status == 'constant':
@@ -460,6 +497,15 @@ class ExpressionResolver:
                     # Retain entry evidence/reasons, never publish its value as
                     # an unknown scope's completed result.
                     result = finish(result.expression, (result, prior))
+            if d.kind == 'loop_body':
+                # Even an unsupported recurrence varies with this active loop.
+                owning = tuple(c.symbol_id for c in self.index.coordinates if c.source == d.loop_source)
+                result = replace(result, coordinates=_unique((*result.coordinates, *owning)))
+            elif d.kind == 'loop_exit':
+                # Exit summaries consume this coordinate. Preserve historical
+                # references/definitions, but not an inactive iteration axis.
+                owning = {c.symbol_id for c in self.index.coordinates if c.source == d.loop_source}
+                result = replace(result, coordinates=tuple(c for c in result.coordinates if c not in owning))
             result = replace(result, definitions=_unique((did, *result.definitions)))
             active.remove(key)
             memo[key] = result
@@ -482,4 +528,5 @@ class ExpressionResolver:
         elif request.requested_form not in ('symbolic', 'constant', 'range'):
             value = replace(value, status='unresolved', reasons=(*value.reasons, 'requested_form_unsupported'))
         return QueryResult(request, value.expression, value.status, value.references,
-                           value.definitions, value.reasons, bounds, value.summaries, value.entries)
+                           value.definitions, value.reasons, bounds, value.summaries, value.entries,
+                           value.coordinates, not value.attribution_reasons, value.attribution_reasons)

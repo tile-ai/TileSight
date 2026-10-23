@@ -78,10 +78,12 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
     payload = profile.payload()
     summary = {"case": name, "status": payload["status"], "output": str(directory),
                "source_coverage": payload.get('source_coverage')}
-    if payload.get('analysis_scope') in ('structure', 'workload'):
+    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency'):
         summary['analysis_scope'] = payload['analysis_scope']
         summary['structure'] = (payload.get('structure') or {}).get('summary')
+        summary['selection'] = (payload.get('selection') or {}).get('summary')
         summary['workload'] = (payload.get('workload') or {}).get('summary')
+        summary['dependency'] = (payload.get('dependency') or {}).get('summary')
     if profile.estimate is not None:
         summary["estimate_us"] = round(profile.estimate.kernel_body_s * 1e6, 2)
         if profile.observation:
@@ -96,7 +98,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
-    parser.add_argument('--stop-after', choices=('structure', 'workload'))
+    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency'))
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--device-uuid", help="GPU-... of the GPU to capture on")

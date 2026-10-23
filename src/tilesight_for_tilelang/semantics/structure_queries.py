@@ -86,6 +86,8 @@ def structure_query_report(log):
             value=str(r.value), dtype=str(getattr(r.value, 'dtype', '')),
             reference_ids=list(r.reference_ids), definition_ids=list(r.definition_ids),
             reasons=list(r.reasons), bounds=r.bounds,
+            coordinate_ids=list(r.coordinate_ids), attribution_complete=r.attribution_complete,
+            attribution_reasons=list(r.attribution_reasons),
             entry_facts=[dict(symbol_id=e.symbol_id, view=None if e.view is None else str(e.view),
                              value=None if e.value is None else str(e.value), reason=e.reason)
                          for e in r.entry_facts],

@@ -50,6 +50,20 @@ def write_json(profile: Profile, path: Any) -> Path:
     return target
 
 
+def render_selection_markdown(payload):
+    artifact = payload.get('selection') or {}
+    lines = ['# Branch selection report', '', artifact.get('notice', ''), '']
+    for title, value in (('Summary', artifact.get('summary')), ('Selections', artifact.get('selections')),
+                         ('Thread participation findings', artifact.get('participation_issues')),
+                         ('Context findings (including loop bounds)', artifact.get('context_issues')),
+                         ('Original structure summary', artifact.get('original_structure_summary'))):
+        lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
+    projected = {**payload, 'structure': artifact}
+    lines += [render_structure_markdown(projected).replace('# Recursive structure report',
+               '## Selected structure details', 1)]
+    return '\n'.join(lines)
+
+
 def render_structure_markdown(payload):
     """Render stage artifacts, never reinterpret source expressions."""
     artifact = payload.get('structure') or {}
@@ -94,6 +108,10 @@ def render_structure_markdown(payload):
                     ('axis_ref', 'variable', 'minimum', 'extent')}, ensure_ascii=False)
             if node.get('branch'):
                 detail += ' branch=' + json.dumps(node['branch'], ensure_ascii=False)
+            if node.get('participation'):
+                detail += ' participation=' + json.dumps(node['participation'], ensure_ascii=False)
+            if node.get('execution_condition'):
+                detail += ' execution_condition=' + json.dumps(node['execution_condition'], ensure_ascii=False)
             if node.get('predicates'):
                 detail += ' predicates=' + json.dumps(node['predicates'], ensure_ascii=False)
             if node.get('gaps'):
@@ -284,9 +302,38 @@ def _bars(values: Dict[str, float], n: int = 4) -> str:
                        for r, u in items)
 
 
+def render_dependency_markdown(payload):
+    dependency = payload.get('dependency') or {}
+    lines = ['# Dependency-stage report', '',
+             'Scope: source operations and dependency facts. No workload, scheduling or latency analysis.', '',
+             'An empty relation list does not establish independence when relation analysis is not_run.', '']
+    for title, value in (
+        ('Stage execution', payload.get('passes', {})),
+        ('Entry or stage failure', payload.get('refusal')),
+        ('Dependency summary', dependency.get('summary')),
+        ('Relation analysis', dependency.get('relation_analysis', {'execution_status': 'not_run', 'reason': 'upstream_not_completed'})),
+        ('Operation endpoints and original accesses', dependency.get('endpoints', [])),
+        ('WS structure references', dependency.get('ws_groups', [])),
+        ('Thread partitions (not automatically WS)', dependency.get('thread_partitions', [])),
+        ('Relations', dependency.get('relations', [])),
+        ('Ordinary scopes, data candidates and retained synchronization', dependency.get('ordinary', {})),
+        ('Local findings', dependency.get('issues', [])),
+        ('Inherited context', dependency.get('inherited_context', {})),
+        ('Structure summary', (payload.get('structure') or {}).get('summary', {})),
+    ):
+        lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
+    lines += ['Full original/contextual trees, issuer scopes and query records are retained in report.json.', '']
+    return '\n'.join(lines)
+
+
+def _stage_renderer(scope):
+    return {'structure': render_structure_markdown, 'selection': render_selection_markdown, 'workload': render_workload_markdown,
+            'dependency': render_dependency_markdown}[scope]
+
+
 def render_html(payload: Dict[str, Any]) -> str:
-    if payload.get('analysis_scope') in ('structure', 'workload'):
-        renderer = render_workload_markdown if payload['analysis_scope'] == 'workload' else render_structure_markdown
+    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency'):
+        renderer = _stage_renderer(payload['analysis_scope'])
         return ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<title>Staged analysis report</title>'
                 '<style>body{font:15px system-ui;margin:2rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
@@ -536,12 +583,12 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         except (ValueError, OSError):
             pass
     payload = profile.payload()
-    structure_only = payload.get('analysis_scope') in ('structure', 'workload')
+    structure_only = payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency')
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
     out["html"] = target / "report.html"
     if structure_only:
-        renderer = render_workload_markdown if payload['analysis_scope'] == 'workload' else render_structure_markdown
+        renderer = _stage_renderer(payload['analysis_scope'])
         _atomic_write(target / 'report.md', renderer(payload))
         out['markdown'] = target / 'report.md'
     for path in (() if structure_only else write_tables(payload, target / "tables")):

@@ -2,7 +2,71 @@
 
 Date: 2026-10-21. Audited checkpoint: `ea43e70`.
 
+## Selected-scenario checkpoint (2026-10-23)
+
+The new branch-selection stage now sits between structure and both independent
+consumers. Frozen scans completed for all 273 cases: 242 selection-complete and
+10 selection-limited; workload remains 249 complete and 3 limited; ordinary
+dependencies are 10 complete and 206 limited, with the same 36 WS skips. The 21
+entry/capture failures are unchanged. There were no stage execution or report
+generation failures. This is not default Program/latency migration.
+
+Remaining selection cases involve protected thread-domain predicates or unresolved
+state, not unselected ordinary branch nodes. Workload's three existing local
+gaps and dependency projection/synchronization gaps remain. Findings, case IDs,
+the frozen paths and a minor aggregate failure-classification limitation are
+listed in [the validation report](branch-selection-pass-validation.md). No
+post-scan hotfixes were applied.
+
 ## Current staged checkpoint (2026-10-22)
+
+Dependency infrastructure now has an independent inventory/report entry at
+`--stop-after dependency` (architecture §19.6). Native validation passed 192 stage
+tests and 8 unchanged model regressions, followed by an isolated Abs smoke test.
+This is not dependency inference: relation analysis is not_run and coverage is
+not_assessed. Ordinary symbolic offset/modulo closure, regional/participant
+ordering and the replacement WS handoff remain to implement. Compiler-marked WS
+groups and hand-written thread partitions are reported separately; the latter
+must not be silently promoted into a proved WS group. No new full-catalog
+dependency result or closure of the historical gaps below is claimed.
+
+The subsequent access-query slice is also reviewed and validated (architecture
+section 20.6). It adds position-aware coordinate/extent/predicate queries with
+active loop coordinates protected. Four primary dependency-stage entries and
+Abs passed; the ordinary regional state core remains independently tested.
+Neither checkpoint completes symbolic loop closure, ordinary execution-constraint
+projection or WS migration. Reports distinguish access-query execution from the
+still-unexecuted relation inference; no historical dependency gap is closed yet.
+
+Relative address geometry is now separately reviewed and tested (architecture
+section 21.1): affine-offset intervals and unit modular slots produce ordinal
+distance families without iteration enumeration. Native recognition preserves
+unknown layout/coordinates and requires an injective frame for disjointness.
+The final native subset passed 89 tests, including the four primary stage entries.
+This solves candidate address relations, not reaching versions: loop closure and
+public relation/event projection remain pending, so the coverage status above
+does not change.
+
+Loop-boundary selection is now a reviewed independent helper (architecture
+section 22.1). It combines residual body frontiers with relative geometry, selects
+an unconditional full-cover predecessor only with the required ordering chain,
+and retains partial/conditional/unordered candidates. Shared same-address
+multi-thread accesses require all-participant ordering for version elimination;
+same-thread order alone remains a qualified fact. The same policy applies to
+ordinary regional subtraction. Native selected tests passed 70 cases; this is
+not a full-catalog scan. Native tree/frontier construction, outer-loop transfer,
+event projection and WS migration remain pending. Public relation analysis stays
+`not_run`; the helper does not close the historical end-to-end gaps below.
+
+The next native bridge checkpoint supersedes the inventory-only status for
+ordinary cases (architecture section 23.1): recursive candidate discovery and
+qualified issue/value constraints execute; WS cases remain explicitly skipped.
+Native tests passed 84 cases on frozen `dependency-native-r4.HAeRC4`.
+Local findings still include `data_event_projection_pending`,
+`synchronization_projection_pending`, `scalar_definition_flow_pending`,
+`loop_exit_footprint_retained` and `scope_exit_event_projection_pending`.
+Traversal completion is not complete event/Program coverage. The ensuing scan
+must report these findings and WS skips separately; no old solver fills them.
 
 This update concerns the independent structure and single-operation workload
 passes. Historical downstream entries below are not closed by this scan.

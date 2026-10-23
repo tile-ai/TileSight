@@ -44,12 +44,16 @@ def write_csv(results, path: Path) -> None:
         writer.writerow(("case_id", "op", "kernel", "status", "estimate_us", "resident_ctas_per_sm", "refusal_code",
                          "refusal", "source_semantics_complete", "source_limitations", "analysis_scope",
                          "structure_execution", "structure_coverage", "workload_execution", "workload_coverage",
-                         "workload_diagnostics", "inherited_context_findings", "report_status"))
+                         "workload_diagnostics", "inherited_context_findings", "report_status",
+                         "dependency_execution", "dependency_coverage", "relation_execution",
+                         "dependency_diagnostics", "seconds", "report_path",
+                         "selection_execution", "selection_coverage", "selection_choices"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
             coverage = r.get('source_coverage') or {}
             complete = coverage.get('source_semantics_complete')
+            context = r.get('selection') if r.get('selection') is not None else r.get('structure')
             writer.writerow((r["case_id"], r["op"], r["kernel"], r["status"],
                              "" if r.get("estimate_us") is None else "%.3f" % r["estimate_us"], r.get("residency", ""),
                              problem.get("code") or problem.get("type") or "", message.replace("\n", " ")[:300],
@@ -61,9 +65,17 @@ def write_csv(results, path: Path) -> None:
                              (r.get('passes') or {}).get('workload', {}).get('execution_status', 'not_observed'),
                              (r.get('workload') or {}).get('coverage_status', 'not_assessed'),
                              json.dumps((r.get('workload') or {}).get('diagnostic_codes', {})),
-                             json.dumps({'structure_issues': (r.get('structure') or {}).get('issues', []),
+                             json.dumps({'structure_issues': (context or {}).get('issues', []),
                                          'input_issues': r.get('input_issues', [])}, ensure_ascii=False),
-                             r.get('report_status', 'not_observed')))
+                             r.get('report_status', 'not_observed'),
+                             (r.get('passes') or {}).get('dependencies', {}).get('execution_status', 'not_observed'),
+                             (r.get('dependency') or {}).get('coverage_status', 'not_assessed'),
+                             (r.get('dependency') or {}).get('relation_analysis', {}).get('execution_status', 'not_run'),
+                             json.dumps((r.get('dependency') or {}).get('diagnostic_codes', {})),
+                             r.get('seconds', ''), r.get('report_path', ''),
+                             (r.get('passes') or {}).get('selection', {}).get('execution_status', 'not_observed'),
+                             (r.get('selection') or {}).get('coverage_status', 'not_assessed'),
+                             json.dumps((r.get('selection') or {}).get('choices', {}))))
 
 
 def find_case(case_id: str):
@@ -102,8 +114,11 @@ def model_worker(args) -> int:
             result['passes'] = payload['passes']
             result['structure'] = (payload.get('structure') or {}).get('summary')
             result['input_issues'] = (payload.get('structure') or {}).get('input_issues', [])
+            result['selection'] = (payload.get('selection') or {}).get('summary')
             if stop_after == 'workload':
                 result['workload'] = (payload.get('workload') or {}).get('summary')
+            if stop_after == 'dependency':
+                result['dependency'] = (payload.get('dependency') or {}).get('summary')
         if profile.estimate is not None:
             result["estimate_us"] = profile.estimate.kernel_body_s * 1e6
             result["residency"] = profile.estimate.residency
@@ -151,6 +166,32 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
 
 
 def coverage_summary(results, stop_after=None):
+    if stop_after == 'selection':
+        outcomes, reasons, choices = collections.Counter(), collections.Counter(), collections.Counter()
+        dimensions = {name: collections.Counter() for name in
+                      ('control_selection_status', 'participation_status', 'context_status', 'attribution_status')}
+        for row in results:
+            stage = (row.get('passes') or {}).get('selection', {})
+            selected = row.get('selection') or {}
+            if stage.get('execution_status') == 'completed':
+                outcomes['selection_' + selected.get('coverage_status', 'unknown')] += 1
+                reasons.update(set(i['reason'] for i in selected.get('issues', [])))
+                choices.update(selected.get('choices', {}))
+                for name, counts in dimensions.items():
+                    counts[selected.get(name, 'not_assessed')] += 1
+            else:
+                entry_failed = row.get('stage') in ('case', 'build') or any(
+                    (row.get('passes') or {}).get(s, {}).get('execution_status') == 'failed'
+                    for s in ('entry', 'capture'))
+                outcomes['entry_or_capture_failed' if entry_failed else 'selection_or_upstream_failed'] += 1
+        return dict(cases=len(results), analysis_scope='selection', outcomes=dict(outcomes),
+                    coverage_dimensions={name: dict(counts) for name, counts in dimensions.items()},
+                    reasons=dict(reasons), choices=dict(choices),
+                    report_failures=sum(r.get('report_status') == 'failed' for r in results),
+                    status=dict(collections.Counter(r['status'] for r in results)))
+    if stop_after == 'dependency':
+        from .dependency_stage import summary
+        return summary(results)
     if stop_after == 'workload':
         outcomes, reasons, inherited = collections.Counter(), collections.Counter(), collections.Counter()
         for row in results:
@@ -161,7 +202,7 @@ def coverage_summary(results, stop_after=None):
                 if work.get('unresolved_quantity_count'):
                     reasons['unresolved_quantity'] += 1
             else:
-                failed = next((s for s in ('entry', 'capture', 'structure', 'workload')
+                failed = next((s for s in ('entry', 'capture', 'structure', 'selection', 'workload')
                                if passes.get(s, {}).get('execution_status') == 'failed'), None)
                 outcome = ('entry_or_capture_failed' if failed in ('entry', 'capture') or row.get('stage') in ('case', 'build')
                            else failed + '_failed' if failed else
@@ -169,7 +210,8 @@ def coverage_summary(results, stop_after=None):
                 problem = row.get('refusal') or row.get('error') or {}
                 reasons[problem.get('code') or problem.get('type') or outcome] += 1
             outcomes[outcome] += 1
-            inherited.update(set(i['reason'] for i in (row.get('structure') or {}).get('issues', [])))
+            context = row.get('selection') if row.get('selection') is not None else row.get('structure')
+            inherited.update(set(i['reason'] for i in (context or {}).get('issues', [])))
             inherited.update(set(i['code'] for i in row.get('input_issues', [])))
         return {'cases': len(results), 'analysis_scope': 'workload', 'scope': 'per_invocation',
                 'outcomes': dict(outcomes), 'local_or_execution_reasons': dict(reasons.most_common()),
@@ -255,11 +297,38 @@ def coverage(args) -> int:
     summary = coverage_summary(results, stop_after)
     if stop_after == 'structure':
         write_structure_ledger(results, args.output / 'coverage.md', summary)
+    elif stop_after == 'selection':
+        write_selection_ledger(results, args.output / 'coverage.md', summary)
     elif stop_after == 'workload':
         write_workload_ledger(results, args.output / 'coverage.md', summary)
+    elif stop_after == 'dependency':
+        from .dependency_stage import write_ledger
+        write_ledger(results, args.output / 'coverage.md', summary)
     checkpoint('finished')
     print(json.dumps(summary, indent=1))
     return 0
+
+
+def write_selection_ledger(results, path, summary):
+    def cell(value):
+        return str(value).replace('|', '\\|').replace('\n', ' ')
+    lines = ['# TileOps branch selection scan', '',
+             'Only coordinate-independent ordinary branches use the recorded scenario; '
+             'coordinate-dependent and incompletely attributed conditions retain guarded alternatives.', '',
+             '```json', json.dumps(summary, indent=2), '```', '',
+             '| Op | Case | Overall coverage | Control selection | Thread participation | Context | Attribution | Choices | Remaining issues | Report |',
+             '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    for row in results:
+        selected = row.get('selection') or {}
+        lines.append('| ' + ' | '.join(map(cell, (row.get('op', ''), row['case_id'],
+            selected.get('coverage_status', 'not_run'),
+            selected.get('control_selection_status', 'not_assessed'),
+            selected.get('participation_status', 'not_assessed'),
+            selected.get('context_status', 'not_assessed'), selected.get('attribution_status', 'not_assessed'),
+            json.dumps(selected.get('choices', {})),
+            json.dumps(selected.get('issues', []) or row.get('error') or row.get('refusal') or []),
+            row.get('report_path', '')))) + ' |')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def write_structure_ledger(results, path, summary):
@@ -300,7 +369,8 @@ def write_workload_ledger(results, path, summary):
         passes, structure, work = row.get('passes') or {}, row.get('structure') or {}, row.get('workload') or {}
         def execution(stage):
             return passes.get(stage, {}).get('execution_status', 'not_observed')
-        inherited = [i['reason'] for i in structure.get('issues', [])] + [i['code'] for i in row.get('input_issues', [])]
+        context = row.get('selection') if row.get('selection') is not None else structure
+        inherited = [i['reason'] for i in context.get('issues', [])] + [i['code'] for i in row.get('input_issues', [])]
         local = dict(work.get('diagnostic_codes', {}))
         if work.get('unresolved_quantity_count'):
             local['unresolved_quantities'] = work['unresolved_quantity_count']
@@ -322,7 +392,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=900)
-    parser.add_argument('--stop-after', choices=('structure', 'workload'))
+    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency'))
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.mode == "list":
@@ -345,7 +415,7 @@ def main(argv=None) -> int:
         result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout, args.stop_after)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error",
                                                    "source_coverage", "passes", "structure", "analysis_scope",
-                                                   "workload", "input_issues", "report_status")}, default=str))
+                                                   "workload", "dependency", "input_issues", "report_status")}, default=str))
         return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
     return coverage(args)
 
