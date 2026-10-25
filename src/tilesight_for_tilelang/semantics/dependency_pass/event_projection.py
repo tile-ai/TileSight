@@ -57,7 +57,8 @@ def project_conflict(conflict, source, target, nodes, identity):
     if c.ordering is None:
         return None, 'ordering_unresolved'
     status, common = participant_intersection(c.source.participants, c.target.participants)
-    if status != 'overlap':
+    synchronized = c.ordering.applicability == 'all_participants' and c.ordering.synchronization is not None
+    if status != 'overlap' and not synchronized:
         return None, 'participant_relation_unresolved'
     selectors = boundary_selectors(source, target, nodes)
     if selectors is None:
@@ -76,7 +77,8 @@ def project_conflict(conflict, source, target, nodes, identity):
         copy_event = dict(source_event_basis=source_event, target_event_basis=target_event,
                           constraint_basis='required_data_order', synchronization_validation='not_assessed',
                           source_completion_scope='whole_operation')
-    precise = not selectors and c.overlap.certainty in ('exact', 'contained') and (not shared or singleton)
+    precise = (not selectors and c.overlap.certainty in ('exact', 'contained') and (not shared or singleton or synchronized)
+               and not (c.source.event.may_read or c.target.event.may_read))
     relation = DependencyRelation(identity, source.endpoint_id, target.endpoint_id,
         'completion', 'start', c.kind, 'scope_boundary' if selectors else 'same_execution',
         'precise' if precise else 'conservative',
@@ -84,7 +86,9 @@ def project_conflict(conflict, source, target, nodes, identity):
         conditions=(dict(source_participants=fact(c.source.participants),
             target_participants=fact(c.target.participants), common_participants=fact(common),
             source_choices=fact(c.source.conditions), target_choices=fact(c.target.conditions),
+            source_may_read=c.source.event.may_read, target_may_read=c.target.event.may_read,
             geometry=c.overlap.certainty, observed_compiler_sync=False, **copy_event,
+            synchronization_endpoint=c.ordering.synchronization,
             source_predicates=fact(source.node.context.predicates), target_predicates=fact(target.node.context.predicates)),),
         boundaries=selectors)
     return relation, None

@@ -109,7 +109,7 @@ def test_pipeline_metadata_does_not_turn_copy_completion_into_submission():
     assert all(r.conditions[0]['constraint_basis'] == 'required_data_order' for r in raw)
 
 
-def test_copy_support_does_not_consume_explicit_sync():
+def test_copy_completion_is_not_promoted_by_explicit_cta_sync():
     tvm, t = native()
     k = t.Var('k', 'int32')
     a = t.decl_buffer((4,), 'float32', name='A')
@@ -117,8 +117,10 @@ def test_copy_support_does_not_consume_explicit_sync():
     copy = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.async_copy'), region(a), region(b)))
     sync = t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared'))
     _, result, _ = run(t.SeqStmt([copy, sync, t.For(k, 0, 4, t.ForKind.SERIAL, t.Evaluate(b[k]))]))
-    assert any(i.code == 'synchronization_projection_pending' for i in result.issues)
-    assert not any(r.kind == 'synchronization' for r in result.relations)
+    assert not any(i.code == 'synchronization_projection_pending' for i in result.issues)
+    copy_id = next(e.endpoint_id for e in result.endpoints if e.site.name == 'tl.tileop.async_copy')
+    assert not any(r.source == copy_id and r.provenance == 'cta_sync_memory_release' for r in result.relations)
+    assert any(r.kind == 'synchronization' for r in result.relations)
 
 
 def test_scalar_binding_def_use_without_workload_or_physical_memory():
@@ -216,7 +218,10 @@ def test_var_only_lazy_arm_is_not_an_unconditional_value_read():
     assert use.site.guards and use.site.guards[0].kind == 'lazy_branch'
     assert not any(r.kind == 'RAW' and r.target == use.endpoint_id and r.interpretation == 'precise'
                    for r in result.relations)
-    assert any(i.code == 'operation_guard_retained' for i in result.issues)
+    assert any(r.kind == 'RAW' and r.target == use.endpoint_id and r.interpretation == 'conservative'
+               for r in result.relations)
+    assert not any(i.code == 'operation_guard_retained' for i in result.issues)
+    assert report['ordinary']['expression_reads']['policy'] == 'pure_lazy_may_read_union'
 
 
 def test_annotation_scalar_reference_is_not_an_executed_read():

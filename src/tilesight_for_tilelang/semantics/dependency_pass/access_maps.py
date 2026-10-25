@@ -99,15 +99,29 @@ def _frame_basis(access, dimensions, context):
     from tilelang import tvm
     t = tvm.tirx
     description = access.description
-    if description.layout != 'compact' or description.strides:
+    explicit = bool(description.strides)
+    if description.layout not in ('compact', 'explicit_strides') or (
+            description.layout == 'explicit_strides' and not explicit):
         return '', ('explicit_stride_mapping_unverified',)
     if not isinstance(description.element_offset, t.IntImm):
         return '', ('view_element_offset_unverified',)
-    if len(dimensions) <= 1:
+    if not explicit and len(dimensions) <= 1:
         return 'compact_scalar_or_1d_constant_offset', ()
     shape = description.buffer.shape
     if len(shape) != len(dimensions) or any(not isinstance(n, t.IntImm) or int(n) <= 0 for n in shape):
         return '', ('compact_shape_mapping_unverified',)
+    if explicit:
+        strides = description.strides
+        if len(strides) != len(shape) or any(not isinstance(s, t.IntImm) or int(s) <= 0 for s in strides):
+            return '', ('explicit_stride_mapping_unverified',)
+        # A sufficient injectivity check within this view, not a physical address
+        # conversion. A step along each dimension must exceed the entire span
+        # of the smaller-stride dimensions. Singleton dimensions add no span.
+        span = 0
+        for stride, size in sorted((int(s), int(n)) for s, n in zip(strides, shape) if int(n) > 1):
+            if stride <= span:
+                return '', ('explicit_stride_mapping_unverified',)
+            span += (size - 1) * stride
     for field, dimension, size in zip(access.offsets, dimensions, shape):
         if dimension.start is None or dimension.extent is None:
             return '', ('compact_coordinate_domain_unverified',)
@@ -119,4 +133,5 @@ def _frame_basis(access, dimensions, context):
             lo, hi = int(bound.min_value), int(bound.max_value)
         if lo < 0 or hi + dimension.extent > int(size):
             return '', ('compact_coordinate_domain_unverified',)
-    return 'compact_in_bounds_literal_shape_constant_offset', ()
+    return ('explicit_strides_in_bounds_separated_span_constant_offset' if explicit else
+            'compact_in_bounds_literal_shape_constant_offset'), ()

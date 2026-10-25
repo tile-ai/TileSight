@@ -1,6 +1,9 @@
 # Dependency conditions and local effects
 
-Date: 2026-10-23. Status: first slice implemented, reviewed and catalog-validated.
+Updated: 2026-10-25. Status: clear-effect and pure expression may-read slices
+implemented, reviewed and catalog-validated; ordinary CTA synchronization first
+slice implemented and code-reviewed, regression/examples verified and catalog
+scan in progress.
 
 ## Review boundary
 
@@ -13,7 +16,9 @@ this slice does not remove their existing opaque treatment.
 
 Lazy conditions, synchronization separation, invocation-aware cross-loop
 conditions, unknown-effect propagation and loop-break semantics require separate
-implementation reviews. In particular, condition identifiers must distinguish
+implementation reviews. The supported pure lazy-expression subset has now
+completed its separate review and validation, recorded below. In particular,
+condition identifiers must distinguish
 P(i) from P(i+d), and unknown external writes must not yield a false unique writer.
 The reviewer ran the existing regional/loop-closure tests: 22 passed.
 
@@ -223,6 +228,305 @@ state within that scope. Do not advertise complete loop analysis or reject the
 entire kernel. Missing thread-domain facts remain participant-specific gaps.
 
 ## Implementation sequence
+
+### Reviewed refinement: pure expression may-read union
+
+The next slice is restricted to lazy `tirx.if_then_else` expression operands.
+It does not implement structural branch activation or explicit synchronization.
+The final scan contains 63 ordinary cases with 683 lazy guard records; guarded
+endpoints are loads, scalar arithmetic, registered pure value calls and scalar
+uses. No guarded memory writes were observed in this population.
+
+1. Keep the structure inventory and workload pass unchanged. Resolve guard
+   selectors through the existing position-aware ExpressionResolver, retaining
+   loop/thread coordinates. Constant false means inactive; constant true removes
+   that guard. Unknown/runtime/symbolic guards use the union of possible reads.
+2. Restrict this policy to registered pure expression operations with read-only
+   accesses. Unknown calls, side effects, collectives, conditional writes and
+   access predicates retain their separate interpretation gaps. Do not promote
+   an effect merely because its enclosing expression is a selection.
+   The inventory currently stops at BufferLoad nodes: therefore also inspect
+   their address operands for hidden effects. Reuse expression_children and the
+   central pure-call classification, without evaluating indices. Nested memory
+   reads without separate inventory endpoints, atomic/collective/unknown calls
+   retain a specific local reason rather than being promoted to pure may-reads.
+3. Mark potential reads and value uses explicitly as may-read facts. RAW and WAR
+   constraints involving them are conservative, not assertions of actual memory
+   traffic. Preserve original guards in reports. No true-arm-to-false-arm issue
+   ordering is introduced; enclosing result/store remains unconditional unless
+   it has its own guard.
+4. Potential readers do not write or replace versions. Their union can constrain
+   surrounding writes but cannot introduce a writer, or make an old writer
+   disappear. Keep may-read provenance through loop export and relative
+   candidates; do not incorrectly identify P(i) with P(i+d).
+5. A supported numerical selection must no longer make unrelated later data or
+   issue order opaque. Explicit synchronization and other opaque sources are not
+   changed in this slice. Approximation policy is reported separately from gaps.
+
+Tests cover reads in both arms, predicate reads, nested conditions, scalar-only
+uses, constant arm selection, absence of sibling issue edges, unchanged output
+writes, WAR, loop-export provenance, unknown/side-effect cases and unchanged
+workload. Independent plan/code reviews precede frozen example and catalog checks.
+
+Validation of the reviewed r3 candidate (2026-10-23):
+
+- Focused checks: 57 passed. Dependency/workload regression: 252 passed in
+  184.75 seconds. Independent code re-review found no remaining blockers.
+- GEMM, GQA, GELU and Sum, plus the pipelined GEMM variant, completed staged
+  dependency/workload runs and model runs. Model estimates and source-coverage
+  records match the preceding accepted slice. Workload records also match after
+  canonicalizing definition/protected-variable list ordering.
+- ReLU (`relu-regcopy-bf16-67108864`) completed the dependency-stage smoke test
+  with complete coverage and no dependency diagnostics.
+- The full 273-case dependency scan finished: 114 complete, 102 limited,
+  36 WS skips and 21 entry/capture failures; report failures: zero. Against
+  the preceding accepted scan, 20 limited cases became complete, all 94
+  previously complete cases stayed complete, and no coverage regressions
+  occurred. Worker elapsed time was 948.66 seconds (coverage: 939.06 seconds).
+  This does not claim that staged WS dependencies or
+  explicit synchronization gaps have been resolved, nor that the default model
+  path already consumes this staged dependency pass.
+
+Frozen validation root on `tileops-jp`:
+`/data/home/ang.gao/development/expression-read-union-20261023-r3/`.
+The earlier r1 run predates the index-effect review fix; r2 had a test-construction
+error corrected in r3. Only r3 is the current acceptance candidate.
+
+### Next slice: explicit synchronization inventory and proposal
+
+Read-only investigation of the completed r3 scan (2026-10-25) found 26 ordinary
+cases with `synchronization_projection_pending`. These are not 26 unknown
+mechanisms. The 77 normalized call occurrences comprise:
+
+| Middle-IR call | Occurrences | Case scope |
+| --- | ---: | --- |
+| `tvm_storage_sync("shared")` | 68 | All 26 cases; recorded issuer is CTA |
+| `tvm_storage_sync("shared", 3, 256)` | 6 | `topk-selector`; retained condition `tx < 256` |
+| `ptx_wait_group(0)` | 3 | `gdn-prefill-recompute-w-u-from-A-bthd-tl-s8192` |
+
+Counts are normalized operation sites, not dynamic execution counts. The six
+counted barriers are the only sites in this inventory with nonconstant retained
+activation predicates. Their participant domains must come from the selected
+structure, not from the count argument alone.
+
+The fixed TileLang source confirms the distinction:
+`src/cuda/codegen/codegen_cuda.cc:1438` (`PrintStorageSync`) emits
+`__syncthreads()` for the one-argument form and `tl::__sync_thread_partial(id,
+count)` for the three-argument form. `src/tl_templates/cuda/common.h:623`
+implements the latter using `bar.sync`. The scan's wait-group case contains
+three `tl.tileop.async_copy` calls and no explicit commit-group operation site.
+Its implicit submission/commit semantics need inspection before assigning wait
+ownership; proximity or the matching count of three is not ownership evidence.
+
+Current staged implementation records all these calls in
+`ordinary.explicit_synchronization`, emits a pending diagnostic, and sets
+`NativeSummary.opaque`. `join()` OR-propagates that flag and disables ordering
+even for other accesses. Thus the first task is to represent supported sync
+effects explicitly, not simply erase pending diagnostics or treat every sync
+as completion of all earlier operations.
+
+Proposed dependency-local design (direction independently reviewed; first-slice
+contract refinements recorded below):
+
+1. Decode a `SynchronizationFact` from the existing operation endpoint and its
+   selected-structure context: mechanism, identity, expected participant count,
+   actual participant domain, activation, loop axes and source occurrence.
+   Reuse the shared expression queries; do not rebuild a structure tree or read
+   workload output. Keep the original call as a synchronization endpoint.
+2. Implement CTA rendezvous first. Preserve the incoming per-participant issue
+   frontier and supported synchronous memory-completion frontier, then release
+   only the participating continuation after the rendezvous. This creates a
+   synchronization ordering basis across different participating threads; it
+   must not rely solely on source/target participant intersection. Scope it to
+   the source-supported memory semantics rather than just buffers named
+   `shared`. Do not equate arrival with completion of outstanding asynchronous
+   copies, TMA or WGMMA work, or arbitrarily assign a barrier latency.
+   `project_conflict()` currently requires overlapping participants even when
+   regional ordering could admit all participants: add a sync-scoped ordering
+   basis rather than removing that requirement for ordinary program order.
+3. Handle the counted form with the same representation, keyed by CTA, barrier
+   ID and symbolic generation. Use the issuer domain (`tx < 256` in this scan)
+   for membership; 256 is a threshold, not an identity or a domain description.
+   Preserve loop-relative identities and partial participation. Different
+   barrier IDs or generations must not be merged. Existing WS routing stays
+   unchanged; this is not migration of WS handoff inference.
+4. Handle async group waits separately after establishing the tile operation's
+   commit semantics. Maintain per-issuer group ownership and symbolic ordinals;
+   `wait_group(0)` discharges prior committed groups for those issuers, not all
+   previous memory operations and not other threads' groups. It is not a CTA
+   rendezvous. Missing ownership remains a localized interpretation gap, not a
+   fabricated completion edge.
+5. Replace synchronization-triggered aggregate opacity with explicit scoped
+   sync effects and local unresolved records. Preserve independently known data
+   and issue relations; only missing additional synchronization constraints
+   remain pending. Do not remove other unknown-effect/condition handling in the
+   same change. Preserve the existing compiler-behavior question for cross-loop
+   shared WAW; do not silently broaden its policy while adding synchronization.
+
+Tests must include disjoint writer/reader thread groups separated by a CTA
+barrier, participants outside a counted barrier, reused IDs across iterations,
+distinct IDs, loop entry/exit, and unknown activation/domain metadata. Negative
+checks must establish that a CTA barrier does not complete an outstanding async
+copy and that a wait-group operation does not synchronize unrelated threads or
+memory. Test an unrelated later buffer relationship beside an uninterpreted
+sync. Validate scope-boundary and relative-iteration records explicitly.
+
+Review and validation order: review the fact/frontier contract, implement and
+review CTA rendezvous, then counted rendezvous and group waits as separate
+slices. For each accepted slice, run focused regression, all four examples,
+an appropriate ordinary smoke case, then the catalog scan. Record residual
+findings without post-scan hotfixes. No coverage target assumes that fixing
+sync alone clears the other diagnostics in these 26 cases.
+
+Semantic reference: [NVIDIA PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html),
+sections on `bar.sync` and `cp.async.wait_group`. Their synchronization scopes
+and completion guarantees are distinct. This plan concerns explicit IR calls;
+it does not depend on the separate NVCC-inserted-barrier open question below.
+The fixed TileLang `src/transform/thread_storage_sync.cc:58` documents the same
+separation: `ThreadSyncAfterWaitGroupInserter` inserts a shared storage sync after
+an explicit wait-group when one does not already follow. It explicitly states
+that `__syncthreads()` does not wait for outstanding asynchronous copies.
+
+Independent plan review (2026-10-25) approved the direction and required the
+following contract details before implementation:
+
+- Event meaning: the synchronization endpoint's `start` represents arrival and
+  its `completion` represents release. Prior issuer operations constrain arrival
+  via issue order; separately classified synchronous memory effects constrain
+  release via completion. Include pending reads (WAR), not just writes. Existing
+  `_data_event()` denotes required data completion, including asynchronous copy
+  completion, and must not serve as the synchronous-effect classifier.
+- Ordering is pair-specific. A rendezvous witness includes its CTA, source
+  occurrence, temporal coordinates, activation, participant domain and the fact
+  that the source/target pieces straddle that instance. Only fully covered pieces
+  may use `all_participants`. Split partial coverage where supported; otherwise
+  retain the affected versions conservatively. Do not set a summary-wide
+  all-participants flag: `remainder()` uses this basis to remove shared versions.
+  Unknown membership or activation does not authorize version elimination or a
+  new cross-thread edge. Ordinary common-participant order remains unchanged.
+- Instance scope: a static barrier site does not order every iteration or every
+  whole-loop exported may-access. Match occurrence and temporal coordinates;
+  cross-boundary/relative relations additionally require explicit selectors.
+  Unresolved pairing retains a local diagnostic. Keep the existing deferred
+  cross-loop shared WAW policy ahead of synchronization projection.
+
+The first implementation slice therefore inventories all recognized sync calls,
+removes only their own aggregate opacity contribution while retaining unresolved
+sync diagnostics, and interprets unconditional, fully attributed one-argument
+CTA rendezvous with established instance pairing. Counted rendezvous and async
+groups remain separate slices. No general regional or loop rewrite is authorized
+by this plan. Add a negative test in which a post-barrier partial-participant write
+must not erase an earlier version outside the established synchronization domain.
+The reviewer performed read-only code/plan inspection, not implementation tests.
+
+#### CTA first-slice implementation
+
+`dependency_pass/synchronization.py` now owns explicit synchronization facts and
+pair-qualified rendezvous witnesses. It derives sequence paths and symbolic loop
+frames from the existing selected tree; it does not solve WS protocols or create
+another source parser. `ordinary.py` consumes these witnesses and emits explicit
+arrival/release relations. Counted barriers, group waits and unmatched loop frames
+retain local diagnostics without contributing synchronization-wide opacity.
+
+The first completion classifier admits scalar loads/stores and tile fill, not
+generic copy, async copy, TMA or matrix operations. A required data-completion
+edge remains distinct from completion guaranteed by a thread barrier. The new
+path does not infer physical async completion from source position.
+
+Code review found an important frontier counterexample: W0 by thread 0, barrier,
+then W1 by thread 1 and R by thread 2 at the same address. W1 and R are unordered;
+the barrier orders W0 before both, but does not make W1 the unique reaching writer.
+The initial implementation incorrectly used the rendezvous witness for version
+elimination. This was corrected by separating conflict ordering from
+`compose(..., version_ordering=...)`: the new witness adds constraints, while
+version elimination and issue-frontier maintenance retain their prior ordering
+policy. Both writers survive in the regression test. This supersedes any earlier
+suggestion that pair-qualified rendezvous alone authorizes shared-version killing.
+
+Independent code re-review approved this correction and reproduced both surviving
+writers with a local object probe. Native validation uses the frozen root
+`/data/home/ang.gao/development/ordinary-sync-20261025-r3/`: 59 focused tests passed
+in 1.41 seconds, and 265 dependency/workload regression tests passed in 246.47
+seconds. Four primary examples and pipelined GEMM completed dependency, workload
+and model runs; model estimates/source coverage and canonical workload records
+match the preceding accepted slice. Staged WS examples remain deliberately
+skipped, while GELU/Sum remain dependency-complete.
+
+The Argmax CTA smoke case completed with diagnostics: its barrier is interpreted,
+with 13 arrival-order, 8 memory-release and 16 release-order constraints. Its 142
+operation endpoints in other loop frames remain recorded under one localized
+scope-boundary diagnostic; existing scalar/control gaps are not claimed solved.
+The full 273-case dependency scan finished under `full-dependency/`: 114 complete,
+102 limited, 36 WS skips and 21 entry/capture failures, with no report failures
+or coverage regressions. Worker elapsed time was 855.22 seconds. r1 contained a
+test constructor error, and r2 predates the
+frontier fix; neither is final acceptance.
+
+### Explicit-stride coordinate mapping: isolated follow-up
+
+The next slice changes only dependency access normalization. Explicit strides
+are storage-map metadata, not a reason to reject logical coordinates outright.
+For the same view, coordinates may be compared when their storage map is
+injective over the declared shape. Existing storage/view identity checks remain.
+
+The first implementation supports positive literal strides and shapes, a constant
+element offset, and accesses within the declared coordinate domain. Sort the
+non-singleton dimensions by stride. Starting with span zero, require each stride
+to exceed the address span of all smaller-stride dimensions, then add
+`(extent - 1) * stride` to the span. This sufficient condition covers contiguous,
+padded, transposed and one-dimensional strided layouts; it is not a complete
+injectivity solver. Unknown, zero/negative or potentially overlapping mappings
+remain local diagnostics. No cross-view equivalence is inferred.
+
+Compact-layout behavior is unchanged. Logical coordinates stay symbolic;
+strides are not used to multiply work or enumerate iterations. Loop-carry event
+projection, loop-exit aggregation and structure/workload passes are out of scope.
+
+Acceptance: independent plan/code review; native positive/negative access-map
+tests (including out-of-bounds access and different views sharing storage);
+dependency/workload regression tests; primary examples before catalog smoke;
+L1Norm/Softmax smoke; then a new frozen 273-case dependency scan compared with
+`ordinary-sync-20261025-r3`. Record the remaining diagnostics without extending
+this slice to fix them.
+
+Independent plan and code reviews approved this bounded implementation. Native
+validation at `/data/home/ang.gao/development/stride-mapping-20261025-r1/`
+passed 29 access-map tests (0.78 seconds) and 278 dependency/workload regression
+tests (212.20 seconds). The four primary examples plus pipelined GEMM retain
+their dependency summaries/diagnostics, canonical per-operation workload,
+model estimates and source coverage. These staged tests do not claim WS
+dependency migration: the existing WS skip remains.
+
+Both L1Norm and Softmax smoke cases now have complete dependency coverage with
+no local diagnostics (previously limited by loop-exit footprints). The frozen
+273-case full dependency scan finished successfully in 877.58 seconds (coverage
+timer: 869.69 seconds): 120 complete, 96 limited, 36 WS skips, 21 entry/capture
+failures and zero report failures. No case regressed in execution or coverage
+status. Six cases became dependency-complete: GDN recurrence-partials reduction,
+InfNorm, L1Norm, L2Norm, LogSoftmax and Softmax. Loop-exit footprint diagnostics
+were removed from 36 cases (86 to 50); 30 of those retain other limitations.
+Data-event projection remains pending in 92 cases. These are staged dependency
+coverage figures, not end-to-end latency acceptance. No follow-up fixes were
+made from the scan findings.
+
+### Open question: NVCC synchronization under expression conditions
+
+Extend the existing compiler-synchronization question (cross-loop shared WAW)
+to pure conditional expressions containing memory reads. Determine whether,
+and under which exact conditions, NVCC/ptxas introduces, removes or moves barrier,
+fence or wait instructions; distinguish these from predication, branches and
+hardware scoreboarding. A branch or predicated load is not itself a barrier.
+
+Compare identical per-thread arithmetic with local/register, global and shared
+operands; uniform and thread-varying conditions; nested choices and loop boundaries.
+Record TileLang/TVM revision, CUDA toolkit, target, flags, generated CUDA, PTX and
+SASS. Separate synchronization already inserted by TileLang from later compiler
+changes. Include the existing shared WAW probe as a baseline.
+
+Current evidence is CUDA-codegen only: a two-load choice emits an if/else and a
+temporary result; selected zero-fill load patterns have predicated-load lowering.
+No NVCC/PTX/SASS experiment has yet been performed for this question. The may-read
+dependency policy does not assume an answer and must not add barriers based on it.
 
 ### 1 Establish effect and condition contracts
 

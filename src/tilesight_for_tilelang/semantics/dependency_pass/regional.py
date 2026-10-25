@@ -28,10 +28,13 @@ class AccessEvent:
     private: bool = False
     envelope: Box | None = None  # May-touch bound; never used as a must-write box.
     logical_value: bool = False  # Definition instances, not reusable storage slots.
+    may_read: bool = False  # Possible read, not asserted execution or traffic.
 
     def __post_init__(self):
         if self.mode not in ('read', 'write'):
             raise ValueError('regional events require explicit read or write effects')
+        if self.may_read and self.mode != 'read':
+            raise ValueError('may-read policy cannot describe a write')
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,7 @@ class FrontierItem:
 class OrderingBasis:
     applicability: str  # common_participants | all_participants
     reason: str
+    synchronization: str | None = None  # Pair-qualified explicit rendezvous endpoint.
 
     def __post_init__(self):
         if self.applicability not in ('common_participants', 'all_participants') or not self.reason:

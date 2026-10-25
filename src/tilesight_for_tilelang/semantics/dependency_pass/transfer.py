@@ -34,8 +34,11 @@ def _remaining(items, covers, ordering, *, cover_before=False):
     return result
 
 
-def compose(left, right, ordering=unordered):
+def compose(left, right, ordering=unordered, *, version_ordering=None):
     """Order comes from a caller's structural/participant witness, not list order."""
+    # A rendezvous may order two accesses without making the later writer the
+    # unique version for future, concurrent readers. Keep those contracts apart.
+    version_ordering = ordering if version_ordering is None else version_ordering
     additions = []
     for sources, targets, kind in ((left.writers, right.entry_reads, 'RAW'),
                                     (left.writers, right.first_writes, 'WAW'),
@@ -46,10 +49,10 @@ def compose(left, right, ordering=unordered):
                 if candidate is not None:
                     additions.append(candidate)
     return RegionalSummary(
-        entry_reads=left.entry_reads + _remaining(right.entry_reads, left.writers, ordering, cover_before=True),
-        first_writes=left.first_writes + _remaining(right.first_writes, left.first_writes, ordering, cover_before=True),
-        writers=_remaining(left.writers, right.writers, ordering) + right.writers,
-        readers=_remaining(left.readers, right.first_writes, ordering) + right.readers,
+        entry_reads=left.entry_reads + _remaining(right.entry_reads, left.writers, version_ordering, cover_before=True),
+        first_writes=left.first_writes + _remaining(right.first_writes, left.first_writes, version_ordering, cover_before=True),
+        writers=_remaining(left.writers, right.writers, version_ordering) + right.writers,
+        readers=_remaining(left.readers, right.first_writes, version_ordering) + right.readers,
         conflicts=left.conflicts + right.conflicts + tuple(additions))
 
 

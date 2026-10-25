@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from ...progress import fact
 from ..call_descriptions import CALL_DESCRIPTIONS
-from ..operations import TILE_FAMILIES, _SYNC_CALLS, _SFU, _CUDA_CALLS, _LEAF_CALLS, ADDRESS_CALLS
+from ..operations import TILE_FAMILIES, _SFU, _CUDA_CALLS, _LEAF_CALLS, ADDRESS_CALLS
 from .access_maps import normalize_access
 from .contracts import DependencyIssue, DependencyRelation
 from .geometry import Box, Conditions
@@ -17,6 +17,8 @@ from .relative import Affine, IntervalMap, SymbolicRegion
 from .loop_closure import BoundaryPiece, LoopBoundary, close_loop
 from .ranges import affine_envelope, contextual_domains
 from .event_projection import project_conflict, boundary_selectors
+from .expression_reads import expression_read_policy, ReadActivation
+from .synchronization import SynchronizationIndex, is_synchronization
 
 
 def _nodes(node):
@@ -92,6 +94,15 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
     if route['status'] != 'ordinary':
         return report, (), ()
     report['execution_status'] = 'completed'
+    activations, report['expression_reads'] = expression_read_policy(structure, endpoints)
+    synchronization = SynchronizationIndex(structure, endpoints, participation, activations)
+
+    def activation(endpoint_id):
+        return activations.get(endpoint_id, ReadActivation())
+
+    def may_execute(endpoint_id):
+        return activation(endpoint_id).state == 'may_read'
+
     issues, relations = [], []
     by_id = {e.endpoint_id: e for e in endpoints}
     by_node, maps = {}, {}
@@ -118,6 +129,9 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
     def common_order(source, target, query):
         return OrderingBasis('common_participants', 'ordinary statement/program order only')
 
+    def statement_ordering(source, target, query):
+        return synchronization.witness(source, target) or common_order(source, target, query)
+
     def absent_order(source, target, query):
         return None
 
@@ -136,6 +150,7 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
             source_access=source.event.access_ref, target_access=target.event.access_ref,
             source_participants=fact(source.participants), target_participants=fact(target.participants),
             source_conditions=fact(source.conditions), target_conditions=fact(target.conditions),
+            source_may_read=source.event.may_read, target_may_read=target.event.may_read,
             geometry=geometry, ordering=fact(ordering), **extra))
         return report['candidates'][-1]
 
@@ -149,8 +164,9 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
         return None
 
     def join(left, right, node, *, statement_order=True, memory_order=None):
-        ordering = (memory_order or (common_order if statement_order else absent_order)) if not (left.opaque or right.opaque) else absent_order
-        combined = compose(left.regional, right.regional, ordering)
+        ordering = (memory_order or (statement_ordering if statement_order else absent_order)) if not (left.opaque or right.opaque) else absent_order
+        version_ordering = (memory_order or (common_order if statement_order else absent_order)) if not (left.opaque or right.opaque) else absent_order
+        combined = compose(left.regional, right.regional, ordering, version_ordering=version_ordering)
         for c in combined.conflicts[len(left.regional.conflicts) + len(right.regional.conflicts):]:
             row = candidate(c.source, c.target, c.kind, node, c.overlap.certainty, c.ordering,
                       overlap=fact(c.overlap), iteration_scope='same_body', selection='candidate')
@@ -162,7 +178,7 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                 relations.append(relation)
             elif reason == 'cross_loop_shared_waw_deferred':
                 issue(reason, node, (c.source.event.endpoint, c.target.event.endpoint))
-        issue_state = compose(left.issue_state, right.issue_state, ordering) if statement_order else union((left, right)).issue_state
+        issue_state = compose(left.issue_state, right.issue_state, version_ordering) if statement_order else union((left, right)).issue_state
         if statement_order and not (left.opaque or right.opaque):
             for source_piece in left.issue_state.writers:
                 for target_piece in right.issue_state.first_writes:
@@ -179,10 +195,11 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                             issue('scope_exit_event_projection_pending', node, (a, b))
                         relations.append(DependencyRelation('ordinary:' + str(len(relations)), a, b,
                             'issue', 'issue', 'issue_order', 'same_execution' if same_execution else 'scope_boundary' if selectors else 'unresolved',
-                            'precise' if same_execution else 'conservative',
+                            'precise' if same_execution and not (may_execute(a) or may_execute(b)) else 'conservative',
                             'ordinary_sequence_common_participants', conditions=(dict(
                                 participants=fact(box), frame=participation(source.node).frame,
                                 choices=fact(conditions),
+                                source_may_execute=may_execute(a), target_may_execute=may_execute(b),
                                 source_predicates=fact(source.node.context.predicates),
                                 target_predicates=fact(target.node.context.predicates),
                                 scope=node.source.node_id),), boundaries=selectors or ()))
@@ -202,24 +219,29 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
         ids = []
         for endpoint in by_node.get(node.occurrence, ()):
             site, opaque = endpoint.site, False
+            policy = activation(endpoint.endpoint_id)
+            if policy.state == 'inactive':
+                continue
             desc = CALL_DESCRIPTIONS.get(site.name)
-            if site.name in _SYNC_CALLS or desc and desc.category == 'synchronization':
-                report['explicit_synchronization'].append(dict(endpoint=endpoint.endpoint_id, name=site.name,
-                    expression=fact(site.expression), scope=node.source.node_id, projection='pending'))
-                issue('synchronization_projection_pending', node, (endpoint.endpoint_id,))
-                opaque = True
+            if is_synchronization(site):
+                record = synchronization.records.get(endpoint.endpoint_id)
+                if record is not None:
+                    report['explicit_synchronization'].append(record)
+                    if record['projection'] == 'pending':
+                        issue('synchronization_projection_pending', node, (endpoint.endpoint_id,), record['reason'])
             elif site.kind == 'call' and not (site.name in TILE_FAMILIES or site.name in _SFU or
                     site.name in _CUDA_CALLS or site.name in _LEAF_CALLS or site.name in ADDRESS_CALLS or
                     desc and desc.category not in ('external', 'control')):
                 issue('operation_effect_unresolved', node, (endpoint.endpoint_id,))
                 opaque = True
-            if site.guards:
+            if site.guards and policy.state == 'retained':
                 issue('operation_guard_retained', node, (endpoint.endpoint_id,))
                 opaque = True
             current = NativeSummary(opaque=opaque)
             for access in scalar_by_endpoint.get(endpoint.endpoint_id, ()):
                 event = AccessEvent(endpoint.endpoint_id, access.reference, access.instance, access.instance,
-                    access.mode, Box(((0, 1),)), participation(node), private=True, logical_value=True)
+                    access.mode, Box(((0, 1),)), participation(node), private=True, logical_value=True,
+                    may_read=may_execute(endpoint.endpoint_id) and access.mode == 'read')
                 current = join(current, NativeSummary(event_summary(event), events=(FrontierItem.initial(event),)),
                                node, statement_order=False, memory_order=expression_order)
             for ref in endpoint.access_refs:
@@ -258,12 +280,13 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                         current = replace(current, opaque=True)
                         continue
                     event = AccessEvent(endpoint.endpoint_id, ref, r.storage, r.view, direction, box,
-                                        participation(node), private=private, envelope=envelopes[ref].box)
+                                        participation(node), private=private, envelope=envelopes[ref].box,
+                                        may_read=may_execute(endpoint.endpoint_id) and direction == 'read')
                     current = join(current, NativeSummary(event_summary(event), events=(FrontierItem.initial(event),)),
                                    node, statement_order=False, memory_order=expression_order)
             state = join(state, current, node, statement_order=False, memory_order=expression_order)
             ids.append(endpoint.endpoint_id)
-        sites = by_node.get(node.occurrence, ())
+        sites = tuple(e for e in by_node.get(node.occurrence, ()) if activation(e.endpoint_id).state != 'inactive')
         if not state.opaque:
             for source in sites:
                 path = source.site.expression_path
@@ -274,8 +297,10 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                 if parents:
                     target = max(parents, key=lambda e: len(e.site.expression_path))
                     relations.append(DependencyRelation('ordinary:' + str(len(relations)), source.endpoint_id,
-                        target.endpoint_id, 'completion', 'start', 'RAW', 'same_execution', 'precise',
+                        target.endpoint_id, 'completion', 'start', 'RAW', 'same_execution',
+                        'conservative' if may_execute(source.endpoint_id) or may_execute(target.endpoint_id) else 'precise',
                         'expression_operand_value', conditions=(dict(scope=node.source.node_id,
+                        source_may_execute=may_execute(source.endpoint_id), target_may_execute=may_execute(target.endpoint_id),
                         participants=fact(participation(node)), predicates=fact(node.context.predicates)),)))
         # Synthetic private state represents issue positions only, not memory.
         issuers = tuple(FrontierItem.initial(AccessEvent(e, e, 'issue-order', 'issuer-domain', 'write',
@@ -348,6 +373,7 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                     report['loops'].append(dict(scope=node.source.node_id, occurrence=list(node.occurrence),
                         axis=axis, minimum=fact(node.loop.minimum), extent=fact(node.loop.extent),
                         carries=len(closed.carries), incoming_reads=[dict(access=r.piece.frontier.event.access_ref,
+                        may_read=r.piece.frontier.event.may_read,
                         first=r.first, stop=r.stop, reason=r.reason) for r in closed.incoming_reads],
                         transfer='repeated_body', opaque_effect=state.opaque))
                     if node.loop.numeric_extent == 0:
@@ -386,6 +412,11 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
         return state
 
     visit(structure.normalized_root)
+    relations.extend(synchronization.relations())
+    for identity, record in synchronization.records.items():
+        if record['boundary_gaps']:
+            issue('synchronization_scope_boundary_pending', by_id[identity].node, (identity,),
+                  'Rendezvous retained; cross-loop instance selection is not yet interpreted.')
     if any(c.get('event_projection') != 'emitted' for c in report['candidates']):
         issue('data_event_projection_pending', structure.normalized_root,
               explanation='Qualified data/version candidates are reported separately; they are not completion edges.')

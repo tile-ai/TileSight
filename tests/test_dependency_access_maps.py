@@ -168,3 +168,74 @@ def test_opposite_branch_arms_keep_separate_iteration_conditions():
     relation = relative_overlap(left.region, right.region, symbols[k], trip_count=8)
     assert relation.status == 'exact' and relation.family == DistanceFamily(2, 6, 2, 8)
     assert left.endpoint.node.occurrence != right.endpoint.node.occurrence
+
+
+@pytest.mark.parametrize('shape,strides', [
+    ((16, 4), (4, 1)),       # Explicit contiguous layout.
+    ((16, 4), (8, 1)),       # Row padding.
+    ((16, 4), (1, 16)),      # Transposed storage order.
+    ((16,), (3,)),           # Non-unit one-dimensional stride.
+    ((16, 1, 4), (4, 1, 1)), # Singleton axis must not contribute to the span.
+])
+def test_positive_separated_strides_preserve_symbolic_coordinates(shape, strides):
+    _, t = native()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer(shape, 'float32', strides=strides, elem_offset=7)
+    tail = [0] * (len(shape) - 1)
+    _, _, (left, right), symbols = maps(t.For(k, 2, 8, t.ForKind.SERIAL,
+        t.SeqStmt([t.BufferStore(a, t.FloatImm('float32', 1), [k, *tail]),
+                   t.Evaluate(t.BufferLoad(a, [k-1, *tail]))])))
+    assert not left.region.reasons and not right.region.reasons
+    assert left.region.frame_basis == right.region.frame_basis == 'explicit_strides_in_bounds_separated_span_constant_offset'
+    assert left.region.dimensions[0].start == Affine(((symbols[k], 1),))
+    relation = relative_overlap(left.region, right.region, symbols[k], trip_count=8)
+    assert relation.status == 'exact' and relation.family == DistanceFamily(1, 1, 1, 8)
+
+
+@pytest.mark.parametrize('kind', ['negative', 'symbolic', 'overlap', 'equal', 'outside', 'rank'])
+def test_explicit_strides_without_injective_in_bounds_map_stay_local(kind):
+    from dataclasses import replace
+    _, t = native()
+    k = t.Var('k', 'int32')
+    strides = {'negative': (-4, 1), 'symbolic': (t.Var('s', 'int32'), 1),
+               'overlap': (2, 1), 'equal': (1, 1)}.get(kind, (4, 1))
+    a = t.decl_buffer((16, 4), 'float32', strides=strides)
+    j = 4 if kind == 'outside' else 0
+    structure, _, normalized, symbols = maps(t.For(k, 2, 8, t.ForKind.SERIAL,
+        t.SeqStmt([t.BufferStore(a, t.FloatImm('float32', 1), [k, j]), t.Evaluate(a[k-1, 0])])))
+    left, right = normalized
+    if kind == 'rank':
+        access = replace(left.access, description=replace(left.access.description, strides=(t.IntImm('int32', 1),)))
+        left = normalize_access(access, left.endpoint, structure.queries.index)
+    assert not left.region.frame_basis
+    relation = relative_overlap(left.region, right.region, symbols[k], trip_count=8)
+    assert relation.status == 'unresolved' and relation.family.contains(1)
+
+
+def test_injective_explicit_views_do_not_imply_cross_view_equivalence():
+    _, t = native()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer((16, 4), 'float32', strides=(4, 1))
+    b = t.decl_buffer((16, 4), 'float32', data=a.data, strides=(1, 16))
+    _, _, (left, right), symbols = maps(t.For(k, 2, 8, t.ForKind.SERIAL,
+        t.SeqStmt([t.BufferStore(a, t.FloatImm('float32', 1), [k, 0]), t.Evaluate(b[k-1, 0])])))
+    assert left.region.frame_basis and right.region.frame_basis
+    assert left.region.storage == right.region.storage and left.region.view != right.region.view
+    assert relative_overlap(left.region, right.region, symbols[k], trip_count=8).status == 'unresolved'
+
+
+def test_strided_tile_region_extent_participates_in_bounds_check():
+    from test_operation_work import region
+    tvm, t = native()
+    a = t.decl_buffer((8, 4), 'float32', strides=(8, 1))
+    stmt = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.fill'),
+        region(a), t.FloatImm('float32', 0)))
+    _, _, (mapped,), _ = maps(stmt)
+    assert mapped.access.description.form == 'tile_region'
+    assert mapped.region.frame_basis and not mapped.region.reasons
+    assert tuple(d.extent for d in mapped.region.dimensions) == (8, 4)
+    from dataclasses import replace
+    access = replace(mapped.access, extents=(replace(mapped.access.extents[0], value=9, status='constant'),
+                                             mapped.access.extents[1]))
+    structure = analyze_structure(stmt)
+    assert not normalize_access(access, mapped.endpoint, structure.queries.index).region.frame_basis

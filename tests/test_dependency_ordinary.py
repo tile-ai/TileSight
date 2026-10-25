@@ -98,8 +98,8 @@ def test_thread_partition_and_cta_sync_are_not_automatically_ws():
     _, result, report = run(stmt)
     assert report['ordinary']['routing']['status'] == 'ordinary'
     assert report['ordinary']['explicit_synchronization']
-    assert any(i.code == 'synchronization_projection_pending' for i in result.issues)
-    assert not any(r.provenance != 'expression_operand_value' and r.source_point == 'completion' for r in result.relations)
+    assert not any(i.code == 'synchronization_projection_pending' for i in result.issues)
+    assert any(r.provenance == 'cta_sync_memory_release' for r in result.relations)
 
 
 def test_ws_routing_uses_marker_or_partition_handoff_not_protocol_solving():
