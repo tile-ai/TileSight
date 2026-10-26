@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from ..call_descriptions import CALL_DESCRIPTIONS
 from ..operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
 from .pipeline_participants import IssueFrontier, integer
-from .pipeline_projection import project_pipeline_accesses
+from .access_regions.projection import project_pipeline_accesses
 from .pipeline_state import EventEdges, ForwardMemoryState
 
 

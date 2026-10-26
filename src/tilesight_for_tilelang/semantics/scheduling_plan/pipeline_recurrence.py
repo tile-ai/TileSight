@@ -5,8 +5,8 @@ async queues or issuer order, and its remainders are not whole-loop boundaries.
 """
 from dataclasses import dataclass, replace
 
-from ..dependency_pass.relative import Affine, Modulo, relative_overlap
-from .pipeline_regions import intersect_regions, subtract_region
+from ..dependency_pass.relative import Affine, Modulo
+from .access_regions.geometry import intersect_regions, subtract_region, relative_candidates
 from .pipeline_state import EventEdges
 
 
@@ -90,31 +90,34 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
             candidates = []
             for other in index.related(piece):
                 source, target = (piece, other.use.region) if future else (other.use.region, piece)
-                overlap = relative_overlap(source, target, axis, trip_count=trip_count, equal_symbols=equal)
+                overlap = relative_candidates(source, target, axis, trip_count=trip_count, equal_symbols=equal)
                 if overlap.status == 'empty':
                     continue
-                if overlap.status != 'exact':
+                if overlap.status not in ('exact', 'bounded'):
                     findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
                         ';'.join(overlap.reasons), overlap.family, piece))
                     continue
-                candidates.append((overlap.family.first, other, overlap.family))
+                candidates.append((overlap.family.first, other, overlap.family, overlap.status))
             candidates.sort(key=lambda item: item[0])
             remaining = (piece,)
             # Equal-distance alternatives all observe the same remaining pieces.
-            distances = dict.fromkeys(distance for distance, _, _ in candidates)
+            distances = dict.fromkeys(c[0] for c in candidates)
             for distance in distances:
                 before, covers = remaining, []
                 if not before:
                     break
-                for _, other, family in (c for c in candidates if c[0] == distance):
+                for _, other, family, candidate_kind in (c for c in candidates if c[0] == distance):
                     shifted = shift_region(other.use.region, axis, distance if future else -distance)
                     for part in before:
                         overlap = intersect_regions(part, shifted, equal_symbols=equal)
                         if overlap.status == 'empty':
+                            if candidate_kind == 'bounded' and family.last != family.first:
+                                findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
+                                    'bounded_distance_family_unclosed', family, part))
                             continue
-                        if overlap.status != 'exact':
+                        if overlap.status not in ('exact', 'contained'):
                             findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                                overlap.reason, family, part))
+                                'bounded_distance_family_unclosed' if candidate_kind == 'bounded' else overlap.reason, family, part))
                             continue
                         if budget == 0:
                             findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
@@ -126,12 +129,13 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
                         source, target = (anchor, other) if future else (other, anchor)
                         edges.add(source.endpoint, target.endpoint, kind=kind, distance=distance,
                             evidence=source.use.access_ref + ' -> ' + target.use.access_ref,
-                            interpretation='precise' if source.use.definite and target.use.definite else 'conservative')
-                        if other.use.definite:
-                            covers.append(overlap.left)
+                            interpretation='precise' if source.use.definite and target.use.definite and overlap.status == 'exact' else 'conservative')
+                        if other.use.definite and (overlap.status == 'exact' or overlap.left_covered):
+                            covers.append(overlap.left if overlap.status == 'exact' else shifted)
                         elif family.last != family.first:
                             findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                                'conditional_recurrence_family_unclosed', family, part))
+                                'conditional_recurrence_family_unclosed' if not other.use.definite else
+                                'partial_symbolic_coverage_unclosed', family, part))
                 for cover in covers:
                     remaining = tuple(p for old in remaining for p in subtract_region(old, cover, equal_symbols=equal))
                 if covers and remaining != before:

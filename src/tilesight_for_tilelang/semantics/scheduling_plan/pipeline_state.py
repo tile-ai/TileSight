@@ -5,7 +5,7 @@ This module neither orders participant branches nor closes the loop recurrence.
 """
 from dataclasses import dataclass, replace
 
-from .pipeline_regions import intersect_regions, subtract_region
+from .access_regions.geometry import intersect_regions, subtract_region
 
 
 @dataclass(frozen=True)

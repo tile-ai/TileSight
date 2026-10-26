@@ -1,15 +1,17 @@
 """Bind existing access facts to P1 instances; no operation or branch extraction."""
 from dataclasses import dataclass, replace
 
-from ..contracts import ExpressionQuery
-from ..dependency_pass.contracts import DependencyEndpoint
-from ..dependency_pass.accesses import project_accesses
-from ..dependency_pass.access_maps import normalize_access
-from ..dependency_pass.relative import Affine, IntervalMap
-from ..expression_query import ExpressionResolver
-from ..scoped_context import restore_expressions
-from .pipeline_participants import integer, participant_domain
-from .pipeline_state import MemoryUse
+from ...contracts import ExpressionQuery
+from ...dependency_pass.contracts import DependencyEndpoint
+from ...dependency_pass.accesses import project_accesses
+from ...dependency_pass.access_maps import normalize_access
+from ...dependency_pass.relative import Affine, IntervalMap
+from ...expression_query import ExpressionResolver
+from ...scoped_context import restore_expressions
+from ..pipeline_participants import integer, participant_domain
+from ..pipeline_state import MemoryUse
+from .domains import element_ancestry, instance_domains
+from .footprints import element_footprint
 
 
 @dataclass(frozen=True, eq=False)
@@ -45,6 +47,7 @@ def project_pipeline_accesses(execution, plan):
             issuer.status if issuer else 'not_analyzed',
             tuple(item.endpoint_id + ':access:' + str(n) for n in range(len(site.accesses)))))
     projection = project_accesses(selected, endpoints)
+    ancestry = element_ancestry(plan)
     access_rows = {}
     for access in projection.accesses:
         access_rows.setdefault(access.endpoint_id, []).append(access)
@@ -124,6 +127,9 @@ def project_pipeline_accesses(execution, plan):
                 region = replace(region, dimensions=(*owner, *region.dimensions),
                     view=None if region.view is None else region.view + ':owner:' + '|'.join(domain.frame),
                     reasons=(*region.reasons, *(('private_owner_unresolved',) if domain.box is None else ())))
+            coords = instance_domains(item, index, ancestry, domain,
+                unguarded=not site.guards and access.predicate is None and not access.description.effects)
+            region = element_footprint(region, coords)
             findings.update(region.reasons)
             for dimension in region.dimensions:
                 findings.update(dimension.reasons)

@@ -6,7 +6,7 @@ import pytest
 
 from tilesight_for_tilelang.semantics.dependency_pass.relative import (
     Affine, Modulo, IntervalMap, SymbolicRegion)
-from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_regions import (
+from tilesight_for_tilelang.semantics.scheduling_plan.access_regions.geometry import (
     intersect_regions, subtract_region)
 from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_state import (
     EventEdges, ForwardMemoryState, MemoryUse)

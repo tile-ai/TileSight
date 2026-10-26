@@ -5,16 +5,19 @@ In particular, shared-memory accesses may come from different thread lanes.
 """
 from dataclasses import dataclass, replace
 
-from ..dependency_pass.geometry import Box, intersection, subtract
-from ..dependency_pass.relative import Affine, Modulo
+from ...dependency_pass.geometry import Box, intersection, subtract
+from ...dependency_pass.relative import Affine, Modulo, RelativeOverlap, relative_overlap
+from .footprints import may_bound
 
 
 @dataclass(frozen=True)
 class RegionIntersection:
-    status: str  # exact | empty | unknown
+    status: str  # exact | contained | empty | unknown
     left: object = None
     right: object = None
     reason: str = ''
+    left_covered: bool = False
+    right_covered: bool = False
 
 
 def _empty(region):
@@ -73,6 +76,22 @@ def _slice(region, box):
 def intersect_regions(left, right, *, equal_symbols=()):
     status, a, b, reason = _boxes(left, right, equal_symbols)
     if status != 'exact':
+        if status == 'unknown':
+            la, rb = may_bound(left), may_bound(right)
+            if la is not None and rb is not None:
+                bound_status, ab, bb, _ = _boxes(la, rb, equal_symbols)
+                if bound_status == 'empty':
+                    return RegionIntersection('empty')
+                if bound_status == 'exact':
+                    common = intersection(ab, bb)
+                    if common is None:
+                        return RegionIntersection('empty')
+                    # Only an actual rectangle can cover the other side's bound.
+                    lc = right.dimensions == rb.dimensions and common == ab
+                    rc = left.dimensions == la.dimensions and common == bb
+                    if lc or rc:
+                        return RegionIntersection('contained', left if lc else None, right if rc else None,
+                                                  'exact_region_contains_affine_bound', lc, rc)
         return RegionIntersection(status, reason=reason)
     common = intersection(a, b)
     if common is None:
@@ -86,5 +105,23 @@ def subtract_region(left, right, *, equal_symbols=()):
     """Keep all of left if coverage cannot be established; never guess a kill."""
     status, a, b, _ = _boxes(left, right, equal_symbols)
     if status != 'exact':
+        if status == 'unknown' and intersect_regions(left, right, equal_symbols=equal_symbols).left_covered:
+            return ()
         return () if _empty(left) else (left,)
     return tuple(_slice(left, piece) for piece in subtract(a, b))
+
+
+def relative_candidates(source, target, axis, *, trip_count=None, equal_symbols=()):
+    """A bounded family needs shifted-pair validation before becoming an edge."""
+    result = relative_overlap(source, target, axis, trip_count=trip_count, equal_symbols=equal_symbols)
+    if result.status != 'unresolved':
+        return result
+    left, right = may_bound(source), may_bound(target)
+    if left is None or right is None:
+        return result
+    bounded = relative_overlap(left, right, axis, trip_count=trip_count, equal_symbols=equal_symbols)
+    if bounded.status == 'empty':
+        return bounded
+    if bounded.status == 'exact':
+        return RelativeOverlap('bounded', bounded.family, ('affine_bound_requires_pair_validation',))
+    return result

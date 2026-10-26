@@ -13,6 +13,27 @@ from tilesight_for_tilelang.semantics.scheduling_plan import (
 pytestmark = needs_tilelang
 
 
+def test_retained_vector_domain_covers_expanded_serial_reads():
+    _, t = native(); a = t.decl_buffer((8,), 'float32', scope='local')
+    j, r = t.Var('j', 'int32'), t.Var('r', 'int32')
+    body = t.SeqStmt([t.For(j, 0, 8, t.ForKind.VECTORIZED, t.BufferStore(a, t.FloatImm('float32', 0), [j])),
+                      t.For(r, 0, 8, t.ForKind.SERIAL, t.Evaluate(a[r]))])
+    _, result, _ = run(body)
+    writer = ids(result, 'store')[0]
+    assert pairs(result, 'RAW') == {(writer, reader) for reader in ids(result, 'load')}
+    assert not result.frontier.incoming_reads
+
+
+def test_full_shared_tile_covers_thread_indexed_reads():
+    tvm, t = native(); a = t.decl_buffer((1024,), 'float32', scope='shared'); tx = t.Var('tx', 'int32')
+    thread = t.IterVar(tvm.ir.Range(0, 128), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    fill = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.fill'), region(a), 0))
+    p2, result, _ = run(t.SeqStmt([fill, t.Evaluate(a[tx * 8 + 7])]), thread=thread)
+    assert not result.frontier.incoming_reads
+    assert not result.frontier.findings
+    assert not p2.plans[0].cross_round.memory.findings
+
+
 def run(body, *, mode='cap16', thread=None):
     _, t = native(); k = t.Var('k', 'int32')
     stmt = pipeline(t, k, body(k) if callable(body) else body)
