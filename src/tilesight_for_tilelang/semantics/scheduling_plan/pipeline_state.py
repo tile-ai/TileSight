@@ -1,0 +1,145 @@
+"""Forward single-iteration memory state, independent of the emitted graph.
+
+Caller establishes traversal direction and supplies operation-owned accesses.
+This module neither orders participant branches nor closes the loop recurrence.
+"""
+from dataclasses import dataclass, replace
+
+from .pipeline_regions import intersect_regions, subtract_region
+
+
+@dataclass(frozen=True)
+class EventEdge:
+    source: str
+    source_event: str
+    target: str
+    target_event: str
+    distance: int
+    reasons: tuple  # (kind, precise|conservative, evidence reference)
+
+
+class EventEdges:
+    """Finite key-based deduplication; adding an edge never traverses edges."""
+    def __init__(self):
+        self._edges = {}
+
+    def add(self, source, target, *, kind, evidence='', source_event='done',
+            target_event='start', distance=0, interpretation='precise'):
+        if source_event not in ('start', 'done') or target_event != 'start':
+            raise ValueError('events must be source start/done to target start')
+        if type(distance) is not int or distance < 0:
+            raise ValueError('ordinal distance must be a nonnegative integer')
+        if interpretation not in ('precise', 'conservative'):
+            raise ValueError('unknown interpretation')
+        if source == target and distance == 0:
+            return
+        key = (source, source_event, target, target_event, distance)
+        self._edges.setdefault(key, set()).add((kind, interpretation, evidence))
+
+    def snapshot(self):
+        return tuple(EventEdge(*key, tuple(sorted(reasons))) for key, reasons in self._edges.items())
+
+
+@dataclass(frozen=True)
+class MemoryUse:
+    region: object
+    access_ref: str
+    definite: bool = True  # False means may-access, including conditional writes.
+
+
+@dataclass(frozen=True)
+class MemoryRecord:
+    endpoint: str
+    use: MemoryUse
+
+
+@dataclass(frozen=True)
+class IterationFrontier:
+    """One symbolic round, NOT the complete-loop boundary product."""
+    incoming_reads: tuple
+    first_writes: tuple
+    outgoing_writes: tuple
+    outstanding_reads: tuple
+    findings: tuple
+    cross_round_status: str = 'not_run'
+
+
+class ForwardMemoryState:
+    def __init__(self, edges=None, *, equal_symbols=()):
+        self.edges = edges if edges is not None else EventEdges()
+        self.equal_symbols = frozenset(equal_symbols)
+        self._writes, self._reads = {}, {}
+        self._incoming, self._first_writes = [], []
+        self._findings, self._processed = set(), set()
+
+    def _related(self, table, storage):
+        if storage is None:
+            return tuple(record for values in table.values() for record in values)
+        return (*table.get(storage, ()), *table.get(None, ()))
+
+    def _remaining(self, region, records):
+        pieces = (region,)
+        for record in records:
+            if record.use.definite:
+                pieces = tuple(piece for old in pieces for piece in subtract_region(
+                    old, record.use.region, equal_symbols=self.equal_symbols))
+        return pieces
+
+    def _relate(self, source, target, use, kind):
+        overlap = intersect_regions(source.use.region, use.region, equal_symbols=self.equal_symbols)
+        if overlap.status == 'empty':
+            return
+        precise = overlap.status == 'exact' and source.use.definite and use.definite
+        self.edges.add(source.endpoint, target, kind=kind,
+            interpretation='precise' if precise else 'conservative',
+            evidence=source.use.access_ref + ' -> ' + use.access_ref)
+        if overlap.status == 'unknown':
+            self._findings.add((source.endpoint, target, overlap.reason))
+
+    def _overwrite(self, table, use):
+        if not use.definite:
+            return
+        keys = tuple(table) if use.region.storage is None else (use.region.storage, None)
+        for key in keys:
+            if key not in table:
+                continue
+            table[key] = [replace(record, use=replace(record.use, region=piece))
+                for record in table[key]
+                for piece in subtract_region(record.use.region, use.region, equal_symbols=self.equal_symbols)]
+            if not table[key]:
+                del table[key]
+
+    def process(self, endpoint, *, reads=(), writes=()):
+        """One operation: reads before writes, without adding any launch edges."""
+        if endpoint in self._processed:
+            raise ValueError('operation instance processed twice: ' + endpoint)
+        self._processed.add(endpoint)
+        for use in reads:
+            if any(d.extent == 0 for d in use.region.dimensions):
+                continue
+            writers = self._related(self._writes, use.region.storage)
+            for writer in writers:
+                self._relate(writer, endpoint, use, 'RAW')
+            self._incoming.extend(MemoryRecord(endpoint, replace(use, region=piece))
+                for piece in self._remaining(use.region, writers))
+            self._reads.setdefault(use.region.storage, []).append(MemoryRecord(endpoint, use))
+        for use in writes:
+            if any(d.extent == 0 for d in use.region.dimensions):
+                continue
+            writers = self._related(self._writes, use.region.storage)
+            readers = self._related(self._reads, use.region.storage)
+            self._first_writes.extend(MemoryRecord(endpoint, replace(use, region=piece))
+                for piece in self._remaining(use.region, writers))
+            for writer in writers:
+                self._relate(writer, endpoint, use, 'WAW')
+            for reader in readers:
+                self._relate(reader, endpoint, use, 'WAR')
+            self._overwrite(self._writes, use)
+            self._overwrite(self._reads, use)
+            self._writes.setdefault(use.region.storage, []).append(MemoryRecord(endpoint, use))
+
+    def snapshot(self):
+        return IterationFrontier(tuple(self._incoming), tuple(self._first_writes),
+            tuple(record for values in self._writes.values() for record in values),
+            tuple(record for values in self._reads.values() for record in values),
+            tuple(sorted(self._findings)))

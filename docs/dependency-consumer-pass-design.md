@@ -235,6 +235,9 @@ P1 performs no dependency inference, cost calculation or scheduling.
 
 ### P2: analysis within each PipelineLoop
 
+The current implementation checkpoints and the reviewed forward-state algorithm
+are specified in [Pipeline analysis implementation plan](pipeline-analysis-implementation-plan.md).
+
 Input: ExecutionStructure and the referenced immutable operation/access facts.
 Output: one PipelinePlan and one boundary summary per selected PipelineLoop.
 
