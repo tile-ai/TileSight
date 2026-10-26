@@ -1,4 +1,5 @@
-"""P2 inventory foundation. Relation and boundary inference are not run yet."""
+"""P2 scope inventory and ordinary same-round analysis; closure is separate."""
+from dataclasses import replace
 from .contracts import ExecutionStructure
 from .pipeline_contracts import PipelineAnalysis, PipelineEndpoint, PipelinePlan
 
@@ -13,7 +14,7 @@ def _unique(items, key, description):
     return result
 
 
-def analyze_pipeline_scopes(execution):
+def analyze_pipeline_scopes(execution, *, infer=True):
     """Account for P1 instances without invoking an older semantic traversal.
 
     Invalid product references are implementation errors. Local semantic
@@ -85,5 +86,9 @@ def analyze_pipeline_scopes(execution):
               and node.kind == 'deferred_region'),
         tuple(issue for issue in execution.diagnostics if issue.node_id in descendants[key]))
         for key in identified)
+    if infer and plans:
+        from .pipeline_relations import analyze_same_round
+        plans = tuple(replace(plan, same_round=analyze_same_round(execution, plan),
+                              relation_status='partial') for plan in plans)
     return PipelineAnalysis(execution, plans,
         tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), tuple(outside))

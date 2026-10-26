@@ -236,3 +236,40 @@ def test_two_dimensional_difference_matches_explicit_points_without_duplicate_pi
             assert not union & points(piece)
             union |= points(piece)
         assert union == points(left) - points(right)
+
+
+def test_unordered_siblings_join_without_a_cross_branch_write_edge():
+    state = ForwardMemoryState()
+    state.process('entry', writes=(use(),))
+    a, b = state.fork(), state.fork()
+    a.process('A', writes=(use(),))
+    b.process('B', writes=(use(),))
+    state.join([a, b])
+    state.process('after', reads=(use(),))
+    assert pairs(state, 'WAW') == {('entry', 'A'), ('entry', 'B')}
+    assert pairs(state, 'RAW') == {('A', 'after'), ('B', 'after')}
+    assert all(not r.use.definite for r in state.snapshot().outgoing_writes)
+
+
+def test_issue_frontier_updates_only_overlapping_participants():
+    from tilesight_for_tilelang.semantics.dependency_pass.geometry import Box
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_participants import IssueFrontier, ParticipantDomain
+    edges = EventEdges(); state = IssueFrontier(edges)
+    def domain(a, b):
+        return ParticipantDomain(('tx',), Box(((a, b),)), True, False)
+    state.statement(('A',), ('A',), domain(0, 4))
+    state.statement(('B',), ('B',), domain(2, 6))
+    state.statement(('C',), ('C',), domain(0, 2))
+    assert {(e.source, e.target, e.source_event) for e in edges.snapshot()} == {('A', 'B', 'start'), ('A', 'C', 'start')}
+
+
+def test_unknown_issue_domain_does_not_erase_known_frontier():
+    from tilesight_for_tilelang.semantics.dependency_pass.geometry import Box
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_participants import IssueFrontier, ParticipantDomain
+    edges = EventEdges(); state = IssueFrontier(edges)
+    known = ParticipantDomain(('tx',), Box(((0, 64),)), True, True)
+    state.statement(('A',), ('A',), known)
+    state.statement(('unknown',), ('unknown',), ParticipantDomain(('tx',), None, False, False))
+    state.statement(('B',), ('B',), known)
+    assert {(e.source, e.target) for e in edges.snapshot()} == {('A', 'B')}
+    assert state.findings

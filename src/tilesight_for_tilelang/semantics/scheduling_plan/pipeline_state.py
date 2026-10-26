@@ -143,3 +143,28 @@ class ForwardMemoryState:
             tuple(record for values in self._writes.values() for record in values),
             tuple(record for values in self._reads.values() for record in values),
             tuple(sorted(self._findings)))
+
+    def fork(self):
+        child = ForwardMemoryState(self.edges, equal_symbols=self.equal_symbols)
+        child._writes = {key: list(items) for key, items in self._writes.items()}
+        child._reads = {key: list(items) for key, items in self._reads.items()}
+        child._incoming, child._first_writes = list(self._incoming), list(self._first_writes)
+        child._findings, child._processed = set(self._findings), set(self._processed)
+        return child
+
+    def join(self, branches):
+        """Join possible exits, without using any branch's exit as another's entry."""
+        if not branches:
+            return
+        def merge(tables):
+            union = tuple(dict.fromkeys(record for table in tables for record in table))
+            return [record if all(record in table for table in tables) else
+                    replace(record, use=replace(record.use, definite=False)) for record in union]
+        for attr in ('_writes', '_reads'):
+            tables = [getattr(branch, attr) for branch in branches]
+            keys = dict.fromkeys(key for table in tables for key in table)
+            setattr(self, attr, {key: merge([table.get(key, ()) for table in tables]) for key in keys})
+        self._incoming = merge([branch._incoming for branch in branches])
+        self._first_writes = merge([branch._first_writes for branch in branches])
+        self._findings = set().union(*(branch._findings for branch in branches))
+        self._processed = set().union(*(branch._processed for branch in branches))

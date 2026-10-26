@@ -38,11 +38,29 @@ def pipeline_analysis_report(result):
             deferred_regions=[dict(node_id=item.node_id, source=item.source, reason=item.reason)
                               for item in plan.deferred_regions],
             inherited_diagnostics=fact(plan.inherited_diagnostics),
-            relation_analysis=dict(execution_status=plan.relation_status, reason='inventory_checkpoint'),
+            relation_analysis=dict(execution_status=plan.relation_status,
+                                   reason='cross_round_pending' if plan.same_round else 'inventory_checkpoint'),
             boundary_analysis=dict(execution_status=plan.boundary_status, reason='inventory_checkpoint'),
-            relations=None, boundary=None))
+            relations=None if plan.same_round is None else fact(plan.same_round.relations), boundary=None,
+            same_round=None if plan.same_round is None else dict(
+                execution_status='completed', coverage_status='limited' if (
+                    plan.same_round.diagnostics or plan.deferred_instances or plan.deferred_regions or
+                    plan.inherited_diagnostics) else 'complete',
+                access_projection=plan.same_round.projection.accesses.execution_status,
+                access_queries=fact(plan.same_round.projection.accesses.accesses),
+                query_results=fact(plan.same_round.projection.accesses.queries.results
+                                   if plan.same_round.projection.accesses.queries else ()),
+                guard_queries=fact(plan.same_round.projection.guard_queries),
+                operations=[dict(endpoint_id=op.endpoint.endpoint_id, participants=fact(op.domain),
+                    active=op.active, definite=op.definite, reads=fact(op.reads), writes=fact(op.writes),
+                    findings=op.findings) for op in plan.same_round.projection.operations],
+                iteration_frontier=fact(plan.same_round.frontier), issue_first=fact(plan.same_round.issue_first),
+                issue_last=fact(plan.same_round.issue_last), synchronizations=fact(plan.same_round.synchronizations),
+                scalar_inputs=fact(plan.same_round.scalar_inputs), diagnostics=fact(plan.same_round.diagnostics),
+                cross_round='not_run', whole_loop_boundary='not_run')))
+    inferred = any(plan.same_round is not None for plan in result.plans)
     return fact(dict(schema='tilesight-pipeline-analysis/v1', input_identity=result.input_identity,
-        summary=dict(stage='pipeline-analysis', checkpoint='instance_inventory', execution_status='completed',
+        summary=dict(stage='pipeline-analysis', checkpoint='same_round' if inferred else 'instance_inventory', execution_status='completed',
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
             identified_scope_count=len(plans), deferred_scope_count=len(result.deferred_scopes),
@@ -50,7 +68,7 @@ def pipeline_analysis_report(result):
             deferred_instance_count=sum(len(plan.deferred_instances) for plan in result.plans),
             outside_instance_count=len(result.outside_instances),
             outside_instance_dispositions=dict(Counter(i.disposition for i in result.outside_instances)),
-            relation_analysis='not_run', boundary_analysis='not_run',
+            relation_analysis='partial' if inferred else 'not_run', boundary_analysis='not_run',
             program_emission='not_run', downstream='not_run'),
         scopes=plans, deferred_scopes=fact(result.deferred_scopes),
         outside_instances=fact(result.outside_instances),
@@ -65,4 +83,4 @@ def pipeline_analysis_report(result):
         assumptions=['Endpoint inventory order is not actor order or execution order.',
                      'A semantic endpoint is not yet a backend Phase or Program operation.',
                      'Cost weights have not been applied to access or synchronization facts.',
-                     'Relations and boundary transfer are not analyzed at this checkpoint.']))
+                     'Cross-round relations and whole-loop boundary transfer have not run.']))

@@ -1,0 +1,232 @@
+"""Forward same-round orchestration of P1 instances, not the old source visitor."""
+from dataclasses import dataclass, replace
+
+from ..call_descriptions import CALL_DESCRIPTIONS
+from ..operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
+from .pipeline_participants import IssueFrontier, integer
+from .pipeline_projection import project_pipeline_accesses
+from .pipeline_state import EventEdges, ForwardMemoryState
+
+
+@dataclass(frozen=True)
+class SameRoundResult:
+    projection: object
+    relations: tuple
+    frontier: object
+    issue_first: tuple
+    issue_last: tuple
+    synchronizations: tuple
+    scalar_inputs: tuple
+    diagnostics: tuple
+    cross_round_status: str = 'not_run'
+    boundary_status: str = 'not_run'
+
+
+class _State:
+    def __init__(self, edges, symbols):
+        self.memory = ForwardMemoryState(edges, equal_symbols=symbols)
+        self.issue = IssueFrontier(edges)
+        self.sync_memory, self.releases = set(), set()
+
+    def fork(self):
+        child = _State(self.memory.edges, self.memory.equal_symbols)
+        child.memory, child.issue = self.memory.fork(), self.issue.fork()
+        child.sync_memory, child.releases = set(self.sync_memory), set(self.releases)
+        return child
+
+    def join(self, branches):
+        self.memory.join([s.memory for s in branches])
+        self.issue.join([s.issue for s in branches])
+        self.sync_memory = set().union(*(s.sync_memory for s in branches))
+        self.releases = set().union(*(s.releases for s in branches))
+
+
+def expression_tree(items):
+    """Expression paths identify consumers; tuple order does not identify issue order."""
+    paths = {item.endpoint.operation.site.expression_path: item.endpoint.endpoint_id for item in items}
+    children, parents = {identity: set() for identity in paths.values()}, {}
+    for path, identity in paths.items():
+        candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
+        parent = paths[max(candidates, key=len)] if candidates else (
+            paths.get(('store',)) if path == ('value',) else None)
+        if parent is not None:
+            children[parent].add(identity)
+            parents[identity] = parent
+    return {identity: tuple(sorted(values)) for identity, values in children.items()}, parents
+
+
+def analyze_same_round(execution, plan):
+    projection = project_pipeline_accesses(execution, plan)
+    operations = {item.endpoint.endpoint_id: item for item in projection.operations}
+    edges = EventEdges()
+    state = _State(edges, projection.equal_symbols)
+    diagnostics = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
+    sync_records, scalar_inputs = [], []
+
+    def statement(node, current, optional):
+        items = [operations[i] for i in node.operations if i in operations and operations[i].active]
+        if not items:
+            return
+        children, parents = expression_tree(items)
+        for source, target in parents.items():
+            edges.add(source, target, kind='expression_value', evidence='original expression operand path')
+        entries = tuple(identity for identity, values in children.items() if not values)
+        exits = tuple(item.endpoint.endpoint_id for item in items
+                                         if item.endpoint.endpoint_id not in parents)
+        domain = items[0].domain
+        if optional:
+            domain = replace(domain, definite=False, full_cta=False)
+        current.issue.statement(entries, exits, domain)
+        for release in sorted(current.releases):
+            for target in entries:
+                edges.add(release, target, kind='synchronization', evidence='CTA rendezvous release')
+
+        def operation(identity, local, unordered=False):
+            item = operations[identity]
+            site = item.endpoint.operation.site
+            reads, writes = item.reads, item.writes
+            if optional:
+                reads = tuple(replace(use, definite=False) for use in reads)
+                writes = tuple(replace(use, definite=False) for use in writes)
+            local.memory.process(identity, reads=reads, writes=writes)
+            if (site.kind in ('load', 'store') or site.name == 'tl.tileop.fill') and (reads or writes):
+                local.sync_memory.add(identity)
+            if site.name in _SYNC_CALLS or (CALL_DESCRIPTIONS.get(site.name) is not None and
+                                         CALL_DESCRIPTIONS[site.name].category == 'synchronization'):
+                args = tuple(getattr(site.expression, 'args', ()))
+                ordinary = (site.name == 'tirx.tvm_storage_sync' and len(args) == 1 and
+                            getattr(args[0], 'value', None) in ('shared', 'shared.dyn'))
+                supported = ordinary and item.domain.full_cta and item.definite and not optional and not site.guards and not unordered
+                sync_records.append(dict(endpoint=identity, name=site.name, arguments=tuple(str(a) for a in args),
+                    participants=item.domain, status='interpreted' if supported else 'pending',
+                    reason='' if supported else 'synchronization_mechanism_or_participants_pending'))
+                if supported:
+                    for source in sorted(local.sync_memory):
+                        edges.add(source, identity, kind='synchronization',
+                                  interpretation='conservative', evidence='ordinary memory completes before CTA release')
+                    local.sync_memory.clear()
+                    local.releases = {identity}
+                else:
+                    diagnostics.add((identity, 'synchronization_mechanism_or_participants_pending'))
+            elif (site.kind == 'call' and site.name not in TILE_FAMILIES and
+                  site.name not in CALL_DESCRIPTIONS and not pure_value_call(site.name)):
+                diagnostics.add((identity, 'operation_completion_semantics_uninterpreted'))
+
+        def evaluate(identity, local, unordered=False):
+            operands = children[identity]
+            if len(operands) == 1:
+                evaluate(operands[0], local, unordered)
+            elif operands:
+                branches = [local.fork() for _ in operands]
+                for child, branch in zip(operands, branches):
+                    evaluate(child, branch, True)
+                local.join(branches)
+            if unordered and operations[identity].writes:
+                diagnostics.add((identity, 'unordered_operand_side_effects'))
+            operation(identity, local, unordered)
+
+        if len(exits) == 1:
+            evaluate(exits[0], current)
+        else:
+            branches = [current.fork() for _ in exits]
+            for identity, branch in zip(exits, branches):
+                evaluate(identity, branch, True)
+            if branches:
+                current.join(branches)
+
+    def visit(node, current, optional=False):
+        if node.kind in ('deferred_region', 'excluded'):
+            return
+        if node.kind == 'pipeline_loop' and node.node_id != plan.scope_id:
+            return
+        statement(node, current, optional)
+        if node.kind in ('participant_group', 'guarded_group'):
+            branches = [current.fork() for _ in node.children]
+            for (_, child), branch in zip(node.children, branches):
+                visit(child, branch, True)
+            if branches:
+                current.join(branches)
+            if node.kind == 'guarded_group':
+                diagnostics.add((node.node_id, 'retained_guard_has_possible_exit_union'))
+        else:
+            for _, child in node.children:
+                visit(child, current, optional)
+
+    visit(plan.node, state)
+    _scalar_relations(execution, plan, operations, edges, scalar_inputs, diagnostics)
+    diagnostics.update((target, reason) for _, target, reason in state.memory.snapshot().findings)
+    diagnostics.update((identity, reason) for reason, ids in state.issue.findings for identity in ids)
+    return SameRoundResult(projection, edges.snapshot(), state.memory.snapshot(), tuple(state.issue.first),
+        tuple(state.issue.records), tuple(sync_records), tuple(scalar_inputs), tuple(sorted(diagnostics)))
+
+
+def _scalar_relations(execution, plan, operations, edges, inputs, diagnostics):
+    """Resolve indexed scalar definitions to their value producers, not names."""
+    log = execution.selected.queries
+    if log is None:
+        return
+    index = log.index
+    definitions = {d.definition_id: d for d in index.definitions}
+    uses = {u.use_id: u for u in index.uses}
+    by_source = {}
+    for item in operations.values():
+        by_source.setdefault(item.endpoint.operation.site.source, []).append(item)
+
+    def binding_key(binding):
+        return (binding.source_loop, binding.occurrence, binding.representative_index, binding.actual_value)
+
+    def producers(definition_id, target, seen=frozenset()):
+        if definition_id in seen:
+            diagnostics.add((target.endpoint.endpoint_id, 'scalar_definition_cycle_pending'))
+            return ()
+        definition = definitions.get(definition_id)
+        if definition is None or definition.kind == 'coordinate':
+            return ()
+        if definition.kind != 'binding':
+            inputs.append(dict(target=target.endpoint.endpoint_id, definition=definition_id,
+                               kind=definition.kind, status='external_or_state_binding'))
+            return ()
+        source_items = [item for item in by_source.get(definition.source, ()) if item.active and
+                        item.endpoint.operation.site.expression_path == ('value',)]
+        target_keys = {binding_key(b) for b in target.endpoint.instance.bindings}
+        matched = [item for item in source_items if all(binding_key(b) in target_keys
+                                                      for b in item.endpoint.instance.bindings)]
+        if len(matched) == 1:
+            return (matched[0].endpoint.endpoint_id,)
+        if len(matched) > 1:
+            diagnostics.add((target.endpoint.endpoint_id, 'scalar_instance_binding_ambiguous'))
+            return ()
+        if source_items:
+            diagnostics.add((target.endpoint.endpoint_id, 'scalar_instance_binding_unresolved'))
+            return ()
+        value_use = uses.get(definition.value_use)
+        if value_use is not None and (integer(value_use.expression) is not None or
+                                      type(value_use.expression).__name__ == 'FloatImm'):
+            return ()
+        if value_use is not None and type(value_use.expression).__name__ == 'Var':
+            return tuple(source for reference in value_use.references
+                         for source in producers(reference.definition_id, target, seen | {definition_id}))
+        inputs.append(dict(target=target.endpoint.endpoint_id, definition=definition_id,
+                           kind='binding', status='pipeline_entry_value'))
+        return ()
+
+    for use in index.uses:
+        consumers = [item for item in by_source.get(use.source, ()) if item.active]
+        if not consumers:
+            continue
+        for reference in use.references:
+            if reference.kind != 'variable' or str(reference.expression.dtype) == 'handle':
+                continue
+            if any(p.startswith('annotation') for p in reference.path):
+                continue
+            path = (use.operand, *reference.path)
+            matches = [item for item in consumers if
+                path[:len(item.endpoint.operation.site.expression_path)] == item.endpoint.operation.site.expression_path]
+            if not matches and (use.operand in ('value', 'predicate') or use.operand.startswith('index:')):
+                matches = [item for item in consumers if item.endpoint.operation.site.kind == 'store']
+            if not matches:
+                continue
+            depth = max(len(item.endpoint.operation.site.expression_path) for item in matches)
+            for target in (item for item in matches if len(item.endpoint.operation.site.expression_path) == depth):
+                for source in producers(reference.definition_id, target):
+                    edges.add(source, target.endpoint.endpoint_id, kind='scalar_value', evidence=reference.reference_id)

@@ -25,7 +25,7 @@ def pipeline(t, variable, body, extent=8, minimum=0):
 def run(stmt, mode='cap16'):
     p1 = normalize_execution_structure(select_branches(analyze_structure(stmt)), inner_loop_mode=mode)
     before = json.dumps(execution_structure_report(p1), sort_keys=True)
-    result = analyze_pipeline_scopes(p1)
+    result = analyze_pipeline_scopes(p1, infer=False)
     report = pipeline_analysis_report(result)
     assert json.dumps(execution_structure_report(p1), sort_keys=True) == before
     assert result.input_identity == p1.input_identity == report['input_identity']

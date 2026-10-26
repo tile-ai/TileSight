@@ -1,0 +1,190 @@
+"""P1 -> native access queries -> same-round event/state results."""
+import json
+import pytest
+
+from conftest import needs_tilelang
+from test_operation_work import native, region, assert_detached
+from test_pipeline_analysis import pipeline
+from tilesight_for_tilelang.semantics.structure_pass import analyze_structure
+from tilesight_for_tilelang.semantics.branch_selection import select_branches
+from tilesight_for_tilelang.semantics.scheduling_plan import (
+    normalize_execution_structure, analyze_pipeline_scopes, pipeline_analysis_report)
+
+pytestmark = needs_tilelang
+
+
+def run(body, *, mode='cap16', thread=None):
+    _, t = native(); k = t.Var('k', 'int32')
+    stmt = pipeline(t, k, body(k) if callable(body) else body)
+    if thread is not None:
+        stmt = t.AttrStmt(thread, 'thread_extent', thread.dom.extent, stmt)
+    p1 = normalize_execution_structure(select_branches(analyze_structure(stmt)), inner_loop_mode=mode)
+    p2 = analyze_pipeline_scopes(p1)
+    assert len(p2.plans) == 1
+    result = p2.plans[0].same_round
+    report = pipeline_analysis_report(p2)
+    assert_detached(report)
+    assert report['summary']['relation_analysis'] == 'partial'
+    assert report['summary']['boundary_analysis'] == 'not_run'
+    assert report['scopes'][0]['same_round']['cross_round'] == 'not_run'
+    json.dumps(report)
+    return p2, result, report
+
+
+def pairs(result, kind):
+    return {(edge.source, edge.target) for edge in result.relations if any(r[0] == kind for r in edge.reasons)}
+
+
+def ids(result, name):
+    return [op.endpoint.endpoint_id for op in result.projection.operations
+            if op.endpoint.operation.site.name == name]
+
+
+def test_operand_siblings_are_not_serialized_but_feed_their_consumer():
+    _, t = native(); a = t.decl_buffer((2,), 'float32')
+    _, result, _ = run(t.BufferStore(a, a[0] + a[1], [0]))
+    loads, add, store = ids(result, 'load'), ids(result, 'Add')[0], ids(result, 'store')[0]
+    assert pairs(result, 'expression_value') == {(loads[0], add), (loads[1], add), (add, store)}
+    assert not pairs(result, 'issue_order')
+    assert not any((edge.source, edge.target) in ((loads[0], loads[1]), (loads[1], loads[0])) for edge in result.relations)
+
+
+def test_partial_tile_overwrite_retains_both_sources():
+    tvm, t = native(); a = t.decl_buffer((8,), 'float32', scope='shared')
+    def fill(size):
+        return t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.fill'), region(a, [size]), 0))
+    _, result, _ = run(t.SeqStmt([fill(8), fill(4), t.Evaluate(a[6]), t.Evaluate(a[2])]))
+    writers, reads = ids(result, 'tl.tileop.fill'), ids(result, 'load')
+    assert pairs(result, 'RAW') == {(writers[0], reads[0]), (writers[1], reads[1])}
+
+
+def test_data_readiness_and_issue_order_keep_different_predecessors():
+    tvm, t = native(); a = t.decl_buffer((1,), 'float32'); s = t.decl_buffer((1,), 'float32', scope='shared')
+    other = t.decl_buffer((1,), 'float32', scope='local')
+    copy = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.async_copy'), region(a), region(s)))
+    _, result, _ = run(t.SeqStmt([copy, t.BufferStore(other, t.FloatImm('float32', 0), [0]), t.Evaluate(s[0])]))
+    source, middle, target = ids(result, 'tl.tileop.async_copy')[0], ids(result, 'store')[0], ids(result, 'load')[0]
+    assert (source, target) in pairs(result, 'RAW')
+    assert (middle, target) in pairs(result, 'issue_order')
+
+
+@pytest.mark.parametrize('mode,expected', [('full', 20), ('cap16', 16)])
+def test_exact_binding_and_compressed_addresses_are_distinguished(mode, expected):
+    _, t = native(); a = t.decl_buffer((32,), 'float32', scope='shared'); j = t.Var('j', 'int32')
+    _, result, _ = run(t.For(j, 0, 20, t.ForKind.SERIAL,
+        t.BufferStore(a, t.FloatImm('float32', 0), [j])), mode=mode)
+    ops = [op for op in result.projection.operations if op.writes]
+    assert len(ops) == expected
+    if mode == 'full':
+        assert [op.writes[0].region.dimensions[0].start.constant for op in ops] == list(range(20))
+        assert not pairs(result, 'WAW')
+    else:
+        assert all('compressed_instance_address_not_concrete' in op.findings for op in ops)
+        assert all(op.endpoint.instance.bindings[0].actual_value is None for op in ops)
+
+
+def test_pipeline_axis_remains_symbolic_in_projected_accesses():
+    _, t = native(); a = t.decl_buffer((8,), 'float32', scope='shared')
+    _, result, _ = run(lambda k: t.BufferStore(a, t.FloatImm('float32', 1), [k]))
+    write = result.projection.operations[0].writes[0]
+    assert write.region.dimensions[0].start.terms
+    assert write.region.dimensions[0].start.terms[0][0] in result.projection.equal_symbols
+
+
+@pytest.mark.parametrize('clear,reads_destination', [(True, False), (False, True)])
+def test_clear_selectors_change_reads_without_changing_write_geometry(clear, reads_destination):
+    from test_dependency_effects import operation
+    op, c = operation('tl.tileop.reduce', clear)
+    _, result, _ = run(op)
+    reduction = next(op for op in result.projection.operations if op.endpoint.operation.site.name == 'tl.tileop.reduce')
+    assert len(reduction.writes) == 1
+    assert len(reduction.reads) == 1 + int(reads_destination)
+
+
+def test_local_array_is_separated_by_physical_thread_owner():
+    tvm, t = native(); tx = t.Var('tx', 'int32'); a = t.decl_buffer((1,), 'float32', scope='local')
+    thread = t.IterVar(tvm.ir.Range(0, 64), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    body = t.IfThenElse(tx < 32, t.BufferStore(a, t.FloatImm('float32', 1), [0]), t.Evaluate(a[0]))
+    _, result, _ = run(body, thread=thread)
+    assert not pairs(result, 'RAW')
+    memory = [op for op in result.projection.operations if op.reads or op.writes]
+    assert len(memory) == 2
+    owners = [((op.writes or op.reads)[0].region.dimensions[0].start.constant,
+               (op.writes or op.reads)[0].region.dimensions[0].extent) for op in memory]
+    assert sorted(owners) == [(0, 32), (32, 32)]
+
+
+def test_cta_barrier_completes_sync_memory_but_not_async_copy():
+    tvm, t = native(); tx = t.Var('tx', 'int32')
+    thread = t.IterVar(tvm.ir.Range(0, 64), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    a = t.decl_buffer((1,), 'float32'); s = t.decl_buffer((1,), 'float32', scope='shared')
+    copy = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.tileop.async_copy'), region(a), region(s)))
+    sync = t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared'))
+    _, result, _ = run(t.SeqStmt([copy, t.BufferStore(s, t.FloatImm('float32', 1), [0]), sync, t.Evaluate(s[0])]), thread=thread)
+    copy_id, writer, barrier, reader = (ids(result, name)[0] for name in
+        ('tl.tileop.async_copy', 'store', 'tirx.tvm_storage_sync', 'load'))
+    assert (writer, barrier) in pairs(result, 'synchronization')
+    assert (copy_id, barrier) not in pairs(result, 'synchronization')
+    assert (barrier, reader) in pairs(result, 'synchronization')
+    assert result.synchronizations[0]['status'] == 'interpreted'
+
+
+def test_scalar_binding_and_alias_use_indexed_definition_identity():
+    _, t = native(); a = t.decl_buffer((1,), 'float32'); v, alias = t.Var('v', 'float32'), t.Var('v', 'float32')
+    body = t.SeqStmt([t.Bind(v, a[0]), t.Bind(alias, v), t.BufferStore(a, alias + 1, [0])])
+    _, result, _ = run(body)
+    assert (ids(result, 'load')[0], ids(result, 'Add')[0]) in pairs(result, 'scalar_value')
+
+
+def test_side_effect_siblings_do_not_get_data_order_from_inventory():
+    tvm, t = native(); a = t.decl_buffer((1,), 'float32')
+    def atomic(value):
+        return t.call_intrin('float32', tvm.ir.Op.get('tl.atomic_add_ret_elem_op'), a[0], value)
+    _, result, _ = run(t.Evaluate(atomic(1) + atomic(2)))
+    first, second = ids(result, 'tl.atomic_add_ret_elem_op')
+    assert not any((e.source, e.target) in ((first, second), (second, first)) for e in result.relations)
+    assert any(reason == 'unordered_operand_side_effects' for _, reason in result.diagnostics)
+
+
+def test_unmatched_async_wait_remains_local_while_data_relations_are_kept():
+    _, t = native(); a = t.decl_buffer((1,), 'float32', scope='shared')
+    body = t.SeqStmt([t.BufferStore(a, t.FloatImm('float32', 1), [0]),
+        t.Evaluate(t.call_intrin('handle', 'tirx.ptx_wait_group', 0)), t.Evaluate(a[0])])
+    _, result, _ = run(body)
+    assert pairs(result, 'RAW')
+    assert result.synchronizations[0]['status'] == 'pending'
+    assert result.frontier.cross_round_status == 'not_run'
+
+
+def test_different_depth_side_effect_subtrees_do_not_gain_false_order():
+    tvm, t = native(); a = t.decl_buffer((1,), 'float32')
+    def atomic(value):
+        return t.call_intrin('float32', tvm.ir.Op.get('tl.atomic_add_ret_elem_op'), a[0], value)
+    _, result, _ = run(t.Evaluate(atomic(1) + atomic(a[0] + 1)))
+    first, second = ids(result, 'tl.atomic_add_ret_elem_op')
+    assert not any((e.source, e.target) in ((first, second), (second, first)) for e in result.relations)
+
+
+def test_float_literal_binding_is_not_an_external_pipeline_input():
+    _, t = native(); v = t.Var('value', 'float32'); a = t.decl_buffer((1,), 'float32')
+    _, result, _ = run(t.SeqStmt([t.Bind(v, t.FloatImm('float32', 1.5)), t.BufferStore(a, v, [0])]))
+    assert not result.scalar_inputs
+
+
+def test_direct_scalar_rhs_requires_value_completion_not_only_issue_order():
+    _, t = native(); v = t.Var('value', 'float32')
+    a, b = t.decl_buffer((1,), 'float32', name='A'), t.decl_buffer((1,), 'float32', name='B')
+    _, result, _ = run(t.SeqStmt([t.Bind(v, a[0]), t.BufferStore(b, v, [0])]))
+    source, target = ids(result, 'load')[0], ids(result, 'store')[0]
+    assert (source, target) in pairs(result, 'scalar_value')
+    assert (source, target) in pairs(result, 'issue_order')
+    assert {e.source_event for e in result.relations if e.source == source and e.target == target} == {'start', 'done'}
+
+
+def test_deferred_subtree_limits_its_scope_without_erasing_analyzed_siblings():
+    _, t = native(); a = t.decl_buffer((1,), 'float32'); j = t.Var('j', 'int32')
+    write = t.BufferStore(a, t.FloatImm('float32', 1), [0])
+    _, result, report = run(t.SeqStmt([write, pipeline(t, j, write)]))
+    assert len(result.projection.operations) == 1
+    assert report['scopes'][0]['same_round']['coverage_status'] == 'limited'
+    assert report['scopes'][0]['deferred_instances']

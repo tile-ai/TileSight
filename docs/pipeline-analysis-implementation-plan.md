@@ -310,3 +310,103 @@ analyses as `not_run`. No latency path was switched and no full P2 scan is claim
 An isolated unresolved access must retain its original diagnostic during native
 projection even if it never participates in a pair comparison; empty state
 `findings` alone do not establish complete access interpretation.
+
+### B.2 native projection and single-round orchestration
+
+`pipeline_projection.py` projects the existing access descriptions with the
+position-aware query service, applies exact inner-instance bindings, and creates
+`MemoryUse` facts. It does not re-extract operations or choose branches. Reuse
+`project_accesses` and `normalize_access`, which are expression/geometry helpers;
+do not call the old dependency visitor or its admission/ordering logic.
+
+Keep the Pipeline coordinate and outer temporal coordinates symbolic and equated
+within this scope. Physical thread/element coordinates are not equated for shared
+accesses. A compressed inner representative is not a real coordinate: retain
+the source expression and mark affected access geometry as unresolved instead
+of substituting the representative index. This prevents an approximate work
+weight from becoming a false exact overwrite. Access predicates and effect
+selectors are evaluated from existing query results: known false effects are
+inactive, unresolved effects are may-accesses. Unresolved description/query
+fields are reported even if the access has no matching predecessor.
+
+`pipeline_relations.py` traverses only the P1 target tree, stopping at scope
+boundaries and deferred regions. Within each source statement, derive expression
+producer-to-consumer links from expression paths, with the root value feeding
+the store. Process complete expression subtrees; sibling operand evaluations do not acquire
+issue edges merely from their inventory order. Scalar definition/use references
+use the structure query index and exact instance context; outside-scope values
+remain entry bindings, not cross-Pipeline edges. Ambiguous/missing binding facts
+remain localized diagnostics.
+
+Expression subtrees, rather than equal-depth levels, form fork/join units. A
+shallow effectful operand cannot become a predecessor of a deeper sibling solely
+because the latter needs more evaluation steps. Join complete operand subtrees
+before evaluating their parent operation.
+
+Statement issue order uses the issuer's physical participant range. Keep a
+frontier per disjoint participant box: a new statement takes issue edges from
+overlapping prior boxes and replaces only their covered parts. Multiple operand
+entry sites receive predecessor-start to entry-start constraints; outgoing roots
+form the new statement frontier. Conditional membership cannot kill a frontier.
+Unknown participant ranges retain a local diagnostic, rather than inventing a
+whole-CTA order. There is no implicit issue edge between sibling branches.
+
+If P1 retains a participant/guarded group, process its arms from the same incoming
+state and join the possible exits. Do not choose the source condition again and
+do not create sibling-arm edges. Treat unqualified conditional effects as may
+effects; preserve residual incoming state. Ordinary simplified sequences remain
+the normal path. This does not implement WS role handoff.
+
+For an explicit unconditional full-CTA `tvm_storage_sync(shared/shared.dyn)`,
+retain a synchronization endpoint, add completion constraints for preceding
+ordinary synchronous memory effects, and release subsequent statements from
+that endpoint. Only known synchronous loads/stores/fill participate in this
+completion rule. Generic copy, TMA/cp.async and asynchronous compute are not
+completed by a CTA rendezvous by assumption. Other synchronization mechanisms
+retain structured facts and a local pending diagnostic until their queue/object
+matching is implemented. Do not infer a zero-latency completed sync from a call
+name alone. Participant/conditional barriers require their own matching logic.
+
+The plan/report now distinguish access projection, same-round analysis, explicit
+sync interpretation, cross-round closure and whole-loop boundary status. Single-
+round edges/frontiers can be displayed while cross-round/boundary remain
+`not_run`; the aggregate dependency status must not be reported complete.
+Default model/runtime/joint paths remain unchanged until Program emission.
+
+Validate native partial updates, array/scalar expression chains, independent
+operand reads, exact versus cap16 instances, conditional destination reads,
+separate data/issue predecessors, participant splits and explicit CTA rendezvous
+versus async copy. Native tests use the remote TileLang environment. Review code
+before adding this checkpoint to the staged catalog entry.
+
+B.2 design review approved implementation with two explicit additions: private
+memory projection includes the physical thread-owner domain as additional region
+dimensions (unknown owner means unresolved geometry, never a definite kill);
+unordered expression siblings with effects fork from the same memory state and
+join their possible exits, just like retained alternative groups. They are not
+fed sequentially into the state kernel. These rules also receive native tests.
+
+### B.2 validation and review
+
+Independent code review passed after correcting unordered effectful operands of
+unequal expression depth, scalar constant/instance binding, direct store operand
+consumption, and per-scope deferred-subtree coverage. The final native regression
+passed **151 tests**. Evidence is stored under
+`/data/home/ang.gao/development/p2-native-20261026-r1/`:
+`final-native-tests.log`, `examples-check/summary.json`, and `ordinary-smoke.json`.
+
+GEMM, the additional GEMM variant, GQA, GELU and Sum all produced complete default
+model bundles. Their estimates and source coverage payloads equal the frozen P1
+example results. These inputs have no identified ordinary Pipeline scope at this
+checkpoint (WS deferrals remain in inherited P1 diagnostics); these checks prove
+default-path stability, not ordinary P2 dependency completeness.
+
+The real TileOps case `gemv-smallbatch-m1-n2048-k8192` exercised native projection
+and same-round inference: one Pipeline, 67 endpoints and 120 event relations.
+Its report retains 16 `coordinate_values_not_equated` findings. These are recorded
+coverage gaps, not silently equated thread coordinates or an accepted complete
+analysis. The smoke test asserts entry and nonempty relations, not correctness of
+every inferred relation. No scan-driven fixes were made.
+
+B.2 remains a library checkpoint: relative-round closure, whole-loop boundaries,
+public staged entry, full catalog P2 scanning and Program emission are pending.
