@@ -86,3 +86,12 @@ def choice(identity, then, otherwise=None):
     no = qualify(otherwise or RegionalSummary(), Conditions(((identity, False),)))
     return RegionalSummary(*(getattr(yes, name) + getattr(no, name) for name in
         ('entry_reads', 'first_writes', 'writers', 'readers', 'conflicts')))
+
+
+def optional_summary(summary):
+    """Possible arm effects, without assuming a CTA-wide Boolean decision."""
+    def optional(item):
+        return replace(item, optional=True)
+    return RegionalSummary(*(tuple(optional(f) for f in getattr(summary, name)) for name in
+        ('entry_reads', 'first_writes', 'writers', 'readers')),
+        tuple(replace(c, source=optional(c.source), target=optional(c.target)) for c in summary.conflicts))

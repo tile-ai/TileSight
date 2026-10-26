@@ -509,6 +509,76 @@ Data-event projection remains pending in 92 cases. These are staged dependency
 coverage figures, not end-to-end latency acceptance. No follow-up fixes were
 made from the scan findings.
 
+### Retained ordinary-branch exits (2026-10-26 plan)
+
+This slice consumes the selected structure without changing scenario selection,
+workload, WS routing, synchronization protocols or relative-carry projection.
+It removes the inference that an unselected ordinary condition makes its entire
+surrounding sequence unordered. Unknown operation effects, unsupported structure
+and unresolved physical participation are not silently reclassified as known.
+
+Each arm is summarized independently. A known uniform choice retains the existing
+condition-qualified algebra. Other retained ordinary choices export the union of
+possible reads, writes and issuer frontiers, with an explicit optional-execution
+fact. Such a write remains a dependency source but cannot unconditionally kill an
+incoming version. An absent else arm is an identity transfer. No dependency is
+created between alternative arms merely because they are visited in order.
+
+Optionality belongs to the frontier facts and survives nesting and loop exports.
+It is separate from geometric uncertainty, operation completion semantics and
+participant ordering. Optional covers must not remove old read/write/issue
+frontiers, and optional writers must not become mandatory nearest loop producers.
+Candidate and event reports expose the possible-execution status; affected
+outgoing event constraints are conservative. Unknown condition values remain in
+the structure/query diagnostics, not an aggregate ban on ordering.
+
+In particular, a predicate depending on runtime per-thread data is not assumed to
+be one CTA-wide Boolean choice: opposite arms can be active on different threads.
+The explicit participant-partition path remains unchanged. This slice adds no
+new predicate solver and no DSA-specific copy interpretation.
+
+Acceptance requires independent plan/code reviews, branch-transfer counterexamples
+(optional overwrite, partial writes, missing else, nesting, private/shared
+participation and conditional loop writers), four primary examples plus pipelined
+GEMM, dependency/workload regressions, ordinary branch smoke cases and the frozen
+273-case dependency scan against stride-mapping-20261025-r1. Final scan findings
+are reported, not repaired in this slice.
+
+Independent plan and code reviews approved the implementation. The final frozen
+source is under `/data/home/ang.gao/development/branch-exits-20261026-r3/`.
+It has the same Python product source as r2; r3 adds one partial-overwrite test.
+r3 passed 46 focused tests in 0.66 seconds. r2 passed the 287-test dependency and
+workload regression suite in 207.89 seconds. The four primary examples plus
+pipelined GEMM have unchanged dependency summaries/issues, canonical workload
+records, model estimates and source coverage relative to stride-mapping-r1.
+An independent local transfer-algebra check passed 11 tests.
+
+r1 had two incorrect fixture expectations, corrected without product changes:
+an optional-arm issue bypass passes through the mandatory condition-evaluation
+node rather than requiring a direct edge; `flags[thread_id]` belongs to unresolved
+physical participation, whereas a per-thread local `flags[0]` exercises ordinary
+runtime choice. Both boundaries now have explicit tests.
+
+In smoke validation, Argmax ordering-unresolved records decreased from 232 to
+zero and AvgPool1D from four to zero. Neither case is claimed fully covered:
+relative-carry projection and other pre-existing gaps remain. AvgPool1D now
+exposes two directionless cross-arm shared candidates and the intentionally
+deferred cross-loop shared WAW, instead of hiding them behind aggregate opacity.
+Whether a coordinate-attributed branch can use a stronger thread-coherence
+classification remains a separate follow-up; no new predicate solver was added.
+The r3 frozen 273-case dependency scan finished under `full-dependency/` in
+931.13 seconds (coverage timer: 921.29 seconds): 121 complete, 95 limited, 36 WS
+skips and 21 entry/capture failures, with zero report failures and no execution
+or coverage regressions. `rope-position-ids` became dependency-complete.
+Ordering-unresolved candidates decreased from 2,409 in 29 cases to 305 in three
+cases (TopK selector 301, MoE align count three, MoE align small one). Emitted data
+candidates increased from 2,746 to 4,532. Execution-condition projection
+diagnostics were eliminated, without claiming the original predicates are known.
+Remaining branch-cross-thread diagnostics contain 110 candidates in ten cases;
+deferred cross-loop shared WAW contains 130 candidates in 32 cases. Their
+appearance is not evidence of a kernel defect. No further implementation changes
+were made from these scan findings before checkpointing this slice.
+
 ### Open question: NVCC synchronization under expression conditions
 
 Extend the existing compiler-synchronization question (cross-loop shared WAW)

@@ -134,7 +134,7 @@ def test_runtime_branch_writer_is_not_mandatory_loop_producer():
     stmt = t.For(k, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
         t.Evaluate(a[0]), t.IfThenElse(flag[0] > 0, t.BufferStore(a, t.FloatImm('float32', 1), [0]), None)]))
     _, result, report = run(stmt)
-    assert any(i.code == 'branch_relation_activation_unresolved' for i in result.issues)
+    assert report['ordinary']['branch_exits']
     assert all(c['selection'] != 'nearest' for c in report['ordinary']['candidates'])
 
 

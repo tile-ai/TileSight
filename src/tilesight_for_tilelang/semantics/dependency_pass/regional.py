@@ -43,6 +43,7 @@ class FrontierItem:
     box: Box | None
     participants: Participants
     conditions: Conditions
+    optional: bool = False  # May execute; never a mandatory overwrite witness.
 
     @classmethod
     def initial(cls, event):
@@ -161,6 +162,8 @@ def conflict(source, target, kind, ordering):
 
 def remainder(item, cover, ordering, *, cover_before=False):
     """Remove only exactly covered AND ordered address/participant/choice pieces."""
+    if cover.optional:
+        return (item,)
     relation = overlap(item, cover)
     if relation is not None and relation.certainty == 'contained' and item.box is None:
         from .ranges import contains

@@ -156,6 +156,8 @@ def _selection(group, axis, equal_symbols, ordering):
         return None, 'nearest_write_competition'
     winner = nearest[0]
     writer = _write(winner)
+    if writer.frontier.optional:
+        return None, 'conditional_write_recurrence'
     if winner.geometry != 'exact' or winner.ordering is None or not _same_participants(winner.source, winner.target):
         return None, 'carry_domain_or_order_unresolved'
     if not covers_alias_pairs(winner.source.frontier, winner.target.frontier, winner.ordering):

@@ -12,7 +12,7 @@ from .access_maps import normalize_access
 from .contracts import DependencyIssue, DependencyRelation
 from .geometry import Box, Conditions
 from .regional import AccessEvent, FrontierItem, Participants, OrderingBasis, participant_intersection, overlap
-from .transfer import RegionalSummary, event_summary, compose, qualify
+from .transfer import RegionalSummary, event_summary, compose, qualify, optional_summary
 from .relative import Affine, IntervalMap, SymbolicRegion
 from .loop_closure import BoundaryPiece, LoopBoundary, close_loop
 from .ranges import affine_envelope, contextual_domains
@@ -49,6 +49,13 @@ def classify_ordinary_scope(structure, endpoints):
 
 def _integer(value):
     return value if type(value) is int else int(value) if type(value).__name__ == 'IntImm' else None
+
+
+def _may_choice(node):
+    """A retained ordinary choice, not an unresolved physical thread partition."""
+    classification = node.domain_fact.classification if node.domain_fact else None
+    return (node.kind in ('branch', 'execution_group') and node.participation is None and
+            classification not in ('uniform', 'participant_partition'))
 
 
 def participation(node):
@@ -90,7 +97,7 @@ class NativeSummary:
 def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
     route = classify_ordinary_scope(structure, endpoints)
     report = dict(execution_status='not_run', routing=route, scopes=[], candidates=[], loops=[],
-                  explicit_synchronization=[])
+                  explicit_synchronization=[], branch_exits=[])
     if route['status'] != 'ordinary':
         return report, (), ()
     report['execution_status'] = 'completed'
@@ -103,7 +110,7 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
     def may_execute(endpoint_id):
         return activation(endpoint_id).state == 'may_read'
 
-    issues, relations = [], []
+    issues, relations, activation_scopes = [], [], {}
     by_id = {e.endpoint_id: e for e in endpoints}
     by_node, maps = {}, {}
     for endpoint in endpoints:
@@ -151,6 +158,7 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
             source_participants=fact(source.participants), target_participants=fact(target.participants),
             source_conditions=fact(source.conditions), target_conditions=fact(target.conditions),
             source_may_read=source.event.may_read, target_may_read=target.event.may_read,
+            source_optional=source.optional, target_optional=target.optional,
             geometry=geometry, ordering=fact(ordering), **extra))
         return report['candidates'][-1]
 
@@ -195,11 +203,13 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                             issue('scope_exit_event_projection_pending', node, (a, b))
                         relations.append(DependencyRelation('ordinary:' + str(len(relations)), a, b,
                             'issue', 'issue', 'issue_order', 'same_execution' if same_execution else 'scope_boundary' if selectors else 'unresolved',
-                            'precise' if same_execution and not (may_execute(a) or may_execute(b)) else 'conservative',
+                            'precise' if same_execution and not (may_execute(a) or may_execute(b) or
+                                source_piece.optional or target_piece.optional) else 'conservative',
                             'ordinary_sequence_common_participants', conditions=(dict(
                                 participants=fact(box), frame=participation(source.node).frame,
                                 choices=fact(conditions),
                                 source_may_execute=may_execute(a), target_may_execute=may_execute(b),
+                                source_optional=source_piece.optional, target_optional=target_piece.optional,
                                 source_predicates=fact(source.node.context.predicates),
                                 target_predicates=fact(target.node.context.predicates),
                                 scope=node.source.node_id),), boundaries=selectors or ()))
@@ -313,7 +323,8 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
             state = NativeSummary()
         else:
             uncertain = (inherited_opaque or node.status == 'unknown_context' or node.kind == 'unsupported' or
-                         node.domain_fact is not None and node.domain_fact.classification not in ('uniform', 'participant_partition'))
+                         node.domain_fact is not None and node.domain_fact.classification not in ('uniform', 'participant_partition')
+                         and not _may_choice(node))
             own = leaf(node, uncertain)
             own = replace(own, opaque=own.opaque or uncertain)
             children = [(role, child, visit(child, uncertain)) for role, child in node.children]
@@ -321,14 +332,27 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                 arms = []
                 classification = node.domain_fact.classification if node.domain_fact else 'unresolved'
                 for role, child, summary in children:
-                    if classification == 'uniform' or node.execution_condition is not None:
+                    if _may_choice(node):
+                        members = [e.endpoint_id for e in endpoints
+                                   if e.node.occurrence[:len(child.occurrence)] == child.occurrence]
+                        branch = dict(scope=node.source.node_id, occurrence=list(node.occurrence), arm=role)
+                        for endpoint_id in members:
+                            activation_scopes.setdefault(endpoint_id, []).append(branch)
+                        report['branch_exits'].append(dict(**branch, endpoints=members,
+                            policy='may_effect_union_not_mandatory_overwrite',
+                            execution_condition=fact(node.execution_condition),
+                            predicates=fact(child.context.predicates)))
+                        summary = replace(summary, regional=optional_summary(summary.regional),
+                                          issue_state=optional_summary(summary.issue_state),
+                                          events=optional_summary(RegionalSummary(writers=summary.events)).writers)
+                    elif classification == 'uniform':
                         condition = Conditions(((node.source.node_id + ':' + str(node.occurrence), role == 'then'),))
                         qualified = qualify(RegionalSummary(writers=summary.events), condition).writers
                         summary = replace(summary, regional=qualify(summary.regional, condition),
                                           issue_state=qualify(summary.issue_state, condition), events=qualified)
                     arms.append(summary)
                 state = union(arms)
-                if classification == 'participant_partition':
+                if classification == 'participant_partition' or _may_choice(node):
                     # These arms can execute concurrently. Compare scoped effects,
                     # not just their last writes: another arm can observe an interim write.
                     for i, left in enumerate(arms):
@@ -337,13 +361,26 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
                                 for b in right.events:
                                     if a.event.mode == b.event.mode == 'read':
                                         continue
+                                    if _may_choice(node):
+                                        # Unknown decisions may differ across threads. Private
+                                        # instances (or a known single issuer) cannot alias across arms.
+                                        same_singleton = (a.participants == b.participants and
+                                            a.participants.box is not None and
+                                            all(hi-lo == 1 for lo, hi in a.participants.box.bounds))
+                                        if a.event.private and b.event.private or same_singleton:
+                                            continue
                                     related = overlap(a, b)
                                     if related is not None:
                                         kind = 'WAW' if a.event.mode == b.event.mode else 'RAW' if a.event.mode == 'write' else 'WAR'
-                                        candidate(a, b, kind, node, related.certainty, None,
+                                        row = candidate(a, b, kind, node, related.certainty, None,
                                                   iteration_scope='unresolved', selection='unordered_concurrent',
                                                   overlap=fact(related))
-                if classification not in ('uniform', 'participant_partition'):
+                                        if _may_choice(node):
+                                            row.update(event_projection='pending',
+                                                projection_reason='branch_cross_thread_order_unresolved')
+                                            issue('branch_cross_thread_order_unresolved', node,
+                                                  explanation='Arm decisions may differ across threads; no cross-arm order asserted.')
+                if classification not in ('uniform', 'participant_partition') and not _may_choice(node):
                     issue('execution_condition_projection_pending' if node.execution_condition is not None else
                           'participant_relation_activation_unresolved' if node.participation is not None
                           else 'branch_relation_activation_unresolved', node)
@@ -413,6 +450,13 @@ def analyze_ordinary(structure, endpoints, projection, scalar_accesses=()):
 
     visit(structure.normalized_root)
     relations.extend(synchronization.relations())
+    # Relations within an arm were built before its exit summary. Preserve their
+    # original predicates and state explicitly that they apply only if executed.
+    relations = [replace(r, conditions=(*r.conditions, dict(
+        execution_applicability='when_endpoints_execute',
+        source_branch_scopes=activation_scopes.get(r.source, []),
+        target_branch_scopes=activation_scopes.get(r.target, []))))
+        if r.source in activation_scopes or r.target in activation_scopes else r for r in relations]
     for identity, record in synchronization.records.items():
         if record['boundary_gaps']:
             issue('synchronization_scope_boundary_pending', by_id[identity].node, (identity,),
