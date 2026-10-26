@@ -205,13 +205,16 @@ def test_nested_weights_do_not_leak_to_siblings():
 
 
 @needs_tilelang
-@pytest.mark.parametrize('n,deferred',[(3,False),(32,True)])
-def test_inner_header_uses_exact_ancestor_not_representative(n,deferred):
+@pytest.mark.parametrize('n',[3,32])
+def test_inner_header_uses_exact_ancestor_not_representative(n):
     _,t=native();k,j,h=[t.Var(n,'int32') for n in ('k','j','h')];a=t.decl_buffer((1,),'float32')
     inner=t.For(h,0,j+1,t.ForKind.SERIAL,t.BufferStore(a,t.FloatImm('float32',1),[0]))
     result,report=run(t.For(k,0,8,t.ForKind.SERIAL,t.For(j,0,n,t.ForKind.SERIAL,inner),annotations={'tl_pipelined_num_stages':2}))
-    assert ('inner_serial_header_unresolved' in report['summary']['diagnostic_codes'])==deferred
-    if not deferred: assert len(result.instances)==6
+    from fractions import Fraction
+    assert 'inner_serial_header_unresolved' not in report['summary']['diagnostic_codes']
+    assert sum(Fraction(*i.cost_weight) for i in result.instances)==n*(n+1)//2
+    if n==3: assert len(result.instances)==6
+    else: assert all(i.bindings[0].actual_value is None for i in result.instances)
 
 
 def test_policy_is_not_silently_accepted_by_other_stages():
@@ -220,3 +223,76 @@ def test_policy_is_not_silently_accepted_by_other_stages():
     for stage in (None,'structure','workload','dependency'):
         with pytest.raises(ValueError,match='requires'):
             profile_request(KernelRequest('/missing/kernel.py','kernel'),stop_after=stage,pipeline_inner_loop_mode='full')
+
+
+@needs_tilelang
+def test_sibling_pipelines_keep_storage_and_scope_with_segments():
+    _,t=native(); a=t.decl_buffer((3,),'float32',scope='shared')
+    def loop(count):
+        k=t.Var('k','int32')
+        body=t.IfThenElse(k<2,t.BufferStore(a,t.FloatImm('float32',1),[k%3]),
+                          t.BufferStore(a,t.FloatImm('float32',2),[k%3]))
+        return t.For(k,0,count,t.ForKind.SERIAL,body,annotations={'tl_pipelined_num_stages':2})
+    result,report=run(t.SeqStmt([loop(5),t.Evaluate(a[0]),loop(7)]))
+    assert [n.kind for _,n in result.root.children]==['pipeline_segments','operation','pipeline_segments']
+    assert len(result.pipeline_scopes)==4
+    assert len({p.node_id for p in result.pipeline_scopes})==4
+    assert len({i.instance_id for i in result.instances})==len(result.instances)
+    assert not report['diagnostics']
+    assert len({a['storage_ref'] for op in report['operations'] for a in op['accesses']})==1
+    assert result.slot_regions and all(f.slot_count==3 for f in result.slot_regions)
+    assert all(p['plan'].boundary_policy=='sequential_segments_no_cross_segment_overlap' for p in result.segments)
+
+
+@needs_tilelang
+def test_pipeline_dependent_inner_counts_average_per_operation_only():
+    from fractions import Fraction
+    _,t=native();k,j=t.Var('k','int32'),t.Var('j','int32');a=t.decl_buffer((8,),'float32')
+    put=lambda n:t.BufferStore(a,t.FloatImm('float32',n),[0])
+    body=t.SeqStmt([put(1),t.For(j,0,k+1,t.ForKind.SERIAL,put(2)),put(3)])
+    stmt=t.For(k,0,8,t.ForKind.SERIAL,body,annotations={'tl_pipelined_num_stages':2})
+    result,report=run(stmt)
+    assert not report['diagnostics']
+    by_source={o.operation_id:[] for o in result.operations}
+    for instance in result.instances: by_source[instance.source_operation_id].append(instance)
+    assert [sum(Fraction(*i.cost_weight) for i in group) for group in by_source.values()]==[1,Fraction(9,2),1]
+    plan=[p['plan'] for p in result.multiplicity_plans if p['plan'].nonuniform][0]
+    assert (plan.minimum_occurrences,plan.maximum_occurrences)==(1,8)
+    assert len(plan.domains)==1 and plan.domains[0].variable.same_as(j)
+    assert all(i.bindings[0].actual_value is None for i in result.instances if i.bindings)
+    _,full=run(stmt,'full')
+    assert 'inner_serial_header_unresolved' in full['summary']['diagnostic_codes']
+
+
+@needs_tilelang
+def test_resolved_symbolic_pipeline_header_is_parameter_not_error():
+    from dataclasses import replace
+    _,t=native(); k,n=t.Var('k','int32'),t.Var('n','int32');a=t.decl_buffer((1,),'float32')
+    selected=select_branches(analyze_structure(t.For(k,0,8,t.ForKind.SERIAL,
+        t.BufferStore(a,t.FloatImm('float32',1),[0]),annotations={'tl_pipelined_num_stages':2})))
+    root=selected.normalized_root
+    root=replace(root,loop=replace(root.loop,extent=replace(root.loop.extent,value=n,status='symbolic')))
+    result=normalize_execution_structure(replace(selected,normalized_root=root))
+    assert result.parameter_domains
+    assert 'symbolic_loop_header' not in {d.code for d in result.diagnostics}
+
+
+@needs_tilelang
+def test_unresolved_structural_guard_is_not_an_exact_average():
+    from dataclasses import replace
+    _,t=native();k=t.Var('k','int32');a=t.decl_buffer((2,),'float32')
+    stmt=t.For(k,0,8,t.ForKind.SERIAL,t.IfThenElse(k%2==0,
+        t.BufferStore(a,t.FloatImm('float32',1),[0]),
+        t.BufferStore(a,t.FloatImm('float32',2),[1])),annotations={'tl_pipelined_num_stages':2})
+    selected=select_branches(analyze_structure(stmt))
+    def obscure(n):
+        n=replace(n,children=tuple((r,obscure(c)) for r,c in n.children))
+        if n.execution_condition:
+            n=replace(n,execution_condition=replace(n.execution_condition,
+                condition=replace(n.execution_condition.condition,value=None,status='unresolved')))
+        return n
+    result=normalize_execution_structure(replace(selected,normalized_root=obscure(selected.normalized_root)))
+    stores={o.operation_id for o in result.operations if o.site.kind=='store'}
+    plans=[p['plan'] for p in result.multiplicity_plans if p['source_operation_id'] in stores]
+    assert len(plans)==2
+    assert all(p.mean_occurrences is None and p.status=='unresolved' for p in plans)

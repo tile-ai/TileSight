@@ -530,3 +530,485 @@ Pipeline scopes comprise 31 identified ordinary scopes and two deferred scopes.
 The remaining diagnostics were recorded without extending the implementation
 scope or applying post-scan fixes. Workload and dependency passes still consume
 the selected source structure independently; P1 does not replace workload input.
+
+
+## P1 follow-up: contiguous Pipeline iteration segments (plan)
+
+Scope: transform coordinate guards that select contiguous ranges of one explicit
+ordinary Pipeline into sequential Pipeline segments. Do not add a loop-state
+resolver. Structure/selection remain the source of expression and range facts;
+WS conversion, runtime-state gaps, P2/P3 and the default latency path stay frozen.
+
+### Current-stage ordering
+
+The agreed semantic order is:
+
+1. Group iterations into contiguous intervals using already-resolved conditions
+   on the original Pipeline coordinate.
+2. Within those groups, identify cyclic/multiversion buffer access structures
+   from storage/view identity, access regions and their coordinate expressions.
+   Reuse structure-owned expression attribution; do not introduce another
+   loop-state resolver. A segmentation boundary is not a buffer-lifetime boundary.
+
+Modulo/alternating branches remain available to the second step; they are not
+reordered into consecutive runs of their individual arms. Buffer identification
+does not itself establish data readiness, slot-release order or barrier handoff;
+those remain dependency-analysis responsibilities. Original loop identity,
+coordinates and physical buffers must survive both steps, including cross-segment
+state. Existing full/cap16 inner-serial instance planning is separate from this
+semantic grouping and does not determine a buffer's reuse period.
+
+The least-common-multiple alternative is a research draft in
+[Open questions](#open-questions), not part of the implementation commitment for
+this stage. This paragraph defined the original implementation scope; implementation and
+acceptance results are recorded in the milestone below.
+
+### Planned implementation boundaries
+
+1. Introduce `pipeline_segments.py` beside the existing serial-instance helper.
+   Inspect captured ExecutionConditionFact values inside one ordinary Pipeline.
+   Simplify using captured ranges; do not query definitions, simulate values or
+   specialize the Pipeline coordinate. Initially support integer affine comparisons
+   against constant thresholds and Boolean combinations (including singleton
+   equality/complement ranges). Leave modulo/alternating, unresolved, mixed-thread
+   or other-coordinate predicates outside interval grouping; retain their guarded
+   structure and access facts for subsequent analysis.
+2. Collect all supported cut points across the body, using a common partition
+   rather than splitting each branch independently. Do not descend into WS or
+   another Pipeline. Preserve source order and unconditional operations in every
+   segment. A retained unsupported guard does not authorize selecting one arm.
+3. Clip each consecutive interval to the original [minimum, minimum+extent).
+   Keep symbolic endpoints (e.g. bx+1) as expressions; omit only intervals proved
+   empty. Preserve the original Pipeline variable and coordinates. No coordinate
+   renumbering, state reset, new allocation, or barrier reinitialization occurs.
+   Record segment identity, symbolic domain, branch choices and parent Pipeline.
+   Emit extent=Max(0,end-start); symbolic segments may be empty for some CTA
+   bindings. Prove branch choices on the nonempty segment domain, never infer
+   nonemptiness from failure to prove emptiness. Integer affine cuts use exact
+   floor/ceiling division, including negative coefficients and strict comparisons.
+4. Within each segment select only arms whose supported predicate is constant
+   over that entire interval. Keep excluded source mappings. Then apply existing
+   full/cap16 conversion to internal serial loops. Representative indices never
+   enter guard/interval arithmetic. Conditions depending on expanded inner-loop
+   coordinates remain pending in this milestone unless already simplified away
+   by captured range facts.
+5. Extend target/instance identity with segment identity, separately from exact
+   or representative inner-serial bindings. Keep source operations unchanged and
+   shared across segment instances. Pipeline iteration count is not an instance
+   cost multiplier. Parametric segment loop bounds remain explicit output facts.
+6. Emit a sequence of Pipeline segment nodes and an explicit boundary-policy
+   record: `sequential_segments_no_cross_segment_overlap`. This is a timing
+   approximation for future composition, not a compiler transformation or a
+   proof of independent segment state. Cross-segment values, physical slots and
+   barrier generations must be carried by later consumers; P1 does not infer
+   those relations or advertise Program readiness.
+7. Distinguish a resolved symbolic Pipeline/outer-loop header from an unresolved
+   structure expression. A symbolic value is a valid parametric domain, reported
+   as awaiting contextual binding rather than a P1 parsing failure. Preserve
+   unresolved upstream diagnostics (e.g. TopK local-state trip counts). Genuine
+   inability to bind an internal serial expansion stays a local P1 diagnostic.
+8. Reports expose segment domains, decisions, source mappings and approximation
+   policy in JSON/Markdown/HTML. Tests cover nonzero minima, empty/clipped segments,
+   symbolic extents, several adjacent independent guards, nested Boolean guards,
+   identical source operations in multiple segments, inner serial expansion and
+   weights, retained modulo/runtime/thread guards and unchanged WS. Check the
+   selected source artifact remains byte-for-byte unchanged.
+9. Review this plan before implementation, review code after implementation.
+   Validate native tests, four primary examples and their unchanged model outputs,
+   targeted Paged Prefill/Varlen cases, then scan P1 on the frozen catalog. Audit
+   complete source/instance/segment accounting. Record scan findings without
+   follow-up fixes during acceptance; discuss new semantic cases separately.
+
+
+Plan review: independently accepted after clarifying nonnegative symbolic segment
+counts and exact integer cut arithmetic. The pinned Program builder accepts
+`loop(trips: int | FromWorkGroup)`, not a TIR expression. P1 preserves symbolic
+segment domains; later emission must bind concrete counts per work group before
+calling analyze. Existing emit.py already supports WorkUnits/WorkGroup in the
+legacy full-model path. This P1 milestone does not claim that wiring is complete.
+
+## Open questions
+
+### Draft: a common-period body for periodic control and buffer reuse
+
+Status: exploratory; not approved for implementation in the current stage.
+
+Instead of carrying periodic alternatives through dependency analysis, a future
+normalization could form one repeated body containing P original iterations,
+where P is the least common multiple of relevant structural periods. These are
+periods of operation selection, slot selection and synchronization phase patterns,
+not arbitrary loop trip counts and not periods of computed tensor values.
+
+For example, slot selection `k % 2` and an operation choice based on `k % 3`
+have a combined period of 6. The candidate representation has an outer coordinate
+q and six positions with original coordinates `k = start + 6*q + r`, r=0..5.
+Dependencies between original adjacent iterations become either within-body
+relations or cross-q relations at the last position. State remains continuous;
+the transformation does not initialize buffers or barriers again at each group.
+
+Open requirements before this can become an implementation plan:
+
+- Determine structural periods from resolved expressions and access/synchronization
+  facts. Include phase periods: `(k // 2) % 2` has period 4, even if slot selection
+  itself has period 2. A repeated slot does not prove a complete protocol period.
+- Preserve original offsets, address expressions, data versions, outstanding
+  synchronization state and cross-group dependency distances. Tensor contents
+  need not repeat for the structural pattern to repeat.
+- Handle the original minimum, complete periods, and residual iterations without
+  dropping or duplicating operations. Account for initialization and finalization
+  exactly once at their original scope.
+- Bound representation growth when periods have a large least common multiple.
+  Do not silently truncate a true period to 16. The existing full/cap16 policy
+  for inner serial cost representation is not a substitute for periodic semantics.
+- Keep nonperiodic threshold changes separate. A condition such as `k < 128`
+  defines contiguous intervals, not a period of 128. One possible future design
+  is interval grouping followed by common-period normalization within each group;
+  its backend consumption and timing behavior still require validation.
+
+Current decision: perform contiguous-coordinate grouping first, then identify
+cyclic buffer structures. Record this common-period alternative for later study;
+do not implement LCM expansion, change the current slot model, or claim improved
+latency accuracy on the basis of this draft.
+
+
+### Open question: periodic operation selection without buffer-slot selection
+
+Retain periodic branches that select different operations rather than buffer
+slots as an explicit open question. Do not choose one arm or serialize all arms.
+The common-period draft above remains a candidate, not an implementation decision.
+
+### Discussion update: slot regions and nonuniform inner-loop work
+
+For cyclic-buffer identification, first select accesses attributed to the target
+loop. For a candidate period, compare the accessed regions for different residues
+using storage/view identity and symbolic coordinates. Disjoint regions distinguish
+slots; identify periodic reuse separately from a moving address range. Preserve
+the original address relation for P2. Slot identification alone adds no readiness
+or release dependency.
+
+The agreed workload approximation averages each operation separately over the
+applicable Pipeline segment; original ordered domains remain available for later
+work-valued sums. P1 implements aggregation plans, not workload/timing binding.
+cap16 can plan an inner count k+1 using finite-domain maximum representatives and
+joint mean occurrence weights; full mode does not silently average that domain.
+The report distinguishes occurrence-count nonuniformity from uncomputed FLOPs or
+bytes. Original addresses and synchronization state remain symbolic and unscaled.
+
+
+## P1 implementation milestone: segments, slot facts and averaged multiplicity
+
+Status: plan and implementation independently reviewed; catalog acceptance completed, findings recorded.
+This section supersedes the earlier statement that variable iteration costs have
+no selected policy. The agreed policy is per-operation average work, never one
+aggregate cost for a whole Pipeline. P2/P3 and default model emission stay frozen.
+
+### Products and ownership
+
+- Keep the source SelectedStructureResult, operation inventory, workload facts,
+  buffer identities and access expressions immutable.
+- Add immutable PipelineSegment records: source loop identity, original variable,
+  clipped symbolic domain, branch decisions, target scope identity and sequential
+  boundary approximation. Multiple sibling Pipelines remain distinct in their
+  original Sequence; nested Pipelines remain explicitly deferred.
+- Add parameter-domain records for resolved symbolic bounds, distinct from actual
+  unresolved input/state. Contextual binding remains a later consumer obligation.
+- Add buffer-slot facts keyed by storage/view and source access, with the original
+  coordinate expression, period, residue-to-region map and disjointness/reuse
+  outcome. Do not invent readiness, release, barriers or allocation changes.
+- Add per-operation multiplicity plans and nonuniformity records: original loop
+  domains, exact or averaged multiplicity, representative weights, applicable
+  coordinate bindings, and approximation notes. Do not apply these weights to
+  source workload or physical storage. No Pipeline trip count is multiplied into
+  its single-iteration cost. Downstream workload/timing consumers remain unchanged.
+
+### Implementation sequence
+
+1. Implement contiguous segmentation and parameter-domain reporting using the
+   preceding reviewed affine-cut plan. Simplify only captured expressions/ranges.
+   Preserve source provenance and carry segment identity through every target ID.
+   Non-buffer periodic branches stay open; no new arm-selection policy is added.
+2. Identify cyclic slot accesses using existing access descriptions. Support
+   resolved periodic slot coordinates and verify same-storage disjoint residue
+   regions and return to the same regions after the candidate period. Moving
+   regions such as S[k] are not rings. Unknown region separation remains a local
+   finding, not a kernel-wide gate. Preserve aliases/strides in comparisons.
+3. Extend internal serial planning with per-operation averaged multiplicities.
+   Exact full expansion remains exact where finite headers bind. For compressed
+   ancestors and Pipeline-dependent inner counts, retain symbolic per-operation
+   counts and recursively sum over inner domains, averaging over the applicable
+   Pipeline segment. Operations outside an inner loop do not receive its factor.
+   Record zero domains separately (no division by zero). Use exact rational
+   weights for numeric results; symbolic weights retain explicit binding needs.
+   cap16 representatives express operation costs, never fabricated address values.
+   Each source operation's sum of target weights must equal its planned average
+   occurrence count. Do not collapse different resource/operation kinds.
+4. Extend JSON/Markdown/HTML reports through the existing detached projection.
+   Show source facts, normalization decisions, per-operation mean work factors,
+   nonuniform iteration metadata and deferred downstream binding separately.
+   A workload average does not assert an error bound or average measured latency.
+
+### File layout
+
+Keep contracts.py and execution_structure.py as products/orchestration;
+add pipeline_segments.py (interval arithmetic), slot_regions.py (slot facts),
+and multiplicities.py (symbolic repetition/averages) alongside loop_instances.py.
+Reporting remains in reporting.py. Helpers consume structure-owned expressions;
+no second definition resolver and no imports from the old dependency engine.
+
+### Acceptance and review
+
+Review this plan before implementation and the combined code before catalog scan.
+Native tests cover affine cuts, symbolic/empty domains, sibling Pipelines with
+shared buffers and identical variable names, cross-segment source identity,
+cap16/full, nested serial nonuniform counts, per-operation conservation, slot
+reuse versus moving regions, and unchanged WS deferral. Existing four primary
+examples must preserve default model results; test the new P1 reports separately.
+Then run an Abs smoke test and the frozen 273-case P1 catalog on tileops-jp.
+Compare against 185 complete / 67 limited / 21 entry failures and source inventory
+conservation. P1 success is not end-to-end latency. Acceptance records remaining
+findings without additional fixes; discuss further semantic changes with the user.
+
+
+### Review refinement: representative counts and work-valued averages
+
+For cap16 with nonuniform internal extent, choose R=min(16, maximum nonnegative
+extent over the applicable finite averaging domain), with R=0 for an empty domain.
+A representative is a cost-layout position, never an actual source coordinate.
+If the maximum cannot yet be bound, retain a symbolic plan requiring contextual
+binding rather than inventing a numeric count. Full mode remains exact: it must
+not silently invoke averaged compression when a header cannot be specialized.
+
+Average occurrence count alone suffices only for coordinate-invariant per-operation
+work. Preserve, per source operation, its single-invocation workload reference and
+the ordered sum/average domains. Future cost binding evaluates sum(work_at_coordinate)
+before averaging; it must not use mean(count)*work_at_arbitrary_representative.
+P1 reports numeric multiplicity when available and separately reports cost binding
+as not_run. Tensor addresses, slots, dependency distances and barrier contributions
+are not scaled by these work weights. Runtime/unresolved domains retain local gaps.
+
+Slot residue maps merge equal physical regions before counting slots: S[(2*k)%4]
+has two distinct regions, not four. Verify return after the registered period and
+disjointness of distinct regions. Remaining runtime/periodic alternatives retain
+guards in work-domain plans; their arms are not unconditionally summed as an exact
+mean. Tests include A; inner B(j); C, checking only B receives the inner domain.
+Reports call these execution-multiplicity/aggregation plans, not computed mean
+FLOPs or bytes. P1 never claims downstream cost binding has run.
+
+Independent plan review approved the refined milestone before implementation.
+Joint nested sums use one Pipeline denominator; no product of independent means.
+
+
+### Implemented products and pre-scan validation (2026-10-26)
+
+The P1 follow-up is implemented in pipeline_segments.py, slot_regions.py and
+multiplicities.py, orchestrated by execution_structure.py. Reports use the
+`tilesight-execution-structure/v3` schema and expose segments, parameter domains,
+slot facts and per-operation aggregation plans. The report separately counts slot
+and aggregation statuses; no all-gaps-clear admission gate was introduced.
+
+Native validation passed 53 tests for P1/helpers/integration and 29 tests for
+public entry, examples and scan infrastructure. Four primary examples plus the
+additional Pipelined GEMM generated both model and P1 reports. Model estimates and
+source-coverage payloads matched the previous baseline exactly: GEMM and Pipelined
+GEMM 1399.525954538329 us, GQA 448.3431869327951 us, GELU 67.9701942857143 us,
+and Sum 36.0492 us. Abs completed the P1 catalog smoke test without diagnostics.
+
+The frozen acceptance checkout is
+`/data/home/ang.gao/development/p1-followup-20261026-r1/repo` and the 273-case scan
+is recorded in `full-p1` beside it. TileSight remains 75428c41 and TileOps remains
+ec7637d9. Acceptance inspects source inventory conservation, operation ownership,
+unique occurrence identities, representative weights, slot records and frozen
+code hashes. No product changes are made during the acceptance scan.
+
+
+### Full-catalog acceptance and remaining findings
+
+The 273-case CPU-only P1 scan completed in 920.88 seconds. Results:
+
+| Result | Previous | Current |
+| --- | ---: | ---: |
+| P1 structural completion without diagnostics | 185 | 187 |
+| P1 structural completion with diagnostics | 67 | 65 |
+| Entry/capture not completed | 21 | 21 |
+| Report generation failures | 0 | 0 |
+
+The same 252 case IDs completed; no new entry/capture failures occurred. Independent
+acceptance-script checks found zero errors: 11,685 immutable source operations,
+12,747 unique target instances, target ownership, average weight conservation,
+slot accounting, all five unchanged example model payloads and frozen file hashes.
+These are P1 results, not complete dependency or latency coverage.
+
+Two cases changed from limited to complete: attention-nsa-selected-s8192-h16-d128
+and unmapped-gqa-general-prefill-8192. The catalog exercised eight segment records
+across NSA Selected, three Paged Prefill variants and Varlen; eleven parameter-domain
+records were retained. No slot facts or nonuniform occurrence plans were produced
+by this catalog's current ordinary-Pipeline subset. Those features are verified by
+native synthetic tests, not claimed demonstrated by this catalog. WS remains deferred.
+
+Remaining structural diagnostic case counts overlap: 30 guarded projections,
+27 marked WS deferrals, 9 candidate WS deferrals, and one unresolved symbolic header
+(topk-selector). Seven previously reported symbolic-header cases now preserve valid
+parameterized domains; contextual binding is still a downstream obligation.
+
+The separate aggregation ledger contains 881 resolved and 497 unresolved plans:
+
+| Reason | Plans | Cases | Follow-up ownership |
+| --- | ---: | ---: | --- |
+| contextual_binding_required | 487 | 6 | Bind CTA/outer context before consuming costs |
+| structural_guard_unresolved | 3 | 1 | Retained condition in gdn-prefill-group-transition-summary-bthd-tl-s8192 |
+| unresolved_domain_expression | 7 | 1 | Existing domain gap in grouped-gemm-nt-m8192-g8 |
+
+The six contextual cases are NSA TopK, Paged Prefill FP8/Plain/Rope, Varlen and
+General GQA Prefill. A complete P1 structure can still have explicitly pending
+aggregation binding; consumers must inspect these plans, not assume a complete
+structure means costs are ready. No product fixes were made after this scan.
+
+Evidence stays beside the frozen remote checkout: full-p1/coverage.json,
+full-p1/run.json, audit.json and findings.json. Detailed case reports remain scan
+artifacts rather than duplicated repository documentation.
+
+
+### Follow-up: numerical branch selection and representative CTA context
+
+The selection pass distinguishes coordinates that determine a condition value
+from coordinates used only to address unknown tensor data. For example,
+`k % 3 == 0` retains its execution domain, whereas `scores[k] < scores[k+1]`
+uses the documented first-arm scenario when the scores are unavailable.
+Stored index values are data too. The comparison reads, selected updates and
+unconditional synchronization remain represented; this is an assumption about
+an execution path, not a simulation of the numerical algorithm or a worst-case
+latency guarantee.
+
+Expression queries retain their existing value, status, references and access
+provenance. Additional value-provenance fields support selection without
+removing address evidence required by other passes. Resolved scalar aliases and
+supplied contents propagate their actual coordinate dependence. Unknown private
+state, unknown calls, and unresolved address expressions retain their specific
+limitations. Load predicates retain their own coordinate dependence.
+
+P1 additionally chooses one representative CTA within the physical launch domain.
+CTA-only path conditions are accumulated in structural order, preferring a
+feasible first arm. A proven-infeasible arm is excluded; an unknown condition is
+not interpreted as infeasible. All selected conditions share one CTA assignment,
+with the smallest linear index in x-fastest order. The selection pass is rerun
+once with that explicit context, and all subsequent P1 queries, loop headers,
+access descriptions and workload references use the same binding. Temporal and
+thread coordinates remain symbolic. The source IR and launch geometry remain
+available unchanged.
+
+The report records the selected CTA coordinates, linear index, path choices,
+search limitations and possible inter-CTA path or workload variation. This
+representative is neither the heaviest CTA nor a proven latency upper bound.
+WS conversion and P2/P3 emission remain outside this change.
+
+Validation order: independent design review; targeted native tests and code
+review; four primary examples plus the plain pipelined GEMM; Abs smoke; a new
+frozen full-catalog P1 scan. Preserve the preceding scan. Summarize full-scan
+findings without applying unreviewed follow-up fixes.
+
+
+#### Follow-up validation (2026-10-26)
+
+Independent design and code reviews approved the change after correcting
+representative-CTA range validation and preservation of caller-specified CTA
+bindings. Unknown CTA conditions retain the original parameterized P1 structure
+and local diagnostics; they do not block unrelated Pipeline scopes.
+
+Native targeted validation passed 211 tests. The previous test assertion that
+required an obsolete dependency diagnostic was replaced with semantic checks:
+coordinate-guarded arms remain alternatives, no store-to-store edge serializes
+opposite arms, and condition-to-arm issue order remains permitted. The old
+assertion failure was separately reproduced on the preceding snapshot.
+
+GEMM, plain pipelined GEMM, GQA, GELU and Sum all generated complete model report
+bundles. Their estimate and source-coverage payloads exactly match the preceding
+snapshot. P1 reports were also generated for all five; WS remains deferred by
+the current scope. No GPU execution or NCU collection was performed.
+
+The three-case smoke run completed in 32.51 seconds:
+
+| Case | P1 result | Relevant observation |
+| --- | --- | --- |
+| Abs | Complete | Representative CTA 0; no P1 diagnostics |
+| GDN group-transition summary | Complete | Both CTA-only guards consistently select CTA 0; 46 resolved multiplicity plans |
+| NSA TopK | Completed with diagnostics | Eight numerical conditions choose the first arm; all 128 expanded Pipeline-internal guarded nodes are removed |
+
+NSA TopK retains one **external** mixed CTA/data condition,
+`(i_t + 1) // 32 == 0 or logsum[i] <= 0`. Its value remains unresolved, so the
+representative CTA is not asserted and 147 multiplicity plans retain their
+context-binding limitations. This is recorded separately from the repaired
+compare-and-swap conditions; it has not been patched during acceptance.
+
+A fresh 273-case scan was launched from the frozen checkout at
+`/data/home/ang.gao/development/p1-selection-20261026-r3/repo`, writing to
+`/data/home/ang.gao/development/p1-selection-20261026-r3/full-p1`.
+The prior `p1-followup-20261026-r1/full-p1` results remain unchanged.
+
+
+#### Full-catalog follow-up results
+
+The 273-case P1 scan finished successfully. The worker wall time was 873.99 s
+(the coverage runner recorded 864.45 s). This validates the execution-structure
+stage only; it is not a kernel-latency coverage claim.
+
+| Outcome | Previous snapshot | Current snapshot |
+| --- | ---: | ---: |
+| P1 completed without diagnostics | 187 | 192 |
+| P1 completed with diagnostics | 65 | 60 |
+| Entry/capture did not complete | 21 | 21 |
+| Report generation failures | 0 | 0 |
+
+All previous 252 P1 reports were retained. No case changed from an entry/capture
+success to a failure. The five cases that became complete are:
+
+- `attention-varlen-s8192`
+- `avg_pool1d_kernel-explicit-f16`
+- `gdn-prefill-group-transition-summary-bthd-tl-s8192`
+- `gdn-prefill-grouped-replay-bthd-tl-s8192`
+- `moe-contiguous-gather-aligned`
+
+The ordinary Pipeline target trees now contain zero retained `guarded_group`
+nodes inside Pipeline scopes. This does not claim complete P2 dependency or cost
+coverage. There are still 120 external guarded nodes across 25 cases. Marked WS
+and candidate WS remain deferred in 27 and 9 cases, respectively.
+
+Representative CTA selection succeeded in 246 catalog cases. In particular,
+`avg_pool1d_kernel-explicit-f16` selects CTA 1, demonstrating that the policy does
+not always choose zero. The six cases with unresolved CTA path conditions keep
+the original parameterized structure and a local diagnostic:
+
+- `attention-nsa-compress-s8192-h16-d128`
+- `attention-nsa-topk-s8192-h16-d128`
+- `attention-paged-prefill-fp8-q8192-cache8192`
+- `attention-paged-prefill-plain-q8192-cache8192`
+- `attention-paged-prefill-rope_append-q8192-cache8192`
+- `grouped-gemm-nt-m8192-g8`
+
+The independent audit verified 148 frozen implementation fingerprints, 317
+upstream source fingerprints, target-instance ownership, and representative CTA
+consistency (246 catalog reports plus five example reports). The catalog text
+has a recorded CRLF/LF-only difference between checkouts; normalized contents are
+identical. All five default-model examples retain identical estimate and
+source-coverage payloads.
+
+The complete audit is **not yet accepted** because six generated CUDA source
+hash differences remain unreviewed:
+
+- `attention-bwd-f16-s8192-h16-kv16`
+- `attention-bwd-f16-s8192-h16-kv4`
+- `attention-dsa-basic-decode-q1-k8192`
+- `gdn-bwd-parallel-tl-s8192`
+- `gdn-dh-recurrence-bwd-tl-s8192`
+- `gdn-prefill-dense-group-start-scan-bthd-tl-s8192`
+
+These are tracked separately from P1 parsing outcomes. Original/planned IR
+checks did not change. An additional GroupConv CUDA hash difference was reviewed:
+both code versions reproduce both CUDA variants; the sole extra guard is
+redundant within the recorded launch and iteration bounds. Its reproduction,
+text diff and bounded check are stored in `source-hash-review.json`. The six
+unreviewed cases are not covered by that case-specific finding. No product or
+compiler fixes were made after the full scan started.
+
+Full evidence remains under `p1-selection-20261026-r3`: `audit.json`, `audit.log`,
+`full-p1/coverage.json`, `full-p1/run.json`, `final-tests.log`, example reports and
+`source-hash-review.json`.

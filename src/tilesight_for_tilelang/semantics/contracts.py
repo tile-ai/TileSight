@@ -148,6 +148,11 @@ class QueryResult:
     coordinate_ids: Tuple[str, ...] = ()
     attribution_complete: bool = False
     attribution_reasons: Tuple[str, ...] = ()
+    # Value provenance excludes coordinates used only to address opaque data.
+    # The original provenance above remains available to access consumers.
+    value_coordinate_ids: Tuple[str, ...] = ()
+    value_attribution_complete: bool = False
+    value_attribution_reasons: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -557,6 +562,7 @@ class SelectedStructureResult(StructureResult):
     policy: str = 'first'
     exclusions: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
     normalization_projection: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
+    coordinate_bindings: Tuple[Tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)

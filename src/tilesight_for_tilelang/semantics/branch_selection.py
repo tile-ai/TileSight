@@ -62,7 +62,12 @@ class SelectionQueries(StructureQuerySession):
         self.exclusions.extend((n.source, occurrence, reason) for n in walk_structure(node))
 
     def attribution(self, condition):
-        return self._results[condition.query_ref]
+        result = self._results[condition.query_ref]
+        # Selection consumes value provenance. Query logs keep the full access
+        # provenance for workload/dependency consumers and for audit.
+        return replace(result, coordinate_ids=result.value_coordinate_ids,
+                       attribution_complete=result.value_attribution_complete,
+                       attribution_reasons=result.value_attribution_reasons)
 
     def coordinate_kinds(self, condition):
         return tuple(sorted({self.coordinates[c].kind for c in self.attribution(condition).coordinate_ids}))
@@ -106,7 +111,7 @@ class SelectionQueries(StructureQuerySession):
         return ContextNode('evaluate', node.source, occurrence, snapshot, syntax=syntax)
 
 
-def select_branches(structure, *, policy='first'):
+def select_branches(structure, *, policy='first', coordinate_bindings=()):
     if policy != 'first':
         raise ValueError('only explicit first-arm scenario selection is supported')
     if isinstance(structure, SelectedStructureResult):
@@ -115,6 +120,17 @@ def select_branches(structure, *, policy='first'):
         raise ValueError('branch selection requires the structure query inventory')
     session = SelectionQueries(structure)
     context = restore_expressions(structure.normalized_root.context.expressions)
+    coordinates = {c.symbol_id: c for c in session.index.coordinates}
+    symbols = {s.symbol_id: s for s in session.index.symbols}
+    if len(dict(coordinate_bindings)) != len(coordinate_bindings):
+        raise ValueError('duplicate representative coordinate binding')
+    for symbol_id, value in coordinate_bindings:
+        coordinate = coordinates.get(symbol_id)
+        if coordinate is None or coordinate.kind != 'cta' or type(value) is not int:
+            raise ValueError('representative bindings require CTA symbol IDs and integer values')
+        from tilelang import tvm
+        variable = symbols[symbol_id].variable
+        context.fixed_coordinates[variable] = tvm.tirx.IntImm(variable.dtype, value)
     root = normalize_context(structure.raw_root, context, queries=session)
     product = assemble_structure(structure.raw_root, root, session.finish(),
                                  excluded_sources=(s for s, _, _ in session.exclusions))
@@ -125,6 +141,7 @@ def select_branches(structure, *, policy='first'):
     return SelectedStructureResult(**{f.name: getattr(product, f.name) for f in fields(StructureResult)},
                                    original=structure, selections=tuple(session.selections), policy=policy,
                                    exclusions=tuple(session.exclusions),
+                                   coordinate_bindings=tuple(coordinate_bindings),
                                    normalization_projection=tuple((s, o, d) for o, (s, d) in session.projection.items()))
 
 
@@ -166,12 +183,15 @@ def branch_selection_report(result):
     report['participation_issues'] = participation_issues
     report['context_issues'] = context_issues
     report['notice'] = ('Only established coordinate-independent ordinary branches use the first arm. '
+                        'Coordinates used only to address unknown tensor data do not select an execution domain; '
+                        'such numerical conditions assume the first arm without evaluating tensor values. '
                         'Loop/CTA/mixed or incompletely attributed conditions retain guarded alternatives. '
                         'This is a selected scenario, '
                         'not a worst-case estimate. Thread/WS domains are preserved as participation '
                         'constraints, not residual control branches. Overall coverage includes unresolved '
                         'participation and context; control selection is reported separately.')
     report['query_scenario'] = dict(
+        coordinate_bindings=[dict(symbol_id=s, value=v) for s, v in result.coordinate_bindings],
         domains=[dict(domain=d, parent=p) for d, p in result.queries.index.scenario.domains],
         occurrences=[dict(occurrence=list(o), domain=d) for o, d in result.queries.index.scenario.occurrences])
     report['identity_policy'] = ('Source/use/reference IDs are shared with the original artifact. '

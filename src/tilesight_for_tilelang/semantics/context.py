@@ -100,6 +100,9 @@ class ExpressionContext:
         self.data_buffers: set = set()
         self.writes: set = set()
         self.definitions: Dict[Any, Any] = {}
+        # Explicit representative execution context, distinct from lexical
+        # bindings and from still-symbolic temporal/thread coordinates.
+        self.fixed_coordinates: Dict[Any, Any] = {}
 
     def bind_range(self, var: Any, bounds: Any) -> None:
         self.analyzer.bind(var, bounds)
@@ -108,6 +111,7 @@ class ExpressionContext:
     def fork(self, *, range_overrides=None) -> "ExpressionContext":
         child = ExpressionContext({})
         child.vmap = dict(self.vmap)
+        child.fixed_coordinates = dict(self.fixed_coordinates)
         child.loads = dict(self.loads)
         child.contents = dict(self.contents)
         child.content_views = dict(self.content_views)
@@ -374,7 +378,8 @@ class ExpressionContext:
             return None
 
         for _ in range(8):  # let chains and loop counters may refer to each other
-            new = tirx.stmt_functor.substitute(expr, self.vmap) if self.vmap else expr
+            substitutions = {**self.vmap, **self.fixed_coordinates}
+            new = tirx.stmt_functor.substitute(expr, substitutions) if substitutions else expr
             new = tirx.stmt_functor.ir_transform(tirx.Evaluate(new), None, post, ["tirx.BufferLoad"]).value
             # Raise outside TVM callbacks to preserve product refusal codes.
             if invalid:

@@ -23,6 +23,8 @@ class ExecutionNode:
     stages: int | None = None
     original: Any = field(default=None, repr=False, compare=False)
     pipeline_id: str | None = None
+    segment_id: str | None = None
+    effective_domain: Any = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,11 @@ class ExecutionStructure:
     expansions: tuple = ()
     pipeline_scopes: tuple = ()
     inner_loop_mode: str = 'cap16'
+    segments: tuple = ()
+    parameter_domains: tuple = ()
+    slot_regions: tuple = ()
+    multiplicity_plans: tuple = ()
+    representative_cta: Any = None
 
     @property
     def coverage_status(self):
@@ -72,8 +79,10 @@ class OperationInstance:
     owner: str
     pipeline_id: str | None
     bindings: tuple = ()
-    cost_weight: tuple = (1, 1)
+    cost_weight: tuple | None = (1, 1)
     disposition: str = 'retained'
+    segment_id: str | None = None
+    aggregation_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,3 +103,18 @@ class PipelineScope:
     source: str
     status: str
     projection_readiness: str = 'not_analyzed'
+
+
+@dataclass(frozen=True)
+class RepresentativeCta:
+    status: str  # chosen | not_applicable | unresolved | empty
+    reason: str = ''
+    grid: tuple = ()
+    coordinates: tuple = ()
+    linear_id: int | None = None
+    coordinate_bindings: tuple = ()  # stable query symbol ID -> integer
+    conditions: tuple = ()
+    may_vary_by_cta: bool = False
+    evaluations: int = 0
+    evaluation_limit: int = 200_000
+    policy: str = 'first_feasible_arm_then_smallest_linear_cta_x_fastest'

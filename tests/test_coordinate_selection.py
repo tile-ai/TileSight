@@ -70,7 +70,7 @@ def test_incomplete_leaf_is_not_a_first_arm_scenario(leaf):
 
 
 @pytest.mark.parametrize('indexed', [False, True])
-def test_declared_input_content_keeps_index_coordinates(indexed):
+def test_declared_input_content_keeps_address_but_not_value_coordinates(indexed):
     t, Context, select = setup()
     tx = t.Var('tx', 'int32')
     axis = t.IterVar(None, tx, t.IterVar.ThreadIndex, 'threadIdx.x')
@@ -81,7 +81,11 @@ def test_declared_input_content_keeps_index_coordinates(indexed):
         t.IfThenElse(a[tx if indexed else 0] > 0, t.Evaluate(1), t.Evaluate(2))), context)
     choice = chosen.selections[0]
     assert choice.attribution_complete
-    assert choice.basis == ('thread_domain' if indexed else 'assumed_first')
+    assert choice.basis == 'assumed_first'
+    query = next(r for r in chosen.queries.results if r.request.use_id == choice.condition_use)
+    assert bool(query.coordinate_ids) == indexed
+    assert not query.value_coordinate_ids
+    assert query.value_attribution_complete
 
 
 def test_selected_join_does_not_reintroduce_dead_loop_dependence():
@@ -176,6 +180,7 @@ def test_thread_coordinate_does_not_hide_incomplete_free_operand():
 
 def test_guarded_alternatives_never_become_sequence_edges():
     from tilesight_for_tilelang.semantics.dependency_pass import analyze_dependencies, dependency_report
+    from tilesight_for_tilelang.semantics.structure_pass import walk_structure
     t, Context, select = setup()
     k = t.Var('k', 'int32')
     s = t.decl_buffer((1,), 'int32', scope='shared')
@@ -183,8 +188,143 @@ def test_guarded_alternatives_never_become_sequence_edges():
         t.IfThenElse(k % 2 == 0, t.BufferStore(s, 1, [0]), t.BufferStore(s, 2, [0]))))
     result = analyze_dependencies(chosen)
     report = dependency_report(result)
-    assert 'execution_condition_projection_pending' in str(report)
+    # Domain guards are represented now; an obsolete diagnostic label is not
+    # the contract. Opposite arms must remain alternatives, never serial edges.
+    assert any(n.execution_condition is not None for n in walk_structure(chosen.normalized_root))
     stores = {e.endpoint_id for e in result.endpoints if e.site.kind == 'store'}
     assert len(stores) == 2
     assert not any(r.source in stores and r.target in stores for r in result.relations)
-    assert all(r.provenance == 'expression_operand_value' for r in result.relations)
+    assert all(r.provenance == 'expression_operand_value' or
+               (r.kind == 'issue_order' and r.source not in stores and r.target in stores)
+               for r in result.relations)
+
+
+@pytest.mark.parametrize('alias', ['direct', 'binding', 'private_cell'])
+def test_numeric_compare_swap_uses_first_arm_without_simulating_data(alias):
+    from tilesight_for_tilelang.semantics.structure_pass import walk_structure
+    t, Context, select = setup()
+    k, v1, v2 = [t.Var(n, 'int32') for n in ('k', 'v1', 'v2')]
+    scores = t.decl_buffer((8,), 'int32', name='scores', scope='shared')
+    indices = t.decl_buffer((8,), 'int32', name='indices', scope='shared')
+    a, b = scores[k], scores[k+1]
+    prefix = [t.BufferStore(scores, 7, [k]), t.BufferStore(indices, k, [k])]
+    if alias == 'binding':
+        prefix += [t.Bind(v1, a), t.Bind(v2, b)]
+        a, b = v1, v2
+    elif alias == 'private_cell':
+        left = t.decl_buffer((1,), 'int32', name='left', scope='local.var')
+        right = t.decl_buffer((1,), 'int32', name='right', scope='local.var')
+        prefix += [t.BufferStore(left, a, [0]), t.BufferStore(right, b, [0])]
+        a, b = left[0], right[0]
+    condition = t.Or(a < b, t.And(a == b, indices[k] < indices[k+1]))
+    chosen = select(t.For(k, 0, 7, t.ForKind.SERIAL, t.SeqStmt([
+        *prefix, t.IfThenElse(condition, t.BufferStore(scores, b, [k]), t.Evaluate(0)),
+        t.Evaluate(t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared'))])))
+    choice = chosen.selections[0]
+    assert choice.arm == 'then' and choice.basis == 'assumed_first'
+    assert choice.attribution_complete and not choice.coordinate_ids
+    query = next(r for r in chosen.queries.results if r.request.use_id == choice.condition_use)
+    assert query.coordinate_ids and 'memory_version_unresolved' in query.reasons
+    assert not query.value_coordinate_ids and query.value_attribution_complete
+    assert not any(n.execution_condition for n in walk_structure(chosen.normalized_root))
+    assert any('storage_sync' in site.name for site in chosen.operation_sites)
+
+
+def test_data_and_direct_loop_coordinate_preserve_execution_condition():
+    t, Context, select = setup()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer((8,), 'int32', name='a')
+    ctx = Context({})
+    ctx.input_buffers.add(a.data)
+    chosen = select(t.For(k, 0, 8, t.ForKind.SERIAL,
+        t.IfThenElse(t.And(k % 2 == 0, a[k] > 0), t.Evaluate(1), t.Evaluate(2))), ctx)
+    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].coordinate_ids
+
+
+def test_saved_coordinate_is_not_mistaken_for_numerical_data():
+    t, Context, select = setup()
+    k = t.Var('k', 'int32')
+    s = t.decl_buffer((1,), 'int32', scope='local.var')
+    chosen = select(t.For(k, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
+        t.BufferStore(s, k % 3, [0]),
+        t.IfThenElse(s[0] == 0, t.Evaluate(1), t.Evaluate(2))])))
+    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].attribution_complete
+
+
+def test_unknown_data_address_still_records_incomplete_attribution():
+    t, Context, select = setup()
+    k, unknown = t.Var('k', 'int32'), t.Var('unknown', 'int32')
+    a = t.decl_buffer((8,), 'int32', name='a', scope='shared')
+    chosen = select(t.For(k, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
+        t.BufferStore(a, 1, [k]),
+        t.IfThenElse(a[unknown] > 0, t.Evaluate(1), None)])))
+    assert chosen.selections[0].basis == 'incomplete_attribution'
+    assert not chosen.selections[0].attribution_complete
+
+
+def test_supplied_content_still_resolves_before_first_arm_policy():
+    t, Context, select = setup()
+    a = t.decl_buffer((2,), 'int32', name='a')
+    ctx = Context({})
+    ctx.contents[a.data] = ((2,), (3, 7))
+    ctx.content_views[a.data] = a
+    ctx.input_buffers.add(a.data)
+    chosen = select(t.IfThenElse(a[0] > a[1], t.Evaluate(1), t.Evaluate(2)), ctx)
+    assert chosen.selections[0].basis == 'resolved'
+    assert chosen.selections[0].arm == 'else'
+
+
+def test_data_load_predicate_retains_direct_coordinate_dependency():
+    t, Context, select = setup()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer((8,), 'int32', name='a', scope='shared')
+    chosen = select(t.For(k, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
+        t.BufferStore(a, 1, [k]),
+        t.IfThenElse(t.BufferLoad(a, [0], predicate=k < 4) > 0, t.Evaluate(1), None)])))
+    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].coordinate_ids
+
+
+def test_supplied_symbolic_lookup_keeps_actual_value_dependence():
+    t, Context, select = setup()
+    k = t.Var('k', 'int32')
+    a = t.decl_buffer((2,), 'int32', name='a')
+    ctx = Context({})
+    ctx.contents[a.data] = ((2,), (0, 1))
+    ctx.content_views[a.data] = a
+    ctx.input_buffers.add(a.data)
+    chosen = select(t.For(k, 0, 2, t.ForKind.SERIAL,
+        t.IfThenElse(a[k] > 0, t.Evaluate(1), t.Evaluate(2))), ctx)
+    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].attribution_complete
+
+
+@pytest.mark.parametrize('alias', ['binding', 'captured_private'])
+def test_explicit_cta_binding_flows_through_aliases_and_validates_domain(alias):
+    from tilesight_for_tilelang.semantics.branch_selection import select_branches
+    from tilesight_for_tilelang.semantics.structure_pass import analyze_structure, walk_structure
+    from tilesight_for_tilelang.semantics.scoped_context import restore_expressions
+    t, Context, _ = setup()
+    bx, saved = t.Var('bx', 'int32'), t.Var('saved', 'int32')
+    axis = t.IterVar(None, bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    ctx = Context({})
+    value = saved
+    if alias == 'captured_private':
+        cell = t.decl_buffer((1,), 'int32', scope='local.var')
+        ctx.loads[cell.data] = bx + 1
+        ctx.scalar_buffers[cell.data] = cell
+        value = cell[0]
+    body = t.IfThenElse(value < 3, t.Evaluate(1), t.Evaluate(2))
+    if alias == 'binding':
+        body = t.SeqStmt([t.Bind(saved, bx+1), body])
+    original = analyze_structure(t.AttrStmt(axis, 'thread_extent', 8, body), ctx)
+    symbol = next(c.symbol_id for c in original.queries.index.coordinates if c.kind == 'cta')
+    chosen = select_branches(original, coordinate_bindings=((symbol, 2),))
+    assert chosen.selections[0].arm == 'else' and chosen.selections[0].basis == 'resolved'
+    leaf = next(n for n in walk_structure(chosen.normalized_root) if n.kind == 'evaluate')
+    context = restore_expressions(leaf.context.expressions)
+    assert int(context.ranges[bx].min) == 2 and int(context.ranges[bx].extent) == 1
+    with pytest.raises(ValueError, match='outside physical launch'):
+        select_branches(original, coordinate_bindings=((symbol, 8),))

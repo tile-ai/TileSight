@@ -128,6 +128,7 @@ def normalize_context(tree, context=None, *, queries=None):
                 return replace(unknown(node, frame, occurrence, 'negative_loop_extent_not_interpreted'), loop=loop)
             state = frame.engine.fork()
             selected_value = state.vmap.pop(variable, None)
+            selected_value = state.fixed_coordinates.get(variable, selected_value)
             selected_range = state.ranges.get(variable)
             state.definitions.pop(variable, None)
             if tag:
@@ -148,6 +149,12 @@ def normalize_context(tree, context=None, *, queries=None):
             if start is not None and count is not None:
                 ranged = with_range(_effective(nested), variable, start, count)
                 nested = replace(nested, engine=ranged.expression_context, empty=ranged.empty)
+            if tag and variable in state.fixed_coordinates:
+                fixed = int(state.fixed_coordinates[variable])
+                if not start <= fixed < start + count:
+                    raise ValueError('representative CTA coordinate outside physical launch domain')
+                ranged = with_range(_effective(nested), variable, fixed, 1)
+                nested = replace(nested, engine=ranged.expression_context)
             constraints = []
             if tag and selected_range is not None:
                 constraints.append(t.And(variable >= selected_range.min,

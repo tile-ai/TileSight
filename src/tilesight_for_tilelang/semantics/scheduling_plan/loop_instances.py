@@ -29,9 +29,9 @@ def integer_header(expression, bindings):
     return int(value) if type(value).__name__ == 'IntImm' else None
 
 
-def iterations(node, minimum, extent, mode):
+def iterations(node, minimum, extent, mode, *, force_representative=False):
     count = extent if mode == 'full' else min(extent, 16)
     for index in range(count):
         yield IterationBinding(node.source.node_id, node.occurrence, node.loop.variable,
                                minimum, extent, index, count,
-                               minimum + index if count == extent else None)
+                               minimum + index if count == extent and not force_representative else None)
