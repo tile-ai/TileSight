@@ -1,0 +1,153 @@
+"""Relative-round memory closure over single-round frontiers, without graph walks.
+
+This is a pure geometry/state component. It does not close scalar definitions,
+async queues or issuer order, and its remainders are not whole-loop boundaries.
+"""
+from dataclasses import dataclass, replace
+
+from ..dependency_pass.relative import Affine, Modulo, relative_overlap
+from .pipeline_regions import intersect_regions, subtract_region
+from .pipeline_state import EventEdges
+
+
+@dataclass(frozen=True)
+class RecurrenceFinding:
+    kind: str
+    anchor: str
+    other: str
+    reason: str
+    family: object = None
+    region: object = None
+
+
+@dataclass(frozen=True)
+class RecurrenceRemainder:
+    kind: str
+    endpoint: str
+    region: object
+
+
+@dataclass(frozen=True)
+class MemoryRecurrence:
+    relations: tuple
+    findings: tuple
+    remainders: tuple
+    axis: str
+    trip_count: int | None
+    # Each edge applies only for source ordinals 0 <= i < trip_count - d.
+    iteration_domain: str = '0 <= i and i + distance < trip_count'
+
+    @property
+    def coverage_status(self):
+        return 'limited' if self.findings else 'complete'
+
+
+def shift_region(region, axis, offset):
+    """Substitute axis -> axis + offset without concretizing its coordinate."""
+    def shifted(value):
+        if isinstance(value, Affine):
+            return replace(value, constant=value.constant + dict(value.terms).get(axis, 0) * offset)
+        if isinstance(value, Modulo):
+            return replace(value, value=shifted(value.value))
+        return value
+    return replace(region, dimensions=tuple(replace(d, start=shifted(d.start)) for d in region.dimensions))
+
+
+class _StorageIndex:
+    def __init__(self, records):
+        self.records, self.by_storage = records, {}
+        for record in records:
+            self.by_storage.setdefault(record.use.region.storage, []).append(record)
+
+    def related(self, region):
+        if region.storage is None:
+            return self.records
+        return (*self.by_storage.get(region.storage, ()), *self.by_storage.get(None, ()))
+
+
+def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=(), piece_budget=4096):
+    """Close RAW/WAW backwards to a writer and WAR forwards to a first write.
+
+    The supplied frontier must have been built with the same equal-symbol facts.
+    Unknown distances remain findings; a nearest exact distance is not a guess
+    at an unknown family. Optional families are deliberately not called complete.
+    """
+    if not isinstance(axis, str) or not axis:
+        raise ValueError('a stable axis symbol identity is required')
+    if trip_count is not None and (type(trip_count) is not int or trip_count < 0):
+        raise ValueError('trip count must be a nonnegative integer or unknown')
+    if type(piece_budget) is not int or piece_budget < 1:
+        raise ValueError('piece budget must be positive')
+    edges, findings, remainders = EventEdges(), [], []
+    equal = frozenset((*equal_symbols, axis))
+    budget = piece_budget
+
+    def resolve(anchor, index, kind, future=False):
+        nonlocal budget
+        pending = [anchor.use.region]
+        while pending:
+            piece = pending.pop()
+            candidates = []
+            for other in index.related(piece):
+                source, target = (piece, other.use.region) if future else (other.use.region, piece)
+                overlap = relative_overlap(source, target, axis, trip_count=trip_count, equal_symbols=equal)
+                if overlap.status == 'empty':
+                    continue
+                if overlap.status != 'exact':
+                    findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
+                        ';'.join(overlap.reasons), overlap.family, piece))
+                    continue
+                candidates.append((overlap.family.first, other, overlap.family))
+            candidates.sort(key=lambda item: item[0])
+            remaining = (piece,)
+            # Equal-distance alternatives all observe the same remaining pieces.
+            distances = dict.fromkeys(distance for distance, _, _ in candidates)
+            for distance in distances:
+                before, covers = remaining, []
+                if not before:
+                    break
+                for _, other, family in (c for c in candidates if c[0] == distance):
+                    shifted = shift_region(other.use.region, axis, distance if future else -distance)
+                    for part in before:
+                        overlap = intersect_regions(part, shifted, equal_symbols=equal)
+                        if overlap.status == 'empty':
+                            continue
+                        if overlap.status != 'exact':
+                            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
+                                overlap.reason, family, part))
+                            continue
+                        if budget == 0:
+                            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
+                                'recurrence_piece_budget_exhausted', family, part))
+                            remainders.extend(RecurrenceRemainder(kind, anchor.endpoint, p)
+                                              for p in (*before, *pending))
+                            return
+                        budget -= 1
+                        source, target = (anchor, other) if future else (other, anchor)
+                        edges.add(source.endpoint, target.endpoint, kind=kind, distance=distance,
+                            evidence=source.use.access_ref + ' -> ' + target.use.access_ref,
+                            interpretation='precise' if source.use.definite and target.use.definite else 'conservative')
+                        if other.use.definite:
+                            covers.append(overlap.left)
+                        elif family.last != family.first:
+                            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
+                                'conditional_recurrence_family_unclosed', family, part))
+                for cover in covers:
+                    remaining = tuple(p for old in remaining for p in subtract_region(old, cover, equal_symbols=equal))
+                if covers and remaining != before:
+                    # Requery the residual geometry: a broad region can meet the
+                    # same access at another distance. Never enumerate all rounds.
+                    pending.extend(remaining)
+                    remaining = ()
+                    break
+            remainders.extend(RecurrenceRemainder(kind, anchor.endpoint, p) for p in remaining)
+
+    writers, first_writes = _StorageIndex(frontier.outgoing_writes), _StorageIndex(frontier.first_writes)
+    for anchor in frontier.incoming_reads:
+        resolve(anchor, writers, 'RAW')
+    for anchor in frontier.first_writes:
+        resolve(anchor, writers, 'WAW')
+    for anchor in frontier.outstanding_reads:
+        resolve(anchor, first_writes, 'WAR', future=True)
+    return MemoryRecurrence(edges.snapshot(), tuple(dict.fromkeys(findings)),
+        tuple(dict.fromkeys(remainders)), axis, trip_count)

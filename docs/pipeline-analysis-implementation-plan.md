@@ -410,3 +410,88 @@ every inferred relation. No scan-driven fixes were made.
 
 B.2 remains a library checkpoint: relative-round closure, whole-loop boundaries,
 public staged entry, full catalog P2 scanning and Program emission are pending.
+
+### B.3 relative-round closure: reviewed design
+
+Implement a pure `pipeline_recurrence.py` over the B.2 single-round frontiers.
+Reuse `relative_overlap` strictly as address geometry, not the old version or
+edge-selection visitor. Match by storage first. The source is at ordinal `i`,
+the target at `i+d`; retain the original symbolic axis identity and positive
+integer `d`. An operation weight is never an address or distance multiplier.
+
+For each incoming read (RAW) or first-write region (WAW), resolve the nearest
+outgoing writer. Query positive distance families for the still-uncovered target
+region, choose the smallest feasible distance, shift the source axis by `-d`
+into the target round's coordinate frame, and intersect/subtract exact covered
+pieces. At equal distance preserve all possible frontier alternatives. Subtract
+only definite coverage; a may-write does not erase other possible producers.
+Recompute geometric distances for remaining pieces instead of enumerating all
+loop rounds. A farther writer must not be emitted for pieces already overwritten
+by a nearer definite writer. No generated edge is traversed by this procedure.
+
+Use a finite emitted-piece budget for exceptionally large fragmented relations;
+report an incomplete remainder explicitly. Unknown relative geometry must not be
+turned into distance one. May-write families with multiple feasible distances
+must retain an unresolved family record unless a later definite covering source
+bounds all relevant possibilities. An initial implementation may keep such a
+family diagnostic rather than claiming complete closure.
+
+WAR requires a separate first-future-write query: for each outstanding reader,
+find the nearest first-write coverage in future rounds. Do not select just the
+nearest reader for a writer: multiple prior reads can all constrain a write.
+Preserve shared/private coordinate rules and positive-distance self edges.
+Filter distances using known trip counts (zero/one round produce no cyclic edge).
+Symbolic trip counts retain domain-qualified relations; they are not evidence
+that a positive distance actually occurs in every invocation.
+
+Close issue frontiers independently with start/start distance-one constraints
+only for explicitly matched physical participant domains. Preserve conditional
+participation diagnostics; do not equate a round-dependent participant domain
+without a coordinate argument. Explicit async queues, counted barriers and WS
+handoff stay separate and are not made complete by memory recurrence.
+
+This checkpoint will first expose pure recurrence results (edges, unclosed
+families and coverage status). Native orchestration and whole-loop boundary
+projection follow after its review/tests. The boundary result must distinguish
+whole-loop coverage from a single-round frontier and preserve zero-trip identity.
+
+Tests: fixed-address RAW/WAR/WAW, constant shifts of one/two rounds, modulo-three
+slot reuse, disjoint shifts, overlapping partial regions with nearer writer
+replacement, multiple readers before a future write, unknown thread geometry,
+conditional writers, finite trip counts and independent issue recurrence.
+Validate against finite per-element forward traces for small supported cases;
+compare non-transitive dependencies carefully because frontier closure may omit
+relations already enforced by same-round/recurrence chains.
+
+### B.3a pure memory recurrence checkpoint
+
+Design and code review by `p2_forward_design_review` passed. The pure
+`pipeline_recurrence.py` closes RAW/WAW from target regions to preceding writers
+and WAR from readers to future first writes. It indexes storage, uses relative
+geometry, subtracts only definite nearest coverage and requeries residual pieces.
+It never traverses emitted edges. Multi-distance conditional families, unresolved
+geometry and a finite fragmentation budget remain explicit local findings.
+Budget exhaustion preserves both the current region and all pending fragments.
+
+The result carries a source ordinal domain (`0 <= i < trip_count - distance`).
+Its coverage status concerns this memory closure only. It does not alter the
+single-round frontier, and in particular does not erase initialization required
+by early rounds. Remaining regions are not yet a complete loop boundary summary.
+Zero/one-trip inputs produce no cyclic memory edges.
+
+Tests cover constant shifts, fixed storage, modulo slots, nearest partial-writer
+replacement, multiple readers, unresolved coordinates, conditional families and
+budget retention. One hundred deterministic finite traces are compared with a
+per-element reference in both directions: all reference completion constraints
+must be reachable in the emitted event graph and emitted edges must be justified
+by reference paths. Nodes distinguish `start` from `done`; issue edges cannot
+stand in for data completion. Independent review additionally checked 500 finite
+traces with multiple storage objects, positive/negative slopes and partial writes.
+
+The final remote regression passed **169 tests**; local pure state/recurrence
+validation passed **42 tests**. Evidence:
+`/data/home/ang.gao/development/p2-recurrence-20261026-r1/native-tests-final.log`.
+The new module is not yet called by the native P2 orchestrator. Its implementation
+therefore does not change the B.2 example/model results. Native recurrence binding,
+issue/synchronization closure, scalar recurrence and whole-loop boundary emission
+remain next steps; no full P2 catalog scan or final P2 completion is claimed.
