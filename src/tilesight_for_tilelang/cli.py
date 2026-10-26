@@ -49,7 +49,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
-    p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency'), help='inspect a stage without scheduling or timing')
+    p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'), help='inspect a stage without scheduling or timing')
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
     return p
 
@@ -114,7 +114,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(profile.status + ": %(code)s: %(message)s" % diagnostic, file=sys.stderr)
         return 3
     if arguments.stop_after:
-        artifact = getattr(profile, arguments.stop_after + '_report')
+        artifact = getattr(profile, arguments.stop_after.replace('-', '_') + '_report')
         print(arguments.stop_after + ' completed: ' + artifact['summary']['coverage_status'])
     else:
         print("%s: %.2f us" % (profile.payload()["launch"]["symbol"], profile.estimate.kernel_body_s * 1e6))

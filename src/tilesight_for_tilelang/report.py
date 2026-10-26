@@ -328,11 +328,42 @@ def render_dependency_markdown(payload):
 
 def _stage_renderer(scope):
     return {'structure': render_structure_markdown, 'selection': render_selection_markdown, 'workload': render_workload_markdown,
-            'dependency': render_dependency_markdown}[scope]
+            'dependency': render_dependency_markdown, 'execution-structure': render_execution_structure_markdown}[scope]
+
+
+def render_execution_structure_markdown(payload):
+    artifact = payload.get('execution_structure') or {}
+    lines = ['# Execution-structure report', '',
+             'P1 structural normalization only. WS is identified, not converted. '
+             'Workload, dependency analysis, scheduling and latency were not run.', '']
+    def tree(node, depth=0):
+        if not node:
+            return
+        lines.append('  ' * depth + '- ' + node['kind'] + ' `' + node['node_id'] + '`' +
+                     (' — ' + node['reason'] if node.get('reason') else ''))
+        for child in node.get('children', []):
+            tree(child['node'], depth + 1)
+    lines += ['## Target structure', '']
+    tree(artifact.get('target_tree'))
+    lines.append('')
+    for title, value in (
+        ('Stage execution', payload.get('passes', {})),
+        ('Entry or stage failure', payload.get('refusal')),
+        ('Summary', artifact.get('summary')),
+        ('Local diagnostics', artifact.get('diagnostics', [])),
+        ('Transformation assumptions', artifact.get('assumptions', [])),
+        ('Selected scenarios and excluded sources', dict(selections=artifact.get('selections', []), exclusions=artifact.get('excluded_sources', []))),
+        ('WS structure references', artifact.get('ws_groups', [])),
+        ('Operation ownership and execution domains', artifact.get('operations', [])),
+        ('Inherited context', artifact.get('inherited_context', {})),
+    ):
+        lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
+    lines += ['Full retained subtrees and source mappings are available in report.json.', '']
+    return '\n'.join(lines)
 
 
 def render_html(payload: Dict[str, Any]) -> str:
-    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency'):
+    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure'):
         renderer = _stage_renderer(payload['analysis_scope'])
         return ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<title>Staged analysis report</title>'
@@ -583,7 +614,7 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         except (ValueError, OSError):
             pass
     payload = profile.payload()
-    structure_only = payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency')
+    structure_only = payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure')
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
     out["html"] = target / "report.html"

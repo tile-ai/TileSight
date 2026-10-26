@@ -119,6 +119,8 @@ def model_worker(args) -> int:
                 result['workload'] = (payload.get('workload') or {}).get('summary')
             if stop_after == 'dependency':
                 result['dependency'] = (payload.get('dependency') or {}).get('summary')
+            if stop_after == 'execution-structure':
+                result['execution_structure'] = (payload.get('execution_structure') or {}).get('summary')
         if profile.estimate is not None:
             result["estimate_us"] = profile.estimate.kernel_body_s * 1e6
             result["residency"] = profile.estimate.residency
@@ -166,6 +168,22 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
 
 
 def coverage_summary(results, stop_after=None):
+    if stop_after == 'execution-structure':
+        outcomes, diagnostics = collections.Counter(), collections.Counter()
+        for row in results:
+            stage = (row.get('passes') or {}).get(stop_after, {})
+            summary = row.get('execution_structure') or {}
+            if stage.get('execution_status') == 'completed':
+                outcomes['execution_structure_' + summary.get('coverage_status', 'unknown')] += 1
+                diagnostics.update(summary.get('diagnostic_codes', {}).keys())
+            else:
+                failed = next((s for s in ('entry', 'capture', 'structure', 'selection', stop_after)
+                               if (row.get('passes') or {}).get(s, {}).get('execution_status') == 'failed'), None)
+                outcomes['entry_or_capture_failed' if failed in ('entry', 'capture') or row.get('stage') in ('case', 'build')
+                         else (failed + '_failed') if failed else row.get('stage', 'worker_unknown')] += 1
+        return dict(cases=len(results), analysis_scope=stop_after, outcomes=dict(outcomes),
+                    diagnostic_cases=dict(diagnostics), report_failures=sum(r.get('report_status') == 'failed' for r in results),
+                    status=dict(collections.Counter(r['status'] for r in results)))
     if stop_after == 'selection':
         outcomes, reasons, choices = collections.Counter(), collections.Counter(), collections.Counter()
         dimensions = {name: collections.Counter() for name in
@@ -304,9 +322,29 @@ def coverage(args) -> int:
     elif stop_after == 'dependency':
         from .dependency_stage import write_ledger
         write_ledger(results, args.output / 'coverage.md', summary)
+    elif stop_after == 'execution-structure':
+        write_execution_structure_ledger(results, args.output / 'coverage.md', summary)
     checkpoint('finished')
     print(json.dumps(summary, indent=1))
     return 0
+
+
+def write_execution_structure_ledger(results, path, summary):
+    def cell(value):
+        return str(value).replace('|', '\\|').replace('\n', ' ')
+    lines = ['# TileOps execution-structure scan', '',
+             'P1 execution and diagnostics only. No dependency or latency claim.', '',
+             '```json', json.dumps(summary, indent=2), '```', '',
+             '| Op | Case | Execution | Structural result | Local diagnostics | Failure | Report |',
+             '| --- | --- | --- | --- | --- | --- | --- |']
+    for row in results:
+        artifact = row.get('execution_structure') or {}
+        values = (row.get('op', ''), row['case_id'],
+                  (row.get('passes') or {}).get('execution-structure', {}).get('execution_status', 'not_run'),
+                  artifact.get('coverage_status', ''), ', '.join(artifact.get('diagnostic_codes', {})),
+                  json.dumps(row.get('refusal') or row.get('error') or {}), row.get('report_path', ''))
+        lines.append('| ' + ' | '.join(map(cell, values)) + ' |')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def write_selection_ledger(results, path, summary):
@@ -392,7 +430,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=900)
-    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency'))
+    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'))
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.mode == "list":

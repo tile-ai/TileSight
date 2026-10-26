@@ -1,5 +1,14 @@
 # Middle-IR Analysis Pass Architecture
 
+## Current design direction (2026-10-26)
+
+Dependency analysis is being redesigned as three consumer-aligned passes:
+execution structure normalization, per-Pipeline analysis, and recursive region
+composition. Each has an independent result and diagnostic report. See
+[Dependency consumer pass design](dependency-consumer-pass-design.md).
+This supersedes further expansion of the old monolithic staged dependency pass;
+the historical checkpoints below are not the new implementation plan.
+
 ## Latest checkpoint: selected structural scenarios (2026-10-23)
 
 The staged pipeline now has one explicit selection boundary:
