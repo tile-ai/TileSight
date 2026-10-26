@@ -18,6 +18,7 @@ class SameRoundResult:
     synchronizations: tuple
     scalar_inputs: tuple
     diagnostics: tuple
+    rendezvous_frontier: object = None
     cross_round_status: str = 'not_run'
     boundary_status: str = 'not_run'
 
@@ -27,11 +28,13 @@ class _State:
         self.memory = ForwardMemoryState(edges, equal_symbols=symbols)
         self.issue = IssueFrontier(edges)
         self.sync_memory, self.releases = set(), set()
+        self.sync_first, self.sync_prefix = set(), set()
 
     def fork(self):
         child = _State(self.memory.edges, self.memory.equal_symbols)
         child.memory, child.issue = self.memory.fork(), self.issue.fork()
         child.sync_memory, child.releases = set(self.sync_memory), set(self.releases)
+        child.sync_first, child.sync_prefix = set(self.sync_first), set(self.sync_prefix)
         return child
 
     def join(self, branches):
@@ -39,6 +42,8 @@ class _State:
         self.issue.join([s.issue for s in branches])
         self.sync_memory = set().union(*(s.sync_memory for s in branches))
         self.releases = set().union(*(s.releases for s in branches))
+        self.sync_first = set().union(*(s.sync_first for s in branches))
+        self.sync_prefix = set().union(*(s.sync_prefix for s in branches))
 
 
 def expression_tree(items):
@@ -77,6 +82,8 @@ def analyze_same_round(execution, plan):
         if optional:
             domain = replace(domain, definite=False, full_cta=False)
         current.issue.statement(entries, exits, domain)
+        if not current.sync_first:
+            current.sync_prefix.update(entries)
         for release in sorted(current.releases):
             for target in entries:
                 edges.add(release, target, kind='synchronization', evidence='CTA rendezvous release')
@@ -101,6 +108,8 @@ def analyze_same_round(execution, plan):
                     participants=item.domain, status='interpreted' if supported else 'pending',
                     reason='' if supported else 'synchronization_mechanism_or_participants_pending'))
                 if supported:
+                    if not local.sync_first:
+                        local.sync_first = {identity}
                     for source in sorted(local.sync_memory):
                         edges.add(source, identity, kind='synchronization',
                                   interpretation='conservative', evidence='ordinary memory completes before CTA release')
@@ -157,7 +166,9 @@ def analyze_same_round(execution, plan):
     diagnostics.update((target, reason) for _, target, reason in state.memory.snapshot().findings)
     diagnostics.update((identity, reason) for reason, ids in state.issue.findings for identity in ids)
     return SameRoundResult(projection, edges.snapshot(), state.memory.snapshot(), tuple(state.issue.first),
-        tuple(state.issue.records), tuple(sync_records), tuple(scalar_inputs), tuple(sorted(diagnostics)))
+        tuple(state.issue.records), tuple(sync_records), tuple(scalar_inputs), tuple(sorted(diagnostics)),
+        dict(first=tuple(sorted(state.sync_first)), last=tuple(sorted(state.releases)),
+             prefix=tuple(sorted(state.sync_prefix - state.sync_first)), tail=tuple(sorted(state.sync_memory))))
 
 
 def _scalar_relations(execution, plan, operations, edges, inputs, diagnostics):

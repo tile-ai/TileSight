@@ -32,6 +32,7 @@ class PipelinePlan:
     relation_status: str = 'not_run'
     boundary_status: str = 'not_run'
     same_round: object = field(default=None, repr=False, compare=False)
+    cross_round: object = field(default=None, repr=False, compare=False)
 
     @property
     def scope_id(self):

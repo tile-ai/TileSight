@@ -39,6 +39,13 @@ class EventEdges:
     def snapshot(self):
         return tuple(EventEdge(*key, tuple(sorted(reasons))) for key, reasons in self._edges.items())
 
+    def extend(self, relations):
+        for edge in relations:
+            for kind, interpretation, evidence in edge.reasons:
+                self.add(edge.source, edge.target, source_event=edge.source_event,
+                         target_event=edge.target_event, distance=edge.distance,
+                         kind=kind, interpretation=interpretation, evidence=evidence)
+
 
 @dataclass(frozen=True)
 class MemoryUse:

@@ -90,5 +90,7 @@ def analyze_pipeline_scopes(execution, *, infer=True):
         from .pipeline_relations import analyze_same_round
         plans = tuple(replace(plan, same_round=analyze_same_round(execution, plan),
                               relation_status='partial') for plan in plans)
+        from .pipeline_closure import analyze_cross_round
+        plans = tuple(replace(plan, cross_round=analyze_cross_round(execution, plan)) for plan in plans)
     return PipelineAnalysis(execution, plans,
         tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), tuple(outside))

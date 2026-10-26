@@ -5,6 +5,7 @@ from ...progress import fact
 from ..access_descriptions import access_inventory_report
 from ..scoped_context import loop_domain_report
 from ..structure_pass import structure_summary
+from .pipeline_state import EventEdges
 
 
 def pipeline_analysis_report(result):
@@ -27,6 +28,15 @@ def pipeline_analysis_report(result):
     plans = []
     for plan in result.plans:
         node = plan.node
+        combined = EventEdges()
+        if plan.same_round is not None:
+            combined.extend(plan.same_round.relations)
+        closure = plan.cross_round
+        if closure is not None:
+            combined.extend(closure.relations)
+        def ordering(value):
+            return dict(execution_status=value.execution_status, coverage_status=value.coverage_status,
+                        relations=fact(value.relations), diagnostics=fact(value.diagnostics))
         plans.append(dict(scope_id=plan.scope_id, source=node.source, occurrence=node.occurrence,
             segment_id=node.segment_id, stages=node.stages,
             axis_ref=plan.scope_id + ':axis',
@@ -39,9 +49,21 @@ def pipeline_analysis_report(result):
                               for item in plan.deferred_regions],
             inherited_diagnostics=fact(plan.inherited_diagnostics),
             relation_analysis=dict(execution_status=plan.relation_status,
-                                   reason='cross_round_pending' if plan.same_round else 'inventory_checkpoint'),
-            boundary_analysis=dict(execution_status=plan.boundary_status, reason='inventory_checkpoint'),
-            relations=None if plan.same_round is None else fact(plan.same_round.relations), boundary=None,
+                                   reason='scalar_and_protocol_closure_pending' if closure else
+                                   'cross_round_pending' if plan.same_round else 'inventory_checkpoint'),
+            boundary_analysis=dict(execution_status=plan.boundary_status, reason='whole_loop_projection_pending'),
+            relations=None if plan.same_round is None else fact(combined.snapshot()), boundary=None,
+            cross_round=None if closure is None else dict(axis_ref=closure.axis_ref,
+                minimum=fact(closure.minimum), extent=fact(closure.extent), trip_count=closure.trip_count,
+                iteration_domain=closure.iteration_domain,
+                memory=dict(execution_status='not_run' if closure.memory is None else 'completed',
+                    coverage_status='not_assessed' if closure.memory is None else closure.memory.coverage_status,
+                    result=fact(closure.memory)),
+                issue=ordering(closure.issue), synchronization=ordering(closure.synchronization),
+                diagnostics=fact(closure.diagnostics), participant_queries=fact(closure.participant_queries),
+                invariant_endpoints=fact(closure.invariant_endpoints),
+                coordinate_bindings=fact(closure.coordinate_bindings),
+                scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary=closure.whole_loop_boundary),
             same_round=None if plan.same_round is None else dict(
                 execution_status='completed', coverage_status='limited' if (
                     plan.same_round.diagnostics or plan.deferred_instances or plan.deferred_regions or
@@ -57,10 +79,11 @@ def pipeline_analysis_report(result):
                 iteration_frontier=fact(plan.same_round.frontier), issue_first=fact(plan.same_round.issue_first),
                 issue_last=fact(plan.same_round.issue_last), synchronizations=fact(plan.same_round.synchronizations),
                 scalar_inputs=fact(plan.same_round.scalar_inputs), diagnostics=fact(plan.same_round.diagnostics),
-                cross_round='not_run', whole_loop_boundary='not_run')))
+                cross_round='reported_separately' if closure else 'not_run', whole_loop_boundary='not_run')))
     inferred = any(plan.same_round is not None for plan in result.plans)
+    closed = any(plan.cross_round is not None for plan in result.plans)
     return fact(dict(schema='tilesight-pipeline-analysis/v1', input_identity=result.input_identity,
-        summary=dict(stage='pipeline-analysis', checkpoint='same_round' if inferred else 'instance_inventory', execution_status='completed',
+        summary=dict(stage='pipeline-analysis', checkpoint='cross_round' if closed else 'same_round' if inferred else 'instance_inventory', execution_status='completed',
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
             identified_scope_count=len(plans), deferred_scope_count=len(result.deferred_scopes),
@@ -83,4 +106,5 @@ def pipeline_analysis_report(result):
         assumptions=['Endpoint inventory order is not actor order or execution order.',
                      'A semantic endpoint is not yet a backend Phase or Program operation.',
                      'Cost weights have not been applied to access or synchronization facts.',
-                     'Cross-round relations and whole-loop boundary transfer have not run.']))
+                     'Cross-round components are reported separately; scalar/queue closure is not implied.',
+                     'Whole-loop boundary transfer and Program emission have not run.']))

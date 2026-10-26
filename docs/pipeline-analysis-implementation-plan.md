@@ -495,3 +495,89 @@ The new module is not yet called by the native P2 orchestrator. Its implementati
 therefore does not change the B.2 example/model results. Native recurrence binding,
 issue/synchronization closure, scalar recurrence and whole-loop boundary emission
 remain next steps; no full P2 catalog scan or final P2 completion is claimed.
+
+### B.3b native closure binding and ordinary cyclic ordering
+
+Add `pipeline_closure.py` as the native adapter. Resolve the axis identity from
+P1's existing query index by native variable identity, never by printed name.
+Read effective minimum/extent from the selected segment when present, otherwise
+from the original loop header. Preserve symbolic domain expressions; only a
+known integer extent clips relative distances. An unavailable axis/domain is a
+local diagnostic and does not erase the single-round result. Keep the single-
+round product immutable and store closure as a separate `PipelinePlan` field.
+
+Bind the reviewed memory recurrence kernel to that axis and domain, preserving
+local findings, symbolic-domain qualification and early-round initialization
+requirements. The kernel does not claim to close scalar state, async queues or
+counted barriers. Report those components separately; aggregate P2 remains
+partial until they and whole-loop boundaries have been addressed.
+
+Close issue order from the last to first physical-participant frontiers using
+start/start distance one. Match identical physical frames and intersect boxes;
+only definite invariant domains establish this cyclic edge. Unknown/conditional
+participation remains a local finding. Zero/one-trip scopes have no cyclic edge.
+Never match endpoints from two P1 scopes, even when their source text is shared.
+
+For ordinary unconditional full-CTA `tvm_storage_sync`, retain three additional
+facts during the same forward traversal: first interpreted rendezvous, last
+interpreted rendezvous, and statement-entry events preceding the first one.
+The final ordinary-memory frontier already records synchronous memory operations
+after the last rendezvous. Across the boundary, connect that tail's completion
+to the first rendezvous in the next round, the last rendezvous's completion to
+next-round prefix entries, and last-to-first rendezvous completion at distance
+one. This is a rendezvous protocol, not completion of an async operation. Other
+sync calls keep their existing pending records. No barrier is invented in a
+scope without an interpreted rendezvous. The added facts must fork/join with
+state if traversal does, and conditional/participant rendezvous remain pending.
+
+Expose `same_round`, `cross_round.memory`, `cross_round.issue`, and
+`cross_round.synchronization` results independently in the detached report. A
+single-round frontier continues to be labelled single-round; whole-loop boundary
+analysis remains `not_run`. Deduplicate aggregate event relations by the existing
+event key with finite provenance, without graph reachability. No Program/default
+latency path changes in this checkpoint.
+
+Validation covers native fixed/shifted/modulo accesses, nonzero loop minima,
+segment-local extents, zero/one/symbolic trips, separate sequential Pipelines,
+physical participant overlap/disjointness, cyclic CTA rendezvous versus async
+copy, pending scalar/queue semantics, report detachment and retention of original
+P1/same-round products. Use a fresh remote snapshot, native regressions, and a
+real ordinary Pipeline probe; preserve prior example stability evidence unless
+new changes touch the default model path.
+
+B.3b design review required explicit source attribution for participant invariance
+and state-local rendezvous tracking. Both are implemented. Original nonliteral
+`ScopedExpr.query_ref` values are resolved through the recorded query log back to
+their original request before requerying; they are not operand use IDs. Tests
+include an invariant nonliteral thread extent and a k-dependent alias even when
+a caller supplies a constant box and definite flag.
+
+P1's derived representative-CTA predicates have no original source query. These
+are checked solely with the explicit P1 CTA coordinate bindings and an independent
+analyzer, restricted to integer/Boolean coordinate expressions. Runtime reads,
+unknown calls, unbound coordinates and the Pipeline coordinate cannot use this
+route. TileLang's deferred equality object is converted to its native EQ before
+checking. The report preserves the bindings alongside participant query results.
+A blockIdx-based selected-CTA example verifies actual issue and rendezvous closure.
+
+### B.3b validation checkpoint
+
+Independent code review passed after the two query-binding corrections above.
+The final native regression passed **184 tests**; the focused closure/native
+suite passed **89 tests**. Evidence is stored under
+`/data/home/ang.gao/development/p2-closure-20261026-r1/`, including
+`native-tests-final.log` and `ordinary-smoke.json`.
+
+The real TileOps case `gemv-smallbatch-m1-n2048-k8192` reached the new cross-round
+report with one scope, 67 endpoints and an effective trip count of 8. Its 120
+same-round relations were retained; closure added 3 memory event edges and one
+issue-order edge, producing 124 aggregate relations. The memory component retains
+33 `retained_coordinates_not_equated` findings. Issue closure completed for this
+case; no explicit rendezvous was present. These are diagnostic smoke results,
+not full dependency or latency acceptance. No scan-driven repair was performed.
+
+No default Program/model path was changed. The previously verified five example
+bundles remain evidence for default-path stability at B.2, not evidence that this
+new P2 path is an end-to-end backend replacement. Whole-loop boundary projection,
+remaining async/scalar protocols, public P2 stage wiring and its catalog scan
+remain outstanding.
