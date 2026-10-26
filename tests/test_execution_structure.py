@@ -14,10 +14,10 @@ def native():
     return tvm, tvm.tirx
 
 
-def run(stmt):
+def run(stmt, mode="cap16"):
     selected = select_branches(analyze_structure(stmt))
     before = json.dumps(branch_selection_report(selected), sort_keys=True)
-    result = normalize_execution_structure(selected)
+    result = normalize_execution_structure(selected, inner_loop_mode=mode)
     report = execution_structure_report(result)
     assert json.dumps(branch_selection_report(selected), sort_keys=True) == before
     assert len(result.operations) == len(selected.operation_sites)
@@ -33,7 +33,7 @@ def tree(node):
 
 
 @needs_tilelang
-@pytest.mark.parametrize('stages,kind', [(None, 'serial_loop'), (0, 'serial_loop'), (3, 'pipeline_loop')])
+@pytest.mark.parametrize('stages,kind', [(None, 'serial_loop'), (0, 'pipeline_loop'), (3, 'pipeline_loop')])
 def test_native_temporal_loop_classification(stages, kind):
     _, t = native()
     k = t.Var('k', 'int32'); a = t.decl_buffer((4,), 'float32', scope='local')
@@ -56,10 +56,11 @@ def test_source_expression_sites_do_not_become_serial_children():
 def test_element_domain_is_preserved_without_temporal_multiplication():
     _, t = native(); i = t.Var('i', 'int32'); a = t.decl_buffer((8,), 'float32')
     result, report = run(t.For(i, 0, 8, t.ForKind.PARALLEL, t.BufferStore(a, a[i] * 2, [i])))
-    assert result.root.kind == 'deferred_region' and result.root.reason == 'element_aggregation_pending'
-    assert all(o.disposition == 'deferred' for o in result.operations)
+    assert result.root.kind == 'element_domain'
+    assert all(o.disposition == 'retained' for o in result.operations)
     assert all(o['execution_domain'][0]['execution'] == 'parallel_element' for o in report['operations'])
-    assert report['retained_regions'][0]['source_tree']['loop']['numeric_extent'] == 8
+    assert report['target_tree']['loop']['numeric_extent'] == 8
+    assert all(i.cost_weight == (1, 1) for i in result.instances)
 
 
 @needs_tilelang
@@ -68,26 +69,40 @@ def test_slot_branch_remains_local_with_both_arms_and_symbolic_loop():
     result, report = run(t.For(k, 0, 8, t.ForKind.SERIAL,
         t.IfThenElse(k % 2 == 0, t.BufferStore(a, t.FloatImm('float32', 1), [0]),
                      t.BufferStore(a, t.FloatImm('float32', 2), [1]))))
-    retained = [n for n in tree(result.root) if n.kind == 'deferred_region']
-    assert len(retained) == 1 and retained[0].reason == 'coordinate_branch_deferred'
+    retained = [n for n in tree(result.root) if n.kind == 'guarded_group']
+    assert len(retained) == 1
+    assert report['summary']['diagnostic_codes'] == {'guarded_projection_pending': 1}
     assert sum(o.site.kind == 'store' for o in result.operations) == 2
     assert result.root.kind == 'serial_loop'
-    assert report['retained_regions'][0]['source_tree']['execution_condition']['coordinate_kinds'] == ['loop']
+    assert retained[0].original.execution_condition.coordinate_kinds == ('loop',)
 
 
 @needs_tilelang
-def test_nested_pipeline_is_deferred_but_its_sibling_is_preserved():
+def test_serial_inside_pipeline_expands_but_external_serial_does_not():
+    _, t = native(); k, j = t.Var('k', 'int32'), t.Var('j', 'int32')
+    a = t.decl_buffer((8,), 'float32', scope='local')
+    write = t.BufferStore(a, t.FloatImm('float32', 1), [j])
+    inner = t.For(j, 2, 4, t.ForKind.SERIAL, write)
+    outer = t.For(k, 0, 8, t.ForKind.SERIAL, inner,
+                  annotations={'tl_pipelined_num_stages': 2})
+    result, _ = run(t.SeqStmt([outer, inner]))
+    assert result.root.children[0][1].kind == 'pipeline_loop'
+    assert result.root.children[1][1].kind == 'serial_loop'
+    assert len(result.expansions) == 1
+    assert [i.bindings[-1].actual_value for i in result.instances if i.bindings and i.source_operation_id.startswith('operation:')] == [2, 3, 4, 5]
+    assert len(result.operations) == 2 and len(result.instances) == 5
+
+
+@needs_tilelang
+def test_genuinely_nested_pipeline_stays_local():
     _, t = native(); k, j = t.Var('k', 'int32'), t.Var('j', 'int32')
     a = t.decl_buffer((1,), 'float32', scope='local')
-    write = t.BufferStore(a, t.FloatImm('float32', 1), [0])
-    outer = t.For(k, 0, 8, t.ForKind.SERIAL, t.For(j, 0, 4, t.ForKind.SERIAL, write),
-                  annotations={'tl_pipelined_num_stages': t.IntImm('int32', 2)})
-    result, _ = run(t.SeqStmt([outer, write]))
-    assert result.root.children[0][1].reason == 'pipeline_body_not_normalized'
-    assert result.root.children[1][1].kind == 'operation'
-    assert [o.disposition for o in result.operations] == ['deferred', 'retained']
-    deferred = {n.node_id for n in tree(result.root.children[0][1])}
-    assert all(status == 'deferred' for _, _, target, status in result.source_mapping if target in deferred)
+    inner = t.For(j, 0, 4, t.ForKind.SERIAL, t.BufferStore(a, t.FloatImm('float32', 1), [0]),
+                  annotations={'tl_pipelined_num_stages': 2})
+    result, report = run(t.For(k, 0, 8, t.ForKind.SERIAL, inner, annotations={'tl_pipelined_num_stages': 2}))
+    assert result.root.kind == 'pipeline_loop'
+    assert report['summary']['diagnostic_codes'] == {'nested_pipeline_deferred': 1}
+    assert len(result.pipeline_scopes) == 2
 
 
 @needs_tilelang
@@ -162,3 +177,46 @@ def test_scan_summary_distinguishes_execution_from_semantic_gaps():
     summary = coverage_summary(rows, 'execution-structure')
     assert summary['outcomes'] == {'execution_structure_complete': 1, 'execution_structure_limited': 1,
                                   'entry_or_capture_failed': 1}
+
+
+@needs_tilelang
+@pytest.mark.parametrize('mode,n,count,weight', [('cap16', 16, 16, (1,1)), ('cap16',17,16,(17,16)), ('full',17,17,(1,1)), ('cap16',0,0,(1,1))])
+def test_mode_weights_identity_and_zero_trip(mode,n,count,weight):
+    _, t = native(); k,j=t.Var('k','int32'),t.Var('j','int32');a=t.decl_buffer((64,),'float32')
+    stmt=t.For(k,0,8,t.ForKind.SERIAL,t.For(j,2,n,t.ForKind.SERIAL,t.BufferStore(a,t.FloatImm('float32',1),[j])),annotations={'tl_pipelined_num_stages':2})
+    result,report=run(stmt,mode)
+    assert len(result.instances)==count
+    assert all(i.cost_weight==weight for i in result.instances)
+    assert len({i.instance_id for i in result.instances})==count
+    assert all(i.bindings[0].actual_value is None for i in result.instances) if count<n else True
+    assert report['policy']['inner_loop_mode']==mode
+    assert len(result.operations)==(1 if n else 0)  # selected structure already excludes zero-trip body
+
+
+@needs_tilelang
+def test_nested_weights_do_not_leak_to_siblings():
+    _,t=native();k,j,h=[t.Var(n,'int32') for n in ('k','j','h')];a=t.decl_buffer((1,),'float32')
+    write=lambda v:t.BufferStore(a,t.FloatImm('float32',v),[0])
+    body=t.SeqStmt([write(1),t.For(h,0,32,t.ForKind.SERIAL,write(2)),write(3)])
+    result,_=run(t.For(k,0,8,t.ForKind.SERIAL,t.For(j,0,32,t.ForKind.SERIAL,body),annotations={'tl_pipelined_num_stages':2}))
+    from collections import Counter
+    assert Counter(i.cost_weight for i in result.instances)=={(2,1):32,(4,1):256}
+    assert len({i.instance_id for i in result.instances})==288
+
+
+@needs_tilelang
+@pytest.mark.parametrize('n,deferred',[(3,False),(32,True)])
+def test_inner_header_uses_exact_ancestor_not_representative(n,deferred):
+    _,t=native();k,j,h=[t.Var(n,'int32') for n in ('k','j','h')];a=t.decl_buffer((1,),'float32')
+    inner=t.For(h,0,j+1,t.ForKind.SERIAL,t.BufferStore(a,t.FloatImm('float32',1),[0]))
+    result,report=run(t.For(k,0,8,t.ForKind.SERIAL,t.For(j,0,n,t.ForKind.SERIAL,inner),annotations={'tl_pipelined_num_stages':2}))
+    assert ('inner_serial_header_unresolved' in report['summary']['diagnostic_codes'])==deferred
+    if not deferred: assert len(result.instances)==6
+
+
+def test_policy_is_not_silently_accepted_by_other_stages():
+    from tilesight_for_tilelang.api import profile_request
+    from tilesight_for_tilelang.entry import KernelRequest
+    for stage in (None,'structure','workload','dependency'):
+        with pytest.raises(ValueError,match='requires'):
+            profile_request(KernelRequest('/missing/kernel.py','kernel'),stop_after=stage,pipeline_inner_loop_mode='full')

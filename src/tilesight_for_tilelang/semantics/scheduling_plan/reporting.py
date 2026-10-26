@@ -23,7 +23,7 @@ def execution_structure_report(result):
         kinds[node.kind] += 1
         return dict(node_id=node.node_id, kind=node.kind, source=node.source,
                     occurrence=list(node.occurrence), operations=list(node.operations), reason=node.reason,
-                    stages=node.stages, loop=None if node.original.loop is None else loop_domain_report(node.original.loop),
+                    stages=node.stages, pipeline_id=node.pipeline_id, loop=None if node.original.loop is None else loop_domain_report(node.original.loop),
                     loop_classification_basis='selected_structure_loop_domain',
                     source_annotations=(dict(node.original.syntax.attribute('annotations', {}) or {})
                                         if node.original.syntax is not None else {}),
@@ -32,7 +32,7 @@ def execution_structure_report(result):
     target = tree(result.root)
     operations = []
     for item, inventory in zip(result.operations, access_inventory_report(tuple(o.site for o in result.operations))):
-        inventory.update(operation_id=item.operation_id, owner=item.owner, disposition=item.disposition,
+        inventory.update(operation_id=item.operation_id, source_owner=item.owner, disposition=item.disposition,
                          issuer_ref=item.issuer.issuer_ref if item.issuer else None,
                          issuer_status=item.issuer.status if item.issuer else 'not_analyzed',
                          execution_domain=[loop_domain_report(a) for a in item.context.context.axes],
@@ -47,18 +47,23 @@ def execution_structure_report(result):
         for _, child in node.children:
             output.extend(deferred(child))
         return output
-    return fact(dict(schema='tilesight-execution-structure/v1', input_identity=result.input_identity,
+    return fact(dict(schema='tilesight-execution-structure/v2', input_identity=result.input_identity,
         summary=dict(stage='execution-structure', execution_status='completed', coverage_status=result.coverage_status,
-                     node_kinds=dict(kinds), operation_count=len(operations),
+                     node_kinds=dict(kinds), operation_count=len(operations), instance_count=len(result.instances),
                      diagnostic_codes=dict(Counter(i.code for i in result.diagnostics)),
                      program_emission='not_assessed', downstream='not_run',
                      structural_transformations='deferred' if kinds['deferred_region'] else 'represented'),
+        policy=dict(inner_loop_mode=result.inner_loop_mode, representative_limit=16 if result.inner_loop_mode == 'cap16' else None, cost_scaling='not_applied'),
+        instances=result.instances, expansions=result.expansions, pipeline_scopes=result.pipeline_scopes,
         target_tree=target, operations=operations, source_mapping=[dict(source=s, occurrence=o, owner=t, disposition=d)
             for s, o, t, d in result.source_mapping],
         retained_regions=deferred(result.root), diagnostics=result.diagnostics,
         selections=result.selected.selections, excluded_sources=result.selected.exclusions,
         ws_groups=selected['ws_groups'], issuers=selected['issuers'],
         inherited_context=dict(summary=selected['summary']),
-        assumptions=['No period expansion or WS conversion.',
+        assumptions=['Only serial loops inside explicit Pipeline scopes are instantiated. WS conversion is deferred.',
+                     'Representative indices are not actual coordinates; cost weights are plans, not applied costs.',
+                     'Guarded and participant group arms are not serial schedules.',
+                     'Buffer shapes, allocations, strides, addresses and source workload remain unchanged.',
                      'Node operation members do not impose expression evaluation order.',
                      'Workload, dependencies, Program emission and latency have not run.']))

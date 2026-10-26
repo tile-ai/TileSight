@@ -94,6 +94,7 @@ def model_worker(args) -> int:
     stop_after = getattr(args, 'stop_after', None)
     if stop_after:
         result['analysis_scope'] = stop_after
+        result['pipeline_inner_loop_mode'] = (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after == 'execution-structure' else None
     started = time.time()
     try:
         case, snapshot = find_case(args.case)
@@ -104,7 +105,7 @@ def model_worker(args) -> int:
         (args.output / "kernel.tir.txt").write_text(script, encoding="utf-8")
         result["identity"] = identity(case, snapshot, script)
         result["stage"] = "profile"
-        profile = profile_case(case, jit, prim, args.tilesight_source_root, stop_after=stop_after)
+        profile = profile_case(case, jit, prim, args.tilesight_source_root, stop_after=stop_after, pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
         from tilesight_for_tilelang.consumer_inputs import source_coverage
         result.update(status=profile.status, stage="report", refusal=profile.refusal,
                       source_coverage=source_coverage(profile))
@@ -139,7 +140,7 @@ def model_worker(args) -> int:
     return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
 
 
-def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float, stop_after=None) -> dict:
+def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float, stop_after=None, pipeline_inner_loop_mode=None) -> dict:
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "",
            "PYTHONPATH": os.pathsep.join([str(REPO / "src"), str(REPO), os.environ.get("PYTHONPATH", "")])}
     if tilesight_source_root:
@@ -150,6 +151,8 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
                "--output", str(output), '--attempt', attempt]
     if stop_after:
         command += ['--stop-after', stop_after]
+    if pipeline_inner_loop_mode is not None:
+        command += ['--pipeline-inner-loop-mode', pipeline_inner_loop_mode]
     try:
         with (output / "worker.log").open("w", encoding="utf-8") as log:
             subprocess.run(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
@@ -288,11 +291,12 @@ def coverage(args) -> int:
         write_json(args.output / 'coverage.json', {
             'state': state, 'total_cases': len(cases), 'elapsed_seconds': round(time.time() - started, 2),
             'analysis_scope': stop_after or 'model',
+            'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after == 'execution-structure' else None,
             'summary': coverage_summary(ordered, stop_after), 'results': ordered})
     checkpoint('running')
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(run_isolated, c["id"], args.output / c["id"], args.tilesight_source_root,
-                               args.timeout, stop_after): c for c in cases}
+                               args.timeout, stop_after, getattr(args, 'pipeline_inner_loop_mode', None)): c for c in cases}
         for future in concurrent.futures.as_completed(futures):
             case = futures[future]
             try:
@@ -431,8 +435,11 @@ def main(argv=None) -> int:
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=900)
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'))
+    parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.pipeline_inner_loop_mode is not None and args.stop_after != 'execution-structure':
+        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure')
     if args.mode == "list":
         suite, _ = load_suite()
         for case in suite["cases"]:
@@ -450,7 +457,7 @@ def main(argv=None) -> int:
     if args.mode == "model":
         if not args.case or len(args.case) != 1:
             parser.error("model needs exactly one --case")
-        result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout, args.stop_after)
+        result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout, args.stop_after, args.pipeline_inner_loop_mode)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error",
                                                    "source_coverage", "passes", "structure", "analysis_scope",
                                                    "workload", "dependency", "input_issues", "report_status")}, default=str))

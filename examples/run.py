@@ -69,7 +69,8 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
 
 def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None) -> dict:
     profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root,
-                              stop_after=getattr(args, 'stop_after', None))
+                              stop_after=getattr(args, 'stop_after', None),
+                              pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
     from tilesight_for_tilelang.consumer_inputs import joint_inputs_available
     if observation is not None and joint_inputs_available(profile):
         from tilesight_for_tilelang.joint import joint, load_observation
@@ -100,6 +101,7 @@ def main(argv=None) -> int:
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'))
+    parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--device-uuid", help="GPU-... of the GPU to capture on")
@@ -107,6 +109,8 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
+    if args.pipeline_inner_loop_mode is not None and args.stop_after != 'execution-structure':
+        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure')
     if args.stop_after and args.mode != 'model':
         parser.error('--stop-after requires --mode model')
     names = list(CATALOG["cases"]) if args.case == "all" else [args.case]

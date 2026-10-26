@@ -335,9 +335,9 @@ def bindings(case, prim):
     return values
 
 
-def profile_case(case, jit, prim, tilesight_source_root=None, *, stop_after=None):
+def profile_case(case, jit, prim, tilesight_source_root=None, *, stop_after=None, pipeline_inner_loop_mode=None):
     from tilesight_for_tilelang import profile_primfunc
     return profile_primfunc(prim, target_arch=case['target']['architecture'],
                             pass_configs=dict(getattr(jit, 'pass_configs', None) or {}),
                             bindings=bindings(case, prim), name=case['id'],
-                            tilesight_source_root=tilesight_source_root, stop_after=stop_after)
+                            tilesight_source_root=tilesight_source_root, stop_after=stop_after, pipeline_inner_loop_mode=pipeline_inner_loop_mode)

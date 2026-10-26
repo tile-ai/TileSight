@@ -18,10 +18,11 @@ class ExecutionNode:
     source: str
     occurrence: tuple
     children: tuple = ()  # (source child role, ExecutionNode)
-    operations: tuple = ()  # Inventory members, NOT a serial expression schedule.
+    operations: tuple = ()  # Target instance IDs; NOT a serial expression schedule.
     reason: str = ''
     stages: int | None = None
     original: Any = field(default=None, repr=False, compare=False)
+    pipeline_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,54 @@ class ExecutionStructure:
     operations: tuple
     source_mapping: tuple  # (source, occurrence, target owner, disposition)
     diagnostics: tuple = ()
+    instances: tuple = ()
+    expansions: tuple = ()
+    pipeline_scopes: tuple = ()
+    inner_loop_mode: str = 'cap16'
 
     @property
     def coverage_status(self):
         return 'limited' if (self.diagnostics or self.selected.coverage_status != 'complete') else 'complete'
+
+
+@dataclass(frozen=True)
+class IterationBinding:
+    source_loop: str
+    occurrence: tuple
+    variable: Any = field(repr=False, compare=False)
+    minimum: int
+    extent: int
+    representative_index: int
+    representative_count: int
+    actual_value: int | None
+
+
+@dataclass(frozen=True)
+class OperationInstance:
+    instance_id: str
+    source_operation_id: str
+    owner: str
+    pipeline_id: str | None
+    bindings: tuple = ()
+    cost_weight: tuple = (1, 1)
+    disposition: str = 'retained'
+
+
+@dataclass(frozen=True)
+class LoopExpansion:
+    target_node: str
+    source: str
+    pipeline_id: str
+    minimum: int | None
+    extent: int | None
+    representatives: int | None
+    mode: str
+    status: str
+
+
+@dataclass(frozen=True)
+class PipelineScope:
+    node_id: str
+    source: str
+    status: str
+    projection_readiness: str = 'not_analyzed'

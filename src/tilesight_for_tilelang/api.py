@@ -271,10 +271,17 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     arch: str = "H200_SXM", arch_profile: str = "set_to_microbench",
                     clock_overrides: Optional[Mapping[str, float]] = None,
                     residency_override: Optional[int] = None,
-                    prim_func: Any = None, stop_after: Optional[str] = None) -> Profile:
+                    prim_func: Any = None, stop_after: Optional[str] = None,
+                    pipeline_inner_loop_mode: Optional[str] = None) -> Profile:
     if stop_after not in (None, 'structure', 'selection', 'workload', 'dependency', 'execution-structure'):
         raise ValueError('stop_after must be None, structure, selection, workload, dependency or execution-structure')
+    if pipeline_inner_loop_mode not in (None, 'full', 'cap16'):
+        raise ValueError('pipeline_inner_loop_mode must be full or cap16')
+    if pipeline_inner_loop_mode is not None and stop_after != 'execution-structure':
+        raise ValueError('pipeline_inner_loop_mode currently requires stop_after=execution-structure')
     profile = Profile("refused", _request(kernel), arch_name=arch, arch_profile=arch_profile)
+    if stop_after == 'execution-structure':
+        profile.request['pipeline_inner_loop_mode'] = pipeline_inner_loop_mode or 'cap16'
     profile.stop_after = stop_after
     stage_started = time.perf_counter()
     def enter(stage):
@@ -333,7 +340,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             if stop_after == 'execution-structure':
                 enter('execution-structure')
                 from .semantics.scheduling_plan import normalize_execution_structure, execution_structure_report
-                profile.execution_structure_report = execution_structure_report(normalize_execution_structure(result))
+                profile.execution_structure_report = execution_structure_report(normalize_execution_structure(result, inner_loop_mode=pipeline_inner_loop_mode or 'cap16'))
                 profile.execution_structure_report['inherited_context']['input_issues'] = artifact['input_issues']
                 profile.execution_structure_report['inherited_context']['input_bindings'] = artifact['input_bindings']
                 if issues:

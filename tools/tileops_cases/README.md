@@ -136,3 +136,25 @@ See [validation](../../docs/validation.md) for review status and test scope.
 
 Estimates in the table are model output for regression tracking, not accuracy
 claims.
+
+
+### Pipeline structure planning (P1)
+
+`execution-structure` stops before workload, dependency inference or backend
+analysis. It identifies explicit Pipeline scopes and plans internal serial-loop
+instances. Serial loops outside Pipeline, element/thread domains and source
+buffer declarations are preserved. WS is identified and deferred.
+
+```bash
+python -m tools.tileops_cases.run model --case gemv-smallbatch-m1-n2048-k8192 --stop-after execution-structure --pipeline-inner-loop-mode full --output reports/p1-gemv
+python -m tools.tileops_cases.background start --stop-after execution-structure --pipeline-inner-loop-mode cap16 --output reports/p1-scan --jobs 4 --timeout 900
+```
+
+`cap16` is the default: at most 16 representative body units per internal serial
+loop, with a rational cost weight. `full` emits every iteration. Reports separate
+source operations from target instances and distinguish exact coordinates from
+representative IDs. No timing or storage scaling is applied at P1. Compressed
+coordinates must not be used as physical addresses or barrier generations.
+The option currently requires the `execution-structure` stop; it does not alter
+the model or joint-analysis path. JSON, Markdown and HTML contain the policy,
+Pipeline inventory, expansion plans, source mappings and local diagnostics.

@@ -50,6 +50,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
     p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'), help='inspect a stage without scheduling or timing')
+    p.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
     return p
 
@@ -70,6 +71,8 @@ def _check_targets(arguments: argparse.Namespace) -> Optional[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = parser()
     arguments = p.parse_args(argv)
+    if arguments.pipeline_inner_loop_mode is not None and arguments.stop_after != 'execution-structure':
+        p.error('--pipeline-inner-loop-mode requires --stop-after execution-structure')
     if arguments.stop_after and arguments.observation:
         p.error('--stop-after cannot be combined with --observation')
     problem = _check_targets(arguments)
@@ -93,7 +96,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             bindings=_json_object(arguments.bindings, "--bindings"),
             prim_func_name=arguments.prim_func,
             tilesight_source_root=arguments.tilesight_source_root,
-            arch=arguments.arch, arch_profile=arguments.arch_profile, stop_after=arguments.stop_after)
+            arch=arguments.arch, arch_profile=arguments.arch_profile, stop_after=arguments.stop_after, pipeline_inner_loop_mode=arguments.pipeline_inner_loop_mode)
         from .consumer_inputs import joint_inputs_available
         if observation is not None and joint_inputs_available(profile):
             from .joint import joint

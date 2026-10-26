@@ -39,6 +39,7 @@ def provenance(args):
             'tilesight_commit': revision(args.tilesight_source_root) if args.tilesight_source_root else None,
             'file_sha256': hashes, 'jobs': args.jobs, 'timeout_seconds': args.timeout,
             'stop_after': getattr(args, 'stop_after', None),
+            'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if getattr(args, 'stop_after', None) == 'execution-structure' else None,
             'case_selection': args.case or 'all', 'gpu_visible': False}
 
 
@@ -69,6 +70,8 @@ def start(args):
         command += ['--tilesight-source-root', args.tilesight_source_root]
     if getattr(args, 'stop_after', None):
         command += ['--stop-after', args.stop_after]
+    if getattr(args, 'pipeline_inner_loop_mode', None):
+        command += ['--pipeline-inner-loop-mode', args.pipeline_inner_loop_mode]
     for case in args.case or ():
         command += ['--case', case]
     env = {**os.environ, 'CUDA_VISIBLE_DEVICES': '',
@@ -96,8 +99,11 @@ def main(argv=None):
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--timeout', type=float, default=900)
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure'))
+    parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument('--tilesight-source-root', default=os.environ.get('TILESIGHT_SOURCE_ROOT'))
     args = parser.parse_args(argv)
+    if args.pipeline_inner_loop_mode is not None and args.stop_after != 'execution-structure':
+        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure')
     args.output = args.output.resolve()
     if args.jobs < 1 or args.timeout <= 0:
         parser.error('jobs and timeout must be positive')

@@ -1,14 +1,146 @@
 # Dependency analysis aligned with Program consumption
 
-Status: architecture and initial P1 implementation independently reviewed;
-P1 report entry implemented and catalog scan completed. P2/P3 remain planned.
+Status: P1 scope identification and internal serial-instance planning implemented;
+plan and code independently reviewed, native tests and catalog validation completed.
+P2/P3 remain planned.
 Date: 2026-10-26.
 Implementation baseline: `d983938`. This design supersedes further expansion of
 the monolithic staged dependency pass and the unimplemented branch/WAW plan.
 The initial P1 slice retains unsupported transformations explicitly. It does not
 yet emit Program or replace the existing full-model path.
 
+The post-scan decisions below supersede the initial leaf-loop selection and
+internal-loop deferral rules. They are a design update, not a claim that the
+production converter has been implemented.
+
+## Post-scan decisions: Pipeline scope and inner serial loops
+
+P1/P2/P3 replace the dependency pass only. The existing structure/selection
+result remains the input to both workload analysis and this dependency path;
+workload does not acquire a new dependency on P1. Select explicit Pipelined
+scopes rather than mechanically selecting the deepest syntax loop. Element
+domains and internal serial loops do not by themselves invalidate such a scope.
+WS remains identified and deferred in the current milestone.
+
+Use one recursive serial-region interpretation and result contract. P3 emits
+ordinary serial loops outside Pipeline as Program Loop regions. Inside Pipeline,
+the same result requires a representation conversion, because the pinned
+TileSight Pipeline accepts operations but not nested Loop regions.
+
+The converter will expose one option:
+
+```text
+CLI:    --pipeline-inner-loop-mode {full,cap16}
+Python: pipeline_inner_loop_mode="cap16"
+Default: cap16
+```
+
+| Mode | Internal serial loop with N iterations |
+| --- | --- |
+| full | Preserve all N iterations as explicit operation instances, with no compression |
+| cap16 | For N <= 16, identical to full; otherwise retain 16 representative units with cost scale N/16 |
+
+The cap is on repeated body units, not operation nodes. A body with M operations
+requires up to 16*M operation instances in cap16 mode. For homogeneous per-round
+costs, scale latency, resource service duration and intra-round time offsets
+together; preserve serial total cost and accumulated resource service. Prologue
+and epilogue are excluded from the multiplier. Keep the outer Pipeline coordinate
+symbolic. Representative indices are not actual source iteration coordinates:
+addresses, barrier generations and dependencies must be interpreted from the
+original region before projection, not from a fictitious 16-trip source loop.
+Workload is bound once from the existing workload result, without multiplying
+an already aggregated total again.
+
+Temporal cost scaling must not enlarge physical storage. Preserve buffer
+allocation identity, shape, dtype, strides, slot count, alias/ring groups and
+launch residency across both modes. Expanded operation identities do not imply
+new physical allocations; logical data versions are not new buffers. Likewise,
+do not enlarge TileAccess shape/footprint or GEMM dimensions to manufacture the
+scaling factor: that could change cache behavior, capacity or operation semantics.
+Resolve the original per-round costs/traffic first, then scale the temporal
+costs and cumulative activity under the homogeneous-repeat assumption. Actual
+source-level simultaneous allocations remain part of the original storage model.
+
+The pinned Program path checks declared SMEM/TMEM bytes against per-SM capacity
+divided by residency. capacity_policy=error rejects over-capacity declarations;
+report returns an unsupported diagnostic. Neither mode models spill latency or
+new spill traffic. Register/fragment allocation capacity is not covered by this
+check; unsized declarations cannot be checked. An isolated Program probe confirms
+that multiplying traffic and explicit timing by four while retaining a 64 KiB
+shared buffer leaves declared storage unchanged; enlarging that declaration to
+256 KiB triggers the H100 profile's 228 KiB limit. This is a model-contract test,
+not a hardware execution or a guarantee about register spilling in real kernels.
+
+Record requested mode, original trip count, representative count, scale,
+whether approximation was applied, source-region identity and any projection
+limitations in reports and analysis identity. Do not silently change full to
+cap16 if full is expensive. Zero-trip bodies emit no body operations; unresolved
+trip counts, nonuniform per-round costs, nested serial-loop budgeting and
+iteration-specific synchronization require explicit conversion rules before
+claiming support. No uniform latency error bound is asserted.
+
+The option is available at the execution-structure stop in the product API,
+CLI, examples and catalog runner. It controls P1 instance planning only. Explicit
+use at another stop or at the default full-model entry is rejected until P2/P3
+conversion is integrated. The default full-model behavior has not changed.
+An isolated timing probe, `serial-cap16-probe-20261026/probe.py`, remains outside
+the product repository. The probe uses synthetic explicit timing and fixed
+resource orders; it validates cost compression and Program consumption, not
+automatic semantic or barrier projection for real kernels.
+
 ## Objective
+
+### P1 follow-up implementation plan (independently reviewed)
+
+1. Keep the immutable selected source operation inventory. Add a separate target
+   operation-instance table and Pipeline-scope table. Repeated target instances
+   reference the same source operation, context, issuer and physical buffers.
+   Source-to-target mappings become one-to-many; excluded or zero-trip sources
+   remain recorded even when there is no executed target instance.
+2. Identify explicit tl_pipelined_num_stages loops before normalizing their body,
+   including stage zero (pipeline intent without positive buffering depth).
+   Keep the outer coordinate symbolic. Mark genuine nested Pipeline scopes as
+   a local unsupported conversion; do not reinterpret them as serial silently.
+   Record all identified scopes, including deferred WS contents, with distinct
+   eligible/deferred status. No dependency analysis or Program emission runs.
+3. Carry Parallel/vectorized and existing serial_element loops as element-domain
+   wrappers over their operations; do not expand them or compute workload. Keep
+   thread partitions as participation groups, not sequential alternative arms.
+   Preserve conditional alternatives as guarded groups with explicit pending
+   projection diagnostics; this slice does not choose slot branches again.
+4. For serial loops inside an ordinary Pipeline, resolve min/extent using already
+   captured expressions and exact enclosing serial bindings only. Full creates N
+   ordered body instances. Cap16 creates min(N,16), recording an exact rational
+   N/min(N,16) cost weight. In full or N<=16, store actual iteration bindings. In
+   compressed loops, store representative identity and original symbolic domain,
+   never a fake concrete iteration binding. Actual expression/access projection
+   is a later consumer of these explicit bindings, not string substitution.
+5. Nested serial conversions recurse. The cap is per serial loop, not a global
+   operation-count cap. Weights multiply; only exact bindings may resolve a child
+   header. If a child count depends on a compressed ancestor, retain that region
+   and report the missing nonuniform conversion. Preserve serial loops outside
+   Pipeline unchanged. A zero-trip loop has no executed body instances; all
+   selected source facts remain in the inventory; sources already excluded by
+   selection remain in its exclusion records. No unknown value becomes zero or one.
+6. Keep source-operation records and target instances distinct in JSON/Markdown.
+   Report mode, source loop, original min/extent, actual versus representative
+   coordinates, scaling weights, Pipeline owner, element/participant domains,
+   effective deferred state and any missing conversion. P1 scales no Timing,
+   FLOPs, traffic, buffer shape, slots, allocation or residency itself.
+7. Expose the mode consistently for the execution-structure stop only: API,
+   installed CLI, examples, catalog worker and background scan. Include the mode
+   in report and scan identity. Reject an explicitly supplied mode for other
+   stops/default model until their converter is integrated (no silently ignored
+   option). Unspecified P1 mode defaults to cap16; existing default model behavior
+   and structure/workload/dependency stops are unchanged.
+8. Review and test: real nested-serial GEMV; FP8 GEMM with element domains; exact
+   nonzero starts, N=0/1/16/17/32, fractional weights, source conservation,
+   unchanged selected inputs and buffers; nested exact-bound child counts;
+   compressed-dependent child counts diagnosed; original symbolic addresses and
+   outer loop coordinate preserved; thread groups not serialized; WS deferred;
+   option propagation to isolated workers. Run primary examples and full model
+   comparison, Abs, then the frozen full P1 scan. Independently review code and
+   reports. Record scan findings without further fixes until design discussion.
 
 Build the structure and constraints consumed by the pinned TileSight Program API.
 Each pass produces an immutable result and an independently readable diagnostic
@@ -341,3 +473,60 @@ is consumed as-is; this milestone does not newly classify all scalar serial loop
 
 See [P1 validation](execution-structure-validation.md) for native tests, example
 checks, the frozen scan location and remaining transformation boundaries.
+
+
+## P1 internal-loop validation ? 2026-10-26
+
+This milestone implements structure and instance planning, not dependency
+projection, cost compression in the backend, or Program emission. The existing
+full-model path is unchanged. The code snapshot is frozen under
+`/data/home/ang.gao/development/p1-inner-20261026-r2/repo`; scan artifacts are in
+`full-p1` and the source/instance audit is in `audit.json` beside that checkout.
+The scan records hashes for 144 code/catalog files and the pinned dependencies.
+
+| Catalog result | Previous P1 | Revised P1 |
+| --- | ---: | ---: |
+| Completed P1, no diagnostics | 4 | 185 |
+| Completed P1, with diagnostics | 248 | 67 |
+| Entry/capture did not complete | 21 | 21 |
+| Report generation failures | 0 | 0 |
+
+All 252 previously completed case IDs remain completed; no new entry failures
+were introduced. Scan elapsed time was 839.96 seconds (847.83 seconds including
+the background wrapper). These counts concern P1 only, not end-to-end latency.
+
+Validation comprised:
+
+- 50 native tests across P1, public CLI, examples, background scans and structure
+  entry; the final P1/background subset passed 25 tests.
+- All five example entries produced P1 reports, including the four primary
+  examples. Abs completed the catalog smoke test.
+- GEMM, pipelined GEMM, GQA, GELU and Sum retained exactly the previous model
+  estimates and source-coverage results, compared as JSON values.
+- All 252 P1 reports were checked for source identity, selected-inventory
+  conservation, target identity, owner membership, exact/representative
+  coordinates, rational weight products, downstream stage stops and artifacts.
+  Source fact comparison normalized only the ordering of protected-variable sets.
+- 11,685 source operation records were preserved; 12,703 target instances were
+  emitted. The source facts and frozen code hashes remained unchanged.
+- GEMV M=1 and M=2 produced seven exact internal-loop expansion plans. The NSA
+  top-k case produced a genuine cap16 plan: 64 serial rounds represented by 16
+  units. The source expressions and physical buffer descriptions were retained.
+  Synthetic native tests additionally cover full mode, N=0/16/17, nonzero starts,
+  nested weights and child headers dependent on exact/compressed ancestors.
+
+Remaining diagnostic classes (case counts overlap):
+
+| Diagnostic | Cases | Current boundary |
+| --- | ---: | --- |
+| guarded_projection_pending | 31 | Coordinate-dependent alternatives remain visible for P2 projection |
+| ws_conversion_deferred | 27 | Compiler-marked WS is identified, not converted |
+| ws_candidate_conversion_deferred | 9 | Barrier-bearing participant structures are retained for WS work |
+| symbolic_loop_header | 8 | Original symbolic outer-loop bounds are retained; concrete Program binding is pending |
+
+No `element_aggregation_pending`, `pipeline_body_not_normalized` or internal
+serial-header conversion failures occurred in this scan. The 33 annotated
+Pipeline scopes comprise 31 identified ordinary scopes and two deferred scopes.
+The remaining diagnostics were recorded without extending the implementation
+scope or applying post-scan fixes. Workload and dependency passes still consume
+the selected source structure independently; P1 does not replace workload input.
