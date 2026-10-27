@@ -20,7 +20,6 @@ class SameRoundResult:
     diagnostics: tuple
     rendezvous_frontier: object = None
     cross_round_status: str = 'not_run'
-    boundary_status: str = 'not_run'
 
 
 class _State:

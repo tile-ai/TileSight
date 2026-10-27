@@ -51,7 +51,7 @@ def pipeline_analysis_report(result):
             relation_analysis=dict(execution_status=plan.relation_status,
                                    reason='scalar_and_protocol_closure_pending' if closure else
                                    'cross_round_pending' if plan.same_round else 'inventory_checkpoint'),
-            boundary_analysis=dict(execution_status=plan.boundary_status, reason='whole_loop_projection_pending'),
+            boundary_analysis=dict(execution_status='not_applicable', reason='serial_regions'),
             relations=None if plan.same_round is None else fact(combined.snapshot()), boundary=None,
             cross_round=None if closure is None else dict(axis_ref=closure.axis_ref,
                 minimum=fact(closure.minimum), extent=fact(closure.extent), trip_count=closure.trip_count,
@@ -63,7 +63,7 @@ def pipeline_analysis_report(result):
                 diagnostics=fact(closure.diagnostics), participant_queries=fact(closure.participant_queries),
                 invariant_endpoints=fact(closure.invariant_endpoints),
                 coordinate_bindings=fact(closure.coordinate_bindings),
-                scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary=closure.whole_loop_boundary),
+                scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary='not_applicable'),
             same_round=None if plan.same_round is None else dict(
                 execution_status='completed', coverage_status='limited' if (
                     plan.same_round.diagnostics or plan.deferred_instances or plan.deferred_regions or
@@ -79,7 +79,7 @@ def pipeline_analysis_report(result):
                 iteration_frontier=fact(plan.same_round.frontier), issue_first=fact(plan.same_round.issue_first),
                 issue_last=fact(plan.same_round.issue_last), synchronizations=fact(plan.same_round.synchronizations),
                 scalar_inputs=fact(plan.same_round.scalar_inputs), diagnostics=fact(plan.same_round.diagnostics),
-                cross_round='reported_separately' if closure else 'not_run', whole_loop_boundary='not_run')))
+                cross_round='reported_separately' if closure else 'not_run', whole_loop_boundary='not_applicable')))
     inferred = any(plan.same_round is not None for plan in result.plans)
     closed = any(plan.cross_round is not None for plan in result.plans)
     return fact(dict(schema='tilesight-pipeline-analysis/v1', input_identity=result.input_identity,
@@ -91,7 +91,8 @@ def pipeline_analysis_report(result):
             deferred_instance_count=sum(len(plan.deferred_instances) for plan in result.plans),
             outside_instance_count=len(result.outside_instances),
             outside_instance_dispositions=dict(Counter(i.disposition for i in result.outside_instances)),
-            relation_analysis='partial' if inferred else 'not_run', boundary_analysis='not_run',
+            relation_analysis='partial' if inferred else 'not_run', boundary_analysis='not_applicable',
+            region_composition_policy='serial_regions', region_composition_execution='not_run',
             program_emission='not_run', downstream='not_run'),
         scopes=plans, deferred_scopes=fact(result.deferred_scopes),
         outside_instances=fact(result.outside_instances),
@@ -107,4 +108,6 @@ def pipeline_analysis_report(result):
                      'A semantic endpoint is not yet a backend Phase or Program operation.',
                      'Cost weights have not been applied to access or synchronization facts.',
                      'Cross-round components are reported separately; scalar/queue closure is not implied.',
-                     'Whole-loop boundary transfer and Program emission have not run.']))
+                     'Whole-loop dependency transfer is not applicable under serial region composition.',
+                     'Pipeline fill/drain is modeled by TileSight; no setup/cleanup inference is performed.',
+                     'P3 region composition and Program emission have not run.']))

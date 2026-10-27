@@ -46,7 +46,7 @@ def run(body, *, mode='cap16', thread=None):
     report = pipeline_analysis_report(p2)
     assert_detached(report)
     assert report['summary']['relation_analysis'] == 'partial'
-    assert report['summary']['boundary_analysis'] == 'not_run'
+    assert report['summary']['boundary_analysis'] == 'not_applicable'
     assert report['scopes'][0]['same_round']['cross_round'] == 'reported_separately'
     json.dumps(report)
     return p2, result, report

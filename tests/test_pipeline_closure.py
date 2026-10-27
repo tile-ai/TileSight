@@ -46,10 +46,11 @@ def inspect(stmt):
     report = pipeline_analysis_report(result)
     assert_detached(report)
     assert before == json.dumps(execution_structure_report(p1), sort_keys=True)
-    assert report['summary']['boundary_analysis'] == 'not_run'
+    assert report['summary']['boundary_analysis'] == 'not_applicable'
     for row in report['scopes']:
         assert row['cross_round']['scalar_recurrence'] == 'not_run'
         assert row['boundary'] is None
+        assert row['boundary_analysis'] == {'execution_status': 'not_applicable', 'reason': 'serial_regions'}
     return result, report
 
 

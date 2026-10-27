@@ -1,5 +1,14 @@
 # Pipeline-local dependency analysis
 
+## Current composition policy
+
+The 2026-10-27 decision in [pipeline-composition-design.md](pipeline-composition-design.md)
+supersedes earlier whole-loop boundary-transfer plans. P2 solves only Pipeline-local
+relations. External regions remain serial Sequence/Loop composition; prologue and
+epilogue are not inferred. Whole-loop dependency analysis is `not_applicable`,
+not an unfinished prerequisite. Historical checkpoint records below describe their
+then-current scope and test results.
+
 ## Scope and baseline
 
 The P1 baseline is `c5cae6c`. P2 replaces the pipeline-local part of the old
@@ -44,7 +53,6 @@ their stage is implemented:
 - `pipeline_contracts.py`: immutable P2 products and local diagnostics.
 - `pipeline_analysis.py`: scope ownership, orchestration and instance inventory.
 - `pipeline_relations.py`: scope-local state traversal and event relations.
-- `pipeline_boundaries.py`: input/output and open-completion summaries.
 - `pipeline_reporting.py`: detached report projection, without interpretation.
 
 Reuse expression queries, access descriptions and mathematical address helpers.
@@ -54,7 +62,7 @@ Do not relocate unrelated code merely to eliminate an import of a pure helper.
 `PipelineAnalysis` holds the exact P1 `input_identity`, per-scope plans, and
 inherited versus new diagnostics. Each plan records its target scope/segment,
 source loop, symbolic axis, effective domain, stages, operation instances,
-actor references, relations, boundary summary, and per-component execution
+actor references, relations, serial-composition policy, and per-component execution
 status. No Pipeline is synthesized for a function without a Pipeline.
 
 An endpoint is keyed by P1 `OperationInstance.instance_id`, not source name or
@@ -108,19 +116,15 @@ Unknown operations/accesses remain in the inventory and diagnostic report.
 They do not discard unrelated statements or become zero-cost complete semantics.
 No global "all diagnostics must clear" admission gate is introduced.
 
-## Boundary summaries
+## External region composition
 
-The final summary distinguishes entry requirements, possible reads/writes,
-outgoing updated regions, preserved entry regions, and open asynchronous
-completion requirements. A partial write must not kill the rest of a buffer.
-The summary names source endpoints and iteration selectors (entry, first,
-last, symbolic), rather than only the first/last listed operations. For a
-zero-trip loop, outgoing state preserves entry and no body access is required.
-P3 composes summaries without reopening a Pipeline body.
-
-Until boundary inference is implemented, report it as `not_run`; do not expose
-an empty boundary as an identity transfer. The same rule applies to event and
-cross-round inference. Inventory completion is not dependency completeness.
+P2 retains single-round frontiers only for internal recurrence closure. It does
+not project those into whole-loop transfer summaries or cross-region event edges.
+P3 preserves external source order and iteration scope using Sequence/Loop.
+The eventual Pipeline Loop has `prologue=None` and `epilogue=None`; preparation
+and cleanup operations remain in their original external positions. Report the
+boundary dependency component as `not_applicable` with reason `serial_regions`.
+P3 execution and Program emission remain separately `not_run` until implemented.
 
 ## Implementation checkpoints
 
@@ -128,15 +132,15 @@ cross-round inference. Inventory completion is not dependency completeness.
 
 Implement immutable contracts, exact P1 scope/instance membership, original
 source and issuer links, local deferrals, and detached JSON reporting. Event and
-boundary inference explicitly report `not_run`. Validate multiple sequential
+internal inference explicitly reports `not_run`; boundary analysis is `not_applicable`. Validate multiple sequential
 scopes, segments, exact/cap16 expansion, deferred nested scopes, WS exclusion,
 no-Pipeline inputs and report detachment. This checkpoint is a library-level
 foundation, not a complete P2 acceptance run.
 
-### B. Ordinary relations and boundaries
+### B. Ordinary Pipeline relations
 
 Implement same-round scalar/data/issue relations, relative-round constant and
-modulo relations, ordinary synchronization and boundary transfer under the
+modulo relations and ordinary synchronization under the
 rules above. Review the detailed traversal/state implementation before coding
 this checkpoint. Keep each solver's local findings separate from inherited
 P1 diagnostics. Do not revive global candidate cross-products or opaque gates.
@@ -145,7 +149,7 @@ P1 diagnostics. Do not revive global candidate cross-products or opaque gates.
 
 Expose `--stop-after pipeline-analysis` through API, CLI, examples and catalog
 tools, including both internal-loop modes. JSON, Markdown and HTML must contain
-P1 identity, scope instances, relations, boundary state, local and inherited
+P1 identity, scope instances, relations, serial-composition policy, local and inherited
 diagnostics, elapsed time and downstream-not-run status. All failure paths must
 name their actual stage. Empty ordinary scope sets must say not applicable,
 including a separate WS-deferred count where relevant.
@@ -238,7 +242,7 @@ used. Keep scalar definition/use relations at expression sites, but establish
 issue order from statement/issuer structure rather than the operation inventory.
 Unordered sibling expressions are not serialized just to obtain a flat list.
 
-### Cross-round closure and boundary product
+### Cross-round closure
 
 After the forward traversal, close the recorded entry demands against the exit
 frontiers using relative addresses and ordinal distance:
@@ -256,10 +260,11 @@ distance. An unresolved distance stays diagnostic rather than becoming distance
 one. Unknown direction is not repaired by traversal order across participants.
 Modulo reuse must preserve physical WAR/WAW even when logical values are renamed.
 
-Keep entry requirements and outgoing/preserved regions as symbolic boundary
-facts for P3. Loop initialization comes from outside and is not invented by the
-closure. Zero-trip loops preserve entry. A missing sync match is an open state
-record, not a fabricated barrier or a reason to erase unrelated relationships.
+Keep frontiers as internal recurrence facts. Initialization remains an external
+source operation; it is not invented by closure. P3 preserves the external
+sequence and zero-trip behavior without a separate boundary dependency graph.
+A missing sync match stays diagnostic, not a fabricated barrier or a reason to
+erase unrelated relationships.
 
 ### Implementation and validation sequence within B
 
@@ -269,14 +274,14 @@ record, not a fabricated barrier or a reason to erase unrelated relationships.
    Boundary outputs at this substep are single-iteration frontiers only, not a
    claimed whole-loop summary. Validate partial overwrite, self-update, symbolic
    affine/modulo overlap, conservative unknown overlap, unknown storage, and edge
-   deduplication. This substep does not set P2's relation/boundary status complete.
+   deduplication. This substep does not set P2's internal relation status complete.
 2. Bind that kernel to P1 operations and expression relationships. Implement issue
    frontiers and ordinary explicit synchronization, with separate event types.
-3. Implement relative-round closure and whole-loop summaries, then public P2
+3. Implement relative-round closure, then public P2
    report/entry wiring. Verify fixed-address reuse, shifts, ring periods, multiple
-   prior writers, first/last iteration selectors and deferred diagnostics.
+   prior writers, finite iteration domains and deferred diagnostics.
 
-Use `pipeline_regions.py` for pure region intersection/subtraction and
+Use `access_regions/geometry.py` for pure region intersection/subtraction and
 `pipeline_state.py` for the forward memory/event state. Reuse the existing
 mathematical `Affine`, `Modulo`, `SymbolicRegion` and `Box` primitives, without
 calling the old dependency orchestration. No second source-expression parser is
@@ -289,6 +294,8 @@ two disjoint pieces. The full scan remains a later checkpoint; summarize its
 findings without opportunistic repairs.
 
 ### B.1 implementation evidence
+
+Historical checkpoint record; follow the current composition policy for active scope.
 
 The independent `p2_forward_design_review` session approved the design and code
 on 2026-10-26. The implementation explicitly distinguishes must/may access and
@@ -368,9 +375,10 @@ matching is implemented. Do not infer a zero-latency completed sync from a call
 name alone. Participant/conditional barriers require their own matching logic.
 
 The plan/report now distinguish access projection, same-round analysis, explicit
-sync interpretation, cross-round closure and whole-loop boundary status. Single-
-round edges/frontiers can be displayed while cross-round/boundary remain
-`not_run`; the aggregate dependency status must not be reported complete.
+sync interpretation and cross-round closure. Single-round edges/frontiers can
+be displayed while cross-round analysis remains `not_run`; the aggregate
+internal dependency status must not be reported complete. Whole-loop dependency
+analysis is `not_applicable` under the serial composition policy.
 Default model/runtime/joint paths remain unchanged until Program emission.
 
 Validate native partial updates, array/scalar expression chains, independent
@@ -451,9 +459,9 @@ without a coordinate argument. Explicit async queues, counted barriers and WS
 handoff stay separate and are not made complete by memory recurrence.
 
 This checkpoint will first expose pure recurrence results (edges, unclosed
-families and coverage status). Native orchestration and whole-loop boundary
-projection follow after its review/tests. The boundary result must distinguish
-whole-loop coverage from a single-round frontier and preserve zero-trip identity.
+families and coverage status). Native orchestration follows its review/tests.
+Single-round frontiers remain internal recurrence inputs; no whole-loop boundary
+projection is required by serial region composition.
 
 Tests: fixed-address RAW/WAR/WAW, constant shifts of one/two rounds, modulo-three
 slot reuse, disjoint shifts, overlapping partial regions with nearer writer
@@ -464,6 +472,8 @@ compare non-transitive dependencies carefully because frontier closure may omit
 relations already enforced by same-round/recurrence chains.
 
 ### B.3a pure memory recurrence checkpoint
+
+Historical checkpoint record; follow the current composition policy for active scope.
 
 Design and code review by `p2_forward_design_review` passed. The pure
 `pipeline_recurrence.py` closes RAW/WAW from target regions to preceding writers
@@ -510,7 +520,8 @@ Bind the reviewed memory recurrence kernel to that axis and domain, preserving
 local findings, symbolic-domain qualification and early-round initialization
 requirements. The kernel does not claim to close scalar state, async queues or
 counted barriers. Report those components separately; aggregate P2 remains
-partial until they and whole-loop boundaries have been addressed.
+partial until the required internal semantics have been addressed. External
+region composition does not resolve missing internal semantics.
 
 Close issue order from the last to first physical-participant frontiers using
 start/start distance one. Match identical physical frames and intersect boxes;
@@ -532,8 +543,8 @@ state if traversal does, and conditional/participant rendezvous remain pending.
 
 Expose `same_round`, `cross_round.memory`, `cross_round.issue`, and
 `cross_round.synchronization` results independently in the detached report. A
-single-round frontier continues to be labelled single-round; whole-loop boundary
-analysis remains `not_run`. Deduplicate aggregate event relations by the existing
+single-round frontier continues to be labelled single-round; whole-loop dependency
+analysis is `not_applicable` under serial region composition. Deduplicate aggregate event relations by the existing
 event key with finite provenance, without graph reachability. No Program/default
 latency path changes in this checkpoint.
 
@@ -561,6 +572,8 @@ checking. The report preserves the bindings alongside participant query results.
 A blockIdx-based selected-CTA example verifies actual issue and rendezvous closure.
 
 ### B.3b validation checkpoint
+
+Historical checkpoint record; follow the current composition policy for active scope.
 
 Independent code review passed after the two query-binding corrections above.
 The final native regression passed **184 tests**; the focused closure/native

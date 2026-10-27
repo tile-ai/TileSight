@@ -27,10 +27,8 @@ class PipelinePlan:
     deferred_instances: tuple[OperationInstance, ...] = ()
     deferred_regions: tuple[ExecutionNode, ...] = field(default=(), repr=False, compare=False)
     inherited_diagnostics: tuple = ()
-    # These fields deliberately distinguish an unexecuted solver from an empty
-    # successful relation set or an identity boundary transfer.
+    # Distinguish unexecuted internal inference from an empty successful result.
     relation_status: str = 'not_run'
-    boundary_status: str = 'not_run'
     same_round: object = field(default=None, repr=False, compare=False)
     cross_round: object = field(default=None, repr=False, compare=False)
 

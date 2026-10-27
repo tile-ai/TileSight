@@ -37,7 +37,6 @@ class PipelineClosure:
     invariant_endpoints: tuple = ()
     coordinate_bindings: tuple = ()
     scalar_recurrence: str = 'not_run'
-    whole_loop_boundary: str = 'not_run'
     iteration_domain: str = '0 <= i and i + distance < trip_count; coordinate = minimum + i'
 
 

@@ -31,7 +31,9 @@ def run(stmt, mode='cap16'):
     assert result.input_identity == p1.input_identity == report['input_identity']
     assert report['summary']['inventory_status'] == 'completed'
     assert report['summary']['relation_analysis'] == 'not_run'
-    assert report['summary']['boundary_analysis'] == 'not_run'
+    assert report['summary']['boundary_analysis'] == 'not_applicable'
+    assert report['summary']['region_composition_policy'] == 'serial_regions'
+    assert report['summary']['region_composition_execution'] == 'not_run'
     assert report['summary']['program_emission'] == 'not_run'
     return p1, result, report
 
