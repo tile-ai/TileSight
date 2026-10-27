@@ -245,6 +245,10 @@ acceptance with residual findings, not complete dependency or latency coverage.
 
 ### Read-only finding: quotient thread predicates
 
+The subsequent [participant-domain migration audit](participant-domain-migration-audit.md)
+records the native capability matrix, historical test gap, consumer distinctions
+and repair acceptance obligations.
+
 ArgMax and ArgMin retain two shuffle findings each for the second, warp-zero
 reduction. The condition `tx // 32 == 0`, mask `0xffffffff`, width 32 and selector
 range [1, 16] are available. The current structural partition preserves the
