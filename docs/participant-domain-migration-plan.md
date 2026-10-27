@@ -159,3 +159,43 @@ captures facts once and reports only serialize them. Native validation in
 purity and precision, named-barrier conservative edges and negative async/domain
 cases. The implementation is ready for frozen example and full-scan acceptance;
 those results are not implied by the unit-test results.
+
+### Frozen final acceptance (2026-10-27)
+
+Revision `b6002f0` was validated in
+`/data/home/ang.gao/development/participant-migration-20261027-final`.
+Native regression: 591 passed in 101.12 s. ArgMax and ArgMin have no remaining
+P2 unresolved requirements. TopK has two ordinary Add participation diagnostics;
+the subsequent design is recorded in `protocol-participation-normalization-plan.md`.
+GEMM, the explicit-pipelined GEMM variant, GQA, GELU and Sum completed with model
+estimates and source coverage equal to the previous frozen baseline.
+
+The 273-case P2 scan finished in 890.02 s (899.9 s including worker overhead).
+Artifact audit verified all 267 report bundles (JSON/Markdown/HTML), manifest
+identity, recomputed summaries and unchanged source hashes. There were no new
+failure cases relative to `p2-five-20261027-r2`.
+
+| Outcome | Cases |
+| --- | ---: |
+| Completed with recorded assumptions | 89 |
+| Completed without reported diagnostics | 18 |
+| Completed with local unresolved diagnostics (TopK) | 1 |
+| Analyzed ordinary scopes and retained deferred scopes | 5 |
+| Deferred scopes only (WS) | 31 |
+| No applicable Pipeline scope | 108 |
+| Capture failed | 15 |
+| Source construction failed | 6 |
+
+Scope count increased from 222 to 237 (203 innermost Serial and 34 explicit
+Pipelined). Capture failures comprise 14 multi-kernel inputs and one WGMMA
+lowering limitation. Construction failures comprise two sm_50/cp.async conflicts,
+two nvcc sm_50/__hfma failures and two imports requiring a visible GPU. These
+failures were already present in the baseline. Original structure/P1 findings
+remain preserved separately from unresolved P2 obligations. This is stage-level
+acceptance, not P3/Program emission or whole-repository latency validation.
+
+Deployment note: the first targeted invocation failed because the archive lacked
+Git metadata required by `adapter_revision()`. Its result remains in `targeted/`.
+After installing the actual shallow Git metadata and checking frozen source
+hashes, targets resumed in `targeted-r2/`. The failed deployment record was not
+overwritten, and the already-passed native regression was not rerun.
