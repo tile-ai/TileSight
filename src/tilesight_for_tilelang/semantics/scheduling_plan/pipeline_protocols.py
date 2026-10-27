@@ -34,7 +34,7 @@ class ProtocolResult:
 
 
 def domain_key(domain):
-    return (domain.frame, domain.box.bounds) if domain.box is not None and domain.definite else None
+    return (domain.frame, domain.box.bounds) if domain.box is not None and domain.definite and domain.reliable else None
 
 
 def contained(inner, outer):
@@ -110,6 +110,18 @@ def analyze_protocols(events, *, cross_round=False, invariant_endpoints=(), trip
 
     def participates(event, protocol):
         if domain_key(event.domain) is None:
+            possible, exact = event.domain, domain_key(protocol.domain)
+            if (protocol.kind == 'named_barrier' and event.kind == 'ordinary' and event.memory
+                    and possible.reliable and not possible.empty and possible.box is not None and exact
+                    and possible.frame == exact[0] and len(possible.box.bounds) == len(exact[1])
+                    and all(c <= x and y <= d for (x,y),(c,d) in zip(possible.box.bounds, exact[1]))):
+                projections.add((event.endpoint, protocol.endpoint))
+                records.append(dict(mechanism='participant_projection', endpoint=event.endpoint,
+                    protocol=protocol.endpoint, status='conservative',
+                    assumption='whole_endpoint_for_overlapping_participant_subset',
+                    reason='possible_access_envelope_contained_in_exact_named_barrier',
+                    participants=possible))
+                return True
             diagnostics.add((event.endpoint, 'protocol_access_participants_unresolved'))
             return False
         left, right = domain_key(event.domain), domain_key(protocol.domain)

@@ -1,48 +1,10 @@
 """Physical issuer domains and forward issue frontiers, without source traversal."""
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from ..dependency_pass.geometry import Box, intersection, subtract
-from ..scoped_context import restore_expressions
+from ..participant_domains import ParticipantDomain, integer, participant_domain
 from .conservative.contracts import IssueRelation
 from .conservative.policy import decide_dependency
-
-
-def integer(value):
-    return value if type(value) in (int, bool) else int(value) if type(value).__name__ == 'IntImm' else None
-
-
-@dataclass(frozen=True)
-class ParticipantDomain:
-    frame: tuple
-    box: Box | None
-    definite: bool
-    full_cta: bool
-    source_definite: bool = True
-
-
-def participant_domain(node):
-    axes = sorted((a for a in node.context.axes if a.execution == 'thread'), key=lambda a: a.physical_tag or '')
-    if not axes:
-        return ParticipantDomain(('implicit_issuer',), Box(((0, 1),)), not node.context.predicates, False)
-    context = restore_expressions(node.context.expressions)
-    tables = dict(node.context.expressions.tables)
-    ranges, values = dict(tables.get('ranges', ())), dict(tables.get('vmap', ()))
-    bounds, full = [], True
-    frame = tuple(a.physical_tag or a.source.node_id for a in axes)
-    for axis in axes:
-        chosen, bound = integer(values.get(axis.variable)), ranges.get(axis.variable)
-        lo = chosen if chosen is not None else integer(bound.min) if bound is not None else axis.numeric_minimum
-        extent = 1 if chosen is not None else integer(bound.extent) if bound is not None else axis.numeric_extent
-        if lo is None or extent is None or extent < 0:
-            return ParticipantDomain(frame, None, False, False)
-        bounds.append((lo, lo + extent))
-        full &= lo == axis.numeric_minimum and extent == axis.numeric_extent
-    definite = node.status != 'unknown_context' and not node.context.empty
-    for predicate in node.context.predicates:
-        value = predicate.value
-        definite &= value is not None and (integer(value) == 1 or
-            type(value) not in (int, bool) and context.analyzer.can_prove(value))
-    return ParticipantDomain(frame, Box(tuple(bounds)), bool(definite), bool(full and definite))
 
 
 class IssueFrontier:

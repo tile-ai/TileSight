@@ -24,6 +24,7 @@ class _Frame:
     predicates: tuple = ()
     empty: bool = False
     scenario_domain: str = 'root'
+    participation_reasons: tuple = ()
 
 
 def _effective(frame):
@@ -36,7 +37,7 @@ def _effective(frame):
 
 def _snapshot(source, frame):
     return ContextSnapshot(source, snapshot_expressions(frame.engine), frame.axes,
-                           frame.predicates, frame.empty)
+                           frame.predicates, frame.empty, participation_reasons=frame.participation_reasons)
 
 
 def normalize_context(tree, context=None, *, queries=None):
@@ -210,6 +211,9 @@ def normalize_context(tree, context=None, *, queries=None):
                         if domains else [replace(frame, engine=frame.engine.fork(),
                             empty=split is not None and split.complete)])
                 for arm in arms:
+                    if split is not None and not split.complete:
+                        arm = replace(arm, participation_reasons=tuple(dict.fromkeys(
+                            (*arm.participation_reasons, *(r for d in split.unresolved for r in d.gaps)))))
                     arm = replace(arm, predicates=arm.predicates + (guard,))
                     path = occurrence + ((1, len(children)) if selecting else (len(children),))
                     if selecting:

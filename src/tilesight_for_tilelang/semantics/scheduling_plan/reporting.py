@@ -8,6 +8,7 @@ from ..structure_pass import structure_report
 
 
 def execution_structure_report(result):
+    from ..participant_domains import participant_report
     selected = structure_report(result.selected)
     source_nodes = {}
 
@@ -58,7 +59,8 @@ def execution_structure_report(result):
                      program_emission='not_assessed', downstream='not_run',
                      structural_transformations='deferred' if kinds['deferred_region'] else 'represented'),
         policy=dict(inner_loop_mode=result.inner_loop_mode, representative_limit=16 if result.inner_loop_mode == 'cap16' else None, cost_scaling='not_applied'),
-        instances=result.instances, expansions=result.expansions, pipeline_scopes=result.pipeline_scopes,
+        instances=[dict(fact(i), participants=participant_report(i.participants) if i.participants else None)
+                   for i in result.instances], expansions=result.expansions, pipeline_scopes=result.pipeline_scopes,
         segments=result.segments, parameter_domains=result.parameter_domains, slot_regions=result.slot_regions,
         multiplicity_plans=result.multiplicity_plans, conditional_values=result.conditional_values,
         representative_cta=result.representative_cta,

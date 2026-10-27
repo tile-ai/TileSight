@@ -10,6 +10,7 @@ from .conservative.reporting import policy_summary
 
 
 def pipeline_analysis_report(result):
+    from ..participant_domains import participant_report
     execution = result.execution
     source_rows = {item.operation_id: row for item, row in zip(execution.operations,
         access_inventory_report(tuple(item.site for item in execution.operations)))}
@@ -106,7 +107,7 @@ def pipeline_analysis_report(result):
                 query_results=fact(plan.same_round.projection.accesses.queries.results
                                    if plan.same_round.projection.accesses.queries else ()),
                 guard_queries=fact(plan.same_round.projection.guard_queries),
-                operations=[dict(endpoint_id=op.endpoint.endpoint_id, participants=fact(op.domain),
+                operations=[dict(endpoint_id=op.endpoint.endpoint_id, participants=participant_report(op.domain),
                     active=op.active, definite=op.definite, source_definite=op.source_definite,
                     condition_assumptions=op.assumptions, reads=fact(op.reads), writes=fact(op.writes),
                     findings=op.findings) for op in plan.same_round.projection.operations],

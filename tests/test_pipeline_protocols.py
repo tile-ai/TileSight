@@ -124,6 +124,40 @@ def test_named_barrier_projects_overlapping_larger_operation_domain():
     assert all(e.decisions for e in closed.relations if e.source != e.target)
 
 
+def test_named_barrier_conservatively_orders_contained_possible_memory_only():
+    possible=replace(domain(0,64),definite=False,full_cta=False,
+                     reasons=('symbolic_participation',))
+    es=(event('write',d=possible,memory=True),named('b'),event('read',d=possible,memory=True))
+    result=analyze_protocols(es)
+    assert {('write','b',0),('b','read',0)} <= edge_set(result)
+    assert not result.diagnostics and all(e.decisions for e in result.relations)
+    assert all(not e.domain.definite for e in (es[0],es[2]))
+    closed=analyze_protocols(es,cross_round=True,invariant_endpoints=('b',),trip_count=8)
+    assert {('read','b',1),('b','write',1)} <= edge_set(closed)
+    assert all(e.decisions for e in closed.relations if e.source!=e.target)
+    assert any(r.get('reason')=='possible_access_envelope_contained_in_exact_named_barrier' for r in result.records)
+
+
+@pytest.mark.parametrize('d', [replace(domain(0,128),definite=False),
+    replace(domain(0,64),definite=False,reliable=False),
+    ParticipantDomain(('threadIdx.x',),None,False,False)])
+def test_unknown_or_partially_overlapping_possible_access_stays_unresolved(d):
+    result=analyze_protocols((event('write',d=d,memory=True),named('b')))
+    assert ('write','b',0) not in edge_set(result)
+    assert ('write','protocol_access_participants_unresolved') in result.diagnostics
+
+
+def test_possible_participants_do_not_relax_async_or_collective_requirements():
+    possible=replace(domain(),definite=False,full_cta=False)
+    es=(event('copy','submit',implicit=True),event('wait','wait',args=(0,)),
+        event('read',d=possible,memory=True))
+    result=analyze_protocols(es)
+    assert ('wait','read',0) not in edge_set(result)
+    assert ('read','protocol_access_participants_unresolved') in result.diagnostics
+    result=analyze_protocols((named('b'),event('shuffle','collective',d=possible)))
+    assert ('b','shuffle',0) not in edge_set(result)
+
+
 def test_different_domain_frames_are_pending_not_proven_disjoint():
     other=ParticipantDomain(('threadIdx.y',), Box(((0,64),)), True, False)
     result=analyze_protocols((event('write',d=other,memory=True),named('barrier')))

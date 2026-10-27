@@ -277,5 +277,10 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
     result = ExecutionStructure(uuid4().hex, selected, root, inventory, tuple(mappings), tuple(diagnostics),
                               tuple(instances), tuple(expansions), tuple(scopes), inner_loop_mode,
                               tuple(segments), tuple(parameters), slots, tuple(plans), representative_cta)
+    from ..participant_domains import specialize_participants
+    contexts = {op.operation_id: op.context for op in inventory}
+    instances = tuple(replace(instance, participants=specialize_participants(
+        contexts[instance.source_operation_id], instance.bindings)) for instance in result.instances)
+    result = replace(result, instances=instances)
     from .conditions import normalize_conditions
     return replace(result, conditional_values=normalize_conditions(result))

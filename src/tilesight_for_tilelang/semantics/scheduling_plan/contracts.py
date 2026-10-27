@@ -84,6 +84,7 @@ class OperationInstance:
     disposition: str = 'retained'
     segment_id: str | None = None
     aggregation_ref: str | None = None
+    participants: Any = None
 
 
 @dataclass(frozen=True)

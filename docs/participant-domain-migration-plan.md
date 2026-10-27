@@ -95,6 +95,8 @@ Stage 3 details must be reviewed against the stage 2 result before implementatio
   `semantics/participant_domains.py`. Keep the existing P2 import as a compatibility
   re-export. Structural reports and P1 consume this common fact projection; no
   source visitor is called by the projection.
+  Structural assembly records this immutable fact on each contextual snapshot;
+  reports serialize it without rebuilding analyzers or rerunning predicate checks.
 - Add `reliable`, `reasons` and residual condition text to the fact. Precision is
   exact when definite, a possible envelope when bounds are reliable, and otherwise
   unavailable. Unknown contexts must not acquire reliable implicit participants.
@@ -148,3 +150,12 @@ boxes to become inactive, concrete expansion bindings only, unknown-context
 envelopes to remain unreliable, and the may-access relaxation to be gated on a
 named barrier plus an ordinary memory endpoint. Async queues and collective
 participants are explicitly excluded from that relaxation.
+
+Stage 2 is committed as `3dce66c`. Stage 3 implementation passed its separate
+independent code review after correcting report purity: structural assembly now
+captures facts once and reports only serialize them. Native validation in
+`participant-migration-20261027-s3b/membership-tests.log` reports 222 passed in
+59.06 s, including concrete/empty/representative instance specialization, report
+purity and precision, named-barrier conservative edges and negative async/domain
+cases. The implementation is ready for frozen example and full-scan acceptance;
+those results are not implied by the unit-test results.

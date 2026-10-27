@@ -315,6 +315,8 @@ class ContextSnapshot:
     predicates: Tuple[ScopedExpr, ...] = ()
     empty: bool = False
     diagnostics: Tuple[str, ...] = ()
+    participation_reasons: Tuple[str, ...] = ()
+    participants: Any = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, eq=False)

@@ -69,7 +69,7 @@ def project_pipeline_accesses(execution, plan):
     result, projected, guard_queries = [], [], []
     for item, endpoint in zip(plan.endpoints, endpoints):
         site, node = endpoint.site, endpoint.node
-        domain = participant_domain(node)
+        domain = item.instance.participants or participant_domain(node)
         context = restore_expressions(node.context.expressions)
         bindings = {b.variable: t.IntImm(str(b.variable.dtype), b.actual_value)
                     for b in item.instance.bindings if b.actual_value is not None}
@@ -94,7 +94,7 @@ def project_pipeline_accesses(execution, plan):
             return bool(found)
 
         condition = condition_facts.get(item.endpoint_id)
-        active = condition.active if condition else True
+        active = (condition.active if condition else True) and not domain.empty
         modeled = condition.modeled_occurrence if condition else not site.guards
         source_definite = condition.source_definite if condition else not site.guards
         definite = domain.definite and modeled

@@ -27,6 +27,8 @@ def normalize_structure(tree, context=None):
 
 def assemble_structure(tree, root, query_log, *, excluded_sources=()):
     """Rebuild inventories from one contextual tree and its own query view."""
+    from .participant_domains import capture_participants
+    root = capture_participants(root)
     issues, partitions, retained = [], [], []
 
     def visit(node, ws_scope=None):
@@ -114,6 +116,7 @@ def syntax_report(node):
 
 def structure_report(result):
     """Project recorded identities/expressions. Never reconstruct an analyzer."""
+    from .participant_domains import participant_report
     nodes = tuple(walk_structure(result.normalized_root))
     def reference(node):
         return context_reference(node.occurrence)
@@ -134,6 +137,7 @@ def structure_report(result):
             expression_uses=use_refs.get(node.source, []),
             issuer_ref=issuers[node.occurrence].issuer_ref if node.occurrence in issuers else None,
             issuer_status=issuers[node.occurrence].status if node.occurrence in issuers else 'not_analyzed',
+            participants=participant_report(ctx.participants) if ctx.participants is not None else None,
             context_status=(node.status if node.status != 'interpreted' else
                             'limited' if node.diagnostics or ctx.diagnostics else 'resolved'),
             empty=ctx.empty,
