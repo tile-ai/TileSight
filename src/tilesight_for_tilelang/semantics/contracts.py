@@ -242,6 +242,7 @@ class ScopedExpr:
     status: str = 'unresolved'       # constant | symbolic | unresolved
     diagnostics: Tuple[str, ...] = ()
     query_ref: Optional[str] = None
+    upper_bound: Optional['ExpressionUpperBound'] = None
 
     @property
     def integer_value(self) -> Optional[int]:
@@ -253,6 +254,19 @@ class ScopedExpr:
         if type(self.value).__name__ == 'IntImm':
             return int(self.value)
         return None
+
+
+@dataclass(frozen=True)
+class ExpressionUpperBound:
+    """An explicit finite cap over a position-resolved integer expression."""
+    lower: int
+    upper: int
+    query_ref: str
+    expression: str
+    dtype: str
+    rules: Tuple[str, ...] = ()
+    reference_ids: Tuple[str, ...] = ()
+    definition_ids: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)

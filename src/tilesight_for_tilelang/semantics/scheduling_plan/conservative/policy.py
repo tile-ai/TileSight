@@ -64,3 +64,11 @@ def access_treatment(subject, reasons, effects_supported, *, active=True, has_ef
         disposition = 'inactive'
     return Treatment(subject, 'memory_access', disposition, decision.rule_id, tuple(sorted(reasons)),
                      (subject,) if effects_supported and active and has_effects else ())
+
+
+def adopt_iteration_upper_bound(subject, bound):
+    """Select an upstream cap without changing the source expression or work."""
+    if bound is None or type(bound.upper) is not int or bound.upper < 0:
+        return None, None
+    return bound.upper, Treatment(subject, 'iteration_count', 'assumed', 'finite_iteration_upper_bound',
+        (bound.query_ref, 'selected upper bound ' + str(bound.upper), *bound.rules), (subject,))

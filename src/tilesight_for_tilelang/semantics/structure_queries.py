@@ -65,10 +65,12 @@ class StructureQuerySession:
         # Keep the retained result in the query log; never offer a runtime or
         # unresolved placeholder as a value that partitioning may prove true.
         resolved = result.status in ('constant', 'symbolic')
+        from .expression_bounds import explicit_upper_bound
+        bound = explicit_upper_bound(result, identity) if operand == 'extent' else None
         return ScopedExpr(use.expression, result.value if resolved else None, source,
             protected_variables=protected, status=result.status,
             diagnostics=result.reasons if result.status == 'unresolved' else (),
-            query_ref=identity)
+            query_ref=identity, upper_bound=bound)
 
     def finish(self):
         return StructureQueryLog(self.index, self.root_uses, tuple(self._results.values()))

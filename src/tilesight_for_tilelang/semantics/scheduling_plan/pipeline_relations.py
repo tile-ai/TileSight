@@ -8,6 +8,8 @@ from .access_regions.projection import project_pipeline_accesses
 from .pipeline_state import EventEdges, ForwardMemoryState
 from .conservative.contracts import ModelAssumption, SourceCertainty, Treatment
 from .conservative.policy import decide_dependency
+from .pipeline_protocols import capture_protocol, analyze_protocols
+from .pipeline_calls import describe_collective, operand_conflicts
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,9 @@ class SameRoundResult:
     cross_round_status: str = 'not_run'
     source_findings: tuple = ()
     treatments: tuple = ()
+    protocol_events: tuple = ()
+    protocols: object = None
+    collectives: tuple = ()
 
 
 class _State:
@@ -72,9 +77,9 @@ def analyze_same_round(execution, plan):
     diagnostics = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.pending_findings)
     source_findings = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
     treatments = []
-    sync_records, scalar_inputs = [], []
+    sync_records, scalar_inputs, protocol_events, collectives = [], [], [], []
 
-    def statement(node, current, optional):
+    def statement(node, current, optional, protocol_conditional):
         items = [operations[i] for i in node.operations if i in operations and operations[i].active]
         if not items:
             return
@@ -88,6 +93,7 @@ def analyze_same_round(execution, plan):
         entries = tuple(identity for identity, values in children.items() if not values)
         exits = tuple(item.endpoint.endpoint_id for item in items
                                          if item.endpoint.endpoint_id not in parents)
+        diagnostics.update(operand_conflicts(execution, operations, children, exits))
         domain = replace(items[0].domain, source_definite=all(item.source_definite for item in items))
         if optional:
             domain = replace(domain, definite=False, full_cta=False)
@@ -101,6 +107,8 @@ def analyze_same_round(execution, plan):
         def operation(identity, local, unordered=False):
             item = operations[identity]
             site = item.endpoint.operation.site
+            protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered)
+            protocol_events.append(protocol)
             reads, writes = item.reads, item.writes
             if optional:
                 reads = tuple(replace(use, definite=False, modeled_occurrence=False) for use in reads)
@@ -108,7 +116,9 @@ def analyze_same_round(execution, plan):
             local.memory.process(identity, reads=reads, writes=writes)
             if (site.kind in ('load', 'store') or site.name == 'tl.tileop.fill') and (reads or writes):
                 local.sync_memory.add(identity)
-            if site.name in _SYNC_CALLS or (CALL_DESCRIPTIONS.get(site.name) is not None and
+            if protocol.kind != 'ordinary':
+                pass  # Mechanism/domain ledger is interpreted after the forward inventory.
+            elif site.name in _SYNC_CALLS or (CALL_DESCRIPTIONS.get(site.name) is not None and
                                          CALL_DESCRIPTIONS[site.name].category == 'synchronization'):
                 args = tuple(getattr(site.expression, 'args', ()))
                 ordinary = (site.name == 'tirx.tvm_storage_sync' and len(args) == 1 and
@@ -128,6 +138,10 @@ def analyze_same_round(execution, plan):
                     local.releases = {identity}
                 else:
                     diagnostics.add((identity, 'synchronization_mechanism_or_participants_pending'))
+            elif (collective := describe_collective(execution, item, operations, children)) is not None:
+                collectives.append(collective)
+                if collective['status'] != 'interpreted':
+                    diagnostics.add((identity, collective['reason']))
             elif (site.kind == 'call' and site.name not in TILE_FAMILIES and
                   site.name not in CALL_DESCRIPTIONS and not pure_value_call(site.name)):
                 diagnostics.add((identity, 'operation_completion_semantics_uninterpreted'))
@@ -141,8 +155,6 @@ def analyze_same_round(execution, plan):
                 for child, branch in zip(operands, branches):
                     evaluate(child, branch, True)
                 local.join(branches)
-            if unordered and operations[identity].writes:
-                diagnostics.add((identity, 'unordered_operand_side_effects'))
             operation(identity, local, unordered)
 
         if len(exits) == 1:
@@ -154,16 +166,16 @@ def analyze_same_round(execution, plan):
             if branches:
                 current.join(branches)
 
-    def visit(node, current, optional=False):
+    def visit(node, current, optional=False, protocol_conditional=False):
         if node.kind in ('deferred_region', 'excluded'):
             return
         if node.kind == 'pipeline_loop' and node.node_id != plan.scope_id:
             return
-        statement(node, current, optional)
+        statement(node, current, optional, protocol_conditional)
         if node.kind in ('participant_group', 'guarded_group'):
             branches = [current.fork() for _ in node.children]
             for (_, child), branch in zip(node.children, branches):
-                visit(child, branch, True)
+                visit(child, branch, True, protocol_conditional or node.kind == 'guarded_group')
             if branches:
                 current.join(branches)
             if node.kind == 'guarded_group':
@@ -172,17 +184,22 @@ def analyze_same_round(execution, plan):
                     'possible_exit_union', ('retained_guard_has_possible_exit_union',), (node.node_id,)))
         else:
             for _, child in node.children:
-                visit(child, current, optional)
+                visit(child, current, optional, protocol_conditional)
 
     visit(plan.node, state)
     _scalar_relations(execution, plan, operations, edges, scalar_inputs, diagnostics)
+    protocols = analyze_protocols(tuple(protocol_events))
+    edges.extend(protocols.relations)
+    diagnostics.update(protocols.diagnostics)
     source_findings.update((target, reason) for _, target, reason in state.memory.snapshot().findings)
     diagnostics.update((identity, reason) for reason, ids in state.issue.findings for identity in ids)
     return SameRoundResult(projection, edges.snapshot(), state.memory.snapshot(), tuple(state.issue.first),
         tuple(state.issue.records), tuple(sync_records), tuple(scalar_inputs), tuple(sorted(diagnostics)),
         dict(first=tuple(sorted(state.sync_first)), last=tuple(sorted(state.releases)),
-             prefix=tuple(sorted(state.sync_prefix - state.sync_first)), tail=tuple(sorted(state.sync_memory))),
-        source_findings=tuple(sorted(source_findings)), treatments=tuple(treatments))
+                             prefix=tuple(sorted(state.sync_prefix - state.sync_first)), tail=tuple(sorted(state.sync_memory))),
+                           source_findings=tuple(sorted(source_findings)), treatments=tuple(treatments),
+                           protocol_events=tuple(protocol_events), protocols=protocols,
+                           collectives=tuple(collectives))
 
 
 def _scalar_relations(execution, plan, operations, edges, inputs, diagnostics):

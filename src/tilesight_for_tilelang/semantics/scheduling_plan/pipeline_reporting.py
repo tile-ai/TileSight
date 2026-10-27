@@ -40,14 +40,19 @@ def pipeline_analysis_report(result):
                         relations=fact(value.relations), diagnostics=fact(value.diagnostics))
         treatments = (() if plan.same_round is None else (*plan.same_round.treatments,
             *(t for op in plan.same_round.projection.operations for t in op.treatments)))
+        same_treatments = treatments
+        if closure is not None and closure.iteration_treatment is not None:
+            treatments += (closure.iteration_treatment,)
         unresolved = (len(plan.same_round.diagnostics if plan.same_round else ())
             + sum(i.disposition != 'inactive' for i in plan.deferred_instances) + len(plan.deferred_regions)
             + (len(closure.diagnostics) + len(closure.issue.diagnostics) + len(closure.synchronization.diagnostics)
                + len(closure.memory.findings if closure.memory else ()) if closure else 0))
-        local_assumed = (sum(t.disposition == 'assumed' for t in treatments)
+        local_assumed = (sum(t.disposition == 'assumed' for t in same_treatments)
             + sum(len(op.assumptions) for op in plan.same_round.projection.operations)) if plan.same_round else 0
         same_assumed = local_assumed + sum(bool(e.decisions) for e in plan.same_round.relations) if plan.same_round else 0
-        assumed = local_assumed + sum(bool(e.decisions) for e in combined.snapshot())
+        assumed = local_assumed + sum(bool(e.decisions) for e in combined.snapshot()) + (
+            int(closure.iteration_treatment.disposition == 'assumed')
+            if closure and closure.iteration_treatment else 0)
         treatment_execution = 'not_run' if plan.same_round is None else 'partial' if closure is None else 'completed'
         plans.append(dict(scope_id=plan.scope_id, source=node.source, occurrence=node.occurrence,
             origin=plan.origin, header_instances=fact(plan.header_instances),
@@ -76,6 +81,8 @@ def pipeline_analysis_report(result):
             treatments=fact(treatments),
             cross_round=None if closure is None else dict(axis_ref=closure.axis_ref,
                 minimum=fact(closure.minimum), extent=fact(closure.extent), trip_count=closure.trip_count,
+                iteration_treatment=fact(closure.iteration_treatment), iteration_bound=fact(closure.iteration_bound),
+                protocols=fact(closure.protocols),
                 iteration_domain=closure.iteration_domain,
                 memory=dict(execution_status='not_run' if closure.memory is None else 'completed',
                     coverage_status='not_assessed' if closure.memory is None else closure.memory.coverage_status,
@@ -89,6 +96,8 @@ def pipeline_analysis_report(result):
                 coordinate_bindings=fact(closure.coordinate_bindings),
                 scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary='not_applicable'),
             same_round=None if plan.same_round is None else dict(
+                protocols=fact(plan.same_round.protocols),
+                collectives=fact(plan.same_round.collectives),
                 execution_status='completed', coverage_status='limited' if (
                     plan.same_round.diagnostics or any(i.disposition != 'inactive' for i in plan.deferred_instances) or plan.deferred_regions)
                     else 'complete_with_assumptions' if same_assumed else 'complete',

@@ -1,6 +1,9 @@
 # Separate loop and straight-line dependency solvers
 
-Status: independently reviewed and approved on 2026-10-27. No product implementation.
+Status: independently reviewed and approved on 2026-10-27. P2 Serial selection
+is implemented; P3 remains a separate milestone. The subsequent operation and
+protocol extensions, validation and residual findings are recorded in
+[P2 Serial operation semantics](p2-serial-semantics-plan.md).
 The shared-solver draft is retired by user decision: P2 and P3 have independent
 semantic inference flows. No optional-axis solver, mode-switching base class or
 shared forward dependency engine is introduced.

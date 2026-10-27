@@ -8,7 +8,7 @@ from .pipeline_participants import integer
 from .pipeline_recurrence import close_memory_recurrence
 from .pipeline_state import EventEdges
 from .conservative.contracts import IssueRelation, ModelAssumption, SourceCertainty
-from .conservative.policy import decide_dependency
+from .conservative.policy import decide_dependency, adopt_iteration_upper_bound
 from .pipeline_domain import participation_context, simplify_participation
 
 
@@ -41,6 +41,9 @@ class PipelineClosure:
     scalar_recurrence: str = 'not_run'
     iteration_domain: str = '0 <= i and i + distance < trip_count; coordinate = minimum + i'
     participation_findings: tuple = ()
+    iteration_treatment: object = None
+    iteration_bound: object = None
+    protocols: object = None
 
 
 def close_issue_order(first, last, stable_endpoints, *, trip_count=None, source_findings=()):
@@ -181,6 +184,10 @@ def analyze_cross_round(execution, plan):
     loop, segment = plan.node.original.loop, plan.node.effective_domain
     minimum = segment.minimum if segment is not None else loop.minimum.value
     extent = segment.extent if segment is not None else loop.extent.value
+    treatment, bound = None, None
+    if extent is None and segment is None:
+        bound = loop.extent.upper_bound
+        extent, treatment = adopt_iteration_upper_bound(plan.scope_id, bound)
     count = integer(extent)
     log = execution.selected.queries
     axes = [s.symbol_id for s in log.index.symbols if s.variable.same_as(loop.variable)] if log else []
@@ -192,7 +199,8 @@ def analyze_cross_round(execution, plan):
         diagnostics.append((plan.scope_id, 'pipeline_iteration_domain_unresolved'))
     if diagnostics:
         pending = CyclicOrdering(diagnostics=tuple(diagnostics), execution_status='not_run')
-        return PipelineClosure(axis, minimum, extent, count, None, pending, pending, (), tuple(diagnostics))
+        return PipelineClosure(axis, minimum, extent, count, None, pending, pending, (), tuple(diagnostics),
+                               iteration_treatment=treatment, iteration_bound=bound)
     same = plan.same_round
     memory = close_memory_recurrence(same.frontier, axis, trip_count=count,
                                     equal_symbols=same.projection.equal_symbols, unknown_distance_policy='one')
@@ -201,9 +209,13 @@ def analyze_cross_round(execution, plan):
     issue = close_issue_order(same.issue_first, same.issue_last, invariant, trip_count=count,
                              source_findings=findings)
     sync = close_rendezvous(same.rendezvous_frontier, same.synchronizations, invariant, trip_count=count)
+    from .pipeline_protocols import analyze_protocols
+    protocols = analyze_protocols(same.protocol_events, cross_round=True,
+                                 invariant_endpoints=invariant, trip_count=count)
     edges = EventEdges()
-    for relations in (memory.relations, issue.relations, sync.relations):
+    for relations in (memory.relations, issue.relations, sync.relations, protocols.relations):
         edges.extend(relations)
     return PipelineClosure(axis, minimum, extent, count, memory, issue, sync, edges.snapshot(),
-                           (), queries, invariant, execution.selected.coordinate_bindings,
-                           participation_findings=findings)
+                           protocols.diagnostics, queries, invariant, execution.selected.coordinate_bindings,
+                           participation_findings=findings, iteration_treatment=treatment, iteration_bound=bound,
+                           protocols=protocols)

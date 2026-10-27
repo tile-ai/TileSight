@@ -301,7 +301,10 @@ def test_conditional_barrier_never_establishes_definite_protocol():
 def test_pending_queue_and_missing_axis_are_explicit_not_complete():
     _, t = native(); k = t.Var('k', 'int32')
     result, report = inspect(pipeline(t, k, t.Evaluate(t.call_intrin('handle', 'tirx.ptx_wait_group', 0))))
-    assert result.plans[0].cross_round.synchronization.diagnostics
+    protocol = result.plans[0].cross_round.protocols
+    assert protocol is not None and not protocol.relations
+    assert any(reason == 'async_external_entry_required' for _, reason in protocol.diagnostics)
+    assert protocol.entry_requirements[0]['initial_queue'] == 'unspecified'
     from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import analyze_cross_round
     missing = replace(result.execution, selected=replace(result.execution.selected, queries=None))
     closure = analyze_cross_round(missing, result.plans[0])

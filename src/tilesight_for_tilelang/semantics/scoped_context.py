@@ -158,7 +158,8 @@ def scoped_expression_report(expression):
                 definition_refs=[dict(available=d is not None,
                                       scope=None if d is None else str(d.scope))
                                  for d in expression.definition_refs],
-                diagnostics=list(expression.diagnostics), integer_value=expression.integer_value))
+                diagnostics=list(expression.diagnostics), integer_value=expression.integer_value,
+                **({'upper_bound': expression.upper_bound} if expression.upper_bound is not None else {})))
 
 
 def loop_domain_report(domain):

@@ -265,7 +265,10 @@ def test_unmatched_async_wait_remains_local_while_data_relations_are_kept():
         t.Evaluate(t.call_intrin('handle', 'tirx.ptx_wait_group', 0)), t.Evaluate(a[0])])
     _, result, _ = run(body)
     assert pairs(result, 'RAW')
-    assert result.synchronizations[0]['status'] == 'pending'
+    wait, = ids(result, 'tirx.ptx_wait_group')
+    assert (wait, 'async_external_entry_required') in result.protocols.diagnostics
+    assert result.protocols.entry_requirements[0]['initial_queue'] == 'unspecified'
+    assert not pairs(result.protocols, 'async_completion')
     assert result.frontier.cross_round_status == 'not_run'
 
 
