@@ -11,6 +11,7 @@ from .pipeline_recurrence import close_memory_recurrence
 from .pipeline_state import EventEdges
 from .conservative.contracts import ModelAssumption, SourceCertainty
 from .conservative.policy import decide_dependency
+from .pipeline_domain import participation_context, simplify_participation
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def _invariant_endpoints(execution, plan, axis):
         identity = item.endpoint.endpoint_id
         if not item.active:
             continue
-        context = restore_expressions(node.context.expressions)
+        context, bindings = participation_context(execution, plan, item.endpoint)
         protected = tuple(a.variable for a in node.context.axes)
         safe = True
         fields = list(node.context.predicates)
@@ -164,10 +165,11 @@ def _invariant_endpoints(execution, plan, axis):
                 continue
             result = resolver.resolve(request, context, protected_coordinates=protected)
             results.append(result)
+            value = simplify_participation(result.value, context, bindings, plan)
             if not result.attribution_complete or result.status not in ('constant', 'symbolic'):
                 safe = False
                 findings.append((identity, 'participant_attribution_unresolved'))
-            elif axis in result.coordinate_ids:
+            elif integer(value) is None and axis in result.coordinate_ids:
                 safe = False
                 findings.append((identity, 'participant_depends_on_pipeline_axis'))
         if safe and item.definite and item.domain.definite:
@@ -194,7 +196,8 @@ def analyze_cross_round(execution, plan):
     same = plan.same_round
     memory = close_memory_recurrence(same.frontier, axis, trip_count=count,
                                     equal_symbols=same.projection.equal_symbols, unknown_distance_policy='one')
-    invariant, queries, findings = _invariant_endpoints(execution, plan, axis)
+    invariant, queries, findings = (_invariant_endpoints(execution, plan, axis)
+                                   if count is None or count >= 2 else ((), (), ()))
     issue = close_issue_order(same.issue_first, same.issue_last, invariant, trip_count=count)
     sync = close_rendezvous(same.rendezvous_frontier, same.synchronizations, invariant, trip_count=count)
     edges = EventEdges()

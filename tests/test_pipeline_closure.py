@@ -78,15 +78,41 @@ def test_native_relative_coordinates_and_nonzero_minimum(offset, period, distanc
 
 
 @needs_tilelang
-def test_segment_extent_and_sequential_scope_identity():
+@pytest.mark.parametrize('minimum', [0, 4])
+def test_segment_extent_and_sequential_scope_identity(minimum):
     _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((1,), 'float32')
-    body = t.IfThenElse(k < 3, t.BufferStore(a, a[0]+1, [0]), t.BufferStore(a, a[0]+2, [0]))
-    result, _ = inspect(pipeline(t, k, body))
+    body = t.IfThenElse(k < minimum + 3, t.BufferStore(a, a[0]+1, [0]), t.BufferStore(a, a[0]+2, [0]))
+    result, _ = inspect(pipeline(t, k, body, minimum=minimum))
     assert [p.cross_round.trip_count for p in result.plans] == [3, 5]
-    assert [int(p.cross_round.minimum) for p in result.plans] == [0, 3]
+    assert [int(p.cross_round.minimum) for p in result.plans] == [minimum, minimum + 3]
     for plan in result.plans:
         identities = {e.endpoint_id for e in plan.endpoints}
         assert all(e.source in identities and e.target in identities for e in plan.cross_round.relations)
+        assert not plan.cross_round.diagnostics
+        assert plan.cross_round.issue.relations
+
+
+@needs_tilelang
+def test_leaf_branch_range_cannot_prove_predicate_over_wider_scope():
+    _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((1,), 'float32')
+    body = t.IfThenElse(k < 3, t.BufferStore(a, a[0]+1, [0]), t.BufferStore(a, a[0]+2, [0]))
+    result, _ = inspect(pipeline(t, k, body))
+    plan = result.plans[0]
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import _invariant_endpoints
+    widened = replace(plan, node=replace(plan.node, effective_domain=None))
+    invariant, _, findings = _invariant_endpoints(result.execution, widened, plan.cross_round.axis_ref)
+    assert any(reason == 'participant_depends_on_pipeline_axis' for _, reason in findings)
+    stores = set(ids(plan.same_round, 'store'))
+    assert not stores & set(invariant)
+
+
+@needs_tilelang
+def test_alternating_occurrence_is_not_scope_invariant():
+    _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((1,), 'float32')
+    body = t.IfThenElse(k % 2 == 0, t.BufferStore(a, a[0]+1, [0]), None)
+    result, _ = inspect(pipeline(t, k, body))
+    assert any(reason == 'participant_depends_on_pipeline_axis'
+               for p in result.plans for _, reason in p.cross_round.diagnostics)
 
 
 @needs_tilelang
@@ -95,6 +121,7 @@ def test_native_zero_one_trip_has_no_cyclic_events(extent):
     _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((1,), 'float32')
     result, _ = inspect(pipeline(t, k, t.BufferStore(a, a[0]+1, [0]), extent=extent))
     assert all(not p.cross_round.relations for p in result.plans)
+    assert all(not p.cross_round.participant_queries and not p.cross_round.diagnostics for p in result.plans)
 
 
 @needs_tilelang
