@@ -108,7 +108,7 @@ def analyze_same_round(execution, plan):
             item = operations[identity]
             site = item.endpoint.operation.site
             protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered)
-            protocol_events.append(protocol)
+            ordinary_supported = False
             reads, writes = item.reads, item.writes
             if optional:
                 reads = tuple(replace(use, definite=False, modeled_occurrence=False) for use in reads)
@@ -145,6 +145,9 @@ def analyze_same_round(execution, plan):
             elif (site.kind == 'call' and site.name not in TILE_FAMILIES and
                   site.name not in CALL_DESCRIPTIONS and not pure_value_call(site.name)):
                 diagnostics.add((identity, 'operation_completion_semantics_uninterpreted'))
+            else:
+                ordinary_supported = True
+            protocol_events.append(replace(protocol, ordinary_supported=ordinary_supported))
 
         def evaluate(identity, local, unordered=False):
             operands = children[identity]

@@ -8,8 +8,8 @@ from math import prod
 
 from .pipeline_participants import integer
 from .pipeline_state import EventEdges
-from .conservative.contracts import ModelAssumption
-from .conservative.policy import decide_dependency
+from .conservative.contracts import ParticipantOrdering
+from .conservative.policy import normalize_participant_ordering
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,7 @@ class ProtocolEvent:
     implicit_commit: bool = False
     memory: bool = False
     pending: str = ''
+    ordinary_supported: bool = False  # Supplied by the existing operation interpreter.
 
 
 @dataclass(frozen=True)
@@ -35,18 +36,6 @@ class ProtocolResult:
 
 def domain_key(domain):
     return (domain.frame, domain.box.bounds) if domain.box is not None and domain.definite and domain.reliable else None
-
-
-def contained(inner, outer):
-    a, b = domain_key(inner), domain_key(outer)
-    return bool(a and b and a[0] == b[0] and len(a[1]) == len(b[1]) and
-                all(c <= x and y <= d for (x, y), (c, d) in zip(a[1], b[1])))
-
-
-def overlaps(left, right):
-    a, b = domain_key(left), domain_key(right)
-    return bool(a and b and a[0] == b[0] and len(a[1]) == len(b[1]) and
-                all(max(x, c) < min(y, d) for (x, y), (c, d) in zip(a[1], b[1])))
 
 
 def capture_protocol(item, *, conditional=False, unordered=False):
@@ -94,57 +83,50 @@ def analyze_protocols(events, *, cross_round=False, invariant_endpoints=(), trip
     stable = set(invariant_endpoints)
     positions = {e.endpoint: i for i, e in enumerate(events)}
 
-    projections = set()
-
-    def add(source, target, kind, evidence, distance=0):
+    def valid_distance(distance):
         if cross_round and distance <= 0:
-            return
+            return False
         if not cross_round and distance != 0:
-            return
+            return False
         if trip_count is not None and (trip_count == 0 or distance >= trip_count):
+            return False
+        return True
+
+    def add(source, target, kind, evidence, distance=0, decision=None):
+        if not valid_distance(distance):
             return
-        projected = (source, target) in projections or (target, source) in projections
-        decision = decide_dependency(ModelAssumption(
-            'whole_endpoint_for_overlapping_participant_subset')) if projected else None
         edges.add(source, target, kind=kind, evidence=evidence, distance=distance, decision=decision)
 
-    def participates(event, protocol):
-        if domain_key(event.domain) is None:
-            possible, exact = event.domain, domain_key(protocol.domain)
-            if (protocol.kind == 'named_barrier' and event.kind == 'ordinary' and event.memory
-                    and possible.reliable and not possible.empty and possible.box is not None and exact
-                    and possible.frame == exact[0] and len(possible.box.bounds) == len(exact[1])
-                    and all(c <= x and y <= d for (x,y),(c,d) in zip(possible.box.bounds, exact[1]))):
-                projections.add((event.endpoint, protocol.endpoint))
-                records.append(dict(mechanism='participant_projection', endpoint=event.endpoint,
-                    protocol=protocol.endpoint, status='conservative',
-                    assumption='whole_endpoint_for_overlapping_participant_subset',
-                    reason='possible_access_envelope_contained_in_exact_named_barrier',
-                    participants=possible))
-                return True
-            diagnostics.add((event.endpoint, 'protocol_access_participants_unresolved'))
-            return False
-        left, right = domain_key(event.domain), domain_key(protocol.domain)
-        if left[0] != right[0] or len(left[1]) != len(right[1]):
-            diagnostics.add((event.endpoint, 'protocol_domain_comparison_unresolved'))
-            return False
-        if not overlaps(event.domain, protocol.domain):
-            return False
-        if not contained(event.domain, protocol.domain):
-            projections.add((event.endpoint, protocol.endpoint))
+    def order(event, protocol, *, purpose, evidence, distance=0):
+        if not valid_distance(distance):
+            return
+        source, target = ((protocol.endpoint, event.endpoint) if purpose == 'release'
+                          else (event.endpoint, protocol.endpoint))
+        normalized = normalize_participant_ordering(ParticipantOrdering(
+            source, target, distance, purpose, event.domain, protocol.domain,
+            protocol.kind, event.kind == 'ordinary' and event.ordinary_supported))
+        decision = normalized.decision
+        if decision.disposition == 'unresolved':
+            diagnostics.add((event.endpoint, decision.reason))
+            return
+        if decision.disposition == 'absent':
+            return
+        add(source, target, 'synchronization', evidence, distance, decision)
+        if decision.interpretation == 'conservative':
             records.append(dict(mechanism='participant_projection', endpoint=event.endpoint,
                 protocol=protocol.endpoint, status='conservative',
-                assumption='whole_endpoint_for_overlapping_participant_subset',
-                participants=protocol.domain))
-        return True
+                source=source, target=target, distance=distance, purpose=purpose,
+                assumption=decision.reason, modeled_bounds=normalized.modeled_bounds,
+                reason=('possible_participant_envelope_contained_in_exact_named_barrier'
+                        if not event.domain.definite else 'overlapping_participant_subset'),
+                participants=event.domain))
 
     def release(event):
         if cross_round:
             return
         for later in events[positions[event.endpoint] + 1:]:
-            if participates(later, event):
-                add(event.endpoint, later.endpoint, 'synchronization',
-                    'participating execution follows protocol completion')
+            order(later, event, purpose='release',
+                  evidence='participating execution follows protocol completion')
 
     # Physical named barrier identity is its ID. Reject inconsistent domains
     # for that ID rather than concealing them in separate domain-keyed barriers.
@@ -180,22 +162,21 @@ def analyze_protocols(events, *, cross_round=False, invariant_endpoints=(), trip
             if not cross_round:
                 prior = positions[stream[generation-1].endpoint] if generation else -1
                 for before in events[prior+1:positions[event.endpoint]]:
-                    if before.memory and participates(before, event):
-                        add(before.endpoint, event.endpoint, 'synchronization',
-                            'ordinary memory before matching named participant rendezvous')
+                    if before.memory:
+                        order(before, event, purpose='memory_before_rendezvous',
+                              evidence='ordinary memory before matching named participant rendezvous')
                 release(event)
         if cross_round:
             first, last = stream[0], stream[-1]
             add(last.endpoint, first.endpoint, 'synchronization',
                 'next generation of the same named barrier', 1)
             for event in events[positions[last.endpoint]+1:]:
-                if event.memory and participates(event, first):
-                    add(event.endpoint, first.endpoint, 'synchronization',
-                        'tail memory before next-round named rendezvous', 1)
+                if event.memory:
+                    order(event, first, purpose='memory_before_rendezvous', distance=1,
+                          evidence='tail memory before next-round named rendezvous')
             for event in events[:positions[first.endpoint]]:
-                if participates(event, last):
-                    add(last.endpoint, event.endpoint, 'synchronization',
-                        'previous-round named rendezvous release', 1)
+                order(event, last, purpose='release', distance=1,
+                      evidence='previous-round named rendezvous release')
 
     queues = {}
     for event in events:

@@ -14,8 +14,9 @@ def domain(lo=0, hi=128):
     return ParticipantDomain(('threadIdx.x',), Box(((lo,hi),)), True, lo==0 and hi==128)
 
 
-def event(name, kind='ordinary', *, d=None, args=(), implicit=False, memory=False):
-    return ProtocolEvent(name, name, d or domain(), args, kind, implicit, memory)
+def event(name, kind='ordinary', *, d=None, args=(), implicit=False, memory=False, supported=True):
+    return ProtocolEvent(name, name, d or domain(), args, kind, implicit, memory,
+                         ordinary_supported=supported and kind == 'ordinary')
 
 
 def edge_set(result):
@@ -124,7 +125,7 @@ def test_named_barrier_projects_overlapping_larger_operation_domain():
     assert all(e.decisions for e in closed.relations if e.source != e.target)
 
 
-def test_named_barrier_conservatively_orders_contained_possible_memory_only():
+def test_named_barrier_conservatively_orders_contained_possible_memory():
     possible=replace(domain(0,64),definite=False,full_cta=False,
                      reasons=('symbolic_participation',))
     es=(event('write',d=possible,memory=True),named('b'),event('read',d=possible,memory=True))
@@ -135,7 +136,49 @@ def test_named_barrier_conservatively_orders_contained_possible_memory_only():
     closed=analyze_protocols(es,cross_round=True,invariant_endpoints=('b',),trip_count=8)
     assert {('read','b',1),('b','write',1)} <= edge_set(closed)
     assert all(e.decisions for e in closed.relations if e.source!=e.target)
-    assert any(r.get('reason')=='possible_access_envelope_contained_in_exact_named_barrier' for r in result.records)
+    assert any(r.get('reason')=='possible_participant_envelope_contained_in_exact_named_barrier' for r in result.records)
+
+
+@pytest.mark.parametrize('name,memory', [('Add', False), ('load', True), ('store', True)])
+def test_supported_release_semantics_are_independent_of_membership_precision(name, memory):
+    exact=domain(0,64)
+    possible=replace(exact,definite=False,full_cta=False,reasons=('symbolic_condition',))
+    precise=analyze_protocols((named('b'),event(name,d=exact,memory=memory)))
+    assumed=analyze_protocols((named('b'),event(name,d=possible,memory=memory)))
+    assert edge_set(precise)==edge_set(assumed)=={('b',name,0)}
+    assert not precise.diagnostics and not assumed.diagnostics
+    assert not precise.relations[0].decisions and assumed.relations[0].decisions
+    assert possible.definite is False and possible.reasons==('symbolic_condition',)
+    assert all(not d.establishes_coverage for e in assumed.relations for d in e.decisions)
+
+
+@pytest.mark.parametrize('d', [replace(domain(64,128),definite=False),
+    replace(domain(0,0),definite=False,empty=True)])
+def test_known_disjoint_or_inactive_membership_needs_no_approximation(d):
+    result=analyze_protocols((named('b'),event('unknown',d=d,supported=False)))
+    assert not result.relations and not result.diagnostics
+
+
+def test_ordinary_default_does_not_establish_known_operation_semantics():
+    possible=replace(domain(0,64),definite=False)
+    result=analyze_protocols((named('b'),event('unknown_call',d=possible,supported=False)))
+    assert not result.relations
+    assert ('unknown_call','protocol_access_participants_unresolved') in result.diagnostics
+
+
+def test_projection_provenance_is_scoped_to_direction_and_round():
+    possible=replace(domain(0,64),definite=False)
+    es=(event('Add',d=possible),named('b'),event('store',d=possible,memory=True))
+    same=analyze_protocols(es)
+    closed=analyze_protocols(es,cross_round=True,invariant_endpoints=('b',),trip_count=8)
+    assert ('Add','b',0) not in edge_set(same)  # Arithmetic is not pre-barrier memory.
+    assert ('b','Add',1) in edge_set(closed)
+    for result in (same,closed):
+        records=[r for r in result.records if r['mechanism']=='participant_projection']
+        assert {(r['source'],r['target'],r['distance']) for r in records} == {
+            (e.source,e.target,e.distance) for e in result.relations if e.decisions}
+        assert all(not e.decisions for e in result.relations if e.source==e.target)
+    assert not analyze_protocols(es,cross_round=True,invariant_endpoints=('b',),trip_count=1).records
 
 
 @pytest.mark.parametrize('d', [replace(domain(0,128),definite=False),

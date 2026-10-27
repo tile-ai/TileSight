@@ -94,3 +94,21 @@ Consume the existing semantic classification rather than add another whitelist.
 Independent review approved the direction on 2026-10-27, with the relation-scoped
 decision and existing-semantic-classification requirements above. This changes
 ordering interpretation only; actual arrival/count remains independently checked.
+
+## Implementation and targeted verification
+
+The ordering audit found two eligibility differences: `event.memory` restricted
+only the approximate path, and the shared symmetric projection set attached
+assumptions by endpoint pair rather than by the relation being emitted. Both
+are replaced by a pure participant-ordering query in the conservative policy.
+The existing operation interpreter supplies ordinary semantic support; it does
+not derive support from membership precision or a new operation-name list.
+The old protocol-local containment helpers are retired.
+
+Independent code review passed. Local tests: 29 passed, four native tests skipped.
+Corrected native verification: 59 passed in 1.67 s in
+`participant-migration-20261027-protocol-s1/corrected-tests.log`. This includes a
+symbolic-thread load-Add-store chain and unchanged collective/async requirements.
+An initial test command referenced a nonexistent collective test filename and
+ran no tests; it is not counted as validation. The corrected command used the
+existing `test_pipeline_calls.py` module. Full frozen acceptance follows.

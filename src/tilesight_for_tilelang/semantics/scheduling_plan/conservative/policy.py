@@ -1,11 +1,56 @@
 """Pure decisions; callers retain geometry, order, state and P1 choices."""
 from .contracts import (AccessModel, DependencyDecision, IssueRelation, MemoryRelation, ModelAssumption,
-                        OccurrenceDecision, PositiveDistance, SourceCertainty, Treatment)
+                        NormalizedOrdering, OccurrenceDecision, ParticipantOrdering,
+                        PositiveDistance, SourceCertainty, Treatment)
 
 
 def validate_distance_policy(mode):
     if mode not in ('diagnose', 'one'):
         raise ValueError('unknown distance policy')
+
+
+def normalize_participant_ordering(facts: ParticipantOrdering):
+    """Model missing membership for ordering, then use the usual domain test.
+
+The modeled box belongs only to this query. No ParticipantDomain is made exact
+and the result cannot establish actual barrier arrivals or memory coverage.
+"""
+    if facts.purpose not in ('release', 'memory_before_rendezvous'):
+        raise ValueError('unsupported participant ordering purpose')
+    a, b = facts.domain, facts.protocol_domain
+
+    def result(disposition, rule, reason='', bounds=None, conservative=False):
+        interpretation = ('unresolved' if disposition == 'unresolved' else
+                          'conservative' if conservative else 'precise')
+        return NormalizedOrdering(facts, bounds, DependencyDecision(
+            disposition, interpretation, rule, reason, distance=facts.distance))
+
+    if a.reliable and (a.empty or a.box is not None and
+                       any(lo >= hi for lo, hi in a.box.bounds)):
+        return result('absent', 'participant_inactive')
+    if not (a.reliable and a.box is not None and b.reliable and b.definite and b.box is not None):
+        return result('unresolved', 'participant_ordering_unresolved',
+                      'protocol_access_participants_unresolved')
+    if a.frame != b.frame or len(a.box.bounds) != len(b.box.bounds):
+        return result('unresolved', 'participant_ordering_unresolved',
+                      'protocol_domain_comparison_unresolved')
+    bounds, barrier = a.box.bounds, b.box.bounds
+    if not all(max(x, c) < min(y, d) for (x, y), (c, d) in zip(bounds, barrier)):
+        return result('absent', 'participant_disjoint', bounds=bounds)
+
+    contained = all(c <= x and y <= d for (x, y), (c, d) in zip(bounds, barrier))
+    assumed = not a.definite
+    if assumed and not (facts.protocol_kind == 'named_barrier' and
+                        facts.ordinary_supported and contained):
+        return result('unresolved', 'participant_ordering_unresolved',
+                      'protocol_access_participants_unresolved')
+
+    # Exact and adopted ordering domains now share the same relation rule.
+    if assumed or not contained:
+        return result('emit', 'synchronization_event_model',
+                      'whole_endpoint_for_overlapping_participant_subset',
+                      bounds=bounds, conservative=True)
+    return result('emit', 'participant_ordering_exact', bounds=bounds)
 
 
 def decide_dependency(facts):

@@ -50,6 +50,26 @@ class AccessModel:
 
 
 @dataclass(frozen=True)
+class ParticipantOrdering:
+    """One directed ordering query; never an arrival/count or lane query."""
+    source: str
+    target: str
+    distance: int
+    purpose: str  # release | memory_before_rendezvous
+    domain: object
+    protocol_domain: object
+    protocol_kind: str
+    ordinary_supported: bool
+
+
+@dataclass(frozen=True)
+class NormalizedOrdering:
+    query: ParticipantOrdering
+    modeled_bounds: tuple | None
+    decision: 'DependencyDecision'
+
+
+@dataclass(frozen=True)
 class Treatment:
     subject: str
     purpose: str
