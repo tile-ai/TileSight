@@ -126,7 +126,7 @@ def _boxes(domain, predicate, positive=True):
 
 
 def partition(domain, predicate):
-    """Exact all-or-nothing union. No coordinate enumeration or guessed arms."""
+    """Exact all-or-nothing union; bounded physical-thread fallback only."""
     if domain.empty:
         return DomainPartition()
     value, reason = resolve(predicate, domain)
@@ -137,7 +137,16 @@ def partition(domain, predicate):
         value = t.const(bool(value), 'bool')
     boxes = _boxes(domain, value)
     if boxes is None:
-        return _unknown(domain, predicate, 'conditional_partition_not_interpreted')
+        from .thread_partition import thread_boxes
+        variables, intervals, reason = thread_boxes(domain, value)
+        if intervals is None:
+            return _unknown(domain, predicate, reason)
+        boxes = []
+        for interval in intervals:
+            box = domain
+            for variable, (lo, hi) in zip(variables, interval):
+                box = with_range(box, variable, lo, hi - lo)
+            boxes.append(box)
     result = tuple(fork(box, predicates=box.predicates + (value,)) for box in boxes)
     if any(domain_gaps(box) for box in result):
         return _unknown(domain, predicate, 'conditional_partition_not_exact')
