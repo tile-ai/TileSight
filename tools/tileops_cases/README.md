@@ -155,6 +155,25 @@ loop, with a rational cost weight. `full` emits every iteration. Reports separat
 source operations from target instances and distinguish exact coordinates from
 representative IDs. No timing or storage scaling is applied at P1. Compressed
 coordinates must not be used as physical addresses or barrier generations.
-The option currently requires the `execution-structure` stop; it does not alter
+The option requires the `execution-structure` or `pipeline-analysis` stop; it does not alter
 the model or joint-analysis path. JSON, Markdown and HTML contain the policy,
 Pipeline inventory, expansion plans, source mappings and local diagnostics.
+
+
+### Pipeline relation scan (P2)
+
+`--stop-after pipeline-analysis` consumes the P1 object from the same run and
+writes `report.json`, `report.md`, and `report.html`. No workload, legacy dependency,
+P3, Program emission or latency analysis is invoked. `full` and `cap16` control
+P1 expansion only. No-diagnostic execution still has partial relation coverage.
+
+```sh
+python -m tools.tileops_cases.run model --case gemv-smallbatch-m1-n2048-k8192 --stop-after pipeline-analysis --output reports/p2-gemv
+python -m tools.tileops_cases.background start --stop-after pipeline-analysis --pipeline-inner-loop-mode cap16 --output reports/p2-scan --jobs 4 --timeout 900
+python -m tools.tileops_cases.background status --output reports/p2-scan
+```
+
+`coverage.md` distinguishes analyzed scopes, deferred scopes (including WS),
+no applicable Pipeline, local/inherited diagnostics, and failures at their actual
+stage. Full per-case reports retain relations and diagnostics. `run.json` freezes
+source hashes, catalog/dependency revisions, and scan options. The scan hides GPUs.

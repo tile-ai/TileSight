@@ -9,6 +9,12 @@ epilogue are not inferred. Whole-loop dependency analysis is `not_applicable`,
 not an unfinished prerequisite. Historical checkpoint records below describe their
 then-current scope and test results.
 
+The public P2 stop and fixed-catalog scan are now wired and validated. See
+[pipeline-analysis-validation.md](pipeline-analysis-validation.md) for the
+2026-10-27 scan: 273 cases accounted for, no P2 execution failures, and 13
+analyzed Pipeline cases retaining diagnostics. This is not P3 or end-to-end
+latency acceptance.
+
 ## Scope and baseline
 
 The P1 baseline is `c5cae6c`. P2 replaces the pipeline-local part of the old

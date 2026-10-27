@@ -44,7 +44,8 @@ def pipeline_analysis_report(result):
             endpoints=[endpoint(item) for item in plan.endpoints],
             issuer_refs=sorted({item.operation.issuer.issuer_ref for item in plan.endpoints
                                if item.operation.issuer and item.operation.issuer.issuer_ref is not None}),
-            deferred_instances=fact(plan.deferred_instances),
+            deferred_instances=fact(tuple(i for i in plan.deferred_instances if i.disposition != 'inactive')),
+            inactive_instances=fact(tuple(i for i in plan.deferred_instances if i.disposition == 'inactive')),
             deferred_regions=[dict(node_id=item.node_id, source=item.source, reason=item.reason)
                               for item in plan.deferred_regions],
             inherited_diagnostics=fact(plan.inherited_diagnostics),
@@ -66,7 +67,7 @@ def pipeline_analysis_report(result):
                 scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary='not_applicable'),
             same_round=None if plan.same_round is None else dict(
                 execution_status='completed', coverage_status='limited' if (
-                    plan.same_round.diagnostics or plan.deferred_instances or plan.deferred_regions or
+                    plan.same_round.diagnostics or any(i.disposition != 'inactive' for i in plan.deferred_instances) or plan.deferred_regions or
                     plan.inherited_diagnostics) else 'complete',
                 access_projection=plan.same_round.projection.accesses.execution_status,
                 access_queries=fact(plan.same_round.projection.accesses.accesses),
@@ -86,15 +87,18 @@ def pipeline_analysis_report(result):
         summary=dict(stage='pipeline-analysis', checkpoint='cross_round' if closed else 'same_round' if inferred else 'instance_inventory', execution_status='completed',
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
-            identified_scope_count=len(plans), deferred_scope_count=len(result.deferred_scopes),
+            identified_scope_count=len(plans), deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
+            inactive_scope_count=sum(s.status == 'inactive' for s in result.deferred_scopes),
             endpoint_count=sum(len(plan.endpoints) for plan in result.plans),
-            deferred_instance_count=sum(len(plan.deferred_instances) for plan in result.plans),
+            deferred_instance_count=sum(i.disposition != 'inactive' for p in result.plans for i in p.deferred_instances),
+            inactive_instance_count=sum(i.disposition == 'inactive' for p in result.plans for i in p.deferred_instances),
             outside_instance_count=len(result.outside_instances),
             outside_instance_dispositions=dict(Counter(i.disposition for i in result.outside_instances)),
             relation_analysis='partial' if inferred else 'not_run', boundary_analysis='not_applicable',
             region_composition_policy='serial_regions', region_composition_execution='not_run',
             program_emission='not_run', downstream='not_run'),
-        scopes=plans, deferred_scopes=fact(result.deferred_scopes),
+        scopes=plans, deferred_scopes=fact(tuple(s for s in result.deferred_scopes if s.status != 'inactive')),
+        inactive_scopes=fact(tuple(s for s in result.deferred_scopes if s.status == 'inactive')),
         outside_instances=fact(result.outside_instances),
         source_accounting=dict(source_mapping=fact(execution.source_mapping),
             inactive_operation_ids=[op.operation_id for op in execution.operations if op.disposition == 'inactive']),
