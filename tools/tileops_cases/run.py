@@ -49,7 +49,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -83,7 +83,9 @@ def write_csv(results, path: Path) -> None:
                              (r.get('pipeline_analysis') or {}).get('deferred_scope_count', 0),
                              (r.get('pipeline_analysis') or {}).get('relation_analysis', 'not_run'),
                              json.dumps((r.get('pipeline_analysis') or {}).get('diagnostic_counts', {})),
-                             pipeline_outcome(r) if r.get('analysis_scope') == 'pipeline-analysis' else ''))
+                             pipeline_outcome(r) if r.get('analysis_scope') == 'pipeline-analysis' else '',
+                             (r.get('pipeline_analysis') or {}).get('condition_assumption_count', 0),
+                             (r.get('pipeline_analysis') or {}).get('recurrence_assumption_count', 0)))
 
 
 def find_case(case_id: str):

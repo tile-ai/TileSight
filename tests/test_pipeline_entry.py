@@ -32,6 +32,29 @@ def test_scan_keeps_applicability_failures_and_partial_separate():
     assert project({'summary': {'relation_analysis': 'partial'}, 'scopes': []})['relation_analysis'] == 'partial'
 
 
+def test_assumptions_are_visible_without_becoming_diagnostics(tmp_path):
+    import csv
+    from tilesight_for_tilelang.report import render_pipeline_analysis_markdown
+    from tools.tileops_cases.pipeline_stage import write_ledger
+    from tools.tileops_cases.run import write_csv
+    artifact = dict(summary=dict(identified_scope_count=1, condition_assumption_count=2,
+        recurrence_assumption_count=3), conditional_values=[dict(policy='conservative_union')])
+    row = dict(case_id='example', op='Example', kernel='kernel', status='complete',
+        analysis_scope='pipeline-analysis', passes={'pipeline-analysis': {'execution_status': 'completed'}},
+        pipeline_analysis=project(artifact))
+    totals = summary([row])
+    assert totals['assumption_cases']['condition_assumption_count'] == 1
+    assert totals['assumptions']['recurrence_assumption_count'] == 3
+    assert not totals['diagnostic_cases']
+    assert 'conservative_union' in render_pipeline_analysis_markdown({'pipeline_analysis': artifact})
+    write_ledger([row], tmp_path/'coverage.md', totals)
+    assert '2 / 3' in (tmp_path/'coverage.md').read_text()
+    write_csv([row], tmp_path/'coverage.csv')
+    with (tmp_path/'coverage.csv').open() as stream:
+        saved = next(csv.DictReader(stream))
+    assert saved['condition_assumptions'] == '2' and saved['recurrence_assumptions'] == '3'
+
+
 @needs_tilelang
 @pytest.mark.parametrize('fail', [False, True])
 def test_public_p2_consumes_same_p1_and_preserves_stage_failure(monkeypatch, tmp_path, fail):

@@ -1,5 +1,5 @@
 """Physical issuer domains and forward issue frontiers, without source traversal."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..dependency_pass.geometry import Box, intersection, subtract
 from ..scoped_context import restore_expressions
@@ -15,6 +15,7 @@ class ParticipantDomain:
     box: Box | None
     definite: bool
     full_cta: bool
+    source_definite: bool = True
 
 
 def participant_domain(node):
@@ -62,13 +63,13 @@ class IssueFrontier:
                 for source in prior_exits:
                     for target in entries:
                         self.edges.add(source, target, source_event='start', kind='issue_order',
-                            interpretation='precise' if domain.definite and prior.definite else 'conservative',
+                            interpretation='precise' if domain.definite and prior.definite and domain.source_definite and prior.source_definite else 'conservative',
                             evidence='overlapping physical issuer domains')
             if prior.definite:
                 remaining = [part for old in remaining for part in subtract(old, prior.box)]
             parts = subtract(prior.box, domain.box) if domain.definite else (prior.box,)
-            updated.extend((prior_exits, ParticipantDomain(prior.frame, part, prior.definite, False)) for part in parts)
-        self.first.extend((tuple(entries), ParticipantDomain(domain.frame, part, domain.definite, False)) for part in remaining)
+            updated.extend((prior_exits, replace(prior, box=part, full_cta=False)) for part in parts)
+        self.first.extend((tuple(entries), replace(domain, box=part, full_cta=False)) for part in remaining)
         updated.append((tuple(exits), domain))
         self.records = updated
 

@@ -274,6 +274,8 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
     inventory = tuple(replace(o, disposition=dispositions.get(o.operation_id, 'inactive')) for o in inventory)
     slots = tuple(replace(f, pipeline_occurrence=owner.occurrence) for owner in slot_inputs.values()
                   for f in identify_slot_regions(owner, inventory))
-    return ExecutionStructure(uuid4().hex, selected, root, inventory, tuple(mappings), tuple(diagnostics),
+    result = ExecutionStructure(uuid4().hex, selected, root, inventory, tuple(mappings), tuple(diagnostics),
                               tuple(instances), tuple(expansions), tuple(scopes), inner_loop_mode,
                               tuple(segments), tuple(parameters), slots, tuple(plans), representative_cta)
+    from .conditions import normalize_conditions
+    return replace(result, conditional_values=normalize_conditions(result))

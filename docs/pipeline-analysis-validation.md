@@ -1,6 +1,89 @@
 # Pipeline analysis (P2) validation
 
-## Scope and conclusion
+## Conditional-value and recurrence checkpoint (2026-10-27)
+
+This checkpoint follows the reference scan below. Product base:
+`bb513489c2b759ee2fa10e4f3f7e530ea88f4fb1`, with the reviewed condition/recurrence
+overlay frozen by SHA-256. TileOps remains
+`ec7637d9bc886aceb861a4c99782ac9b42c614cf`; TileSight remains
+`75428c41b7a1127497151a3db4316a1223d342cf`.
+
+| Result | Reference | Current |
+| --- | ---: | ---: |
+| Fixed catalog cases | 273 | 273 |
+| Cases completing P2 execution | 252 | 252 |
+| Applicable Pipeline cases / scopes | 29 / 34 | 29 / 34 |
+| Applicable cases without reported local diagnostics | 16 | 21 |
+| Applicable cases with local diagnostics | 13 | 8 |
+| WS cases deferred | 36 | 36 |
+| No explicit applicable Pipeline | 187 | 187 |
+| Capture failures / build failures | 15 / 6 | 15 / 6 |
+| P2 execution failures / timeouts / report failures | 0 / 0 / 0 | 0 / 0 / 0 |
+
+The current worker finished in **916.34 seconds**; measured coverage work was
+**906.94 seconds**. Both scans used cap16, four workers, 900-second case limits
+and hidden GPUs. Failure case identities are unchanged. All 267 generated
+JSON/Markdown/HTML bundles passed content consistency checks; the six build
+failures retain worker records. The audit verified catalog identity, source
+hashes, P1/P2 identity, row projections, CSV assumption counts and stage markers.
+
+Native regression: **226 passed in 6.37 seconds**. The default GEMM, GQA, GELU
+and Sum model outputs retain identical estimates and source coverage relative to
+the prior example baseline; the additional pipelined GEMM configuration also
+matches. The final snapshot produces stage reports for all five configurations.
+Those reports do not claim new P2/Program acceptance for WS: GEMM/GQA scopes
+remain deferred, and GELU/Sum have no explicit Pipeline. Public Abs and ordinary
+GEMV smoke tests pass; GEMV retains 67 endpoints, 141 relations and zero local
+memory diagnostics.
+
+### Improvements and explicit approximations
+
+The five cases leaving the local-diagnostic category are:
+
+- `gemm-fp8-blockscaled-8192` and `gemm-fp8-epilogue-8192`: boolean simplification;
+  neither requires a condition or recurrence assumption.
+- `attention-nsa-selected-s8192-h16-d128`, `mamba-chunk-scan`, and
+  `unmapped-gqa-general-prefill-8192`: two conditional-value assumptions each.
+
+Across all P1 products, **575 conditional decisions in 54 cases** use the adopted
+policy; this includes operations outside analyzed Pipelines. P2 records
+**25,124 distance substitutions in four cases**: 25,094 in NSA TopK, and 12/12/6
+in the three Paged Prefill cases. These are model assumptions, not newly proven
+iteration distances. Reports retain `partial`; fewer diagnostics do not imply
+exact semantic coverage or a latency bound. NSA TopK now contains 40,387
+aggregate event relations; later Program integration must measure its cost
+instead of inferring backend scalability from successful report generation.
+
+### Remaining applicable cases
+
+| Case | Retained findings |
+| --- | --- |
+| `attention-nsa-topk-s8192-h16-d128` | Coordinate equivalence/geometry, inherited branch and source-state findings; 266 same-round diagnostics |
+| `attention-paged-prefill-fp8-q8192-cache8192` | Indirect access geometry, input evaluation and participation attribution; 19 same-round, 31 cross-round and 10 inherited P1 findings |
+| `attention-paged-prefill-plain-q8192-cache8192` | Same classes; 19 same-round, 23 cross-round and 10 inherited P1 findings |
+| `attention-paged-prefill-rope_fwd-q8192-cache8192` | Same classes; 14 same-round, 37 cross-round and 3 inherited P1 findings |
+| `attention-varlen-s8192` | Two remaining Pipeline-coordinate participation findings |
+| `group_conv1d_kernel-explicit-f16` | Six address/coordinate geometry findings |
+| `grouped-gemm-nt-m8192-g8` | Unresolved state/input indexing and participation; 7 same-round, 7 cross-round, 9 issue-order findings, plus inherited findings |
+| `moe-unpermute` | Three access findings, including missing input content |
+
+Counts describe records, not independent bugs. No further parser changes were
+made after freezing this scan. WS conversion and the earlier capture/build
+failures remain outside this checkpoint. Continue with the reviewed P3
+composition plan; retain these findings for later integration decisions.
+
+Evidence is stored on `tileops-jp` under
+`/data/home/ang.gao/development/p2-condition-20261027-r3/`:
+`scan/`, `acceptance-audit.json`, `audit.log`, `snapshot-origin.json`,
+`native-tests.log`, `examples-p2-final/`, `smoke-abs/`, and `smoke-gemv/`.
+Default-model comparison bundles are in the sibling
+`p2-condition-20261027-r2/examples-check/` directory.
+
+---
+
+## Reference scan before conditional-value normalization
+
+### Scope and conclusion
 
 The fixed 273-case TileOps catalog was scanned on 2026-10-27 using
 `--stop-after pipeline-analysis --pipeline-inner-loop-mode cap16`.
@@ -14,7 +97,7 @@ dependency coverage: 13 of the 29 cases with analyzed Pipelines retain local
 diagnostics. The relation-completeness field remains `partial`, including cases
 without reported diagnostics.
 
-## Reproducibility
+### Reproducibility
 
 - Product base: `d4231976196311b68d71cc8dca5fc27df554a57d`, plus the independently
   reviewed P2 public-entry/report/catalog wiring.
@@ -37,7 +120,7 @@ python -m tools.tileops_cases.background start \
 python -m tools.tileops_cases.background status --output reports/p2-scan
 ```
 
-## Catalog outcomes
+### Catalog outcomes
 
 The following categories are mutually exclusive.
 
@@ -60,7 +143,7 @@ There are 267 complete JSON/Markdown/HTML bundles: 252 P2-stage results and 15
 capture-failure reports. The six construction failures have worker logs and
 `result.json`, but no stage-report bundle.
 
-## Pipeline-local findings
+### Pipeline-local findings
 
 Counts below overlap. They describe missing relations or facts, not additional
 failed kernels. Detailed endpoint identities and queries remain in each report.
@@ -105,7 +188,7 @@ selected-structure issues, with overlap. These include the expected WS deferrals
 guarded projection, representative-CTA conditions, and unresolved loop or memory
 state. They are not newly discovered P2 execution failures.
 
-## Failures before P2
+### Failures before P2
 
 | Stage / cause | Cases | Evidence |
 |---|---:|---|
@@ -119,7 +202,7 @@ The construction failures show that some source factories perform compilation
 or require device availability before the staged capture entry. They were not
 retried under changed settings and are not classified as dependency-pass defects.
 
-## Artifact audit and evidence
+### Artifact audit and evidence
 
 The read-only acceptance audit passed:
 

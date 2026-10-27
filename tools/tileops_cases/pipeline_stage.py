@@ -52,11 +52,17 @@ def outcome(row):
 
 
 def summary(results):
-    diagnostics = Counter()
+    diagnostics, assumptions, assumption_cases = Counter(), Counter(), Counter()
     for row in results:
-        diagnostics.update((row.get('pipeline_analysis') or {}).get('diagnostic_counts', {}).keys())
+        p2 = row.get('pipeline_analysis') or {}
+        diagnostics.update(p2.get('diagnostic_counts', {}).keys())
+        for key in ('condition_assumption_count', 'recurrence_assumption_count'):
+            count = p2.get(key, 0)
+            assumptions[key] += count
+            assumption_cases[key] += bool(count)
     return dict(cases=len(results), analysis_scope='pipeline-analysis',
         outcomes=dict(Counter(outcome(r) for r in results)), diagnostic_cases=dict(diagnostics),
+        assumptions=dict(assumptions), assumption_cases=dict(assumption_cases),
         p2_executed=sum((r.get('passes') or {}).get('pipeline-analysis', {}).get('execution_status') == 'completed' for r in results),
         identified_scopes=sum((r.get('pipeline_analysis') or {}).get('identified_scope_count', 0) for r in results),
         deferred_scopes=sum((r.get('pipeline_analysis') or {}).get('deferred_scope_count', 0) for r in results),
@@ -68,15 +74,16 @@ def summary(results):
 def write_ledger(results, path, totals):
     lines = ['# TileOps P2 scan', '',
         'Pipeline-local relation analysis only. WS conversion, P3, Program emission and latency were not run.', '',
-        'Diagnostic counts are reported by component and can overlap; memory remainders are not errors.', '',
+        'Diagnostic counts can overlap; assumptions are separate and do not establish exact coverage. Memory remainders are not errors.', '',
         '```json', json.dumps(totals, indent=2), '```', '',
-        '| Case | Operator | Outcome | Pipeline / deferred scopes | Relations | Diagnostics | Report |',
-        '|---|---|---|---|---|---|---|']
+        '| Case | Operator | Outcome | Pipeline / deferred scopes | Relations | Diagnostics | Condition / recurrence assumptions | Report |',
+        '|---|---|---|---|---|---|---|---|']
     for row in results:
         p2 = row.get('pipeline_analysis') or {}
         cells = [row['case_id'], row.get('op', ''), outcome(row),
                  '%s / %s' % (p2.get('identified_scope_count', 0), p2.get('deferred_scope_count', 0)),
                  str(p2.get('relation_count', 0)), json.dumps(p2.get('diagnostic_counts', {})),
+                 '%s / %s' % (p2.get('condition_assumption_count', 0), p2.get('recurrence_assumption_count', 0)),
                  '[report](%s/report/report.md)' % row['case_id'] if row.get('report_status') == 'completed' else 'not available']
         lines.append('| ' + ' | '.join(str(c).replace('|', '\\|').replace('\n', ' ') for c in cells) + ' |')
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')

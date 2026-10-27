@@ -1,15 +1,14 @@
 """Bind existing access facts to P1 instances; no operation or branch extraction."""
 from dataclasses import dataclass, replace
 
-from ...contracts import ExpressionQuery
 from ...dependency_pass.contracts import DependencyEndpoint
 from ...dependency_pass.accesses import project_accesses
 from ...dependency_pass.access_maps import normalize_access
 from ...dependency_pass.relative import Affine, IntervalMap
-from ...expression_query import ExpressionResolver
 from ...scoped_context import restore_expressions
 from ..pipeline_participants import integer, participant_domain
 from ..pipeline_state import MemoryUse
+from ..conditions.simplify import simplify
 from .domains import element_ancestry, instance_domains
 from .footprints import element_footprint
 
@@ -23,6 +22,8 @@ class ProjectedOperation:
     active: bool = True
     definite: bool = True
     findings: tuple = ()
+    source_definite: bool = True
+    assumptions: tuple = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -51,8 +52,7 @@ def project_pipeline_accesses(execution, plan):
     access_rows = {}
     for access in projection.accesses:
         access_rows.setdefault(access.endpoint_id, []).append(access)
-    uses = {(u.source, u.operand): u for u in index.uses} if index else {}
-    resolver = ExpressionResolver(index) if index else None
+    condition_facts = {f.instance_id: f for f in execution.conditional_values}
     equal = set()
     if index:
         for symbol in index.symbols:
@@ -76,7 +76,7 @@ def project_pipeline_accesses(execution, plan):
                 return field
             value = field.value
             if isinstance(value, t.PrimExpr):
-                value = context.analyzer.simplify(t.stmt_functor.substitute(value, bindings))
+                value = simplify(value, context.analyzer, bindings)
             status = 'constant' if integer(value) is not None else field.status
             return replace(field, value=value, status=status)
 
@@ -88,25 +88,15 @@ def project_pipeline_accesses(execution, plan):
                 if isinstance(n, t.Var) and any(n.same_as(v) for v in representatives) else None)
             return bool(found)
 
-        active, definite = True, domain.definite
-        for guard in site.guards:
-            use = uses.get((site.source, guard.operand))
-            if resolver is None or use is None or guard.polarity is None:
-                definite = False
-                findings.add('operation_guard_unresolved')
-                continue
-            query = resolver.resolve(ExpressionQuery(use.use_id, 'pipeline-analysis', site.occurrence,
-                child_path=guard.path), context, protected_coordinates=tuple(a.variable for a in node.context.axes))
-            guard_queries.append(query)
-            value = query.value
-            if isinstance(value, t.PrimExpr):
-                value = context.analyzer.simplify(t.stmt_functor.substitute(value, bindings))
-            known = integer(value)
-            if known is None:
-                definite = False
-                findings.add('operation_guard_unresolved')
-            elif bool(known) != guard.polarity:
-                active = False
+        condition = condition_facts.get(item.endpoint_id)
+        active = condition.active if condition else True
+        modeled = condition.modeled_occurrence if condition else not site.guards
+        source_definite = condition.source_definite if condition else not site.guards
+        definite = domain.definite and modeled
+        if condition:
+            guard_queries.extend(d.query for d in condition.decisions if d.query is not None)
+        if active and not modeled:
+            findings.add('operation_guard_unresolved')
 
         reads, writes = [], []
         for raw in access_rows.get(item.endpoint_id, ()):
@@ -120,6 +110,8 @@ def project_pipeline_accesses(execution, plan):
             if any(has_representative(field) for field in (*access.offsets, *access.extents)):
                 region = replace(region, reasons=(*region.reasons, 'compressed_instance_address_not_concrete'))
             desc = access.description
+            adopted_predicate = bool(condition and condition.modeled_occurrence and any(
+                d.kind == 'access_predicate' for d in condition.decisions))
             memory_scope = desc.buffer.scope() if desc.buffer is not None else ''
             if memory_scope.startswith('local'):
                 owner = (tuple(IntervalMap(Affine(constant=lo), hi-lo) for lo, hi in domain.box.bounds)
@@ -128,7 +120,7 @@ def project_pipeline_accesses(execution, plan):
                     view=None if region.view is None else region.view + ':owner:' + '|'.join(domain.frame),
                     reasons=(*region.reasons, *(('private_owner_unresolved',) if domain.box is None else ())))
             coords = instance_domains(item, index, ancestry, domain,
-                unguarded=not site.guards and access.predicate is None and not access.description.effects)
+                unguarded=modeled and (access.predicate is None or adopted_predicate) and not access.description.effects)
             region = element_footprint(region, coords)
             findings.update(region.reasons)
             for dimension in region.dimensions:
@@ -138,8 +130,8 @@ def project_pipeline_accesses(execution, plan):
             predicate = None if access.predicate is None else integer(access.predicate.value)
             if access.predicate is not None and predicate == 0:
                 continue
-            must = definite and (access.predicate is None or predicate is not None)
-            if access.predicate is not None and predicate is None:
+            must = definite and (access.predicate is None or predicate is not None or adopted_predicate)
+            if access.predicate is not None and predicate is None and not adopted_predicate:
                 findings.add('access_predicate_unresolved')
             effects = []
             if desc.effects:
@@ -164,8 +156,11 @@ def project_pipeline_accesses(execution, plan):
                     if mode not in ('read', 'write'):
                         findings.add('access_effect_uninterpreted')
                         continue
-                    (reads if mode == 'read' else writes).append(MemoryUse(region, access.access_ref, effect_must))
+                    (reads if mode == 'read' else writes).append(MemoryUse(region, access.access_ref, effect_must and source_definite,
+                        modeled_occurrence=effect_must,
+                        assumptions=tuple(sorted({d.status for d in condition.assumptions})) if condition else ()))
         if site.accesses and projection.execution_status != 'completed':
             findings.add(projection.reason)
-        result.append(ProjectedOperation(item, domain, tuple(reads), tuple(writes), active, definite, tuple(sorted(findings))))
+        result.append(ProjectedOperation(item, domain, tuple(reads), tuple(writes), active, definite, tuple(sorted(findings)),
+            source_definite, tuple(d.status for d in condition.assumptions) if condition else ()))
     return PipelineProjection(tuple(result), replace(projection, accesses=tuple(projected)), tuple(sorted(equal)), tuple(guard_queries))

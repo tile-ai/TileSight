@@ -51,7 +51,13 @@ class EventEdges:
 class MemoryUse:
     region: object
     access_ref: str
-    definite: bool = True  # False means may-access, including conditional writes.
+    definite: bool = True  # Source-semantic certainty; independent of adopted occurrence.
+    modeled_occurrence: bool | None = None
+    assumptions: tuple = ()
+
+    @property
+    def occurs(self):
+        return self.definite if self.modeled_occurrence is None else self.modeled_occurrence
 
 
 @dataclass(frozen=True)
@@ -87,7 +93,7 @@ class ForwardMemoryState:
     def _remaining(self, region, records):
         pieces = (region,)
         for record in records:
-            if record.use.definite:
+            if record.use.occurs:
                 pieces = tuple(piece for old in pieces for piece in subtract_region(
                     old, record.use.region, equal_symbols=self.equal_symbols))
         return pieces
@@ -104,7 +110,7 @@ class ForwardMemoryState:
             self._findings.add((source.endpoint, target, overlap.reason))
 
     def _overwrite(self, table, use):
-        if not use.definite:
+        if not use.occurs:
             return
         keys = tuple(table) if use.region.storage is None else (use.region.storage, None)
         for key in keys:
@@ -166,7 +172,7 @@ class ForwardMemoryState:
         def merge(tables):
             union = tuple(dict.fromkeys(record for table in tables for record in table))
             return [record if all(record in table for table in tables) else
-                    replace(record, use=replace(record.use, definite=False)) for record in union]
+                    replace(record, use=replace(record.use, definite=False, modeled_occurrence=False)) for record in union]
         for attr in ('_writes', '_reads'):
             tables = [getattr(branch, attr) for branch in branches]
             keys = dict.fromkeys(key for table in tables for key in table)

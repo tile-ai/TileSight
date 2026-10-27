@@ -36,10 +36,11 @@ class MemoryRecurrence:
     trip_count: int | None
     # Each edge applies only for source ordinals 0 <= i < trip_count - d.
     iteration_domain: str = '0 <= i and i + distance < trip_count'
+    assumptions: tuple = ()
 
     @property
     def coverage_status(self):
-        return 'limited' if self.findings else 'complete'
+        return 'limited' if self.findings or self.assumptions else 'complete'
 
 
 def shift_region(region, axis, offset):
@@ -65,12 +66,12 @@ class _StorageIndex:
         return (*self.by_storage.get(region.storage, ()), *self.by_storage.get(None, ()))
 
 
-def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=(), piece_budget=4096):
+def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=(), piece_budget=4096, unknown_distance_policy='diagnose'):
     """Close RAW/WAW backwards to a writer and WAR forwards to a first write.
 
     The supplied frontier must have been built with the same equal-symbol facts.
-    Unknown distances remain findings; a nearest exact distance is not a guess
-    at an unknown family. Optional families are deliberately not called complete.
+    The explicit 'one' policy substitutes distance 1 for established positive
+    candidates only. Substitutions are assumptions and never remove state.
     """
     if not isinstance(axis, str) or not axis:
         raise ValueError('a stable axis symbol identity is required')
@@ -78,9 +79,28 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
         raise ValueError('trip count must be a nonnegative integer or unknown')
     if type(piece_budget) is not int or piece_budget < 1:
         raise ValueError('piece budget must be positive')
+    if unknown_distance_policy not in ('diagnose', 'one'):
+        raise ValueError('unknown distance policy')
     edges, findings, remainders = EventEdges(), [], []
+    assumptions = {}
+    if trip_count is not None and trip_count < 2:
+        return MemoryRecurrence((), (), (), axis, trip_count)
     equal = frozenset((*equal_symbols, axis))
     budget = piece_budget
+
+    def unresolved(anchor, other, kind, reason, family, region, future):
+        if unknown_distance_policy == 'diagnose':
+            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint, reason, family, region))
+            return
+        source, target = (anchor, other) if future else (other, anchor)
+        key = (kind, source.endpoint, target.endpoint, source.use.access_ref, target.use.access_ref, reason)
+        assumptions[key] = dict(kind=kind, source=source.endpoint, target=target.endpoint,
+            source_access=source.use.access_ref, target_access=target.use.access_ref,
+            policy='unknown_positive_distance_one', distance=1, reason=reason,
+            establishes_coverage=False)
+        edges.add(source.endpoint, target.endpoint, kind=kind, distance=1,
+            interpretation='conservative', evidence='distance_one_assumption: ' + reason + ': ' +
+            source.use.access_ref + ' -> ' + target.use.access_ref)
 
     def resolve(anchor, index, kind, future=False):
         nonlocal budget
@@ -94,8 +114,7 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
                 if overlap.status == 'empty':
                     continue
                 if overlap.status not in ('exact', 'bounded'):
-                    findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                        ';'.join(overlap.reasons), overlap.family, piece))
+                    unresolved(anchor, other, kind, ';'.join(overlap.reasons), overlap.family, piece, future)
                     continue
                 candidates.append((overlap.family.first, other, overlap.family, overlap.status))
             candidates.sort(key=lambda item: item[0])
@@ -112,12 +131,11 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
                         overlap = intersect_regions(part, shifted, equal_symbols=equal)
                         if overlap.status == 'empty':
                             if candidate_kind == 'bounded' and family.last != family.first:
-                                findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                                    'bounded_distance_family_unclosed', family, part))
+                                unresolved(anchor, other, kind, 'bounded_distance_family_unclosed', family, part, future)
                             continue
                         if overlap.status not in ('exact', 'contained'):
-                            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                                'bounded_distance_family_unclosed' if candidate_kind == 'bounded' else overlap.reason, family, part))
+                            unresolved(anchor, other, kind,
+                                'bounded_distance_family_unclosed' if candidate_kind == 'bounded' else overlap.reason, family, part, future)
                             continue
                         if budget == 0:
                             findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
@@ -130,12 +148,12 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
                         edges.add(source.endpoint, target.endpoint, kind=kind, distance=distance,
                             evidence=source.use.access_ref + ' -> ' + target.use.access_ref,
                             interpretation='precise' if source.use.definite and target.use.definite and overlap.status == 'exact' else 'conservative')
-                        if other.use.definite and (overlap.status == 'exact' or overlap.left_covered):
+                        if other.use.occurs and (overlap.status == 'exact' or overlap.left_covered):
                             covers.append(overlap.left if overlap.status == 'exact' else shifted)
                         elif family.last != family.first:
-                            findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint,
-                                'conditional_recurrence_family_unclosed' if not other.use.definite else
-                                'partial_symbolic_coverage_unclosed', family, part))
+                            unresolved(anchor, other, kind,
+                                'conditional_recurrence_family_unclosed' if not other.use.occurs else
+                                'partial_symbolic_coverage_unclosed', family, part, future)
                 for cover in covers:
                     remaining = tuple(p for old in remaining for p in subtract_region(old, cover, equal_symbols=equal))
                 if covers and remaining != before:
@@ -154,4 +172,4 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
     for anchor in frontier.outstanding_reads:
         resolve(anchor, first_writes, 'WAR', future=True)
     return MemoryRecurrence(edges.snapshot(), tuple(dict.fromkeys(findings)),
-        tuple(dict.fromkeys(remainders)), axis, trip_count)
+        tuple(dict.fromkeys(remainders)), axis, trip_count, assumptions=tuple(assumptions.values()))

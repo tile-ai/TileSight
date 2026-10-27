@@ -341,6 +341,7 @@ def render_pipeline_analysis_markdown(payload):
                 ('Entry or stage failure', payload.get('refusal')),
                 ('Summary', artifact.get('summary')),
                 ('Assumptions', artifact.get('assumptions', [])),
+                ('Conditional value decisions', artifact.get('conditional_values', [])),
                 ('Deferred scopes', artifact.get('deferred_scopes', [])),
                 ('Inherited context', artifact.get('inherited_context', {}))]
     sections.extend(('Pipeline ' + scope['scope_id'], scope) for scope in artifact.get('scopes', []))
@@ -371,6 +372,7 @@ def render_execution_structure_markdown(payload):
         ('Summary', artifact.get('summary')),
         ('Local diagnostics', artifact.get('diagnostics', [])),
         ('Transformation assumptions', artifact.get('assumptions', [])),
+        ('Conditional value decisions', artifact.get('conditional_values', [])),
         ('Instance policy', artifact.get('policy')),
         ('Pipeline scopes', artifact.get('pipeline_scopes', [])),
         ('Serial expansion plans', artifact.get('expansions', [])),

@@ -62,6 +62,7 @@ def expression_tree(items):
 def analyze_same_round(execution, plan):
     projection = project_pipeline_accesses(execution, plan)
     operations = {item.endpoint.endpoint_id: item for item in projection.operations}
+    conditions = {f.instance_id: f for f in execution.conditional_values}
     edges = EventEdges()
     state = _State(edges, projection.equal_symbols)
     diagnostics = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
@@ -73,11 +74,14 @@ def analyze_same_round(execution, plan):
             return
         children, parents = expression_tree(items)
         for source, target in parents.items():
-            edges.add(source, target, kind='expression_value', evidence='original expression operand path')
+            edges.add(source, target, kind='expression_value', evidence='original expression operand path',
+                interpretation='conservative' if (
+                    source in conditions and not conditions[source].source_definite or
+                    any(not u.definite for u in (*operations[source].reads, *operations[source].writes))) else 'precise')
         entries = tuple(identity for identity, values in children.items() if not values)
         exits = tuple(item.endpoint.endpoint_id for item in items
                                          if item.endpoint.endpoint_id not in parents)
-        domain = items[0].domain
+        domain = replace(items[0].domain, source_definite=all(item.source_definite for item in items))
         if optional:
             domain = replace(domain, definite=False, full_cta=False)
         current.issue.statement(entries, exits, domain)
@@ -92,8 +96,8 @@ def analyze_same_round(execution, plan):
             site = item.endpoint.operation.site
             reads, writes = item.reads, item.writes
             if optional:
-                reads = tuple(replace(use, definite=False) for use in reads)
-                writes = tuple(replace(use, definite=False) for use in writes)
+                reads = tuple(replace(use, definite=False, modeled_occurrence=False) for use in reads)
+                writes = tuple(replace(use, definite=False, modeled_occurrence=False) for use in writes)
             local.memory.process(identity, reads=reads, writes=writes)
             if (site.kind in ('load', 'store') or site.name == 'tl.tileop.fill') and (reads or writes):
                 local.sync_memory.add(identity)

@@ -54,6 +54,7 @@ class ExecutionStructure:
     slot_regions: tuple = ()
     multiplicity_plans: tuple = ()
     representative_cta: Any = None
+    conditional_values: tuple = ()
 
     @property
     def coverage_status(self):

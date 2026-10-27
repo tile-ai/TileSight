@@ -61,6 +61,98 @@ def ids(result, name):
             if op.endpoint.operation.site.name == name]
 
 
+def test_value_mask_is_p1_fact_not_a_new_issuer():
+    _, t = native()
+    a, b, c = [t.decl_buffer((8,), 'float32', name=n) for n in ('A', 'B', 'C')]
+    p2, result, report = run(lambda k: t.BufferStore(b, t.if_then_else(k < 2, a[k], c[k]), [k]))
+    facts = p2.execution.conditional_values
+    assert sum(bool(f.assumptions) for f in facts) == 2
+    assert all(f.active and f.modeled_occurrence and not f.source_definite for f in facts)
+    assert {op.reads[0].region.storage for op in result.projection.operations if op.reads}
+    assert all(op.active and op.definite for op in result.projection.operations)
+    assert not any('guard_unresolved' in str(d) for d in result.diagnostics)
+    assert not any('participant_depends' in str(d) for d in p2.plans[0].cross_round.diagnostics)
+    assert report['summary']['condition_assumption_count'] == 2
+    assert len([op for op in result.projection.operations if op.writes]) == 1
+    assert all(u.definite for op in result.projection.operations for u in op.writes)
+
+
+def test_boolean_bitwise_constant_selects_only_active_value():
+    tvm, t = native()
+    a, b = [t.decl_buffer((4,), 'float32', name=n) for n in ('A', 'B')]
+    yes = t.call_intrin('bool', tvm.ir.Op.get('tirx.bitwise_and'), t.IntImm('bool', 1), t.IntImm('bool', 1))
+    p2, result, _ = run(t.Evaluate(t.if_then_else(yes, a[0], b[0])))
+    assert {d.status for f in p2.execution.conditional_values for d in f.decisions} == {'active', 'inactive'}
+    assert len([op for op in result.projection.operations if op.active and op.reads]) == 1
+    assert not any(f.assumptions for f in p2.execution.conditional_values)
+
+
+def test_nested_value_alternatives_preserve_condition_reads_and_no_sibling_order():
+    _, t = native()
+    flags = t.decl_buffer((1,), 'int32', name='flags')
+    a = t.decl_buffer((3,), 'float32', name='A')
+    p2, result, _ = run(lambda k: t.Evaluate(t.if_then_else(flags[0] > 0,
+        t.if_then_else(k < 2, a[0], a[1]), a[2])))
+    loads = [op for op in result.projection.operations if op.endpoint.operation.site.name == 'load']
+    assert len(loads) == 4 and all(op.active for op in loads)
+    identities = {op.endpoint.endpoint_id for op in loads}
+    assert not any(e.source in identities and e.target in identities for e in result.relations)
+    assert any(not f.source_definite and f.modeled_occurrence for f in p2.execution.conditional_values)
+
+
+def test_conditional_side_effect_is_not_promoted_to_unconditional_barrier():
+    _, t = native()
+    flags = t.decl_buffer((1,), 'int32', name='flags')
+    call = t.call_intrin('int32', 'tirx.tvm_storage_sync', 'shared')
+    p2, result, _ = run(t.Evaluate(t.if_then_else(flags[0] > 0, call, 0)))
+    fact = next(f for f in p2.execution.conditional_values if not f.value_only)
+    assert fact.active and not fact.modeled_occurrence
+    assert any(d.status == 'unresolved_effect' for d in fact.decisions)
+    assert all(s['status'] == 'pending' for s in result.synchronizations)
+
+
+@pytest.mark.parametrize('dtype,shift', [('int8', 7), ('int32', 31), ('int32x4', 2)])
+def test_right_shift_normalization_preserves_unsafe_dtype_boundaries(dtype, shift):
+    from tilesight_for_tilelang.semantics.scheduling_plan.conditions.simplify import simplify
+    tvm, t = native()
+    value = t.Var('x', dtype)
+    expr = t.call_intrin(dtype, 'tirx.shift_right', value, shift)
+    result = simplify(expr, tvm.arith.Analyzer())
+    assert str(result.dtype) == dtype
+    nodes = []; t.stmt_functor.post_order_visit(result, nodes.append)
+    assert not any(type(n).__name__ == 'FloorDiv' for n in nodes)
+
+
+def test_mask_assumptions_reach_expression_and_cyclic_issue_edges():
+    _, t = native()
+    a = t.decl_buffer((1,), 'float32', name='A')
+    p2, same, _ = run(lambda k: t.BufferStore(a, t.if_then_else(k < 2,
+        a[0] + 1, a[0] - 1), [0]))
+    assumed = {f.instance_id for f in p2.execution.conditional_values if f.assumptions}
+    assert assumed
+    for edge in same.relations:
+        if edge.source in assumed:
+            assert all(r[1] == 'conservative' for r in edge.reasons if r[0] == 'expression_value')
+    cyclic = p2.plans[0].cross_round.issue.relations
+    assert cyclic and all(r[1] == 'conservative' for e in cyclic for r in e.reasons)
+
+
+def test_native_adopted_predicated_store_updates_state_and_retains_assumption():
+    _, t = native()
+    a, flag = t.decl_buffer((2,), 'float32'), t.decl_buffer((1,), 'int32')
+    p2, same, _ = run(t.SeqStmt([
+        t.BufferStore(a, t.FloatImm('float32', 0), [0]),
+        t.BufferStore(a, t.FloatImm('float32', 1), [0], predicate=flag[0] > 0),
+        t.Evaluate(a[0])]))
+    initial, update = ids(same, 'store')
+    read = ids(same, 'load')[-1]
+    assert (update, read) in pairs(same, 'RAW') and (initial, read) not in pairs(same, 'RAW')
+    adopted = next(f for f in p2.execution.conditional_values if f.instance_id == update)
+    assert adopted.modeled_occurrence and not adopted.source_definite
+    assert any(d.status == 'conservative_write' for d in adopted.decisions)
+    assert all(r[1] == 'conservative' for e in same.relations if (e.source, e.target) == (update, read) for r in e.reasons)
+
+
 def test_operand_siblings_are_not_serialized_but_feed_their_consumer():
     _, t = native(); a = t.decl_buffer((2,), 'float32')
     _, result, _ = run(t.BufferStore(a, a[0] + a[1], [0]))

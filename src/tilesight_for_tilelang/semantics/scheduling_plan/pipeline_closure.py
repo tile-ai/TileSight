@@ -58,7 +58,8 @@ def close_issue_order(first, last, invariant_endpoints, *, trip_count=None):
             for source in sources:
                 for target in targets:
                     edges.add(source, target, distance=1, source_event='start', kind='issue_order',
-                              evidence='invariant physical issuer frontier across consecutive rounds')
+                              evidence='invariant physical issuer frontier across consecutive rounds',
+                              interpretation='precise' if before.source_definite and after.source_definite else 'conservative')
     return CyclicOrdering(edges.snapshot(), tuple(sorted(diagnostics)))
 
 
@@ -114,6 +115,7 @@ def _invariant_endpoints(execution, plan, axis):
             return False
         value = tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(expression, cta_values))
         return integer(value) == 1
+    conditions = {f.instance_id: f for f in execution.conditional_values}
     invariant, results, findings = [], [], []
     for item in plan.same_round.projection.operations:
         node, site = item.endpoint.operation.context, item.endpoint.operation.site
@@ -139,7 +141,12 @@ def _invariant_endpoints(execution, plan, axis):
                 findings.append((identity, 'participant_source_query_unavailable'))
             else:
                 requests.append(replace(request, stage='pipeline-analysis', occurrence=site.occurrence))
+        condition = conditions.get(identity)
         for guard in site.guards:
+            if condition and condition.modeled_occurrence and (
+                condition.value_only and guard.kind in ('lazy_branch', 'access_predicate') or
+                site.kind == 'store' and guard.kind == 'access_predicate'):
+                continue
             use = uses.get((site.source, guard.operand))
             if use is None:
                 safe = False
@@ -182,7 +189,7 @@ def analyze_cross_round(execution, plan):
         return PipelineClosure(axis, minimum, extent, count, None, pending, pending, (), tuple(diagnostics))
     same = plan.same_round
     memory = close_memory_recurrence(same.frontier, axis, trip_count=count,
-                                    equal_symbols=same.projection.equal_symbols)
+                                    equal_symbols=same.projection.equal_symbols, unknown_distance_policy='one')
     invariant, queries, findings = _invariant_endpoints(execution, plan, axis)
     issue = close_issue_order(same.issue_first, same.issue_last, invariant, trip_count=count)
     sync = close_rendezvous(same.rendezvous_frontier, same.synchronizations, invariant, trip_count=count)

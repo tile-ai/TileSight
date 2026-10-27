@@ -103,6 +103,46 @@ def test_optional_multi_distance_family_stays_unclosed():
     assert all(r[1] == 'conservative' for e in result.relations for r in e.reasons)
 
 
+def test_distance_one_policy_preserves_assumptions_and_unclosed_state():
+    _, result = run([('W', (), (use(extra=(('tx', 1),)),)),
+                     ('R', (use(extra=(('tx', 1),)),), ())], unknown_distance_policy='one')
+    assert result.assumptions and not result.findings
+    assert all(e.distance == 1 for e in result.relations)
+    assert all(r[1] == 'conservative' for e in result.relations for r in e.reasons)
+    assert all(not a['establishes_coverage'] for a in result.assumptions)
+    assert result.remainders and result.coverage_status == 'limited'
+
+
+@pytest.mark.parametrize('trips', [0, 1])
+def test_distance_one_policy_does_not_create_impossible_rounds(trips):
+    _, result = run([('W', (), (use(extra=(('tx', 1),)),)),
+                     ('R', (use(extra=(('tx', 1),)),), ())], trips, unknown_distance_policy='one')
+    assert not result.relations and not result.assumptions
+
+
+def test_distance_one_policy_preserves_exact_distance_and_disjointness():
+    _, result = run([('W', (), (use(slope=1),)), ('R', (use(-2, slope=1),), ())],
+                    unknown_distance_policy='one')
+    assert rows(result, 'RAW') == {('W', 'R', 2)} and not result.assumptions
+    _, result = run([('W', (), (use(storage='A'),)), ('R', (use(storage='B'),), ())],
+                    unknown_distance_policy='one')
+    assert not rows(result, 'RAW') and not result.assumptions
+
+
+def test_modeled_write_truncates_only_covered_region_without_source_certainty():
+    from dataclasses import replace
+    state = ForwardMemoryState(equal_symbols=('k',))
+    state.process('initial', writes=(use(0, 8),))
+    state.process('update', writes=(replace(use(0, 4, definite=False),
+        modeled_occurrence=True, assumptions=('adopted_write',)),))
+    state.process('read', reads=(use(0, 8),))
+    edges = [e for e in state.edges.snapshot() if e.target == 'read']
+    assert {e.source for e in edges} == {'initial', 'update'}
+    assert all(r[1] == 'conservative' for e in edges if e.source == 'update' for r in e.reasons)
+    assert {(r.endpoint, r.use.region.dimensions[0].extent) for r in state.snapshot().outgoing_writes} == {
+        ('initial', 4), ('update', 4)}
+
+
 def test_fragment_budget_reports_remaining_work():
     _, result = run([('W', (), (use(slope=1),)), ('R', (use(-6, 6, slope=1),), ())], piece_budget=2)
     assert any(f.reason == 'recurrence_piece_budget_exhausted' for f in result.findings)
