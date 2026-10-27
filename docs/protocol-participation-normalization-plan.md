@@ -112,3 +112,62 @@ symbolic-thread load-Add-store chain and unchanged collective/async requirements
 An initial test command referenced a nonexistent collective test filename and
 ran no tests; it is not counted as validation. The corrected command used the
 existing `test_pipeline_calls.py` module. Full frozen acceptance follows.
+
+## Frozen acceptance results
+
+Product revision: `8300704de97ba417501b09f5997055b184d59340`.
+Remote artifacts:
+`/data/home/ang.gao/development/protocol-normalization-20261027-final`.
+
+- Broad native regression: **620 passed in 86.14 s**.
+- ArgMax, ArgMin and TopK targeted P2 reports: zero unresolved requirements.
+  Scope and endpoint inventories match the preceding frozen reports. The two
+  original TopK Add endpoints now have conservative named-barrier release
+  records and corresponding final event edges; no operation was removed.
+- GEMM, explicit-pipelined GEMM, GQA, GELU and Sum completed both default model
+  and P2-stage reporting. Model estimates and source coverage equal the previous
+  frozen baseline. GQA took 150.718 s in this check.
+- The **273-case** P2 catalog scan completed in **927.64 s**, or 937.56 s with
+  worker overhead. All **267** report bundles passed JSON/Markdown/HTML and
+  summary consistency checks. Report failures: **zero**.
+- Registered P2 unresolved diagnostic cases decreased from **one to zero**.
+  The number of scopes remains **237** (203 innermost Serial, 34 Pipelined).
+  The summary comparison changes only TopK: two unresolved requirements become
+  two recorded conservative relations. Assumption-bearing relation/treatment
+  records increase from 40,560 to 40,562; recurrence and condition counts do not
+  change. New failure cases: **zero**.
+
+| Final outcome | Cases |
+| --- | ---: |
+| Completed with recorded assumptions | 90 |
+| Completed without reported diagnostics | 18 |
+| Analyzed ordinary scopes and retained deferred scopes | 5 |
+| Deferred scopes only (WS) | 31 |
+| No applicable Pipeline scope | 108 |
+| Capture failed | 15 |
+| Source construction failed | 6 |
+
+The prior 21 entrance/construction failures and WS deferrals remain unchanged.
+Upstream findings and conservative assumptions remain visible; zero registered
+P2 diagnostics does not establish complete semantic coverage. This scan does
+not run P3 composition or Program emission and does not claim catalog-wide
+latency validation.
+
+The final artifact audit (`acceptance-audit.json`, `participant-delta.json`)
+also verifies pinned upstream commits, unchanged case definitions, report sets,
+frozen source hashes, target endpoint identities and every protocol projection's
+purpose/direction/distance/decision against its final merged edge.
+
+Acceptance-script correction: the initial driver incorrectly requested the
+scan-projection field `diagnostic_counts` from an artifact summary. Corrected
+checks inspect the artifact diagnostics and unresolved counts. The original
+driver, logs and state are retained. Before resuming, source hashes were checked
+against the existing frozen snapshot; Git's local CRLF interpretation was aligned
+with the Windows checkout without changing source bytes. The passed native,
+ArgMax and ArgMin stages were reused; TopK was rerun because its success had not
+yet been persisted into the stage-state file. Fixed HEAD and tracked test/source
+consistency were checked before resuming. No product code changed during scanning.
+
+Independent final acceptance review passed after inspecting the remote artifacts,
+both original Add endpoints, their new release records and final merged edges,
+example comparisons and frozen revision/source hashes.
