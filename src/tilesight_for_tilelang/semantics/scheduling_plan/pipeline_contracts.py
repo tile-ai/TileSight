@@ -31,10 +31,21 @@ class PipelinePlan:
     relation_status: str = 'not_run'
     same_round: object = field(default=None, repr=False, compare=False)
     cross_round: object = field(default=None, repr=False, compare=False)
+    origin: str = 'explicit_pipelined'
+    header_instances: tuple[OperationInstance, ...] = ()
 
     @property
     def scope_id(self):
         return self.node.node_id
+
+
+@dataclass(frozen=True)
+class ScopeBinding:
+    """P2 execution ownership, independent of P1's annotation-only scope IDs."""
+    scope_id: str
+    origin: str
+    body_instance_ids: tuple[str, ...]
+    header_instance_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -43,6 +54,7 @@ class PipelineAnalysis:
     plans: tuple[PipelinePlan, ...] = ()
     deferred_scopes: tuple = ()
     outside_instances: tuple[OperationInstance, ...] = ()
+    scope_bindings: tuple[ScopeBinding, ...] = ()
 
     @property
     def input_identity(self):

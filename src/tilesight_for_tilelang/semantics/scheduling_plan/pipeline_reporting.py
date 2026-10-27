@@ -38,7 +38,19 @@ def pipeline_analysis_report(result):
         def ordering(value):
             return dict(execution_status=value.execution_status, coverage_status=value.coverage_status,
                         relations=fact(value.relations), diagnostics=fact(value.diagnostics))
+        treatments = (() if plan.same_round is None else (*plan.same_round.treatments,
+            *(t for op in plan.same_round.projection.operations for t in op.treatments)))
+        unresolved = (len(plan.same_round.diagnostics if plan.same_round else ())
+            + sum(i.disposition != 'inactive' for i in plan.deferred_instances) + len(plan.deferred_regions)
+            + (len(closure.diagnostics) + len(closure.issue.diagnostics) + len(closure.synchronization.diagnostics)
+               + len(closure.memory.findings if closure.memory else ()) if closure else 0))
+        local_assumed = (sum(t.disposition == 'assumed' for t in treatments)
+            + sum(len(op.assumptions) for op in plan.same_round.projection.operations)) if plan.same_round else 0
+        same_assumed = local_assumed + sum(bool(e.decisions) for e in plan.same_round.relations) if plan.same_round else 0
+        assumed = local_assumed + sum(bool(e.decisions) for e in combined.snapshot())
+        treatment_execution = 'not_run' if plan.same_round is None else 'partial' if closure is None else 'completed'
         plans.append(dict(scope_id=plan.scope_id, source=node.source, occurrence=node.occurrence,
+            origin=plan.origin, header_instances=fact(plan.header_instances),
             segment_id=node.segment_id, stages=node.stages,
             axis_ref=plan.scope_id + ':axis',
             loop=loop_domain_report(node.original.loop), effective_domain=fact(node.effective_domain),
@@ -56,6 +68,12 @@ def pipeline_analysis_report(result):
             boundary_analysis=dict(execution_status='not_applicable', reason='serial_regions'),
             relations=None if plan.same_round is None else fact(combined.snapshot()), boundary=None,
             conservative_policy=None if plan.same_round is None else policy_summary(combined.snapshot()),
+            treatment_summary=dict(execution_status=treatment_execution,
+                status=treatment_execution if treatment_execution != 'completed' else
+                    'unresolved' if unresolved else 'completed_with_assumptions' if assumed else 'completed',
+                unresolved_requirement_count=unresolved, assumption_record_count=assumed,
+                meaning='Registered P2 requirements only; relation analysis remains partial'),
+            treatments=fact(treatments),
             cross_round=None if closure is None else dict(axis_ref=closure.axis_ref,
                 minimum=fact(closure.minimum), extent=fact(closure.extent), trip_count=closure.trip_count,
                 iteration_domain=closure.iteration_domain,
@@ -66,14 +84,14 @@ def pipeline_analysis_report(result):
                 diagnostics=fact(closure.diagnostics), participant_queries=fact(closure.participant_queries),
                 participation_evaluation='Queries precede P1 effective-domain simplification; invariants use that scope domain',
                 invariant_endpoints=fact(closure.invariant_endpoints),
-                issue_occurrence_assumptions=fact(closure.issue_occurrence_assumptions),
+                source_findings=fact(closure.participation_findings),
                 issue_assumption_scope='Issue ordering only; does not establish memory writes, work quantities, or barrier completion',
                 coordinate_bindings=fact(closure.coordinate_bindings),
                 scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary='not_applicable'),
             same_round=None if plan.same_round is None else dict(
                 execution_status='completed', coverage_status='limited' if (
-                    plan.same_round.diagnostics or any(op.assumptions for op in plan.same_round.projection.operations) or any(i.disposition != 'inactive' for i in plan.deferred_instances) or plan.deferred_regions or
-                    plan.inherited_diagnostics) else 'complete',
+                    plan.same_round.diagnostics or any(i.disposition != 'inactive' for i in plan.deferred_instances) or plan.deferred_regions)
+                    else 'complete_with_assumptions' if same_assumed else 'complete',
                 access_projection=plan.same_round.projection.accesses.execution_status,
                 access_queries=fact(plan.same_round.projection.accesses.accesses),
                 query_results=fact(plan.same_round.projection.accesses.queries.results
@@ -86,14 +104,21 @@ def pipeline_analysis_report(result):
                 iteration_frontier=fact(plan.same_round.frontier), issue_first=fact(plan.same_round.issue_first),
                 issue_last=fact(plan.same_round.issue_last), synchronizations=fact(plan.same_round.synchronizations),
                 scalar_inputs=fact(plan.same_round.scalar_inputs), diagnostics=fact(plan.same_round.diagnostics),
+                source_findings=fact(plan.same_round.source_findings),
                 cross_round='reported_separately' if closure else 'not_run', whole_loop_boundary='not_applicable')))
     inferred = any(plan.same_round is not None for plan in result.plans)
     closed = any(plan.cross_round is not None for plan in result.plans)
     return fact(dict(schema='tilesight-pipeline-analysis/v1', input_identity=result.input_identity,
-        summary=dict(stage='pipeline-analysis', checkpoint='cross_round' if closed else 'same_round' if inferred else 'instance_inventory', execution_status='completed',
+        summary=dict(stage='pipeline-analysis', treatment_schema='p2-treatment/v1', checkpoint='cross_round' if closed else 'same_round' if inferred else 'instance_inventory', execution_status='completed',
+            treatment_execution_status=('not_applicable' if not plans else
+                'completed' if all(p['treatment_summary']['execution_status'] == 'completed' for p in plans) else
+                'not_run' if not inferred else 'partial'),
+            assumption_record_count=sum(p['treatment_summary']['assumption_record_count'] for p in plans),
+            unresolved_requirement_count=sum(p['treatment_summary']['unresolved_requirement_count'] for p in plans),
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
             identified_scope_count=len(plans), deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
+            scope_origins=dict(Counter(plan.origin for plan in result.plans)),
             inactive_scope_count=sum(s.status == 'inactive' for s in result.deferred_scopes),
             endpoint_count=sum(len(plan.endpoints) for plan in result.plans),
             condition_assumption_count=sum(len(f.assumptions) for f in execution.conditional_values),
@@ -109,6 +134,7 @@ def pipeline_analysis_report(result):
         scopes=plans, deferred_scopes=fact(tuple(s for s in result.deferred_scopes if s.status != 'inactive')),
         inactive_scopes=fact(tuple(s for s in result.deferred_scopes if s.status == 'inactive')),
         outside_instances=fact(result.outside_instances),
+        scope_bindings=fact(result.scope_bindings),
         source_accounting=dict(source_mapping=fact(execution.source_mapping),
             inactive_operation_ids=[op.operation_id for op in execution.operations if op.disposition == 'inactive']),
         inherited_context=dict(p1_coverage_status=execution.coverage_status,

@@ -110,7 +110,7 @@ def test_distance_one_policy_preserves_assumptions_and_unclosed_state():
     assert all(e.distance == 1 for e in result.relations)
     assert all(r[1] == 'conservative' for e in result.relations for r in e.reasons)
     assert all(not a['establishes_coverage'] for a in result.assumptions)
-    assert result.remainders and result.coverage_status == 'limited'
+    assert result.remainders and result.coverage_status == 'complete_with_assumptions'
 
 
 @pytest.mark.parametrize('trips', [0, 1])

@@ -44,7 +44,7 @@ class MemoryRecurrence:
 
     @property
     def coverage_status(self):
-        return 'limited' if self.findings or self.assumptions else 'complete'
+        return 'limited' if self.findings else 'complete_with_assumptions' if self.assumptions else 'complete'
 
 
 def shift_region(region, axis, offset):

@@ -1,4 +1,4 @@
-"""Relation-specific facts supplied after the caller establishes eligibility.
+"""Relation-specific facts for directed candidates, including unknown facts.
 
 Endpoint/access/scope identities stay on the owning relation or finding. Keeping
 these facts separate prevents memory decisions from requiring issuer proofs.
@@ -35,11 +35,28 @@ class ModelAssumption:
 
 
 @dataclass(frozen=True)
-class IssueOccurrence:
-    physical_domain_known: bool
-    attribution_complete: bool
-    coordinate_dependent: bool
-    reason: str
+class IssueRelation:
+    source_domain: object
+    target_domain: object
+    stable_domains: bool = True
+    occurrence_certain: bool = True
+    reason: str = ''
+
+
+@dataclass(frozen=True)
+class AccessModel:
+    effects_supported: bool
+    reasons: tuple = ()
+
+
+@dataclass(frozen=True)
+class Treatment:
+    subject: str
+    purpose: str
+    disposition: str  # precise | assumed | unresolved | inactive
+    rule_id: str
+    reasons: tuple = ()
+    output_refs: tuple = ()
 
 
 @dataclass(frozen=True)

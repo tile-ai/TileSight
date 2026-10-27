@@ -1,7 +1,8 @@
 """P2 scope inventory and ordinary same-round analysis; closure is separate."""
 from dataclasses import replace
 from .contracts import ExecutionStructure
-from .pipeline_contracts import PipelineAnalysis, PipelineEndpoint, PipelinePlan
+from .pipeline_contracts import PipelineAnalysis, PipelineEndpoint, PipelinePlan, ScopeBinding
+from .pipeline_selection import select_loop_scopes
 
 
 def _unique(items, key, description):
@@ -61,31 +62,43 @@ def analyze_pipeline_scopes(execution, *, infer=True):
     if set(memberships) != set(instances):
         raise ValueError('operation instance missing from target tree')
 
-    retained, deferred = {key: [] for key in identified}, {key: [] for key in identified}
-    outside = []
+    by_owner = {}
     for instance in execution.instances:
         if instance.source_operation_id not in sources:
             raise ValueError('operation instance has no source operation: ' + instance.instance_id)
         if instance.disposition not in ('retained', 'deferred', 'inactive'):
             raise ValueError('unsupported instance disposition: ' + instance.disposition)
         scope = instance.pipeline_id
-        if scope is None:
-            outside.append(instance)
-            continue
-        if scope not in identified or instance.owner not in descendants[scope]:
+        if scope is not None and (scope not in identified or instance.owner not in descendants[scope]):
             raise ValueError('instance is outside its identified pipeline: ' + instance.instance_id)
-        if instance.disposition == 'retained':
-            if nodes[instance.owner].kind in ('deferred_region', 'excluded'):
-                raise ValueError('retained instance belongs to a deferred owner: ' + instance.instance_id)
-            retained[scope].append(PipelineEndpoint(instance, sources[instance.source_operation_id]))
-        else:
-            deferred[scope].append(instance)
+        if instance.disposition == 'retained' and nodes[instance.owner].kind in ('deferred_region', 'excluded'):
+            raise ValueError('retained instance belongs to a deferred owner: ' + instance.instance_id)
+        by_owner.setdefault(instance.owner, []).append(instance)
 
-    plans = tuple(PipelinePlan(nodes[key], tuple(retained[key]), tuple(deferred[key]),
-        tuple(node for node in nodes.values() if node.node_id in descendants[key]
-              and node.kind == 'deferred_region'),
-        tuple(issue for issue in execution.diagnostics if issue.node_id in descendants[key]))
-        for key in identified)
+    plans, bindings, claimed = [], [], set()
+    for node, origin in select_loop_scopes(execution.root):
+        # Loop header evaluations belong to the enclosing structure, not each
+        # body execution. Keep the P1 node/instances unchanged and record the
+        # distinct analysis ownership explicitly for P3.
+        body_owners = descendants[node.node_id] - {node.node_id}
+        body = tuple(item for owner in nodes if owner in body_owners for item in by_owner.get(owner, ()))
+        headers = tuple(by_owner.get(node.node_id, ()))
+        ids = {item.instance_id for item in body}
+        if claimed & ids:
+            raise ValueError('operation instance belongs to multiple selected loops')
+        claimed.update(ids)
+        retained = tuple(PipelineEndpoint(item, sources[item.source_operation_id])
+                         for item in body if item.disposition == 'retained')
+        deferred = tuple(item for item in body if item.disposition != 'retained')
+        plans.append(PipelinePlan(node, retained, deferred,
+            tuple(child for child in nodes.values() if child.node_id in body_owners
+                  and child.kind == 'deferred_region'),
+            tuple(issue for issue in execution.diagnostics if issue.node_id in descendants[node.node_id]),
+            origin=origin, header_instances=headers))
+        bindings.append(ScopeBinding(node.node_id, origin,
+            tuple(item.instance_id for item in body), tuple(item.instance_id for item in headers)))
+    plans = tuple(plans)
+    outside = tuple(item for item in execution.instances if item.instance_id not in claimed)
     if infer and plans:
         from .pipeline_relations import analyze_same_round
         plans = tuple(replace(plan, same_round=analyze_same_round(execution, plan),
@@ -93,4 +106,4 @@ def analyze_pipeline_scopes(execution, *, infer=True):
         from .pipeline_closure import analyze_cross_round
         plans = tuple(replace(plan, cross_round=analyze_cross_round(execution, plan)) for plan in plans)
     return PipelineAnalysis(execution, plans,
-        tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), tuple(outside))
+        tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), outside, tuple(bindings))

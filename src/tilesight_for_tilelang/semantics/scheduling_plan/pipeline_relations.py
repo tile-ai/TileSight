@@ -6,7 +6,7 @@ from ..operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
 from .pipeline_participants import IssueFrontier, integer
 from .access_regions.projection import project_pipeline_accesses
 from .pipeline_state import EventEdges, ForwardMemoryState
-from .conservative.contracts import ModelAssumption, SourceCertainty
+from .conservative.contracts import ModelAssumption, SourceCertainty, Treatment
 from .conservative.policy import decide_dependency
 
 
@@ -22,6 +22,8 @@ class SameRoundResult:
     diagnostics: tuple
     rendezvous_frontier: object = None
     cross_round_status: str = 'not_run'
+    source_findings: tuple = ()
+    treatments: tuple = ()
 
 
 class _State:
@@ -67,7 +69,9 @@ def analyze_same_round(execution, plan):
     conditions = {f.instance_id: f for f in execution.conditional_values}
     edges = EventEdges()
     state = _State(edges, projection.equal_symbols)
-    diagnostics = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
+    diagnostics = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.pending_findings)
+    source_findings = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
+    treatments = []
     sync_records, scalar_inputs = [], []
 
     def statement(node, current, optional):
@@ -163,19 +167,22 @@ def analyze_same_round(execution, plan):
             if branches:
                 current.join(branches)
             if node.kind == 'guarded_group':
-                diagnostics.add((node.node_id, 'retained_guard_has_possible_exit_union'))
+                source_findings.add((node.node_id, 'retained_guard_has_possible_exit_union'))
+                treatments.append(Treatment(node.node_id, 'branch_memory_exit', 'assumed',
+                    'possible_exit_union', ('retained_guard_has_possible_exit_union',), (node.node_id,)))
         else:
             for _, child in node.children:
                 visit(child, current, optional)
 
     visit(plan.node, state)
     _scalar_relations(execution, plan, operations, edges, scalar_inputs, diagnostics)
-    diagnostics.update((target, reason) for _, target, reason in state.memory.snapshot().findings)
+    source_findings.update((target, reason) for _, target, reason in state.memory.snapshot().findings)
     diagnostics.update((identity, reason) for reason, ids in state.issue.findings for identity in ids)
     return SameRoundResult(projection, edges.snapshot(), state.memory.snapshot(), tuple(state.issue.first),
         tuple(state.issue.records), tuple(sync_records), tuple(scalar_inputs), tuple(sorted(diagnostics)),
         dict(first=tuple(sorted(state.sync_first)), last=tuple(sorted(state.releases)),
-             prefix=tuple(sorted(state.sync_prefix - state.sync_first)), tail=tuple(sorted(state.sync_memory))))
+             prefix=tuple(sorted(state.sync_prefix - state.sync_first)), tail=tuple(sorted(state.sync_memory))),
+        source_findings=tuple(sorted(source_findings)), treatments=tuple(treatments))
 
 
 def _scalar_relations(execution, plan, operations, edges, inputs, diagnostics):

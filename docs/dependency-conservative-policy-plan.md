@@ -1,5 +1,10 @@
 # Shared dependency approximation policy
 
+This checkpoint documents the initial centralization. The current revision
+retires semantic issue admission and separates handled assumptions from pending
+requirements; see `p2-relation-decisions-and-reporting-plan.md`. P3 shares report
+products, not the P2 dependency parser or a mandatory dependency solver.
+
 Status: plan and implementation independently reviewed; frozen scan and
 behavior-equivalence audits passed. See `pipeline-analysis-validation.md`.
 Reference checkpoint: `5b7ec85`; see

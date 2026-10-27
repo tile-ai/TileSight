@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 
 from ..dependency_pass.geometry import Box, intersection, subtract
 from ..scoped_context import restore_expressions
-from .conservative.contracts import SourceCertainty
+from .conservative.contracts import IssueRelation
 from .conservative.policy import decide_dependency
 
 
@@ -52,28 +52,23 @@ class IssueFrontier:
     def statement(self, entries, exits, domain):
         if not entries:
             return
-        if domain.box is None:
-            self.findings.append(('issue_participants_unresolved', tuple(entries)))
-            return
-        remaining, updated = [domain.box], []
+        remaining, updated = None if domain.box is None else [domain.box], []
         for prior_exits, prior in self.records:
-            if prior.frame != domain.frame or prior.box is None:
-                self.findings.append(('issue_participant_frames_differ', tuple(entries)))
-                updated.append((prior_exits, prior))
-                continue
-            if intersection(prior.box, domain.box) is not None:
+            comparable = (prior.frame == domain.frame and prior.box is not None and domain.box is not None
+                          and len(prior.box.bounds) == len(domain.box.bounds))
+            decision = decide_dependency(IssueRelation(prior, domain,
+                reason='P1 sequential issuer candidate; unknown domains/occurrence are retained'))
+            if decision.disposition == 'emit':
                 for source in prior_exits:
                     for target in entries:
                         self.edges.add(source, target, source_event='start', kind='issue_order',
-                            decision=decide_dependency(SourceCertainty(
-                                domain.definite and prior.definite and domain.source_definite and prior.source_definite,
-                                'same-round issuer occurrence or source certainty')),
-                            evidence='overlapping physical issuer domains')
-            if prior.definite:
+                            decision=decision, evidence='P1 sequential issuer candidates')
+            if comparable and prior.definite and remaining is not None:
                 remaining = [part for old in remaining for part in subtract(old, prior.box)]
-            parts = subtract(prior.box, domain.box) if domain.definite else (prior.box,)
+            parts = subtract(prior.box, domain.box) if comparable and domain.definite else (prior.box,)
             updated.extend((prior_exits, replace(prior, box=part, full_cta=False)) for part in parts)
-        self.first.extend((tuple(entries), replace(domain, box=part, full_cta=False)) for part in remaining)
+        self.first.extend((tuple(entries), replace(domain, box=part, full_cta=False))
+                          for part in ((None,) if remaining is None else remaining))
         updated.append((tuple(exits), domain))
         self.records = updated
 

@@ -25,8 +25,8 @@ def test_issue_overlap_is_not_completion_or_universal_actor_order():
     assert {(e.source, e.target, e.source_event, e.distance) for e in result.relations} == {
         ('C', 'A', 'start', 1), ('C', 'B', 'start', 1)}
     assert not close_issue_order(first, last, ('A', 'B', 'C'), trip_count=1).relations
-    assert not close_issue_order(first, last, (), trip_count=8).relations
-    assert close_issue_order(first, last, (), trip_count=8).diagnostics
+    assert close_issue_order(first, last, (), trip_count=8).relations
+    assert not close_issue_order(first, last, (), trip_count=8).diagnostics
     assert not close_issue_order(first[:1], [(('C',), domain(4, 8))], ('A', 'C')).relations
 
 
@@ -40,28 +40,23 @@ def test_rendezvous_frontier_uses_tail_first_and_last_prefix():
 
 
 def test_assumed_occurrence_only_adds_issue_order_and_preserves_frontier():
-    from tilesight_for_tilelang.semantics.scheduling_plan.conservative.contracts import IssueOccurrence
-    from tilesight_for_tilelang.semantics.scheduling_plan.conservative.policy import decide_dependency
     domain = ParticipantDomain(('threadIdx.x',), Box(((0, 32),)), False, False, False)
     first, last = ((('A',), domain),), ((('B',), domain),)
-    decision = decide_dependency(IssueOccurrence(True, True, False, 'coordinate-independent flag'))
-    second = replace(decision, reason='another coordinate-independent flag')
-    assumed = (('A', decision), ('B', second))
-    closed = close_issue_order(first, last, (), occurrence_assumptions=assumed, trip_count=4)
+    closed = close_issue_order(first, last, (), trip_count=4,
+        source_findings=(('A', 'unknown_flag'), ('B', 'unknown_version')))
     edge, = closed.relations
     assert (edge.source, edge.target, edge.source_event, edge.distance) == ('B', 'A', 'start', 1)
-    assert edge.decisions[0].rule_id == 'issue_occurrence_every_round'
-    assert set(edge.decisions) == {decision, second}
-    assert closed.coverage_status == 'limited'
+    assert edge.decisions[0].rule_id == 'issue_possible_participation'
+    assert 'unknown_flag' in edge.decisions[0].reason and 'unknown_version' in edge.decisions[0].reason
+    assert closed.coverage_status == 'complete_with_assumptions'
     assert not domain.definite and not domain.source_definite
-    assert not close_issue_order(first, last, (), occurrence_assumptions=assumed, trip_count=1).relations
-    assert not close_issue_order(first, last, (), occurrence_assumptions=assumed[:1]).relations
+    assert not close_issue_order(first, last, (), trip_count=1).relations
     assert not close_rendezvous(dict(first=('A',), last=('B',), prefix=(), tail=()), (), ()).relations
 
 
 @needs_tilelang
-@pytest.mark.parametrize('complete,coordinate,expected', [(True, False, True), (False, False, False), (True, True, False)])
-def test_occurrence_attribution_contract_does_not_mutate_memory_or_protocol(monkeypatch, complete, coordinate, expected):
+@pytest.mark.parametrize('complete,coordinate', [(True, False), (False, False), (True, True)])
+def test_occurrence_attribution_contract_does_not_mutate_memory_or_protocol(monkeypatch, complete, coordinate):
     # Supply the documented query-result variants at the resolver boundary;
     # P1's real segmented structure and physical issuer remain unchanged.
     _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((1,), 'float32')
@@ -75,11 +70,11 @@ def test_occurrence_attribution_contract_does_not_mutate_memory_or_protocol(monk
                        coordinate_ids=(plan.cross_round.axis_ref,) if coordinate else ())
     monkeypatch.setattr(closure.ExpressionResolver, 'resolve', unresolved)
     before = plan.same_round.frontier
-    invariant, _, _, assumed = closure._invariant_endpoints(result.execution, plan, plan.cross_round.axis_ref)
-    assert bool(assumed) == expected
+    invariant, _, findings = closure.collect_participation_facts(result.execution, plan, plan.cross_round.axis_ref)
     assert not set(ids(plan.same_round, 'store')) & set(invariant)
     closed = closure.analyze_cross_round(result.execution, plan)
-    assert closed.issue_occurrence_assumptions == assumed
+    assert closed.participation_findings == findings
+    assert closed.issue.relations and not closed.issue.diagnostics
     assert closed.memory == plan.cross_round.memory
     assert plan.same_round.frontier == before
     assert not closed.synchronization.relations
@@ -105,8 +100,10 @@ def test_runtime_occurrence_cannot_hide_another_symbolic_thread_predicate(monkey
         return replace(query, status='runtime', value=None, attribution_complete=True, coordinate_ids=())
     monkeypatch.setattr(closure.ExpressionResolver, 'resolve', unresolved)
     for plan in result.plans:
-        _, _, _, assumed = closure._invariant_endpoints(result.execution, plan, plan.cross_round.axis_ref)
-        assert not assumed
+        closed = closure.analyze_cross_round(result.execution, plan)
+        assert closed.issue.relations and not closed.issue.diagnostics
+        assert not closed.synchronization.relations
+        assert closed.memory == plan.cross_round.memory
     assert seen == {'symbolic_thread', 'runtime_flag'}
 
 
@@ -169,10 +166,9 @@ def test_leaf_branch_range_cannot_prove_predicate_over_wider_scope():
     body = t.IfThenElse(k < 3, t.BufferStore(a, a[0]+1, [0]), t.BufferStore(a, a[0]+2, [0]))
     result, _ = inspect(pipeline(t, k, body))
     plan = result.plans[0]
-    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import _invariant_endpoints
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import collect_participation_facts
     widened = replace(plan, node=replace(plan.node, effective_domain=None))
-    invariant, _, findings, assumed = _invariant_endpoints(result.execution, widened, plan.cross_round.axis_ref)
-    assert not assumed
+    invariant, _, findings = collect_participation_facts(result.execution, widened, plan.cross_round.axis_ref)
     assert any(reason == 'participant_depends_on_pipeline_axis' for _, reason in findings)
     stores = set(ids(plan.same_round, 'store'))
     assert not stores & set(invariant)
@@ -184,7 +180,7 @@ def test_alternating_occurrence_is_not_scope_invariant():
     body = t.IfThenElse(k % 2 == 0, t.BufferStore(a, a[0]+1, [0]), None)
     result, _ = inspect(pipeline(t, k, body))
     assert any(reason == 'participant_depends_on_pipeline_axis'
-               for p in result.plans for _, reason in p.cross_round.diagnostics)
+               for p in result.plans for _, reason in p.cross_round.participation_findings)
 
 
 @needs_tilelang
@@ -241,16 +237,16 @@ def test_round_dependent_participant_alias_is_not_invariant():
     plan = result.plans[0]
     stores = set(ids(plan.same_round, 'store'))
     assert not stores & set(plan.cross_round.invariant_endpoints)
-    assert not any(e.source in stores or e.target in stores for e in plan.cross_round.issue.relations)
+    assert any(e.source in stores or e.target in stores for e in plan.cross_round.issue.relations)
+    assert all(e.source_event == "start" for e in plan.cross_round.issue.relations)
     assert any(plan.cross_round.axis_ref in q.coordinate_ids for q in plan.cross_round.participant_queries)
     # A constant box/definite bit must not hide the original k-dependent source.
-    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import _invariant_endpoints
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_closure import collect_participation_facts
     projection = replace(plan.same_round.projection, operations=tuple(
         replace(op, definite=True, domain=replace(op.domain, definite=True))
         for op in plan.same_round.projection.operations))
     forced = replace(plan, same_round=replace(plan.same_round, projection=projection))
-    invariant, queries, findings, assumed = _invariant_endpoints(result.execution, forced, plan.cross_round.axis_ref)
-    assert not assumed
+    invariant, queries, findings = collect_participation_facts(result.execution, forced, plan.cross_round.axis_ref)
     assert not stores & set(invariant)
     assert any(identity in stores and reason == 'participant_depends_on_pipeline_axis'
                for identity, reason in findings)

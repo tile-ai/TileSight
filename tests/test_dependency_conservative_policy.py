@@ -5,7 +5,7 @@ import pytest
 
 from tilesight_for_tilelang.semantics.dependency_pass.relative import Affine, IntervalMap, SymbolicRegion
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.contracts import (
-    IssueOccurrence, MemoryRelation, ModelAssumption, PositiveDistance, SourceCertainty)
+    IssueRelation, MemoryRelation, ModelAssumption, PositiveDistance, SourceCertainty)
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.policy import (
     decide_dependency, decide_occurrence)
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.reporting import policy_summary
@@ -120,10 +120,14 @@ def test_unsupported_facts_and_unresolved_decisions_do_not_emit():
     assert decide_dependency(SourceCertainty(False, 'optional issuer')).interpretation == 'conservative'
 
 
-@pytest.mark.parametrize('known,complete,dependent,emit', [
-    (True, True, False, True), (False, True, False, False),
-    (True, False, False, False), (True, True, True, False)])
-def test_issue_occurrence_requires_known_domain_and_complete_coordinate_attribution(known, complete, dependent, emit):
-    decision = decide_dependency(IssueOccurrence(known, complete, dependent, 'test occurrence'))
-    assert (decision.disposition == 'emit') == emit
+@pytest.mark.parametrize('known,stable,certain,precise', [
+    (True, True, True, True), (False, True, True, False),
+    (True, False, True, False), (True, True, False, False)])
+def test_issue_unknowns_are_policy_inputs_not_admission(known, stable, certain, precise):
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_participants import ParticipantDomain
+    from tilesight_for_tilelang.semantics.dependency_pass.geometry import Box
+    d = ParticipantDomain(('tx',), Box(((0, 32),)) if known else None, True, True)
+    decision = decide_dependency(IssueRelation(d, d, stable, certain, 'unknown occurrence or domain'))
+    assert decision.disposition == 'emit'
+    assert (decision.interpretation == 'precise') == precise
     assert not decision.establishes_coverage

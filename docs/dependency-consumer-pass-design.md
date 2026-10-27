@@ -1,5 +1,10 @@
 # Dependency analysis aligned with Program consumption
 
+Current P3 ownership and implementation checkpoints are defined in
+[P3 recursive boundary composition](region-composition-plan.md). The status and
+earlier design/checkpoint records below are historical; P2 no longer exports a
+public whole-loop boundary product. P3 builds summaries from existing products.
+
 Status: P1 scope identification and internal serial-instance planning implemented;
 plan and code independently reviewed, native tests and catalog validation completed.
 P2/P3 remain planned.

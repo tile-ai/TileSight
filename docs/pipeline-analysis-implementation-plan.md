@@ -5,9 +5,11 @@
 The 2026-10-27 decision in [pipeline-composition-design.md](pipeline-composition-design.md)
 supersedes earlier whole-loop boundary-transfer plans. P2 solves only Pipeline-local
 relations. External regions remain serial Sequence/Loop composition; prologue and
-epilogue are not inferred. Whole-loop dependency analysis is `not_applicable`,
-not an unfinished prerequisite. Historical checkpoint records below describe their
-then-current scope and test results.
+epilogue are not inferred. Whole-loop boundary analysis remains `not_applicable`
+inside P2. The revised [P3 plan](region-composition-plan.md) now owns recursive
+boundary summaries and outer-chain relations, without reopening P2 inference.
+Earlier statements below that omit all P3 boundary relations are superseded;
+historical checkpoint records retain their then-current scope and test results.
 
 The public P2 stop and fixed-catalog scan are now wired and validated. See
 [pipeline-analysis-validation.md](pipeline-analysis-validation.md) for the

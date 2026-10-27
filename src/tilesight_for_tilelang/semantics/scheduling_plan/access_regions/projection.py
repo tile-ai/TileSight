@@ -12,6 +12,8 @@ from ..conditions.simplify import simplify
 from .domains import element_ancestry, instance_domains
 from .footprints import element_footprint
 from .coordinates import parse_coordinate
+from ..conservative.contracts import Treatment
+from ..conservative.policy import access_treatment
 
 
 @dataclass(frozen=True, eq=False)
@@ -25,6 +27,8 @@ class ProjectedOperation:
     findings: tuple = ()
     source_definite: bool = True
     assumptions: tuple = ()
+    pending_findings: tuple = ()
+    treatments: tuple = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,7 +74,7 @@ def project_pipeline_accesses(execution, plan):
         bindings = {b.variable: t.IntImm(str(b.variable.dtype), b.actual_value)
                     for b in item.instance.bindings if b.actual_value is not None}
         representatives = tuple(b.variable for b in item.instance.bindings if b.actual_value is None)
-        findings = set()
+        findings, pending, treatments = set(), set(), []
 
         def bind(field):
             if field is None or field.value is None:
@@ -98,9 +102,12 @@ def project_pipeline_accesses(execution, plan):
             guard_queries.extend(d.query for d in condition.decisions if d.query is not None)
         if active and not modeled:
             findings.add('operation_guard_unresolved')
+            treatments.append(Treatment(item.endpoint_id, 'operation_occurrence', 'assumed',
+                'possible_operation', ('operation_guard_unresolved',), (item.endpoint_id,)))
 
         reads, writes = [], []
         for raw in access_rows.get(item.endpoint_id, ()):
+            access_findings = set()
             access = replace(raw, offsets=tuple(bind(f) for f in raw.offsets),
                 extents=tuple(bind(f) for f in raw.extents), predicate=bind(raw.predicate),
                 effect_selectors=tuple(bind(f) for f in raw.effect_selectors))
@@ -123,17 +130,20 @@ def project_pipeline_accesses(execution, plan):
             coords = instance_domains(item, index, ancestry, domain,
                 unguarded=modeled and (access.predicate is None or adopted_predicate) and not access.description.effects)
             region = element_footprint(region, coords)
-            findings.update(region.reasons)
+            access_findings.update(region.reasons)
             for dimension in region.dimensions:
-                findings.update(dimension.reasons)
+                access_findings.update(dimension.reasons)
                 if dimension.start is None or dimension.extent is None:
-                    findings.add('access_geometry_unresolved')
+                    access_findings.add('access_geometry_unresolved')
             predicate = None if access.predicate is None else integer(access.predicate.value)
             if access.predicate is not None and predicate == 0:
+                findings.update(access_findings)
+                treatments.append(Treatment(access.access_ref, 'memory_access', 'inactive',
+                    'false_access_predicate', tuple(sorted(access_findings))))
                 continue
             must = definite and (access.predicate is None or predicate is not None or adopted_predicate)
             if access.predicate is not None and predicate is None and not adopted_predicate:
-                findings.add('access_predicate_unresolved')
+                access_findings.add('access_predicate_unresolved')
             effects = []
             if desc.effects:
                 for effect, selector in zip(desc.effects, access.effect_selectors):
@@ -142,26 +152,37 @@ def project_pipeline_accesses(execution, plan):
                         effects.append((effect.mode, must))
                     elif known is None:
                         effects.append((effect.mode, False))
-                        findings.add('access_effect_selector_unresolved')
+                        access_findings.add('access_effect_selector_unresolved')
             elif desc.mode == 'conditional_read_write':
                 effects = [('read', False), ('write', must)]
-                findings.add('conditional_read_selector_unavailable')
+                access_findings.add('conditional_read_selector_unavailable')
             elif desc.mode in ('read_write', 'readwrite'):
                 effects = [('read', must), ('write', must)]
             elif desc.mode in ('read', 'write'):
                 effects = [(desc.mode, must)]
             elif desc.mode != 'intent':
-                findings.add('access_mode_uninterpreted')
+                access_findings.add('access_mode_uninterpreted')
+            supported = (desc.mode in ('read', 'write', 'read_write', 'readwrite', 'conditional_read_write')
+                         if not desc.effects else len(desc.effects) == len(access.effect_selectors))
+            supported &= all(mode in ('read', 'write') for mode, _ in effects)
+            if not supported:
+                access_findings.add('access_effect_uninterpreted')
+            treatments.append(access_treatment(access.access_ref, access_findings, supported,
+                                               active=active, has_effects=bool(effects)))
+            findings.update(access_findings)
+            if not supported:
+                pending.update(access_findings)
             if active:
                 for mode, effect_must in effects:
                     if mode not in ('read', 'write'):
-                        findings.add('access_effect_uninterpreted')
                         continue
                     (reads if mode == 'read' else writes).append(MemoryUse(region, access.access_ref, effect_must and source_definite,
                         modeled_occurrence=effect_must,
                         assumptions=tuple(sorted({d.status for d in condition.assumptions})) if condition else ()))
         if site.accesses and projection.execution_status != 'completed':
             findings.add(projection.reason)
+            pending.add(projection.reason)
         result.append(ProjectedOperation(item, domain, tuple(reads), tuple(writes), active, definite, tuple(sorted(findings)),
-            source_definite, tuple(d.status for d in condition.assumptions) if condition else ()))
+            source_definite, tuple(d.status for d in condition.assumptions) if condition else (),
+            tuple(sorted(pending)), tuple(treatments)))
     return PipelineProjection(tuple(result), replace(projection, accesses=tuple(projected)), tuple(sorted(equal)), tuple(guard_queries))

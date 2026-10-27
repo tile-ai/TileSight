@@ -271,5 +271,7 @@ def test_unknown_issue_domain_does_not_erase_known_frontier():
     state.statement(('A',), ('A',), known)
     state.statement(('unknown',), ('unknown',), ParticipantDomain(('tx',), None, False, False))
     state.statement(('B',), ('B',), known)
-    assert {(e.source, e.target) for e in edges.snapshot()} == {('A', 'B')}
-    assert state.findings
+    assert {(e.source, e.target) for e in edges.snapshot()} == {('A', 'B'), ('A', 'unknown'), ('unknown', 'B')}
+    assert not state.findings
+    assert any('unknown' in endpoints for endpoints, _ in state.first)
+    assert any('unknown' in endpoints for endpoints, _ in state.records)

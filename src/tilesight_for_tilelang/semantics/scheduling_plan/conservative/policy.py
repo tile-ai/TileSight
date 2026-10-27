@@ -1,6 +1,6 @@
 """Pure decisions; callers retain geometry, order, state and P1 choices."""
-from .contracts import (DependencyDecision, IssueOccurrence, MemoryRelation, ModelAssumption,
-                        OccurrenceDecision, PositiveDistance, SourceCertainty)
+from .contracts import (AccessModel, DependencyDecision, IssueRelation, MemoryRelation, ModelAssumption,
+                        OccurrenceDecision, PositiveDistance, SourceCertainty, Treatment)
 
 
 def validate_distance_policy(mode):
@@ -26,12 +26,22 @@ def decide_dependency(facts):
             facts.reason, distance=1 if facts.mode == 'one' else None)
     if isinstance(facts, ModelAssumption):
         return DependencyDecision('emit', 'conservative', 'synchronization_event_model', facts.reason)
-    if isinstance(facts, IssueOccurrence):
-        eligible = facts.physical_domain_known and facts.attribution_complete and not facts.coordinate_dependent
-        return DependencyDecision('emit' if eligible else 'unresolved',
-            'conservative' if eligible else 'unresolved',
-            'issue_occurrence_every_round' if eligible else 'issue_occurrence_unresolved',
-            facts.reason)
+    if isinstance(facts, IssueRelation):
+        from ...dependency_pass.geometry import intersection
+        a, b = facts.source_domain, facts.target_domain
+        comparable = (facts.stable_domains and a.frame == b.frame and
+                      a.box is not None and b.box is not None and len(a.box.bounds) == len(b.box.bounds))
+        if comparable and intersection(a.box, b.box) is None:
+            return DependencyDecision('absent', 'precise', 'issue_disjoint_domains', facts.reason)
+        precise = (comparable and facts.occurrence_certain and a.definite and b.definite
+                   and a.source_definite and b.source_definite)
+        return DependencyDecision('emit', 'precise' if precise else 'conservative',
+            'issue_known_order' if precise else 'issue_possible_participation', facts.reason)
+    if isinstance(facts, AccessModel):
+        return DependencyDecision('emit' if facts.effects_supported else 'unresolved',
+            ('conservative' if facts.reasons else 'precise') if facts.effects_supported else 'unresolved',
+            ('memory_possible_region' if facts.reasons else 'memory_region') if facts.effects_supported
+            else 'memory_effect_uninterpreted', '; '.join(facts.reasons))
     raise TypeError('unsupported dependency facts: ' + type(facts).__name__)
 
 
@@ -44,3 +54,13 @@ proof. A false model occurrence must also override source certainty.
     return OccurrenceDecision(
         source_definite if modeled_occurrence is None else modeled_occurrence,
         source_definite, 'source_occurrence' if modeled_occurrence is None else 'adopted_occurrence')
+
+
+def access_treatment(subject, reasons, effects_supported, *, active=True, has_effects=True):
+    decision = decide_dependency(AccessModel(effects_supported, tuple(sorted(reasons))))
+    disposition = ('unresolved' if decision.disposition == 'unresolved' else
+                   'assumed' if decision.interpretation == 'conservative' else 'precise')
+    if effects_supported and (not active or not has_effects):
+        disposition = 'inactive'
+    return Treatment(subject, 'memory_access', disposition, decision.rule_id, tuple(sorted(reasons)),
+                     (subject,) if effects_supported and active and has_effects else ())

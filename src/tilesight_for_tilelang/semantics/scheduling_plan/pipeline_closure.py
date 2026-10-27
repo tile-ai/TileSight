@@ -2,13 +2,12 @@
 from dataclasses import dataclass, replace
 
 from ..contracts import ExpressionQuery
-from ..dependency_pass.geometry import intersection
 from ..expression_query import ExpressionResolver
 from ..structure_queries import query_reference
 from .pipeline_participants import integer
 from .pipeline_recurrence import close_memory_recurrence
 from .pipeline_state import EventEdges
-from .conservative.contracts import IssueOccurrence, ModelAssumption, SourceCertainty
+from .conservative.contracts import IssueRelation, ModelAssumption, SourceCertainty
 from .conservative.policy import decide_dependency
 from .pipeline_domain import participation_context, simplify_participation
 
@@ -21,9 +20,8 @@ class CyclicOrdering:
 
     @property
     def coverage_status(self):
-        assumed = any(d.rule_id == 'issue_occurrence_every_round'
-                      for edge in self.relations for d in edge.decisions)
-        return 'limited' if self.diagnostics or assumed else 'complete'
+        assumed = any(edge.decisions for edge in self.relations)
+        return 'limited' if self.diagnostics else 'complete_with_assumptions' if assumed else 'complete'
 
 
 @dataclass(frozen=True)
@@ -42,39 +40,30 @@ class PipelineClosure:
     coordinate_bindings: tuple = ()
     scalar_recurrence: str = 'not_run'
     iteration_domain: str = '0 <= i and i + distance < trip_count; coordinate = minimum + i'
-    issue_occurrence_assumptions: tuple = ()
+    participation_findings: tuple = ()
 
 
-def close_issue_order(first, last, invariant_endpoints, *, trip_count=None, occurrence_assumptions=()):
-    edges, diagnostics = EventEdges(), set()
+def close_issue_order(first, last, stable_endpoints, *, trip_count=None, source_findings=()):
+    edges = EventEdges()
     if trip_count is not None and trip_count < 2:
         return CyclicOrdering(execution_status='not_applicable')
-    invariant = set(invariant_endpoints)
-    assumed = dict(occurrence_assumptions)
-    eligible = invariant | set(assumed)
+    stable = set(stable_endpoints)
+    reasons = {}
+    for endpoint, reason in source_findings:
+        reasons.setdefault(endpoint, set()).add(reason)
     for sources, before in last:
         for targets, after in first:
-            if before.frame != after.frame or before.box is None or after.box is None:
-                diagnostics.add(('issue_participant_frame_unresolved', sources, targets))
-                continue
-            if intersection(before.box, after.box) is None:
-                continue
-            if not (set((*sources, *targets)) <= eligible
-                    and (before.definite or set(sources) <= set(assumed))
-                    and (after.definite or set(targets) <= set(assumed))):
-                diagnostics.add(('cyclic_issue_participation_not_invariant', sources, targets))
-                continue
             for source in sources:
                 for target in targets:
-                    assumptions = tuple(dict.fromkeys(assumed[e] for e in (source, target) if e in assumed))
-                    decisions = assumptions or (decide_dependency(SourceCertainty(
-                        before.source_definite and after.source_definite, 'cyclic issuer source certainty')),)
-                    for decision in decisions:
+                    established = source in stable and target in stable
+                    notes = sorted(reasons.get(source, set()) | reasons.get(target, set()))
+                    decision = decide_dependency(IssueRelation(before, after,
+                        stable_domains=established, occurrence_certain=established,
+                        reason='source(k) -> target(k+1); ' + '; '.join(notes or ['participant facts recorded'])))
+                    if decision.disposition == 'emit':
                         edges.add(source, target, distance=1, source_event='start', kind='issue_order',
-                                  evidence=('issue-only every-round occurrence assumption' if assumptions else
-                                            'invariant physical issuer frontier across consecutive rounds'),
-                                  decision=decision)
-    return CyclicOrdering(edges.snapshot(), tuple(sorted(diagnostics)))
+                                  evidence='consecutive-round issuer candidate', decision=decision)
+    return CyclicOrdering(edges.snapshot())
 
 
 def close_rendezvous(frontier, records, invariant_endpoints, *, trip_count=None):
@@ -101,7 +90,7 @@ def close_rendezvous(frontier, records, invariant_endpoints, *, trip_count=None)
     return CyclicOrdering(edges.snapshot(), tuple(sorted(diagnostics)))
 
 
-def _invariant_endpoints(execution, plan, axis):
+def collect_participation_facts(execution, plan, axis):
     """Check original participation expressions, not a box proved under a branch."""
     from tilelang import tvm
     t = tvm.tirx
@@ -130,9 +119,7 @@ def _invariant_endpoints(execution, plan, axis):
         value = tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(expression, cta_values))
         return integer(value) == 1
     conditions = {f.instance_id: f for f in execution.conditional_values}
-    invariant, results, findings, assumed = [], [], [], []
-    varying_ids = {c.symbol_id for c in log.index.coordinates
-                   if c.kind != 'cta' or c.symbol_id not in chosen} if log else set()
+    invariant, results, findings = [], [], []
     for item in plan.same_round.projection.operations:
         node, site = item.endpoint.operation.context, item.endpoint.operation.site
         identity = item.endpoint.endpoint_id
@@ -140,7 +127,7 @@ def _invariant_endpoints(execution, plan, axis):
             continue
         context, bindings = participation_context(execution, plan, item.endpoint)
         protected = tuple(a.variable for a in node.context.axes)
-        safe, assumption_eligible, needs_assumption = True, True, False
+        safe = True
         fields = [('predicate', f) for f in node.context.predicates]
         for a in node.context.axes:
             if a.execution == 'thread':
@@ -154,7 +141,6 @@ def _invariant_endpoints(execution, plan, axis):
                 if field.query_ref is None and selected_cta_fact(field.original):
                     continue
                 safe = False
-                assumption_eligible = False
                 findings.append((identity, 'participant_source_query_unavailable'))
             else:
                 requests.append((kind, replace(request, stage='pipeline-analysis', occurrence=site.occurrence)))
@@ -167,56 +153,28 @@ def _invariant_endpoints(execution, plan, axis):
             use = uses.get((site.source, guard.operand))
             if use is None:
                 safe = False
-                assumption_eligible = False
                 findings.append((identity, 'participant_guard_query_unavailable'))
             else:
                 requests.append(('predicate', ExpressionQuery(use.use_id, 'pipeline-analysis', site.occurrence, child_path=guard.path)))
         for kind, request in dict.fromkeys(requests):
             if resolver is None or request.use_id not in resolver.uses:
                 safe = False
-                assumption_eligible = False
                 findings.append((identity, 'participant_source_query_unavailable'))
                 continue
             result = resolver.resolve(request, context, protected_coordinates=protected)
             results.append(result)
             value = simplify_participation(result.value, context, bindings, plan)
-            unknown_occurrence = (kind == 'predicate' and integer(value) is None
-                                  and result.attribution_complete
-                                  and not varying_ids.intersection(result.coordinate_ids))
-            needs_assumption |= unknown_occurrence
-            if integer(value) is None and varying_ids.intersection(result.coordinate_ids):
-                assumption_eligible = False
-            if unknown_occurrence:
-                safe = False
             if kind == 'predicate' and integer(value) == 0:
-                safe = assumption_eligible = False
-            if not result.attribution_complete or (
-                result.status not in ('constant', 'symbolic') and not unknown_occurrence):
-                assumption_eligible = False
+                safe = False
             if not result.attribution_complete or result.status not in ('constant', 'symbolic'):
                 safe = False
                 findings.append((identity, 'participant_attribution_unresolved'))
             elif integer(value) is None and axis in result.coordinate_ids:
                 safe = False
-                assumption_eligible = False
                 findings.append((identity, 'participant_depends_on_pipeline_axis'))
         if safe and item.definite and item.domain.definite:
             invariant.append(identity)
-        elif assumption_eligible and needs_assumption:
-            # Only a declaration-sized physical box is admitted initially. A
-            # branch-narrowed box must not become a new issuer proof.
-            axes = sorted((a for a in node.context.axes if a.execution == 'thread'),
-                          key=lambda a: a.physical_tag or '')
-            expected = tuple((a.numeric_minimum, a.numeric_minimum + a.numeric_extent)
-                             for a in axes if a.numeric_minimum is not None and a.numeric_extent is not None)
-            expected = expected if axes else ((0, 1),)
-            known = (item.domain.box is not None and len(expected) == (len(axes) if axes else 1)
-                     and item.domain.box.bounds == expected and node.status != 'unknown_context')
-            decision = decide_dependency(IssueOccurrence(known, True, False,
-                'unknown coordinate-independent occurrence; issue ordering only: ' + identity))
-            if decision.disposition == 'emit':
-                assumed.append((identity, decision))
-    return tuple(invariant), tuple(results), tuple(dict.fromkeys(findings)), tuple(assumed)
+    return tuple(invariant), tuple(results), tuple(dict.fromkeys(findings))
 
 
 def analyze_cross_round(execution, plan):
@@ -238,14 +196,14 @@ def analyze_cross_round(execution, plan):
     same = plan.same_round
     memory = close_memory_recurrence(same.frontier, axis, trip_count=count,
                                     equal_symbols=same.projection.equal_symbols, unknown_distance_policy='one')
-    invariant, queries, findings, assumed = (_invariant_endpoints(execution, plan, axis)
-                                   if count is None or count >= 2 else ((), (), (), ()))
+    invariant, queries, findings = (collect_participation_facts(execution, plan, axis)
+                                   if count is None or count >= 2 else ((), (), ()))
     issue = close_issue_order(same.issue_first, same.issue_last, invariant, trip_count=count,
-                             occurrence_assumptions=assumed)
+                             source_findings=findings)
     sync = close_rendezvous(same.rendezvous_frontier, same.synchronizations, invariant, trip_count=count)
     edges = EventEdges()
     for relations in (memory.relations, issue.relations, sync.relations):
         edges.extend(relations)
     return PipelineClosure(axis, minimum, extent, count, memory, issue, sync, edges.snapshot(),
-                           findings, queries, invariant, execution.selected.coordinate_bindings,
-                           issue_occurrence_assumptions=assumed)
+                           (), queries, invariant, execution.selected.coordinate_bindings,
+                           participation_findings=findings)

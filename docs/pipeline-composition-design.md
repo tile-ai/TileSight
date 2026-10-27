@@ -1,6 +1,20 @@
 # Pipeline analysis and serial region composition
 
-## Decision and backend contract
+The current implementation plan is [P3 region composition and Program emission](region-composition-plan.md).
+The retirement steps and validation checkpoint below describe completed P2
+scope cleanup; they are not instructions to repeat that cleanup before P3.
+
+## Current scope amendment
+
+The revised [P3 plan](region-composition-plan.md) adds recursive child-boundary
+summaries and forward relations across the enclosing chain. The earlier choice
+to omit all inter-region relation analysis is superseded. P2 internal inference
+remains unchanged. Serial backend composition, external setup/cleanup and the
+completed retirement history below remain valid. Source launch/completion facts
+are distinguished from stronger serial projection assumptions; asynchronous
+outstanding state needs explicit handling.
+
+## Historical decision and backend contract
 
 P2 analyzes operations and dependencies within each P1 Pipeline scope. P3
 preserves the surrounding sequence and ordinary-loop structure and eventually
