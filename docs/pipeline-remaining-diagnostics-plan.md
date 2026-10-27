@@ -66,7 +66,12 @@ Keep source-proven invariants and issue-only assumed endpoints separate. Only
 source-proven invariants reach rendezvous closure. Initial eligibility requires
 complete condition attribution without Pipeline/thread coordinates; indirect
 `flags[k]`, `flags[tx]` and incomplete alias attribution remain pending rather
-than being relabeled as coordinate-independent occurrence.
+than being relabeled as coordinate-independent occurrence. Every condition
+query must satisfy this restriction: a coordinate-independent unknown cannot
+hide another thread- or loop-dependent predicate. Initially the physical box
+must equal the declaration domain, not merely a branch-narrowed outer box.
+Each resulting edge preserves both endpoints' assumption decisions, and the
+issue closure reports limited coverage even if no unresolved findings remain.
 
 Collect source precision findings separately from unresolved emitted relations.
 Where an assumed relation exists, report its original precision limitation and
@@ -113,3 +118,22 @@ their findings. Across all eight cases, emitted RAW/WAR/WAW, issue and sync edge
 identities/distances are unchanged. Address/frontier representations become
 more informative; their remaining precision findings are not hidden. Results
 and relation-set comparison are recorded in the frozen snapshot's `b-delta.json`.
+
+## C pre-scan checkpoint
+
+Independent review identified a mixed-predicate counterexample: an unknown
+coordinate-independent flag must not allow a second symbolic thread predicate
+to pass issue eligibility. The implementation now checks each query and keeps
+both endpoint decisions. Independent re-review passed. The final frozen native
+snapshot (`p2-diagnostics-20261027-r6`) passes 257 tests in 4.63 seconds, including
+the mixed-predicate counterexample and memory/rendezvous isolation checks.
+The four main examples and an additional GEMM configuration preserve default
+estimates and source coverage. The frozen 273-case scan completed in 866.76
+seconds: 252 P2 executions, 29 applicable cases / 34 scopes, 22 without local
+findings, seven with findings, no new P2 execution/report failures. All 267
+bundles pass artifact consistency checks. Full structural/edge comparison is
+not yet signed off: serialization includes unordered protected-variable lists
+and opaque expression object representations. Do not interpret this checkpoint
+as a completed semantic-equivalence audit. The next design replaces semantic
+admission and separates adopted assumptions from unresolved report findings;
+see `p2-relation-decisions-and-reporting-plan.md`.

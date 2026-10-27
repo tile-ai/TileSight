@@ -1,5 +1,5 @@
 """Pure decisions; callers retain geometry, order, state and P1 choices."""
-from .contracts import (DependencyDecision, MemoryRelation, ModelAssumption,
+from .contracts import (DependencyDecision, IssueOccurrence, MemoryRelation, ModelAssumption,
                         OccurrenceDecision, PositiveDistance, SourceCertainty)
 
 
@@ -26,6 +26,12 @@ def decide_dependency(facts):
             facts.reason, distance=1 if facts.mode == 'one' else None)
     if isinstance(facts, ModelAssumption):
         return DependencyDecision('emit', 'conservative', 'synchronization_event_model', facts.reason)
+    if isinstance(facts, IssueOccurrence):
+        eligible = facts.physical_domain_known and facts.attribution_complete and not facts.coordinate_dependent
+        return DependencyDecision('emit' if eligible else 'unresolved',
+            'conservative' if eligible else 'unresolved',
+            'issue_occurrence_every_round' if eligible else 'issue_occurrence_unresolved',
+            facts.reason)
     raise TypeError('unsupported dependency facts: ' + type(facts).__name__)
 
 

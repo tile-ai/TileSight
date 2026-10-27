@@ -35,6 +35,14 @@ class ModelAssumption:
 
 
 @dataclass(frozen=True)
+class IssueOccurrence:
+    physical_domain_known: bool
+    attribution_complete: bool
+    coordinate_dependent: bool
+    reason: str
+
+
+@dataclass(frozen=True)
 class DependencyDecision:
     disposition: str  # emit | unresolved
     interpretation: str  # precise | conservative | unresolved

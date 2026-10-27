@@ -5,7 +5,7 @@ import pytest
 
 from tilesight_for_tilelang.semantics.dependency_pass.relative import Affine, IntervalMap, SymbolicRegion
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.contracts import (
-    MemoryRelation, ModelAssumption, PositiveDistance, SourceCertainty)
+    IssueOccurrence, MemoryRelation, ModelAssumption, PositiveDistance, SourceCertainty)
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.policy import (
     decide_dependency, decide_occurrence)
 from tilesight_for_tilelang.semantics.scheduling_plan.conservative.reporting import policy_summary
@@ -118,3 +118,12 @@ def test_unsupported_facts_and_unresolved_decisions_do_not_emit():
     with pytest.raises(ValueError):
         EventEdges().add('a', 'b', kind='RAW', decision=decide_dependency(PositiveDistance('unknown')))
     assert decide_dependency(SourceCertainty(False, 'optional issuer')).interpretation == 'conservative'
+
+
+@pytest.mark.parametrize('known,complete,dependent,emit', [
+    (True, True, False, True), (False, True, False, False),
+    (True, False, False, False), (True, True, True, False)])
+def test_issue_occurrence_requires_known_domain_and_complete_coordinate_attribution(known, complete, dependent, emit):
+    decision = decide_dependency(IssueOccurrence(known, complete, dependent, 'test occurrence'))
+    assert (decision.disposition == 'emit') == emit
+    assert not decision.establishes_coverage

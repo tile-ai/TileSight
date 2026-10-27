@@ -66,6 +66,8 @@ def pipeline_analysis_report(result):
                 diagnostics=fact(closure.diagnostics), participant_queries=fact(closure.participant_queries),
                 participation_evaluation='Queries precede P1 effective-domain simplification; invariants use that scope domain',
                 invariant_endpoints=fact(closure.invariant_endpoints),
+                issue_occurrence_assumptions=fact(closure.issue_occurrence_assumptions),
+                issue_assumption_scope='Issue ordering only; does not establish memory writes, work quantities, or barrier completion',
                 coordinate_bindings=fact(closure.coordinate_bindings),
                 scalar_recurrence=closure.scalar_recurrence, whole_loop_boundary='not_applicable'),
             same_round=None if plan.same_round is None else dict(
