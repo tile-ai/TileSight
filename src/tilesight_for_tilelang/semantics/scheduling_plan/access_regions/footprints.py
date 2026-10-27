@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from collections import Counter
 
 from ...dependency_pass.relative import Affine, Modulo, SymbolicRegion
+from .coordinates import QuotientSum, bounds
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,16 @@ def may_bound(region):
     domains = {d.symbol: d for d in getattr(region, 'coordinate_domains', ())}
     dimensions = []
     for dim in region.dimensions:
-        if dim.reasons or dim.extent is None or not isinstance(dim.start, Affine):
+        if dim.reasons or dim.extent is None:
+            return None
+        if isinstance(dim.start, (QuotientSum, Modulo)):
+            bound = bounds(dim.start, domains)
+            if bound is None:
+                return None
+            start, width = bound
+            dimensions.append(replace(dim, start=start, extent=width + dim.extent if dim.extent else 0))
+            continue
+        if not isinstance(dim.start, Affine):
             return None
         lo = hi = dim.start.constant
         retained = []

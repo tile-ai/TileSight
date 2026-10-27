@@ -18,7 +18,7 @@ class _Unrecognized(Exception):
     pass
 
 
-def normalize_access(access, endpoint, index):
+def normalize_access(access, endpoint, index, *, coordinate_parser=None):
     """No re-query or substitution; caller owns the two-sided participation facts."""
     from tilelang import tvm
     t = tvm.tirx
@@ -68,6 +68,8 @@ def normalize_access(access, endpoint, index):
             if not _safe_value(value, context):
                 return None, ('coordinate_arithmetic_unverified',)
         try:
+            if coordinate_parser is not None:
+                return coordinate_parser(value, symbols)
             return parse(value), ()
         except _Unrecognized as error:
             return None, (str(error),)

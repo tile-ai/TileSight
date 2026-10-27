@@ -11,6 +11,7 @@ from ..pipeline_state import MemoryUse
 from ..conditions.simplify import simplify
 from .domains import element_ancestry, instance_domains
 from .footprints import element_footprint
+from .coordinates import parse_coordinate
 
 
 @dataclass(frozen=True, eq=False)
@@ -106,7 +107,7 @@ def project_pipeline_accesses(execution, plan):
             projected.append(access)
             if access.description.mode == 'intent':
                 continue  # An address descriptor is not itself a memory access.
-            region = normalize_access(access, endpoint, index).region
+            region = normalize_access(access, endpoint, index, coordinate_parser=parse_coordinate).region
             if any(has_representative(field) for field in (*access.offsets, *access.extents)):
                 region = replace(region, reasons=(*region.reasons, 'compressed_instance_address_not_concrete'))
             desc = access.description

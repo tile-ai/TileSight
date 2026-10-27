@@ -100,3 +100,16 @@ sets are identical for all eight cases: the removed findings did not represent
 missing applicable edges in this run. Nonzero-minimum, alternating-predicate,
 symbolic-extent and widened-scope self-proof counterexamples pass in the final
 `p2-diagnostics-20261027-r2` native snapshot. B and C remain separate work.
+
+## B checkpoint
+
+B passed independent code review and 248 native tests. The frozen eight-case
+run under `p2-diagnostics-20261027-r3/b-cases` completed in 75.16 seconds.
+Group Conv1D same-round findings decrease from six to two: quotient coordinates
+and address frames are represented, while compact-domain exactness remains
+explicitly unproven. Paged Prefill fp8/plain findings decrease from 19 to 15,
+and rope from 14 to 11. Varlen remains clear; Grouped GEMM, MoE and TopK retain
+their findings. Across all eight cases, emitted RAW/WAR/WAW, issue and sync edge
+identities/distances are unchanged. Address/frontier representations become
+more informative; their remaining precision findings are not hidden. Results
+and relation-set comparison are recorded in the frozen snapshot's `b-delta.json`.

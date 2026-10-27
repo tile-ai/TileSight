@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from ...dependency_pass.geometry import Box, intersection, subtract
 from ...dependency_pass.relative import Affine, Modulo, RelativeOverlap, relative_overlap
 from .footprints import may_bound
+from .coordinates import QuotientSum, add, quotient_delta
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,10 @@ def _boxes(left, right, equal_symbols):
             if (b.start.value.constant - a.start.value.constant) % a.start.modulus:
                 return 'empty', None, None, ''
             delta = 0
+        elif isinstance(a.start, QuotientSum) and isinstance(b.start, QuotientSum):
+            delta = quotient_delta(a.start, b.start, equal_symbols)
+            if delta is None:
+                return 'unknown', None, None, 'quotient_coordinates_not_equated'
         else:
             return 'unknown', None, None, 'coordinate_forms_not_comparable'
         a_bounds.append((0, a.extent))
@@ -65,8 +70,8 @@ def _slice(region, box):
     dimensions = []
     for dimension, (lo, hi) in zip(region.dimensions, box.bounds):
         start = dimension.start
-        if isinstance(start, Affine):
-            start = start.add(Affine(constant=lo))
+        if isinstance(start, (Affine, QuotientSum)):
+            start = add(start, Affine(constant=lo))
         elif lo != 0 or hi != 1:
             raise ValueError('modular slice must be the complete unit slot')
         dimensions.append(replace(dimension, start=start, extent=hi - lo))

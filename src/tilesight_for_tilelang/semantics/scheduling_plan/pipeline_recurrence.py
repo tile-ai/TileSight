@@ -11,6 +11,7 @@ from .pipeline_state import EventEdges
 from .conservative.contracts import MemoryRelation, PositiveDistance
 from .conservative.policy import decide_dependency, validate_distance_policy
 from .conservative.reporting import recurrence_assumption
+from .access_regions.coordinates import shift
 
 
 @dataclass(frozen=True)
@@ -48,13 +49,7 @@ class MemoryRecurrence:
 
 def shift_region(region, axis, offset):
     """Substitute axis -> axis + offset without concretizing its coordinate."""
-    def shifted(value):
-        if isinstance(value, Affine):
-            return replace(value, constant=value.constant + dict(value.terms).get(axis, 0) * offset)
-        if isinstance(value, Modulo):
-            return replace(value, value=shifted(value.value))
-        return value
-    return replace(region, dimensions=tuple(replace(d, start=shifted(d.start)) for d in region.dimensions))
+    return replace(region, dimensions=tuple(replace(d, start=shift(d.start, axis, offset)) for d in region.dimensions))
 
 
 class _StorageIndex:
