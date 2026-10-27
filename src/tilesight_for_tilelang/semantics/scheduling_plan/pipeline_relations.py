@@ -6,6 +6,8 @@ from ..operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
 from .pipeline_participants import IssueFrontier, integer
 from .access_regions.projection import project_pipeline_accesses
 from .pipeline_state import EventEdges, ForwardMemoryState
+from .conservative.contracts import ModelAssumption, SourceCertainty
+from .conservative.policy import decide_dependency
 
 
 @dataclass(frozen=True)
@@ -75,9 +77,10 @@ def analyze_same_round(execution, plan):
         children, parents = expression_tree(items)
         for source, target in parents.items():
             edges.add(source, target, kind='expression_value', evidence='original expression operand path',
-                interpretation='conservative' if (
+                decision=decide_dependency(SourceCertainty(not (
                     source in conditions and not conditions[source].source_definite or
-                    any(not u.definite for u in (*operations[source].reads, *operations[source].writes))) else 'precise')
+                    any(not u.definite for u in (*operations[source].reads, *operations[source].writes))),
+                    'expression source occurrence or access certainty')))
         entries = tuple(identity for identity, values in children.items() if not values)
         exits = tuple(item.endpoint.endpoint_id for item in items
                                          if item.endpoint.endpoint_id not in parents)
@@ -115,7 +118,8 @@ def analyze_same_round(execution, plan):
                         local.sync_first = {identity}
                     for source in sorted(local.sync_memory):
                         edges.add(source, identity, kind='synchronization',
-                                  interpretation='conservative', evidence='ordinary memory completes before CTA release')
+                                  decision=decide_dependency(ModelAssumption('ordinary memory completes before CTA release')),
+                                  evidence='ordinary memory completes before CTA release')
                     local.sync_memory.clear()
                     local.releases = {identity}
                 else:

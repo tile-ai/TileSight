@@ -8,6 +8,9 @@ from dataclasses import dataclass, replace
 from ..dependency_pass.relative import Affine, Modulo
 from .access_regions.geometry import intersect_regions, subtract_region, relative_candidates
 from .pipeline_state import EventEdges
+from .conservative.contracts import MemoryRelation, PositiveDistance
+from .conservative.policy import decide_dependency, validate_distance_policy
+from .conservative.reporting import recurrence_assumption
 
 
 @dataclass(frozen=True)
@@ -79,8 +82,7 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
         raise ValueError('trip count must be a nonnegative integer or unknown')
     if type(piece_budget) is not int or piece_budget < 1:
         raise ValueError('piece budget must be positive')
-    if unknown_distance_policy not in ('diagnose', 'one'):
-        raise ValueError('unknown distance policy')
+    validate_distance_policy(unknown_distance_policy)
     edges, findings, remainders = EventEdges(), [], []
     assumptions = {}
     if trip_count is not None and trip_count < 2:
@@ -89,17 +91,17 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
     budget = piece_budget
 
     def unresolved(anchor, other, kind, reason, family, region, future):
-        if unknown_distance_policy == 'diagnose':
+        decision = decide_dependency(PositiveDistance(reason, unknown_distance_policy))
+        if decision.disposition == 'unresolved':
             findings.append(RecurrenceFinding(kind, anchor.endpoint, other.endpoint, reason, family, region))
             return
         source, target = (anchor, other) if future else (other, anchor)
         key = (kind, source.endpoint, target.endpoint, source.use.access_ref, target.use.access_ref, reason)
-        assumptions[key] = dict(kind=kind, source=source.endpoint, target=target.endpoint,
-            source_access=source.use.access_ref, target_access=target.use.access_ref,
-            policy='unknown_positive_distance_one', distance=1, reason=reason,
-            establishes_coverage=False)
-        edges.add(source.endpoint, target.endpoint, kind=kind, distance=1,
-            interpretation='conservative', evidence='distance_one_assumption: ' + reason + ': ' +
+        assumptions[key] = recurrence_assumption(decision, kind=kind,
+            source=source.endpoint, target=target.endpoint,
+            source_access=source.use.access_ref, target_access=target.use.access_ref)
+        edges.add(source.endpoint, target.endpoint, kind=kind, distance=decision.distance,
+            decision=decision, evidence='distance_one_assumption: ' + reason + ': ' +
             source.use.access_ref + ' -> ' + target.use.access_ref)
 
     def resolve(anchor, index, kind, future=False):
@@ -147,7 +149,8 @@ def close_memory_recurrence(frontier, axis, *, trip_count=None, equal_symbols=()
                         source, target = (anchor, other) if future else (other, anchor)
                         edges.add(source.endpoint, target.endpoint, kind=kind, distance=distance,
                             evidence=source.use.access_ref + ' -> ' + target.use.access_ref,
-                            interpretation='precise' if source.use.definite and target.use.definite and overlap.status == 'exact' else 'conservative')
+                            decision=decide_dependency(MemoryRelation(overlap.status == 'exact',
+                                source.use.definite, target.use.definite, 'relative memory coverage and source certainty')))
                         if other.use.occurs and (overlap.status == 'exact' or overlap.left_covered):
                             covers.append(overlap.left if overlap.status == 'exact' else shifted)
                         elif family.last != family.first:

@@ -6,6 +6,7 @@ from ..access_descriptions import access_inventory_report
 from ..scoped_context import loop_domain_report
 from ..structure_pass import structure_summary
 from .pipeline_state import EventEdges
+from .conservative.reporting import policy_summary
 
 
 def pipeline_analysis_report(result):
@@ -54,6 +55,7 @@ def pipeline_analysis_report(result):
                                    'cross_round_pending' if plan.same_round else 'inventory_checkpoint'),
             boundary_analysis=dict(execution_status='not_applicable', reason='serial_regions'),
             relations=None if plan.same_round is None else fact(combined.snapshot()), boundary=None,
+            conservative_policy=None if plan.same_round is None else policy_summary(combined.snapshot()),
             cross_round=None if closure is None else dict(axis_ref=closure.axis_ref,
                 minimum=fact(closure.minimum), extent=fact(closure.extent), trip_count=closure.trip_count,
                 iteration_domain=closure.iteration_domain,

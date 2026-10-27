@@ -1,5 +1,51 @@
 # Pipeline analysis (P2) validation
 
+## Shared conservative policy checkpoint (2026-10-27)
+
+The behavior-preserving policy migration is based on `5b7ec85`. Independent
+plan and code reviews passed. Geometry, candidate discovery, participation
+eligibility, state subtraction and P1 branch choices are unchanged. The new
+policy centralizes source-certainty classification, adopted occurrence and
+unknown positive-distance substitution; existing synchronization models have
+separate provenance. P3 integration and TopK relation reduction are not part
+of this checkpoint.
+
+Native regression: **239 passed in 6.77 seconds**. GEMM, GQA, GELU and Sum,
+plus the additional pipelined GEMM configuration, completed both default-model
+and P2-stage checks. Default estimates and source coverage match the prior
+baseline. These example stage reports retain their existing WS/no-Pipeline
+boundaries; they do not establish new P2-to-Program latency acceptance. Public
+Abs and GEMV smoke checks also pass. GEMV retains 67 endpoints and 141 relations.
+
+The fixed **273-case** scan used the same pinned sources and settings as below.
+The worker finished in **924.99 seconds**; coverage work took **915.57 seconds**.
+All outcome categories and case identities are unchanged: 252 P2 executions,
+29 applicable cases / 34 scopes, 21 applicable cases without local diagnostics,
+8 with diagnostics, 36 deferred WS cases, 187 no-Pipeline cases, 15 capture
+failures and 6 construction failures. There are no new execution or report
+failures.
+
+The artifact audit checked all **267 report bundles**, CSV projections, source
+hashes and within-invocation P1/P2 identity. A second audit compared complete
+P2 products, including **43,448 aggregate relations**, reasons, operation
+certainty/occurrence, frontiers, remainders, conditional decisions, original
+diagnostics and recurrence assumptions. It found **zero differences** after
+excluding only the additive edge `decisions` and scope `conservative_policy`
+fields and normalizing the per-invocation identity UUID. Known unordered
+collections are canonicalized; coordinates and structural sequences are not.
+
+Existing approximations remain visible: 575 condition assumptions and 25,124
+distance substitutions. TopK retains 25,094 substitutions and 40,387 aggregate
+relations. Policy provenance is consistent with the existing precise/conservative
+edge labels. Diagnostics are not erased when a conservative relation exists.
+No product changes were made in response to this scan.
+
+Evidence on `tileops-jp`:
+`/data/home/ang.gao/development/p2-policy-20261027-r1/`, including `scan/`,
+`acceptance-audit.json`, `policy-equivalence.json`, `audit.log`,
+`equivalence.log`, `snapshot-origin.json`, `native-tests.log`,
+`examples-check/`, `smoke-abs/` and `smoke-gemv/`.
+
 ## Conditional-value and recurrence checkpoint (2026-10-27)
 
 This checkpoint follows the reference scan below. Product base:

@@ -6,6 +6,8 @@ This module neither orders participant branches nor closes the loop recurrence.
 from dataclasses import dataclass, replace
 
 from .access_regions.geometry import intersect_regions, subtract_region
+from .conservative.contracts import MemoryRelation
+from .conservative.policy import decide_dependency, decide_occurrence
 
 
 @dataclass(frozen=True)
@@ -16,15 +18,23 @@ class EventEdge:
     target_event: str
     distance: int
     reasons: tuple  # (kind, precise|conservative, evidence reference)
+    decisions: tuple = ()  # Shared policy provenance; does not change edge identity.
 
 
 class EventEdges:
     """Finite key-based deduplication; adding an edge never traverses edges."""
     def __init__(self):
         self._edges = {}
+        self._decisions = {}
 
     def add(self, source, target, *, kind, evidence='', source_event='done',
-            target_event='start', distance=0, interpretation='precise'):
+            target_event='start', distance=0, interpretation='precise', decision=None):
+        if decision is not None:
+            if decision.disposition != 'emit':
+                raise ValueError('unresolved decisions cannot emit edges')
+            if decision.distance is not None and decision.distance != distance:
+                raise ValueError('decision distance differs from edge distance')
+            interpretation = decision.interpretation
         if source_event not in ('start', 'done') or target_event != 'start':
             raise ValueError('events must be source start/done to target start')
         if type(distance) is not int or distance < 0:
@@ -35,9 +45,13 @@ class EventEdges:
             return
         key = (source, source_event, target, target_event, distance)
         self._edges.setdefault(key, set()).add((kind, interpretation, evidence))
+        if decision is not None and interpretation == 'conservative':
+            self._decisions.setdefault(key, set()).add(decision)
 
     def snapshot(self):
-        return tuple(EventEdge(*key, tuple(sorted(reasons))) for key, reasons in self._edges.items())
+        return tuple(EventEdge(*key, tuple(sorted(reasons)), tuple(sorted(
+            self._decisions.get(key, ()), key=lambda d: (d.rule_id, d.reason))))
+            for key, reasons in self._edges.items())
 
     def extend(self, relations):
         for edge in relations:
@@ -45,6 +59,9 @@ class EventEdges:
                 self.add(edge.source, edge.target, source_event=edge.source_event,
                          target_event=edge.target_event, distance=edge.distance,
                          kind=kind, interpretation=interpretation, evidence=evidence)
+            key = (edge.source, edge.source_event, edge.target, edge.target_event, edge.distance)
+            if key in self._edges:
+                self._decisions.setdefault(key, set()).update(edge.decisions)
 
 
 @dataclass(frozen=True)
@@ -57,7 +74,7 @@ class MemoryUse:
 
     @property
     def occurs(self):
-        return self.definite if self.modeled_occurrence is None else self.modeled_occurrence
+        return decide_occurrence(self.definite, self.modeled_occurrence).occurs
 
 
 @dataclass(frozen=True)
@@ -102,9 +119,11 @@ class ForwardMemoryState:
         overlap = intersect_regions(source.use.region, use.region, equal_symbols=self.equal_symbols)
         if overlap.status == 'empty':
             return
-        precise = overlap.status == 'exact' and source.use.definite and use.definite
+        decision = decide_dependency(MemoryRelation(
+            overlap.status == 'exact', source.use.definite, use.definite,
+            overlap.reason if overlap.status == 'unknown' else 'memory access source certainty'))
         self.edges.add(source.endpoint, target, kind=kind,
-            interpretation='precise' if precise else 'conservative',
+            decision=decision,
             evidence=source.use.access_ref + ' -> ' + use.access_ref)
         if overlap.status == 'unknown':
             self._findings.add((source.endpoint, target, overlap.reason))

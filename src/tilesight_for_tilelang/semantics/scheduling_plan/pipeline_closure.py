@@ -9,6 +9,8 @@ from ..structure_queries import query_reference
 from .pipeline_participants import integer
 from .pipeline_recurrence import close_memory_recurrence
 from .pipeline_state import EventEdges
+from .conservative.contracts import ModelAssumption, SourceCertainty
+from .conservative.policy import decide_dependency
 
 
 @dataclass(frozen=True)
@@ -59,7 +61,9 @@ def close_issue_order(first, last, invariant_endpoints, *, trip_count=None):
                 for target in targets:
                     edges.add(source, target, distance=1, source_event='start', kind='issue_order',
                               evidence='invariant physical issuer frontier across consecutive rounds',
-                              interpretation='precise' if before.source_definite and after.source_definite else 'conservative')
+                              decision=decide_dependency(SourceCertainty(
+                                  before.source_definite and after.source_definite,
+                                  'cyclic issuer source certainty')))
     return CyclicOrdering(edges.snapshot(), tuple(sorted(diagnostics)))
 
 
@@ -78,7 +82,7 @@ def close_rendezvous(frontier, records, invariant_endpoints, *, trip_count=None)
         return CyclicOrdering(diagnostics=tuple(sorted(diagnostics)))
     def add(source, target, evidence):
         edges.add(source, target, distance=1, kind='synchronization',
-                  interpretation='conservative', evidence=evidence)
+                  decision=decide_dependency(ModelAssumption(evidence)), evidence=evidence)
     for source in frontier['tail']:
         add(source, first[0], 'ordinary memory completes at next-round first CTA rendezvous')
     for target in frontier['prefix']:

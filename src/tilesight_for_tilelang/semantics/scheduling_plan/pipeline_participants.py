@@ -3,6 +3,8 @@ from dataclasses import dataclass, replace
 
 from ..dependency_pass.geometry import Box, intersection, subtract
 from ..scoped_context import restore_expressions
+from .conservative.contracts import SourceCertainty
+from .conservative.policy import decide_dependency
 
 
 def integer(value):
@@ -63,7 +65,9 @@ class IssueFrontier:
                 for source in prior_exits:
                     for target in entries:
                         self.edges.add(source, target, source_event='start', kind='issue_order',
-                            interpretation='precise' if domain.definite and prior.definite and domain.source_definite and prior.source_definite else 'conservative',
+                            decision=decide_dependency(SourceCertainty(
+                                domain.definite and prior.definite and domain.source_definite and prior.source_definite,
+                                'same-round issuer occurrence or source certainty')),
                             evidence='overlapping physical issuer domains')
             if prior.definite:
                 remaining = [part for old in remaining for part in subtract(old, prior.box)]
