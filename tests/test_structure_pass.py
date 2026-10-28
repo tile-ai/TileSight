@@ -257,7 +257,7 @@ def test_thread_partition_is_not_automatically_ws(marked):
     result = analyze_structure(t.AttrStmt(binding, 'thread_extent', 256, body))
     assert any(p.status == 'thread_partition' for p in result.partitions)
     report = structure_summary(result)
-    assert report['ws_classification'] == ('identified' if marked else 'unresolved')
+    assert report['ws_classification'] == ('identified' if marked else 'absent')
     branch = next(n for n in walk_structure(result.normalized_root) if n.kind == 'branch')
     ranges = [restore_expressions(child.context.expressions).ranges[tx] for _, child in branch.children]
     assert [(int(r.min), int(r.extent)) for r in ranges] == [(0, 128), (128, 128)]
@@ -340,7 +340,7 @@ def test_schema_two_preserves_distinct_axis_identity_without_rendering_queries(m
     monkeypatch.setattr(context_traversal, 'normalize_context', forbidden)
     monkeypatch.setattr(dependencies.domains, 'resolve', forbidden)
     report = json.loads(json.dumps(structure_report(result)))
-    assert report['schema_version'] == 8
+    assert report['schema_version'] == 9
     tree = report['normalized_tree']
     second = tree['children'][0]['node']
     branch = second['children'][0]['node']

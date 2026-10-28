@@ -363,6 +363,8 @@ class ContextNode:
     status: str = 'interpreted'  # interpreted | inactive | unknown_context
     participation: Optional[ParticipationFact] = None
     execution_condition: Optional[ExecutionConditionFact] = None
+    # Typed WS scope metadata references this owning tree; never copies operations.
+    ws: Any = field(default=None, compare=False)
 
     @property
     def domain_fact(self):

@@ -9,7 +9,7 @@ from .structure_queries import StructureQuerySession, structure_query_report
 from ..progress import fact
 from .access_descriptions import describe_operations, access_inventory_report
 
-STRUCTURE_SCHEMA_VERSION = 8
+STRUCTURE_SCHEMA_VERSION = 9
 
 
 def walk_structure(root):
@@ -29,10 +29,18 @@ def assemble_structure(tree, root, query_log, *, excluded_sources=()):
     """Rebuild inventories from one contextual tree and its own query view."""
     from .participant_domains import capture_participants
     root = capture_participants(root)
+    from .ws_structure import annotate_ws
+    issuers = bind_issuers(root)
+    operations = describe_operations(root, query_log.index)
+    root = annotate_ws(root, operations, issuers)
     issues, partitions, retained = [], [], []
 
     def visit(node, ws_scope=None):
         syntax = node.syntax
+        if node.ws is not None:
+            ws_scope = node.source
+            issues.extend(StructureIssue(node.source, reason, node.status, node.occurrence, 'ws_structure')
+                          for reason in node.ws.issues)
         if syntax is not None and syntax.kind == 'attribute' and syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE:
             ws_scope = syntax.source
         for reason in dict.fromkeys(node.diagnostics + node.context.diagnostics):
@@ -64,8 +72,8 @@ def assemble_structure(tree, root, query_log, *, excluded_sources=()):
     missing = tuple(node.source for node in walk_structure(tree)
                     if node.source not in represented and node.source not in excluded)
     return StructureResult(tree, root, tuple(partitions), tuple(issues),
-                           tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), bind_issuers(root), query_log,
-                           describe_operations(root, query_log.index))
+                           tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), issuers, query_log,
+                           operations)
 
 
 def analyze_structure(statement, context=None):
@@ -78,15 +86,16 @@ def structure_summary(result):
     syntax = tuple(walk_structure(result.raw_root))
     normalized = tuple(walk_structure(result.normalized_root))
     marked = bool(result.ws_groups)
-    partitioned = any(p.status == 'thread_partition' for p in result.partitions)
-    confirmed = any(group.partitions for group in result.ws_groups)
+    ws_nodes = tuple(n for n in normalized if n.ws is not None)
+    confirmed = any(n.ws.roles for n in ws_nodes)
     return {
         'stage': 'structure', 'execution_status': 'completed',
         'coverage_status': result.coverage_status,
         'source_nodes': len(syntax), 'normalized_occurrences': len(normalized),
         'operation_site_count': len(result.operation_sites),
+        'ws_scope_count': len(ws_nodes),
         'node_kinds': dict(sorted(Counter(n.kind for n in syntax).items())),
-        'ws_classification': 'identified' if confirmed else 'unresolved' if marked or partitioned else 'absent',
+        'ws_classification': 'identified' if confirmed else 'unresolved' if marked else 'absent',
         'partitions': [dict(source=p.source.node_id, occurrence=list(p.occurrence), status=p.status,
                             compiler_ws_scope=None if p.compiler_ws_scope is None else p.compiler_ws_scope.node_id,
                             roles=[dict(role=role, source=source.node_id) for role, source in p.roles])
@@ -117,6 +126,7 @@ def syntax_report(node):
 def structure_report(result):
     """Project recorded identities/expressions. Never reconstruct an analyzer."""
     from .participant_domains import participant_report
+    from .ws_structure import ws_report
     nodes = tuple(walk_structure(result.normalized_root))
     def reference(node):
         return context_reference(node.occurrence)
@@ -134,6 +144,8 @@ def structure_report(result):
         expression = lambda item: scoped_expression_report(item)
         return dict(
             context_ref=reference(node), occurrence=list(node.occurrence), source=node.source.node_id, kind=node.kind,
+            semantic_kind='ws_scope' if node.ws is not None else node.kind,
+            ws_ref=node.ws.scope_id if node.ws is not None else None,
             expression_uses=use_refs.get(node.source, []),
             issuer_ref=issuers[node.occurrence].issuer_ref if node.occurrence in issuers else None,
             issuer_status=issuers[node.occurrence].status if node.occurrence in issuers else 'not_analyzed',
@@ -173,6 +185,7 @@ def structure_report(result):
                 raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root),
                 issuers=None if result.issuers is None else issuer_report(result.issuers),
                 expression_queries=None if result.queries is None else structure_query_report(result.queries),
+                ws_scopes=[ws_report(n.ws) for n in nodes if n.ws is not None],
                 ws_groups=[dict(marker=g.marker.node_id, marker_occurrence=list(g.marker_occurrence),
                     partitions=[reference(n) for n in g.partitions], common=[reference(n) for n in g.common])
                     for g in result.ws_groups]))
