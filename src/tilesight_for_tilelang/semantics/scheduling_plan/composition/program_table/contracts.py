@@ -31,6 +31,7 @@ class Region:
     children: tuple = ()
     pipeline: str | None = None
     trip_count: int | None = None
+    coordinate_ref: str | None = None
 
 
 @dataclass(frozen=True)

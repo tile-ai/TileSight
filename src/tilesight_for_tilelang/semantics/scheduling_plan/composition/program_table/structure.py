@@ -47,7 +47,7 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
             if type(count) is not int or count < 0:
                 requirements.append((loop.loop_id, 'numeric_trip_count_missing'))
                 count = None
-            return Region(node.region_id, 'loop', (body,), trip_count=count)
+            return Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref='loop:' + loop.source)
         return Region(node.region_id, 'deferred')
 
     root = walk(composition.root)

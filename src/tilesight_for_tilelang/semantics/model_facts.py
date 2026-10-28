@@ -33,6 +33,8 @@ class Access:
     issues: tuple = ()
     element_offset: str = '0'
     view_ref: str | None = None
+    cache_identity: str | None = None
+    assumptions: tuple = ()
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,7 @@
 """Build public primitives exclusively from detached, numerically bound rows."""
 from dataclasses import dataclass
 from math import prod
+import math
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,8 @@ def bind_operations(table, sight):
     from tilesight.modeling.ops.schema import (ElementwiseOpSpec, TensorOperandSpec, TensorResultSpec,
                                              ScalarWorkSpec, ReduceOpSpec, ReductionAxisSpec)
     from tilesight.modeling.ir import Timing
+    from .regions import operation_loop_axes
+    loop_axes = operation_loop_axes(table)
     operations, requirements, assumptions = {}, [], []
     for ordinal, row in enumerate(table.operations):
         identity = 'op_' + str(ordinal)
@@ -23,6 +26,31 @@ def bind_operations(table, sight):
             quantities[q.metric] = quantities.get(q.metric, 0) + (q.value or 0)
         def pending(reason):
             requirements.append((row.instance_id, reason))
+        def global_move(src, dst, access, amount, *, force_bytes=False):
+            if type(amount) not in (int, float) or not math.isfinite(amount) or amount <= 0:
+                pending('global_transfer_bytes_unresolved'); return
+            method = sight.Load if src == 'global' else sight.Store
+            references = loop_axes.get(row.instance_id, {})
+            missing = tuple(k for k in (access.projection or ()) if k.startswith('loop:') and k not in references)
+            projection = tuple(references.get(k, k) for k in (access.projection or ()))
+            assumptions.extend((row.instance_id, a) for a in access.assumptions)
+            usable = (not force_bytes and not missing and access.projection is not None and not access.issues and
+                      all(type(n) is int and n > 0 for n in (*access.shape, *access.extents)) and
+                      amount == prod(access.extents) * access.element_bytes)
+            if not usable:
+                operations[row.instance_id] = method(identity, src, dst, engine, bytes=amount, **common)
+                reasons = (*access.issues, *(('cache_loop_reference_not_bound',) if missing else ()),
+                           'weighted_copy_cache_reuse_not_modeled' if force_bytes else 'public_cache_projection_unavailable')
+                assumptions.extend((row.instance_id, reason) for reason in reasons)
+                assumptions.append((row.instance_id, 'bytes_only_assume_miss; cache_interference_not_modeled'))
+                return
+            tensor = access.cache_identity or access.buffer
+            if any(k.startswith('loop:') for k in access.projection):
+                tensor += ':' + ':'.join(projection)
+                assumptions.append((row.instance_id, 'cross_loop_scope_cache_reuse_not_modeled'))
+            tile = sight.TileAccess(tensor, sight.Projection(projection), access.extents, access.element_bytes,
+                                    tensor_shape=access.shape, access_id=identity)
+            operations[row.instance_id] = method(identity, src, dst, engine, access=tile, **common)
         if row.issues or any(q.value is None for q in row.quantities):
             pending('operation_fields_unresolved')
             continue
@@ -48,19 +76,12 @@ def bind_operations(table, sight):
             src, dst = row.accesses
             if src.dtype != dst.dtype:
                 pending('copy_conversion_needs_explicit_endpoint_mapping'); continue
-            if row.multiplicity != (1, 1):
-                pending('weighted_copy_cost_and_footprint_mapping_pending'); continue
             engine = 'tma' if {src.storage, dst.storage} == {'global', 'smem'} else 'ldst'
             assumptions.append((row.instance_id, 'public_default_copy_engine:' + engine))
             global_access = src if src.storage == 'global' else dst if dst.storage == 'global' else None
             if global_access is not None:
-                a = global_access
-                if a.projection is None or a.issues or not all(type(n) is int and n > 0 for n in (*a.shape, *a.extents)):
-                    pending('cache_access_not_materialized'); continue
-                access = sight.TileAccess(a.buffer, sight.Projection(a.projection), a.extents, a.element_bytes,
-                                          tensor_shape=a.shape, access_id=identity)
-                method = sight.Load if src.storage == 'global' else sight.Store
-                operations[row.instance_id] = method(identity, src.storage, dst.storage, engine, access=access, **common)
+                metric = 'declared_read_bytes' if src.storage == 'global' else 'declared_write_bytes'
+                global_move(src.storage, dst.storage, global_access, quantities.get(metric), force_bytes=row.multiplicity != (1, 1))
                 continue
             if src.storage != dst.storage:
                 operations[row.instance_id] = sight.Load(identity, src.storage, dst.storage, engine,
@@ -70,9 +91,14 @@ def bind_operations(table, sight):
                 pending('same_storage_copy_mapping_pending'); continue
             count, cls = quantities['declared_read_bytes'] / src.element_bytes, 'mov'
         elif row.family == 'scalar' and row.name in ('load', 'store'):
-            if len(row.accesses) != 1 or row.accesses[0].storage != 'smem':
+            if len(row.accesses) != 1 or row.accesses[0].storage not in ('smem', 'global'):
                 pending('scalar_memory_mapping_pending'); continue
             is_read = row.name == 'load'
+            if row.accesses[0].storage == 'global':
+                engine = 'ldst'
+                global_move('global' if is_read else 'register', 'register' if is_read else 'global',
+                            row.accesses[0], quantities.get('read_bytes' if is_read else 'write_bytes'))
+                continue
             operations[row.instance_id] = sight.Load(identity, 'smem' if is_read else 'register',
                 'register' if is_read else 'smem', 'ldst',
                 bytes=quantities['read_bytes' if is_read else 'write_bytes'], **common)

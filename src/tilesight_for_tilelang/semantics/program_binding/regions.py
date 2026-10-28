@@ -4,6 +4,33 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 
+def region_names(root):
+    names = {}
+    def visit(node):
+        names.setdefault(node.region_id, 'region_' + str(len(names)))
+        for child in node.children:
+            visit(child)
+    visit(root)
+    return names
+
+
+def operation_loop_axes(table):
+    """Resolve coordinate references within each operation's enclosing regions."""
+    names = region_names(table.root)
+    pipelines = {p.pipeline_id: p for p in table.pipelines}
+    result = {}
+    def visit(node, axes):
+        if node.kind == 'loop' and node.coordinate_ref:
+            axes = {**axes, node.coordinate_ref: names[node.region_id]}
+        if node.kind == 'pipeline':
+            for identity in pipelines[node.pipeline].operations:
+                result[identity] = axes
+        for child in node.children:
+            visit(child, axes)
+    visit(table.root, {})
+    return result
+
+
 @dataclass(frozen=True)
 class RegionBinding:
     body: object
@@ -39,7 +66,7 @@ def bind_regions(table, sight, operations):
     ids = MappingProxyType({i: op.op_id for i, op in operations.items()})
     if requirements:
         return RegionBinding(None, ids, MappingProxyType({}), requirements=tuple(requirements))
-    names, empty = {}, []
+    names, empty = region_names(table.root), []
 
     def name(identity):
         if identity not in names:

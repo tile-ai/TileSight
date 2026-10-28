@@ -173,3 +173,50 @@ index purity, guarded expressions, reuse completion links and zero-cost endpoint
 Results and generated report bundles are under
 `gelu-expression-cost-20261028-dev` on the development server. No full-catalog or
 new NCU run was performed for this correction.
+
+## Launch and cache binding follow-up
+
+This change extends existing projections; it introduces no new pass or alternate
+analysis route. Launch binding substitutes declared integer inputs into captured
+device launch expressions. Operand projection uses the captured expression
+context and P1 instance bindings, while retaining launch and unexpanded loop axes
+as cache coordinates. Final composition only joins source loop references to
+region identities; backend binding assigns the corresponding public Loop IDs.
+
+The current Program API accepts axis projections, not arbitrary affine element
+maps. Exact disjoint affine tile identities, constant offsets and positive strides
+are normalized into view identities. Equivalent normalized views share an identity;
+different views are isolated and their possible cross-view reuse is explicitly
+unmodeled. Strided views retain logical touched-byte allocation; cache-line waste
+due to alignment and gaps is not modeled by this tile-level representation.
+Positive strides alone are insufficient: the complete view layout must have a
+provably injective physical address mapping. Overlapping layouts fall back to
+explicit byte traffic. Loop references are resolved per enclosing region, and
+different loop scopes have isolated cache identities, including split pipelines.
+Potential reuse across these scopes is not modeled.
+
+Workload bytes and footprint geometry remain separate. Weighted global copies use
+the already-weighted workload bytes without inflating tile shape or element size.
+When no faithful public cache projection exists, including compressed repetitions,
+the binding uses the official missing-traffic miss assumption and records its
+scope. Original view geometry and the mapping limitation remain in the report.
+Bytes-only accesses do not enter the backend cache history. Their interference
+with other accesses is therefore unmodeled; this is not a whole-kernel upper bound.
+Unknown work quantities are not replaced by zero. Unweighted representable accesses
+continue to use normal TileAccess/cache analysis. Non-global weighted movement
+uses the weighted byte quantity directly.
+
+Validation covers symbolic launch inputs, partial and strided views, loop-axis
+identity through detached serialization, weighted traffic versus unchanged storage
+geometry, and the four examples. Existing WS requirements remain separate.
+
+Validated in `access-launch-binding-20261028-r1`: 53 native tests passed in
+33.66 seconds after the four examples, with 391 source/test/example hashes
+unchanged. GELU remains 126.703204 us and Sum remains 43.635394 us. Both generated
+JSON, HTML, CSV and Perfetto output. GQA launch binding now gives `(64, 16, 1)`;
+the missing-launch requirement is removed. Its Q/O shifted views and GEMM's
+loop-coordinate access descriptions have cache projections. GQA K/V's `by // 4`
+reuse remains outside the public axis-projection representation; its explicit
+byte-traffic fallback is separately tested, while WS prevents full GQA emission.
+GEMM/GQA remain pending for the previously recorded WS/composition requirements.
+This validation does not claim their end-to-end latency is complete.

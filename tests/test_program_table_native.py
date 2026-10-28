@@ -133,8 +133,9 @@ def test_weighted_copy_is_reported_without_inflating_cache_footprint(examples):
     from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
     table = examples['gelu'].table
     copy = next(o for o in table.operations if o.family == 'copy')
-    modified = replace(copy, multiplicity=(16, 1))
+    modified = replace(copy, multiplicity=(16, 1), quantities=tuple(replace(q, value=q.value * 16) for q in copy.quantities))
     result = bind_operations(replace(table, operations=(modified,)), load().sight)
-    assert result.operations == {}
-    assert result.requirements == ((copy.instance_id, 'weighted_copy_cost_and_footprint_mapping_pending'),)
+    assert not result.requirements
+    assert result.operations[copy.instance_id].bytes == 4096. * 16
+    assert result.operations[copy.instance_id].access is None
     assert modified.accesses == copy.accesses
