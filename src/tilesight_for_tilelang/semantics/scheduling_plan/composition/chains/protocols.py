@@ -23,6 +23,7 @@ class ProtocolEvent:
     memory: bool = False
     pending: str = ''
     ordinary_supported: bool = False  # Supplied by the existing operation interpreter.
+    route: tuple = ()  # (structural group identity, arm ordinal), not a barrier namespace.
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ def domain_key(domain):
     return (domain.frame, domain.box.bounds) if domain.box is not None and domain.definite and domain.reliable else None
 
 
-def capture_protocol(item, *, conditional=False, unordered=False):
+def capture_protocol(item, *, conditional=False, unordered=False, route=()):
     site = item.endpoint.operation.site
     args = tuple(getattr(site.expression, 'args', ()))
     annotations = {str(k): v for k, v in (getattr(site.expression, 'annotations', None) or {}).items()}
@@ -72,7 +73,23 @@ def capture_protocol(item, *, conditional=False, unordered=False):
     memory = bool(item.reads or item.writes) and (
         site.kind in ('load', 'store') or site.name == 'tl.tileop.fill')
     return ProtocolEvent(item.endpoint.endpoint_id, site.name, item.domain, args,
-                         kind, implicit, memory, pending)
+                         kind, implicit, memory, pending, route=route)
+
+
+def compatible_routes(left, right):
+    """A common prefix/suffix is comparable; different arms of a group are not."""
+    choices = dict(left.route)
+    return all(group not in choices or choices[group] == arm for group, arm in right.route)
+
+
+def stream_has_conflicting_arms(stream):
+    choices = {}
+    for event in stream:
+        for group, arm in event.route:
+            if group in choices and choices[group] != arm:
+                return True
+            choices[group] = arm
+    return False
 
 
 def analyze_protocols(events, *, entry_state="unspecified", closed=False):
@@ -88,6 +105,8 @@ def analyze_protocols(events, *, entry_state="unspecified", closed=False):
     def order(event, protocol, *, purpose, evidence, distance=0):
         if distance != 0:
             raise ValueError("P3-B protocol distance must be zero")
+        if not compatible_routes(event, protocol):
+            return
         source, target = ((protocol.endpoint, event.endpoint) if purpose == 'release'
                           else (event.endpoint, protocol.endpoint))
         normalized = normalize_participant_ordering(ParticipantOrdering(
@@ -127,6 +146,8 @@ def analyze_protocols(events, *, entry_state="unspecified", closed=False):
         domains = {domain_key(e.domain) for e in stream}
         counts = {integer(e.args[2]) for e in stream}
         problem = next((e.pending for e in stream if e.pending), '')
+        if stream_has_conflicting_arms(stream):
+            problem = problem or 'protocol_branch_order_unresolved'
         if barrier == 0 and implicit_barrier_zero:
             problem = problem or 'named_barrier_zero_mixed_with_cta_sync'
             diagnostics.update((e.endpoint, problem) for e in implicit_barrier_zero)
@@ -164,6 +185,8 @@ def analyze_protocols(events, *, entry_state="unspecified", closed=False):
                 incompatible.update((key,other))
     for key, stream in queues.items():
         problem = next((e.pending for e in stream if e.pending), '')
+        if stream_has_conflicting_arms(stream):
+            problem = problem or 'protocol_branch_order_unresolved'
         if key is None or key in incompatible:
             problem = problem or 'async_queue_domain_mismatch'
         if problem:

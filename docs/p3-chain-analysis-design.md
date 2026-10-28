@@ -180,7 +180,11 @@ GEMM, GELU and Sum had no local B diagnostics. GQA retained one local diagnostic
 in addition to its separately deferred WS regions. C assembly and timing have
 not run on these new B products.
 
-### Remaining local diagnostics
+### Baseline local diagnostics
+
+The following findings describe the frozen initial B snapshot. Their subsequent
+resolution and the deferred WS-prefix finding are tracked in
+[P2/P3 execution semantics alignment](p2-p3-call-and-protocol-alignment.md).
 
 | Cases | Records | Finding and current interpretation |
 | --- | --- | --- |
@@ -211,7 +215,7 @@ per-chain projections, no direct edge bypassing a hard boundary, source hashes,
 pins and report/CSV consistency. This is an artifact and wiring acceptance;
 the six local semantic diagnostics remain explicit.
 
-## P2 cross-check
+## Baseline P2 cross-check
 
 Read-only counterexamples confirmed that P2 also lacks a condition-completion
 edge for a retained guarded group, and reports neither an edge nor a local

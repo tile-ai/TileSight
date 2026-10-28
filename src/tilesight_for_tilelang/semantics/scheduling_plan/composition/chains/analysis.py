@@ -86,7 +86,7 @@ class ChainAnalyzer(OperationInterpreter):
             table = {}
             for identity in identities:
                 op = self.operations[identity]
-                if op.active:
+                if op.active and not op.domain.empty:
                     for mode, uses in (('read', op.reads), ('write', op.writes)):
                         for use in uses:
                             table.setdefault(use.region.storage, []).append((identity,mode,use))

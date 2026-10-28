@@ -130,7 +130,7 @@ def test_protocol_branch_join_is_not_a_serial_queue():
     root=node('g','participant_group',(('then',node('c',ops=('commit',))),('else',node('w',ops=('wait',)))))
     result=solve(root,[op('commit',name='tirx.ptx_commit_group',kind='call',participants=domain(0,16)),
         op('wait',name='tirx.ptx_wait_group',kind='call',args=(0,),participants=domain(16,32))])
-    assert any(d[-1]=='protocol_branch_join_unresolved' for d in result.diagnostics)
+    assert any(d[-1]=='async_external_entry_required' for d in result.diagnostics)
     assert ('commit','wait') not in pairs(result)
 
 

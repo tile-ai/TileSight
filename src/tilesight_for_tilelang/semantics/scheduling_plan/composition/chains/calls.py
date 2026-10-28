@@ -163,7 +163,8 @@ named lane to be represented by the issuing operation, never just one lane.
     lo, hi = (integer(selector),) * 2 if integer(selector) is not None else (
         (int(bound.min_value), int(bound.max_value)) if bound is not None else (None, None))
     record['selector_bounds'] = (lo, hi)
-    if lo is None or hi is None or lo < 0 or hi >= width:
+    direct = site.name == 'tl.shfl_sync'
+    if lo is None or hi is None or lo < 0 or (not direct and hi >= width):
         record['reason'] = 'collective_selector_range_unresolved'
         return record
     masks = _warp_masks(item)
@@ -171,12 +172,18 @@ named lane to be represented by the issuing operation, never just one lane.
     if masks is None or any(active != mask for _, active in masks):
         record['reason'] = 'collective_participant_lanes_unresolved'
         return record
+    # Direct CUDA shuffle wraps within width. Bound the residue inventory even
+    # when the original selector interval is large. Other variants do not wrap.
+    selectors = (tuple(range(width)) if hi - lo + 1 >= width else
+                 tuple(sorted({n % width for n in range(lo, hi + 1)}))) if direct else range(lo, hi + 1)
+    record['selector_residues'] = tuple(selectors) if direct else ()
+    record['selector_residue_interpretation'] = 'conservative_interval_candidates' if direct else 'not_applicable'
     # Each possible source lane must be present in the participant mask.
     for lane in range(32):
         if not (mask >> lane) & 1:
             continue
         base = lane // width * width
-        for select in range(lo, hi + 1):
+        for select in selectors:
             if site.name.endswith(('_up_sync', '_shuffle_up')):
                 source = lane - select if lane - select >= base else lane
             elif site.name.endswith(('_down_sync', '_shuffle_down')):

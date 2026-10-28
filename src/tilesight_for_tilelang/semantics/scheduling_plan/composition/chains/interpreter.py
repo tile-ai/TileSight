@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 
 from ....call_descriptions import CALL_DESCRIPTIONS
-from ....operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
+from ....operations import TILE_FAMILIES, REGISTER_CONTROL, _SYNC_CALLS, pure_value_call
 from .participants import IssueFrontier, integer
 
 from .state import EventEdges, ForwardMemoryState
@@ -39,12 +39,6 @@ class _State:
         self.sync_first = set().union(*(s.sync_first for s in branches))
         self.sync_prefix = set().union(*(s.sync_prefix for s in branches))
         self.events = list({e.endpoint: e for b in branches for e in b.events}.values())
-        streams = {tuple(e.endpoint for e in b.events if e.kind != 'ordinary') for b in branches}
-        if len(streams) > 1:
-            # A union of branch-local queues is not an execution order. Preserve
-            # the events, but do not assign group ordinals to the merged stream.
-            self.events = [replace(e, pending=e.pending or 'protocol_branch_join_unresolved')
-                           if e.kind != 'ordinary' else e for e in self.events]
         self.anchors = set().union(*(b.anchors for b in branches))
         self.seen = set().union(*(b.seen for b in branches))
         common = set.intersection(*(set(b.completed) for b in branches))
@@ -55,15 +49,23 @@ class _State:
 
 def expression_tree(items):
     """Expression paths identify consumers; tuple order does not identify issue order."""
-    paths = {item.endpoint.operation.site.expression_path: item.endpoint.endpoint_id for item in items}
-    children, parents = {identity: set() for identity in paths.values()}, {}
-    for path, identity in paths.items():
-        candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
-        parent = paths[max(candidates, key=len)] if candidates else (
-            paths.get(('store',)) if path == ('value',) else None)
-        if parent is not None:
-            children[parent].add(identity)
-            parents[identity] = parent
+    groups = {}
+    for item in items:
+        key = (item.endpoint.operation.site.source,
+               tuple(getattr(item.endpoint.operation.site, 'occurrence', ())),
+               repr(item.endpoint.instance.bindings))
+        groups.setdefault(key, []).append(item)
+    children, parents = {}, {}
+    for group in groups.values():
+        paths = {item.endpoint.operation.site.expression_path: item.endpoint.endpoint_id for item in group}
+        children.update({identity: set() for identity in paths.values()})
+        for path, identity in paths.items():
+            candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
+            parent = paths[max(candidates, key=len)] if candidates else (
+                paths.get(('store',)) if path == ('value',) else None)
+            if parent is not None:
+                children[parent].add(identity)
+                parents[identity] = parent
     return {identity: tuple(sorted(values)) for identity, values in children.items()}, parents
 
 
@@ -107,7 +109,7 @@ class OperationInterpreter:
         def operation(identity, local, unordered=False):
             item = operations[identity]
             site = item.endpoint.operation.site
-            protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered)
+            protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered, route=self.route)
             ordinary_supported = False
             reads, writes = item.reads, item.writes
             if optional:
@@ -118,6 +120,21 @@ class OperationInterpreter:
                 local.sync_memory.add(identity)
             if protocol.kind != 'ordinary':
                 pass  # Mechanism/domain ledger is interpreted after the forward inventory.
+            elif site.name in REGISTER_CONTROL:
+                args = tuple(getattr(site.expression, 'args', ()))
+                noop = site.name == 'tl.no_set_max_nreg'
+                valid = not args if noop else (len(args) == 2 and integer(args[0]) is not None
+                    and integer(args[1]) in (0, 1))
+                reason = ('' if noop else 'register_pool_wait_and_sync_cost_unmodeled') if valid else 'register_control_arguments_unresolved'
+                sync_records.append(dict(endpoint=identity, name=site.name,
+                    mechanism='register_control', participants=item.domain,
+                    arguments=tuple(str(a) for a in args),
+                    action=('unknown' if not valid else 'noop' if noop else 'allocate' if integer(args[1]) else 'deallocate'),
+                    status=('noop' if noop else 'recognized_unmodeled') if valid else 'pending', reason=reason))
+                if not valid:
+                    diagnostics.add((identity, reason))
+                elif not noop:
+                    self.source_findings.add((identity, reason))
             elif site.name in _SYNC_CALLS or (CALL_DESCRIPTIONS.get(site.name) is not None and
                                          CALL_DESCRIPTIONS[site.name].category == 'synchronization'):
                 args = tuple(getattr(site.expression, 'args', ()))

@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 
 from ..call_descriptions import CALL_DESCRIPTIONS
-from ..operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
+from ..operations import TILE_FAMILIES, REGISTER_CONTROL, _SYNC_CALLS, pure_value_call
 from .pipeline_participants import IssueFrontier, integer
 from .access_regions.projection import project_pipeline_accesses
 from .pipeline_state import EventEdges, ForwardMemoryState
@@ -56,15 +56,23 @@ class _State:
 
 def expression_tree(items):
     """Expression paths identify consumers; tuple order does not identify issue order."""
-    paths = {item.endpoint.operation.site.expression_path: item.endpoint.endpoint_id for item in items}
-    children, parents = {identity: set() for identity in paths.values()}, {}
-    for path, identity in paths.items():
-        candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
-        parent = paths[max(candidates, key=len)] if candidates else (
-            paths.get(('store',)) if path == ('value',) else None)
-        if parent is not None:
-            children[parent].add(identity)
-            parents[identity] = parent
+    groups = {}
+    for item in items:
+        key = (item.endpoint.operation.site.source,
+               tuple(getattr(item.endpoint.operation.site, 'occurrence', ())),
+               repr(item.endpoint.instance.bindings))
+        groups.setdefault(key, []).append(item)
+    children, parents = {}, {}
+    for group in groups.values():
+        paths = {item.endpoint.operation.site.expression_path: item.endpoint.endpoint_id for item in group}
+        children.update({identity: set() for identity in paths.values()})
+        for path, identity in paths.items():
+            candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
+            parent = paths[max(candidates, key=len)] if candidates else (
+                paths.get(('store',)) if path == ('value',) else None)
+            if parent is not None:
+                children[parent].add(identity)
+                parents[identity] = parent
     return {identity: tuple(sorted(values)) for identity, values in children.items()}, parents
 
 
@@ -78,11 +86,13 @@ def analyze_same_round(execution, plan):
     source_findings = set((item.endpoint.endpoint_id, reason) for item in projection.operations for reason in item.findings)
     treatments = []
     sync_records, scalar_inputs, protocol_events, collectives = [], [], [], []
+    visited = set()
 
-    def statement(node, current, optional, protocol_conditional):
+    def statement(node, current, optional, protocol_conditional, route):
         items = [operations[i] for i in node.operations if i in operations and operations[i].active]
         if not items:
             return
+        visited.update(i.endpoint.endpoint_id for i in items)
         children, parents = expression_tree(items)
         for source, target in parents.items():
             edges.add(source, target, kind='expression_value', evidence='original expression operand path',
@@ -107,7 +117,7 @@ def analyze_same_round(execution, plan):
         def operation(identity, local, unordered=False):
             item = operations[identity]
             site = item.endpoint.operation.site
-            protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered)
+            protocol = capture_protocol(item, conditional=protocol_conditional, unordered=unordered, route=route)
             ordinary_supported = False
             reads, writes = item.reads, item.writes
             if optional:
@@ -118,6 +128,21 @@ def analyze_same_round(execution, plan):
                 local.sync_memory.add(identity)
             if protocol.kind != 'ordinary':
                 pass  # Mechanism/domain ledger is interpreted after the forward inventory.
+            elif site.name in REGISTER_CONTROL:
+                args = tuple(getattr(site.expression, 'args', ()))
+                noop = site.name == 'tl.no_set_max_nreg'
+                valid = not args if noop else (len(args) == 2 and integer(args[0]) is not None
+                    and integer(args[1]) in (0, 1))
+                reason = ('' if noop else 'register_pool_wait_and_sync_cost_unmodeled') if valid else 'register_control_arguments_unresolved'
+                sync_records.append(dict(endpoint=identity, name=site.name,
+                    mechanism='register_control', participants=item.domain,
+                    arguments=tuple(str(a) for a in args),
+                    action=('unknown' if not valid else 'noop' if noop else 'allocate' if integer(args[1]) else 'deallocate'),
+                    status=('noop' if noop else 'recognized_unmodeled') if valid else 'pending', reason=reason))
+                if not valid:
+                    diagnostics.add((identity, reason))
+                elif not noop:
+                    source_findings.add((identity, reason))
             elif site.name in _SYNC_CALLS or (CALL_DESCRIPTIONS.get(site.name) is not None and
                                          CALL_DESCRIPTIONS[site.name].category == 'synchronization'):
                 args = tuple(getattr(site.expression, 'args', ()))
@@ -169,25 +194,72 @@ def analyze_same_round(execution, plan):
             if branches:
                 current.join(branches)
 
-    def visit(node, current, optional=False, protocol_conditional=False):
+    def roots(ids):
+        items = [operations[i] for i in ids if i in operations and operations[i].active]
+        _, parents = expression_tree(items)
+        return tuple(i.endpoint.endpoint_id for i in items if i.endpoint.endpoint_id not in parents)
+
+    def control(sources, targets):
+        for source in sources:
+            for target in targets:
+                edges.add(source, target, kind='control_value', evidence='captured condition controls child execution')
+
+    def participant_conflicts(branch_ids):
+        from .access_regions.geometry import intersect_regions
+        effects = []
+        for identities in branch_ids:
+            table = {}
+            for identity in identities:
+                op = operations[identity]
+                if op.active and not op.domain.empty:
+                    for mode, uses in (('read', op.reads), ('write', op.writes)):
+                        for use in uses:
+                            table.setdefault(use.region.storage, []).append((identity,mode,use))
+            effects.append(table)
+        for n, left in enumerate(effects):
+            for right in effects[n+1:]:
+                for storage, records in left.items():
+                    candidates = ([e for values in right.values() for e in values] if storage is None
+                                  else [*right.get(storage,()), *right.get(None,())])
+                    for a_id, a_mode, a in records:
+                        for b_id, b_mode, b in candidates:
+                            if 'write' in (a_mode,b_mode) and intersect_regions(a.region,b.region,
+                                    equal_symbols=projection.equal_symbols).status != 'empty':
+                                diagnostics.add((a_id,b_id,'participant_effect_direction_unresolved'))
+
+    def visit(node, current, optional=False, protocol_conditional=False, route=()):
         if node.kind in ('deferred_region', 'excluded'):
             return
         if node.kind == 'pipeline_loop' and node.node_id != plan.scope_id:
             return
-        statement(node, current, optional, protocol_conditional)
+        statement(node, current, optional, protocol_conditional, route)
+        initial = set(visited)
         if node.kind in ('participant_group', 'guarded_group'):
-            branches = [current.fork() for _ in node.children]
-            for (_, child), branch in zip(node.children, branches):
-                visit(child, branch, True, protocol_conditional or node.kind == 'guarded_group')
+            branches, owned = [], []
+            for ordinal, (_, child) in enumerate(node.children):
+                before = set(visited)
+                branch = current.fork()
+                visit(child, branch, True, protocol_conditional or node.kind == 'guarded_group',
+                      (*route, (node.node_id, ordinal)))
+                branches.append(branch); owned.append(visited - before)
             if branches:
                 current.join(branches)
             if node.kind == 'guarded_group':
                 source_findings.add((node.node_id, 'retained_guard_has_possible_exit_union'))
                 treatments.append(Treatment(node.node_id, 'branch_memory_exit', 'assumed',
                     'possible_exit_union', ('retained_guard_has_possible_exit_union',), (node.node_id,)))
+            else:
+                participant_conflicts(owned)
+            control(roots(node.operations), visited - initial)
         else:
-            for _, child in node.children:
-                visit(child, current, optional, protocol_conditional)
+            controls = ()
+            for role, child in node.children:
+                before = set(visited)
+                visit(child, current, optional, protocol_conditional, route)
+                if role == 'condition':
+                    controls = roots(visited - before)
+                elif role == 'domains':
+                    control(controls, visited - before)
 
     visit(plan.node, state)
     _scalar_relations(execution, plan, operations, edges, scalar_inputs, diagnostics)
