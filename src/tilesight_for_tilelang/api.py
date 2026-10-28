@@ -374,16 +374,9 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     elapsed_seconds=time.perf_counter() - stage_started)
             if stop_after in ('region-layout', 'region-segments', 'region-composition'):
                 enter('region-layout')
-                from .semantics.scheduling_plan.composition import (
-                    partition_regions, region_layout_report, reduce_regions, reduction_report)
-                if stop_after in ('region-layout', 'region-segments'):
-                    region_layout = reduce_regions(pipeline_result)
-                    profile.region_layout_report = reduction_report(region_layout)
-                else:
-                    # Frozen B/C still consume their old contract until their own migration.
-                    region_layout = partition_regions(pipeline_result)
-                    profile.region_layout_report = region_layout_report(region_layout)
-                    profile.region_layout_report['projection_role'] = 'frozen_legacy_layout_for_B_C'
+                from .semantics.scheduling_plan.composition import reduce_regions, reduction_report
+                region_layout = reduce_regions(pipeline_result)
+                profile.region_layout_report = reduction_report(region_layout)
                 profile.region_layout_report['inherited_context'].update(
                     **profile.pipeline_analysis_report['inherited_context'],
                     p2_summary=profile.pipeline_analysis_report['summary'])
@@ -395,23 +388,17 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     elapsed_seconds=time.perf_counter() - stage_started)
             if stop_after in ('region-segments', 'region-composition'):
                 enter('region-segments')
-                from .semantics.scheduling_plan.composition import analyze_segments, region_segments_report
-                if stop_after == 'region-segments':
-                    from .semantics.scheduling_plan.composition.chains import analyze_chains, chain_analysis_report
-                    segment_result = analyze_chains(region_layout)
-                    profile.region_segments_report = chain_analysis_report(segment_result)
-                else:
-                    segment_result = analyze_segments(region_layout)
-                    profile.region_segments_report = region_segments_report(segment_result)
-                    profile.region_segments_report['projection_role'] = 'frozen_legacy_B_for_C'
+                from .semantics.scheduling_plan.composition.chains import analyze_chains, chain_analysis_report
+                segment_result = analyze_chains(region_layout)
+                profile.region_segments_report = chain_analysis_report(segment_result)
                 profile.region_segments_report['inherited_context'].update(**profile.region_layout_report['inherited_context'])
                 profile.stage_results['region-segments'].update(execution_status='completed',
                     coverage_status=profile.region_segments_report['summary']['coverage_status'],
                     elapsed_seconds=time.perf_counter() - stage_started)
             if stop_after == 'region-composition':
                 enter('region-composition')
-                from .semantics.scheduling_plan.composition import assemble_regions, region_composition_report
-                profile.region_composition_report = region_composition_report(assemble_regions(region_layout, segment_result))
+                from .semantics.scheduling_plan.composition.assembly import assemble_chains, composition_report
+                profile.region_composition_report = composition_report(assemble_chains(region_layout, segment_result))
                 profile.region_composition_report['inherited_context'].update(**profile.region_layout_report['inherited_context'])
                 profile.stage_results['region-composition'].update(execution_status='completed',
                     coverage_status=profile.region_composition_report['summary']['coverage_status'],

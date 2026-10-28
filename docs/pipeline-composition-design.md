@@ -1,5 +1,10 @@
 # Pipeline analysis and serial region composition
 
+Historical design and backend observations. Current P3 uses
+[A](p3-reduction-chain-design.md), [B](p3-chain-analysis-design.md), and
+[C](p3-chain-composition-design.md). See the [Program binding plan](program-binding-plan.md)
+for the remaining emission work; older plans linked below are retained as history.
+
 The [2026-10-28 two-part P3 plan](region-composition-plan.md) supersedes historical
 statements below that omit new loop-free Pipelines or combine partitioning and
 dependency analysis. P3-A partitions; P3-B independently solves and composes.

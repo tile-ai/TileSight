@@ -1,10 +1,11 @@
 # P3-A/B/C: local dependency analysis and structural assembly
 
-The A-only `region-layout` entry is superseded by
-[`p3-reduction-chain-design.md`](p3-reduction-chain-design.md). This document
-continues to describe the frozen legacy layout consumed by B/C pending their
-separate migration. New A reports do not imply that B/C or Program emission
-already consume reduction chains.
+Historical implementation record. Public A/B/C report entries now use
+[reduction chains](p3-reduction-chain-design.md),
+[chain analysis](p3-chain-analysis-design.md), and
+[chain composition](p3-chain-composition-design.md). The legacy helpers below
+remain for historical regression fixtures, not as a public-entry fallback.
+Program emission is tracked separately in [the binding plan](program-binding-plan.md).
 
 Status: implemented, independently reviewed and frozen validation completed with
 documented semantic/binding gaps,

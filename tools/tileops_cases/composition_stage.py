@@ -25,6 +25,8 @@ def outcome(row, stage='region-composition'):
     prefix = 'segments' if stage == 'region-segments' else 'composition'
     if data.get('diagnostic_count'):
         return prefix + '_with_diagnostics'
+    if data.get('target_requirement_count') and not data.get('deferred_region_count'):
+        return prefix + '_with_target_requirements'
     return prefix + '_with_deferred_regions' if data.get('deferred_region_count') else prefix + '_completed'
 
 
@@ -32,7 +34,7 @@ def summary(results, stage='region-composition'):
     fields = ('segment_count', 'region_count', 'relation_count', 'diagnostic_count', 'assumption_count',
               'loop_completion_assumption_count', 'evaluation_count', 'assembly_diagnostic_count',
               'consumed_instance_count', 'deferred_region_count', 'inherited_p1_findings', 'inherited_p2_unresolved',
-              'chain_count', 'boundary_count', 'group_count', 'source_finding_count')
+              'chain_count', 'boundary_count', 'group_count', 'source_finding_count', 'target_requirement_count')
     codes = Counter()
     for row in results:
         codes.update((row.get(stage.replace('-', '_')) or {}).get('diagnostic_codes', {}))

@@ -49,7 +49,8 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
     for obj, attr in ((api,'translate'), (api.backend,'load'), (workload,'extract_operation_work'),
                       (dependency_pass,'analyze_dependencies')):
         monkeypatch.setattr(obj, attr, forbidden)
-    compose, partition = composition.assemble_regions, composition.partition_regions
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition import assembly
+    compose, partition = assembly.assemble_chains, composition.reduce_regions
     observed = []
     def layout(value):
         output = partition(value); observed.append(output); return output
@@ -59,8 +60,8 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
         monkeypatch.setattr(scheduling_plan, 'analyze_pipeline_scopes', forbidden)
         monkeypatch.setattr(pipeline_relations, 'analyze_same_round', forbidden)
         return compose(value, segment_result)
-    monkeypatch.setattr(composition, 'partition_regions', layout)
-    monkeypatch.setattr(composition, 'assemble_regions', consume)
+    monkeypatch.setattr(composition, 'reduce_regions', layout)
+    monkeypatch.setattr(assembly, 'assemble_chains', consume)
     profile = api.profile_primfunc(prim, stop_after='region-composition')
     payload = profile.payload()
     assert payload['passes']['region-layout']['execution_status'] == 'completed'
@@ -68,6 +69,9 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
     assert payload['passes']['analysis']['execution_status'] == 'not_run' and profile.estimate is None
     if not fail:
         report = payload['region_composition']
+        assert report['schema'] == 'tilesight-chain-composition/v1'
+        assert payload['region_layout']['schema'] == 'tilesight-region-reduction/v1'
+        assert payload['region_segments']['schema'] == 'tilesight-chain-analysis/v1'
         assert report['summary']['outer_loop_count'] == 1
         def walk(n):
             yield n
