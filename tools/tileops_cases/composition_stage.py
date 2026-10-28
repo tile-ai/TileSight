@@ -5,6 +5,7 @@ import json
 
 def project(report):
     result = dict(report.get('summary') or {})
+    result.update(schema=report.get('schema'), canonical_product=report.get('canonical_product'))
     result['diagnostic_codes'] = dict(Counter(d[-1] for d in report.get('diagnostics', ())))
     inherited = report.get('inherited_context') or {}
     result['inherited_p1_findings'] = len(inherited.get('p1_diagnostics', ()))
@@ -30,7 +31,8 @@ def outcome(row, stage='region-composition'):
 def summary(results, stage='region-composition'):
     fields = ('segment_count', 'region_count', 'relation_count', 'diagnostic_count', 'assumption_count',
               'loop_completion_assumption_count', 'evaluation_count', 'assembly_diagnostic_count',
-              'consumed_instance_count', 'deferred_region_count', 'inherited_p1_findings', 'inherited_p2_unresolved')
+              'consumed_instance_count', 'deferred_region_count', 'inherited_p1_findings', 'inherited_p2_unresolved',
+              'chain_count', 'boundary_count', 'group_count', 'source_finding_count')
     codes = Counter()
     for row in results:
         codes.update((row.get(stage.replace('-', '_')) or {}).get('diagnostic_codes', {}))
@@ -50,11 +52,11 @@ def write_ledger(results, path, totals, stage='region-composition'):
     lines = ['# TileOps region ' + ('segment analysis' if stage == 'region-segments' else 'composition') + ' scan', '',
         'P3-B local parsing / P3-C assembly results. Deferred WS, inherited findings and local gaps remain separate. '
         'No Program or latency claim.', '', '```json', json.dumps(totals, indent=2), '```', '',
-        '| Case | Operator | Outcome | Segments | Relations | Local gaps | Deferred | Assumptions / loop completions | Inherited P1 / P2 | Report |',
+        '| Case | Operator | Outcome | Chains / segments | Relations | Local gaps | Deferred | Assumptions / loop completions | Inherited P1 / P2 | Report |',
         '|---|---|---|---|---|---|---|---|---|---|']
     for row in results:
         value = row.get(stage.replace('-', '_')) or {}
-        cells = [row['case_id'], row.get('op', ''), outcome(row, stage), value.get('segment_count', 0),
+        cells = [row['case_id'], row.get('op', ''), outcome(row, stage), value.get('chain_count', value.get('segment_count', 0)),
                  value.get('relation_count', 0), value.get('diagnostic_count', 0),
                  value.get('deferred_region_count', 0), '%s / %s' % (value.get('assumption_count', 0),
                                                                               value.get('loop_completion_assumption_count', 0)),

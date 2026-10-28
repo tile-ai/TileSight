@@ -52,7 +52,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product", "segments_chains", "segments_boundaries", "segments_product"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -112,7 +112,10 @@ def write_csv(results, path: Path) -> None:
                              (r.get('region_layout') or {}).get('chain_count', 0),
                              (r.get('region_layout') or {}).get('loop_record_count', 0),
                              (r.get('region_layout') or {}).get('group_count', 0),
-                             (r.get('region_layout') or {}).get('canonical_product', '')))
+                             (r.get('region_layout') or {}).get('canonical_product', ''),
+                             (r.get('region_segments') or {}).get('chain_count', 0),
+                             (r.get('region_segments') or {}).get('boundary_count', 0),
+                             (r.get('region_segments') or {}).get('canonical_product', '')))
 
 
 def find_case(case_id: str):

@@ -362,6 +362,12 @@ def render_region_segments_markdown(payload):
         ('A input contract', {k: (payload.get('region_layout') or {}).get(k) for k in ('schema', 'canonical_product', 'projection_role')}),
         ('Entry or stage failure', payload.get('refusal')), ('Summary', artifact.get('summary')),
         ('Segment table', artifact.get('segments', {})), ('Local evaluation table', artifact.get('evaluations', {})),
+        ('Chain analysis', artifact.get('chains', {})), ('Operation endpoints', artifact.get('operations', [])),
+        ('Event dependencies', artifact.get('dependencies', [])), ('Loop completion boundaries', artifact.get('boundaries', {})),
+        ('Group fork and join', artifact.get('groups', {})), ('Protocol records', artifact.get('protocols', [])),
+        ('Explicit synchronizations', artifact.get('synchronizations', [])),
+        ('Collectives', artifact.get('collectives', [])), ('Scalar references', artifact.get('scalar_references', [])),
+        ('Source findings', artifact.get('source_findings', [])), ('Completion frontiers', artifact.get('completion_frontiers', {})),
         ('Diagnostics', artifact.get('diagnostics', [])), ('Assumptions', artifact.get('assumptions', [])),
         ('External value provenance', artifact.get('external_value_references', [])),
         ('Inherited context', artifact.get('inherited_context', {}))):

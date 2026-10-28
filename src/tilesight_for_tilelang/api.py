@@ -376,8 +376,9 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 enter('region-layout')
                 from .semantics.scheduling_plan.composition import (
                     partition_regions, region_layout_report, reduce_regions, reduction_report)
-                if stop_after == 'region-layout':
-                    profile.region_layout_report = reduction_report(reduce_regions(pipeline_result))
+                if stop_after in ('region-layout', 'region-segments'):
+                    region_layout = reduce_regions(pipeline_result)
+                    profile.region_layout_report = reduction_report(region_layout)
                 else:
                     # Frozen B/C still consume their old contract until their own migration.
                     region_layout = partition_regions(pipeline_result)
@@ -395,8 +396,14 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             if stop_after in ('region-segments', 'region-composition'):
                 enter('region-segments')
                 from .semantics.scheduling_plan.composition import analyze_segments, region_segments_report
-                segment_result = analyze_segments(region_layout)
-                profile.region_segments_report = region_segments_report(segment_result)
+                if stop_after == 'region-segments':
+                    from .semantics.scheduling_plan.composition.chains import analyze_chains, chain_analysis_report
+                    segment_result = analyze_chains(region_layout)
+                    profile.region_segments_report = chain_analysis_report(segment_result)
+                else:
+                    segment_result = analyze_segments(region_layout)
+                    profile.region_segments_report = region_segments_report(segment_result)
+                    profile.region_segments_report['projection_role'] = 'frozen_legacy_B_for_C'
                 profile.region_segments_report['inherited_context'].update(**profile.region_layout_report['inherited_context'])
                 profile.stage_results['region-segments'].update(execution_status='completed',
                     coverage_status=profile.region_segments_report['summary']['coverage_status'],

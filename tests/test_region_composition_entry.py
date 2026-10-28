@@ -163,7 +163,7 @@ def test_b_stop_writes_reports_without_c(monkeypatch,tmp_path):
     payload=profile.payload()
     assert payload['passes']['region-segments']['execution_status']=='completed'
     assert payload['passes']['region-composition']['execution_status']=='not_run'
-    assert payload['region_segments']['schema']=='tilesight-region-segments/v1'
+    assert payload['region_segments']['schema']=='tilesight-chain-analysis/v1'
     bundle=write_bundle(profile,tmp_path)
     assert 'Region segment analysis report' in bundle['markdown'].read_text()
     assert 'perfetto' not in bundle
