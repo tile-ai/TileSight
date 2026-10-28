@@ -257,3 +257,39 @@ only when the selected tree proves their contexts empty. Results are in
 Independent code re-review passed. Scope provenance, role refresh, inactive
 participation, query clearing and report identity have no remaining blockers.
 The workload pass may proceed.
+
+
+### Workload-stage design
+
+Consume the selected contextual tree and its typed WS ownership only. Preserve
+one source-work identity per operation occurrence. Attach scope/role ownership
+and activation to source facts; export per-scope/role reference lists and local
+issues without reporting WS presence as an unsupported feature. This is a
+per-invocation inventory, not a summed estimate over mutually exclusive guards.
+
+Inactive occurrences retain operation identity and declaration provenance but do
+not query workload parameters. Their local facts are explicitly inactive and
+carry no executable quantities. They must not be revived by instance projection.
+
+Collective tile quantities remain per invocation and are never multiplied by
+role size. Physical scalar quantities use actual participant counts. A logical
+element iteration owned by an exact WS role may use its logical extent once
+when its operation participation equals the participation at that logical
+iteration's entry and the role domain. A narrower or unresolved inner thread
+subset remains a specific counting gap. Do not infer a fractional logical tile
+from a thread-count ratio. Ordinary counting stays unchanged.
+
+Instance projection must preserve that established logical-domain basis when
+its supplied participation matches it; a different domain retains a local gap.
+No changes to P1/P2/P3 parsing are included in this stage. Validate counting,
+inactive query isolation, unique ownership, partial-domain diagnostics and four
+example source-work/model comparisons before independent code review.
+
+
+Workload code review passed after closing widened-domain projection and
+unresolved physical-count reporting findings. Native validation: 30 passed in
+1.16 s; all four example comparisons passed. GEMM resolves 3 role-local logical
+work records and GQA resolves 88; 100 retained inactive GQA records no longer
+query or carry executable quantities. GEMM/GQA WS workload reports are complete.
+GELU/Sum source quantities and latency remain identical. Reports:
+`/data/home/ang.gao/development/ws-stages-20261028/workload-examples/`.

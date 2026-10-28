@@ -14,12 +14,17 @@ class SourceWork:
     scalar_count: object
     formulas: tuple
     issues: tuple = ()
+    ws_ref: str | None = None
+    role_ref: str | None = None
+    activation: str = 'active'
+    logical_participants: object = None
 
 
 @dataclass(frozen=True)
 class BoundWorkload:
     operations: tuple[SourceWork, ...]
     inherited_issues: tuple = ()
+    ws_scopes: tuple = ()
 
 
 def product(*values):
@@ -40,22 +45,37 @@ def bind_source_work(structure, local_work):
     from .expression_costs import normalize_expression_costs
     if getattr(structure, 'operation_sites', ()):
         local_work = normalize_expression_costs(structure, local_work)
-    contexts = {n.occurrence: n.context for n in walk_structure(structure.normalized_root)}
+    from .ws import ownership, logical_basis, scope_reports
+    nodes = tuple(walk_structure(structure.normalized_root))
+    by_ref = {n.occurrence: n for n in nodes}
+    scopes, owners = ownership(structure)
     result = []
     for work in local_work.operations:
-        context = contexts[work.occurrence]
+        node = by_ref[work.occurrence]
+        context = node.context
+        scope, role = owners.get(operation_identity(work), (None, None))
+        inactive = work.execution_status == 'inactive' or getattr(context, 'empty', False)
         elements = [a for a in context.axes if a.execution in ('parallel_element', 'serial_element')]
         kind = 'logical_elements' if elements else 'physical_threads'
         scalar = product(*(a.extent.value for a in elements)) if elements else physical_count(context.participants)
         issues = list(work.diagnostics)
         has_scalar = any(q.basis == 'scalar_invocation' for q in work.quantities)
-        if has_scalar and elements and context.participants is not None and not context.participants.full_cta:
-            issues.append('logical_elements_with_partial_participants')
-            scalar = None
+        basis = None
+        if has_scalar and elements and context.participants is not None and not context.participants.full_cta and not inactive:
+            basis = logical_basis(node, elements, role, nodes)
+            if basis is None:
+                issues.append('logical_elements_with_partial_participants')
+                scalar = None
+        if inactive:
+            scalar = 0
+        elif has_scalar and not elements and scalar is None:
+            issues.append('physical_participant_count_unresolved')
         formulas = tuple(product(q.formula, scalar) if q.basis == 'scalar_invocation' else
                          q.formula if q.basis == 'collective_invocation' else None for q in work.quantities)
-        result.append(SourceWork(operation_identity(work), work, kind, scalar, formulas, tuple(issues)))
-    return BoundWorkload(tuple(result), local_work.inherited_issues)
+        result.append(SourceWork(operation_identity(work), work, kind, scalar, formulas, tuple(issues),
+            scope.scope_id if scope else None, role.role_id if role else None,
+            'inactive' if inactive else 'active', basis))
+    return BoundWorkload(tuple(result), local_work.inherited_issues, scope_reports(scopes, result))
 
 
 def source_work_report(workload):
@@ -63,5 +83,6 @@ def source_work_report(workload):
     return {'schema': 'tilesight-source-work-binding/v1',
         'operations': [dict(source_id=w.source_id, family=w.fact.family, name=w.fact.name,
             scalar_domain=w.scalar_domain, scalar_count=fact(w.scalar_count),
-            formulas=fact(w.formulas), attributes=fact(w.fact.attributes), issues=list(w.issues)) for w in workload.operations],
-        'inherited_issues': fact(workload.inherited_issues)}
+            formulas=fact(w.formulas), attributes=fact(w.fact.attributes), issues=list(w.issues),
+            ws_ref=w.ws_ref, role_ref=w.role_ref, activation=w.activation) for w in workload.operations],
+        'inherited_issues': fact(workload.inherited_issues), 'ws_scopes': fact(workload.ws_scopes)}

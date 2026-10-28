@@ -43,6 +43,10 @@ def project_instance_work(workload, inputs):
             rows.append(InstanceWork(instance.instance_id, instance.source_id, 'unknown', '', (),
                                      instance.weight or (), (), ('workload_fact_missing',)))
             continue
+        if source.activation == 'inactive':
+            rows.append(InstanceWork(instance.instance_id, instance.source_id, source.fact.family,
+                source.fact.name, (), instance.weight or (), (('activation', 'inactive'),)))
+            continue
         work = source.fact
         issues = list(source.issues)
         weight = Fraction(*instance.weight) if instance.weight else None
@@ -52,9 +56,12 @@ def project_instance_work(workload, inputs):
         for q, formula in zip(work.quantities, source.formulas):
             if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
                 formula = product(q.formula, physical_count(instance.participants))
-            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and instance.participants is not None and not instance.participants.full_cta:
-                formula = None
-                issues.append('logical_elements_with_partial_participants')
+            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.full_cta):
+                from .ws import exact_domain
+                basis = exact_domain(source.logical_participants)
+                if basis is None or basis != exact_domain(instance.participants):
+                    formula = None
+                    issues.append('logical_elements_with_partial_participants')
             local = evaluate(formula, dict(instance.bindings))
             value = float(local * weight) if local is not None and weight is not None else None
             if value is None:

@@ -98,6 +98,12 @@ def extract_operation_work(structure):
         syntax = node.syntax
         if syntax is None or node.kind not in ('binding', 'store', 'evaluate'):
             continue
+        if node.context.empty:
+            for site in sites.get(node.occurrence, ()):
+                operations.append(OperationFact(node.source, node.occurrence, site.expression_path,
+                    context_reference(node.occurrence), None, 'inactive', 'inactive', site.name,
+                    attributes=(('activation', 'inactive'),)))
+            continue
         binding = issuers.get(node.occurrence)
         status = binding.status if binding is not None else 'unresolved_context'
         context = restore_expressions(node.context.expressions)

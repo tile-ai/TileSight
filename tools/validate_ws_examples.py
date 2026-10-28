@@ -44,6 +44,7 @@ def main():
         for stage, report in (('structure', structure_report), ('selection', branch_selection_report)):
             if stage in products:
                 (output / (stage + '.json')).write_text(json.dumps(report(products[stage]), indent=2))
+        (output / 'workload.json').write_text(json.dumps(profile.work_report, indent=2))
         summary = dict(status=payload['status'], failure=payload['failure'], estimate=payload['estimate'],
                        workload=profile.work_report, seconds=round(time.monotonic()-start, 3))
         selected = products.get('selection')
@@ -60,12 +61,25 @@ def main():
             before = {o['source_id']: o for o in old['workload']['operations']}
             after = {o['source_id']: o for o in summary['workload']['operations']}
             assert before.keys() <= after.keys(), (name, 'source work removed')
-            assert all(before[k] == after[k] for k in before), (name, 'existing source work changed')
+            changes = []
+            for key, previous in before.items():
+                current = after[key]
+                if all(previous[field] == current.get(field) for field in previous):
+                    continue
+                if key in summary['inactive_work_ids'] and current.get('activation') == 'inactive':
+                    assert not current['formulas'] and not current['issues'], (name, key)
+                    changes.append(dict(source_id=key, reason='inactive_work_not_evaluated'))
+                    continue
+                allowed = {'scalar_count', 'formulas', 'issues'}
+                assert current.get('role_ref') and previous['issues'] == ['logical_elements_with_partial_participants'] and not current['issues'], (name, key, previous, current)
+                assert all(previous[f] == current.get(f) for f in previous if f not in allowed), (name, key)
+                assert previous['scalar_count'] is None and current['scalar_count'] is not None, (name, key)
+                changes.append(dict(source_id=key, reason='exact_role_logical_domain_bound', before=previous, after=current))
             additions = after.keys() - before.keys()
             assert additions <= set(summary['inactive_work_ids']), (name, 'new active source work')
-            assert {k:v for k,v in summary['workload'].items() if k != 'operations'} == {
-                k:v for k,v in old['workload'].items() if k != 'operations'}, (name, 'inherited work findings changed')
-            summary['comparison'] = dict(existing_work_unchanged=len(before), new_inactive_records=len(additions))
+            assert {k:v for k,v in summary['workload'].items() if k not in ('operations', 'ws_scopes')} == {
+                k:v for k,v in old['workload'].items() if k not in ('operations', 'ws_scopes')}, (name, 'inherited work findings changed')
+            summary['comparison'] = dict(existing_work_unchanged=len(before)-len(changes), new_inactive_records=len(additions), audited_work_changes=changes)
         summaries[name] = summary
         (args.output_dir / 'summary.json').write_text(json.dumps(summaries, indent=2))
         print(name, summary['status'], summary['estimate'], summary['seconds'], flush=True)
