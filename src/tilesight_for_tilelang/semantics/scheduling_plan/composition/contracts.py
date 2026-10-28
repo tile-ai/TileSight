@@ -69,19 +69,6 @@ class Effect:
     access_ref: str = ''
 
 
-@dataclass(frozen=True)
-class Boundary:
-    incoming_reads: tuple = ()
-    outgoing_writes: tuple = ()
-    outstanding_reads: tuple = ()
-    overwrites: tuple = ()
-    issue_first: tuple = ()
-    issue_last: tuple = ()
-    pending_protocols: tuple = ()
-    # Uninterpreted effects cannot be converted into invented reads/writes.
-    unknown_effects: tuple = ()
-
-
 @dataclass(frozen=True, eq=False)
 class OperationInput:
     instance: object = field(repr=False)
@@ -107,26 +94,60 @@ class SegmentFacts:
 
 
 @dataclass(frozen=True)
-class SegmentResult:
-    segment_id: str
-    instance_ids: tuple
-    boundary: Boundary
-    relations: tuple = ()
-    diagnostics: tuple = ()
-    assumptions: tuple = ()
-    protocols: tuple = ()
+class OperationEndpoint:
+    instance_id: str
+    source_operation_id: str
+    source: str
+    expression_path: tuple
+    issuer_ref: str | None
+    participants: object
+    active: bool
+    workload_ref: str
+    bindings: tuple = ()
+    cost_weight: tuple | None = (1, 1)
+    aggregation_ref: str | None = None
 
 
 @dataclass(frozen=True)
-class RegionSummary:
-    region_id: str
+class SegmentResult:
+    unit_id: str
     kind: str
-    boundary: Boundary
-    children: tuple = ()
-    relations: tuple = ()
+    instance_ids: tuple
+    operations: tuple[OperationEndpoint, ...] = ()
+    dependencies: tuple = ()
     diagnostics: tuple = ()
     assumptions: tuple = ()
-    projections: tuple = ()
+    provenance: tuple = ()
+    unknown_operations: tuple = ()
+    placement: str = 'segment_body'
+
+
+@dataclass(frozen=True, eq=False)
+class SegmentAnalysis:
+    layout: RegionLayout = field(repr=False)
+    segments: object  # immutable mapping: segment_id -> SegmentResult
+    evaluations: object  # immutable mapping: owner region -> SegmentResult
+    consumed_instances: tuple = ()
+    external_value_references: tuple = ()
+    diagnostics: tuple = ()
+
+    @property
+    def input_identity(self):
+        return self.layout.input_identity
+
+
+@dataclass(frozen=True)
+class AssembledRegion:
+    region_id: str
+    kind: str
+    children: tuple = ()
+    segment_ref: str | None = None
+    p2_ref: str | None = None
+    evaluation_ref: str | None = None
+    evaluation_position: str | None = None
+    ordering: str = 'preserved'
+    source_kind: str = ''
+    diagnostics: tuple = ()
     loop_domain: object = None
     inherited: object = None
     loop_completion: object = None
@@ -135,7 +156,6 @@ class RegionSummary:
 @dataclass(frozen=True, eq=False)
 class CompositionResult:
     layout: RegionLayout = field(repr=False)
-    root: RegionSummary
-    segments: tuple[SegmentResult, ...] = ()
-    consumed_instances: tuple = ()
+    analysis: SegmentAnalysis = field(repr=False)
+    root: AssembledRegion
     diagnostics: tuple = ()

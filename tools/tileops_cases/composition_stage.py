@@ -13,44 +13,48 @@ def project(report):
     return result
 
 
-def outcome(row):
+def outcome(row, stage='region-composition'):
     if row.get('report_status') == 'failed':
         return 'report_failed'
     passes = row.get('passes') or {}
-    if passes.get('region-composition', {}).get('execution_status') != 'completed':
+    if passes.get(stage, {}).get('execution_status') != 'completed':
         failed = next((s for s, v in passes.items() if v.get('execution_status') == 'failed'), None)
         return failed + '_failed' if failed else row.get('stage', 'worker_unknown')
-    data = row.get('region_composition') or {}
+    data = row.get(stage.replace('-', '_')) or {}
+    prefix = 'segments' if stage == 'region-segments' else 'composition'
     if data.get('diagnostic_count'):
-        return 'composition_with_diagnostics'
-    return 'composition_with_deferred_regions' if data.get('deferred_region_count') else 'composition_completed'
+        return prefix + '_with_diagnostics'
+    return prefix + '_with_deferred_regions' if data.get('deferred_region_count') else prefix + '_completed'
 
 
-def summary(results):
+def summary(results, stage='region-composition'):
     fields = ('segment_count', 'region_count', 'relation_count', 'diagnostic_count', 'assumption_count',
-              'loop_completion_assumption_count', 'loop_closed_protocol_count',
+              'loop_completion_assumption_count', 'evaluation_count', 'assembly_diagnostic_count',
               'consumed_instance_count', 'deferred_region_count', 'inherited_p1_findings', 'inherited_p2_unresolved')
     codes = Counter()
     for row in results:
-        codes.update((row.get('region_composition') or {}).get('diagnostic_codes', {}))
-    return dict(cases=len(results), analysis_scope='region-composition',
-        outcomes=dict(Counter(outcome(r) for r in results)), diagnostic_codes=dict(codes),
-        composition_executed=sum((r.get('passes') or {}).get('region-composition', {}).get('execution_status') == 'completed'
+        codes.update((row.get(stage.replace('-', '_')) or {}).get('diagnostic_codes', {}))
+    result = dict(cases=len(results), analysis_scope=stage,
+        outcomes=dict(Counter(outcome(r, stage) for r in results)), diagnostic_codes=dict(codes),
+        composition_executed=sum((r.get('passes') or {}).get(stage, {}).get('execution_status') == 'completed'
                                  for r in results),
         report_failures=sum(r.get('report_status') == 'failed' for r in results),
-        totals={f: sum((r.get('region_composition') or {}).get(f, 0) for r in results) for f in fields},
+        totals={f: sum((r.get(stage.replace('-', '_')) or {}).get(f, 0) for r in results) for f in fields},
         downstream='Program emission and latency not run')
+    if stage == 'region-segments':
+        result['segments_executed'] = result.pop('composition_executed')
+        result['downstream'] = 'P3-C assembly, Program emission and latency not run'
+    return result
 
-
-def write_ledger(results, path, totals):
-    lines = ['# TileOps region composition scan', '',
-        'P3-B stage results. Deferred WS, inherited findings and local semantic gaps remain separate. '
+def write_ledger(results, path, totals, stage='region-composition'):
+    lines = ['# TileOps region ' + ('segment analysis' if stage == 'region-segments' else 'composition') + ' scan', '',
+        'P3-B local parsing / P3-C assembly results. Deferred WS, inherited findings and local gaps remain separate. '
         'No Program or latency claim.', '', '```json', json.dumps(totals, indent=2), '```', '',
         '| Case | Operator | Outcome | Segments | Relations | Local gaps | Deferred | Assumptions / loop completions | Inherited P1 / P2 | Report |',
         '|---|---|---|---|---|---|---|---|---|---|']
     for row in results:
-        value = row.get('region_composition') or {}
-        cells = [row['case_id'], row.get('op', ''), outcome(row), value.get('segment_count', 0),
+        value = row.get(stage.replace('-', '_')) or {}
+        cells = [row['case_id'], row.get('op', ''), outcome(row, stage), value.get('segment_count', 0),
                  value.get('relation_count', 0), value.get('diagnostic_count', 0),
                  value.get('deferred_region_count', 0), '%s / %s' % (value.get('assumption_count', 0),
                                                                               value.get('loop_completion_assumption_count', 0)),

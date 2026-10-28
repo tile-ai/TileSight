@@ -6,52 +6,72 @@ from ...scoped_context import loop_domain_report
 from ...issuers import context_reference
 
 
+def region_segments_report(analysis):
+    def walk(node):
+        yield node
+        for _, child in node.children:
+            yield from walk(child)
+    deferred = sum(n.kind == 'deferred' for n in walk(analysis.layout.root))
+    units = (*analysis.segments.values(), *analysis.evaluations.values())
+    diagnostics = tuple(dict.fromkeys((*analysis.diagnostics, *(d for u in units for d in u.diagnostics))))
+    assumptions = tuple(dict.fromkeys(a for u in units for a in u.assumptions))
+    dependencies = tuple(dict.fromkeys(e for u in units for e in u.dependencies))
+    unknown = tuple(dict.fromkeys(i for u in units for i in u.unknown_operations))
+    local_status = 'limited' if diagnostics or unknown else 'complete_with_assumptions' if assumptions else 'complete'
+    return fact(dict(schema='tilesight-region-segments/v1', input_identity=analysis.input_identity,
+        summary=dict(stage='region-segments', execution_status='completed',
+            coverage_status='limited' if deferred or analysis.layout.pipeline_analysis.execution.diagnostics else local_status,
+            local_coverage_status=local_status,
+            segment_count=len(analysis.segments), evaluation_count=len(analysis.evaluations),
+            deferred_region_count=deferred,
+            relation_count=len(dependencies), diagnostic_count=len(diagnostics), assumption_count=len(assumptions),
+            unknown_effect_count=len(unknown), consumed_instance_count=len(analysis.consumed_instances),
+            program_emission='not_run', latency='not_run'),
+        segments=analysis.segments, evaluations=analysis.evaluations, dependencies=dependencies,
+        consumed_instances=analysis.consumed_instances, diagnostics=diagnostics, assumptions=assumptions,
+        external_value_references=analysis.external_value_references,
+        inherited_context=dict(p1_diagnostics=analysis.layout.pipeline_analysis.execution.diagnostics,
+                               p2_deferred_scopes=analysis.layout.pipeline_analysis.deferred_scopes),
+        interpretation='P3-B local operation/event products. Workload references are not new workload estimates. '
+                       'No compound boundary or pending-protocol API, scheduling or timing.'))
+
+
 def region_composition_report(result):
     def walk(node):
         yield node
         for _, child in node.children:
             yield from walk(child)
     nodes = tuple(walk(result.root))
-    diagnostics = tuple(dict.fromkeys((*result.diagnostics,
-        *(d for node in nodes for d in node.diagnostics))))
-    assumptions = tuple(dict.fromkeys(a for node in nodes for a in node.assumptions))
-    relations = tuple(dict.fromkeys(e for node in nodes for e in node.relations))
-    layout = result.layout
+    local = region_segments_report(result.analysis)
+    assembly = tuple(dict.fromkeys((*result.diagnostics, *(d for n in nodes for d in n.diagnostics))))
+    # B findings retain their stage identity; C does not reinterpret them.
+    diagnostics = [*local['diagnostics'], *fact(assembly)]
     inherited = sum(len((n.inherited or {}).get('findings', ())) for n in nodes)
     deferred = sum(n.kind == 'deferred' for n in nodes)
-    unknown = len(set(e for n in nodes for e in n.boundary.unknown_effects))
-    p1_findings = len(layout.pipeline_analysis.execution.diagnostics)
-    p2_assumptions = sum(t.disposition == 'assumed' for n in nodes
-                         for t in (n.inherited or {}).get('treatments', ()))
+    p1_findings = len(result.layout.pipeline_analysis.execution.diagnostics)
+    p2_assumptions = sum(t.disposition == 'assumed' for n in nodes for t in (n.inherited or {}).get('treatments', ()))
     p2_assumptions += sum(len((n.inherited or {}).get('relation_assumptions', ())) for n in nodes)
     completions = tuple(n.loop_completion for n in nodes if n.loop_completion is not None)
-    return fact(dict(schema='tilesight-region-composition/v1', input_identity=layout.input_identity,
-        summary=dict(stage='region-composition', execution_status='completed',
-            coverage_status='limited' if diagnostics or inherited or deferred or unknown or p1_findings else
-                            'complete_with_assumptions' if assumptions or p2_assumptions or completions else 'complete',
-            local_coverage_status='limited' if diagnostics else 'complete_with_assumptions' if assumptions or completions else 'complete',
+    limited = diagnostics or inherited or deferred or p1_findings or local['summary']['unknown_effect_count']
+    return fact(dict(schema='tilesight-region-composition/v2', input_identity=result.layout.input_identity,
+        summary=dict(local['summary'], stage='region-composition',
+            coverage_status='limited' if limited else 'complete_with_assumptions' if local['assumptions'] or completions or p2_assumptions else 'complete',
+            local_coverage_status=local['summary']['local_coverage_status'],
+            assembly_status='limited' if assembly or deferred else 'complete',
+            assembly_diagnostic_count=len(assembly), diagnostic_count=len(diagnostics),
             loop_completion_assumption_count=len(completions),
-            loop_closed_protocol_count=sum(len(c['closed_protocols']) for c in completions),
             inherited_requirement_count=inherited, inherited_assumption_count=p2_assumptions,
-            unknown_effect_count=unknown,
-            segment_count=len(result.segments), region_count=len(nodes), relation_count=len(relations),
-            diagnostic_count=len(diagnostics), assumption_count=len(assumptions),
-            consumed_instance_count=len(result.consumed_instances),
-            deferred_region_count=deferred,
-            analyzed_loop_count=len(layout.pipeline_analysis.plans),
-            outer_loop_count=sum(n.kind == 'outer_loop' for n in nodes),
-            program_emission='not_run', latency='not_run'),
-        tree=result.root, segments=result.segments, relations=relations,
-        consumed_instances=result.consumed_instances, diagnostics=diagnostics, assumptions=assumptions,
-        loop_completion_assumptions=completions,
-        inherited_context=dict(p1_diagnostics=layout.pipeline_analysis.execution.diagnostics,
-                               p2_deferred_scopes=layout.pipeline_analysis.deferred_scopes),
-        event_convention='Loop region start denotes body entry after separately owned header instances; '
-                         'P3 independently assumes all executed body operations complete at loop.done; P2 facts remain unchanged.',
-        interpretation='Single-execution segment relations and hierarchical boundary composition. '
-            'Backend serial projections and loop completion are modeling rules, not observed synchronization. '
-            'Asynchronous effects outside a completed loop body remain explicit. '
-            'No Program emission, resource/timing binding or latency evaluation.'))
+            region_count=len(nodes), deferred_region_count=deferred,
+            analyzed_loop_count=len(result.layout.pipeline_analysis.plans),
+            outer_loop_count=sum(n.kind == 'outer_loop' for n in nodes)),
+        tree=result.root, segment_stage_ref='region_segments',
+        consumed_instances=result.analysis.consumed_instances,
+        diagnostics=diagnostics, assembly_diagnostics=assembly, local_diagnostics=local['diagnostics'],
+        assumptions=local['assumptions'], loop_completion_assumptions=completions,
+        inherited_context=local['inherited_context'],
+        interpretation='P3-C preserves Sequence/Loop/group structure and references B/P2 products. '
+            'Ordered siblings complete before the next item; parallel groups remain groups. '
+            'No cross-region dependency or protocol inference; no Program emission or latency.'))
 
 
 def region_layout_report(layout):

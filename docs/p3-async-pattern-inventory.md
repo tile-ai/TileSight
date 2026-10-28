@@ -1,5 +1,10 @@
 # P3 asynchronous submission and completion patterns
 
+Current scope: [P3-A/B/C](p3-staged-composition-design.md). Protocol interpretation
+belongs to B's single-execution units. C uses ordered completion of whole nodes;
+the historical cross-region transfer proposal below is retired. This inventory
+remains useful for local protocol coverage, not for designing another C solver.
+
 Status: source-based inventory, 2026-10-27. No P3 protocol implementation or
 native protocol probes have run for this inventory. This is a bounded checklist
 for [P3 boundary composition](region-composition-plan.md), not a new queue parser.

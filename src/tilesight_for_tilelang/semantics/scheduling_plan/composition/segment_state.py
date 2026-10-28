@@ -1,11 +1,17 @@
 """Independent P3 zero-distance state. No P2 inference or graph searches."""
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from ...dependency_pass.geometry import subtract
 from ..access_regions.geometry import intersect_regions, subtract_region
 from ..conservative.contracts import MemoryRelation, IssueRelation
 from ..conservative.policy import decide_dependency
-from .contracts import Boundary, Relation
+from .contracts import Relation
+
+
+@dataclass(frozen=True)
+class _LocalEffects:
+    incoming_reads: tuple = ()
+    outgoing_writes: tuple = ()
 
 
 def unique(values):
@@ -53,8 +59,7 @@ class SegmentState:
         decision = decide_dependency(MemoryRelation(common.status == 'exact', before.definite,
             after.definite, common.reason or 'region overlap in established source order'))
         assumed = decision.interpretation == 'conservative'
-        self.add(before.endpoint, after.endpoint, kind, conservative=assumed, reason=decision.reason,
-                 basis='modeled_boundary_requirement' if before.domain or after.domain else 'source_requirement')
+        self.add(before.endpoint, after.endpoint, kind, conservative=assumed, reason=decision.reason)
         if assumed:
             self.assumptions.append((before.endpoint, after.endpoint, decision.rule_id, decision.reason))
 
@@ -108,37 +113,6 @@ class SegmentState:
         self.first.extend((tuple(entries), d) for d in remaining)
         self.last = [*updated, (tuple(exits), domain)]
 
-    def consume(self, boundary):
-        # Read requirements precede the abstract child's writes. Internal writes
-        # are already accounted for by its summary, not replayed as operations.
-        old_reads, old_writes = list(self.reads), list(self.writes)
-        writers, readers = storage_index(old_writes), storage_index(old_reads)
-        for read in boundary.incoming_reads:
-            for write in related(writers, read):
-                self.relate(write, read, 'RAW')
-            self.incoming.extend(self.remaining(read, related(writers, read)))
-        for write in boundary.outgoing_writes:
-            for old in related(writers, write):
-                self.relate(old, write, 'WAW')
-            for read in related(readers, write):
-                self.relate(read, write, 'WAR')
-        self.writes = [p for old in old_writes for p in self.remaining(old, boundary.overwrites)]
-        self.reads = [p for old in old_reads for p in self.remaining(old, boundary.overwrites)]
-        self.writes.extend(boundary.outgoing_writes)
-        self.reads.extend(boundary.outstanding_reads)
-        self.overwrites.extend(boundary.overwrites)
-        # Every first participant frontier sees the same predecessor snapshot.
-        last = list(self.last)
-        merged = []
-        for entries, domain in boundary.issue_first:
-            self.last = list(last)
-            self.issue(entries, (), domain)
-            merged.extend(self.last)
-        self.last = unique(merged) if boundary.issue_first else last
-        self.last.extend(boundary.issue_last)
-        self.pending.extend(boundary.pending_protocols)
-        self.unknown.extend(boundary.unknown_effects)
-
     def join(self, branches, *, reason, base=None):
         if not branches:
             return
@@ -172,8 +146,5 @@ class SegmentState:
                         if intersect_regions(a.region, b.region, equal_symbols=self.equal_symbols).status != 'empty':
                             self.diagnostics.append((a.endpoint, b.endpoint, reason))
 
-    def boundary(self):
-        return Boundary(tuple(unique(self.incoming)), tuple(unique(self.writes)),
-                        tuple(unique(self.reads)), tuple(unique(self.overwrites)),
-                        tuple(unique(self.first)), tuple(unique(self.last)),
-                        tuple(unique(self.pending)), tuple(unique(self.unknown)))
+    def local_effects(self):
+        return _LocalEffects(tuple(unique(self.incoming)), tuple(unique(self.writes)))

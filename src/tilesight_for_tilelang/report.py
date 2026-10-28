@@ -331,23 +331,38 @@ def _stage_renderer(scope):
             'dependency': render_dependency_markdown, 'execution-structure': render_execution_structure_markdown,
             'pipeline-analysis': render_pipeline_analysis_markdown,
             'region-layout': render_region_layout_markdown,
+            'region-segments': render_region_segments_markdown,
             'region-composition': render_region_composition_markdown}[scope]
 
 
 def render_region_composition_markdown(payload):
     artifact = payload.get('region_composition') or {}
     lines = ['# Region composition report', '',
-             'P3-B analyzes single-execution segments and composes hierarchical boundaries. '
+             'P3-C assembles Sequence/Loop/group references to P2 and P3-B products. '
              'Source requirements, assumptions and backend serial projections remain distinct. '
              'Program emission and latency have not run.', '']
     for title, value in (
         ('Stage execution', payload.get('passes', {})), ('Entry or stage failure', payload.get('refusal')),
-        ('Summary', artifact.get('summary')), ('Hierarchical boundaries', artifact.get('tree')),
-        ('Segment results', artifact.get('segments', [])), ('Source relations', artifact.get('relations', [])),
+        ('Summary', artifact.get('summary')), ('Assembled structure', artifact.get('tree')),
+        ('P3-B results', payload.get('region_segments')), ('Assembly diagnostics', artifact.get('assembly_diagnostics', [])),
         ('Assumptions', artifact.get('assumptions', [])), ('Local diagnostics', artifact.get('diagnostics', [])),
         ('P3 loop completion assumptions', artifact.get('loop_completion_assumptions', [])),
         ('Inherited context', artifact.get('inherited_context', {})),
     ):
+        lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
+    return '\n'.join(lines)
+
+
+def render_region_segments_markdown(payload):
+    artifact = payload.get('region_segments') or {}
+    lines = ['# Region segment analysis report', '',
+             'P3-B local dependencies and operation references. No scheduling or timing.', '']
+    for title, value in (('Stage execution', payload.get('passes', {})),
+        ('Entry or stage failure', payload.get('refusal')), ('Summary', artifact.get('summary')),
+        ('Segment table', artifact.get('segments', {})), ('Local evaluation table', artifact.get('evaluations', {})),
+        ('Diagnostics', artifact.get('diagnostics', [])), ('Assumptions', artifact.get('assumptions', [])),
+        ('External value provenance', artifact.get('external_value_references', [])),
+        ('Inherited context', artifact.get('inherited_context', {}))):
         lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
     return '\n'.join(lines)
 
@@ -438,7 +453,7 @@ def render_execution_structure_markdown(payload):
 
 
 def render_html(payload: Dict[str, Any]) -> str:
-    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         renderer = _stage_renderer(payload['analysis_scope'])
         return ('<!doctype html><html lang="en"><meta charset="utf-8">'
                 '<title>Staged analysis report</title>'
@@ -689,7 +704,7 @@ def write_bundle(profile: Profile, directory: Any, *, perfetto: bool = True) -> 
         except (ValueError, OSError):
             pass
     payload = profile.payload()
-    structure_only = payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition')
+    structure_only = payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition')
     out = {"json": write_json(profile, target / "report.json")}
     _atomic_write(target / "report.html", render_html(payload))
     out["html"] = target / "report.html"

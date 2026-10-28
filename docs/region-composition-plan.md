@@ -1,5 +1,10 @@
 # P3 region partitioning and composition
 
+The current A/B/C contracts are defined in
+[P3 staged composition](p3-staged-composition-design.md). The compound-boundary
+P3-B design and its validation below document the superseded `ec79004` milestone;
+they do not prescribe the new C assembler.
+
 Status: P3-A and P3-B implemented, independently reviewed and validated, 2026-10-28.
 Program emission and timing binding remain separate work. This is the
 current P3 plan, replacing the earlier combined boundary-composition plan and

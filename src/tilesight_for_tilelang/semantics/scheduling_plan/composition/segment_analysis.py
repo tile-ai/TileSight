@@ -5,7 +5,7 @@ from ...operations import TILE_FAMILIES, _SYNC_CALLS, pure_value_call
 from ...call_descriptions import CALL_DESCRIPTIONS
 from ..conservative.contracts import IssueRelation
 from ..conservative.policy import decide_dependency
-from .contracts import SegmentResult
+from .contracts import OperationEndpoint, SegmentResult
 from .segment_state import SegmentState, unique
 from .protocols import apply_protocol, protocol
 
@@ -126,7 +126,7 @@ class SegmentAnalyzer:
                 self.visit(child, branch)
             state.join(branches, reason=node.kind, base=state.clone())
             if node.kind == 'participant_group':
-                boundaries = [replace(b.boundary(),
+                boundaries = [replace(b.local_effects(),
                     incoming_reads=tuple(e for e in b.incoming if e not in base.incoming),
                     outgoing_writes=tuple(e for e in b.writes if e not in base.writes)) for b in branches]
                 state.unordered_boundaries(boundaries, 'participant_branch_effect_direction_unresolved')
@@ -145,12 +145,30 @@ class SegmentAnalyzer:
         state = SegmentState(self.facts.equal_symbols)
         for _, node in segment.body:
             self.visit(node, state)
-        ids = set(segment.instance_ids)
+        return self.result(segment.segment_id, 'segment', segment.instance_ids, state)
+
+    def evaluate_local(self, owner, instance_ids, placement):
+        state = SegmentState(self.facts.equal_symbols)
+        self.statement(instance_ids, state)
+        return self.result(owner, 'evaluation', instance_ids, state, placement)
+
+    def result(self, identity, kind, instance_ids, state, placement='segment_body'):
+        ids = set(instance_ids)
         state.relations.extend(e for e in self.facts.scalar_relations if e.source in ids and e.target in ids)
         state.diagnostics.extend(d for d in self.facts.diagnostics if d[0] in ids)
-        return SegmentResult(segment.segment_id, segment.instance_ids, state.boundary(),
-            tuple(unique(state.relations)), tuple(unique(state.diagnostics)),
-            tuple(unique(state.assumptions)), tuple(r for r in self.protocols if r[0] in ids))
+        endpoints = []
+        for endpoint_id in instance_ids:
+            item = self.operations[endpoint_id]
+            instance, operation = item.instance, item.operation
+            source_id = getattr(instance, 'source_operation_id', endpoint_id)
+            issuer = getattr(operation, 'issuer', None)
+            endpoints.append(OperationEndpoint(endpoint_id, source_id, getattr(operation.site, 'source', ''),
+                operation.site.expression_path, getattr(issuer, 'issuer_ref', None), item.domain,
+                item.active, source_id, getattr(instance, 'bindings', ()),
+                getattr(instance, 'cost_weight', (1, 1)), getattr(instance, 'aggregation_ref', None)))
+        return SegmentResult(identity, kind, instance_ids, tuple(endpoints),
+            tuple(unique(state.relations)), tuple(unique(state.diagnostics)), tuple(unique(state.assumptions)),
+            tuple(r for r in self.protocols if r[0] in ids), tuple(unique(state.unknown)), placement)
 
 
 def analyze_segment(segment, facts):

@@ -59,6 +59,7 @@ class Profile:
     execution_structure_report: Optional[Dict[str, Any]] = None
     pipeline_analysis_report: Optional[Dict[str, Any]] = None
     region_layout_report: Optional[Dict[str, Any]] = None
+    region_segments_report: Optional[Dict[str, Any]] = None
     region_composition_report: Optional[Dict[str, Any]] = None
     stage_results: Dict[str, Any] = field(default_factory=dict)
 
@@ -73,11 +74,11 @@ class Profile:
                                "refusal": self.refusal, "notes": list(self.notes)}
         out["analysis_progress"] = self.progress.payload()
         out["source_coverage"] = source_coverage(self)
-        if self.stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+        if self.stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
             out['analysis_scope'] = self.stop_after
             out['passes'] = fact(self.stage_results)
             reason = 'requested_stage_stop' if self.structure_report is not None and self.status == 'complete' else 'upstream_not_completed'
-            for stage in ('entry', 'capture', 'structure', 'selection', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition', 'workload', 'aggregation', 'semantics', 'dependencies', 'program', 'analysis'):
+            for stage in ('entry', 'capture', 'structure', 'selection', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition', 'workload', 'aggregation', 'semantics', 'dependencies', 'program', 'analysis'):
                 out['passes'].setdefault(stage, {'execution_status': 'not_run', 'reason': reason})
             out['structure'] = fact(self.structure_report)
             if self.selection_report is not None:
@@ -86,12 +87,14 @@ class Profile:
                 out['workload'] = fact(self.workload_report)
             if self.stop_after == 'dependency':
                 out['dependency'] = fact(self.dependency_report)
-            if self.stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+            if self.stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
                 out['execution_structure'] = fact(self.execution_structure_report)
-            if self.stop_after in ('pipeline-analysis', 'region-layout', 'region-composition'):
+            if self.stop_after in ('pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
                 out['pipeline_analysis'] = fact(self.pipeline_analysis_report)
-            if self.stop_after in ('region-layout', 'region-composition'):
+            if self.stop_after in ('region-layout', 'region-segments', 'region-composition'):
                 out['region_layout'] = fact(self.region_layout_report)
+            if self.stop_after in ('region-segments', 'region-composition'):
+                out['region_segments'] = fact(self.region_segments_report)
             if self.stop_after == 'region-composition':
                 out['region_composition'] = fact(self.region_composition_report)
         if self.capture is not None:
@@ -282,14 +285,14 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     residency_override: Optional[int] = None,
                     prim_func: Any = None, stop_after: Optional[str] = None,
                     pipeline_inner_loop_mode: Optional[str] = None) -> Profile:
-    if stop_after not in (None, 'structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
-        raise ValueError('stop_after must be None, structure, selection, workload, dependency, execution-structure, pipeline-analysis, region-layout or region-composition')
+    if stop_after not in (None, 'structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
+        raise ValueError('stop_after must be None, structure, selection, workload, dependency, execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if pipeline_inner_loop_mode not in (None, 'full', 'cap16'):
         raise ValueError('pipeline_inner_loop_mode must be full or cap16')
-    if pipeline_inner_loop_mode is not None and stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
-        raise ValueError('pipeline_inner_loop_mode currently requires stop_after=execution-structure, pipeline-analysis, region-layout or region-composition')
+    if pipeline_inner_loop_mode is not None and stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
+        raise ValueError('pipeline_inner_loop_mode currently requires stop_after=execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     profile = Profile("refused", _request(kernel), arch_name=arch, arch_profile=arch_profile)
-    if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+    if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         profile.request['pipeline_inner_loop_mode'] = pipeline_inner_loop_mode or 'cap16'
     profile.stop_after = stop_after
     stage_started = time.perf_counter()
@@ -314,7 +317,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
         enter('capture')
         profile.capture = capture(prim_func, target_arch=kernel.target_arch, pass_configs=configs)
         bindings = dict(kernel.bindings)
-        if stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+        if stop_after in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
             from .semantics.context import input_context
             from .semantics.structure import extract_structure
             from .semantics.structure_pass import normalize_structure, structure_report, syntax_report, STRUCTURE_SCHEMA_VERSION
@@ -346,7 +349,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 profile.stage_results['selection'].update(execution_status='completed',
                     coverage_status=selected['summary']['coverage_status'],
                     elapsed_seconds=time.perf_counter() - stage_started)
-            if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+            if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
                 enter('execution-structure')
                 from .semantics.scheduling_plan import normalize_execution_structure, execution_structure_report
                 execution = normalize_execution_structure(result, inner_loop_mode=pipeline_inner_loop_mode or 'cap16')
@@ -358,7 +361,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 profile.stage_results['execution-structure'].update(execution_status='completed',
                     coverage_status=profile.execution_structure_report['summary']['coverage_status'],
                     elapsed_seconds=time.perf_counter() - stage_started)
-            if stop_after in ('pipeline-analysis', 'region-layout', 'region-composition'):
+            if stop_after in ('pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
                 enter('pipeline-analysis')
                 from .semantics.scheduling_plan import analyze_pipeline_scopes, pipeline_analysis_report
                 pipeline_result = analyze_pipeline_scopes(execution)
@@ -369,7 +372,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                     coverage_status=profile.pipeline_analysis_report['summary']['coverage_status'],
                     relation_analysis=profile.pipeline_analysis_report['summary']['relation_analysis'],
                     elapsed_seconds=time.perf_counter() - stage_started)
-            if stop_after in ('region-layout', 'region-composition'):
+            if stop_after in ('region-layout', 'region-segments', 'region-composition'):
                 enter('region-layout')
                 from .semantics.scheduling_plan.composition import partition_regions, region_layout_report
                 region_layout = partition_regions(pipeline_result)
@@ -383,12 +386,20 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 profile.stage_results['region-layout'].update(execution_status='completed',
                     coverage_status=profile.region_layout_report['summary']['coverage_status'],
                     elapsed_seconds=time.perf_counter() - stage_started)
+            if stop_after in ('region-segments', 'region-composition'):
+                enter('region-segments')
+                from .semantics.scheduling_plan.composition import analyze_segments, region_segments_report
+                segment_result = analyze_segments(region_layout)
+                profile.region_segments_report = region_segments_report(segment_result)
+                profile.region_segments_report['inherited_context'].update(**profile.region_layout_report['inherited_context'])
+                profile.stage_results['region-segments'].update(execution_status='completed',
+                    coverage_status=profile.region_segments_report['summary']['coverage_status'],
+                    elapsed_seconds=time.perf_counter() - stage_started)
             if stop_after == 'region-composition':
                 enter('region-composition')
-                from .semantics.scheduling_plan.composition import compose_regions, region_composition_report
-                profile.region_composition_report = region_composition_report(compose_regions(region_layout))
-                profile.region_composition_report['inherited_context'].update(
-                    **profile.region_layout_report['inherited_context'])
+                from .semantics.scheduling_plan.composition import assemble_regions, region_composition_report
+                profile.region_composition_report = region_composition_report(assemble_regions(region_layout, segment_result))
+                profile.region_composition_report['inherited_context'].update(**profile.region_layout_report['inherited_context'])
                 profile.stage_results['region-composition'].update(execution_status='completed',
                     coverage_status=profile.region_composition_report['summary']['coverage_status'],
                     elapsed_seconds=time.perf_counter() - stage_started)

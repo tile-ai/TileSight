@@ -49,18 +49,18 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
     for obj, attr in ((api,'translate'), (api.backend,'load'), (workload,'extract_operation_work'),
                       (dependency_pass,'analyze_dependencies')):
         monkeypatch.setattr(obj, attr, forbidden)
-    compose, partition = composition.compose_regions, composition.partition_regions
+    compose, partition = composition.assemble_regions, composition.partition_regions
     observed = []
     def layout(value):
         output = partition(value); observed.append(output); return output
-    def consume(value):
+    def consume(value, segment_result):
         assert len(observed) == 1 and value is observed[0]
         if fail: raise RuntimeError('injected composition failure')
         monkeypatch.setattr(scheduling_plan, 'analyze_pipeline_scopes', forbidden)
         monkeypatch.setattr(pipeline_relations, 'analyze_same_round', forbidden)
-        return compose(value)
+        return compose(value, segment_result)
     monkeypatch.setattr(composition, 'partition_regions', layout)
-    monkeypatch.setattr(composition, 'compose_regions', consume)
+    monkeypatch.setattr(composition, 'assemble_regions', consume)
     profile = api.profile_primfunc(prim, stop_after='region-composition')
     payload = profile.payload()
     assert payload['passes']['region-layout']['execution_status'] == 'completed'
@@ -73,7 +73,9 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
             yield n
             for _, child in n['children']: yield from walk(child)
         outer = next(n for n in walk(report['tree']) if n['kind'] == 'outer_loop')
-        assert any(e['kind'] == 'RAW' for n in walk(outer) for e in n['relations']), outer
+        assert outer['ordering']=='serial_repetition'
+        assert payload['passes']['region-segments']['execution_status']=='completed'
+        assert payload['region_segments']['summary']['consumed_instance_count'] > 0
         bundle = write_bundle(profile, tmp_path)
         assert bundle['html'].is_file() and bundle['markdown'].is_file()
 
@@ -82,34 +84,38 @@ def test_public_composition_consumes_layout_once_and_never_reopens_solvers(monke
 def test_native_participant_loop_and_zero_trip_preserve_identity():
     from tilelang import tvm
     from test_pipeline_serial_selection import run
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, compose_regions
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, analyze_segments, assemble_regions
     t=tvm.tirx; tx,k=t.Var('tx','int32'),t.Var('k','int32'); a=t.decl_buffer((64,),'float32',scope='shared')
     stmt=t.IfThenElse(tx//32==0,t.For(k,0,0,t.ForKind.SERIAL,t.BufferStore(a,a[tx]+1,[tx])),None)
     iv=t.IterVar(tvm.ir.Range(0,64),tx,t.IterVar.ThreadIndex,'threadIdx.x')
     _,p2,_=run(t.AttrStmt(iv,'thread_extent',64,stmt))
-    result=compose_regions(partition_regions(p2))
+    layout=partition_regions(p2)
+    b=analyze_segments(layout)
+    result=assemble_regions(layout,b)
     def walk(n):
         yield n
         for _,c in n.children: yield from walk(c)
     atomic=next(n for n in walk(result.root) if n.kind=='analyzed_loop')
-    assert not atomic.boundary.outgoing_writes
-    assert not result.root.boundary.outgoing_writes
+    assert atomic.loop_domain['resolved']['trip_count']==0
+    assert atomic.loop_completion is None
 
 
 @needs_tilelang
 def test_native_scalar_index_use_is_a_completion_dependency():
     from tilelang import tvm
     from test_pipeline_serial_selection import run
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, compose_regions
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, analyze_segments, assemble_regions
     t=tvm.tirx; idx=t.Var('idx','int32'); a=t.decl_buffer((16,),'int32',scope='shared')
     stmt=t.SeqStmt([t.Bind(idx,t.call_extern('int32','unknown_index')),t.BufferStore(a,1,[idx])])
     _,p2,_=run(stmt)
-    result=compose_regions(partition_regions(p2))
+    layout=partition_regions(p2)
+    b=analyze_segments(layout)
+    result=assemble_regions(layout,b)
     def walk(n):
         yield n
         for _,c in n.children: yield from walk(c)
-    assert any(e.kind=='scalar_value' and e.source_event=='done' for n in walk(result.root) for e in n.relations)
-    assert any(d[-1]=='operation_effects_uninterpreted' for n in walk(result.root) for d in n.diagnostics)
+    assert any(e.kind=='scalar_value' and e.source_event=='done' for u in b.segments.values() for e in u.dependencies)
+    assert any(d[-1]=='operation_effects_uninterpreted' for u in b.segments.values() for d in u.diagnostics)
 
 
 @needs_tilelang
@@ -120,7 +126,7 @@ def test_p3_completion_policy_does_not_change_p2_protocol_or_diagnostic_products
     from tilelang import tvm
     from test_pipeline_serial_selection import run
     from tilesight_for_tilelang.semantics.scheduling_plan import pipeline_analysis_report
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, compose_regions, region_composition_report
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, analyze_segments, assemble_regions, region_composition_report
     t=tvm.tirx; k=t.Var('k','int32')
     stmt=t.For(k,0,3,t.ForKind.SERIAL,t.Evaluate(t.call_intrin('handle','tirx.ptx_commit_group')))
     _,p2,_=run(stmt)
@@ -130,13 +136,34 @@ def test_p3_completion_policy_does_not_change_p2_protocol_or_diagnostic_products
         p2=replace(p2,plans=(replace(plan,same_round=replace(plan.same_round,
                    diagnostics=(*plan.same_round.diagnostics,finding))),))
     before=json.dumps(pipeline_analysis_report(p2),sort_keys=True)
-    result=compose_regions(partition_regions(p2))
+    layout=partition_regions(p2)
+    b=analyze_segments(layout)
+    result=assemble_regions(layout,b)
     assert json.dumps(pipeline_analysis_report(p2),sort_keys=True)==before
     report=region_composition_report(result)
     assert report['summary']['loop_completion_assumption_count']==1
-    assert report['summary']['loop_closed_protocol_count']>0
-    assert not result.root.boundary.pending_protocols
+    assert not hasattr(result.root,'boundary')
+    assert result.root.p2_ref==p2.plans[0].scope_id
     assert not any(d[-1]=='whole_loop_protocol_transfer_pending' for d in report['diagnostics'])
     if with_gap:
         assert finding in result.root.inherited['findings']
         assert report['summary']['coverage_status']=='limited'
+
+
+@needs_tilelang
+def test_b_stop_writes_reports_without_c(monkeypatch,tmp_path):
+    from tilelang import tvm
+    from tilesight_for_tilelang.capture import Capture,DeviceFacts
+    from tilesight_for_tilelang.semantics.scheduling_plan import composition
+    t=tvm.tirx;a=t.decl_buffer((1,),'float32');prim=t.PrimFunc([],t.BufferStore(a,1.,[0]))
+    monkeypatch.setattr(api,'capture',lambda *a,**kw:Capture(prim,DeviceFacts('test',(1,1,1),(32,1,1),0,()),'sm_90a',(),()))
+    def forbidden(*a,**kw):raise AssertionError('B invoked C')
+    monkeypatch.setattr(composition,'assemble_regions',forbidden)
+    profile=api.profile_primfunc(prim,stop_after='region-segments')
+    payload=profile.payload()
+    assert payload['passes']['region-segments']['execution_status']=='completed'
+    assert payload['passes']['region-composition']['execution_status']=='not_run'
+    assert payload['region_segments']['schema']=='tilesight-region-segments/v1'
+    bundle=write_bundle(profile,tmp_path)
+    assert 'Region segment analysis report' in bundle['markdown'].read_text()
+    assert 'perfetto' not in bundle
