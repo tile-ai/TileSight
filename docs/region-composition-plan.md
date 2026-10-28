@@ -87,6 +87,14 @@ A segment is a candidate for a single-execution backend Pipeline and has no
 iteration axis. Partitioning does not establish inter-region independence or
 asynchronous completion.
 
+A loop-free region with no registered operation instances stays an `empty`
+structural node and produces no SegmentInput. Its source, roles and context are
+retained; inherited findings still apply. This is not a proof that unresolved
+source semantics have no effect. Empty children inside a nonempty segment remain
+in its grouped body. Predicate evaluations and explicit synchronization with
+registered instances remain eligible regardless of memory-access count. Loops,
+deferred regions and inactive boundaries are never collapsed by this rule.
+
 ```text
 source / P1                         P3-A layout
 prepare                            Segment S0
@@ -171,7 +179,7 @@ compose_regions(layout: RegionLayout) -> CompositionResult
 | Product | Main fields |
 | --- | --- |
 | RegionLayout | input identity, root tree, segments, P2 references, ownership, diagnostics |
-| RegionNode | identity, sequence/group/outer_loop/analyzed_loop/segment/deferred/inactive kind, upstream kind, child roles, domain/reference, local evaluation placement |
+| RegionNode | identity, sequence/group/outer_loop/analyzed_loop/segment/empty/deferred/inactive kind, upstream kind, child roles, domain/reference, local evaluation placement |
 | SegmentInput | identity, loop-free grouped body, instance/semantic facts, outer coordinate environment |
 | SegmentResult | local event relations, boundary effects, assumptions, unresolved requirements |
 | CompositionResult | layout reference, segment results, recursive summaries, inter-item relations, diagnostics |
@@ -285,3 +293,25 @@ Full artifacts remain at
 `audit.json`, `frozen-source-hashes.json`, `acceptance-state.json`,
 `examples-check/`, `elementwise/`, and `scan/coverage.{json,csv,md}` with per-case
 reports. The next checkpoint is review of P3-B using this layout inventory.
+
+### Empty-region refinement
+
+A subsequent spot check found 42 zero-instance segments in 16 catalog cases:
+35 empty participant `else` arms and seven empty guarded `else` arms. They are
+now retained as `empty` structure nodes rather than Pipeline candidates.
+Nonempty predicate and synchronization segments are unchanged.
+
+The refinement passed independent plan/code review and 26 native targeted tests.
+All 16 affected cases were rerun (60.61 s), producing 94 nonempty segments and
+42 empty regions. Their 1,946 instance owners, 85 P2 loop references, nonempty
+segment contents, source placement and P2 summaries matched the prior run.
+The four primary examples and pipelined GEMM also reproduced their stage layouts.
+No new layout diagnostics or report failures occurred. The full 273-case scan
+above was not repeated for this local refinement; the affected-case comparison
+accounts for all 42 removed candidates from that scan.
+
+Comparison ignores only the serialization order of the set-valued
+`protected_variables` field, retaining every member. Segment identities may be
+renumbered; contents and execution placement are compared instead of numeric
+labels. Full results and frozen source hashes are retained at
+`/data/home/ang.gao/development/region-empty-20261028-r1` on `tileops-jp`.

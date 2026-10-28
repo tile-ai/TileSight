@@ -49,6 +49,7 @@ def region_layout_report(layout):
         summary=dict(stage='region-layout', execution_status='completed',
                      coverage_status='limited' if layout.diagnostics else 'complete',
                      node_kinds=dict(kinds), segment_count=len(layout.segments),
+                     empty_region_count=kinds['empty'],
                      analyzed_loop_count=len(analysis.plans), outer_loop_count=kinds['outer_loop'],
                      deferred_region_count=kinds['deferred'], instance_count=len(analysis.execution.instances),
                      ownership_count=len(placements), diagnostic_count=len(layout.diagnostics),
@@ -64,4 +65,4 @@ def region_layout_report(layout):
         ownership=placements, diagnostics=layout.diagnostics,
         inherited_context=dict(p1_diagnostics=fact(analysis.execution.diagnostics),
                                p2_deferred_scopes=fact(analysis.deferred_scopes)),
-        interpretation='Layout completion confirms structural ownership only; upstream findings and deferred WS remain visible.'))
+        interpretation='Layout completion confirms structural ownership only; upstream findings and deferred WS remain visible. Empty regions have no registered instances; they are not a proof of zero runtime effects.'))

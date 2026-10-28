@@ -100,3 +100,35 @@ def test_transparent_nested_sequence_does_not_split_maximal_segments():
     assert [s.instance_ids for s in result.segments] == [('a', 'b'), ('c', 'd')]
     assert [r for r, _ in result.segments[0].body] == ['0', '1/0']
     assert len(result.ownership) == 5
+
+
+def test_empty_tree_preserves_structure_without_pipeline_candidate():
+    root = node('root', 'participant_group', (('then', node('yes')), ('else', node('no'))))
+    result = partition_regions(analysis(root))
+    assert result.root.kind == 'empty' and result.root.source_node is root
+    assert [role for role, _ in result.root.children] == ['then', 'else']
+    assert not result.segments and not result.ownership
+
+
+def test_empty_run_keeps_all_sources_and_nonempty_run_keeps_empty_children():
+    loop = node('loop', 'serial_loop', (('body', node('work', ops=('work',))),))
+    root = node('root', 'sequence', (('0', node('a')), ('1', node('b')), ('2', loop),
+                                   ('3', node('condition', ops=('compare',))), ('4', node('gap')),
+                                   ('5', node('sync', ops=('barrier',)))))
+    result = partition_regions(analysis(root, (loop,)))
+    assert [c.kind for _, c in result.root.children] == ['empty', 'analyzed_loop', 'segment']
+    empty = result.root.children[0][1]
+    assert [(r, c.source_node.node_id) for r, c in empty.children] == [('0', 'a'), ('1', 'b')]
+    segment, = result.segments
+    assert segment.instance_ids == ('compare', 'barrier')
+    assert [c.node_id for _, c in segment.body] == ['condition', 'gap', 'sync']
+    assert len({n.region_id for n in walk(result.root)}) == len(list(walk(result.root)))
+
+
+@pytest.mark.parametrize('kind, expected', [('serial_loop', 'outer_loop'),
+    ('deferred_region', 'deferred'), ('excluded', 'inactive')])
+def test_no_instance_does_not_erase_execution_boundaries(kind, expected):
+    root = node('boundary', kind)
+    result = partition_regions(analysis(root))
+    assert result.root.kind == expected
+    assert not result.segments

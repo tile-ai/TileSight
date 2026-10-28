@@ -50,7 +50,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -95,7 +95,8 @@ def write_csv(results, path: Path) -> None:
                              (r.get('region_layout') or {}).get('outer_loop_count', 0),
                              (r.get('region_layout') or {}).get('deferred_region_count', 0),
                              (r.get('region_layout') or {}).get('ownership_count', 0),
-                             (r.get('region_layout') or {}).get('diagnostic_count', 0)))
+                             (r.get('region_layout') or {}).get('diagnostic_count', 0),
+                             (r.get('region_layout') or {}).get('empty_region_count', 0)))
 
 
 def find_case(case_id: str):

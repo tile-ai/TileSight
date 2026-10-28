@@ -21,7 +21,7 @@ def test_scan_reports_deferred_and_inherited_separately(tmp_path):
     from tools.tileops_cases.run import write_csv, coverage_summary
     row = dict(case_id='case', op='op', kernel='kernel', status='complete', report_status='completed',
                analysis_scope='region-layout', passes={'region-layout': {'execution_status': 'completed'}},
-               region_layout=project(dict(summary=dict(segment_count=2, analyzed_loop_count=1,
+               region_layout=project(dict(summary=dict(segment_count=2, empty_region_count=1, analyzed_loop_count=1,
                    outer_loop_count=1, deferred_region_count=1, instance_count=5, ownership_count=5),
                    inherited_context=dict(p1_diagnostics=[{'code': 'ws_conversion_deferred'}],
                                           p2_summary={'unresolved_requirement_count': 3}))))
@@ -35,6 +35,7 @@ def test_scan_reports_deferred_and_inherited_separately(tmp_path):
         saved = next(csv.DictReader(stream))
     assert saved['region_outcome'] == 'layout_with_deferred_regions'
     assert saved['region_segments'] == '2'
+    assert saved['region_empty_regions'] == '1'
     assert '1 / 3' in (tmp_path/'coverage.md').read_text()
 
 
@@ -117,3 +118,23 @@ def test_native_participant_container_with_two_selected_loops():
     group = next(n for n in rows(artifact['tree']) if n['source']['kind'] == 'participant_group')
     assert group['source']['context_ref'] == context_reference(groups[0].source_node.occurrence)
     assert group['source']['participation'] is not None
+
+
+@needs_tilelang
+def test_native_empty_participant_arm_has_no_segment_but_keeps_context():
+    from tilelang import tvm
+    from test_pipeline_serial_selection import run
+    from test_region_layout import walk
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions, region_layout_report
+    t=tvm.tirx; tx=t.Var('tx','int32'); k=t.Var('k','int32'); a=t.decl_buffer((64,),'float32')
+    stmt=t.IfThenElse(tx<32,t.For(k,0,0,t.ForKind.SERIAL,t.BufferStore(a,a[tx]+1,[tx])),None)
+    iv=t.IterVar(tvm.ir.Range(0,64),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    _,p2,_=run(t.AttrStmt(iv,'thread_extent',64,stmt))
+    layout=partition_regions(p2)
+    group=next(n for n in walk(layout.root) if n.source_node.kind=='participant_group')
+    assert group.children[1][0]=='else' and group.children[1][1].kind=='empty'
+    assert group.children[0][1].kind=='analyzed_loop'
+    assert group.children[0][1].source_node.original.loop.numeric_extent==0
+    report=region_layout_report(layout)
+    assert report['summary']['empty_region_count']==1
+    assert all(s.instance_ids for s in layout.segments)

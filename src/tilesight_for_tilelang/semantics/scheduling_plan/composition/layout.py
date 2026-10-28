@@ -81,9 +81,16 @@ def partition_regions(analysis):
                 and all(loop_free(child) for _, child in node.children))
 
     def segment(children, parent, axes):
-        identity = 'segment:' + str(len(segments))
         body = tuple((role, child.source_node) for role, child in children)
         ids = tuple(op for _, child in body for node in _nodes(child) for op in node.operations)
+        if not ids:
+            # Structural emptiness is not a proof of zero runtime effects.
+            # Preserve source/context/roles, but create no Pipeline candidate.
+            first = children[0][1]
+            return (replace(first, kind='empty') if len(children) == 1 else
+                    RegionNode(first.region_id + ':empty_run', 'empty', first.source_node,
+                               children=tuple(children)))
+        identity = 'segment:' + str(len(segments))
         value = SegmentInput(identity, parent, body, ids, axes)
         segments.append(value)
         claim(ids, identity, 'segment_body')
