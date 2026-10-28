@@ -230,3 +230,30 @@ inactive inner arms, unselected outer WS and unchanged ordinary selection.
 The operation inventory must retain the provenance of condition evaluation and
 distinguish local per-invocation work from inactive execution; no cost may silently
 disappear due to changing the representation of a condition.
+
+### Selection implementation and validation
+
+Only scope anchors are transported. Their correspondence uses source identity,
+physical participation domains and enclosing temporal-epoch provenance. The
+single structure ownership builder refreshes all roles inside those authoritative
+boundaries; it never transports old role lists by source-only matching. An
+ambiguous origin is recorded locally instead of overwriting a template.
+
+Inactive projection preserves normalized structure and declaration domains while
+setting effective participation empty. It clears old evaluated values and query
+references, and marks retained expressions `inactive_retained`. Role reports
+separate declaration participation from active participation. Internal WS
+conditions retain their value-use sites but do not receive ordinary first-arm
+choices. The selection report schema is now version 4.
+
+Native validation: 79 tests passed in 46.40 s, including disjoint occurrences of
+one source arm, repeated source scopes, partial role resolution, zero-trip loops,
+whole inactive WS scopes, ordinary selection and the four example stage reports.
+The staged four-example comparison preserves all existing source work records
+and both existing latency results. GQA additionally retains 100 inactive source
+records; all 205 preexisting records are unchanged. Validation admits additions
+only when the selected tree proves their contexts empty. Results are in
+`/data/home/ang.gao/development/ws-stages-20261028/selection-examples/`.
+Independent code re-review passed. Scope provenance, role refresh, inactive
+participation, query clearing and report identity have no remaining blockers.
+The workload pass may proceed.

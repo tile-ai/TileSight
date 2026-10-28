@@ -25,6 +25,7 @@ class _Frame:
     empty: bool = False
     scenario_domain: str = 'root'
     participation_reasons: tuple = ()
+    preserve_ws: bool = False
 
 
 def _effective(frame):
@@ -77,18 +78,36 @@ def normalize_context(tree, context=None, *, queries=None):
             diagnostics=(reason,), status='unknown_context')
 
     def inactive(node, frame, occurrence):
+        if selecting and frame.preserve_ws:
+            session.register(occurrence, frame.scenario_domain, node.source)
+        loop = None
+        if frame.preserve_ws and node.kind == 'loop':
+            # Keep dead loop syntax without querying runtime data in its header.
+            variable = node.attribute('loop_var')
+            loop = LoopDomain(node.source, variable,
+                ScopedExpr(node.attribute('min'), None, node.source, status='inactive_retained'),
+                ScopedExpr(node.attribute('extent'), None, node.source, status='inactive_retained'),
+                'parallel_element' if node.attribute('kind') == t.ForKind.PARALLEL else 'temporal')
         return ContextNode(node.kind, node.source, occurrence, _snapshot(node.source, frame),
             tuple((role, inactive(child, frame, occurrence + (index,)))
-                  for index, (role, child) in enumerate(node.children)), syntax=node, status='inactive')
+                  for index, (role, child) in enumerate(node.children)), syntax=node, loop=loop, status='inactive')
 
     def visit(node, frame, occurrence):
+        if selecting and (node.source in session.ws_boundaries or frame.empty and any(
+                s.path[:len(node.source.path)] == node.source.path for s in session.ws_boundaries)):
+            frame = replace(frame, preserve_ws=True)
         if selecting:
             session.register(occurrence, frame.scenario_domain, node.source)
         if frame.empty:
-            if selecting:
+            if selecting and not frame.preserve_ws:
                 session.exclude(node, occurrence, 'inactive_domain')
                 return ContextNode('identity', node.source, occurrence, _snapshot(node.source, frame),
                                    syntax=node, status='inactive')
+            if selecting and frame.preserve_ws:
+                from .ws_structure.inactive import project_inactive
+                retained = project_inactive(node, occurrence, _snapshot(node.source, frame), session, frame.scenario_domain)
+                if retained is not None:
+                    return retained
             return inactive(node, frame, occurrence)
         try:
             return handle(node, frame, occurrence)
@@ -179,7 +198,7 @@ def normalize_context(tree, context=None, *, queries=None):
             branch = BranchFact(condition, classify_branch_expression(condition, frame.axes))
             diagnostics.extend(condition.diagnostics)
             if selecting:
-                arm = session.select(node, condition, frame, occurrence)
+                arm = ('preserve_domain' if frame.preserve_ws else session.select(node, condition, frame, occurrence))
                 evaluation = session.condition_node(node, frame, occurrence + (0,), _snapshot(node.source, frame))
                 if arm != 'preserve_domain':
                     children.append(('condition', evaluation))
@@ -205,7 +224,8 @@ def normalize_context(tree, context=None, *, queries=None):
                     original=t.Not(condition.original),
                     value=None if condition.value is None else t.Not(condition.value))
                 split = (partition(_effective(frame), guard.value)
-                         if guard.value is not None and kind != 'execution_group' else None)
+                         if guard.value is not None and (kind != 'execution_group'
+                             or frame.preserve_ws and condition.integer_value is not None) else None)
                 domains = split.domains if split is not None and split.complete else ()
                 arms = ([replace(frame, engine=q.expression_context, empty=q.empty) for q in domains]
                         if domains else [replace(frame, engine=frame.engine.fork(),

@@ -25,14 +25,18 @@ def normalize_structure(tree, context=None):
     return assemble_structure(tree, root, queries.finish())
 
 
-def assemble_structure(tree, root, query_log, *, excluded_sources=()):
+def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=None):
     """Rebuild inventories from one contextual tree and its own query view."""
     from .participant_domains import capture_participants
     root = capture_participants(root)
     from .ws_structure import annotate_ws
     issuers = bind_issuers(root)
     operations = describe_operations(root, query_log.index)
-    root = annotate_ws(root, operations, issuers)
+    if ws_origin is None:
+        root = annotate_ws(root, operations, issuers)
+    else:
+        from .ws_structure.rebinding import rebind_ws
+        root = rebind_ws(root, operations, issuers, ws_origin)
     issues, partitions, retained = [], [], []
 
     def visit(node, ws_scope=None):
@@ -150,6 +154,8 @@ def structure_report(result):
             issuer_ref=issuers[node.occurrence].issuer_ref if node.occurrence in issuers else None,
             issuer_status=issuers[node.occurrence].status if node.occurrence in issuers else 'not_analyzed',
             participants=participant_report(ctx.participants) if ctx.participants is not None else None,
+            declared_participants=participant_report(node.declaration_participants)
+                                  if node.declaration_participants is not None else None,
             context_status=(node.status if node.status != 'interpreted' else
                             'limited' if node.diagnostics or ctx.diagnostics else 'resolved'),
             empty=ctx.empty,

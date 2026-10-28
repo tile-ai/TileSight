@@ -10,6 +10,7 @@ class WSRole:
     loop_refs: tuple
     operation_refs: tuple
     issuer_refs: tuple
+    activation: str = 'active'
 
 
 @dataclass(frozen=True)
@@ -31,3 +32,4 @@ class WSNode:
     synchronization_refs: tuple
     barrier_references: tuple[BarrierReference, ...]
     issues: tuple = ()
+    origin_scope_refs: tuple = ()

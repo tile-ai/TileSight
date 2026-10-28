@@ -20,6 +20,8 @@ def main():
     from tilesight_for_tilelang.staged import profile_staged_request
     from tilesight_for_tilelang.semantics.structure_pass import structure_report
     from tilesight_for_tilelang.semantics.branch_selection import branch_selection_report
+    from tilesight_for_tilelang.semantics.structure_pass import walk_structure
+    from tilesight_for_tilelang.semantics.value_binding import operation_identity
     from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
     args.output_dir.mkdir(parents=True, exist_ok=True)
     summaries = {}
@@ -44,6 +46,10 @@ def main():
                 (output / (stage + '.json')).write_text(json.dumps(report(products[stage]), indent=2))
         summary = dict(status=payload['status'], failure=payload['failure'], estimate=payload['estimate'],
                        workload=profile.work_report, seconds=round(time.monotonic()-start, 3))
+        selected = products.get('selection')
+        inactive = {n.occurrence for n in walk_structure(selected.normalized_root) if n.context.empty} if selected else set()
+        summary['inactive_work_ids'] = sorted(operation_identity(s) for s in selected.operation_sites
+                                               if s.occurrence in inactive) if selected else []
         if args.baseline:
             old = json.loads((args.baseline / 'summary.json').read_text())[name]
             # Pending WS at baseline must not turn into failed execution;
@@ -51,7 +57,15 @@ def main():
             assert summary['failure'] == old['failure'], (name, summary['failure'])
             if old['status'] == 'complete':
                 assert summary['status'] == 'complete' and summary['estimate'] == old['estimate'], name
-            assert summary['workload'] == old['workload'], (name, 'source work changed')
+            before = {o['source_id']: o for o in old['workload']['operations']}
+            after = {o['source_id']: o for o in summary['workload']['operations']}
+            assert before.keys() <= after.keys(), (name, 'source work removed')
+            assert all(before[k] == after[k] for k in before), (name, 'existing source work changed')
+            additions = after.keys() - before.keys()
+            assert additions <= set(summary['inactive_work_ids']), (name, 'new active source work')
+            assert {k:v for k,v in summary['workload'].items() if k != 'operations'} == {
+                k:v for k,v in old['workload'].items() if k != 'operations'}, (name, 'inherited work findings changed')
+            summary['comparison'] = dict(existing_work_unchanged=len(before), new_inactive_records=len(additions))
         summaries[name] = summary
         (args.output_dir / 'summary.json').write_text(json.dumps(summaries, indent=2))
         print(name, summary['status'], summary['estimate'], summary['seconds'], flush=True)

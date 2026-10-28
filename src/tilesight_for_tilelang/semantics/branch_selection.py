@@ -27,6 +27,8 @@ class SelectionQueries(StructureQuerySession):
         self.exclusions = []
         self.projection = {}
         self.coordinates = {c.symbol_id: c for c in self.index.coordinates}
+        self.ws_boundaries = frozenset(n.source for n in walk_structure(structure.normalized_root) if n.ws is not None)
+        self.original_nodes = tuple(walk_structure(structure.normalized_root))
         # A condition evaluation leaf aliases the SAME use/reference identities.
         aliases = tuple(replace(u, operand='value') for u in self.index.uses if u.operand == 'condition')
         self.index = replace(self.index, uses=self.index.uses + aliases)
@@ -133,7 +135,7 @@ def select_branches(structure, *, policy='first', coordinate_bindings=()):
         context.fixed_coordinates[variable] = tvm.tirx.IntImm(variable.dtype, value)
     root = normalize_context(structure.raw_root, context, queries=session)
     product = assemble_structure(structure.raw_root, root, session.finish(),
-                                 excluded_sources=(s for s, _, _ in session.exclusions))
+                                 excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=structure)
     represented = {(n.source, n.occurrence) for n in walk_structure(root)}
     missing = tuple(StructureIssue(s, 'selected_occurrence_missing', 'unknown_context', o)
                     for o, (s, _) in session.projection.items() if (s, o) not in represented)
@@ -152,27 +154,32 @@ def branch_selection_report(result):
         raise TypeError('selection report requires SelectedStructureResult')
     report = structure_report(result)
     counts = Counter(s.basis for s in result.selections)
-    report.update(schema_version=3, policy=result.policy, scenario='selected_execution_path',
+    report.update(schema_version=4, policy=result.policy, scenario='selected_execution_path',
+        ws_policy='preserve_conditions_and_ownership_refresh_outer_context',
         original_structure_summary=structure_report(result.original)['summary'],
         selections=[dict(source=s.source.node_id, occurrence=list(s.occurrence), domain=s.domain,
                          condition_use=s.condition_use, condition=s.condition, arm=s.arm, basis=s.basis,
                          coordinate_ids=list(s.coordinate_ids), attribution_complete=s.attribution_complete,
                          attribution_reasons=list(s.attribution_reasons))
                     for s in result.selections])
+    nodes = tuple(walk_structure(result.normalized_root))
+    ws_paths = tuple(n.occurrence for n in nodes if n.ws is not None)
+    in_ws = lambda path: any(path[:len(p)] == p for p in ws_paths)
+    ordinary = tuple(n for n in nodes if not in_ws(n.occurrence))
     report['summary'].update(stage='selection', selection_count=len(result.selections),
                              choices=dict(counts), ordinary_branches_remaining=sum(
-                                 n.kind == 'branch' for n in walk_structure(result.normalized_root)))
+                                 n.kind == 'branch' for n in ordinary),
+                             preserved_ws_scope_count=len(ws_paths))
     # Overall coverage intentionally retains all findings. A thread membership
     # query or a loop-bound gap is not a failure to select a control-flow arm.
-    nodes = tuple(walk_structure(result.normalized_root))
-    structural_gaps = [i for i in result.issues if i.reason == 'selected_occurrence_missing'
+    structural_gaps = [i for i in result.issues if not in_ws(i.occurrence) and (i.reason == 'selected_occurrence_missing'
                        or i.reason.startswith('structure_not_interpreted:')
-                       or i.reason == 'enclosing_structure_unknown']
+                       or i.reason == 'enclosing_structure_unknown')]
     participation_issues = [i for i in report['summary']['issues'] if i['category'] == 'thread_participation']
     context_issues = [i for i in report['summary']['issues'] if i['category'] != 'thread_participation']
     report['summary'].update(
         control_selection_status='limited' if structural_gaps or result.missing_sources or
-            any(n.kind == 'branch' or n.branch is not None for n in nodes) else 'complete',
+            any(n.kind == 'branch' or n.branch is not None for n in ordinary) else 'complete',
         participation_status='limited' if participation_issues else 'complete',
         context_status='limited' if context_issues or result.retained_sources else 'complete',
         control_choice_count=sum(s.arm != 'preserve_domain' for s in result.selections),
@@ -187,8 +194,9 @@ def branch_selection_report(result):
                         'such numerical conditions assume the first arm without evaluating tensor values. '
                         'Loop/CTA/mixed or incompletely attributed conditions retain guarded alternatives. '
                         'This is a selected scenario, '
-                        'not a worst-case estimate. Thread/WS domains are preserved as participation '
-                        'constraints, not residual control branches. Overall coverage includes unresolved '
+                        'not a worst-case estimate. WS scopes preserve all internal conditions and inactive '
+                        'structure for WS preparation; they are not unfinished ordinary selections. '
+                        'Thread domains remain participation constraints. Overall coverage includes unresolved '
                         'participation and context; control selection is reported separately.')
     report['query_scenario'] = dict(
         coordinate_bindings=[dict(symbol_id=s, value=v) for s, v in result.coordinate_bindings],

@@ -37,6 +37,11 @@ def _disjoint(left, right):
     return left[0] == right[0] and any(b <= c or d <= a for (a, b), (c, d) in zip(left[1], right[1]))
 
 
+def declared_domain(node):
+    return (node.declaration_participants if node.context.empty and node.declaration_participants is not None
+            else node.context.participants)
+
+
 def _contains(outer, inner):
     return outer[0] == inner[0] and all(a <= c and d <= b for (a, b), (c, d) in zip(outer[1], inner[1]))
 
@@ -48,7 +53,7 @@ def _lca(left, right):
     return left[:length]
 
 
-def annotate_ws(root, operation_sites, issuers):
+def annotate_ws(root, operation_sites, issuers, *, declared_scopes=None):
     """Attach typed WS payloads without changing source identity or tree order."""
     from tilelang import tvm
     t = tvm.tirx
@@ -68,9 +73,10 @@ def annotate_ws(root, operation_sites, issuers):
 
     markers = {n.occurrence for n in nodes if n.syntax is not None
                and n.syntax.kind == 'attribute' and n.syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE}
-    scopes = {p: ('compiler_marker', set()) for p in markers}
+    scopes = ({p: ('compiler_marker', set()) for p in markers} if declared_scopes is None else
+              {p: (basis, set(domains)) for p, basis, domains in declared_scopes})
     recurrent = []
-    for node in nodes:
+    for node in nodes if declared_scopes is None else ():
         if node.loop is None or node.loop.execution != 'temporal' or node.context.empty:
             continue
         domain = _key(node.context.participants)
@@ -106,6 +112,10 @@ def annotate_ws(root, operation_sites, issuers):
         members = tuple(n for n in nodes if _within(n.occurrence, path)
                         and not any(p != path and _within(p, path) and _within(n.occurrence, p) for p in scopes))
         member_refs = {n.occurrence for n in members}
+        if declared_scopes is not None and basis != 'compiler_marker':
+            domains.update(k for n in members if n.loop is not None and n.loop.execution == 'temporal'
+                           and declared_domain(n) is not None and not declared_domain(n).full_cta
+                           and (k := _key(declared_domain(n))) is not None)
         if basis == 'compiler_marker':
             # Marker roles come from outermost participant arms, not nested
             # thread subsets; incomplete domains remain local diagnostics.
@@ -115,7 +125,7 @@ def annotate_ws(root, operation_sites, issuers):
                            and p.occurrence != node.occurrence and _within(node.occurrence, p.occurrence) for p in members):
                         continue
                     domains.update(k for _, child in node.children if (child.syntax is not None or child.children)
-                                   and (k := _key(child.context.participants)) is not None)
+                                   and (k := _key(declared_domain(child))) is not None)
         # A proper subdomain is a fragment of its enclosing physical role,
         # not an independent owner. Actual operation participation stays intact.
         domains = {d for d in domains if not any(d != parent and _contains(parent, d) for parent in domains)}
@@ -125,7 +135,7 @@ def annotate_ws(root, operation_sites, issuers):
         for domain in sorted(domains):
             matches = []
             for n in members:
-                actual = _key(n.context.participants)
+                actual = _key(declared_domain(n))
                 owners = [d for d in domains if actual is not None and _contains(d, actual)]
                 if owners == [domain] and (n.syntax is not None or n.children):
                     matches.append(n)
@@ -145,20 +155,21 @@ def annotate_ws(root, operation_sites, issuers):
                 raise ValueError('WS operation occurrence has multiple structural owners')
             owned.update(refs)
             role_members = tuple(n for n in members if any(_within(n.occurrence, f) for f in fragments))
-            role_domain = next(n.context.participants for n in members if _key(n.context.participants) == domain)
+            role_domain = next(declared_domain(n) for n in members if _key(declared_domain(n)) == domain)
             roles.append(WSRole(scope_id + ':role:' + str(len(roles)), role_domain,
                 fragments, tuple(n.occurrence for n in role_members if n.loop is not None and n.loop.execution == 'temporal'),
-                refs, tuple(dict.fromkeys(issuer_map[s.occurrence] for s in role_sites if issuer_map.get(s.occurrence)))))
+                refs, tuple(dict.fromkeys(issuer_map[s.occurrence] for s in role_sites if issuer_map.get(s.occurrence))),
+                'inactive' if all(by_ref[p].context.empty for p in fragments) else 'active'))
         if not roles:
             issues.append('ws_role_domains_unresolved')
         for op in local_sites:
             if operation_identity(op) not in owned:
-                actual = _key(by_ref[op.occurrence].context.participants)
+                actual = _key(declared_domain(by_ref[op.occurrence]))
                 if actual is not None and sum(_contains(d, actual) for d in domains) > 1:
                     issues.append('ws_role_ownership_ambiguous:' + operation_identity(op))
         for n in members:
             if n.domain_fact is not None and n.domain_fact.classification == 'participant_partition':
-                if any(_key(c.context.participants) is None and not c.context.empty for _, c in n.children):
+                if any(_key(declared_domain(c)) is None and not c.context.empty for _, c in n.children):
                     issues.append('ws_participant_domain_unresolved:' + '.'.join(map(str, n.occurrence)))
         from ..operations import _SYNC_CALLS
         payloads[path] = WSNode(scope_id, path, basis, tuple(roles),

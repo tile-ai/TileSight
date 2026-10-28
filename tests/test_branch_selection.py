@@ -291,13 +291,18 @@ def test_four_examples_publish_three_consistent_stage_reports(name, tmp_path):
         if stage != 'selection':
             assert payload[stage]['inherited_context']['selections'] == selected['selections']
         if name in ('gemm', 'gqa'):
-            assert selected['summary']['choices']['thread_domain'] > 0
+            assert selected['summary']['preserved_ws_scope_count'] == 1
+            assert len(selected['ws_scopes'][0]['roles']) == (2 if name == 'gemm' else 3)
             if stage == 'dependency':
                 assert payload['dependency']['summary']['ordinary_routing']['status'] == 'skipped_ws'
         if name == 'gemm':
-            slots = [s for s in selected['selections'] if s['basis'] == 'execution_domain']
-            assert len(slots) == 9, selected['selections']
-            assert all(s['arm'] == 'preserve_domain' and s['coordinate_ids'] for s in slots)
+            def walk(node):
+                yield node
+                for child in node['children']:
+                    yield from walk(child['node'])
+            slots = [n['execution_condition'] for n in walk(selected['normalized_tree'])
+                     if n['execution_condition'] and n['execution_condition']['coordinate_ids']]
+            assert len(slots) == 9
         write_bundle(profile, tmp_path / stage)
     assert selections[0] == selections[1] == selections[2]
 
