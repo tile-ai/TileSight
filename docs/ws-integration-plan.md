@@ -207,3 +207,26 @@ at `/data/home/ang.gao/development/ws-stages-20261028/` in `baseline-examples/`
 and `structure-examples/`. Independent code review passed after fixing nested
 subdomain ownership and cross-marker scope isolation. The structure milestone
 is complete; branch selection is next.
+
+## Next pass: WS-preserving branch selection
+
+The selection-stage design passed independent review. Structure-owned WS
+boundaries remain authoritative even when outer selections make internal loops
+zero-trip. Rebind them by source identity to the selected occurrence tree;
+do not depend on rediscovering active recurrent patterns.
+
+Recontextualization must still apply outer scalar choices and representative CTA
+bindings, and register scenario/query occurrences. It must not apply first-arm
+assumptions or delete branches inside a retained WS scope. Keep internal inactive
+arms identifiable with their source headers and role ownership, without demanding
+dead tensor values. An entire WS in an unselected outer ordinary branch may be
+excluded; that is different from an inactive arm inside a retained WS.
+
+Control-selection reporting excludes preserved WS conditions from the count of
+unfinished ordinary branches. Concrete expression, participant and ownership
+issues remain visible. Validation must cover external scalar updates to an inner
+loop bound, source-to-selected occurrence rebinding, zero-trip manual WS,
+inactive inner arms, unselected outer WS and unchanged ordinary selection.
+The operation inventory must retain the provenance of condition evaluation and
+distinguish local per-invocation work from inactive execution; no cost may silently
+disappear due to changing the representation of a condition.
