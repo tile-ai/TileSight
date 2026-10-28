@@ -1,6 +1,8 @@
 """P3 region composition; Part A is independently inspectable."""
 from .contracts import RegionLayout, RegionNode, SegmentInput
 from .layout import partition_regions
-from .reporting import region_layout_report
+from .reporting import region_layout_report, region_composition_report
+from .compose import compose_regions
+from .segment_analysis import analyze_segment
 
 __all__ = ['RegionLayout', 'RegionNode', 'SegmentInput', 'partition_regions', 'region_layout_report']

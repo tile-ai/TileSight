@@ -49,7 +49,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
-    p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout'), help='inspect a stage without scheduling or timing')
+    p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'), help='inspect a stage without scheduling or timing')
     p.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
     return p
@@ -71,8 +71,8 @@ def _check_targets(arguments: argparse.Namespace) -> Optional[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = parser()
     arguments = p.parse_args(argv)
-    if arguments.pipeline_inner_loop_mode is not None and arguments.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout'):
-        p.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis or region-layout')
+    if arguments.pipeline_inner_loop_mode is not None and arguments.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-composition'):
+        p.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout or region-composition')
     if arguments.stop_after and arguments.observation:
         p.error('--stop-after cannot be combined with --observation')
     problem = _check_targets(arguments)

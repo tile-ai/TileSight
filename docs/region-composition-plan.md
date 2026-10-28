@@ -1,7 +1,7 @@
 # P3 region partitioning and composition
 
-Status: P3-A implemented, independently reviewed and scanned, 2026-10-28.
-P3-B is not implemented. This is the
+Status: P3-A and P3-B implemented, independently reviewed and validated, 2026-10-28.
+Program emission and timing binding remain separate work. This is the
 current P3 plan, replacing the earlier combined boundary-composition plan and
 its prohibition on new Pipeline regions. The
 [separate-solvers decision](pipeline-dependency-solvers-design.md) remains:
@@ -137,7 +137,9 @@ repartition, call P2 inference, or re-extract source structure.
    repetition and their domains; no new periodic II or inter-iteration overlap
    search is performed for them.
 4. Report source constraints separately from backend serial projection. Loop
-   exit or Sequence order is not proof that a source wait occurred.
+   completion follows P3's explicit rule: every operation in an executed loop
+   body, including asynchronous operations, completes at the modeled loop exit.
+   This does not assert a source wait instruction or modify P2 dependencies.
 
 P2's single-round frontiers are not whole-loop boundaries. P3 may reduce produced
 effects over their finite loop domain; it must not redo P2 recurrence analysis.
@@ -155,11 +157,15 @@ actual arrival counts, allocation or workload. Handled assumptions and unresolve
 obligations remain separate; no global admission gate.
 
 The [async inventory](p3-async-pattern-inventory.md) specifies protocol patterns.
-P3 interprets its own segment protocols. Across an atomic P2 loop, consume an
-explicit produced transfer/requirement; missing transfers remain local gaps,
-not grounds for re-parsing the loop. Queue mechanism, issuer, barrier element/
-generation and read-only/full waits stay distinct. A data edge, loop exit or
-Sequence cannot discharge pending source effects without the matching protocol.
+P3 interprets its own segment protocols. At an atomic P2 loop or an outer serial
+loop exit, close the body's outstanding protocol records under the independent
+`p3_loop_completion` assumption. Record the loop identity/domain and original
+protocol records; never alter P2's product. Close the body before merging header
+or parent state, so external asynchronous work is not accidentally discharged.
+Zero-trip bodies produce neither effects nor completion assumptions. Unknown
+counts make completion conditional on body execution. Within loop-free segments,
+queue mechanism, issuer, barrier element/generation and read-only/full waits stay
+distinct; ordinary Sequence order alone does not close pending protocols.
 Probe observed patterns incrementally; broad async/WS support does not block A.
 
 Part B report: segment events/relations, compound boundaries, inter-item
@@ -168,11 +174,12 @@ Preserve all Part A ownership and source references.
 
 ## Contracts, files and public stages
 
-Proposed local signatures, not TileSight APIs:
+Implemented local signatures, not TileSight APIs:
 
 ```python
 partition_regions(pipeline_analysis: PipelineAnalysis) -> RegionLayout
-analyze_segment(segment: SegmentInput) -> SegmentResult
+collect_facts(layout: RegionLayout) -> SegmentFacts
+analyze_segment(segment: SegmentInput, facts: SegmentFacts) -> SegmentResult
 compose_regions(layout: RegionLayout) -> CompositionResult
 ```
 
@@ -188,21 +195,22 @@ compose_regions(layout: RegionLayout) -> CompositionResult
 semantics/scheduling_plan/composition/
     contracts.py          # immutable layout and analysis products
     layout.py             # A: partitioning and ownership
+    facts.py              # B: bind upstream operation and access facts
     segment_analysis.py   # B: independent single-execution inference
     segment_state.py      # B: local memory/issuer/protocol state
+    protocols.py          # B: local submission and synchronization interpretation
     boundaries.py         # reduction of produced facts
     compose.py            # B: bottom-up composition
-    policy.py             # P3-specific approximation decisions
     reporting.py          # both stage reports
     __init__.py
 ```
 
-Introduce Part B files only when implementing B. No shared P2/P3 semantic engine
-or parallel legacy route. Pure expression/geometry utilities, immutable facts,
+There is no shared P2/P3 semantic engine or parallel legacy route.
+Pure expression/geometry utilities, immutable facts,
 mechanical deduplication and rendering may be reused.
 
 Part A exposes `stop_after="region-layout"` in the API, CLI, example runner and
-catalog workers. `region-composition` remains a proposed Part B selector.
+catalog workers. Part B exposes `stop_after="region-composition"` through the same entries.
 JSON and Markdown/HTML reports preserve containment, domains, grouping, unique
 instance ownership and inherited findings. Catalog CSV and ledger summaries
 separate completed layouts, deferred regions and entry/capture failures.
@@ -315,3 +323,112 @@ Comparison ignores only the serialization order of the set-valued
 renumbered; contents and execution placement are compared instead of numeric
 labels. Full results and frozen source hashes are retained at
 `/data/home/ang.gao/development/region-empty-20261028-r1` on `tileops-jp`.
+
+## P3-B implementation contract
+
+P3-B consumes the in-memory `RegionLayout`, not a report or original IR visitor.
+`compose_regions(layout)` returns independently solved `SegmentResult` records
+and bottom-up `RegionSummary` records. The `region-composition` stop point writes
+JSON, Markdown and HTML. Program emission and timing binding remain later work.
+
+`SegmentFacts` indexes P1 instances, access descriptions, expression operand
+paths and captured participant domains. Coordinate queries use the shared
+position-aware expression resolver. Pure coordinate normalization and region
+algebra may be reused; P2 projection, state machines and dependency visitors
+must not be called. Workload formulas are not dependency inputs.
+
+The independent segment solver maintains forward storage and issuer frontiers.
+Expression children precede their consumer; sibling operands and participant
+branches are not ordered by enumeration. Guarded exits preserve possible effects.
+Missing address precision produces recorded overlap assumptions, not a refusal.
+Unknown operation effects remain a local gap. All segment edges have distance zero.
+
+Boundary summaries distinguish incoming reads, outgoing writes, outstanding
+reads, definite overwrite coverage, issuer frontiers and pending protocols.
+Partial writes subtract only covered regions. Group joins never promote a
+possible write to an unconditional overwrite. P2 loop summaries consume produced
+access/frontier and closure-domain facts without reopening P2. Zero iterations
+export no body effects. Repeated or parameterized footprints remain domain-qualified
+may effects unless finite reduction is established; single-round coordinates
+cannot kill pre-loop state. Headers retain parent-relative execution position.
+
+Composition connects summaries in source sequence, including nonadjacent data
+dependencies. Outer loops remain structural serial repetition. Source requirements,
+backend serial projections and P3 loop-completion assumptions are separate records.
+Loop exit completes its executed body by assumption; it does not prove a source
+wait. Missing cross-loop protocol transfer is therefore not a P3 diagnostic.
+WS deferrals and inherited findings remain separate from P3-B diagnostics.
+
+Verification covers partial writes, operands, participant groups, grouped loops,
+zero/unknown repetition, nonadjacent dependencies and async boundaries. Native
+checks cover four main examples, ArgMax/FusedAddRMSNorm and an elementwise case,
+then a frozen full-catalog composition scan. Scan findings are reported without
+modifying the frozen run.
+
+Plan review also requires explicit consumption of `loop_header` and
+`local_evaluation` instances outside segments. P3 evaluates these once at their
+original parent-relative position through its own statement evaluator. Atomic
+loop completion endpoints are modeled boundary requirements. P3 assumes the body's
+asynchronous operations complete there, without asserting a source wait or changing
+P2's internal protocol analysis.
+
+For a loop `region_id`, the relation event `start` means body/atomic-loop entry
+after header evaluation. It is not the start of a container that also owns the
+header. Header instance events remain separate; later backend binding must
+preserve this distinction to avoid a self-containing start constraint.
+
+The initial P3-B frozen run retained missing cross-loop protocol transfers as
+diagnostics. The subsequent reviewed rule removes that requirement: P3 closes
+the executed loop body at `loop.done` and retains original records in a separate
+assumption report. Unknown operations, participation gaps, P2 diagnostics and
+uninterpreted protocols within loop-free segments remain visible.
+
+## P3-B validation checkpoint
+
+The initial frozen P3-B validation used the reviewed implementation overlay on
+the remote checkout, with local base `8294343` and recorded remote base `3d38b6f`.
+The source manifests, rather than the remote Git HEAD alone, identify the code
+under test. TileOps was pinned to `ec7637d9bc886aceb861a4c99782ac9b42c614cf`
+and TileSight to `75428c41b7a1127497151a3db4316a1223d342cf`.
+
+| Check | Result |
+| --- | --- |
+| Native regressions before the loop-completion refinement | 658 passed; pytest 98.73 s |
+| Four primary examples and pipelined GEMM | Default model estimates and source coverage unchanged; five composition reports generated |
+| Frozen full catalog | 273 cases; 848.77 s |
+| Generated P3-B reports | 252; no new execution or report failures |
+| Local status in that full scan | 190 complete without deferred regions; 20 complete with deferred regions; 42 with local diagnostics |
+| Deferred WS | 36 cases in total; overlaps local diagnostic cases |
+| Existing entrance failures | 15 capture and six build failures, unchanged |
+| P3-B inventory | 442 segments, 2,327 regions, 13,704 relations and 4,927 consumed P3-owned instances |
+
+The subsequent P3-only loop-completion rule was reviewed separately. Its
+validation passed 50 focused native tests (1.64 s), regenerated the same five
+example reports, and reran all eight catalog cases whose previous loop summaries
+contained pending protocols (110.96 s). This was an affected-case rerun, not a
+second full-catalog scan. All eight generated reports; two completed locally
+without diagnostics and six retained local findings. Their 21 loop-completion
+assumptions preserve 56 original protocol records. These are protocol records,
+including rendezvous records, not a count of asynchronous copy operations.
+
+P2 and P3-A products, operation ownership and dependency relations were unchanged.
+The remaining eight diagnostic records in the affected set consist of seven
+cross-region protocol-transfer findings and one missing submission/entry-state
+finding. They concern protocols outside the closed loop bodies; they are not
+grounds to change P2 or remove the P3 loop-completion assumption. Other full-scan
+findings include participant-branch direction, unknown operation effects and
+local synchronization interpretation. WS remains deferred. Work/resource binding,
+Program emission and latency are not executed by these stage-only reports.
+
+The read-only audit compares every node's relations, projections, inherited
+findings and boundary effects; checks loop-body closure provenance and preservation
+of header/parent pending records; and independently derives the eight-case set
+from the full scan. Comparison normalizes only invocation identity and the order
+of set-valued `protected_variables`, including that list inside domain stamps.
+No source changes were made during either frozen validation.
+
+Artifacts remain on `tileops-jp` under
+`/data/home/ang.gao/development/region-composition-20261028-r1` (full scan) and
+`/data/home/ang.gao/development/region-composition-20261028-r2` (refinement):
+`acceptance-state.json`, `native-tests.log`, `frozen-source-hashes.json`,
+`audit.json`, `final-audit.json`, example reports and `scan/coverage.{json,csv,md}`.

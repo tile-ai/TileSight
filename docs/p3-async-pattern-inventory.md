@@ -98,26 +98,30 @@ and `wait` refer to one explicitly identified mechanism and issuing domain.
 | S1 | One tile operation internally submits, commits and waits | Export the internally established completion scope; read-only store completion remains distinct from full completion |
 | S2 | `submit A; commit; unrelated B; wait(0); consume A` | Preserve queue state across B; bind the wait to A even though they are nonadjacent |
 | S3 | `for serial k: submit A[k]; commit; wait(0); consume A[k]` | A matching full wait drains the covered mechanism's committed effects each body execution. A bulk read-only wait still leaves destination writes pending |
-| S4 | `for serial k: submit A[k]; commit; wait outside loop` | Preserve a family of submissions over the loop domain. Loop exit does not drain it; the outside wait is the observer |
+| S4 | `for serial k: submit A[k]; commit; wait outside loop` | P3 assumes the executed loop body's effects complete at loop.done and records the original protocol facts. P2 analysis is unchanged; no pending body family is transferred across this modeled exit |
 | S5 | `submit/commit repeatedly; wait(N>0)` | Retain the outstanding suffix and relevant ordinal/domain information. A later `wait(0)` may drain it; no new periodic scheduling search in P3 |
 | S6 | `submit; conditional or participant-restricted wait` | Preserve which paths/issuers observe completion. A wait by one unrelated thread group cannot complete another queue |
-| S7 | Nested block or ordinary-loop boundaries between commit and wait | Scope traversal does not reset a mechanism's queue. Preserve original source and enclosing-domain identity |
+| S7 | Nested block or ordinary-loop boundaries between commit and wait | A lexical block does not reset queues. P3 loop completion closes only that loop's executed body, retaining source records and leaving header/parent protocols untouched |
 | S8 | Several mechanisms, barrier slots, or generations interleaved | Match by mechanism plus physical object/issuer and generation; not nearest call, printed buffer name or parity alone |
 | S9 | `submit; fence or ordinary CTA sync; use` with no matched async wait | Keep the missing async-completion finding. Ordinary memory rendezvous is not a substitute for the queue/barrier completion protocol |
 | S10 | `TMA store; read-wait; overwrite source; later full-wait` | Record source reuse separately; destination effect remains pending until matching full completion is established |
 
 For zero-trip ordinary loops the body creates no submissions, but header/local
 once-only effects retain their own execution rules. Unknown counts retain the
-`count > 0` condition and do not imply a drain. Source outstanding effects and
-backend-modeled whole-node completion are separate report fields.
+`count > 0` condition. P3 applies its independent completion assumption only to
+executed bodies. Source protocol records and modeled loop completion remain
+separate report fields; P2 is not changed by this P3 rule.
 
 ## Current stage coverage and next probes
 
-The new P2 same-round path (`pipeline_relations.py`) interprets a restricted
-full-CTA ordinary `tirx.tvm_storage_sync` case. Its synchronization inventory can
-retain other calls, but current staged completion of Q1/Q2/Q3/B1/B2 is not
-established by that fact. P3 is not implemented. Some of these mechanisms have
-historical implementations in the old path; no automatic reuse is claimed.
+P2 interprets ordinary full-CTA synchronization and selected non-bulk cp.async
+queue and named-barrier patterns through `pipeline_protocols.py`, including
+local and cross-round requirements. P3 does not require a whole-loop protocol
+transfer: it assumes completion of all executed body operations at loop exit.
+P3-B independently models local ordinary rendezvous and implicit copy completion;
+unmatched explicit queue operations and other mechanisms inside loop-free
+segments remain local diagnostics.
+Neither historical implementations nor P2 solvers are automatically reused.
 
 Before accepting a transfer rule, use small native IR/lowering probes for:
 
