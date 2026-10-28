@@ -116,7 +116,9 @@ def test_ws_is_recognized_before_role_conversion():
                          t.Evaluate(a[tx]))))
     result, report = run(stmt)
     assert result.root.kind == 'sequence'  # physical thread binding is not a serial loop
-    assert report['summary']['diagnostic_codes'] == {'ws_conversion_deferred': 1}
+    assert not report['summary']['diagnostic_codes']
+    assert report['ws_scopes'][0]['status'] == 'complete'
+    assert report['ws_scopes'][0]['backend_readiness'] == 'pending_ws_solver'
     assert all(o.issuer is not None for o in result.operations)
     assert not any(n.kind == 'pipeline_loop' for n in tree(result.root))
     assert report['ws_groups']

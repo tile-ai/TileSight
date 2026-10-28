@@ -9,6 +9,7 @@ from ..structure_pass import structure_report
 
 def execution_structure_report(result):
     from ..participant_domains import participant_report
+    from .ws.reporting import ws_prepared_report
     selected = structure_report(result.selected)
     source_nodes = {}
 
@@ -48,9 +49,9 @@ def execution_structure_report(result):
         for _, child in node.children:
             output.extend(deferred(child))
         return output
-    return fact(dict(schema='tilesight-execution-structure/v3', input_identity=result.input_identity,
+    return fact(dict(schema='tilesight-execution-structure/v4', input_identity=result.input_identity,
         summary=dict(stage='execution-structure', execution_status='completed', coverage_status=result.coverage_status,
-                     node_kinds=dict(kinds), operation_count=len(operations), instance_count=len(result.instances),
+                     node_kinds=dict(kinds), ws_scope_count=len(result.ws_scopes), operation_count=len(operations), instance_count=len(result.instances),
                      diagnostic_codes=dict(Counter(i.code for i in result.diagnostics)),
                      slot_statuses=dict(Counter(i.status for i in result.slot_regions)),
                      aggregation_statuses=dict(Counter(i['plan'].status for i in result.multiplicity_plans)),
@@ -59,6 +60,7 @@ def execution_structure_report(result):
                      program_emission='not_assessed', downstream='not_run',
                      structural_transformations='deferred' if kinds['deferred_region'] else 'represented'),
         policy=dict(inner_loop_mode=result.inner_loop_mode, representative_limit=16 if result.inner_loop_mode == 'cap16' else None, cost_scaling='not_applied'),
+        ws_scopes=[ws_prepared_report(s) for s in result.ws_scopes],
         instances=[dict(fact(i), participants=participant_report(i.participants) if i.participants else None)
                    for i in result.instances], expansions=result.expansions, pipeline_scopes=result.pipeline_scopes,
         segments=result.segments, parameter_domains=result.parameter_domains, slot_regions=result.slot_regions,
@@ -70,7 +72,7 @@ def execution_structure_report(result):
         selections=result.selected.selections, excluded_sources=result.selected.exclusions,
         ws_groups=selected['ws_groups'], issuers=selected['issuers'],
         inherited_context=dict(summary=selected['summary']),
-        assumptions=['Only serial loops inside explicit Pipeline scopes are instantiated. WS conversion is deferred.',
+        assumptions=['Ordinary Pipeline and WS role-internal serial loops are prepared separately; WS protocol solving has not run.',
                      'When a representative CTA is chosen, it is bound consistently across this P1 scenario; CTA-dependent paths and workloads may vary across the launch.',
                      'CTA first-arm preference is solved outside unresolved loop/thread alternatives; nested alternatives simplify under the same final CTA binding.',
                      'Representative indices are not actual coordinates; cost weights are plans, not applied costs.',

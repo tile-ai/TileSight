@@ -58,7 +58,7 @@ def reduce_regions(analysis):
 
     def boundary(node):
         return node.node_id in plans or node.kind in (
-            'serial_loop', 'pipeline_loop', 'deferred_region', 'excluded')
+            'serial_loop', 'pipeline_loop', 'deferred_region', 'excluded', 'ws_scope')
 
     def has_boundary(node):
         return any(boundary(n) for n in walk(node))
@@ -97,7 +97,7 @@ def reduce_regions(analysis):
         return identity
 
     def visit(node, chain, parent_loop, ctx):
-        if node.kind in ('excluded', 'deferred_region'):
+        if node.kind in ('excluded', 'deferred_region', 'ws_scope'):
             ids = tuple(i for n in walk(node) for i in n.operations)
             result = item(node, 'inactive' if node.kind == 'excluded' else 'deferred', ctx, ids)
             own(ids, result.item_id, result.kind)

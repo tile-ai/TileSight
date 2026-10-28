@@ -127,7 +127,7 @@ def pipeline_analysis_report(result):
             unresolved_requirement_count=sum(p['treatment_summary']['unresolved_requirement_count'] for p in plans),
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
-            identified_scope_count=len(plans), deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
+            identified_scope_count=len(plans), ws_prepared_scope_count=len(execution.ws_scopes), ws_analysis='not_run', deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
             scope_origins=dict(Counter(plan.origin for plan in result.plans)),
             inactive_scope_count=sum(s.status == 'inactive' for s in result.deferred_scopes),
             endpoint_count=sum(len(plan.endpoints) for plan in result.plans),

@@ -16,14 +16,14 @@ def select_loop_scopes(root):
             contains_boundary[node.node_id] = False
         else:
             contains_boundary[node.node_id] = (
-                node.kind in ('serial_loop', 'pipeline_loop', 'deferred_region') or any(children))
+                node.kind in ('serial_loop', 'pipeline_loop', 'deferred_region', 'ws_scope') or any(children))
         return contains_boundary[node.node_id]
 
     inventory(root)
     selected = []
 
     def visit(node):
-        if node.kind in ('excluded', 'deferred_region'):
+        if node.kind in ('excluded', 'deferred_region', 'ws_scope'):
             return
         if node.kind == 'pipeline_loop':
             selected.append((node, 'explicit_pipelined'))

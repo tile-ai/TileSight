@@ -35,13 +35,16 @@ def main():
             return run
         structure = importlib.import_module('tilesight_for_tilelang.semantics.structure_pass')
         selection = importlib.import_module('tilesight_for_tilelang.semantics.branch_selection')
+        execution = importlib.import_module('tilesight_for_tilelang.semantics.scheduling_plan')
+        from tilesight_for_tilelang.semantics.scheduling_plan.reporting import execution_structure_report
         start = time.monotonic()
         with patch.object(structure, 'normalize_structure', capture('structure', structure.normalize_structure)), \
-             patch.object(selection, 'select_branches', capture('selection', selection.select_branches)):
+             patch.object(selection, 'select_branches', capture('selection', selection.select_branches)), \
+             patch.object(execution, 'normalize_execution_structure', capture('P1', execution.normalize_execution_structure)):
             profile = profile_staged_request(request(name))
         output = args.output_dir / name
         payload = write_staged_bundle(profile, output)
-        for stage, report in (('structure', structure_report), ('selection', branch_selection_report)):
+        for stage, report in (('structure', structure_report), ('selection', branch_selection_report), ('P1', execution_structure_report)):
             if stage in products:
                 (output / (stage + '.json')).write_text(json.dumps(report(products[stage]), indent=2))
         (output / 'workload.json').write_text(json.dumps(profile.work_report, indent=2))

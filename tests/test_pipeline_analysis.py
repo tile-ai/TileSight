@@ -146,9 +146,10 @@ def test_ws_and_source_only_pipeline_records_are_deferred_without_ordinary_plan(
     stmt = t.AttrStmt(t.IntImm('int32', 0), WS_SCOPE_ATTRIBUTE, 1,
         pipeline(t, k, t.BufferStore(a, t.FloatImm('float32', 1), [0])))
     _, result, report = run(stmt)
-    assert not result.plans and len(result.deferred_scopes) == 1
+    assert not result.plans and len(result.execution.ws_scopes) == 1
     assert all(i.disposition == 'deferred' for i in result.outside_instances)
-    assert any(d['code'] == 'ws_conversion_deferred' for d in report['inherited_context']['p1_diagnostics'])
+    assert any(d['code'] == 'ws_role_domains_unresolved' for d in report['inherited_context']['p1_diagnostics'])
+    assert report['summary']['ws_prepared_scope_count'] == 1
 
 
 @needs_tilelang

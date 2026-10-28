@@ -9,7 +9,6 @@ from dataclasses import replace
 from uuid import uuid4
 
 from ..contracts import SelectedStructureResult
-from ..structure import WS_SCOPE_ATTRIBUTE
 from ..value_binding import operation_identity
 from .contracts import (ExecutionNode, ExecutionStructure, PlannedOperation, PlanDiagnostic,
                         OperationInstance, LoopExpansion, PipelineScope)
@@ -92,7 +91,7 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
         sites.setdefault(key, []).append(site)
         inventory.append(PlannedOperation(_operation_id(site), _source_id(by_key[key]), 'inactive',
                                           site, by_key[key], issuers.get(key)))
-    marked = {g.marker_occurrence for g in selected.ws_groups}
+    ws_prepared = []
     mappings, diagnostics, instances, expansions, scopes = [], [], [], [], []
     segments, parameters, multiplicity_inputs, slot_inputs = [], [], {}, {}
 
@@ -128,22 +127,37 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
         return ExecutionNode(identity, 'excluded' if inactive else 'deferred_region', node.source.node_id,
                              node.occurrence, operations=operation_ids, reason=reason, original=node, pipeline_id=pipeline_id, segment_id=segment.key if segment else None)
 
-    def ws_candidate(node):
-        if node.domain_fact is None or node.domain_fact.classification != 'participant_partition':
-            return False
-        return any(any(token in site.name for token in ('mbarrier', 'named_barrier', 'barrier_arrive',
-                       'barrier_wait', 'arrive_barrier'))
-                   for n in _walk(node) for site in sites.get((n.source.path, n.occurrence), ()))
-
     def visit(node, bindings=(), pipeline_id=None, segment=None, pipeline_node=None, guards=(), segmented=False):
+        if node.ws is not None:
+            from .ws.prepare import prepare_ws
+            identity = _node_id(node, bindings, segment)
+            prepared = prepare_ws(node, inventory, boundary_ref=identity, bindings=bindings, mode=inner_loop_mode, incoming_guards=guards, query_index=selected.queries.index)
+            ws_prepared.append(prepared)
+            diagnostics.extend(prepared.diagnostics)
+            ids = []
+            for op in prepared.operations:
+                # Readiness isolation only: P1 has prepared the operation, but
+                # the ordinary solver must not schedule a WS protocol.
+                if op.activation == 'inactive':
+                    continue
+                instances.append(OperationInstance(op.instance_id, op.source_operation_id, identity,
+                    None, op.bindings, op.cost_weight, 'deferred', participants=op.participants))
+                ids.append(op.instance_id)
+            for child in _walk(node):
+                mappings.append((child.source.node_id, child.occurrence, identity,
+                    'inactive' if child.context.empty else 'ws_prepared'))
+            return ExecutionNode(identity, 'ws_scope', node.source.node_id, node.occurrence,
+                operations=tuple(ids), reason='pending_ws_solver', original=node)
         if node.status == 'inactive' or node.context.empty:
+            if any(child is not node and child.ws is not None for child in _walk(node)):
+                identity = _node_id(node, bindings, segment)
+                claim(node, identity, 'inactive', bindings, pipeline_id, segment)
+                children = tuple((label, visit(child, bindings, pipeline_id, segment, pipeline_node, guards))
+                                 for label, child in node.children)
+                return ExecutionNode(identity, 'sequence', node.source.node_id, node.occurrence,
+                    children=children, reason='inactive_ws_container', original=node)
             return retain(node, 'inactive_selected_region', bindings, pipeline_id, segment, inactive=True)
         syntax = node.syntax
-        if node.occurrence in marked or (syntax is not None and syntax.kind == 'attribute'
-                                        and syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE):
-            return retain(node, 'ws_conversion_deferred', bindings, pipeline_id, segment)
-        if ws_candidate(node):
-            return retain(node, 'ws_candidate_conversion_deferred', bindings, pipeline_id, segment)
         if node.status == 'unknown_context' or node.kind == 'unsupported':
             return retain(node, 'structure_context_deferred', bindings, pipeline_id, segment)
         annotated, stage_value = _pipeline_annotation(node)
@@ -281,6 +295,6 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
     contexts = {op.operation_id: op.context for op in inventory}
     instances = tuple(replace(instance, participants=specialize_participants(
         contexts[instance.source_operation_id], instance.bindings)) for instance in result.instances)
-    result = replace(result, instances=instances)
+    result = replace(result, instances=instances, ws_scopes=tuple(ws_prepared))
     from .conditions import normalize_conditions
     return replace(result, conditional_values=normalize_conditions(result))

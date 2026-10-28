@@ -55,6 +55,7 @@ class ExecutionStructure:
     multiplicity_plans: tuple = ()
     representative_cta: Any = None
     conditional_values: tuple = ()
+    ws_scopes: tuple = ()
 
     @property
     def coverage_status(self):

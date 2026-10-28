@@ -127,7 +127,7 @@ def plan_representative_cta(selected, *, evaluation_limit=200_000):
     def visit(node):
         if node.status == 'inactive' or node.context.empty:
             return ''
-        if node.occurrence in marked or (node.syntax is not None and node.syntax.kind == 'attribute'
+        if node.ws is not None or node.occurrence in marked or (node.syntax is not None and node.syntax.kind == 'attribute'
                 and node.syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE):
             return ''
         guard = node.execution_condition

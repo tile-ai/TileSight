@@ -293,3 +293,109 @@ work records and GQA resolves 88; 100 retained inactive GQA records no longer
 query or carry executable quantities. GEMM/GQA WS workload reports are complete.
 GELU/Sum source quantities and latency remain identical. Reports:
 `/data/home/ang.gao/development/ws-stages-20261028/workload-examples/`.
+
+
+### P1 WS preparation design
+
+Add `scheduling_plan/ws/{contracts,conditions,prepare,reporting}.py`. Dispatch on the typed
+selected WS node before ordinary participant/loop processing. Do not rediscover
+WS from barrier names. The result has a `ws_scope` execution boundary and a
+complete `WSPreparedScope` side product; ordinary loop selection cannot enter it.
+
+The prepared scope contains one ordered contextual execution tree. Role records
+reference their ordered fragments in this tree; operations have unique role or
+common ownership. Sequence child order is issue-order evidence. Participant and
+guarded alternatives remain explicitly labelled; expression inventories do not
+become serial issue lists. Each operation retains source/work reference, actual
+participants, issuer, guards, loop coordinates and source position. Initialization,
+common condition evaluation and startup/drain stay at their original positions.
+
+Choose outermost temporal loops within each role as recurrent candidates. Keep
+zero-trip loops as inactive headers and inner loops under the selected main loop
+as local preparation. More than one active top-level temporal loop for a role is
+a concrete local unsupported shape, not a refusal of the whole WS scope.
+Preserve every role's original minimum, extent and source variable. A round map
+records `source_variable = minimum + role_ordinal` using a fresh symbolic ordinal;
+this is a coordinate map, not proof that equal ordinals in different roles share
+a barrier generation. In particular GQA producer 0..63 and consumer 1..63 remain
+different, and consumer startup at source round zero remains outside its loop.
+P2 must derive inter-role generation offsets from synchronization facts.
+
+Normalize role-internal temporal loops with the configured full/cap16 helper.
+Actual expansion coordinates may simplify conditions; representative indices
+must never become addresses. Keep primary role-loop variables symbolic. Keep
+conditional slot/parity expressions and both reachable arms when symbolic;
+never apply ordinary first-arm assumptions. Unknown loop headers/conditions and
+missing participant metadata retain localized diagnostics. Slot/address facts
+come from captured operation access descriptions and addressed-barrier operands;
+there is no matching, phase flip or dependency edge in P1.
+
+The P1 report exports the prepared tree, roles, original headers, round maps,
+instances, synchronization operands and concrete local issues. WS presence is
+normal classification. Since the P2 WS solver is outside this goal, the existing
+ordinary backend receives an explicit opaque pending-solver boundary, retaining
+all source instances. This readiness adapter must not reclassify P1 preparation
+as a diagnostic or allow ordinary P2/P3 to schedule WS as serial statements.
+It contains no WS solving or new dependency policy.
+
+Validation: two-role GEMM and three-role GQA, separate role fragments, startup and
+zero-tail headers, symbolic slot/parity, actor subdomains, unique operation
+ownership, no cross-role serial order, exact/full versus cap16 coordinates,
+inactive and unresolved local records. Four-example model/source-work comparison
+must pass; normal WS P1 reporting must not include conversion-deferred warnings.
+Independent code review precedes completion of this goal.
+
+
+### P1 implementation validation
+
+P1 uses typed WS dispatch and exports an ordered prepared scope. The old
+participant-plus-barrier candidate gate has been retired. The ordinary solver
+sees only an opaque pending-WS-solver boundary. Source and role identities include
+incoming expansion/segment context. Inactive WS containers remain reportable.
+Original role headers and effective headers are separate; actual outer bindings
+and known-false inherited guards determine inactivity. Symbolic primary loop
+coordinates and cap16 representatives are never replaced with invented addresses.
+
+Native regression: 100 tests passed in 4.84 s, including ordinary P1/P2 inventory,
+P3 reduction/composition, workload counting, WS structure/selection/preparation,
+outer expansion identity, effective zero-trip headers, inherited guards and
+unresolved inner-loop weights. Four-example comparison passed. GELU remains
+126.7032036458077 microseconds and Sum remains 43.63539435386268 microseconds,
+with one CTA per SM. GEMM/GQA remain pending the later WS solver, as at baseline.
+
+GEMM preparation has two roles, 77 operation instances, 20 synchronization sites,
+two inner selector expansions and original 128-round headers. GQA has three
+roles, 309 retained operation instances, 59 synchronization sites, producer
+minimum/extent 0/64, two consumer headers 1/63 and two inactive tails 64/0.
+These are inventories, not unconditional executed-work totals. Both P1 WS
+reports are complete without local diagnostics. Every prepared operation's
+source-work reference resolves to the workload report.
+
+Reports for all four stages and examples are stored at
+`/data/home/ang.gao/development/ws-stages-20261028/p1-examples/`.
+Independent final P1 code review passed. Its final contract check required
+explicit operand-guard preparation: indexed WorkGuard locations now produce
+contextual and actual-binding-specialized expressions, polarity and preparation
+status. Inactive operations do not query these values. A missing expression is
+reported locally as `ws_operand_guard_unresolved`; it is not hidden by the
+pending downstream solver boundary.
+
+### Explicit preparation limitations
+
+- A WS scope under an unresolved outer condition can retain the condition but
+  lack exact physical role domains in the structure product. This is reported as
+  `ws_role_domains_unresolved`, not as a generic WS rejection. It is outside the
+  four validated example shapes.
+- More than one active top-level recurrent loop per role remains a local shape
+  diagnostic. Inner temporal loops with unresolved bounds keep their headers and
+  unavailable multiplicity; no unit-weight assumption is made.
+- Nested WS scopes are retained with a specific preparation diagnostic. No roles
+  or protocols are silently merged.
+- P2 barrier matching, generation offsets, dependency emission, WS Program
+  binding and final WS latency are not implemented by this goal.
+
+
+The structure-to-P1 goal is complete: each pass passed independent review and
+four-example regression before advancing. The final review approved explicit
+operand-guard preparation and the full WS preparation contract. No P2 WS solver
+or final WS latency is claimed by this milestone.
