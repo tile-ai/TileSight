@@ -219,5 +219,54 @@ finding for two unordered participant arms with conflicting shared accesses.
 Its generic synchronization path also leaves `tl.set_max_nreg` pending. These
 are shared rule gaps, not evidence of a new A-to-B wiring regression. New B has
 explicit control-completion edges and actual-branch-endpoint conflict reporting;
-P2 remains unchanged in this snapshot. Shuffle and protocol interpretation are
-being checked against both implementations before proposing the next revision.
+P2 remains unchanged in this snapshot.
+
+The TopK protocol findings have a different origin. Its captured pattern has an
+exact `[0,256)` participant domain containing `storage_sync("shared", 3, 256)`
+within a 1024-thread CTA; the other participant arm has no matching protocol.
+P2 interprets the corresponding named barrier. B's new join rule marks the
+streams unresolved merely because their non-ordinary endpoint lists differ.
+That test is too broad: a difference between disjoint participant streams does
+not itself establish an ambiguous queue. The next design should classify by
+protocol identity and participant domain. Do not transfer B's blanket join rule
+back into P2.
+
+The attention-decode count finding comes from a shared rule, but its cause is
+not yet established. The report has a 256-thread participant domain and barrier
+count 128, whereas the original `get_tir()` launch has 128 threads and the final
+launch has 256. The intermediate participant domain and compiler WS rewrite
+must be traced before changing the count rule. Preserve this as an open question,
+not a kernel-invalid verdict or permission to accept mismatched counts.
+
+Future fixes should apply common semantic counterexamples to the independent
+P2 and B implementations. Their expected event/participant contracts, rather
+than either implementation's previous output, define the test oracle.
+
+### Shared semantic follow-up
+
+| Rule | P2/B conclusion | Next design requirement |
+| --- | --- | --- |
+| Condition completion | P2 supplies issue order but lacks the condition.done control edge; B now supplies it. | Add the P2 control rule without changing iteration distance or invocation scope. |
+| Unordered participant effects | P2 lacks conflict reporting between real branch-owned endpoints; B now reports it. | Preserve explicit synchronization evidence; report unresolved direction without inventing sibling order or including pre-branch writer fragments. |
+| Protocol merge | P2 accumulates a global event list; B retains branch state but its stream-equality check is too broad. | Define merge rules using protocol identity, participant domain and path condition. Review each implementation against the same semantic cases. A flat list alone is not proof that every P2 pairing is wrong. |
+| Direct shuffle | Both require selector < width and later use `base + select`. | Apply the direct-shuffle source-lane modulo rule; keep up/down/xor variants separate. |
+| Register control | The vocabulary already declares `register_control`, but both generic sync paths fail to consume it. | Preserve register allocation/deallocation semantics; do not erase the call or model it as a CTA memory barrier. |
+| Named barrier count | Shared check, unresolved intermediate-domain provenance. | Trace the 128-to-256 thread expansion before changing count or participation rules. |
+
+TileLang's CUDA code generator forwards the four `tl.shfl_sync` operands to
+`__shfl_sync`. CUDA specifies that direct-shuffle source lanes outside the
+subgroup width are interpreted modulo that width. Therefore the two observed
+width-2 cases require a collective-semantics correction in both implementations,
+not a more permissive unknown-address assumption. See the
+[CUDA warp shuffle specification](https://docs.nvidia.com/cuda/archive/11.2.2/cuda-c-programming-guide/index.html#warp-shuffle-functions).
+
+The register-control gap also needs a semantic rule rather than deletion:
+TileLang lowers the call to warpgroup register allocation/deallocation. PTX
+`setmaxnreg.inc` may wait for the CTA register pool, and `.sync` carries warp
+synchronization semantics. See the
+[PTX setmaxnreg specification](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#miscellaneous-instructions-setmaxnreg).
+
+Parent-control leakage into independent loop bodies and scalar boundary-path
+bookkeeping were new A/B integration issues fixed before freezing this snapshot;
+they are not grounds to change P2. No P2 implementation was modified in this
+milestone. The follow-up changes require a separate reviewed plan.
