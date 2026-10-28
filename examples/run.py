@@ -79,7 +79,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
     payload = profile.payload()
     summary = {"case": name, "status": payload["status"], "output": str(directory),
                "source_coverage": payload.get('source_coverage')}
-    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis'):
+    if payload.get('analysis_scope') in ('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout'):
         summary['analysis_scope'] = payload['analysis_scope']
         summary['structure'] = (payload.get('structure') or {}).get('summary')
         summary['selection'] = (payload.get('selection') or {}).get('summary')
@@ -87,6 +87,7 @@ def run_model(name: str, directory: Path, args: argparse.Namespace, observation:
         summary['dependency'] = (payload.get('dependency') or {}).get('summary')
         summary['execution_structure'] = (payload.get('execution_structure') or {}).get('summary')
         summary['pipeline_analysis'] = (payload.get('pipeline_analysis') or {}).get('summary')
+        summary['region_layout'] = (payload.get('region_layout') or {}).get('summary')
     if profile.estimate is not None:
         summary["estimate_us"] = round(profile.estimate.kernel_body_s * 1e6, 2)
         if profile.observation:
@@ -101,7 +102,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
-    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis'))
+    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
@@ -110,8 +111,8 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
-    if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis'):
-        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure or pipeline-analysis')
+    if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout'):
+        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis or region-layout')
     if args.stop_after and args.mode != 'model':
         parser.error('--stop-after requires --mode model')
     names = list(CATALOG["cases"]) if args.case == "all" else [args.case]

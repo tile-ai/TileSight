@@ -1,5 +1,9 @@
 # Pipeline analysis and serial region composition
 
+The [2026-10-28 two-part P3 plan](region-composition-plan.md) supersedes historical
+statements below that omit new loop-free Pipelines or combine partitioning and
+dependency analysis. P3-A partitions; P3-B independently solves and composes.
+
 The current implementation plan is [P3 region composition and Program emission](region-composition-plan.md).
 The retirement steps and validation checkpoint below describe completed P2
 scope cleanup; they are not instructions to repeat that cleanup before P3.

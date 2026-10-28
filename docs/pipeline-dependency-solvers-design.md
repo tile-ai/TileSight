@@ -1,5 +1,10 @@
 # Separate loop and straight-line dependency solvers
 
+The current P3 checkpoints are specified in the
+[two-part P3 plan](region-composition-plan.md): independently reportable region
+partitioning first, then segment analysis and recursive composition. P2 decisions
+and validation history below remain unchanged.
+
 Status: independently reviewed and approved on 2026-10-27. P2 Serial selection
 is implemented; P3 remains a separate milestone. The subsequent operation and
 protocol extensions, validation and residual findings are recorded in

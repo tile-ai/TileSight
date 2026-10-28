@@ -1,251 +1,287 @@
-# P3 recursive boundary composition
+# P3 region partitioning and composition
 
-## Separate-solver amendment
+Status: P3-A implemented, independently reviewed and scanned, 2026-10-28.
+P3-B is not implemented. This is the
+current P3 plan, replacing the earlier combined boundary-composition plan and
+its prohibition on new Pipeline regions. The
+[separate-solvers decision](pipeline-dependency-solvers-design.md) remains:
+reuse upstream products and pure utilities, not P2 dependency inference.
 
-The latest [separate dependency solvers plan](pipeline-dependency-solvers-design.md)
-replaces the shared-kernel proposal. P2 prioritizes explicit Pipelined regions
-and additionally analyzes innermost temporal Serial loops outside them. P3
-recursively composes analyzed loops and uses its own solver for new loop-free
-segments. P2/P3 reuse products and pure utilities, not dependency inference.
-Earlier candidate-coverage statements below are superseded by that plan; the
-boundary/async principles remain. No shared-solver extraction will be implemented.
+## Baseline and ownership
 
-Status: revised design independently reviewed; boundary and completion-state
-corrections incorporated. Protocol-specific transfer rules require the probes
-below before implementation. This revision replaces the earlier
-composition-only approval: P3 now summarizes child boundaries and analyzes
-relations along the enclosing execution chain. It does not reopen P2 scheduling.
+The reviewed product `8300704` completed a frozen 273-case P2 scan: 237 scopes,
+zero registered P2 unresolved diagnostic cases, 21 unchanged entrance/build
+failures and 36 cases with deferred WS. See
+[acceptance results](protocol-participation-normalization-plan.md).
+This is not complete semantic coverage or P3/Program integration.
 
-## Baseline and scope
-
-The frozen `p2-treatment-20261027-r3` scan and artifact/delta audits passed:
-273 catalog cases; 29 applicable ordinary-Pipeline cases / 34 scopes, including
-26 completed with assumptions and 3 without reported diagnostics. The remaining
-outcomes are 36 deferred WS, 187 without applicable Pipeline, 15 capture failures
-and 6 build failures. This is P2 acceptance, not backend latency acceptance.
-
-P3 processes the program tree recursively. A P2 Pipeline is an atomic child at
-this level. Ordinary loops retain serial repetition; P3 does not search for
-cross-iteration overlap or choose new Pipeline scopes. All items on a chain can
-participate in dependencies, including nonadjacent items. Traversal order alone
-does not order parallel alternatives or unordered expression operands.
-
-## Inputs and ownership
+P2 selects explicit Pipelined loops first and innermost temporal Serial loops
+outside them second. P3 preserves those results and processes the enclosing tree.
 
 ```text
-structure -> branch selection -> workload product ------------------|
-                            -> P1 -> P2 -> P3 boundaries/relations --|-> binding -> Program -> analyze
+structure / branch selection -> workload product (separate binding input)
+                            -> P1 -> P2
+                                      |
+                                      v
+                     P3-A: identify and partition regions
+                                      |
+                                      v
+                     P3-B: analyze segments and compose regions
+                                      |
+                                      v
+                      work/event binding -> Program -> analyze
 ```
 
-P3 analysis accepts `PipelineAnalysis`, including its exact P1 execution product
-and already extracted operation/access/issuer facts. It does not call upstream
-parsers, P2 closure, the old dependency visitor or the old recursive Program
-builder. Workload joins later; it is not an input to dependency inference.
+Workload analysis precedes P1 in the staged workflow. Dependency inference uses
+operation/access facts, not workload totals. Binding later joins existing work
+by source/instance identity and applies each weight once. Reports are detached
+views, not parser inputs.
 
-The runner supplies capture/launch metadata and workload to emission, using the
-same capture/selection identity. Workload currently needs an explicit provenance
-bundle for this join. Reports are detached views, never semantic input strings.
-Missing producer fields remain attributed to their owner stage.
+## Part A: identify and partition regions
 
-## Recursive algorithm
+Input: `PipelineAnalysis`, including its exact P1 execution tree, P2 scope
+bindings, outside instances and inactive/deferred ownership. Do not invoke a
+raw IR visitor, old dependency parser, new branch selection or dependency search.
 
-1. Create leaf summaries from existing operation effects, issuer domains and
-   explicit synchronization descriptions. Preserve expression groups and their
-   evaluation facts; an inventory tuple is not an execution schedule.
-2. Recursively summarize a child structure before processing it as an item in
-   its parent's chain. Preserve local operations on non-leaf nodes and their
-   owning evaluation site; do not drop loop-header or binding occurrences.
-3. At each ordered sequence, walk forward with current writes, outstanding reads,
-   issuer frontiers and pending asynchronous effects. Resolve current-item
-   requirements against this state, emit relations, then update the state.
-4. Export the resulting boundary summary to the parent. Relations retain their
-   source items and event identities for attribution; no fixed-point walk over
-   the dependency graph is needed.
+Perform structural organization before segment partitioning:
 
-For example, `A writes S; B computes unrelated values; C reads S` retains the
-A-to-C completion requirement. Connecting only adjacent launch events is wrong.
-RAW, WAR and WAW have separate reasons. Issue order remains independent of data
-completion; an edge to another producer cannot erase a required issuer edge.
-Index state by storage/view and issuer identity to avoid a default all-pairs
-candidate matrix. Deduplicate by source/event, target/event and scope.
+- First organize the containment hierarchy bottom-up from P2-owned loops through
+  every enclosing temporal loop to the outermost loop/root. A nested P2 loop is
+  not a root-chain item merely because its internal analysis is complete.
+- Then partition the root sequence using its immediate outermost-loop items as
+  boundaries, and apply the same structural partitioning within each retained
+  loop body. This is a hierarchy pass followed by a partition pass, not early
+  segment construction during discovery of P2 scopes. Neither step solves
+  dependencies or flattens repeated execution.
 
-## Boundary contract
+The resulting rules are:
 
-Proposed immutable products:
+1. Replace each complete P2-selected loop with an atomic `AnalyzedLoopRef`.
+   The reference includes its original loop/domain and P2 body result; never
+   wrap it in a second LoopRegion for the same axis. Header instances retain
+   their original entry placement, once relative to the parent invocation.
+   Only the reference owns the body instances; do not enter that body again.
+2. Keep remaining temporal loops as outer serial `LoopRegion` nodes and
+   recursively partition their bodies. Do not expand or cap16 these loops.
+3. In each ordered sequence, group maximal eligible loop-free operations into
+   `SegmentRegion` candidates. An analyzed loop, outer loop, deferred WS or
+   unsupported structural boundary ends a segment. Flatten transparent sequence
+   wrappers only when scope/evaluation placement remains intact. Never join
+   operations across a loop or across its iterations.
+4. Preserve statement groups, expression operands, predicates and participant
+   groups inside segments. Loop-free does not mean totally ordered: unordered
+   operands and parallel thread groups must not be sequenced by visitation.
+   Upstream-selected branches keep their choices; retained alternatives keep
+   their existing semantics rather than undergoing another default choice.
+   A participant/guard/element/scope container that contains a loop is retained
+   as a `group` RegionNode with its upstream kind, child roles and local
+   evaluation placement. Partition within each child separately. Never turn
+   alternative or participant arms containing loops into a sequential list.
+5. Assign each input instance one execution owner or inactive/deferred status.
+   P2 bodies must not get a second execution owner. Keep header/local operations
+   at their upstream evaluation site, outside the every-round body where
+   appropriate. Missing placement is a local producer gap, not permission to
+   move or drop an operation.
 
-| Product | Contents |
+A segment is a candidate for a single-execution backend Pipeline and has no
+iteration axis. Partitioning does not establish inter-region independence or
+asynchronous completion.
+
+```text
+source / P1                         P3-A layout
+prepare                            Segment S0
+for j in Serial(M):                Loop(j, M)
+    a; b                               Segment S1 [a, b]
+    for k in Pipelined(N): ...          AnalyzedLoopRef L0 -> P2
+    c; d                               Segment S2 [c, d]
+finish                             Segment S3
+```
+
+Keep this repetition tree: S1/S2 execute M times, S0/S3 once. Multiple sibling
+analyzed loops remain separate ordered items. No-P2-loop kernels still receive
+segments. WS stays marked/deferred; no internal conversion occurs in this part.
+
+In this example the root chain is `S0 -> Loop(j, M) -> S3`. Only the body of
+`Loop(j, M)` has the chain `S1 -> AnalyzedLoopRef L0 -> S2`. L0 must not replace
+its enclosing Loop in the root chain. All enclosing loops are retained when
+there are multiple nesting levels; each body's segment ownership remains local
+to that level. Part B processes these structured items recursively.
+
+Part A report: tree, segment membership, P2 references, loop domains, ownership,
+outer parameters, participant/expression groups, split reasons and local gaps.
+Dependency solving, work binding, Program emission and latency remain `not_run`.
+
+## Part B: segment analysis and recursive composition
+
+Input: immutable Part A layout and its referenced upstream facts. Do not
+repartition, call P2 inference, or re-extract source structure.
+
+1. Use an independent forward segment solver for expression values, RAW/WAR/WAW,
+   issuer launch order and explicit synchronization. Track the entire segment,
+   including nonadjacent dependencies. Index state by storage/view and issuer
+   rather than an unconditional all-pairs matrix. Segment edges have distance
+   zero; outer coordinates remain parameters, not synthetic loop axes.
+2. Export local relations and boundary effects: incoming reads, modeled overwrite
+   coverage, visible writes, outstanding reads, issuer frontiers and pending
+   protocol effects. A boundary is not merely the first and last operation.
+3. Compose children bottom-up. Resolve enclosing-chain requirements using child
+   summaries without reopening their solvers. Outer Loops preserve serial
+   repetition and their domains; no new periodic II or inter-iteration overlap
+   search is performed for them.
+4. Report source constraints separately from backend serial projection. Loop
+   exit or Sequence order is not proof that a source wait occurred.
+
+P2's single-round frontiers are not whole-loop boundaries. P3 may reduce produced
+effects over their finite loop domain; it must not redo P2 recurrence analysis.
+When an exact external requirement/region is unavailable, keep domain-qualified
+possible effects with an assumption. Do not subtract all writes from all reads
+or substitute a representative iteration for whole-loop effects. Zero-trip
+bodies have no executed effects; headers retain their own placement. A count
+that may be zero cannot unconditionally kill prior state.
+
+Conservative handling follows the reviewed rule: supply an applicable, explicitly
+scoped modeling assumption, then use the normal interpretation path. Supported
+operations do not lose support merely because membership is approximate.
+Decisions retain purpose, endpoints/direction and evidence; no assumption changes
+actual arrival counts, allocation or workload. Handled assumptions and unresolved
+obligations remain separate; no global admission gate.
+
+The [async inventory](p3-async-pattern-inventory.md) specifies protocol patterns.
+P3 interprets its own segment protocols. Across an atomic P2 loop, consume an
+explicit produced transfer/requirement; missing transfers remain local gaps,
+not grounds for re-parsing the loop. Queue mechanism, issuer, barrier element/
+generation and read-only/full waits stay distinct. A data edge, loop exit or
+Sequence cannot discharge pending source effects without the matching protocol.
+Probe observed patterns incrementally; broad async/WS support does not block A.
+
+Part B report: segment events/relations, compound boundaries, inter-item
+requirements, modeled serialization, assumptions, pending protocols and gaps.
+Preserve all Part A ownership and source references.
+
+## Contracts, files and public stages
+
+Proposed local signatures, not TileSight APIs:
+
+```python
+partition_regions(pipeline_analysis: PipelineAnalysis) -> RegionLayout
+analyze_segment(segment: SegmentInput) -> SegmentResult
+compose_regions(layout: RegionLayout) -> CompositionResult
+```
+
+| Product | Main fields |
 | --- | --- |
-| `RegionPlan` | Kind, ordered/parallel children, local instance groups, loop domain or P2 scope reference, source identity and disposition |
-| `BoundarySummary` | Incoming reads, first overwrite requirements, externally visible writes, outstanding reads, issuer entry/exit facts, synchronization effects and pending asynchronous effects |
-| `BoundaryEffect` | Storage/view identity, region, read/write mode, participants, originating instance/event, condition, precision and source references |
-| `RegionRelation` | Source/target item and event, launch/completion reason, precise/assumed status and evidence |
-| `CompositionResult` | Input identity, tree, summaries, relations, treatments and unresolved local requirements |
-
-Entry/exit means an interface, not simply the first and last operation. Retain
-unmodified portions of earlier writes after a partial overwrite, plus reads
-needed for later WAR. A whole-node start/complete projection is separate from
-source events: coarse completion may impose stronger ordering than required.
-Effects distinguish `may_read`, `may_write` and `must_overwrite`. Only an
-established overwrite under the modeled path may remove covered prior state;
-a possible write or a bounding region is not a full overwrite.
-
-### P2 Pipeline child
-
-Retain a reference to the P2 scope. Build its external effect summary from the
-produced access/event facts and effective iteration domain. This is a reduction
-of existing facts, not a second internal dependence analysis. Current P2 does
-not already export a public whole-loop boundary summary; do not relabel its
-single-round frontier as that product.
-
-Cover effects across the whole finite loop domain. Preserve symbolic regions or
-an explicit conservative envelope when an exact union/final visible region is
-not available. Do not substitute one representative iteration for all effects.
-The minimal representation is an original effect plus its loop domain. It need
-not enumerate iterations or solve an exact union. Use directly established must
-coverage for state truncation and otherwise retain a may envelope.
-P2 internal relations and distances remain unchanged. Internal reads satisfied
-inside the scope need not become external inputs when the product establishes
-that fact; otherwise retain a possible external requirement with its assumption.
-Never subtract the union of writes from the union of reads to infer inputs:
-`read S[k]; write S[k]` has an incoming read on every iteration despite equal
-unions. A distance-d recurrence also leaves initialization requirements in the
-first d iterations. Keep these possible inputs rather than rebuilding P2 closure.
-
-### Ordinary loop and other structures
-
-Ordinary loops use the same recursive body summarizer with their count/domain.
-Zero trips have no executed effects; one trip uses the body summary. For multiple
-trips, project effects over the loop domain and preserve visible/outstanding
-state. Do not infer a final writer by taking an arbitrary representative round.
-Unknown counts and regions remain symbolic or conservative as appropriate.
-P3 does not expand outer loops or compute a periodic II.
-The zero-trip rule applies to body execution, not header evaluations or local
-once-only effects. When an unresolved count may be zero, exported body effects
-carry `count > 0`; they cannot unconditionally kill prior state.
-
-Element domains belong to operation work/access metadata, not temporal loops.
-Selected branches retain P1 decisions. Resolved participant groups retain their
-parallel domains; do not connect siblings based on visitation order. Unresolved
-alternatives can export a union of possible effects, with the union recorded as
-an assumption, without claiming both paths execute or assigning both full cost.
-WS remains explicitly deferred. No-Pipeline kernels remain applicable to P3.
-
-## Initial conservative policy
-
-Use a P3-local policy operating on boundary relation questions. Share immutable
-record formats and pure geometry utilities where useful; do not call P2 parsers
-or copy its relative-round closure policy.
-
-| Situation | Initial treatment |
-| --- | --- |
-| Direction established, address overlap unknown | Assume overlap and preserve the required data relation |
-| Known effects, uncertain region union or final write | Keep possible region effects; avoid dropping prior state outside an established overwrite |
-| Retained unresolved alternatives | Union their possible boundary effects, preserve conditions/provenance |
-| Ordered items, issuer overlap uncertain | Record assumed possible issue order; this does not prove completion |
-| Direction absent between parallel items | Record the local unresolved relation; do not invent direction |
-| Unknown operation read/write semantics | Preserve the operation and missing-effects finding; do not invent a complete interface |
-| Unknown async protocol or completion coverage | Preserve pending effects and the specific missing protocol fact |
-
-Every treatment records its subject, purpose, rule, original reasons and resulting
-relations. Adopted assumptions do not count as blocking diagnostics. Pending
-requirements and original source findings remain separate. The first frozen
-catalog scan will determine whether additional policy rules are needed; do not
-preemptively rebuild every possible fallback or introduce a global admission gate.
-
-## Asynchronous effects: explicit investigation boundary
-
-See the [submission/wait pattern inventory](p3-async-pattern-inventory.md) for
-mechanisms, structural patterns, source anchors and the native probe checklist.
-
-Serial source control does not by itself wait for asynchronous execution. A
-commit submits a group; the matching wait/completion protocol is a distinct
-operation. The CUDA asynchronous-copy guide documents this distinction:
-https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/async-copies.html
-
-Before implementing completion transfer, inspect the pinned TileLang call
-semantics and existing products for ordinary copy, cp.async commit/wait and
-barrier-associated transfers. Record issuer/queue or barrier identity, submitted
-effects, wait coverage and release event. Do not treat every barrier as draining
-every copy mechanism. The current P2 same-round path interprets only a restricted
-ordinary CTA storage synchronization; other protocols can remain pending. A zero
-pending count in the applicable catalog cases is not general protocol coverage.
-
-Boundary summaries retain effects issued but not established complete. An
-ordinary loop backedge or exit is not an implicit source wait. If effects remain
-pending between iterations or leave a child region, report that fact and preserve
-their ownership. This phase does not solve a new cross-iteration async pipeline.
-Pending effects also retain their loop domain; N submissions cannot be collapsed
-into one supposedly completed operation.
-An inferred data completion edge is a required ordering, not evidence that a
-completion protocol executed. It cannot clear pending asynchronous state; neither
-can backend Sequence serialization. Only an interpreted matching completion
-operation can discharge the corresponding pending source effects.
-Any bounded serial approximation must be recorded separately from source-derived
-completion, and must not fabricate barrier arrivals or shared visibility.
-
-Use small native probes before accepting protocol-specific transfer rules:
-async issue followed by a matching wait, wait after a serial loop, partial-group
-wait, and an ordinary CTA barrier without a matching async completion operation.
-Scan the catalog to identify which such patterns actually occur. Unsupported
-protocol details remain local findings for discussion after the scan.
-
-## Backend projection and later binding
-
-The pinned backend uses serial `Sequence` and ordinary `Loop`; only a Pipeline
-loop is periodically scheduled. Preserve P3 launch/complete relations in its
-report. Serial projection can strengthen launch ordering to node completion;
-report `serialized_by_region_model` rather than claiming native launch overlap.
-If a requirement has no valid projection, retain the specific emission gap.
-Do not create a new Pipeline or silently drop requirements to force emission.
-
-Setup/cleanup stay external Sequence children. Pipeline-loop prologue and
-epilogue are None. No name-based recognition or dependency-reachability movement.
-
-Later emission joins each source work fact to P1 instances, applies each domain
-and weight once, and binds semantic endpoints to official operations/events.
-Work scaling never enlarges buffer allocation, addresses, slots or barrier
-counts. Nonuniform metrics use per-operation domain averages, not a kernel-wide
-average. The current Builder emitter uses buffer shapes: verify the official
-cost-binding API before promising arbitrary workload/weight support. Verify
-operation splits, inferred dependencies and remaining expression-cost choices
-in that checkpoint. P2 currently has no lag field; use verified backend defaults.
-
-## Files and public entry
+| RegionLayout | input identity, root tree, segments, P2 references, ownership, diagnostics |
+| RegionNode | identity, sequence/group/outer_loop/analyzed_loop/segment/deferred/inactive kind, upstream kind, child roles, domain/reference, local evaluation placement |
+| SegmentInput | identity, loop-free grouped body, instance/semantic facts, outer coordinate environment |
+| SegmentResult | local event relations, boundary effects, assumptions, unresolved requirements |
+| CompositionResult | layout reference, segment results, recursive summaries, inter-item relations, diagnostics |
 
 ```text
 semantics/scheduling_plan/composition/
-    contracts.py   # tree, boundary effects, relations and result
-    compose.py     # recursive child summaries and forward sequence composition
-    boundaries.py  # leaf/P2/ordinary-loop effect summaries
-    policy.py      # P3-local conservative decisions
-    reporting.py   # detached stage report
-    __init__.py    # compose_regions and region_composition_report
+    contracts.py          # immutable layout and analysis products
+    layout.py             # A: partitioning and ownership
+    segment_analysis.py   # B: independent single-execution inference
+    segment_state.py      # B: local memory/issuer/protocol state
+    boundaries.py         # reduction of produced facts
+    compose.py            # B: bottom-up composition
+    policy.py             # P3-specific approximation decisions
+    reporting.py          # both stage reports
+    __init__.py
 ```
 
-Add binding/emission modules only at the later backend checkpoint. Keep one
-active P3 parser. Reuse upstream products, not their inference implementations.
+Introduce Part B files only when implementing B. No shared P2/P3 semantic engine
+or parallel legacy route. Pure expression/geometry utilities, immutable facts,
+mechanical deduplication and rendering may be reused.
 
-`compose_regions(pipeline_analysis) -> CompositionResult` is exposed through
-`stop_after=region-composition` in API, CLI and catalog workers. Produce JSON,
-Markdown/HTML, CSV and ledger summaries. Show the tree, per-node boundary,
-chain relations, async outstanding state, treatments and local gaps. Mark work
-binding, Program emission and backend latency as not_run until actually executed.
+Part A exposes `stop_after="region-layout"` in the API, CLI, example runner and
+catalog workers. `region-composition` remains a proposed Part B selector.
+JSON and Markdown/HTML reports preserve containment, domains, grouping, unique
+instance ownership and inherited findings. Catalog CSV and ledger summaries
+separate completed layouts, deferred regions and entry/capture failures.
+Neither stage claims backend latency. A stage-only run does not invoke workload
+binding, the legacy dependency parser or the backend model path.
 
-## Checkpoints and acceptance
+```sh
+python examples/run.py all --stop-after region-layout --output-dir reports/layout
+python -m tools.tileops_cases.run model --case abs-regcopy-bf16-67108864 \
+  --stop-after region-layout --output reports/layout-abs
+python -m tools.tileops_cases.background start --stop-after region-layout \
+  --pipeline-inner-loop-mode cap16 --jobs 4 --output reports/layout-scan
+```
 
-1. Independently review this revised plan, including async investigation scope.
-2. Implement recursive summaries, forward relation processing, initial policy and
-   reports. Review code before native validation. Tests cover nonadjacent RAW,
-   WAR/WAW, partial overwrite, nested ordinary loops, whole-domain Pipeline
-   effects, zero/one trips, local non-leaf operations, issuer domains, parallel
-   alternatives, assumptions, explicit WS deferral and pending async state.
-3. Run four primary examples as stage-report checks, then an elementwise smoke
-   and the frozen catalog. Existing default-route regression remains separate;
-   WS-deferred examples do not claim new end-to-end success. Audit the new reports
-   and summarize failures/assumptions. Do not hotfix after scanning. Discuss
-   conservative-policy and protocol gaps before another change round, then commit
-   the reviewed checkpoint as appropriate.
-4. Separately review and implement cost/event binding and Program projection;
-   then connect analyze and model/joint reports. Validate work, event semantics,
-   timelines and latency. The complete four-example milestone still requires WS
-   integration. Occupancy refinement and TopK optimization remain outside scope.
+Use a fresh output directory for each background scan. The scan records source
+hashes and pinned catalog/backend revisions; `status --output <directory>`
+reports progress. A completed layout does not clear upstream interpretation
+findings or convert deferred WS into supported Pipeline analysis.
+
+## Backend binding boundary
+
+P2 loops retain their real domains and Pipeline results. A P3 segment may emit
+`Loop(trip_count=1, body=Pipeline(...))`, subject to a native pinned-backend
+contract test. Its solver has no synthetic loop axis. Outer loops remain serial
+Loops, with Sequence preserving child order. Since Pipeline cannot contain a
+nested Loop, analyzed children remain outside segment-local Pipelines. Preserve
+inter-item requirements and their serial projection rather than inventing
+unsupported cross-Pipeline dependency endpoints.
+
+Setup/cleanup remain in their original external Sequence positions. Emitted
+Pipeline loops use `prologue=None`, `epilogue=None`; no name-based or reachability
+based relocation. Work/event/resource binding and Program/analyze/model/joint
+wiring are separately reviewed after A/B. Do not multiply work twice or resize
+buffers when binding existing expansion weights.
+
+## Implementation checkpoints
+
+1. Discuss and independently review this two-part plan.
+2. Implement A contracts, layout, ownership and public report wiring. Review code.
+   Test sibling loops, nested outer loops, no-loop kernels, headers, zero-trip
+   bodies, participant/operand groups and explicit WS retention.
+3. Run the four primary examples plus pipelined GEMM, then elementwise smoke and
+   a frozen full catalog scan at `region-layout`. Check complete/disjoint
+   ownership and unchanged P2 identities. Summarize gaps before B; no scan-time
+   hotfixes. Deferred WS reports are not new WS support.
+4. Refine/review B from those reports; implement independent segment inference,
+   boundary reduction and composition. Review code; repeat examples, smoke and
+   frozen catalog at `region-composition`.
+5. Separately review pinned backend single-trip behavior and implement work,
+   event/resource binding and Program/analyze integration. Occupancy refinement,
+   full WS integration and TopK optimization remain separate milestones.
+
+## P3-A validation checkpoint
+
+The frozen validation used base `3d38b6f` with the reviewed P3-A overlay. The
+342 Python files in the local workspace and remote validation checkout had the
+same aggregate SHA-256 manifest digest:
+`a8b8b966fdda802fae01e6c74e18ef5a08f0546cd32903d1016350140aad4395`.
+Pinned TileOps and TileSight revisions were unchanged from the P2 baseline.
+
+| Check | Result |
+| --- | --- |
+| Native structural, workload, participant, P2 and P3-A regressions | 633 passed; pytest 88.86 s |
+| GEMM, GQA, GELU, Sum and pipelined GEMM | Model estimates and source coverage unchanged; five layout reports generated and audited |
+| AbsFwdOp catalog smoke | Completed with layout report |
+| Fixed catalog scan | 273 cases; 858.15 s scan time, 867.53 s worker wall time |
+| Layout completed without deferred regions | 216 cases |
+| Layout completed with deferred regions | 36 cases; deferred semantics remain explicit |
+| Entrance/capture failures | 6 build and 15 capture failures; exact case set and failure stages unchanged |
+| Report failures / new P3-A diagnostics | 0 / 0 |
+| Produced layout inventory | 484 segments, 237 P2 loop references, 31 retained outer loops |
+| Instance ownership | All 13,191 instances assigned exactly once |
+| P2 scope/endpoint identity and scan projection differences | 0 |
+
+Independent reviews covered the plan, implementation, public report wiring and
+acceptance checks. The read-only audit checked every completed layout, source
+containment (including absence of loop hoisting), segment parents, headers,
+ownership, upstream P2 identities, JSON/Markdown/HTML outputs, fixed inputs and
+source immutability. No product code was changed during the frozen scan.
+
+The layout reports retain 167 inherited P1 finding records; layout completion
+does not resolve those findings. The 36 deferred cases and the 21 entrance
+failures are not claims of full semantic coverage. P3-B segment relations,
+Program emission and latency remain `not_run` in these stage-only reports.
+
+Full artifacts remain at
+`/data/home/ang.gao/development/region-layout-20261028-r2` on `tileops-jp`:
+`audit.json`, `frozen-source-hashes.json`, `acceptance-state.json`,
+`examples-check/`, `elementwise/`, and `scan/coverage.{json,csv,md}` with per-case
+reports. The next checkpoint is review of P3-B using this layout inventory.

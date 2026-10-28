@@ -4,6 +4,12 @@ Status: source-based inventory, 2026-10-27. No P3 protocol implementation or
 native protocol probes have run for this inventory. This is a bounded checklist
 for [P3 boundary composition](region-composition-plan.md), not a new queue parser.
 
+Update, 2026-10-28: P3 remains unimplemented. P2 has since added non-bulk cp.async
+group interpretation, named barriers, collective value descriptions and reviewed
+conservative participant ordering. The historical coverage paragraph below
+predates those changes; P2 support does not establish P3 support. Protocol
+inference belongs to Part B of the current P3 plan, not Part A partitioning.
+
 ## Scope and evidence
 
 Inspect the TileLang source used by the model environment on `tileops-jp`:

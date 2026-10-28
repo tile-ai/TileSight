@@ -41,6 +41,7 @@ def write_csv(results, path: Path) -> None:
 
     with path.open("w", newline="", encoding="utf-8") as stream:
         from .pipeline_stage import outcome as pipeline_outcome
+        from .region_stage import outcome as region_outcome
         writer = csv.writer(stream)
         writer.writerow(("case_id", "op", "kernel", "status", "estimate_us", "resident_ctas_per_sm", "refusal_code",
                          "refusal", "source_semantics_complete", "source_limitations", "analysis_scope",
@@ -49,7 +50,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -88,7 +89,13 @@ def write_csv(results, path: Path) -> None:
                              (r.get('pipeline_analysis') or {}).get('recurrence_assumption_count', 0),
                              (r.get('pipeline_analysis') or {}).get('assumption_record_count', 0),
                              json.dumps((r.get('pipeline_analysis') or {}).get('source_finding_counts', {})),
-                             json.dumps((r.get('pipeline_analysis') or {}).get('scope_origins', {}))))
+                             json.dumps((r.get('pipeline_analysis') or {}).get('scope_origins', {})),
+                             region_outcome(r) if r.get('analysis_scope') == 'region-layout' else '',
+                             (r.get('region_layout') or {}).get('segment_count', 0),
+                             (r.get('region_layout') or {}).get('outer_loop_count', 0),
+                             (r.get('region_layout') or {}).get('deferred_region_count', 0),
+                             (r.get('region_layout') or {}).get('ownership_count', 0),
+                             (r.get('region_layout') or {}).get('diagnostic_count', 0)))
 
 
 def find_case(case_id: str):
@@ -107,7 +114,7 @@ def model_worker(args) -> int:
     stop_after = getattr(args, 'stop_after', None)
     if stop_after:
         result['analysis_scope'] = stop_after
-        result['pipeline_inner_loop_mode'] = (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis') else None
+        result['pipeline_inner_loop_mode'] = (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout') else None
     started = time.time()
     try:
         case, snapshot = find_case(args.case)
@@ -133,11 +140,14 @@ def model_worker(args) -> int:
                 result['workload'] = (payload.get('workload') or {}).get('summary')
             if stop_after == 'dependency':
                 result['dependency'] = (payload.get('dependency') or {}).get('summary')
-            if stop_after in ('execution-structure', 'pipeline-analysis'):
+            if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout'):
                 result['execution_structure'] = (payload.get('execution_structure') or {}).get('summary')
-        if stop_after == 'pipeline-analysis':
+        if stop_after in ('pipeline-analysis', 'region-layout'):
             from .pipeline_stage import project
             result['pipeline_analysis'] = project(payload.get('pipeline_analysis') or {})
+        if stop_after == 'region-layout':
+            from .region_stage import project
+            result['region_layout'] = project(payload.get('region_layout') or {})
         if profile.estimate is not None:
             result["estimate_us"] = profile.estimate.kernel_body_s * 1e6
             result["residency"] = profile.estimate.residency
@@ -187,6 +197,9 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
 
 
 def coverage_summary(results, stop_after=None):
+    if stop_after == 'region-layout':
+        from .region_stage import summary
+        return summary(results)
     if stop_after == 'pipeline-analysis':
         from .pipeline_stage import summary
         return summary(results)
@@ -310,7 +323,7 @@ def coverage(args) -> int:
         write_json(args.output / 'coverage.json', {
             'state': state, 'total_cases': len(cases), 'elapsed_seconds': round(time.time() - started, 2),
             'analysis_scope': stop_after or 'model',
-            'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis') else None,
+            'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout') else None,
             'summary': coverage_summary(ordered, stop_after), 'results': ordered})
     checkpoint('running')
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
@@ -349,6 +362,9 @@ def coverage(args) -> int:
         write_execution_structure_ledger(results, args.output / 'coverage.md', summary)
     elif stop_after == 'pipeline-analysis':
         from .pipeline_stage import write_ledger
+        write_ledger(results, args.output / 'coverage.md', summary)
+    elif stop_after == 'region-layout':
+        from .region_stage import write_ledger
         write_ledger(results, args.output / 'coverage.md', summary)
     checkpoint('finished')
     print(json.dumps(summary, indent=1))
@@ -456,12 +472,12 @@ def main(argv=None) -> int:
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--timeout", type=float, default=900)
-    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis'))
+    parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis'):
-        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure or pipeline-analysis')
+    if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout'):
+        parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis or region-layout')
     if args.mode == "list":
         suite, _ = load_suite()
         for case in suite["cases"]:
