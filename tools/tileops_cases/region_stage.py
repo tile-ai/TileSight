@@ -5,6 +5,8 @@ import json
 
 def project(report):
     result = dict(report.get('summary') or {})
+    result['schema'] = report.get('schema')
+    result['canonical_product'] = report.get('canonical_product', 'legacy_layout')
     inherited = report.get('inherited_context') or {}
     result['inherited_p1_findings'] = len(inherited.get('p1_diagnostics', []))
     result['inherited_p2_unresolved'] = (inherited.get('p2_summary') or {}).get('unresolved_requirement_count', 0)
@@ -27,7 +29,8 @@ def outcome(row):
 def summary(results):
     fields = ('segment_count', 'empty_region_count', 'analyzed_loop_count', 'outer_loop_count', 'deferred_region_count',
               'instance_count', 'ownership_count', 'diagnostic_count', 'inherited_p1_findings',
-              'inherited_p2_unresolved')
+              'inherited_p2_unresolved', 'chain_count', 'loop_record_count', 'group_count',
+              'operation_bundle_count', 'context_count', 'reduction_count')
     return dict(cases=len(results), analysis_scope='region-layout',
                 outcomes=dict(Counter(outcome(r) for r in results)),
                 totals={f: sum((r.get('region_layout') or {}).get(f, 0) for r in results) for f in fields},
@@ -40,14 +43,15 @@ def summary(results):
 def write_ledger(results, path, totals):
     lines = ['# TileOps region layout scan', '',
              'P3-A only. Inherited findings and deferred WS do not disappear when layout completes. '
-             'Segment dependency analysis, Program emission and latency have not run.', '',
+             'Canonical A emits reduction chains and loop reconstruction records. '
+             'Segmentation is reserved for C. Dependency analysis, Program emission and latency have not run.', '',
              '```json', json.dumps(totals, indent=2), '```', '',
-             '| Case | Operator | Outcome | Segments / empty regions | P2 loops / outer loops | Deferred | Owned / input instances | Local gaps | Inherited P1 / P2 | Report |',
+             '| Case | Operator | Outcome | Chains / operation bundles | P2 loops / outer loops | Deferred | Owned / input instances | Local gaps | Inherited P1 / P2 | Report |',
              '|---|---|---|---|---|---|---|---|---|---|']
     for row in results:
         value = row.get('region_layout') or {}
         cells = [row['case_id'], row.get('op', ''), outcome(row),
-                 '%s / %s' % (value.get('segment_count', 0), value.get('empty_region_count', 0)),
+                 '%s / %s' % (value.get('chain_count', 0), value.get('operation_bundle_count', 0)),
                  '%s / %s' % (value.get('analyzed_loop_count', 0), value.get('outer_loop_count', 0)),
                  value.get('deferred_region_count', 0),
                  '%s / %s' % (value.get('ownership_count', 0), value.get('instance_count', 0)),

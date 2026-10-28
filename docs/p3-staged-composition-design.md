@@ -1,5 +1,11 @@
 # P3-A/B/C: local dependency analysis and structural assembly
 
+The A-only `region-layout` entry is superseded by
+[`p3-reduction-chain-design.md`](p3-reduction-chain-design.md). This document
+continues to describe the frozen legacy layout consumed by B/C pending their
+separate migration. New A reports do not imply that B/C or Program emission
+already consume reduction chains.
+
 Status: implemented, independently reviewed and frozen validation completed with
 documented semantic/binding gaps,
 2026-10-28. Supersedes the P3-B compound-boundary

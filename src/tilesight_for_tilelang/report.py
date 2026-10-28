@@ -342,6 +342,7 @@ def render_region_composition_markdown(payload):
              'Source requirements, assumptions and backend serial projections remain distinct. '
              'Program emission and latency have not run.', '']
     for title, value in (
+        ('A input contract', {k: (payload.get('region_layout') or {}).get(k) for k in ('schema', 'canonical_product', 'projection_role')}),
         ('Stage execution', payload.get('passes', {})), ('Entry or stage failure', payload.get('refusal')),
         ('Summary', artifact.get('summary')), ('Assembled structure', artifact.get('tree')),
         ('P3-B results', payload.get('region_segments')), ('Assembly diagnostics', artifact.get('assembly_diagnostics', [])),
@@ -358,6 +359,7 @@ def render_region_segments_markdown(payload):
     lines = ['# Region segment analysis report', '',
              'P3-B local dependencies and operation references. No scheduling or timing.', '']
     for title, value in (('Stage execution', payload.get('passes', {})),
+        ('A input contract', {k: (payload.get('region_layout') or {}).get(k) for k in ('schema', 'canonical_product', 'projection_role')}),
         ('Entry or stage failure', payload.get('refusal')), ('Summary', artifact.get('summary')),
         ('Segment table', artifact.get('segments', {})), ('Local evaluation table', artifact.get('evaluations', {})),
         ('Diagnostics', artifact.get('diagnostics', [])), ('Assumptions', artifact.get('assumptions', [])),
@@ -369,6 +371,25 @@ def render_region_segments_markdown(payload):
 
 def render_region_layout_markdown(payload):
     artifact = payload.get('region_layout') or {}
+    if artifact.get('canonical_product') == 'reduction_chains':
+        lines = ['# Region reduction report', '',
+                 'P3-A preserves loop containment as reduction chains and reconstruction records. '
+                 'Loop headers and participant contexts are retained. '
+                 'B/C, Program emission and latency have not run.', '']
+        for title, value in (
+            ('Entry or stage failure', payload.get('refusal')),
+            ('Stage execution', payload.get('passes')), ('Summary', artifact.get('summary')),
+            ('Root chain', artifact.get('root_chain')), ('Reduction chains', artifact.get('chains')),
+            ('Loop compression records', artifact.get('loops')),
+            ('Explicit group composition', artifact.get('groups')),
+            ('Region domains and grouping', artifact.get('contexts')),
+            ('Source reconstruction', artifact.get('reductions')),
+            ('Instance ownership', artifact.get('ownership')),
+            ('Operation instance facts', artifact.get('instance_facts')),
+            ('Local diagnostics', artifact.get('diagnostics')),
+            ('Inherited findings', artifact.get('inherited_context'))):
+            lines += ['## ' + title, '', '```json', json.dumps(value, indent=2, ensure_ascii=False), '```', '']
+        return '\n'.join(lines)
     lines = ['# Region layout report', '',
              'P3-A preserves loop containment and partitions loop-free segments. '
              'Segment dependency analysis, Program emission and latency have not run.', '',

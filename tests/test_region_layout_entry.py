@@ -56,7 +56,10 @@ def test_public_layout_consumes_exact_p2_and_stops_before_model(monkeypatch, tmp
     monkeypatch.setattr(workload, 'extract_operation_work', forbidden)
     monkeypatch.setattr(dependency_pass, 'analyze_dependencies', forbidden)
     original = scheduling_plan.analyze_pipeline_scopes
-    partition = composition.partition_regions
+    partition = composition.reduce_regions
+    monkeypatch.setattr(composition, 'partition_regions', forbidden)
+    monkeypatch.setattr(composition, 'analyze_segments', forbidden)
+    monkeypatch.setattr(composition, 'assemble_regions', forbidden)
     observed = []
     def p2(*a, **k):
         value = original(*a, **k); observed.append(value); return value
@@ -65,7 +68,7 @@ def test_public_layout_consumes_exact_p2_and_stops_before_model(monkeypatch, tmp
         if fail: raise RuntimeError('injected layout failure')
         return partition(value)
     monkeypatch.setattr(scheduling_plan, 'analyze_pipeline_scopes', p2)
-    monkeypatch.setattr(composition, 'partition_regions', layout)
+    monkeypatch.setattr(composition, 'reduce_regions', layout)
     result = api.profile_primfunc(prim, stop_after='region-layout')
     payload = result.payload()
     assert payload['passes']['pipeline-analysis']['execution_status'] == 'completed'
@@ -74,6 +77,9 @@ def test_public_layout_consumes_exact_p2_and_stops_before_model(monkeypatch, tmp
     assert result.estimate is None
     if not fail:
         artifact = payload['region_layout']
+        assert artifact['schema'] == 'tilesight-region-reduction/v1'
+        assert artifact['canonical_product'] == 'reduction_chains'
+        assert artifact['root_chain'] in artifact['chains'] and len(artifact['loops']) == 2
         assert artifact['summary']['outer_loop_count'] == 1
         assert artifact['summary']['analyzed_loop_count'] == 1
         assert artifact['summary']['instance_count'] == artifact['summary']['ownership_count']
