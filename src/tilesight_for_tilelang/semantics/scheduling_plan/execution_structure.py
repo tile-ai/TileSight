@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from ..contracts import SelectedStructureResult
 from ..structure import WS_SCOPE_ATTRIBUTE
+from ..value_binding import operation_identity
 from .contracts import (ExecutionNode, ExecutionStructure, PlannedOperation, PlanDiagnostic,
                         OperationInstance, LoopExpansion, PipelineScope)
 from .loop_instances import binding_key, cost_weight, integer_header, iterations
@@ -30,8 +31,7 @@ def _node_id(node, bindings=(), segment=None):
 
 
 def _operation_id(site):
-    return 'operation:' + json.dumps([site.source.path, site.occurrence, site.expression_path],
-                                     separators=(',', ':'), ensure_ascii=True)
+    return operation_identity(site)
 
 
 def _pipeline_annotation(node):

@@ -181,7 +181,8 @@ def extract_operation_work(structure):
                 local.append(quantity('abs_count', count, basis, covered=covered, unresolved=not src_ok or not scalar_dtype))
             if isinstance(kind, str) and kind in ('sum', 'abssum') and src is not None and _dtype(src.dtype)[2]:
                 local.append(quantity('flops', combines, basis, covered=covered, unresolved=not valid))
-            emit(path, 'reduction', kind if isinstance(kind, str) else 'reduce', local, guards, issues)
+            emit(path, 'reduction', kind if isinstance(kind, str) else 'reduce', local, guards, issues,
+                 attributes=(('axis', axis), ('clear', clear)))
 
         def tile_work(call, path, guards, family):
             issues, local = [], []

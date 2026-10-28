@@ -406,7 +406,10 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             if stop_after == 'workload':
                 enter('workload')
                 from .semantics.workload import extract_operation_work, operation_work_report
-                profile.workload_report = operation_work_report(extract_operation_work(result))
+                from .semantics.workload.binding import bind_source_work, source_work_report
+                local_work = extract_operation_work(result)
+                profile.workload_report = operation_work_report(local_work)
+                profile.workload_report['source_binding'] = source_work_report(bind_source_work(result, local_work))
                 profile.workload_report['inherited_context'] = {
                     'selection_summary': selected['summary'],
                     'selections': selected['selections'],

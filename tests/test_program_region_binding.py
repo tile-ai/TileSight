@@ -6,7 +6,13 @@ from conftest import needs_tilelang
 from test_region_layout import node
 from test_chain_analysis import solve,op
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.assembly import assemble_chains
-from tilesight_for_tilelang.semantics.program_binding import bind_regions
+from tilesight_for_tilelang.semantics.program_binding import bind_regions as project_regions
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table import finalize_structure
+
+
+def bind_regions(composition, sight, operations, *, outer_trip_counts=None):
+    table = finalize_structure(composition, outer_trip_counts=outer_trip_counts)
+    return project_regions(table, sight, operations)
 
 
 def product(outer=False):

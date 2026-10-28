@@ -1,0 +1,75 @@
+"""Specialize prepared work using explicit P1 inputs; no structure traversal."""
+from dataclasses import dataclass
+from fractions import Fraction
+from math import prod
+from ..contracts import LocalWorkFormula
+from ..model_facts import Quantity
+from ..value_binding import number, storage
+from .binding import physical_count, product
+
+
+@dataclass(frozen=True)
+class InstanceWork:
+    instance_id: str
+    source_id: str
+    family: str
+    name: str
+    quantities: tuple
+    multiplicity: tuple
+    attributes: tuple
+    issues: tuple = ()
+
+
+def evaluate(formula, bindings):
+    if isinstance(formula, LocalWorkFormula):
+        values = [evaluate(v, bindings) for v in formula.operands]
+        if any(v is None for v in values):
+            return None
+        if formula.operator == 'product':
+            return prod(values)
+        if formula.operator == 'fresh_combines':
+            return max(values[0] - 1, 0)
+        return None
+    return number(formula, bindings)
+
+
+def project_instance_work(workload, inputs):
+    sources = {o.source_id: o for o in workload.operations}
+    instances = {(i.source_id, i.scope_key): i.instance_id for i in inputs}
+    rows = []
+    for instance in inputs:
+        source = sources.get(instance.source_id)
+        if source is None:
+            rows.append(InstanceWork(instance.instance_id, instance.source_id, 'unknown', '', (),
+                                     instance.weight or (), (), ('workload_fact_missing',)))
+            continue
+        work = source.fact
+        issues = list(source.issues)
+        weight = Fraction(*instance.weight) if instance.weight else None
+        if weight is None:
+            issues.append('instance_weight_unresolved')
+        quantities = []
+        for q, formula in zip(work.quantities, source.formulas):
+            if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
+                formula = product(q.formula, physical_count(instance.participants))
+            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and instance.participants is not None and not instance.participants.full_cta:
+                formula = None
+                issues.append('logical_elements_with_partial_participants')
+            local = evaluate(formula, dict(instance.bindings))
+            value = float(local * weight) if local is not None and weight is not None else None
+            if value is None:
+                issues.append('numeric_quantity_unresolved:' + q.metric)
+            quantities.append(Quantity(q.metric, q.unit, value, q.basis,
+                storage(q.memory_scope) if q.memory_scope else None, q.buffer_ref))
+        attributes = list(work.attributes)
+        reuse = dict(attributes).get('reuse_source')
+        if reuse:
+            target = instances.get((reuse, instance.scope_key))
+            if target is None:
+                issues.append('reused_value_instance_missing')
+            else:
+                attributes.append(('reuse_instance', target))
+        rows.append(InstanceWork(instance.instance_id, instance.source_id, work.family, work.name,
+            tuple(quantities), instance.weight or (), tuple((k, str(v)) for k, v in attributes),
+            tuple(dict.fromkeys(issues))))
+    return tuple(rows)

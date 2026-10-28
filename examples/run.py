@@ -68,6 +68,15 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
 
 
 def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None) -> dict:
+    if getattr(args, 'model_route', 'legacy') == 'staged':
+        from tilesight_for_tilelang.staged import profile_staged_request
+        from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
+        profile = profile_staged_request(request(name), tilesight_source_root=args.tilesight_source_root,
+                                         inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16')
+        payload = write_staged_bundle(profile, directory)
+        return {'case': name, 'model_route': 'staged', 'status': payload['status'],
+                'estimate': payload['estimate'], 'failure': payload['failure'],
+                'requirements': len(payload['requirements']), 'output': str(directory)}
     profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root,
                               stop_after=getattr(args, 'stop_after', None),
                               pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
@@ -104,6 +113,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("case", choices=(*CATALOG["cases"], "all"))
     parser.add_argument("--mode", choices=("model", "capture", "joint", "all"), default="model")
+    parser.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -113,7 +123,9 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
-    if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
+    if args.model_route == 'staged' and (args.mode != 'model' or args.stop_after):
+        parser.error('--model-route staged currently requires --mode model without --stop-after')
+    if args.pipeline_inner_loop_mode is not None and args.model_route != 'staged' and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if args.stop_after and args.mode != 'model':
         parser.error('--stop-after requires --mode model')
