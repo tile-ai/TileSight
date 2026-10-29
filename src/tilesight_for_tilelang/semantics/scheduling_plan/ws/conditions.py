@@ -26,7 +26,8 @@ def prepare_operand_guards(site, node, bindings, index, *, inactive=False):
                 reasons=('operand_guard_query_unavailable',)
             else:
                 query=resolver.resolve(ExpressionQuery(use.use_id,'ws-preparation',site.occurrence,
-                    child_path=guard.path),context,protected_coordinates=tuple(a.variable for a in node.context.axes))
+                    child_path=guard.path,ws_scope=node.context.ws_scope),context,
+                    protected_coordinates=tuple(a.variable for a in node.context.axes))
                 expression=query.value
                 if query.status in ('constant','symbolic') and expression is not None:
                     effective=tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(expression,env)) if isinstance(expression,t.PrimExpr) else expression

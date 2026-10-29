@@ -192,7 +192,7 @@ The new selection retains these loop hierarchies instead of expanding a genuine
 inner handoff into ordinary work. Their precise ownership/alignment remains to
 be designed before P2 scheduling.
 
-### Recorded non-WS diagnostic regression
+### Historical non-WS diagnostic regression at `bb3673c`
 
 `argmax-cta-f16-8192x8192` and `argmin-cta-f16-8192x8192` each retain their previous
 limited P1 status but increase `guarded_projection_pending` from 6 to 8 records.
@@ -201,10 +201,10 @@ Two numerical comparison branches change from `assumed_first` to
 `best_index`'s unsupported recurrence; `loop_state_rule_unavailable` carries loop
 value provenance, which selection classifies as an execution-domain condition.
 
-Independent review confirmed this is a separate provenance/selection policy
-gap: a data-selected index must be distinguished from a structural counter.
-The current implementation neither invents a value nor drops the branch. Keep
-the evidence and design this distinction separately; do not hide it with variable
-names, source-specific exceptions or a rollback of local-cell support. This
-stage therefore claims four-example and targeted WS acceptance, not universal
-absence of diagnostic regressions.
+The WS-only scope decision supersedes the initial proposal to defer this regression.
+[WS scope correction](ws-analysis-scope-plan.md) restores the ordinary query and
+participant rules while retaining enhanced local-control interpretation inside
+recognized WS occurrences. No variable-name or case-specific exception is used.
+The two targeted cases return to six diagnostics with their baseline selection
+records. These historical results remain above for comparison; the current scope
+contract and subsequent validation are recorded in the linked plan.

@@ -60,6 +60,15 @@ class ExpressionResolver:
         memo, active, opaque, opaque_status = {}, set(), {}, {}
         history_depth = 0
         root = self.uses[request.use_id]
+        ws_enabled = (request.ws_scope is not None and
+                      root.source.path[:len(request.ws_scope.path)] == request.ws_scope.path)
+
+        def is_private(buffer):
+            return private_cell(buffer, allow_local=ws_enabled)
+
+        def definition_kind(record):
+            return ('scalar' if ws_enabled and record.kind == 'memory_write'
+                    and record.single_cell_write else record.kind)
         # Validate without evaluating siblings or rebuilding definition references.
         selected = root.expression
         for component in request.child_path:
@@ -147,7 +156,7 @@ class ExpressionResolver:
 
         def entry_value(expected, identity):
             """Read a missing entry alternative, never fall back past a definition."""
-            if not isinstance(expected, t.BufferLoad) or not private_cell(expected.buffer):
+            if not isinstance(expected, t.BufferLoad) or not is_private(expected.buffer):
                 return leaf(identity, expected, 'unresolved', 'entry_definition_unavailable')
             key = expected.buffer.data
             if key not in entry_facts:
@@ -206,7 +215,7 @@ class ExpressionResolver:
                     parts = tuple(indices) + (() if predicate is None else (predicate,))
                     if ref.definition_id is not None:
                         record = self.definitions[ref.definition_id]
-                        if private_cell(expr.buffer) and record.kind not in ('memory_write', 'effect'):
+                        if is_private(expr.buffer) and definition_kind(record) not in ('memory_write', 'effect'):
                             issue = private_read_issue(expr, indices, predicate)
                             if issue:
                                 result = leaf(ref.reference_id, expr, 'unresolved', issue)
@@ -214,9 +223,9 @@ class ExpressionResolver:
                                 result = query_definition(ref.definition_id, expr, overrides)
                         else:
                             result = leaf(ref.reference_id, expr, 'unresolved', 'memory_version_unresolved',
-                                          data=not private_cell(expr.buffer))
+                                          data=not is_private(expr.buffer))
                             result = replace(result, definitions=(ref.definition_id,))
-                    elif private_cell(expr.buffer):
+                    elif is_private(expr.buffer):
                         issue = private_read_issue(expr, indices, predicate)
                         result = (leaf(ref.reference_id, expr, 'unresolved', issue) if issue else
                                   entry_value(expr, ref.reference_id))
@@ -257,7 +266,7 @@ class ExpressionResolver:
                                       'input_content_not_supplied' if in_bounds else 'input_address_unresolved',
                                       external=in_bounds and expr.buffer.data in seed.input_buffers,
                                       data=in_bounds)
-                    if not private_cell(expr.buffer):
+                    if not is_private(expr.buffer):
                         # Address coordinates are not the value of stored data.
                         # Keep all reference/address evidence and unknown-address
                         # reasons; predicates and resolved content retain their
@@ -325,7 +334,7 @@ class ExpressionResolver:
             if (tree is None or tree.attribute('thread_binding') is not None
                     or tree.attribute('kind') not in (t.ForKind.SERIAL, t.ForKind.UNROLLED)
                     or not isinstance(expected, t.BufferLoad) or tail is None
-                    or tail.kind != 'scalar' or tail.target_view is None
+                    or definition_kind(tail) != 'scalar' or tail.target_view is None
                     or not tvm.ir.structural_equal(tail.target_view, expected.buffer)):
                 return None
             minimum = query_use(self.by_operand[(d.loop_source, 'minimum')], overrides)
@@ -463,10 +472,10 @@ class ExpressionResolver:
                     replacement = int(seed.fixed_coordinates[variable])
                 result = (finish(variable) if replacement is None else
                           _Value(t.IntImm(variable.dtype, replacement), 'constant'))
-            elif d.kind == 'scalar' and (not isinstance(expected, t.BufferLoad)
+            elif definition_kind(d) == 'scalar' and (not isinstance(expected, t.BufferLoad)
                     or d.target_view is None or not tvm.ir.structural_equal(d.target_view, expected.buffer)):
                 result = leaf(did + ':view:' + str(expected.dtype), expected, 'unresolved', 'scalar_view_mismatch')
-            elif d.kind in ('binding', 'scalar'):
+            elif definition_kind(d) in ('binding', 'scalar'):
                 result = query_use(d.value_use, overrides)
             elif d.kind == 'join' and self.index.scenario is not None and (
                     self.index.scenario.choice(d.source, request.occurrence) != 'preserve_domain'):
@@ -482,7 +491,7 @@ class ExpressionResolver:
                 choice = bool(condition.expression) if condition.status == 'constant' else None
                 # These predicates belong to this use, not to a summarized or
                 # overridden earlier iteration. They never replace coordinates.
-                if choice is None and not overrides and not history_depth and condition.status == 'symbolic' and safe_simplification(condition.expression):
+                if ws_enabled and choice is None and not overrides and not history_depth and condition.status == 'symbolic' and safe_simplification(condition.expression):
                     from contextlib import ExitStack
                     with ExitStack() as stack:
                         for predicate in assumptions:

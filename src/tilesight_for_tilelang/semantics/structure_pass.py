@@ -9,7 +9,7 @@ from .structure_queries import StructureQuerySession, structure_query_report
 from ..progress import fact
 from .access_descriptions import describe_operations, access_inventory_report
 
-STRUCTURE_SCHEMA_VERSION = 9
+STRUCTURE_SCHEMA_VERSION = 10
 
 
 def walk_structure(root):
@@ -22,7 +22,15 @@ def walk_structure(root):
 def normalize_structure(tree, context=None):
     queries = StructureQuerySession(tree)
     root = normalize_context(tree, context, queries=queries)
-    return assemble_structure(tree, root, queries.finish())
+    baseline = assemble_structure(tree, root, queries.finish())
+    anchors = tuple(n for n in walk_structure(baseline.normalized_root) if n.ws is not None)
+    if not anchors:
+        return baseline
+    # Discover with ordinary rules, then refine only recognized regions. The
+    # definition inventory is immutable and shared; query results are fresh.
+    scoped = StructureQuerySession(tree, index=queries.index, ws_anchors=anchors)
+    root = normalize_context(tree, context, queries=scoped)
+    return assemble_structure(tree, root, scoped.finish(), ws_origin=baseline)
 
 
 def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=None):
@@ -161,6 +169,7 @@ def structure_report(result):
             empty=ctx.empty,
             activation_status=('inactive' if ctx.empty else 'unresolved' if any(p.value is None for p in ctx.predicates)
                                else 'symbolic' if any(p.integer_value is None for p in ctx.predicates) else 'known'),
+            ws_scope=None if ctx.ws_scope is None else ctx.ws_scope.node_id,
             axes=[dict(axis_ref=axes[id(a)], **loop_domain_report(a)) for a in ctx.axes],
             ranges=[dict(axis_ref=axis_refs.get(var), variable=str(var), start=str(bounds.min), extent=str(bounds.extent))
                     for var, bounds in tables.get('ranges', ())],

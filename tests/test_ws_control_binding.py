@@ -19,9 +19,10 @@ def test_guarded_private_control_uses_reaching_definition(scope, arm):
     cond = p < 8
     body = t.SeqStmt([t.IfThenElse(cond, t.BufferStore(buf, 128, [0]), t.BufferStore(buf, 64, [0])),
         t.For(k, 0, (buf[0]+63)//64, t.ForKind.SERIAL, t.Evaluate(k))])
-    index = build_query_index(extract_structure(body))
+    tree = extract_structure(body)
+    index = build_query_index(tree)
     use = next(u for u in index.uses if u.operand == 'extent')
-    request = ExpressionQuery(use.use_id, 'structure')
+    request = ExpressionQuery(use.use_id, 'structure', ws_scope=tree.source)
     resolver = ExpressionResolver(index)
     result = resolver.resolve(request, ExpressionContext({}), assumptions=(cond if arm else t.Not(cond),))
     assert result.status == 'constant' and int(result.value) == (2 if arm else 1)
@@ -31,13 +32,20 @@ def test_guarded_private_control_uses_reaching_definition(scope, arm):
 @pytest.mark.parametrize('mode', ['effect', 'view', 'index'])
 def test_local_control_does_not_bypass_storage_contract(mode):
     from tilelang import tvm
-    from test_query_entry_exit_contracts import ask
+    from tilesight_for_tilelang.semantics.structure import extract_structure
+    from tilesight_for_tilelang.semantics.expression_index import build_query_index
+    from tilesight_for_tilelang.semantics.expression_query import ExpressionResolver
+    from tilesight_for_tilelang.semantics.contracts import ExpressionQuery
+    from tilesight_for_tilelang.semantics.context import ExpressionContext
     t=tvm.tirx
     buf=t.decl_buffer((1,), 'int32', name='control', scope='local')
     view=t.decl_buffer((1,), 'int32', data=buf.data, scope='local', elem_offset=1) if mode=='view' else buf
     middle=[t.Evaluate(t.call_extern('int32','change',buf.data))] if mode=='effect' else []
-    result=ask(t.SeqStmt([t.BufferStore(buf,128,[0]), *middle,
+    tree=extract_structure(t.SeqStmt([t.BufferStore(buf,128,[0]), *middle,
         t.IfThenElse(t.BufferLoad(view,[1 if mode=='index' else 0]) == 128,t.Evaluate(1),None)]))
+    index=build_query_index(tree)
+    use=next(u for u in index.uses if u.operand=='condition')
+    result=ExpressionResolver(index).resolve(ExpressionQuery(use.use_id,ws_scope=tree.source),ExpressionContext({}))
     assert result.status=='unresolved'
 
 
@@ -52,6 +60,8 @@ def test_conditional_arrive_has_exact_lanes_without_guaranteed_occurrence():
     body=t.IfThenElse(t.And(tx>=128,tx<256),
         t.For(k,0,8,t.ForKind.SERIAL,t.IfThenElse(k%2==0,t.IfThenElse(tx%32==0,arrive,None),None)),None)
     iv=t.IterVar(tvm.ir.Range(0,384),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    from tilesight_for_tilelang.semantics.structure import WS_SCOPE_ATTRIBUTE
+    body=t.AttrStmt(tx,WS_SCOPE_ATTRIBUTE,1,body)
     result=analyze_structure(t.AttrStmt(iv,'thread_extent',384,body))
     nodes=[n for n in walk_structure(result.normalized_root) if n.syntax is not None and
            n.syntax.statement.same_as(arrive) and not n.context.empty]

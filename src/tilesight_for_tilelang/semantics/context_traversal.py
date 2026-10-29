@@ -26,6 +26,7 @@ class _Frame:
     scenario_domain: str = 'root'
     participation_reasons: tuple = ()
     preserve_ws: bool = False
+    ws_scope: object = None
 
 
 def _effective(frame, *, thread_only=False):
@@ -41,7 +42,8 @@ def _effective(frame, *, thread_only=False):
 
 def _snapshot(source, frame):
     return ContextSnapshot(source, snapshot_expressions(frame.engine), frame.axes,
-                           frame.predicates, frame.empty, participation_reasons=frame.participation_reasons)
+                           frame.predicates, frame.empty, participation_reasons=frame.participation_reasons,
+                           ws_scope=frame.ws_scope)
 
 
 def normalize_context(tree, context=None, *, queries=None):
@@ -54,7 +56,8 @@ def normalize_context(tree, context=None, *, queries=None):
     def capture(node, operand, frame, occurrence):
         return session.capture(node.source, operand, frame.engine, occurrence=occurrence,
                                protected_coordinates=tuple(a.variable for a in frame.axes),
-                               assumptions=tuple(p.value for p in frame.predicates if p.value is not None))
+                               assumptions=tuple(p.value for p in frame.predicates if p.value is not None),
+                               ws_scope=frame.ws_scope)
 
     def selection_predicate(value, source, frame):
         # Derived caller-selection constraint, not a second source value query.
@@ -82,6 +85,8 @@ def normalize_context(tree, context=None, *, queries=None):
             diagnostics=(reason,), status='unknown_context')
 
     def inactive(node, frame, occurrence):
+        if session.owns_ws(node, _snapshot(node.source, frame), occurrence):
+            frame = replace(frame, ws_scope=node.source)
         if selecting and frame.preserve_ws:
             session.register(occurrence, frame.scenario_domain, node.source)
         loop = None
@@ -97,7 +102,9 @@ def normalize_context(tree, context=None, *, queries=None):
                   for index, (role, child) in enumerate(node.children)), syntax=node, loop=loop, status='inactive')
 
     def visit(node, frame, occurrence):
-        if selecting and (node.source in session.ws_boundaries or frame.empty and any(
+        if session.owns_ws(node, _snapshot(node.source, frame), occurrence):
+            frame = replace(frame, ws_scope=node.source)
+        if selecting and (frame.ws_scope is not None or frame.empty and any(
                 s.path[:len(node.source.path)] == node.source.path for s in session.ws_boundaries)):
             frame = replace(frame, preserve_ws=True)
         if selecting:
@@ -228,7 +235,7 @@ def normalize_context(tree, context=None, *, queries=None):
                     original=t.Not(condition.original),
                     value=None if condition.value is None else t.Not(condition.value))
                 from .participation_predicates import thread_terms
-                spatial = bool(thread_terms((guard.value,), frame.axes))
+                spatial = frame.ws_scope is not None and bool(thread_terms((guard.value,), frame.axes))
                 split = (partition(_effective(frame, thread_only=spatial), guard.value)
                          if guard.value is not None and (kind != 'execution_group'
                              or frame.preserve_ws and condition.integer_value is not None) else None)

@@ -87,6 +87,7 @@ class QueryDefinition:
     alternatives: Tuple[Tuple[str, Optional[str]], ...] = ()
     loop_source: Optional[SourceRef] = None
     target_view: Any = field(default=None, repr=False)
+    single_cell_write: bool = False  # Inventory fact; not a global scalar interpretation.
 
 
 @dataclass(frozen=True, eq=False)
@@ -132,6 +133,7 @@ class ExpressionQuery:
     occurrence: Tuple[int, ...] = ()
     requested_form: str = 'symbolic'
     child_path: Tuple[str, ...] = ()  # Original path inside the indexed operand.
+    ws_scope: Optional[SourceRef] = None  # Recognized region owning this demand.
 
 
 @dataclass(frozen=True, eq=False)
@@ -317,6 +319,7 @@ class ContextSnapshot:
     diagnostics: Tuple[str, ...] = ()
     participation_reasons: Tuple[str, ...] = ()
     participants: Any = field(default=None, compare=False)
+    ws_scope: Optional[SourceRef] = None
 
 
 @dataclass(frozen=True, eq=False)

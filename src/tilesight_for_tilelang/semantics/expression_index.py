@@ -48,9 +48,9 @@ def expression_children(expr):
     return ()
 
 
-def private_cell(buffer):
+def private_cell(buffer, *, allow_local=False):
     t = _tir()
-    return (str(buffer.scope()) in ('local.var', 'local')
+    return (str(buffer.scope()) in (('local.var', 'local') if allow_local else ('local.var',))
             and str(buffer.dtype).startswith(('int', 'uint', 'bool'))
             and all(isinstance(n, t.IntImm) and int(n) == 1 for n in buffer.shape)
             and isinstance(buffer.elem_offset, t.IntImm) and int(buffer.elem_offset) == 0)
@@ -84,11 +84,11 @@ def build_query_index(tree):
         uses[uid] = QueryUse(uid, node.source, operand, expression, tuple(refs))
         return uid
 
-    def define(node, variable, kind, *, value=None, condition=None, alternatives=(), loop=None, view=None):
+    def define(node, variable, kind, *, value=None, condition=None, alternatives=(), loop=None, view=None, single_cell_write=False):
         symbol = sid(variable, node.source)
         did = 'def:' + node.source.node_id + ':' + kind + ':' + symbol
         definitions[did] = QueryDefinition(did, node.source, symbol, kind, value,
-                                           condition, tuple(alternatives), loop, view)
+                                           condition, tuple(alternatives), loop, view, single_cell_write)
         return did
 
     def scan(node):
@@ -219,7 +219,10 @@ def build_query_index(tree):
                 operands.append(predicate)
             env = apply_effects(node, operands, env)
             exact = private_cell(stmt.buffer) and all(isinstance(x, t.IntImm) and int(x) == 0 for x in stmt.indices)
-            write = define(node, stmt.buffer.data, 'scalar' if exact else 'memory_write', value=value, view=stmt.buffer)
+            candidate = private_cell(stmt.buffer, allow_local=True) and all(
+                isinstance(x, t.IntImm) and int(x) == 0 for x in stmt.indices)
+            write = define(node, stmt.buffer.data, 'scalar' if exact else 'memory_write',
+                           value=value, view=stmt.buffer, single_cell_write=candidate)
             if predicate is None or isinstance(predicate, t.IntImm) and int(predicate) == 1:
                 env[stmt.buffer.data] = write
             else:
@@ -321,7 +324,7 @@ def query_index_report(index):
         coordinates=[dict(symbol_id=c.symbol_id, source=c.source.node_id,
                           kind=c.kind, physical_tag=c.physical_tag) for c in index.coordinates],
         definitions=[dict(definition_id=d.definition_id, source=d.source.node_id, symbol_id=d.symbol_id,
-            kind=d.kind, value_use=d.value_use, condition_use=d.condition_use,
+            kind=d.kind, single_cell_write=d.single_cell_write, value_use=d.value_use, condition_use=d.condition_use,
             alternatives=[dict(role=role, definition_id=did) for role, did in d.alternatives],
             target_view=None if d.target_view is None else str(d.target_view),
             loop_source=None if d.loop_source is None else d.loop_source.node_id) for d in index.definitions],

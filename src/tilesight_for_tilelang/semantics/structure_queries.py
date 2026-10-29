@@ -41,19 +41,35 @@ def query_reference(request):
 
 
 class StructureQuerySession:
-    def __init__(self, tree):
-        self.index = build_query_index(tree)
+    def __init__(self, tree, *, index=None, ws_anchors=()):
+        self.index = build_query_index(tree) if index is None else index
+        self.ws_anchors = tuple(ws_anchors)
+        self.ws_boundaries = frozenset(n.source for n in self.ws_anchors)
         self.root_uses = structure_root_uses(tree, self.index)
         self._roots = frozenset(self.root_uses)
         self._resolver = ExpressionResolver(self.index)
         self._uses = {(u.source, u.operand): u for u in self.index.uses}
         self._results = {}
 
-    def capture(self, source, operand, context, *, occurrence=(), protected_coordinates=(), assumptions=()):
+    def owns_ws(self, node, snapshot, occurrence):
+        """Match the recognized occurrence domain, not just duplicated syntax."""
+        from dataclasses import replace
+        from .contracts import ContextNode
+        from .participant_domains import participant_domain
+        from .ws_structure.rebinding import compatible_context
+        if node.source not in self.ws_boundaries:
+            return False
+        current = ContextNode(node.kind, node.source, occurrence, snapshot, syntax=node)
+        current = replace(current, context=replace(snapshot, participants=participant_domain(current)))
+        return any(old.source == node.source and compatible_context(old, current) for old in self.ws_anchors)
+
+    def capture(self, source, operand, context, *, occurrence=(), protected_coordinates=(), assumptions=(), ws_scope=None):
         use = self._uses[(source, operand)]
         if use.use_id not in self._roots:
             raise ValueError('not a structural query root: ' + use.use_id)
-        request = ExpressionQuery(use.use_id, 'structure', tuple(occurrence), 'symbolic')
+        if ws_scope is not None and ws_scope not in self.ws_boundaries:
+            raise ValueError('query owner is not a recognized WS boundary')
+        request = ExpressionQuery(use.use_id, 'structure', tuple(occurrence), 'symbolic', ws_scope=ws_scope)
         identity = query_reference(request)
         # A session records each source control at each normalized occurrence
         # once. A duplicate is a caller contract error, not a reusable cache.
@@ -85,6 +101,7 @@ def structure_query_report(log):
             stage=r.request.stage, occurrence=list(r.request.occurrence),
             requested_form=r.request.requested_form, status=r.status,
             child_path=list(r.request.child_path),
+            ws_scope=None if r.request.ws_scope is None else r.request.ws_scope.node_id,
             value=str(r.value), dtype=str(getattr(r.value, 'dtype', '')),
             reference_ids=list(r.reference_ids), definition_ids=list(r.definition_ids),
             reasons=list(r.reasons), bounds=r.bounds,

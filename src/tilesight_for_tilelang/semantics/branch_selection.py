@@ -27,7 +27,8 @@ class SelectionQueries(StructureQuerySession):
         self.exclusions = []
         self.projection = {}
         self.coordinates = {c.symbol_id: c for c in self.index.coordinates}
-        self.ws_boundaries = frozenset(n.source for n in walk_structure(structure.normalized_root) if n.ws is not None)
+        self.ws_anchors = tuple(n for n in walk_structure(structure.normalized_root) if n.ws is not None)
+        self.ws_boundaries = frozenset(n.source for n in self.ws_anchors)
         self.original_nodes = tuple(walk_structure(structure.normalized_root))
         # A condition evaluation leaf aliases the SAME use/reference identities.
         aliases = tuple(replace(u, operand='value') for u in self.index.uses if u.operand == 'condition')

@@ -42,7 +42,7 @@ def project_inactive(source, occurrence, snapshot, session, scenario_domain):
         axes += tuple(a for a in extra_axes if not any(b.source == a.source for b in axes))
         context = replace(snapshot, scope=node.source, empty=True, diagnostics=(), predicates=(),
             participation_reasons=(), participants=participants,
-            axes=axes)
+            axes=axes, ws_scope=node.context.ws_scope)
         return replace(node, occurrence=path, context=context,
             children=tuple((r, clone(c, path + (i,), extra_axes + ((loop,) if loop is not None else ())))
                            for i, (r, c) in enumerate(node.children)),

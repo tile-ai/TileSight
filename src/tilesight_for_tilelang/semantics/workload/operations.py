@@ -117,7 +117,8 @@ def extract_operation_work(structure):
 
         def query(path, diagnostics, operand='value'):
             use = uses[(node.source, operand)]
-            request = ExpressionQuery(use.use_id, 'workload', node.occurrence, child_path=path)
+            request = ExpressionQuery(use.use_id, 'workload', node.occurrence, child_path=path,
+                                      ws_scope=node.context.ws_scope)
             result = resolver.resolve(request, context, protected_coordinates=protected)
             queries.append(result)
             roots.append(use.use_id)
