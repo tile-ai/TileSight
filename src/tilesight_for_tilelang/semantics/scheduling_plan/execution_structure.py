@@ -131,7 +131,7 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
         if node.ws is not None:
             from .ws.prepare import prepare_ws
             identity = _node_id(node, bindings, segment)
-            prepared = prepare_ws(node, inventory, boundary_ref=identity, bindings=bindings, mode=inner_loop_mode, incoming_guards=guards, query_index=selected.queries.index)
+            prepared = prepare_ws(node, inventory, boundary_ref=identity, bindings=bindings, mode=inner_loop_mode, incoming_guards=guards, query_index=selected.queries.index, structure_nodes=nodes)
             ws_prepared.append(prepared)
             diagnostics.extend(prepared.diagnostics)
             ids = []
@@ -295,6 +295,8 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
     contexts = {op.operation_id: op.context for op in inventory}
     instances = tuple(replace(instance, participants=specialize_participants(
         contexts[instance.source_operation_id], instance.bindings)) for instance in result.instances)
-    result = replace(result, instances=instances, ws_scopes=tuple(ws_prepared))
+    result = replace(result, instances=instances)
+    from .ws.incoming import attach_incoming
+    result = replace(result, ws_scopes=tuple(attach_incoming(s, result, nodes) for s in ws_prepared))
     from .conditions import normalize_conditions
     return replace(result, conditional_values=normalize_conditions(result))

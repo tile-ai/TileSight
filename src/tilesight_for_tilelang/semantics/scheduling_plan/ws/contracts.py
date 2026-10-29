@@ -80,6 +80,12 @@ class WSPreparedScope:
     role_components: tuple = ()
     handoff_endpoints: tuple = ()
     handoff_groups: tuple = ()
+    barrier_declarations: tuple = ()
+    protocol_inputs: tuple = ()
+    incoming_operations: tuple = ()
+    incoming_protocol_inputs: tuple = ()
+    incoming_boundaries: tuple = ()
+    incoming_structure: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -114,3 +120,54 @@ class PreparedGuard:
     reasons: tuple = ()
     query: Any = field(default=None,compare=False,repr=False)
     original_expression: Any = field(default=None,compare=False,repr=False)
+
+
+@dataclass(frozen=True)
+class ProtocolScalar:
+    path: tuple
+    original: Any = field(compare=False)
+    value: Any = field(compare=False)
+    status: str
+    reasons: tuple = ()
+    query: Any = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class BarrierAddress:
+    storage_ref: str
+    view_ref: str
+    indices: tuple
+    strides: tuple
+    element_offset: Any = field(compare=False)
+    shape: tuple = ()
+
+
+@dataclass(frozen=True)
+class BarrierDeclaration:
+    declaration_ref: str
+    storage_ref: str
+    view_ref: str | None
+    occurrence: tuple
+    thresholds: tuple
+    initial_phase: int = 0
+    provenance: str = 'structure_block_barrier_init'
+
+
+@dataclass(frozen=True)
+class ProtocolInput:
+    operation_ref: str
+    call_name: str
+    activation: str
+    scalars: tuple = ()
+    addresses: tuple = ()
+    issues: tuple = ()
+    resources: tuple = ()
+
+
+@dataclass(frozen=True)
+class IncomingProtocolNode:
+    node_id: str
+    kind: str
+    operations: tuple = ()
+    children: tuple = ()
+    state_status: str = 'candidate'

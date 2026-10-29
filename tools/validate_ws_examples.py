@@ -5,6 +5,7 @@ results and source workload with a previous snapshot, retaining full reports.
 """
 import argparse
 import json
+import html
 from pathlib import Path
 from unittest.mock import patch
 import importlib
@@ -46,7 +47,12 @@ def main():
         payload = write_staged_bundle(profile, output)
         for stage, report in (('structure', structure_report), ('selection', branch_selection_report), ('P1', execution_structure_report)):
             if stage in products:
-                (output / (stage + '.json')).write_text(json.dumps(report(products[stage]), indent=2))
+                encoded = json.dumps(report(products[stage]), indent=2)
+                (output / (stage + '.json')).write_text(encoded)
+                (output / (stage + '.html')).write_text(
+                    '<!doctype html><meta charset="utf-8"><title>' + stage + ' report</title>'
+                    '<style>body{font:14px system-ui;margin:32px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
+                    '<h1>' + stage + ' — ' + name + '</h1><pre>' + html.escape(encoded) + '</pre>', encoding='utf-8')
         (output / 'workload.json').write_text(json.dumps(profile.work_report, indent=2))
         summary = dict(status=payload['status'], failure=payload['failure'], estimate=payload['estimate'],
                        workload=profile.work_report, seconds=round(time.monotonic()-start, 3))

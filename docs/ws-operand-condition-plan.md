@@ -144,3 +144,56 @@ behind the remaining structural conditions:
   treatment; the value-only policy intentionally leaves them unchanged.
 
 Do not generalize the conservative-value rule to these structural conditions.
+
+## Open question: external FP8 implementation semantics
+
+Status: deferred by user decision; outside the current WS structure and loop
+grouping work. The frozen `attention-dense-fp8-s8192` report retains 54
+`unknown_call_evaluation` operand records associated with external implementations.
+These are repeated operand records, not 54 distinct external functions.
+
+Future work must define how external FP8 transpose, TMA load, accumulator
+rescale/update, and output-store implementations expose access effects,
+workload and synchronization/completion semantics. A function name or argument
+pointer alone does not establish those facts. The source operation and specific
+missing semantics must remain visible; do not classify an external operation as
+a pure value expression merely to remove preparation diagnostics.
+
+This deferral does not defer investigation of the same case's nested handoff
+loop groups or evolving slot/phase state, which are separate WS concerns.
+
+## Open question: demanded memory values and loop element provenance
+
+Status: deferred by user decision until WS dependency and backend wiring are
+complete. Do not expand the structure value resolver during the current WS
+integration milestone to recover Grouped GEMM Tight's control table.
+
+Confirmed gaps are distinct:
+
+- Even `shared_control[0] = 16` followed by a read remains
+  `memory_version_unresolved`; adding shared synchronization does not currently
+  make that value query resolve. The write is indexed, but the resolver does
+  not follow shared memory versions to element values.
+- `s_total[0]` is traceable through its branch join to `s_cum[8]`. Resolving that
+  value additionally requires indexed loop provenance: which iteration wrote
+  an element, which preceding element/version the RHS reads, and how the loop
+  entry and exit connect. Existing private-scalar recurrence support does not
+  provide this array-element query contract.
+- The fixture computes the shared table on thread 0 and reads it after a CTA
+  synchronization. Future value analysis must distinguish writer participation
+  from reader participation and retain the publication boundary.
+
+Frozen input values imply `s_cum = [0,2,4,6,8,10,12,14,16]`, `num_blocks = 16`
+and `num_waves = 1`; these are manual deductions, not current parser results.
+Do not inject those constants or mark the case resolved. Preserve source
+definitions, query reasons and affected loop-header diagnostics in reports.
+
+On resumption, design the demand-driven element query identity (storage/view,
+address, definition version, use location and loop coordinates), then review
+direct-write, conditional-write, cross-thread publication and bounded loop
+queries separately. Do not turn structure traversal into general tensor
+execution or alter workload/dependency parsers to reconstruct these values.
+
+The separately discussed use of branch-entry facts remains a distinct resolver
+item; resolving `k_iters` alone would not resolve the shared table or establish
+complete support for Grouped GEMM Tight.

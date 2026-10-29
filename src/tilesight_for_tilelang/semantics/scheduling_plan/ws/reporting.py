@@ -6,6 +6,30 @@ from ...access_descriptions import access_inventory_report
 
 
 def ws_prepared_report(scope):
+    def guard(g):
+        return dict(kind=g.kind,operand=g.operand,path=g.path,polarity=g.polarity,
+            original_expression=None if g.original_expression is None else str(g.original_expression),
+            query_status=None if g.query is None else g.query.status,
+            use_id=None if g.query is None else g.query.request.use_id,
+            modeling=('potential_value_and_read_union; not_definite_execution'
+                      if g.status=='conservative_union' else None),
+            expression=None if g.expression is None else str(g.expression),
+            effective_expression=None if g.effective_expression is None else str(g.effective_expression),
+            status=g.status,reasons=g.reasons)
+    def scalar(s):
+        return dict(path=s.path, original=str(s.original),
+                    value=None if s.value is None else str(s.value), status=s.status,
+                    reasons=s.reasons, use_id=None if s.query is None else s.query.request.use_id)
+    def protocol(p):
+        return dict(operation_ref=p.operation_ref, call_name=p.call_name,
+        activation=p.activation, scalars=[scalar(s) for s in p.scalars],
+        addresses=[dict(path=path, storage_ref=a.storage_ref, view_ref=a.view_ref,
+            indices=[scalar(s) for s in a.indices], strides=[str(x) for x in a.strides],
+            element_offset=str(a.element_offset), shape=[str(x) for x in a.shape])
+            for path,a in p.addresses], issues=p.issues,
+        resources=[dict(path=path,storage_ref=ref,expression=str(expr))
+                   for path,ref,expr in p.resources])
+    protocols = [protocol(p) for p in scope.protocol_inputs]
     def tree(n):
         return dict(node_id=n.node_id, kind=n.kind, occurrence=n.occurrence,
             role_ref=n.role_ref, loop_ref=n.loop_ref, activation=n.activation,
@@ -26,15 +50,7 @@ def ws_prepared_report(scope):
             predicates=[dict(expression=None if e is None else str(e), polarity=p, occurrence=o,kind=k)
                         for e,p,o,k in op.predicates],
             synchronization_arguments=[str(a) for a in op.sync_arguments],
-            operand_guards=[dict(kind=g.kind,operand=g.operand,path=g.path,polarity=g.polarity,
-                original_expression=None if g.original_expression is None else str(g.original_expression),
-                query_status=None if g.query is None else g.query.status,
-                use_id=None if g.query is None else g.query.request.use_id,
-                modeling=('potential_value_and_read_union; not_definite_execution'
-                          if g.status=='conservative_union' else None),
-                expression=None if g.expression is None else str(g.expression),
-                effective_expression=None if g.effective_expression is None else str(g.effective_expression),
-                status=g.status,reasons=g.reasons) for g in op.operand_guards], access=access))
+            operand_guards=[guard(g) for g in op.operand_guards], access=access))
     return fact(dict(scope_id=scope.scope_id, source_scope_id=scope.source_scope_id,
         boundary_ref=scope.boundary_ref, activation=scope.root.activation, incoming_bindings=scope.incoming_bindings,
         inherited_predicates=[dict(expression=None if e is None else str(e),polarity=p,occurrence=o,kind=k)
@@ -51,6 +67,20 @@ def ws_prepared_report(scope):
         barrier_references=scope.barrier_references, diagnostics=scope.diagnostics,
         source_role_associations=scope.role_associations, source_role_components=scope.role_components,
         handoff_endpoints=scope.handoff_endpoints, handoff_groups=scope.handoff_groups,
+        barrier_declarations=scope.barrier_declarations, protocol_inputs=protocols,
+        incoming_operations=[dict(instance_id=o.instance_id, source_work_ref=o.source_operation_id,
+            owner=o.owner, activation=o.activation, bindings=fact(o.bindings),
+            operand_guards=[guard(g) for g in o.operand_guards],
+            predicates=[dict(expression=str(e),polarity=p,occurrence=n,kind=k) for e,p,n,k in o.predicates],
+            participants=participant_report(o.participants) if o.participants else None,
+            work_ownership='external_reference_only') for o in scope.incoming_operations],
+        incoming_protocol_inputs=[protocol(p) for p in scope.incoming_protocol_inputs],
+        incoming_boundaries=scope.incoming_boundaries,
+        incoming_structure=scope.incoming_structure,
+        incoming_semantics='preceding_context_candidates; not_assumed_barrier_contributions',
+        protocol_input_status='completed_with_diagnostics' if any(p.issues for p in
+            (*scope.protocol_inputs, *scope.incoming_protocol_inputs)) else 'complete',
+        incoming_state_status='external_state_pending' if scope.incoming_boundaries else 'inputs_prepared_not_solved',
         association_semantics='source_structure_candidates; resolve_roles_via_source_role_ref; not_dependency_edges',
         expansions=scope.expansions, mode=scope.mode, dependency_analysis='not_run',
         operand_guard_assumption_count=sum(g.status=='conservative_union'

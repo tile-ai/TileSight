@@ -10,7 +10,7 @@ from ...ws_structure.recognition import ADDRESSED_BARRIERS
 from ...operations import _SYNC_CALLS
 
 
-def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', incoming_guards=(), query_index=None):
+def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', incoming_guards=(), query_index=None, structure_nodes=()):
     from tilelang import tvm
     from .conditions import prepare_operand_guards, excludes_operation
     t = tvm.tirx
@@ -154,7 +154,10 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
         for role in scope.roles)
     if len({o.instance_id for o in operations}) != len(operations):
         raise ValueError('duplicate WS prepared operation')
-    return WSPreparedScope(prefix, scope.scope_id, boundary_ref, root, roles, tuple(loops), tuple(operations),
+    result = WSPreparedScope(prefix, scope.scope_id, boundary_ref, root, roles, tuple(loops), tuple(operations),
         tuple(o.instance_id for o in operations if o.site.name in _SYNC_CALLS or o.site.name in ADDRESSED_BARRIERS),
         scope.barrier_references, tuple(issues), tuple(expansions), mode, bindings, inherited,
         scope.role_associations, scope.role_components, endpoints, groups)
+    from .protocol_inputs import prepare_protocol_inputs
+    declarations, protocols = prepare_protocol_inputs(result, structure_nodes or nodes, query_index)
+    return replace(result, barrier_declarations=declarations, protocol_inputs=protocols)

@@ -4,6 +4,26 @@ Status: staged implementation authorized; each pass requires example validation
 and independent code review before the next pass starts.
 Baseline: `b4908a7`, published as `feature/staged-model-binding-20261028`.
 
+## Current sequencing decision (2026-10-29)
+
+WS preparation through P1 has completed review and the frozen 273-case scan at
+`25a1eb0`: 32 of 36 captured WS cases have no local P1 diagnostics; four retain
+specific limitations. This is not a WS latency acceptance result. Historical
+implementation facts and stage records below describe their respective snapshots.
+
+Proceed to the P2 WS design/review and downstream P3/Program wiring milestones,
+using the main GEMM and GQA examples for end-to-end acceptance and GELU/Sum for
+ordinary-path regression checks. Do not require all four remaining P1 cases to
+be resolved before downstream integration. Preserve their local diagnostics;
+missing control values must not become fabricated loop counts or barrier states.
+
+Shared element-value queries and loop-element provenance for Grouped GEMM Tight
+are deferred until WS wiring is complete. External FP8 implementation semantics
+are also deferred. The observed gaps and resumption boundaries are recorded in
+[WS preparation open questions](ws-operand-condition-plan.md#open-question-demanded-memory-values-and-loop-element-provenance).
+Neither item authorizes a general structure-parser rewrite during WS wiring.
+Independent plan and code reviews remain required for the next milestone.
+
 ## Ownership and scope
 
 Structure owns WS recognition and representation. Workload uses the existing
