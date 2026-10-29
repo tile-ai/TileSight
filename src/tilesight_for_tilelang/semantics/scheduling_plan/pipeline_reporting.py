@@ -130,8 +130,10 @@ def pipeline_analysis_report(result):
             coverage_status='not_assessed' if plans else 'not_applicable',
             identified_scope_count=len(plans), ws_prepared_scope_count=len(execution.ws_scopes),
             ws_analysis='partial' if result.ws_plans else 'not_run',
-            ws_event_inventory_count=sum(len(p.endpoints) for p in result.ws_plans),
-            ws_role_issue_execution='completed' if result.ws_plans else 'not_run',
+            ws_source_operation_count=sum(len(p.endpoints) for p in result.ws_plans),
+            ws_event_inventory_count=sum(len(p.events) for p in result.ws_plans),
+            ws_role_issue_execution=('partial' if any(dict(p.stages)['role_issue'] == 'partial'
+                for p in result.ws_plans) else 'completed') if result.ws_plans else 'not_run',
             ws_barrier_generation_execution='not_run',
             ordinary_statistics=('checkpoint, treatment_execution_status, identified_scope_count, '
                                  'endpoint_count and relation_analysis describe ordinary scopes'),

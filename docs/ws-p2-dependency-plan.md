@@ -335,8 +335,8 @@ ordinary loop edges. Unknown trip counts preserve the incoming bypass state.
 
 Branch exits are combined as a set with thread-domain coverage. Replaying them
 as sequential statements would incorrectly erase an alternative; the review's
-two-branch loop-exit counterexample is now a regression test. Separate WS roles
-receive no traversal-order edges. Expression siblings remain unordered.
+two-branch loop-exit counterexample is now a regression test. Disjoint physical
+thread groups receive no traversal-order edges. Expression siblings remain unordered.
 
 `PipelineAnalysis.ws_plans` and the P2 JSON/HTML reports publish these products.
 Ordinary statistics keep their established scope; separate WS fields report the
@@ -351,3 +351,87 @@ Four-example snapshots include separate `P2.json` and `P2.html` artifacts.
 The 111-test downstream batch also passed. Four-example source-work comparison
 passed; GELU and Sum retain the latency values recorded above, while GEMM and
 GQA remain pending until the remaining WS solver and backend stages are wired.
+
+## Rejected whole-event prototype
+
+**Experimental; semantic acceptance withheld.** The expanded WS audit found
+a cross-thread transitivity defect in the single-frontier proposal below.
+See [the issue-stage audit](ws-p2-issue-audit.md). Neither the initial design
+review nor passing local tests establishes correctness of the composed graph.
+
+Role ownership does not partition physical participation. A common operation
+may execute on threads belonging to several roles. Issue analysis therefore
+walks the prepared tree once, maintaining the current issue frontier by physical
+thread domain. A common operation has one endpoint and one workload record;
+overlap connects the relevant preceding and following frontiers. Unknown domains
+retain the existing conservative interpretation rather than asserting an exact
+intersection. Disjoint domains do not acquire launch-order edges.
+
+Alternative branches still fork and join without ordering siblings. Each loop
+retains its own round map and finite first/last-active boundary relations.
+Common operations inside a role loop are recurrent; operations outside remain
+one-time events. This change does not supply data dependencies, barrier flips,
+cross-round closure, or backend readiness.
+
+The independent design review approved these boundaries. Validation includes
+public-to-role and role-to-public transitions, partial thread intersections,
+alternative branches, zero-trip bypasses and single workload ownership. The
+real GQA register-control operation on threads [256,384) must precede Q TMA
+on [256,288), while imposing no order on the disjoint consumer domain.
+After the four-example regression, audit every WS case in the pinned catalog
+through this P2 stage, including operation accounting, source-order reachability,
+physical participation, expression order and loop-boundary placement. Existing
+unresolved P1 regions and unimplemented P2 stages must remain explicit; report
+generation alone is not semantic acceptance.
+
+The GQA counterexample is producer-last -> common `tx < 128` evaluation ->
+consumer-start. The two issue edges intersect different subsets of the common
+operation. A single start/done event conflates these subsets and can incorrectly
+serialize disjoint roles. The independent reviewer withdrew semantic acceptance.
+The replacement design must distinguish single source-work ownership from event
+participation: an event projection must preserve the actual frontier subdomain,
+including finite boundary guards. Merely attaching overlap metadata while
+retaining one global timing variable is insufficient. The following event
+partition contract supersedes this prototype.
+
+## Independent thread events
+
+The follow-up design replaces the unpartitioned common-event proposal. A source
+endpoint remains the unique operation/workload record. P2 registers separate
+`ThreadEvent` identities over disjoint physical participant cells, each retaining
+its endpoint reference, role attribution, loop domain and predicate ownership.
+Issue edges, expression-value edges and finite selectors reference these events,
+not a shared source endpoint time. Events are never merged or assigned equal
+times merely because they have the same source-work reference.
+
+Cell boundaries come from the P1 participant boxes in the same physical frame.
+Scalar operations, scalar loads/stores and central-vocabulary pure value calls
+can be projected into these cells. Parent/child expression relations stay in the
+same cell; independent thread cells never acquire sibling ordering. A sequence
+such as producer[P] -> common[P union C] -> consumer[C] therefore contains two
+independent common events and cannot introduce a P-to-C issue path.
+
+For precise conditional membership, `participation_fraction` records each
+cell's share of the source participant count. It may allocate per-thread counts
+only. It does not multiply tile FLOPs, TMA transaction bytes, barrier thresholds
+or latency, and P2 does not modify the workload-pass product. Unknown or sparse
+membership is not assigned a fraction derived from its bounding envelope.
+
+Non-pointwise calls whose participation spans multiple cells retain a local
+`event_call_partition_pending` record. No whole-domain join is fabricated from
+the mere presence of a synchronization or collective name. Calls contained in
+one cell retain their existing single operation event. Future protocol work must
+define the relevant collective granularity before connecting multiple cells;
+arrive-only contributions must not be mistaken for a completed rendezvous.
+Source and protocol records remain available while this event mapping is pending.
+
+Reports distinguish source-operation count, event count, event-partition status
+and independent timing identity. Local pending partitions make the role-issue
+stage partial, without rejecting the kernel or discarding its operation inventory.
+The ordinary parser and workload pass are unchanged.
+
+Independent design review approved these boundaries. Validation must check the
+three-node counterexample, multiple common operations, per-cell expression
+relations, finite loop selectors, exact fraction sums, pending non-pointwise
+calls and preservation of all source work. Then repeat four-example regression
+and the 36-case WS audit, including multi-edge cross-domain reachability.

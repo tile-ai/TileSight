@@ -26,6 +26,38 @@ class Endpoint:
 
 
 @dataclass(frozen=True)
+class ThreadEvent:
+    """Independent time identity; source work remains on the original endpoint.
+
+    participation_fraction allocates per-thread counts only. It is not a tile
+    work, transaction, arrival-threshold or latency multiplier.
+    """
+    event_id: str
+    endpoint_ref: str
+    participants: object
+    disposition: str
+    partition_kind: str
+    participation_fraction: tuple | None
+    source: Endpoint = field(compare=False, repr=False)
+
+    @property
+    def endpoint_id(self):
+        return self.event_id
+
+    @property
+    def loop_refs(self):
+        return self.source.loop_refs
+
+    @property
+    def role_ref(self):
+        return self.source.role_ref
+
+    @property
+    def operation(self):
+        return self.source.operation
+
+
+@dataclass(frozen=True)
 class Validity:
     """References preserve domain/condition correlation, not just provenance.
 
@@ -33,7 +65,8 @@ class Validity:
     Finite boundaries select first_active/last_active/once, never negative rounds.
     Active means satisfying that endpoint's P1 execution and operand guards.
     An empty selected set contributes no edge; it is not the numeric loop bound.
-    Guard references point to endpoint-owned P1 predicates and operand guards.
+    Guard references point to thread events: predicates and operand guards are
+    inherited from their source endpoints, evaluated on the event subdomain.
     """
     source_loop: str | None
     target_loop: str | None
@@ -73,3 +106,4 @@ class WSDependencyPlan:
                      ('round_issue_closure', 'not_run'), ('local_data', 'not_run'),
                      ('barrier_generations', 'not_run'))
     backend_readiness: str = 'pending_ws_solver'
+    events: tuple = ()

@@ -1,37 +1,51 @@
-"""Forward role issue and expression-value order over P1's prepared tree.
+"""Forward physical-thread issue and expression order over P1's prepared tree.
 
 No memory relation or asynchronous completion is inferred in this stage.
 """
 from dataclasses import replace
+from collections import defaultdict
 from ..pipeline_participants import IssueFrontier
 from ...dependency_pass.geometry import subtract
 from ...participant_domains import integer
 
 
 def analyze_role_issue(scope, endpoints, edges):
-    items = {e.endpoint_id: e for e in endpoints}
+    items = defaultdict(list)
+    for e in endpoints:
+        items[e.endpoint_ref].append(e)
     loops = {l.loop_ref: l for l in scope.loops}
     findings = []
 
-    def statement(node, role, frontier, conditional=False):
-        own = [items[i] for i in node.operations
-               if items[i].role_ref == role and items[i].disposition == 'active']
+    def statement_cell(node, frontier, own, conditional=False):
         if not own:
             return
-        paths = {e.operation.site.expression_path: e for e in own}
-        parents, children = {}, {e.endpoint_id: set() for e in own}
-        for path, item in paths.items():
+        # Build direct expression links from the complete source inventory.
+        # Filtering to active projected events first could bypass a pending call
+        # and incorrectly connect its argument directly to an outer expression.
+        sources = {identity: items[identity][0].source for identity in node.operations}
+        paths = {e.operation.site.expression_path: identity for identity,e in sources.items()}
+        parents, children = {}, {identity: set() for identity in sources}
+        for path, identity in paths.items():
             candidates = [p for p in paths if len(p) < len(path) and path[:len(p)] == p]
             parent = paths[max(candidates, key=len)] if candidates else (
                 paths.get(('store',)) if path == ('value',) else None)
             if parent is not None:
-                parents[item.endpoint_id] = parent.endpoint_id
-                children[parent.endpoint_id].add(item.endpoint_id)
-                edges.add(item.endpoint_id, parent.endpoint_id, kind='expression_value',
-                          evidence='captured operand path')
-        entries = tuple(e.endpoint_id for e in own if not children[e.endpoint_id])
-        exits = tuple(e.endpoint_id for e in own if e.endpoint_id not in parents)
-        domain = own[0].operation.participants
+                parents[identity] = parent
+                if sources[identity].disposition != 'inactive':
+                    children[parent].add(identity)
+        projected = {e.endpoint_ref:e for e in own}
+        for identity,event in projected.items():
+            parent = parents.get(identity)
+            if parent in projected:
+                edges.add(event.event_id, projected[parent].event_id, kind='expression_value',
+                          evidence='direct source operand path in the same thread cell')
+            elif parent is not None and sources[parent].disposition != 'inactive':
+                findings.append((event.event_id, 'expression_parent_event_pending'))
+            if any(child not in projected for child in children[identity]):
+                findings.append((event.event_id, 'expression_operand_event_pending'))
+        entries = tuple(e.event_id for e in own if not children[e.endpoint_ref])
+        exits = tuple(e.event_id for e in own if e.endpoint_ref not in parents)
+        domain = own[0].participants
         if domain is None:
             findings.append((node.node_id, 'issue_participant_domain_unavailable'))
             return
@@ -42,13 +56,26 @@ def analyze_role_issue(scope, endpoints, edges):
             domain = replace(domain, definite=False, full_cta=False)
         frontier.statement(entries, exits, domain)
 
-    def visit(node, role, frontier, conditional=False):
+    def statement(node, frontier, conditional=False):
+        cells = defaultdict(list)
+        for identity in node.operations:
+            for event in items[identity]:
+                if event.disposition == 'active':
+                    cells[(event.participants.frame, event.participants.box)].append(event)
+        # Independent thread cells have independent event identities. None of
+        # their expression or issue edges reconnects through the source endpoint.
+        # These disjoint updates commute. Alternative-branch joining here would
+        # resurrect old records retained by another cell's unchanged projection.
+        for own in cells.values():
+            statement_cell(node, frontier, own, conditional)
+
+    def visit(node, frontier, conditional=False):
         if node.activation == 'inactive':
             return
         if node.kind == 'unresolved_loop':
             findings.append((node.node_id, 'issue_order_inside_unresolved_loop_pending'))
             return
-        statement(node, role, frontier, conditional)
+        statement(node, frontier, conditional)
         if node.kind == 'role_loop':
             count = integer(loops[node.loop_ref].effective_extent)
             if count == 0:
@@ -57,7 +84,7 @@ def analyze_role_issue(scope, endpoints, edges):
             # records finite first/last issue relations, never completion.
             body = IssueFrontier(edges)
             for _, child in node.children:
-                visit(child, role, body, conditional)
+                visit(child, body, conditional)
             if not body.first:
                 return
             # Merge a loop's finite exits into the enclosing issue state while
@@ -89,7 +116,7 @@ def analyze_role_issue(scope, endpoints, edges):
             optional = node.kind == 'guarded_group' and integer(node.condition) is None
             for _, child in node.children:
                 branch = frontier.fork()
-                visit(child, role, branch, conditional or optional)
+                visit(child, branch, conditional or optional)
                 alternatives.append(branch)
             if optional and not any(label == 'else' for label,_ in node.children):
                 alternatives.append(frontier.fork())
@@ -97,11 +124,11 @@ def analyze_role_issue(scope, endpoints, edges):
                 frontier.join(alternatives)
             return
         for _, child in node.children:
-            visit(child, role, frontier, conditional)
+            visit(child, frontier, conditional)
 
-    # No launch edges are invented between separate WS roles. Common scope
-    # operations keep their own stream until protocol interpretation binds them.
-    roles = tuple(r.role_ref for r in scope.roles) + (None,)
-    for role in roles:
-        visit(scope.root, role, IssueFrontier(edges))
+    # Role ownership is not a physical-thread partition: a common operation can
+    # overlap several roles. One traversal retains its single endpoint and lets
+    # the frontier connect only overlapping (or explicitly uncertain) domains.
+    # Alternative branches still fork; disjoint groups acquire no order edges.
+    visit(scope.root, IssueFrontier(edges))
     return tuple(findings)
