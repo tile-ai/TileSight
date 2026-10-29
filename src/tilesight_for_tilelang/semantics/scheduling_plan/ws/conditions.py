@@ -2,6 +2,8 @@
 from .contracts import PreparedGuard
 from ...contracts import ExpressionQuery
 from ...expression_query import ExpressionResolver
+from ...expression_index import expression_children
+from ...operations import pure_value_call
 from ...scoped_context import restore_expressions
 
 
@@ -15,16 +17,24 @@ def prepare_operand_guards(site, node, bindings, index, *, inactive=False):
     context=None if inactive else restore_expressions(node.context.expressions)
     env={b.variable:t.IntImm(b.variable.dtype,b.actual_value) for b in bindings if b.actual_value is not None}
     output=[]
+    value_only = site.kind in ('load', 'scalar') or site.kind == 'call' and pure_value_call(site.name)
+    excluded = inactive
     for guard in site.guards:
         query=None
+        original=None
         expression=effective=None
-        status='inactive' if inactive else 'unresolved'
+        status='inactive' if excluded else 'unresolved'
         reasons=()
-        if not inactive:
+        if not excluded:
             use=uses.get((site.source,guard.operand))
             if use is None or resolver is None:
                 reasons=('operand_guard_query_unavailable',)
             else:
+                original=use.expression
+                for component in guard.path:
+                    original=dict(expression_children(original)).get(component)
+                    if original is None:
+                        break
                 query=resolver.resolve(ExpressionQuery(use.use_id,'ws-preparation',site.occurrence,
                     child_path=guard.path,ws_scope=node.context.ws_scope),context,
                     protected_coordinates=tuple(a.variable for a in node.context.axes))
@@ -34,8 +44,13 @@ def prepare_operand_guards(site, node, bindings, index, *, inactive=False):
                     status='prepared'
                 else:
                     reasons=tuple(query.reasons) or ('operand_guard_'+query.status,)
+                    if original is not None and guard.kind=='lazy_branch' and value_only:
+                        status='conservative_union'
+        if status=='prepared' and guard.polarity is not None and (
+                type(effective).__name__=='IntImm' or type(effective) in (int,bool)):
+            excluded = bool(int(effective)) != guard.polarity
         output.append(PreparedGuard(guard.kind,guard.operand,tuple(guard.path),guard.polarity,
-                                   expression,effective,status,reasons,query))
+                                   expression,effective,status,reasons,query,original))
     return tuple(output)
 
 

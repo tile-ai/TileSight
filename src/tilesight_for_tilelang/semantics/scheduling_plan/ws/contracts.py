@@ -113,3 +113,4 @@ class PreparedGuard:
     status: str
     reasons: tuple = ()
     query: Any = field(default=None,compare=False,repr=False)
+    original_expression: Any = field(default=None,compare=False,repr=False)

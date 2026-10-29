@@ -27,6 +27,11 @@ def ws_prepared_report(scope):
                         for e,p,o,k in op.predicates],
             synchronization_arguments=[str(a) for a in op.sync_arguments],
             operand_guards=[dict(kind=g.kind,operand=g.operand,path=g.path,polarity=g.polarity,
+                original_expression=None if g.original_expression is None else str(g.original_expression),
+                query_status=None if g.query is None else g.query.status,
+                use_id=None if g.query is None else g.query.request.use_id,
+                modeling=('potential_value_and_read_union; not_definite_execution'
+                          if g.status=='conservative_union' else None),
                 expression=None if g.expression is None else str(g.expression),
                 effective_expression=None if g.effective_expression is None else str(g.effective_expression),
                 status=g.status,reasons=g.reasons) for g in op.operand_guards], access=access))
@@ -48,5 +53,7 @@ def ws_prepared_report(scope):
         handoff_endpoints=scope.handoff_endpoints, handoff_groups=scope.handoff_groups,
         association_semantics='source_structure_candidates; resolve_roles_via_source_role_ref; not_dependency_edges',
         expansions=scope.expansions, mode=scope.mode, dependency_analysis='not_run',
+        operand_guard_assumption_count=sum(g.status=='conservative_union'
+                                          for op in scope.operations for g in op.operand_guards),
         backend_readiness='pending_ws_solver',
         order_policy='sequence_children_preserve_source_order; participant_arms_are_thread_domains; guard_arms_are_alternatives'))
