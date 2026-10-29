@@ -1,20 +1,16 @@
 """Recognize WS from captured structure; no barrier matching or re-parsing TIR.
 
-An explicit compiler marker is authoritative. Unmarked scopes require recurrent
-disjoint thread domains mentioning the same addressed mbarrier storage. This is
-role-group recognition, not proof of handoff between specific barrier elements.
+An explicit compiler marker is authoritative. Unmarked scopes group recurrent
+disjoint roles by complementary addressed synchronization associations before
+choosing their common ancestor. Counts and generations remain P2's responsibility.
 """
 from dataclasses import replace
 
 from ..structure import WS_SCOPE_ATTRIBUTE
 from ..value_binding import operation_identity
-from .contracts import WSNode, WSRole, BarrierReference
-
-# Only operand zero denotes a barrier handle in these registered calls.
-ADDRESSED_BARRIERS = frozenset((
-    'tl.mbarrier_wait_parity', 'tirx.ptx_arrive_barrier',
-    'tirx.ptx_arrive_barrier_expect_tx', 'tl.mbarrier_expect_tx',
-))
+from .contracts import WSNode, WSRole
+from .associations import ADDRESSED_BARRIERS, collect_barriers, scope_associations
+from .grouping import discover_scopes
 
 
 def _walk(node):
@@ -46,6 +42,15 @@ def _contains(outer, inner):
     return outer[0] == inner[0] and all(a <= c and d <= b for (a, b), (c, d) in zip(outer[1], inner[1]))
 
 
+def _refined(domain, declared):
+    """Never widen a coupled role to an enclosing syntactic thread branch.
+
+    An unassociated remainder stays common scoped work with its own participants.
+    The marker declares a boundary, not permission to absorb another actor.
+    """
+    return any(_contains(domain, part) for part in declared)
+
+
 def _lca(left, right):
     length = 0
     while length < min(len(left), len(right)) and left[length] == right[length]:
@@ -55,21 +60,11 @@ def _lca(left, right):
 
 def annotate_ws(root, operation_sites, issuers, *, declared_scopes=None):
     """Attach typed WS payloads without changing source identity or tree order."""
-    from tilelang import tvm
-    t = tvm.tirx
     nodes = tuple(_walk(root))
     by_ref = {n.occurrence: n for n in nodes}
     sites = tuple(operation_sites)
     issuer_map = {b.occurrence: b.issuer_ref for b in issuers.bindings}
-    storage, barriers = {}, []
-    for op in sites:
-        if op.name not in ADDRESSED_BARRIERS or not isinstance(op.expression, t.Call) or not op.expression.args:
-            continue
-        handle = op.expression.args[0]
-        if not isinstance(handle, t.BufferLoad):
-            continue
-        ref = storage.setdefault(handle.buffer.data, 'ws-barrier-storage:' + str(len(storage)))
-        barriers.append(BarrierReference(operation_identity(op), op.occurrence, ref, tuple(handle.indices)))
+    barriers = collect_barriers(sites, by_ref)
 
     markers = {n.occurrence for n in nodes if n.syntax is not None
                and n.syntax.kind == 'attribute' and n.syntax.attribute('attr_key') == WS_SCOPE_ATTRIBUTE}
@@ -89,43 +84,31 @@ def annotate_ws(root, operation_sites, issuers, *, declared_scopes=None):
             fragment = by_ref[fragment[:-1]].occurrence
         epoch = tuple(n.occurrence for n in nodes if n.loop is not None and n.loop.execution == 'temporal'
                       and n.occurrence != fragment and _within(fragment, n.occurrence))
-        handles = frozenset(b.storage_ref for b in barriers if _within(b.occurrence, node.occurrence))
+        handles = tuple(b for b in barriers if _within(b.occurrence, node.occurrence))
         if handles:
             enclosing = tuple(p for p in markers if _within(node.occurrence, p))
             marker = max(enclosing, key=len) if enclosing else None
             recurrent.append((domain, fragment, epoch, handles, marker))
 
-    # Shared storage connects roles, never supplies dependency direction.
-    for i, (left, lf, le, lh, lm) in enumerate(recurrent):
-        for right, rf, re, rh, rm in recurrent[i + 1:]:
-            if le != re or lm != rm or not _disjoint(left, right) or not lh.intersection(rh):
-                continue
-            scope = _lca(lf, rf)
-            marked = [p for p in markers if _within(scope, p)]
-            if marked:
-                scope = max(marked, key=len)
-            basis, domains = scopes.setdefault(scope, ('recurrent_disjoint_domains_shared_mbarrier_storage', set()))
-            domains.update((left, right))
+    if declared_scopes is None:
+        scopes = discover_scopes(recurrent, markers, _disjoint, _lca)
 
     payloads = {}
     for path, (basis, domains) in sorted(scopes.items()):
         members = tuple(n for n in nodes if _within(n.occurrence, path)
                         and not any(p != path and _within(p, path) and _within(n.occurrence, p) for p in scopes))
         member_refs = {n.occurrence for n in members}
-        if declared_scopes is not None and basis != 'compiler_marker':
-            domains.update(k for n in members if n.loop is not None and n.loop.execution == 'temporal'
-                           and declared_domain(n) is not None and not declared_domain(n).full_cta
-                           and (k := _key(declared_domain(n))) is not None)
         if basis == 'compiler_marker':
             # Marker roles come from outermost participant arms, not nested
             # thread subsets; incomplete domains remain local diagnostics.
+            declared = tuple(domains)
             for node in members:
                 if node.domain_fact is not None and node.domain_fact.classification == 'participant_partition':
                     if any(p.domain_fact is not None and p.domain_fact.classification == 'participant_partition'
                            and p.occurrence != node.occurrence and _within(node.occurrence, p.occurrence) for p in members):
                         continue
                     domains.update(k for _, child in node.children if (child.syntax is not None or child.children)
-                                   and (k := _key(declared_domain(child))) is not None)
+                                   and (k := _key(declared_domain(child))) is not None and not _refined(k, declared))
         # A proper subdomain is a fragment of its enclosing physical role,
         # not an independent owner. Actual operation participation stays intact.
         domains = {d for d in domains if not any(d != parent and _contains(parent, d) for parent in domains)}
@@ -172,11 +155,13 @@ def annotate_ws(root, operation_sites, issuers, *, declared_scopes=None):
                 if any(_key(declared_domain(c)) is None and not c.context.empty for _, c in n.children):
                     issues.append('ws_participant_domain_unresolved:' + '.'.join(map(str, n.occurrence)))
         from ..operations import _SYNC_CALLS
+        local_barriers = tuple(b for b in barriers if b.occurrence in member_refs)
+        associations, components = scope_associations(scope_id, roles, local_barriers, _disjoint)
         payloads[path] = WSNode(scope_id, path, basis, tuple(roles),
             tuple(operation_identity(s) for s in local_sites if operation_identity(s) not in owned),
             tuple(n.occurrence for n in members if n.kind == 'declaration'),
             tuple(operation_identity(s) for s in local_sites if s.name in _SYNC_CALLS or s.name in ADDRESSED_BARRIERS),
-            tuple(b for b in barriers if b.occurrence in member_refs), tuple(dict.fromkeys(issues)))
+            local_barriers, tuple(dict.fromkeys(issues)), role_associations=associations, role_components=components)
 
     def attach(node):
         return replace(node, children=tuple((r, attach(c)) for r, c in node.children), ws=payloads.get(node.occurrence))

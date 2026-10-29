@@ -148,4 +148,5 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
         raise ValueError('duplicate WS prepared operation')
     return WSPreparedScope(prefix, scope.scope_id, boundary_ref, root, roles, tuple(loops), tuple(operations),
         tuple(o.instance_id for o in operations if o.site.name in _SYNC_CALLS or o.site.name in ADDRESSED_BARRIERS),
-        scope.barrier_references, tuple(issues), tuple(expansions), mode, bindings, inherited)
+        scope.barrier_references, tuple(issues), tuple(expansions), mode, bindings, inherited,
+        scope.role_associations, scope.role_components)

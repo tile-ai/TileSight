@@ -6,18 +6,21 @@ from conftest import needs_tilelang
 pytestmark = needs_tilelang
 
 
-def fixture(*, same_storage=True, named=False, outer_epochs=False):
+def fixture(*, same_storage=True, named=False, outer_epochs=False, waits_only=False):
     from tilelang import tvm
     t = tvm.tirx
     tx, i, j = (t.Var(n, 'int32') for n in ('tx', 'i', 'j'))
     binding = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
     a = t.decl_buffer((2,), 'uint64', name='bar', scope='shared')
     b = a if same_storage else t.decl_buffer((2,), 'uint64', name='bar', scope='shared')
-    def sync(buf, k):
-        return t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.named_barrier_arrive'), 2, 256)) if named else t.Evaluate(
-            t.call_intrin('handle', tvm.ir.Op.get('tl.mbarrier_wait_parity'), t.BufferLoad(buf, [k % 2]), k % 4 // 2))
+    def sync(buf, k, arrive=False):
+        if named:
+            return t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tl.named_barrier_arrive'), 2, 256))
+        handle = t.BufferLoad(buf, [k % 2])
+        return t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tirx.ptx_arrive_barrier'), handle)) if arrive and not waits_only else t.Evaluate(
+            t.call_intrin('handle', tvm.ir.Op.get('tl.mbarrier_wait_parity'), handle, k % 4 // 2))
     first = t.IfThenElse(tx < 128, t.SeqStmt([t.Evaluate(10),
-        t.For(i, 0, 8, t.ForKind.SERIAL, sync(a, i)), t.Evaluate(11)]), None)
+        t.For(i, 0, 8, t.ForKind.SERIAL, sync(a, i, arrive=True)), t.Evaluate(11)]), None)
     second = t.IfThenElse(tx >= 128, t.SeqStmt([t.Evaluate(20),
         t.For(j, 1, 7, t.ForKind.SERIAL, sync(b, j)), t.Evaluate(21)]), None)
     extra = t.IfThenElse(tx < 128, sync(a, t.IntImm('int32', 0)), None)
@@ -57,7 +60,7 @@ def test_manual_ws_keeps_fragments_startup_headers_and_unique_operations():
         assert [n.kind for _, n in body.children] == ['evaluate', 'loop', 'evaluate']
 
 
-@pytest.mark.parametrize('options', [dict(same_storage=False), dict(named=True), dict(outer_epochs=True)])
+@pytest.mark.parametrize('options', [dict(same_storage=False), dict(named=True), dict(outer_epochs=True), dict(waits_only=True)])
 def test_no_ws_from_names_collective_sync_or_unrelated_epochs(options):
     from tilesight_for_tilelang.semantics.structure_pass import analyze_structure, walk_structure
     result = analyze_structure(fixture(**options))

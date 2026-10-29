@@ -76,6 +76,8 @@ class WSPreparedScope:
     mode: str = 'cap16'
     incoming_bindings: tuple = ()
     inherited_predicates: tuple = ()
+    role_associations: tuple = ()
+    role_components: tuple = ()
 
 
 @dataclass(frozen=True)

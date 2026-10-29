@@ -44,6 +44,8 @@ def ws_prepared_report(scope):
             activation=l.activation, alignment='role_local_ordinal_not_barrier_generation') for l in scope.loops],
         tree=tree(scope.root), operations=rows, synchronization_refs=scope.synchronization_refs,
         barrier_references=scope.barrier_references, diagnostics=scope.diagnostics,
+        source_role_associations=scope.role_associations, source_role_components=scope.role_components,
+        association_semantics='source_structure_candidates; resolve_roles_via_source_role_ref; not_dependency_edges',
         expansions=scope.expansions, mode=scope.mode, dependency_analysis='not_run',
         backend_readiness='pending_ws_solver',
-        order_policy='sequence_children_preserve_source_order; participant_and_guard_arms_are_alternatives'))
+        order_policy='sequence_children_preserve_source_order; participant_arms_are_thread_domains; guard_arms_are_alternatives'))

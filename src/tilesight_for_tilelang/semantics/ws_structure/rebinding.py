@@ -1,6 +1,6 @@
 """Transport WS boundaries; rebuild ownership from current contextual facts."""
 from dataclasses import replace
-from .recognition import _walk, _within, _disjoint, annotate_ws, declared_domain
+from .recognition import _walk, _within, _disjoint, _key, annotate_ws, declared_domain
 
 
 def compatible_context(old, new):
@@ -16,7 +16,8 @@ def compatible_context(old, new):
 def rebind_ws(root, sites, issuers, origin):
     nodes = tuple(_walk(root))
     originals = tuple(n for n in _walk(origin.normalized_root) if n.ws is not None)
-    anchors, provenance, findings = {}, {}, {}
+    old_nodes = {n.occurrence: n for n in _walk(origin.normalized_root)}
+    anchors, provenance, findings, memberships = {}, {}, {}, {}
     for new in nodes:
         if new.syntax is None:
             continue
@@ -32,10 +33,16 @@ def rebind_ws(root, sites, issuers, origin):
         anchors[path] = next(iter(bases)) if len(bases) == 1 else 'retained_ws_boundary'
         provenance[path] = tuple(old.ws.scope_id for old in candidates)
         findings[path] = ('ws_occurrence_origin_ambiguous',) if len(candidates) > 1 else ()
+        fragments = tuple(old_nodes[p] for old in candidates for role in old.ws.roles for p in role.fragment_refs)
+        memberships[path] = {key for n in nodes if _within(n.occurrence, path)
+            and any(n.source == old.source and compatible_context(old, n)
+                    and (n.syntax.kind if n.syntax else None) == (old.syntax.kind if old.syntax else None)
+                    for old in fragments)
+            and (key := _key(declared_domain(n))) is not None}
     # Explicit boundaries disable discovery. The single ownership builder
     # refreshes every role, including partial and inactive declarations.
     refreshed = annotate_ws(root, sites, issuers,
-        declared_scopes=tuple((p, basis, ()) for p, basis in anchors.items()))
+        declared_scopes=tuple((p, basis, memberships[p]) for p, basis in anchors.items()))
     def attach(node):
         scope = node.ws
         if scope is not None:
