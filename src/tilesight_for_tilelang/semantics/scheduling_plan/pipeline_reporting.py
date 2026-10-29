@@ -10,6 +10,7 @@ from .conservative.reporting import policy_summary
 
 
 def pipeline_analysis_report(result):
+    from .ws_dependency import ws_dependency_report
     from ..participant_domains import participant_report
     execution = result.execution
     source_rows = {item.operation_id: row for item, row in zip(execution.operations,
@@ -127,7 +128,14 @@ def pipeline_analysis_report(result):
             unresolved_requirement_count=sum(p['treatment_summary']['unresolved_requirement_count'] for p in plans),
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
-            identified_scope_count=len(plans), ws_prepared_scope_count=len(execution.ws_scopes), ws_analysis='not_run', deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
+            identified_scope_count=len(plans), ws_prepared_scope_count=len(execution.ws_scopes),
+            ws_analysis='partial' if result.ws_plans else 'not_run',
+            ws_event_inventory_count=sum(len(p.endpoints) for p in result.ws_plans),
+            ws_role_issue_execution='completed' if result.ws_plans else 'not_run',
+            ws_barrier_generation_execution='not_run',
+            ordinary_statistics=('checkpoint, treatment_execution_status, identified_scope_count, '
+                                 'endpoint_count and relation_analysis describe ordinary scopes'),
+            deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),
             scope_origins=dict(Counter(plan.origin for plan in result.plans)),
             inactive_scope_count=sum(s.status == 'inactive' for s in result.deferred_scopes),
             endpoint_count=sum(len(plan.endpoints) for plan in result.plans),
@@ -142,6 +150,7 @@ def pipeline_analysis_report(result):
             program_emission='not_run', downstream='not_run'),
         conditional_values=fact(execution.conditional_values),
         scopes=plans, deferred_scopes=fact(tuple(s for s in result.deferred_scopes if s.status != 'inactive')),
+        ws_scopes=[ws_dependency_report(p) for p in result.ws_plans],
         inactive_scopes=fact(tuple(s for s in result.deferred_scopes if s.status == 'inactive')),
         outside_instances=fact(result.outside_instances),
         scope_bindings=fact(result.scope_bindings),

@@ -55,6 +55,7 @@ class PipelineAnalysis:
     deferred_scopes: tuple = ()
     outside_instances: tuple[OperationInstance, ...] = ()
     scope_bindings: tuple[ScopeBinding, ...] = ()
+    ws_plans: tuple = ()
 
     @property
     def input_identity(self):

@@ -105,5 +105,7 @@ def analyze_pipeline_scopes(execution, *, infer=True):
                               relation_status='partial') for plan in plans)
         from .pipeline_closure import analyze_cross_round
         plans = tuple(replace(plan, cross_round=analyze_cross_round(execution, plan)) for plan in plans)
+    from .ws_dependency import analyze_ws_scope
+    ws_plans = tuple(analyze_ws_scope(scope) for scope in execution.ws_scopes) if infer else ()
     return PipelineAnalysis(execution, plans,
-        tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), outside, tuple(bindings))
+        tuple(scope for scope in execution.pipeline_scopes if scope.status != 'identified'), outside, tuple(bindings), ws_plans)

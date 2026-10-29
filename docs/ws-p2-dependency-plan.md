@@ -1,7 +1,8 @@
 # WS P2: prepared role structure to event dependencies
 
-Status: design reviewed and approved by the user. P1 protocol-input completion
-implemented and independently reviewed; P2 event solving remains the next stage.
+Status: design reviewed and approved by the user. P1 protocol inputs and P2
+event/role-order products are implemented and independently reviewed. Local data,
+round closure and barrier generation solving remain subsequent P2 stages.
 Baseline: `25a1eb0`, frozen examples in `ws-operand-20261029-r1/examples-r1`.
 
 ## Scope
@@ -317,3 +318,36 @@ Native validation in `ws-protocol-20261029-r1`:
 Review findings were addressed before freezing: native annotation key shape,
 fence pointer classification, path assumptions, inactive diagnostics, external
 TMA attachments, incoming ordering and incoming diagnostic/guard reporting.
+
+## P2 event and role-order milestone (2026-10-29)
+
+`ws_dependency` now consumes `WSPreparedScope` directly. It registers each source
+operation exactly once, including inactive and locally unresolved instances,
+preserves role-specific round domains, and emits expression-child completion and
+role-local launch constraints. No raw-IR traversal, expression-query invocation,
+legacy WS parser or ordinary P2 tree parser is used by this stage.
+
+Loop boundaries remain a separate product. Their selectors are `first_active`
+and `last_active` over an endpoint's guarded finite domain, not unconditional
+numeric loop bounds. Empty selected sets produce no occurrence. Concrete
+selector binding remains pending; P3 must not treat these records as ready-made
+ordinary loop edges. Unknown trip counts preserve the incoming bypass state.
+
+Branch exits are combined as a set with thread-domain coverage. Replaying them
+as sequential statements would incorrectly erase an alternative; the review's
+two-branch loop-exit counterexample is now a regression test. Separate WS roles
+receive no traversal-order edges. Expression siblings remain unordered.
+
+`PipelineAnalysis.ws_plans` and the P2 JSON/HTML reports publish these products.
+Ordinary statistics keep their established scope; separate WS fields report the
+event inventory and role-order stage. `round_issue_closure`, `local_data` and
+`barrier_generations` are explicitly `not_run`, and backend readiness is pending.
+No zero diagnostics count is interpreted as completed WS dependency analysis.
+
+Validation uses `ws-events-20261029-r1`: 132 focused tests passed, including
+finite boundary preservation, expression sibling order, alternative exits,
+zero/unknown trip bypasses, endpoint accounting and edge/domain deduplication.
+Four-example snapshots include separate `P2.json` and `P2.html` artifacts.
+The 111-test downstream batch also passed. Four-example source-work comparison
+passed; GELU and Sum retain the latency values recorded above, while GEMM and
+GQA remain pending until the remaining WS solver and backend stages are wired.
