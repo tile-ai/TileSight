@@ -49,7 +49,7 @@ class StructureQuerySession:
         self._uses = {(u.source, u.operand): u for u in self.index.uses}
         self._results = {}
 
-    def capture(self, source, operand, context, *, occurrence=(), protected_coordinates=()):
+    def capture(self, source, operand, context, *, occurrence=(), protected_coordinates=(), assumptions=()):
         use = self._uses[(source, operand)]
         if use.use_id not in self._roots:
             raise ValueError('not a structural query root: ' + use.use_id)
@@ -60,7 +60,7 @@ class StructureQuerySession:
         if identity in self._results:
             raise ValueError('duplicate structural occurrence query: ' + identity)
         protected = tuple(dict.fromkeys((*context.temporal_vars, *protected_coordinates)))
-        result = self._resolver.resolve(request, context, protected_coordinates=protected)
+        result = self._resolver.resolve(request, context, protected_coordinates=protected, assumptions=assumptions)
         self._results[identity] = result
         # Keep the retained result in the query log; never offer a runtime or
         # unresolved placeholder as a value that partitioning may prove true.

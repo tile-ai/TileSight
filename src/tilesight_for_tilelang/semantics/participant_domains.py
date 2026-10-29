@@ -24,11 +24,23 @@ class ParticipantDomain:
     reasons: tuple = ()
     conditions: tuple = ()
     empty: bool = False
+    membership_definite: bool | None = None
+    membership_full_cta: bool | None = None
+
+    @property
+    def exact_membership(self):
+        return bool(self.reliable and self.box is not None and
+                    (self.definite if self.membership_definite is None else self.membership_definite))
+
+    @property
+    def all_threads(self):
+        return bool(self.exact_membership and
+                    (self.full_cta if self.membership_full_cta is None else self.membership_full_cta))
 
     @property
     def precision(self):
         return ('unavailable' if not self.reliable or self.box is None else
-                'exact' if self.definite else 'possible_envelope')
+                'exact' if self.definite else 'exact_if_executed' if self.exact_membership else 'possible_envelope')
 
 
 def participant_domain(node):
@@ -63,16 +75,22 @@ def participant_domain(node):
                 reasons=tuple(dict.fromkeys((*reasons, 'participant_thread_range_unresolved'))), conditions=conditions)
         bounds.append((lo, lo + extent))
         full &= lo == axis.numeric_minimum and extent == axis.numeric_extent
+    from .participation_predicates import thread_terms
+    spatial = thread_terms((p.value for p in node.context.predicates), node.context.axes)
+    proven = lambda value: value is not None and (integer(value) == 1 or
+        type(value) not in (int, bool) and context.analyzer.can_prove(value))
+    membership = reliable and all(proven(p) for p in spatial)
     definite = reliable and not node.context.empty
     for predicate in node.context.predicates:
         value = predicate.value
         definite &= value is not None and (integer(value) == 1 or
             type(value) not in (int, bool) and context.analyzer.can_prove(value))
-    if not definite and not node.context.empty:
+    if not membership and not node.context.empty:
         reasons.append('participant_predicate_unresolved')
     return ParticipantDomain(frame, Box(tuple(bounds)), bool(definite), bool(full and definite),
-        reliable=reliable, reasons=() if definite else tuple(dict.fromkeys(reasons)),
-        conditions=conditions, empty=node.context.empty)
+        reliable=reliable, reasons=() if membership else tuple(dict.fromkeys(reasons)),
+        conditions=conditions, empty=node.context.empty,
+        membership_definite=bool(membership), membership_full_cta=bool(full and membership))
 
 
 def specialize_participants(node, bindings):
@@ -80,6 +98,7 @@ def specialize_participants(node, bindings):
     from tilelang import tvm
     from .contracts import EffectiveDomain, ExecutionAxis
     from .dependencies.domains import partition
+    from .participation_predicates import thread_terms
     t = tvm.tirx
     original = participant_domain(node)
     actual = {b.variable: t.IntImm(str(b.variable.dtype), b.actual_value)
@@ -102,19 +121,32 @@ def specialize_participants(node, bindings):
         value = predicate.value
         if isinstance(value, t.PrimExpr):
             value = t.stmt_functor.substitute(value, actual)
+            value = context.analyzer.simplify(value)
+        if integer(value) == 0:
+            bounds = original.box.bounds
+            return replace(original, box=Box(((bounds[0][0], bounds[0][0]), *bounds[1:])),
+                           definite=True, full_cta=False, empty=True, reasons=(),
+                           membership_definite=True, membership_full_cta=False)
+        predicates.append(replace(predicate, value=value))
+        terms = thread_terms((value,), node.context.axes)
+        if not terms:
+            continue
+        value = terms[0]
+        for term in terms[1:]:
+            value = t.And(value, term)
         result = partition(domain, value)
         if not result.complete:
-            return replace(original, reasons=tuple(dict.fromkeys((*original.reasons,
+            return replace(original, membership_definite=False, membership_full_cta=False, reasons=tuple(dict.fromkeys((*original.reasons,
                 *(r for d in result.unresolved for r in d.gaps)))))
         if not result.domains:
             bounds = original.box.bounds
             empty_box = Box(((bounds[0][0], bounds[0][0]), *bounds[1:]))
-            return replace(original, box=empty_box, definite=True, full_cta=False, empty=True, reasons=())
+            return replace(original, box=empty_box, definite=True, full_cta=False, empty=True, reasons=(),
+                           membership_definite=True, membership_full_cta=False)
         if len(result.domains) != 1:
-            return replace(original, definite=False, full_cta=False,
+            return replace(original, definite=False, full_cta=False, membership_definite=False, membership_full_cta=False,
                            reasons=(*original.reasons, 'instance_participant_union_not_projected'))
         domain = result.domains[0]
-        predicates.append(replace(predicate, value=value))
     context = replace(node.context, expressions=snapshot_expressions(domain.expression_context),
                       predicates=tuple(predicates), participation_reasons=(), participants=None)
     return participant_domain(replace(node, context=context))
@@ -129,4 +161,6 @@ def capture_participants(root):
 
 def participant_report(domain):
     from ..progress import fact
-    return dict(fact(domain), precision=domain.precision)
+    return dict(fact(domain), precision=domain.precision,
+                membership_precision='exact' if domain.exact_membership else 'unresolved',
+                membership_basis='conditional_on_execution; see_owning_structure_predicates')

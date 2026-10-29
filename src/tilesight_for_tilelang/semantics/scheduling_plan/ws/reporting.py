@@ -45,6 +45,7 @@ def ws_prepared_report(scope):
         tree=tree(scope.root), operations=rows, synchronization_refs=scope.synchronization_refs,
         barrier_references=scope.barrier_references, diagnostics=scope.diagnostics,
         source_role_associations=scope.role_associations, source_role_components=scope.role_components,
+        handoff_endpoints=scope.handoff_endpoints, handoff_groups=scope.handoff_groups,
         association_semantics='source_structure_candidates; resolve_roles_via_source_role_ref; not_dependency_edges',
         expansions=scope.expansions, mode=scope.mode, dependency_analysis='not_run',
         backend_readiness='pending_ws_solver',

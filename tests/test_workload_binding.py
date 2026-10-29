@@ -4,10 +4,12 @@ from tilesight_for_tilelang.semantics.contracts import SourceRef, OperationFact,
 from tilesight_for_tilelang.semantics.workload.binding import bind_source_work
 from tilesight_for_tilelang.semantics.workload.projection import project_instance_work
 from tilesight_for_tilelang.semantics.scheduling_plan.instance_inputs import InstanceInput
+from tilesight_for_tilelang.semantics.participant_domains import ParticipantDomain
+from tilesight_for_tilelang.semantics.dependency_pass.geometry import Box
 
 
-def source_work(executions, basis='scalar_invocation', local=1):
-    participants = NS(definite=True, full_cta=True, box=NS(bounds=((0, 128),)))
+def source_work(executions, basis='scalar_invocation', local=1, participants=None):
+    participants = participants or ParticipantDomain(('threadIdx.x',), Box(((0, 128),)), True, True)
     axes = tuple(NS(execution=k, extent=NS(value=n)) for k, n in executions)
     tree = NS(occurrence=(0,), context=NS(axes=axes, participants=participants), children=())
     fact = OperationFact(SourceRef(('root',)), (0,), ('value',), 'ctx', 'actor', 'bound', 'scalar', 'add',
@@ -32,7 +34,7 @@ def test_collective_is_not_multiplied_by_thread_or_element_domain():
 
 def test_physical_participant_specialization_uses_explicit_p1_input():
     bound, _ = source_work((('thread', 128),))
-    subset = NS(definite=True, full_cta=False, box=NS(bounds=((32, 64),)))
+    subset = ParticipantDomain(('threadIdx.x',), Box(((32, 64),)), True, False)
     row, = project_instance_work(bound, (InstanceInput('i', bound.operations[0].source_id, (), (1, 1), subset),))
     assert row.quantities[0].value == 32
 
@@ -42,3 +44,14 @@ def test_unresolved_weight_retains_quantity_gap_not_zero():
     row, = project_instance_work(bound, (InstanceInput('i', bound.operations[0].source_id, (), None, participants),))
     assert row.quantities[0].value is None
     assert 'instance_weight_unresolved' in row.issues
+
+
+def test_conditional_full_cta_membership_preserves_per_invocation_logical_work():
+    domain=ParticipantDomain(('threadIdx.x',),Box(((0,128),)),False,False,
+        conditions=('k % 2 == 0',),membership_definite=True,membership_full_cta=True)
+    bound,_=source_work((('parallel_element',256),),participants=domain)
+    source,=bound.operations
+    assert source.scalar_count==256 and source.logical_participants is None
+    assert not source.issues
+    row,=project_instance_work(bound,(InstanceInput('i',source.source_id,(),(1,1),domain),))
+    assert row.quantities[0].value==256 and not row.issues

@@ -24,7 +24,7 @@ def _within(path, parent):
 
 
 def _key(domain):
-    if domain is None or not domain.definite or not domain.reliable or domain.empty or domain.box is None:
+    if domain is None or not domain.exact_membership or domain.empty:
         return None
     return domain.frame, domain.box.bounds
 
@@ -75,7 +75,7 @@ def annotate_ws(root, operation_sites, issuers, *, declared_scopes=None):
         if node.loop is None or node.loop.execution != 'temporal' or node.context.empty:
             continue
         domain = _key(node.context.participants)
-        if domain is None or node.context.participants.full_cta:
+        if domain is None or node.context.participants.all_threads:
             continue
         # The highest same-domain ancestor retains the entire role fragment,
         # including startup and drain. Do not lift through enclosing epochs.

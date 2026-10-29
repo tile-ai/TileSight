@@ -50,7 +50,7 @@ def expression_children(expr):
 
 def private_cell(buffer):
     t = _tir()
-    return (str(buffer.scope()) == 'local.var'
+    return (str(buffer.scope()) in ('local.var', 'local')
             and str(buffer.dtype).startswith(('int', 'uint', 'bool'))
             and all(isinstance(n, t.IntImm) and int(n) == 1 for n in buffer.shape)
             and isinstance(buffer.elem_offset, t.IntImm) and int(buffer.elem_offset) == 0)

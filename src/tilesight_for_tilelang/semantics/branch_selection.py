@@ -104,6 +104,12 @@ class SelectionQueries(StructureQuerySession):
                     self.exclude(child, occurrence, 'unselected_' + role)
         return arm
 
+    def preserve(self, node, frame):
+        """WS joins are intentionally unselected, not missing scenario data."""
+        self.update(choices=(*self.index.scenario.choices,
+                             (node.source, frame.scenario_domain, 'preserve_domain')))
+        return 'preserve_domain'
+
     def condition_node(self, node, frame, occurrence, snapshot):
         from tilelang import tvm
         self.register(occurrence, frame.scenario_domain, node.source)

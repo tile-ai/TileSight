@@ -56,7 +56,7 @@ def project_instance_work(workload, inputs):
         for q, formula in zip(work.quantities, source.formulas):
             if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
                 formula = product(q.formula, physical_count(instance.participants))
-            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.full_cta):
+            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
                 from .ws import exact_domain
                 basis = exact_domain(source.logical_participants)
                 if basis is None or basis != exact_domain(instance.participants):

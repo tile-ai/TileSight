@@ -176,7 +176,7 @@ def test_outer_coordinate_specializes_main_headers_and_preserves_inherited_guard
 
 
 
-def test_outer_unresolved_guard_is_reported_without_inventing_role_domains():
+def test_outer_unresolved_guard_preserves_known_conditional_role_domains():
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.structure import WS_SCOPE_ATTRIBUTE
     t=tvm.tirx
@@ -188,8 +188,9 @@ def test_outer_unresolved_guard_is_reported_without_inventing_role_domains():
     scope,=result.ws_scopes
     assert scope.inherited_predicates and all(o.predicates for o in scope.operations)
     assert any('outer_k' in str(e) for e,_,_,_ in scope.inherited_predicates)
-    assert any(d.code=='ws_role_domains_unresolved' for d in scope.diagnostics)
-    assert report['ws_scopes'][0]['status']=='completed_with_diagnostics'
+    assert len(scope.roles)==2 and all(r.participants.exact_membership for r in scope.roles)
+    assert not any(d.code=='ws_role_domains_unresolved' for d in scope.diagnostics)
+    assert report['ws_scopes'][0]['status']=='complete'
 
 
 @pytest.mark.parametrize('inactive',[False,True])

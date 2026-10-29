@@ -78,6 +78,28 @@ class WSPreparedScope:
     inherited_predicates: tuple = ()
     role_associations: tuple = ()
     role_components: tuple = ()
+    handoff_endpoints: tuple = ()
+    handoff_groups: tuple = ()
+
+
+@dataclass(frozen=True)
+class HandoffEndpoint:
+    operation_ref: str
+    source_role_ref: str
+    carrier: tuple | None
+    enclosing_loops: tuple
+    selector_loops: tuple = ()
+    basis: str = 'nearest_recurring_scope_candidate'
+
+
+@dataclass(frozen=True)
+class HandoffGroup:
+    group_id: str
+    loop_refs: tuple
+    role_refs: tuple
+    association_indices: tuple
+    extent_relation: str
+    alignment: str = 'pending_P2_generations'
 
 
 @dataclass(frozen=True)

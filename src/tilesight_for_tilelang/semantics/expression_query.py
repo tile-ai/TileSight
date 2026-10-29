@@ -42,7 +42,7 @@ class ExpressionResolver:
         self.by_operand = {(u.source, u.operand): u.use_id for u in index.uses}
         self.loops = {node.source: node for node in index.loops}
 
-    def resolve(self, request, context, *, protected_coordinates=()):
+    def resolve(self, request, context, *, protected_coordinates=(), assumptions=()):
         from tilelang import tvm
         from .operations import COLLECTIVES, _op_name, pure_value_call
         from .expressions import _safe_value
@@ -58,6 +58,7 @@ class ExpressionResolver:
                            if s.symbol_id in coordinate_ids}
         protected = set(protected_coordinates)
         memo, active, opaque, opaque_status = {}, set(), {}, {}
+        history_depth = 0
         root = self.uses[request.use_id]
         # Validate without evaluating siblings or rebuilding definition references.
         selected = root.expression
@@ -443,13 +444,17 @@ class ExpressionResolver:
                            summaries=_unique((*result.summaries, record)))
 
         def query_definition(did, expected, overrides):
-            key = (did, overrides, expected.buffer if isinstance(expected, t.BufferLoad) else None)
+            nonlocal history_depth
+            d = self.definitions[did]
+            historical = d.kind in ('loop_exit', 'loop_body')
+            key = (did, overrides, expected.buffer if isinstance(expected, t.BufferLoad) else None,
+                   bool(history_depth or historical))
             if key in memo:
                 return memo[key]
             if key in active:
                 return leaf(did, expected, 'unresolved', 'cyclic_state_unresolved')
             active.add(key)
-            d = self.definitions[did]
+            history_depth += int(historical)
             alternatives = dict(d.alternatives)
             if d.kind == 'coordinate':
                 replacement = dict(overrides).get(did)
@@ -474,8 +479,21 @@ class ExpressionResolver:
                               entry_value(expected, did + ':entry'))
             elif d.kind in ('conditional_store', 'join', 'block_join'):
                 condition = query_use(d.condition_use, overrides)
-                if condition.status == 'constant':
-                    target = alternatives['then' if bool(condition.expression) else 'else']
+                choice = bool(condition.expression) if condition.status == 'constant' else None
+                # These predicates belong to this use, not to a summarized or
+                # overridden earlier iteration. They never replace coordinates.
+                if choice is None and not overrides and not history_depth and condition.status == 'symbolic' and safe_simplification(condition.expression):
+                    from contextlib import ExitStack
+                    with ExitStack() as stack:
+                        for predicate in assumptions:
+                            if predicate is not None and safe_simplification(predicate):
+                                stack.enter_context(seed.analyzer.constraint_scope(predicate))
+                        if seed.analyzer.can_prove(condition.expression):
+                            choice = True
+                        elif seed.analyzer.can_prove(t.Not(condition.expression)):
+                            choice = False
+                if choice is not None:
+                    target = alternatives['then' if choice else 'else']
                     value = (query_definition(target, expected, overrides) if target else
                              entry_value(expected, did + ':entry'))
                     result = finish(value.expression, (condition, value))
@@ -534,6 +552,7 @@ class ExpressionResolver:
                 result = replace(result, value_coordinates=tuple(c for c in result.value_coordinates if c not in owning))
             result = replace(result, definitions=_unique((did, *result.definitions)))
             active.remove(key)
+            history_depth -= int(historical)
             memo[key] = result
             return result
 

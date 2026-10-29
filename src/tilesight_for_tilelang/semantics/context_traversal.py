@@ -28,12 +28,15 @@ class _Frame:
     preserve_ws: bool = False
 
 
-def _effective(frame):
+def _effective(frame, *, thread_only=False):
     axes = tuple(ExecutionAxis(a.source, a.variable, a.numeric_minimum, a.numeric_extent,
                                a.execution, a.physical_tag) for a in frame.axes
                  if a.numeric_minimum is not None and a.numeric_extent is not None)
-    return EffectiveDomain(frame.engine, axes=axes,
-        predicates=tuple(p.value for p in frame.predicates if p.value is not None), empty=frame.empty)
+    predicates = tuple(p.value for p in frame.predicates if p.value is not None)
+    if thread_only:
+        from .participation_predicates import thread_terms
+        predicates = thread_terms(predicates, frame.axes)
+    return EffectiveDomain(frame.engine, axes=axes, predicates=predicates, empty=frame.empty)
 
 
 def _snapshot(source, frame):
@@ -50,7 +53,8 @@ def normalize_context(tree, context=None, *, queries=None):
 
     def capture(node, operand, frame, occurrence):
         return session.capture(node.source, operand, frame.engine, occurrence=occurrence,
-                               protected_coordinates=tuple(a.variable for a in frame.axes))
+                               protected_coordinates=tuple(a.variable for a in frame.axes),
+                               assumptions=tuple(p.value for p in frame.predicates if p.value is not None))
 
     def selection_predicate(value, source, frame):
         # Derived caller-selection constraint, not a second source value query.
@@ -198,7 +202,7 @@ def normalize_context(tree, context=None, *, queries=None):
             branch = BranchFact(condition, classify_branch_expression(condition, frame.axes))
             diagnostics.extend(condition.diagnostics)
             if selecting:
-                arm = ('preserve_domain' if frame.preserve_ws else session.select(node, condition, frame, occurrence))
+                arm = (session.preserve(node, frame) if frame.preserve_ws else session.select(node, condition, frame, occurrence))
                 evaluation = session.condition_node(node, frame, occurrence + (0,), _snapshot(node.source, frame))
                 if arm != 'preserve_domain':
                     children.append(('condition', evaluation))
@@ -223,7 +227,9 @@ def normalize_context(tree, context=None, *, queries=None):
                 guard = condition if role == 'then' else replace(condition,
                     original=t.Not(condition.original),
                     value=None if condition.value is None else t.Not(condition.value))
-                split = (partition(_effective(frame), guard.value)
+                from .participation_predicates import thread_terms
+                spatial = bool(thread_terms((guard.value,), frame.axes))
+                split = (partition(_effective(frame, thread_only=spatial), guard.value)
                          if guard.value is not None and (kind != 'execution_group'
                              or frame.preserve_ws and condition.integer_value is not None) else None)
                 domains = split.domains if split is not None and split.complete else ()

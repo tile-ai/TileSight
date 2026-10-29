@@ -36,7 +36,7 @@ def product(*values):
 
 
 def physical_count(participants):
-    if participants is not None and participants.definite and participants.box is not None:
+    if participants is not None and participants.exact_membership:
         return prod(hi - lo for lo, hi in participants.box.bounds)
     return None
 
@@ -61,7 +61,7 @@ def bind_source_work(structure, local_work):
         issues = list(work.diagnostics)
         has_scalar = any(q.basis == 'scalar_invocation' for q in work.quantities)
         basis = None
-        if has_scalar and elements and context.participants is not None and not context.participants.full_cta and not inactive:
+        if has_scalar and elements and context.participants is not None and not context.participants.all_threads and not inactive:
             basis = logical_basis(node, elements, role, nodes)
             if basis is None:
                 issues.append('logical_elements_with_partial_participants')

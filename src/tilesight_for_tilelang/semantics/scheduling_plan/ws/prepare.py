@@ -48,11 +48,15 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
 
     inactive_scope = node.context.empty or any((type(e).__name__ == 'IntImm' or type(e) in (int, bool)) and not bool(int(e)) for e,_,_,_ in inherited)
 
+    from .handoffs import locate_handoffs, group_handoffs
+    endpoints, carriers, findings = locate_handoffs(scope, by_ref, bindings)
+    if not carriers and not inactive_scope and any(role.loop_refs for role in scope.roles):
+        issue(node, 'ws_handoff_selection_unavailable',
+              'Role loops retained; current addressed associations do not identify a recurrent handoff group.')
+    for path, code, why in findings:
+        issue(by_ref[path], code, why)
     for role in scope.roles:
-        refs = tuple(p for p in role.loop_refs if not any(q != p and p[:len(q)] == q for q in role.loop_refs))
-        active = [p for p in refs if not inactive_scope and not by_ref[p].context.empty and integer_header(by_ref[p].loop.extent, bindings) != 0]
-        if len(active) > 1:
-            issue(by_ref[active[1]], 'ws_multiple_recurrent_loops_per_role', 'Ordered loops retained; one active recurrent loop per role is currently supported.')
+        refs = tuple(p for p in role.loop_refs if p in carriers)
         for p in refs:
             current = by_ref[p]
             header = current.loop
@@ -66,6 +70,10 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
             main[p] = identity
             if activation != 'inactive' and (minimum is None or header.extent.value is None):
                 issue(current, 'ws_role_loop_header_unresolved', 'Original symbolic header retained; its unresolved fields need binding.')
+
+    groups, findings = group_handoffs(prefix, endpoints, loops, scope.role_associations)
+    for path, code, why in findings:
+        issue(by_ref[path], code, why)
 
     def visit(n, local, inside=False, inactive=False, predicates=(), unresolved_weight=False):
         identity = prefix + ':node:' + str(n.occurrence) + ':' + binding_key(local)
@@ -149,4 +157,4 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
     return WSPreparedScope(prefix, scope.scope_id, boundary_ref, root, roles, tuple(loops), tuple(operations),
         tuple(o.instance_id for o in operations if o.site.name in _SYNC_CALLS or o.site.name in ADDRESSED_BARRIERS),
         scope.barrier_references, tuple(issues), tuple(expansions), mode, bindings, inherited,
-        scope.role_associations, scope.role_components)
+        scope.role_associations, scope.role_components, endpoints, groups)

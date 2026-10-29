@@ -73,6 +73,13 @@ def main():
                     assert not current['formulas'] and not current['issues'], (name, key)
                     changes.append(dict(source_id=key, reason='inactive_work_not_evaluated'))
                     continue
+                if previous['scalar_count'] is None and current.get('scalar_count') is not None and all(
+                        previous[f] == current.get(f) for f in previous if f != 'scalar_count'):
+                    # Conditional membership can become exact without changing
+                    # any cost quantity (e.g. collective copy or barrier).
+                    changes.append(dict(source_id=key, reason='conditional_membership_count_bound',
+                                        before=previous['scalar_count'], after=current['scalar_count']))
+                    continue
                 allowed = {'scalar_count', 'formulas', 'issues'}
                 assert current.get('role_ref') and previous['issues'] == ['logical_elements_with_partial_participants'] and not current['issues'], (name, key, previous, current)
                 assert all(previous[f] == current.get(f) for f in previous if f not in allowed), (name, key)

@@ -4,7 +4,7 @@ from ..ws_structure.reporting import ws_report
 
 
 def exact_domain(domain):
-    if (domain is None or not domain.definite or not getattr(domain, 'reliable', True)
+    if (domain is None or not domain.exact_membership or not getattr(domain, 'reliable', True)
             or getattr(domain, 'empty', False) or domain.box is None
             or any(hi <= lo for lo, hi in domain.box.bounds)):
         return None
