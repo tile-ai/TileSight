@@ -164,9 +164,10 @@ loop groups or evolving slot/phase state, which are separate WS concerns.
 
 ## Open question: demanded memory values and loop element provenance
 
-Status: deferred by user decision until WS dependency and backend wiring are
-complete. Do not expand the structure value resolver during the current WS
-integration milestone to recover Grouped GEMM Tight's control table.
+Status: the WS-only demanded element and finite-loop query is now being
+implemented under [the reviewed plan](ws-demanded-values-plan.md). General-path
+expansion and cross-thread shared publication remain open questions. The gap
+inventory below describes the frozen baseline, not completed functionality.
 
 Confirmed gaps are distinct:
 

@@ -59,6 +59,7 @@ class ExpressionResolver:
         protected = set(protected_coordinates)
         memo, active, opaque, opaque_status = {}, set(), {}, {}
         history_depth = 0
+        ws_queries = 0
         root = self.uses[request.use_id]
         ws_enabled = (request.ws_scope is not None and
                       root.source.path[:len(request.ws_scope.path)] == request.ws_scope.path)
@@ -215,7 +216,17 @@ class ExpressionResolver:
                     parts = tuple(indices) + (() if predicate is None else (predicate,))
                     if ref.definition_id is not None:
                         record = self.definitions[ref.definition_id]
-                        if is_private(expr.buffer) and definition_kind(record) not in ('memory_write', 'effect'):
+                        if ws_enabled and expr.buffer.scope() in ('shared', 'shared.dyn', 'local', 'local.var'):
+                            if any(p.status != 'constant' or not isinstance(p.expression, t.IntImm) for p in indices):
+                                result = leaf(ref.reference_id, expr, 'unresolved', 'ws_memory_read_address_unresolved')
+                            elif predicate is not None and (predicate.status != 'constant' or not bool(predicate.expression)):
+                                result = leaf(ref.reference_id, expr, 'unresolved', 'load_predicate_unresolved')
+                            else:
+                                # Freeze the use-site target. Historical iteration
+                                # overrides only change writer addresses and RHSs.
+                                read = t.BufferLoad(expr.buffer, [p.expression for p in indices])
+                                result = query_definition(ref.definition_id, read, overrides)
+                        elif is_private(expr.buffer) and definition_kind(record) not in ('memory_write', 'effect'):
                             issue = private_read_issue(expr, indices, predicate)
                             if issue:
                                 result = leaf(ref.reference_id, expr, 'unresolved', issue)
@@ -453,32 +464,48 @@ class ExpressionResolver:
                            summaries=_unique((*result.summaries, record)))
 
         def query_definition(did, expected, overrides):
-            nonlocal history_depth
+            nonlocal history_depth, ws_queries
             d = self.definitions[did]
             historical = d.kind in ('loop_exit', 'loop_body')
             key = (did, overrides, expected.buffer if isinstance(expected, t.BufferLoad) else None,
                    bool(history_depth or historical))
+            if ws_enabled and isinstance(expected, t.BufferLoad):
+                key += (tuple(int(x) for x in expected.indices),)
             if key in memo:
                 return memo[key]
             if key in active:
                 return leaf(did, expected, 'unresolved', 'cyclic_state_unresolved')
+            if ws_enabled:
+                ws_queries += 1
+                # Bound both work and the recursive frontier before Python's
+                # own recursion limit. Exhaustion belongs to this query only.
+                if ws_queries > 4096 or len(active) >= 32:
+                    return leaf(did, expected, 'unresolved', 'ws_memory_expansion_budget')
             active.add(key)
             history_depth += int(historical)
             alternatives = dict(d.alternatives)
             if d.kind == 'coordinate':
                 replacement = dict(overrides).get(did)
                 variable = self.symbols[d.symbol_id].variable
-                if variable in seed.fixed_coordinates:
+                if variable in seed.fixed_coordinates and (not ws_enabled or replacement is None):
                     replacement = int(seed.fixed_coordinates[variable])
                 result = (finish(variable) if replacement is None else
                           _Value(t.IntImm(variable.dtype, replacement), 'constant'))
+            elif ws_enabled and d.kind == 'memory_write' and isinstance(expected, t.BufferLoad):
+                result = ws_values.write(d, expected, overrides)
+            elif ws_enabled and ws_values.publication_unknown(d, expected):
+                result = ws_values.failure(d, expected, 'thread_publication_unresolved')
+            elif ws_enabled and d.kind == 'scalar' and isinstance(expected, t.BufferLoad) and any(
+                    int(x) != 0 for x in expected.indices):
+                result = leaf(did, expected, 'unresolved', 'private_cell_index_unresolved')
             elif definition_kind(d) == 'scalar' and (not isinstance(expected, t.BufferLoad)
                     or d.target_view is None or not tvm.ir.structural_equal(d.target_view, expected.buffer)):
                 result = leaf(did + ':view:' + str(expected.dtype), expected, 'unresolved', 'scalar_view_mismatch')
             elif definition_kind(d) in ('binding', 'scalar'):
                 result = query_use(d.value_use, overrides)
             elif d.kind == 'join' and self.index.scenario is not None and (
-                    self.index.scenario.choice(d.source, request.occurrence) != 'preserve_domain'):
+                    self.index.scenario.choice(d.source, request.occurrence) != 'preserve_domain') and not (
+                    ws_enabled and (overrides or history_depth)):
                 arm = self.index.scenario.choice(d.source, request.occurrence)
                 if arm is None:
                     result = leaf(did, expected, 'unresolved', 'selection_context_unresolved')
@@ -518,7 +545,18 @@ class ExpressionResolver:
                 extent_id = self.by_operand.get((d.loop_source, 'extent'))
                 extent = query_use(extent_id, overrides) if extent_id else None
                 number = int(extent.expression) if extent and extent.status == 'constant' and isinstance(extent.expression, t.IntImm) else None
-                if number == 0 and d.kind == 'loop_exit' or number == 1 and d.kind == 'loop_body':
+                if ws_enabled and isinstance(expected, t.BufferLoad):
+                    loop = self.loops.get(d.loop_source)
+                    # Existing closed forms describe the generic loop body.
+                    # They must not read the current-use seed while answering
+                    # an explicitly instantiated historical state.
+                    generic = (not overrides and loop is not None and
+                               loop.attribute('loop_var') not in seed.fixed_coordinates)
+                    result = (bounded_loop(d, expected, overrides, extent)
+                              if generic and number is not None and number > 1 and is_private(expected.buffer) else None)
+                    if result is None:
+                        result = ws_values.loop(d, expected, overrides, extent)
+                elif number == 0 and d.kind == 'loop_exit' or number == 1 and d.kind == 'loop_body':
                     target = alternatives.get('entry')
                     result = (query_definition(target, expected, overrides) if target else
                               entry_value(expected, did))
@@ -565,6 +603,8 @@ class ExpressionResolver:
             memo[key] = result
             return result
 
+        from .ws_value_queries import WSValueQueries
+        ws_values = WSValueQueries(self, t, seed, query_use, query_definition, entry_value, finish, leaf)
         value = query_use(root.use_id, child_path=request.child_path)
         bounds = None
         if request.requested_form == 'range' and value.status in ('constant', 'symbolic'):

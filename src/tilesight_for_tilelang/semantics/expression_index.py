@@ -222,7 +222,8 @@ def build_query_index(tree):
             candidate = private_cell(stmt.buffer, allow_local=True) and all(
                 isinstance(x, t.IntImm) and int(x) == 0 for x in stmt.indices)
             write = define(node, stmt.buffer.data, 'scalar' if exact else 'memory_write',
-                           value=value, view=stmt.buffer, single_cell_write=candidate)
+                           value=value, view=stmt.buffer, single_cell_write=candidate,
+                           alternatives=() if exact else (('before', env.get(stmt.buffer.data)),))
             if predicate is None or isinstance(predicate, t.IntImm) and int(predicate) == 1:
                 env[stmt.buffer.data] = write
             else:

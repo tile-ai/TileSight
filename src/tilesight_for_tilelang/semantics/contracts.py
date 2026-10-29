@@ -173,8 +173,8 @@ class QueryLoopSummary:
     loop_source: SourceRef
     kind: str
     initial: Optional[int]
-    operand: int
-    final: int
+    operand: Optional[int]
+    final: Optional[int]
     iterations: int
 
 
