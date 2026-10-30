@@ -19,7 +19,9 @@ def ws_prepared_report(scope):
     def scalar(s):
         return dict(path=s.path, original=str(s.original),
                     value=None if s.value is None else str(s.value), status=s.status,
-                    reasons=s.reasons, use_id=None if s.query is None else s.query.request.use_id)
+                    reasons=s.reasons, use_id=None if s.query is None else s.query.request.use_id,
+                    publications=[] if s.query is None else [dict(vars(p), source=p.source.node_id)
+                                                            for p in s.query.publications])
     def protocol(p):
         return dict(operation_ref=p.operation_ref, call_name=p.call_name,
         activation=p.activation, scalars=[scalar(s) for s in p.scalars],

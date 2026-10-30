@@ -155,6 +155,20 @@ class QueryResult:
     value_coordinate_ids: Tuple[str, ...] = ()
     value_attribution_complete: bool = False
     value_attribution_reasons: Tuple[str, ...] = ()
+    publications: Tuple['QueryPublication', ...] = ()
+
+
+@dataclass(frozen=True)
+class QueryPublication:
+    definition_id: str
+    source: SourceRef
+    storage_symbol: str
+    indices: Tuple[int, ...]
+    rule: str
+    value_status: str
+    writer_bindings: Tuple[Tuple[str, int], ...] = ()
+    examined_threads: int = 0
+    reason: str = ''
 
 
 @dataclass(frozen=True, eq=False)

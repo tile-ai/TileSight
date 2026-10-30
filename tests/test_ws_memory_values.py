@@ -27,12 +27,14 @@ def check(t, value):
     return t.IfThenElse(value,t.Evaluate(1),None)
 
 
-def test_shared_direct_write_is_followed_only_for_ws_queries():
+def test_shared_direct_write_preserves_ordinary_query_behavior():
     _,t,_=native();s=t.decl_buffer((1,),'int32',scope='shared')
     stmt=t.SeqStmt([t.BufferStore(s,16,[0]),check(t,s[0]==16)])
     assert ask(stmt).status=='constant' and int(ask(stmt).value)==1
     ordinary=ask(stmt,ws=False)
-    assert ordinary.status=='unresolved' and 'memory_version_unresolved' in ordinary.reasons
+    assert ordinary.status=='unresolved'
+    assert ordinary.reasons==('memory_version_unresolved',)
+    assert ordinary.value_attribution_complete and not ordinary.publications
 
 
 @pytest.mark.parametrize('scope',['shared','local'])
@@ -145,7 +147,7 @@ def test_thread_zero_selection_does_not_prove_shared_publication(fixed):
     context=Context({})
     if fixed:context.fixed_coordinates[tx]=t.IntImm('int32',0)
     result=ask(t.AttrStmt(iv,'thread_extent',32,body),context=context)
-    assert result.status=='unresolved' and 'ws_memory_thread_publication_unresolved' in result.reasons
+    assert result.status=='unresolved' and 'memory_thread_publication_unresolved' in result.reasons
 
 
 def test_current_loop_condition_cannot_select_a_historical_branch():

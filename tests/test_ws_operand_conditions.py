@@ -35,7 +35,7 @@ def test_unresolved_values_preserve_both_alternatives_and_query_evidence():
     assert guarded and not scope.diagnostics
     assert {g.polarity for o in guarded for g in o.operand_guards} == {True, False}
     assert all(g.status == 'conservative_union' and g.query.status == 'unresolved'
-               and 'ws_memory_value_unresolved' in g.reasons
+               and 'memory_value_unresolved' in g.reasons
                and 'logsum' in str(g.original_expression)
                for o in guarded for g in o.operand_guards)
     assert {o.site.name for o in guarded} == {'load', 'Div', 'Add'}

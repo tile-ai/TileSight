@@ -61,6 +61,7 @@ def build_query_index(tree):
     from .operations import ADDRESS_CALLS, _op_name, pure_value_call
     symbols, ids, uses, definitions = [], {}, {}, {}
     coordinates = []
+    shared_views = {}
 
     def sid(var, source):
         if var not in ids:
@@ -89,6 +90,8 @@ def build_query_index(tree):
         did = 'def:' + node.source.node_id + ':' + kind + ':' + symbol
         definitions[did] = QueryDefinition(did, node.source, symbol, kind, value,
                                            condition, tuple(alternatives), loop, view, single_cell_write)
+        if view is not None and str(view.scope()) in ('shared', 'shared.dyn'):
+            shared_views[variable] = view
         return did
 
     def scan(node):
@@ -116,9 +119,10 @@ def build_query_index(tree):
 
     def effect_keys(expression, env):
         """Follow address aliases through definition-time references, not values."""
-        found = set()
+        from .call_descriptions import CALL_DESCRIPTIONS
+        found, role_keys = set(), set()
         active = set()
-        def definition_handles(did):
+        def definition_handles(did, target):
             if did is None or did in active:
                 return
             active.add(did)
@@ -126,32 +130,39 @@ def build_query_index(tree):
             if d.value_use:
                 for ref in uses[d.value_use].references:
                     if ref.kind == 'memory':
-                        found.add(ref.expression.buffer.data)
+                        target.add(ref.expression.buffer.data)
                     elif str(ref.expression.dtype) == 'handle':
-                        found.add(ref.expression)
-                        definition_handles(ref.definition_id)
+                        target.add(ref.expression)
+                        definition_handles(ref.definition_id, target)
             for _, alternative in d.alternatives:
-                definition_handles(alternative)
+                definition_handles(alternative, target)
             active.remove(did)
-        def handles(expr):
+        def handles(expr, target):
             if isinstance(expr, t.BufferLoad):
-                found.add(expr.buffer.data)
+                target.add(expr.buffer.data)
             elif isinstance(expr, t.Var) and str(expr.dtype) == 'handle':
-                found.add(expr)
-                definition_handles(env.get(expr))
+                target.add(expr)
+                definition_handles(env.get(expr), target)
             for _, child in expression_children(expr):
-                handles(child)
+                handles(child, target)
         def visit(expr):
             if isinstance(expr, t.Call) and not pure_value_call(_op_name(expr)):
+                description = CALL_DESCRIPTIONS.get(_op_name(expr))
+                if description is not None:
+                    for index, role in description.access_roles:
+                        if role in ('write', 'read_write', 'conditional_read_write') and index < len(expr.args):
+                            handles(expr.args[index], role_keys)
                 if _op_name(expr) not in ADDRESS_CALLS:
                     for _, arg in expression_children(expr):
                         # A value-only scalar argument is not a writable address.
                         if str(getattr(arg, 'dtype', '')) == 'handle':
-                            handles(arg)
+                            handles(arg, found)
             for _, child in expression_children(expr):
                 visit(child)
         visit(expression)
-        return found
+        # Extend shared value provenance only. Ordinary private/global and
+        # supplied-input queries keep their existing handle-effect behavior.
+        return found | (role_keys & shared_views.keys() & env.keys())
 
     def apply_effects(node, operands, entry):
         result = dict(entry)
@@ -292,8 +303,16 @@ def build_query_index(tree):
             return export(entry, env, node)
         if kind == 'evaluate':
             value = node.attribute('value')
-            record_use(node, 'value', value, entry)
-            return apply_effects(node, (value,), env)
+            uid = record_use(node, 'value', value, entry)
+            env = apply_effects(node, (value,), env)
+            if (isinstance(value, t.Call) and _op_name(value) == 'tirx.tvm_storage_sync'
+                    and value.args and isinstance(value.args[0], t.StringImm)
+                    and str(value.args[0].value) in ('shared', 'shared.dyn')):
+                for key in tuple(env):
+                    if key in shared_views:
+                        env[key] = define(node, key, 'shared_publish', value=uid,
+                            alternatives=(('before', env[key]),), view=shared_views[key])
+            return env
         if kind == 'block_realize':
             uid = record_use(node, 'predicate', node.attribute('predicate'), entry)
             iter_values = tuple(node.attribute('iter_values'))

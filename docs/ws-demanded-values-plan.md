@@ -63,9 +63,12 @@ four example pass reports. Review code before acceptance.
 ## Open questions
 
 General-path loop expansion remains deferred. Cross-thread shared publication
-requires an explicit writer/reader participation and synchronization model;
-lexical ordering or selecting thread zero is insufficient. Thread-dependent
-shared values and publication across thread branches remain reported gaps.
+is being implemented under the
+[shared publication plan](shared-value-publication-plan.md). Its scope was
+corrected to WS-only on 2026-10-30 to preserve ordinary-path behavior and passed
+the corresponding full-scan review. Lexical ordering or selecting
+thread zero is insufficient. Named/split synchronization and dynamic repeated
+publication epochs remain outside the current implementation.
 Symbolic requested element addresses that cannot be instantiated remain gaps.
 
 ## Implementation validation
@@ -111,6 +114,7 @@ the intermediate run. The unresolved status and original budget reason remain.
 The final comparison is `memory-value-comparison-final.json`; the independent
 event audit is `thread-event-audit.json` in the native artifact directory.
 
-Grouped GEMM Tight still needs cross-thread publication support. Persistent GQA
+At this frozen validation checkpoint, Grouped GEMM Tight still needs
+cross-thread publication support. Persistent GQA
 retains unresolved loop-state/bound queries, and FP8 external semantics remain
 outside this extension. These are not silently converted into known values.

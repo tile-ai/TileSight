@@ -25,6 +25,7 @@ class _Value:
     attribution_reasons: tuple = ()
     value_coordinates: tuple = ()
     value_attribution_reasons: tuple = ()
+    publications: tuple = ()
 
 
 def _unique(items):
@@ -66,6 +67,9 @@ class ExpressionResolver:
 
         def is_private(buffer):
             return private_cell(buffer, allow_local=ws_enabled)
+
+        def ws_memory(buffer):
+            return ws_enabled and str(buffer.scope()) in ('shared', 'shared.dyn', 'local', 'local.var')
 
         def definition_kind(record):
             return ('scalar' if ws_enabled and record.kind == 'memory_write'
@@ -145,7 +149,8 @@ class ExpressionResolver:
                       'constant' if isinstance(simplified, (t.IntImm, t.FloatImm, t.StringImm)) else 'symbolic')
             return _Value(simplified, status, refs, defs, reasons, summaries, entries,
                           _unique(coordinates), _unique(attribution),
-                          _unique(value_coordinates), _unique(value_attribution))
+                          _unique(value_coordinates), _unique(value_attribution),
+                          _unique(r for p in parts for r in p.publications))
 
         def private_read_issue(expected, indices, predicate):
             if any(p.status != 'constant' or not isinstance(p.expression, t.IntImm)
@@ -216,9 +221,9 @@ class ExpressionResolver:
                     parts = tuple(indices) + (() if predicate is None else (predicate,))
                     if ref.definition_id is not None:
                         record = self.definitions[ref.definition_id]
-                        if ws_enabled and expr.buffer.scope() in ('shared', 'shared.dyn', 'local', 'local.var'):
+                        if ws_memory(expr.buffer):
                             if any(p.status != 'constant' or not isinstance(p.expression, t.IntImm) for p in indices):
-                                result = leaf(ref.reference_id, expr, 'unresolved', 'ws_memory_read_address_unresolved')
+                                result = leaf(ref.reference_id, expr, 'unresolved', 'memory_read_address_unresolved')
                             elif predicate is not None and (predicate.status != 'constant' or not bool(predicate.expression)):
                                 result = leaf(ref.reference_id, expr, 'unresolved', 'load_predicate_unresolved')
                             else:
@@ -469,8 +474,9 @@ class ExpressionResolver:
             historical = d.kind in ('loop_exit', 'loop_body')
             key = (did, overrides, expected.buffer if isinstance(expected, t.BufferLoad) else None,
                    bool(history_depth or historical))
-            if ws_enabled and isinstance(expected, t.BufferLoad):
+            if isinstance(expected, t.BufferLoad) and ws_memory(expected.buffer):
                 key += (tuple(int(x) for x in expected.indices),)
+            key += (memory_values.frame,)
             if key in memo:
                 return memo[key]
             if key in active:
@@ -491,10 +497,12 @@ class ExpressionResolver:
                     replacement = int(seed.fixed_coordinates[variable])
                 result = (finish(variable) if replacement is None else
                           _Value(t.IntImm(variable.dtype, replacement), 'constant'))
-            elif ws_enabled and d.kind == 'memory_write' and isinstance(expected, t.BufferLoad):
-                result = ws_values.write(d, expected, overrides)
-            elif ws_enabled and ws_values.publication_unknown(d, expected):
-                result = ws_values.failure(d, expected, 'thread_publication_unresolved')
+            elif ws_enabled and d.kind == 'shared_publish' and isinstance(expected, t.BufferLoad):
+                result = memory_values.publish(d, expected, overrides)
+            elif d.kind == 'memory_write' and isinstance(expected, t.BufferLoad) and ws_memory(expected.buffer):
+                result = memory_values.write(d, expected, overrides)
+            elif ws_enabled and memory_values.publication_unknown(d, expected):
+                result = memory_values.failure(d, expected, 'thread_publication_unresolved')
             elif ws_enabled and d.kind == 'scalar' and isinstance(expected, t.BufferLoad) and any(
                     int(x) != 0 for x in expected.indices):
                 result = leaf(did, expected, 'unresolved', 'private_cell_index_unresolved')
@@ -505,7 +513,7 @@ class ExpressionResolver:
                 result = query_use(d.value_use, overrides)
             elif d.kind == 'join' and self.index.scenario is not None and (
                     self.index.scenario.choice(d.source, request.occurrence) != 'preserve_domain') and not (
-                    ws_enabled and (overrides or history_depth)):
+                    ws_enabled and (overrides or history_depth)) and memory_values.frame is None:
                 arm = self.index.scenario.choice(d.source, request.occurrence)
                 if arm is None:
                     result = leaf(did, expected, 'unresolved', 'selection_context_unresolved')
@@ -603,7 +611,23 @@ class ExpressionResolver:
             memo[key] = result
             return result
 
+        def thread_context(bindings, run):
+            nonlocal seed
+            previous = seed
+            seed = seed.fork()
+            for did, value in bindings:
+                definition = self.definitions[did]
+                variable = self.symbols[definition.symbol_id].variable
+                seed.fixed_coordinates[variable] = t.IntImm(variable.dtype, value)
+            try:
+                return run()
+            finally:
+                seed = previous
+
+        from .memory_value_queries import MemoryValueQueries
         from .ws_value_queries import WSValueQueries
+        memory_values = MemoryValueQueries(self, t, query_use, query_definition, entry_value,
+                                          finish, leaf, thread_context)
         ws_values = WSValueQueries(self, t, seed, query_use, query_definition, entry_value, finish, leaf)
         value = query_use(root.use_id, child_path=request.child_path)
         bounds = None
@@ -624,4 +648,5 @@ class ExpressionResolver:
         return QueryResult(request, value.expression, value.status, value.references,
                            value.definitions, value.reasons, bounds, value.summaries, value.entries,
                            value.coordinates, not value.attribution_reasons, value.attribution_reasons,
-                           value.value_coordinates, not value.value_attribution_reasons, value.value_attribution_reasons)
+                           value.value_coordinates, not value.value_attribution_reasons, value.value_attribution_reasons,
+                           value.publications)

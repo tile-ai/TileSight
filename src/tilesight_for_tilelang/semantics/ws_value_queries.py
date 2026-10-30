@@ -7,7 +7,6 @@ from dataclasses import replace
 
 from .contracts import QueryLoopSummary
 from .expression_index import expression_children
-from .views import same_coordinate_view
 
 
 def with_coordinate(overrides, identity, value):
@@ -44,63 +43,6 @@ class WSValueQueries:
     def oversized_loop(self, record, expected, parts):
         budget = self.failure(record, expected, 'expression_budget')
         return self.incomplete_loop(record, expected, (*parts, budget))
-
-    def uses_thread(self, uid):
-        """Inspect provenance even when the selected CTA context fixes a thread."""
-        pending, seen = [('use', uid)], set()
-        thread_symbols = {c.symbol_id for c in self.resolver.index.coordinates if c.kind == 'thread'}
-        while pending:
-            item = pending.pop()
-            if item in seen:
-                continue
-            seen.add(item)
-            kind, identity = item
-            if kind == 'use':
-                for ref in self.resolver.uses[identity].references:
-                    if ref.symbol_id in thread_symbols:
-                        return True
-                    if ref.definition_id:
-                        pending.append(('definition', ref.definition_id))
-            else:
-                record = self.resolver.definitions[identity]
-                if record.value_use:
-                    pending.append(('use', record.value_use))
-                if record.condition_use:
-                    pending.append(('use', record.condition_use))
-                pending.extend(('definition', target) for _, target in record.alternatives if target)
-        return False
-
-    def publication_unknown(self, record, expected):
-        return (isinstance(expected, self.t.BufferLoad)
-                and expected.buffer.scope().startswith('shared')
-                and record.condition_use is not None and self.uses_thread(record.condition_use))
-
-    def write(self, record, expected, overrides):
-        if not same_coordinate_view(record.target_view, expected.buffer):
-            return self.failure(record, expected, 'view_unresolved')
-        ids = [self.resolver.by_operand.get((record.source, 'index:' + str(i)))
-               for i in range(len(expected.indices))]
-        if any(uid is None for uid in ids):
-            return self.failure(record, expected, 'writer_address_unavailable')
-        if expected.buffer.scope().startswith('shared') and any(
-                self.uses_thread(uid) for uid in (*ids, record.value_use)):
-            return self.failure(record, expected, 'thread_publication_unresolved')
-        indices = [self.use(uid, overrides) for uid in ids]
-        if any(v.status != 'constant' or not isinstance(v.expression, self.t.IntImm) for v in indices):
-            return self.failure(record, expected, 'writer_address_unresolved')
-        if tuple(int(v.expression) for v in indices) == tuple(int(x) for x in expected.indices):
-            result = self.use(record.value_use, overrides)
-            if result.value_attribution_reasons and result.status == 'symbolic':
-                unknown = self.failure(record, expected, 'value_unresolved')
-                return self.finish(unknown.expression, (*indices, result, unknown))
-            expression = result.expression
-            if str(expression.dtype) != str(expected.dtype):
-                expression = self.t.Cast(expected.dtype, expression)
-            return self.finish(expression, (*indices, result))
-        before = dict(record.alternatives).get('before')
-        result = (self.definition(before, expected, overrides) if before else
-                  self.entry(expected, record.definition_id + ':before'))
-        return self.finish(result.expression, (*indices, result))
 
     def loop(self, record, expected, overrides, extent):
         t, resolver = self.t, self.resolver

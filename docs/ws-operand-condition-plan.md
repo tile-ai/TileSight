@@ -164,10 +164,14 @@ loop groups or evolving slot/phase state, which are separate WS concerns.
 
 ## Open question: demanded memory values and loop element provenance
 
-Status: the WS-only demanded element and finite-loop query is now being
-implemented under [the reviewed plan](ws-demanded-values-plan.md). General-path
-expansion and cross-thread shared publication remain open questions. The gap
-inventory below describes the frozen baseline, not completed functionality.
+Status: WS-only demanded element and finite-loop queries were implemented and
+validated under [the reviewed plan](ws-demanded-values-plan.md). Shared
+element queries and cross-thread publication are being implemented for WS under
+the [shared publication plan](shared-value-publication-plan.md). The 2026-10-30
+scope correction preserves ordinary-path behavior and passed its new validation
+scan. General-path finite-loop expansion remains
+deferred. The gap inventory below describes the original frozen baseline,
+not the current implementation status.
 
 Confirmed gaps are distinct:
 

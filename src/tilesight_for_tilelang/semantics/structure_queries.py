@@ -110,6 +110,10 @@ def structure_query_report(log):
             value_coordinate_ids=list(r.value_coordinate_ids),
             value_attribution_complete=r.value_attribution_complete,
             value_attribution_reasons=list(r.value_attribution_reasons),
+            publications=[dict(definition_id=p.definition_id, source=p.source.node_id,
+                storage_symbol=p.storage_symbol, indices=p.indices, rule=p.rule,
+                value_status=p.value_status, writer_bindings=p.writer_bindings,
+                examined_threads=p.examined_threads, reason=p.reason) for p in r.publications],
             entry_facts=[dict(symbol_id=e.symbol_id, view=None if e.view is None else str(e.view),
                              value=None if e.value is None else str(e.value), reason=e.reason)
                          for e in r.entry_facts],
