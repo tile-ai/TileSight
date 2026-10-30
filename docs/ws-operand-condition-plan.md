@@ -164,16 +164,41 @@ loop groups or evolving slot/phase state, which are separate WS concerns.
 
 ## Open question: demanded memory values and loop element provenance
 
-Status: WS-only demanded element and finite-loop queries were implemented and
-validated under [the reviewed plan](ws-demanded-values-plan.md). Shared
-element queries and cross-thread publication are being implemented for WS under
-the [shared publication plan](shared-value-publication-plan.md). The 2026-10-30
-scope correction preserves ordinary-path behavior and passed its new validation
-scan. General-path finite-loop expansion remains
-deferred. The gap inventory below describes the original frozen baseline,
-not the current implementation status.
+Status at `9fe47d3` (2026-10-30): WS-only demanded-element queries, bounded loop
+queries, full-CTA publication and same-thread upstream reads passed independent
+review and the 273-case scan. Ordinary queries retain their previous behavior.
+See the [value-query design](ws-demanded-values-plan.md) and
+[publication validation](shared-value-publication-plan.md).
 
-Confirmed gaps are distinct:
+`moe-grouped-gemm-tight` invokes the real TileOPs `MoeGroupedGemmKernel` /
+`M_GROUPED_TIGHT_PSUM` template from pinned revision `ec7637d9`; the catalog
+supplies its configuration and input values. It is not a synthetic parser
+kernel. The prefix total (`s_total[0] = 16`), role wave counts (`1`) and inner
+`k_iters` extents (`2`) are now parser results. The former inability to follow
+`s_total[0] -> s_cum[8]` across thread-zero write blocks is resolved within the
+reviewed WS contract.
+
+The user has explicitly deferred the remaining queries until after WS wiring:
+
+| Remaining item | Current evidence | Future scope |
+| --- | --- | --- |
+| Binary-search state | Two `s_cum[mid + 1]` comparisons retain unresolved `lo`/`hi` state through the loop; address lookup cannot finish. | Review the use-point definitions, loop entry and update selection for the demanded scalar state. |
+| Derived row bounds | Three conditions involving `rows` inherit that state gap and an unresolved supplied-input index. | Recheck after binary-search state is resolved; do not inject row counts or create another value parser. |
+
+Each of structure and selection now has five unresolved queries, down from 25.
+P1 retains five `ws_condition_unresolved` records. These are query records, not
+five additional kernels. Preserve them in downstream reports; do not claim the
+whole case or its WS latency is complete. Their resolution is not a prerequisite
+for wiring the main GEMM/GQA examples.
+
+General-path finite-loop expansion, symbolic element addresses outside the
+current contract, named/split publication and dynamic repeated publication
+epochs remain open. Publication here establishes a queried value, not a
+scheduling edge; keep it separate from P2's barrier dependency solver.
+
+### Original frozen findings (historical; superseded above)
+
+The original gaps were distinct:
 
 - Even `shared_control[0] = 16` followed by a read remains
   `memory_version_unresolved`; adding shared synchronization does not currently
@@ -189,7 +214,7 @@ Confirmed gaps are distinct:
   from reader participation and retain the publication boundary.
 
 Frozen input values imply `s_cum = [0,2,4,6,8,10,12,14,16]`, `num_blocks = 16`
-and `num_waves = 1`; these are manual deductions, not current parser results.
+and `num_waves = 1`; these were manual deductions at that historical checkpoint.
 Do not inject those constants or mark the case resolved. Preserve source
 definitions, query reasons and affected loop-header diagnostics in reports.
 

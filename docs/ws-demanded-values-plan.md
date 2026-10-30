@@ -62,14 +62,15 @@ four example pass reports. Review code before acceptance.
 
 ## Open questions
 
-General-path loop expansion remains deferred. Cross-thread shared publication
-is being implemented under the
-[shared publication plan](shared-value-publication-plan.md). Its scope was
-corrected to WS-only on 2026-10-30 to preserve ordinary-path behavior and passed
-the corresponding full-scan review. Lexical ordering or selecting
-thread zero is insufficient. Named/split synchronization and dynamic repeated
-publication epochs remain outside the current implementation.
-Symbolic requested element addresses that cannot be instantiated remain gaps.
+General-path loop expansion remains deferred. WS-only full-CTA publication and
+same-thread upstream reads passed review and full-scan validation at `9fe47d3`,
+under the [shared publication plan](shared-value-publication-plan.md).
+Grouped Tight's prefix total and wave counts are resolved. Its remaining five
+binary-search/derived-row queries are explicitly deferred until after WS wiring;
+see the [current gap inventory](ws-operand-condition-plan.md#open-question-demanded-memory-values-and-loop-element-provenance).
+Lexical ordering or selecting thread zero alone remains insufficient.
+Named/split synchronization, dynamic repeated publication epochs and symbolic
+requested addresses outside the current contract remain open.
 
 ## Implementation validation
 

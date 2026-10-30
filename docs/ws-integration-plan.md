@@ -4,41 +4,91 @@ Status: staged implementation authorized; each pass requires example validation
 and independent code review before the next pass starts.
 Baseline: `b4908a7`, published as `feature/staged-model-binding-20261028`.
 
-## Current sequencing decision (2026-10-29)
+## Current sequencing decision (2026-10-30)
 
-WS preparation through P1 has completed review and the frozen 273-case scan at
-`25a1eb0`: 32 of 36 captured WS cases have no local P1 diagnostics; four retain
-specific limitations. This is not a WS latency acceptance result. Historical
-implementation facts and stage records below describe their respective snapshots.
+The latest accepted checkpoint is `9fe47d3`. The frozen 273-case scan preserves
+216 ordinary reports, the 21 entry failures and all four example results. The
+36 WS cases pass event-layer invariants. Grouped Tight's prefix/wave queries are
+now resolved; five binary-search/derived-row queries remain in each of structure
+and selection. This is not a WS latency acceptance result. Historical stage
+records below describe their respective snapshots.
 
-Proceed to the P2 WS design/review and downstream P3/Program wiring milestones,
+Proceed to the remaining P2 WS solver and downstream P3/Program wiring milestones,
 using the main GEMM and GQA examples for end-to-end acceptance and GELU/Sum for
 ordinary-path regression checks. Do not require all four remaining P1 cases to
 be resolved before downstream integration. Preserve their local diagnostics;
 missing control values must not become fabricated loop counts or barrier states.
 
-Shared element-value queries and loop-element provenance for Grouped GEMM Tight
-are deferred until WS wiring is complete. External FP8 implementation semantics
-are also deferred. The observed gaps and resumption boundaries are recorded in
+The remaining Grouped Tight state queries are explicitly deferred until WS
+wiring is complete; the implemented shared-value capabilities are not being
+deferred or removed. External FP8 semantics and the remaining persistent/nested
+WS limitations are also outside this first wiring milestone. The observed gaps
+and resumption boundaries are recorded in
 [WS preparation open questions](ws-operand-condition-plan.md#open-question-demanded-memory-values-and-loop-element-provenance).
 Neither item authorizes a general structure-parser rewrite during WS wiring.
 Independent plan and code reviews remain required for the next milestone.
+
+### Wiring readiness and order
+
+The current `WSDependencyPlan` implements event inventory and role issue; role
+issue is `completed` or `partial` per scope. It still marks
+`round_issue_closure`, `local_data` and `barrier_generations` as
+`not_run`, with `backend_readiness = pending_ws_solver`. P3-A currently retains
+`ws_scope` as a deferred boundary. A reportable event inventory is therefore not
+yet a schedulable WS pipeline. Do not remove this boundary before its producer
+emits the necessary relations and finite-domain mapping.
+
+1. Complete the P2 protocol/data/round stages using only prepared P1 products
+   and the [reviewed dependency contract](ws-p2-dependency-plan.md). Preserve
+   independent thread-event identities, source-work ownership, multiple
+   contributors and actual wait depth. Validate GEMM's three-slot handoff and
+   GQA's startup, two-consumer release and wait-one behavior. Explicitly resolve
+   the event mapping for required cross-cell non-per-thread calls, including
+   GQA's `set_max_nreg` / `event_call_partition_pending`; the three pending solver
+   stages do not automatically resolve this event-granularity question. P3 must
+   not merge independent event times to make a whole-event endpoint. Local
+   unresolved cases retain their reports and do not block supported scopes.
+2. Define and review the exact backend projection of recurrent and finite
+   startup/drain endpoints before changing P3. A common `Loop(Pipeline)` cannot
+   silently discard guarded finite endpoints or serialize role-local startup
+   ahead of all producer work. Check the installed TileSight API; do not revive
+   the legacy PeriodicDAG route or guess an unsupported encoding.
+3. Wire P3-A to carry a solved WS loop as one item, P3-B to retain its existing
+   loop completion boundary, and P3-C to emit the closed Program table. Preserve
+   local WS findings even for a pending scope. Workload owns source costs; P2
+   owns typed zero-cost synchronization endpoints; neither is inferred in C.
+4. Bind the table through the official Program/analyze route. Check GEMM
+   primitives, source/event cost projection and cache coordinates. Split scalar
+   events must not duplicate collective tile work. Run GEMM/GQA end to end and
+   compare GELU/Sum, including JSON, HTML, CSV and Perfetto.
+
+Keep the current fixed-residency comparison setting. Review each milestone before
+advancing, and scan the complete catalog after integration. Classify scan
+findings before further fixes. No new fixtures or source-kernel changes are part
+of this wiring milestone.
+
+Readiness is scope-local availability of the products required for projection,
+including explicitly recorded conservative assumptions where the agreed policy
+applies. It is not a new requirement to clear every diagnostic or support every
+catalog kernel before producing latency for the supported examples.
 
 ## Ownership and scope
 
 Structure owns WS recognition and representation. Workload uses the existing
 operation rules. P1 prepares a WS scheduling scope. A separate P2 WS solver emits
-the same scheduling product consumed by P3. P3 and Program binding do not infer
+a typed WSDependencyPlan for reviewed projection into P3. P3 and Program binding do not infer
 WS protocols or inspect source IR. Existing ordinary-structure solvers remain
 separate from the WS solver.
 
-The first supported recurrent form retains the agreed boundary: at most one
-temporal loop per role, with matching iteration counts after normalization.
-Different source variables and constant offsets do not imply different logical
-rounds. Other forms retain their source representation and a specific limitation;
-they are not silently concatenated or given an invented execution order.
+The first supported recurrent form has at most one active handoff loop per role
+in each supported group. Original role minima/extents remain distinct: GQA's
+producer has 64 rounds, recurrent consumers have 63 plus finite startup/drain.
+P2 derives their generation correspondence; equal loop counts are not an
+admission requirement and no padding/truncation makes them equal. Other forms
+retain their source representation and a specific limitation; they are not
+silently concatenated or given an invented execution order.
 
-## Current implementation facts
+## Original implementation facts at `b4908a7` (historical)
 
 - `structure_pass.py` produces `ws_groups` alongside the contextual tree. It does
   not yet produce an executable WS node with role and loop ownership.
@@ -62,8 +112,8 @@ they are not silently concatenated or given an invented execution order.
 | Structure | Create a WS node with stable scope identity, role subtrees, participant/issuer domains, original loop headers, source operation IDs, declarations and explicit synchronization sites. Preserve source order within each role. Do not solve barrier generations here. |
 | Branch selection | Preserve the complete normalized WS subtree and its query/occurrence identities. Select ordinary branches outside WS. Replace the current raw-tree reconstruction behavior at WS boundaries with an explicit preservation contract. |
 | Workload | Traverse operations under role subtrees using existing operation rules. Bind collective work once per tile invocation, logical element work to its logical domain, and per-thread work to the issuer domain. Do not multiply collective tile work by participating threads. |
-| P1 | Recognize WS nodes, normalize role loops to a common symbolic round, retain physical slot expressions, and prepare per-role instances with explicit ordered execution structure. Consume structure-owned thread domains; preserve guarded slot/parity choices rather than choosing a fixed slot. Produce a WSPreparedScope, not a deferred placeholder. Do not solve barrier generations or emit dependencies. |
-| P2 WS | Solve per-role issue/data relations and inter-role barrier handoffs. Emit ordinary event constraints, recurrence distances, typed zero-cost flip endpoints and diagnostics in a common PipelinePlan-compatible product. |
+| P1 | Recognize WS nodes, retain original role coordinates and local symbolic ordinals, physical slot expressions, and per-role instances with explicit ordered execution structure. Consume structure-owned thread domains; preserve guarded slot/parity choices rather than choosing a fixed slot. Produce a WSPreparedScope. Do not solve barrier generations or emit dependencies. |
+| P2 WS | Solve per-role issue/data relations and inter-role barrier handoffs. Emit a typed WSDependencyPlan retaining independent thread events, guarded recurrence distances, finite boundary domains, zero-cost flip endpoints and diagnostics. Backend projection is a separate reviewed step. |
 | P3 | Consume the analyzed WS scope as an opaque pipeline loop. Compose enclosing loops/sequences using the existing A/B/C rules. Join declared synthetic control endpoints without deriving workload or synchronization. |
 | Program binding | Bind the common scheduling product, GEMM primitives and explicitly declared zero-cost control endpoints. Retain actor identities, loop/cache references and assumptions. No WS-specific re-interpretation. |
 
@@ -82,7 +132,7 @@ P2 consumes this product alone to derive launch/completion relations; it must no
 recover order from inventory tuple order, actor names or original IR. Different
 roles have no implied order merely because they appear next to each other.
 
-### Current goal and acceptance gates
+### Original structure-to-P1 goal and acceptance gates (completed)
 
 This goal ends at P1 preparation; P2 protocol solving and P3 integration are later
 milestones. Implement and review four passes in order: structure, branch selection,
@@ -200,7 +250,7 @@ is needed to pair these finite protocol families.
    arrays, slot wraparound, multiple consumers, completion versus issue edges,
    relative-round distance and edge deduplication. Inspect GEMM/GQA protocol
    reports before scheduling them.
-4. **P3 and backend binding:** consume the common PipelinePlan product, add typed
+4. **P3 and backend binding:** project the typed WSDependencyPlan into the closed Program table, add typed
    synthetic endpoints and missing GEMM primitive binding. Run all four examples
    through latency, JSON, HTML, CSV and Perfetto. Review source-work accounting and
    barrier schedules, not only successful report generation.

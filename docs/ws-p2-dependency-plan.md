@@ -13,9 +13,11 @@ or build a PeriodicDAG directly. P3 remains responsible for composition and the
 Program/analyze handoff; workload remains responsible for numeric operation cost.
 
 Initial acceptance is the main GEMM and GQA examples, not the two catalog
-Persistent GQA variants. The four remaining P1 cases retain their specific
-findings. Shared control-table element queries, loop-element value provenance,
-and FP8 call_extern semantics remain deferred as recorded in
+Persistent GQA variants. The remaining P1 cases retain their specific findings.
+As of `9fe47d3`, WS-only shared-value publication, bounded loop queries and
+same-thread upstream reads are implemented. Grouped Tight's remaining
+binary-search/derived-row queries, persistent/nested WS limitations and FP8
+call_extern semantics remain outside initial wiring acceptance, as recorded in
 [WS preparation open questions](ws-operand-condition-plan.md).
 
 ## 1. Complete the P1 input contract before solving
