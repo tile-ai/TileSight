@@ -113,7 +113,8 @@ def structure_query_report(log):
             publications=[dict(definition_id=p.definition_id, source=p.source.node_id,
                 storage_symbol=p.storage_symbol, indices=p.indices, rule=p.rule,
                 value_status=p.value_status, writer_bindings=p.writer_bindings,
-                examined_threads=p.examined_threads, reason=p.reason) for p in r.publications],
+                examined_threads=p.examined_threads, reason=p.reason,
+                read_definition_id=p.read_definition_id, read_reference_id=p.read_reference_id) for p in r.publications],
             entry_facts=[dict(symbol_id=e.symbol_id, view=None if e.view is None else str(e.view),
                              value=None if e.value is None else str(e.value), reason=e.reason)
                          for e in r.entry_facts],

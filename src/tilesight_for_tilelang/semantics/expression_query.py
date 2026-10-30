@@ -230,7 +230,7 @@ class ExpressionResolver:
                                 # Freeze the use-site target. Historical iteration
                                 # overrides only change writer addresses and RHSs.
                                 read = t.BufferLoad(expr.buffer, [p.expression for p in indices])
-                                result = query_definition(ref.definition_id, read, overrides)
+                                result = memory_values.read(ref.definition_id, read, overrides, ref.reference_id)
                         elif is_private(expr.buffer) and definition_kind(record) not in ('memory_write', 'effect'):
                             issue = private_read_issue(expr, indices, predicate)
                             if issue:
@@ -611,10 +611,14 @@ class ExpressionResolver:
             memo[key] = result
             return result
 
-        def thread_context(bindings, run):
+        def thread_context(bindings, run, unfixed_coordinates=()):
             nonlocal seed
             previous = seed
             seed = seed.fork()
+            for did in unfixed_coordinates:
+                definition = self.definitions[did]
+                variable = self.symbols[definition.symbol_id].variable
+                seed.fixed_coordinates.pop(variable, None)
             for did, value in bindings:
                 definition = self.definitions[did]
                 variable = self.symbols[definition.symbol_id].variable

@@ -244,3 +244,99 @@ Grouped Tight still has 25 unresolved publication queries in each of structure
 and selection. Its same-writer upstream RHS gap is explicitly deferred and is
 not counted as resolved. This acceptance establishes ordinary-path preservation
 and the bounded WS extension, not complete WS scheduling or latency support.
+
+## Same-thread upstream reads: implementation plan
+
+Within a selected WS publication writer, a demanded RHS read may refer to
+another shared element. Establish that element's own visibility before reading
+its use-point version; never transfer the outer destination's unique-writer
+finding to the RHS storage.
+
+Reuse the existing epoch census at the peer `shared_publish` record for the RHS
+storage and the same synchronization source. Inspect the full epoch, including
+possible writes lexically after the RHS read. Every possible writer must be the
+current physical thread. An unresolved condition, unknown effect or another
+possible writer retains a query-local gap. The read's reaching definition must
+belong to this epoch or its preceding publication boundary; a later publication
+must not retroactively authorize an earlier read.
+
+After this check, resolve the original read definition with the selected thread
+and historical loop coordinates. Existing joins choose the arm executed by
+that thread; a false write condition follows the unchanged preceding version.
+Use existing finite WS loop rules for earlier iterations. Reads at previous
+publication boundaries still use their original publication rules and restore
+the caller's thread context afterwards.
+
+Distinguish census probes from selected-writer evaluation in the immutable
+query context and memo identity. A same-thread read context additionally records
+its reference and reaching definition. Reports distinguish this read from an
+actual synchronized publication. Keep ordinary queries and P2 unchanged.
+
+Historical coordinates belong to value evaluation, not the complete-epoch
+writer census. Before probing writers, collect loop coordinates in the epoch's
+definition graph, stopping at allocation/publication boundaries, and remove
+their historical overrides from both explicit bindings and the temporary fixed
+coordinate context. Keep external bindings. Evaluate the original read with
+its full historical context afterwards. A regression test covers a different
+thread writing the same address in an earlier iteration; this must not become
+a constant merely because the reader's iteration has been fixed.
+
+Review and test different buffers/elements, nonzero writers, containing thread
+ranges, false conditions and earlier versions, bounded prefix recurrences,
+effects, nested publications and context restoration. Include other-thread
+writes both before and after the RHS read, plus absent prior publication.
+Validate Grouped Tight directly, compare all four examples, and scan all 273
+cases against `a7053fd` artifacts before acceptance. Findings from the full scan
+are recorded before any further implementation changes.
+
+## Same-thread read validation: 2026-10-30
+
+Independent code review passed after two counterexamples were added and fixed:
+an RHS reaching an earlier publication must still check competing writes in the
+current epoch, and a historical read coordinate must not hide a competing write
+from another iteration. The latter test failed with an incorrect constant before
+the census-context correction. Native validation passed 212 focused tests, 299
+ordinary-path tests and 111 downstream tests; these suites overlap.
+
+The four example products match the `a7053fd` checkpoint. GELU retains
+`0.0001267032036458077 s` and Sum `4.363539435386268e-05 s`, both with residency 1.
+GEMM and GQA remain pending WS backend completion and have no end-to-end latency.
+
+The targeted Grouped Tight report resolves the eight-step prefix total to 16,
+the two role-loop wave counts to 1, and the two inner `k_iters` extents to 2.
+Structure query statuses change from 34 constant / 9 symbolic / 25 unresolved
+to 38 constant / 25 symbolic / 5 unresolved. P1 retains five
+`ws_condition_unresolved` records instead of the earlier domain/header/grouping
+diagnostics. The remaining queries involve two `s_cum[mid + 1]` comparisons and
+three `rows` conditions. Their provenance reaches unresolved `lo`/`hi` allocation
+state through the binary-search loop; derived indices then cannot select supplied
+input contents. These are retained findings, not evidence that the kernel or its
+complete WS dependency closure is now supported.
+
+The frozen full scan and final independent audit are stored under
+`shared-same-thread-20261030-r1` on the native server. The comparison baseline is
+`shared-publication-ws-20261030-r1/full-scan`; both scans stop after P2.
+
+The frozen scan completed all 273 cases in 902.44 seconds (runner wall time):
+252 completed through P2, 15 capture failures and six build failures. All case
+identities and execution status/stage pairs match the baseline. Assumption
+counts also remain unchanged: 575 condition assumptions, 25,433 recurrence
+assumptions and 40,562 total records. Run configuration matches, and source
+fingerprints show no changes during either scan.
+
+Final independent acceptance passed after rebuilding the audit from the complete
+case-ID set. All 216 ordinary reports retain query values/status, attribution
+and branch choices. No previously known query value regresses; no query is added
+or removed. Only Grouped Tight changes WS query results: across structure and
+selection, eight become constant, 32 become symbolic and ten remain unresolved
+(five per stage). Per-case assumption counts are unchanged.
+
+Six Grouped protocol scalar instance identities change when singleton expansion
+is removed. The audit maps them to the same three source `storage_sync` calls;
+their parameters 8 and 128 are unchanged. Across all 36 WS cases, the final
+event audit covers 6,123 source operations, 8,371 events, 10,055 within-round
+relations and 1,430 boundary relations, with zero conservation, domain,
+reference, expression-parent or acyclicity violations. These are event-layer
+checks, not a claim that barrier/data closure or WS latency is complete. The
+audit and its reproducible runner are retained as `independent-review.json`
+and `independent_review_runner.py` in the native artifact directory.

@@ -13,6 +13,9 @@ class PublicationContext:
     indices: tuple
     definitions: frozenset
     bindings: tuple
+    mode: str = 'probe'
+    read_reference: str = ''
+    unfixed_coordinates: tuple = ()
 
 
 class MemoryValueQueries:
@@ -22,27 +25,52 @@ class MemoryValueQueries:
         self.finish, self.leaf, self.thread_context = finish, leaf, thread_context
         self.frame = None
         self.limit = 4096
+        self.read_memo = {}
 
     def failure(self, record, expected, reason):
         value = self.leaf(record.definition_id, expected, 'unresolved', 'memory_' + reason)
         return (self.publication_fact(record, expected, value, 'unresolved', reason=reason)
                 if record.kind == 'shared_publish' else value)
 
-    def publication_fact(self, record, expected, value, rule, bindings=(), threads=0, reason=''):
+    def publication_fact(self, record, expected, value, rule, bindings=(), threads=0, reason='', read=None):
         fact = QueryPublication(record.definition_id, record.source, record.symbol_id,
-            tuple(int(x) for x in expected.indices), rule, value.status, bindings, threads, reason)
+            tuple(int(x) for x in expected.indices), rule, value.status, bindings, threads, reason,
+            None if read is None else read[0], None if read is None else read[1])
         return replace(value, publications=tuple(dict.fromkeys((*value.publications, fact))))
 
     def authorized(self, record, expected):
-        return (self.frame is not None and record.definition_id in self.frame.definitions
+        return (self.frame is not None and self.frame.mode == 'writer'
+                and record.definition_id in self.frame.definitions
                 and isinstance(expected, self.t.BufferLoad)
                 and expected.buffer.same_as(self.frame.storage)
                 and tuple(int(x) for x in expected.indices) == self.frame.indices)
 
+    def read(self, definition_id, expected, overrides, reference_id):
+        record = self.resolver.definitions[definition_id]
+        if (self.frame is None or self.frame.mode != 'writer'
+                or not expected.buffer.scope().startswith('shared')
+                or self.authorized(record, expected)):
+            return self.definition(definition_id, expected, overrides)
+        # The destination's publication proves nothing about another RHS
+        # element. Check that element's complete epoch, including later writes,
+        # before following its original use-point version in this thread.
+        sync = self.resolver.definitions[self.frame.sync].source
+        peer = next((d for d in self.resolver.index.definitions
+                     if d.kind == 'shared_publish' and d.source == sync
+                     and d.symbol_id == record.symbol_id), None)
+        if peer is None:
+            return self.failure(record, expected, 'same_thread_epoch_unavailable')
+        key = (self.frame, definition_id, expected.buffer,
+               tuple(int(x) for x in expected.indices), overrides, reference_id)
+        if key not in self.read_memo:
+            self.read_memo[key] = self.publish(peer, expected, overrides,
+                read=(definition_id, reference_id, self.frame.bindings))
+        return self.read_memo[key]
+
     def in_context(self, frame, fn):
         previous, self.frame = self.frame, frame
         try:
-            return self.thread_context(frame.bindings, fn)
+            return self.thread_context(frame.bindings, fn, frame.unfixed_coordinates)
         finally:
             self.frame = previous
 
@@ -104,13 +132,32 @@ class MemoryValueQueries:
                   self.entry(expected, record.definition_id + ':before'))
         return self.finish(result.expression, (*indices, result))
 
-    def publish(self, record, expected, overrides):
+    def publish(self, record, expected, overrides, *, read=None):
         """Resolve one element after a full-CTA publication, not a scheduling edge."""
         t, resolver = self.t, self.resolver
         call = resolver.uses[record.value_use].expression
         if len(call.args) != 1:
             return self.failure(record, expected, 'publication_sync_kind_unsupported')
         target = dict(record.alternatives).get('before')
+        # The RHS is evaluated at a historical iteration, but the writer
+        # census covers the entire publication epoch. Do not narrow loops
+        # inside that epoch to the read's iteration. Outer coordinates stay
+        # bound; publication/allocation boundaries stop this small graph walk.
+        epoch_loops, visited, pending = set(), set(), [target]
+        while pending:
+            identity = pending.pop()
+            if identity is None or identity in visited:
+                continue
+            visited.add(identity)
+            definition = resolver.definitions[identity]
+            if definition.kind in ('shared_publish', 'allocation'):
+                continue
+            if definition.kind in ('loop_body', 'loop_exit'):
+                epoch_loops.add(definition.loop_source)
+            pending.extend(value for _, value in definition.alternatives)
+        unfixed = tuple(d.definition_id for d in resolver.index.definitions
+                        if d.kind == 'coordinate' and d.source in epoch_loops)
+        census_overrides = tuple((key, value) for key, value in overrides if key not in unfixed)
         axes, evidence = [], []
         for coordinate in resolver.index.coordinates:
             if coordinate.kind != 'thread' or not record.source.path[:len(coordinate.source.path)] == coordinate.source.path:
@@ -218,10 +265,11 @@ class MemoryValueQueries:
 
         address = tuple(int(x) for x in expected.indices)
         for point in product(*(domain for _, domain in axes)):
-            bound = dict(overrides)
+            bound = dict(census_overrides)
             bound.update((identity, value) for (identity, _), value in zip(axes, point))
             bindings = tuple(sorted(bound.items()))
-            probe = PublicationContext(record.definition_id, expected.buffer, address, frozenset(), bindings)
+            probe = PublicationContext(record.definition_id, expected.buffer, address,
+                                       frozenset(), bindings, unfixed_coordinates=unfixed)
 
             def inspect():
                 nonlocal problem
@@ -242,6 +290,26 @@ class MemoryValueQueries:
             return self.finish(failure.expression, (failure, *evidence))
         if len(boundaries) > 1:
             return self.failure(record, expected, 'publication_epoch_unresolved')
+        if read is not None:
+            # Physical thread identity is independent of historical loop
+            # substitutions. Unlike ordinary publication, an RHS permission
+            # must never take the uniform/multiple-writer shortcut.
+            physical = tuple(identity for identity, _ in axes)
+            required = dict(read[2])
+            if any(identity not in required for identity in physical):
+                return self.failure(record, expected, 'same_thread_coordinates_unavailable')
+            if any(any(dict(candidate).get(i) != required[i] for i in physical)
+                   for candidate in candidates):
+                return self.failure(record, expected, 'same_thread_competing_writer')
+            if read[0] not in all_definitions:
+                return self.failure(record, expected, 'same_thread_version_outside_epoch')
+            bindings = dict(overrides)
+            bindings.update((i, required[i]) for i in physical)
+            bindings = tuple(sorted(bindings.items()))
+            context = PublicationContext(record.definition_id, expected.buffer, address,
+                frozenset(all_definitions - boundaries), bindings, 'writer', read[1])
+            result = self.in_context(context, lambda: self.definition(read[0], expected, bindings))
+            return self.publication_fact(record, expected, result, 'same_thread_read', bindings, count, read=read)
         if len(candidates) > 1 and thread_sensitive:
             return self.failure(record, expected, 'publication_multiple_writers')
         if not candidates:
@@ -256,7 +324,7 @@ class MemoryValueQueries:
             # No other target, epoch, or unpublished shared branch inherits
             # this writer authorization. RHS reads keep their own identities.
             context = PublicationContext(record.definition_id, expected.buffer, address,
-                                         frozenset(all_definitions - boundaries), candidates[0])
+                                         frozenset(all_definitions - boundaries), candidates[0], 'writer')
             result = self.in_context(context, lambda: self.definition(target, expected, candidates[0]))
             rule, bindings = 'single_writer', candidates[0]
         result = self.finish(result.expression, (result,))

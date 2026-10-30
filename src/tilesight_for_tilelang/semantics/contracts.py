@@ -169,6 +169,8 @@ class QueryPublication:
     writer_bindings: Tuple[Tuple[str, int], ...] = ()
     examined_threads: int = 0
     reason: str = ''
+    read_definition_id: Optional[str] = None
+    read_reference_id: Optional[str] = None
 
 
 @dataclass(frozen=True, eq=False)
