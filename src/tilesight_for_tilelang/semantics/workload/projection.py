@@ -22,6 +22,10 @@ class InstanceWork:
 
 def evaluate(formula, bindings):
     if isinstance(formula, LocalWorkFormula):
+        if formula.operator == 'if_then_else':
+            condition = evaluate(formula.operands[0], bindings)
+            return (None if condition is None else
+                    evaluate(formula.operands[1 if condition else 2], bindings))
         values = [evaluate(v, bindings) for v in formula.operands]
         if any(v is None for v in values):
             return None
@@ -31,6 +35,31 @@ def evaluate(formula, bindings):
             return max(values[0] - 1, 0)
         return None
     return number(formula, bindings)
+
+
+def project_quantities(source, instance):
+    """Bind declared quantities only; source reuse references remain upstream."""
+    issues = list(source.issues)
+    weight = Fraction(*instance.weight) if instance.weight else None
+    if weight is None:
+        issues.append('instance_weight_unresolved')
+    quantities = []
+    for q, formula in zip(source.fact.quantities, source.formulas):
+        if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
+            formula = product(q.formula, physical_count(instance.participants))
+        elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
+            from .ws import exact_domain
+            basis = exact_domain(source.logical_participants)
+            if basis is None or basis != exact_domain(instance.participants):
+                formula = None
+                issues.append('logical_elements_with_partial_participants')
+        local = evaluate(formula, dict(instance.bindings))
+        value = float(local * weight) if local is not None and weight is not None else None
+        if value is None:
+            issues.append('numeric_quantity_unresolved:' + q.metric)
+        quantities.append(Quantity(q.metric, q.unit, value, q.basis,
+            storage(q.memory_scope) if q.memory_scope else None, q.buffer_ref))
+    return tuple(quantities), tuple(dict.fromkeys(issues))
 
 
 def project_instance_work(workload, inputs):
@@ -48,26 +77,8 @@ def project_instance_work(workload, inputs):
                 source.fact.name, (), instance.weight or (), (('activation', 'inactive'),)))
             continue
         work = source.fact
-        issues = list(source.issues)
-        weight = Fraction(*instance.weight) if instance.weight else None
-        if weight is None:
-            issues.append('instance_weight_unresolved')
-        quantities = []
-        for q, formula in zip(work.quantities, source.formulas):
-            if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
-                formula = product(q.formula, physical_count(instance.participants))
-            elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
-                from .ws import exact_domain
-                basis = exact_domain(source.logical_participants)
-                if basis is None or basis != exact_domain(instance.participants):
-                    formula = None
-                    issues.append('logical_elements_with_partial_participants')
-            local = evaluate(formula, dict(instance.bindings))
-            value = float(local * weight) if local is not None and weight is not None else None
-            if value is None:
-                issues.append('numeric_quantity_unresolved:' + q.metric)
-            quantities.append(Quantity(q.metric, q.unit, value, q.basis,
-                storage(q.memory_scope) if q.memory_scope else None, q.buffer_ref))
+        quantities, quantity_issues = project_quantities(source, instance)
+        issues = list(quantity_issues)
         attributes = list(work.attributes)
         reuse = dict(attributes).get('reuse_source')
         if reuse:

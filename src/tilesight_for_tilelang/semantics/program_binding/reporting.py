@@ -31,6 +31,12 @@ def write_staged_bundle(profile, directory):
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
     page += '<h2>Pass execution</h2>' + dump(payload['passes'])
     page += '<h2>Source workload binding</h2>' + dump(payload['workload'])
+    if payload.get('ws_workload', {}).get('scopes'):
+        ws_work = payload['ws_workload']
+        (target / 'ws-workload.json').write_text(json.dumps(ws_work, indent=2, allow_nan=False), encoding='utf-8')
+        page += '<h2>WS workload ledger</h2><p><a href="ws-workload.json">Per-operation totals and task averages</a></p>'
+        page += dump([dict(scope_id=s['scope_id'], status=s['status'], rows=len(s['rows']),
+                           sources=len(s['sources']), issues=s['issues']) for s in ws_work['scopes']])
     page += '<h2>Instance projection</h2>' + dump(payload['instance_projection'])
     page += '<h2>Unresolved fields and backend failures</h2>' + dump({'requirements':payload['requirements'], 'failure':payload['failure']})
     page += '<h2>Modeling assumptions</h2>' + dump(payload['assumptions'])

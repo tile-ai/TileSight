@@ -56,6 +56,13 @@ def bind_operations(table, sight):
             continue
         disposition = row.disposition
         cost_attributes = dict(row.attributes)
+        if row.family == 'value_reference':
+            if row.quantities or row.accesses:
+                raise ValueError('value reference must have no work or memory effects')
+            # Sync is the public zero-duration event primitive. No barrier or
+            # ordering relation is inferred from this value identity.
+            operations[row.instance_id] = sight.Sync(identity, timing=Timing(0.), **common)
+            continue
         if 'reuse_source' in cost_attributes or 'fused_into' in cost_attributes:
             if any(q.value != 0 for q in row.quantities):
                 raise ValueError('normalized value endpoint must have zero own work')

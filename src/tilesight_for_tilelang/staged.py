@@ -12,6 +12,7 @@ class StagedProfile:
     stages: dict = field(default_factory=dict)
     work_report: dict = field(default_factory=dict)
     projection_report: dict = field(default_factory=dict)
+    ws_workload_report: dict = field(default_factory=dict)
     failure: dict | None = None
     backend_revision: str | None = None
 
@@ -22,6 +23,7 @@ class StagedProfile:
             'status': 'failed' if self.failure else 'complete' if result is not None else 'pending',
             'passes': self.stages, 'failure': self.failure, 'backend_revision': self.backend_revision,
             'workload': self.work_report, 'instance_projection': self.projection_report,
+            'ws_workload': self.ws_workload_report,
             'program_table': self.table.payload() if self.table else None,
             'table_digest': self.table.digest if self.table else None,
             'consumed_table_digest': self.binding.table_digest if self.binding else None,
@@ -73,6 +75,9 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         work = run('workload', lambda: bind_source_work(selected, extract_operation_work(selected)))
         profile.work_report = source_work_report(work)
         p1 = run('P1', lambda: normalize_execution_structure(selected, inner_loop_mode=inner_loop_mode))
+        from .semantics.workload.ws_ledger import project_ws_work, ledger_report
+        ws_work = run('ws-workload', lambda: project_ws_work(work, p1))
+        profile.ws_workload_report = ledger_report(ws_work)
         inputs = instance_inputs(p1)
         projected_work = run('instance-work', lambda: project_instance_work(work, inputs))
         operands = run('instance-operands', lambda: project_operands(p1, inputs))

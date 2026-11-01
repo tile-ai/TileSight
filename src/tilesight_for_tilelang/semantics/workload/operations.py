@@ -405,7 +405,12 @@ def extract_operation_work(structure):
                 if name in _SYNC_CALLS:
                     emit(path, 'control', name, guards=guards)
                     return
-                if name in ADDRESS_CALLS or name in _LEAF_CALLS:
+                if name in _LEAF_CALLS:
+                    # Keep the identity already registered by structure/P1.
+                    # Infinity constructors are values, not runtime arithmetic.
+                    emit(path, 'value_reference', name, guards=guards)
+                    return
+                if name in ADDRESS_CALLS:
                     return
                 if name == 'tirx.if_then_else' and len(expr.args) == 3:
                     emit(path, 'scalar', 'conditional', (quantity('operation_count', _dtype(expr.dtype)[0]),), guards)

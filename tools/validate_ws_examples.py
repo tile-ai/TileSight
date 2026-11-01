@@ -94,10 +94,15 @@ def main():
                 assert previous['scalar_count'] is None and current['scalar_count'] is not None, (name, key)
                 changes.append(dict(source_id=key, reason='exact_role_logical_domain_bound', before=previous, after=current))
             additions = after.keys() - before.keys()
-            assert additions <= set(summary['inactive_work_ids']), (name, 'new active source work')
+            value_references = {k for k in additions if after[k]['family'] == 'value_reference'
+                and after[k]['name'] in ('tl.infinity', 'tirx.infinity')
+                and not after[k]['formulas'] and not after[k]['issues']}
+            assert additions <= set(summary['inactive_work_ids']) | value_references, (name, 'new active source work')
             assert {k:v for k,v in summary['workload'].items() if k not in ('operations', 'ws_scopes')} == {
                 k:v for k,v in old['workload'].items() if k not in ('operations', 'ws_scopes')}, (name, 'inherited work findings changed')
-            summary['comparison'] = dict(existing_work_unchanged=len(before)-len(changes), new_inactive_records=len(additions), audited_work_changes=changes)
+            summary['comparison'] = dict(existing_work_unchanged=len(before)-len(changes),
+                new_inactive_records=len(additions-value_references),
+                new_zero_work_references=sorted(value_references), audited_work_changes=changes)
         summaries[name] = summary
         (args.output_dir / 'summary.json').write_text(json.dumps(summaries, indent=2))
         print(name, summary['status'], summary['estimate'], summary['seconds'], flush=True)
