@@ -15,6 +15,8 @@ class EdgeTable:
         if source == target and distance == 0:
             raise ValueError('WS same-instance zero-distance self dependency')
         a, b = self.endpoints[source], self.endpoints[target]
+        if source_event == 'start' and issue_blocks(a):
+            source_event = 'done'
         if len(a.loop_refs) > 1 or len(b.loop_refs) > 1:
             raise ValueError('unresolved nested endpoint cannot receive an event edge')
         left = a.loop_refs[0] if a.loop_refs else None
@@ -46,3 +48,12 @@ class EdgeTable:
         finite = tuple(BoundaryEdge(*key[:4], tuple(sorted(domains, key=repr)),
             tuple(sorted(why))) for key, (domains, why, _) in self.boundaries.items())
         return ordinary, finite
+
+
+def blocking(name):
+    return name.split('.')[-1] in ('mbarrier_wait_parity','ptx_wait_barrier',
+        'wait_wgmma','tvm_storage_sync','set_max_nreg')
+
+
+def issue_blocks(event):
+    return blocking(event.operation.site.name) or getattr(event, 'source', event).issue_completion

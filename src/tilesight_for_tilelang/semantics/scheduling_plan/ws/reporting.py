@@ -6,6 +6,8 @@ from ...access_descriptions import access_inventory_report
 
 
 def ws_prepared_report(scope):
+    from .persistent.reporting import candidates_report
+    normalized=scope.persistent_normalization
     def guard(g):
         return dict(kind=g.kind,operand=g.operand,path=g.path,polarity=g.polarity,
             original_expression=None if g.original_expression is None else str(g.original_expression),
@@ -24,7 +26,8 @@ def ws_prepared_report(scope):
                                                             for p in s.query.publications])
     def protocol(p):
         return dict(operation_ref=p.operation_ref, call_name=p.call_name,
-        activation=p.activation, scalars=[scalar(s) for s in p.scalars],
+        activation=p.activation, implicit_commits=p.implicit_commits,
+        election=p.election, arrival_rule=p.arrival_rule, scalars=[scalar(s) for s in p.scalars],
         addresses=[dict(path=path, storage_ref=a.storage_ref, view_ref=a.view_ref,
             indices=[scalar(s) for s in a.indices], strides=[str(x) for x in a.strides],
             element_offset=str(a.element_offset), shape=[str(x) for x in a.shape])
@@ -34,6 +37,7 @@ def ws_prepared_report(scope):
     protocols = [protocol(p) for p in scope.protocol_inputs]
     def tree(n):
         return dict(node_id=n.node_id, kind=n.kind, occurrence=n.occurrence,
+            bindings=fact(n.bindings),
             role_ref=n.role_ref, loop_ref=n.loop_ref, activation=n.activation,
             loop=None if n.original.loop is None else loop_domain_report(n.original.loop),
             condition=None if n.condition is None else str(n.condition), condition_kind=n.condition_kind,
@@ -69,6 +73,13 @@ def ws_prepared_report(scope):
         barrier_references=scope.barrier_references, diagnostics=scope.diagnostics,
         source_role_associations=scope.role_associations, source_role_components=scope.role_components,
         handoff_endpoints=scope.handoff_endpoints, handoff_groups=scope.handoff_groups,
+        persistent_candidates=candidates_report(scope.persistent_candidates,protocol),
+        persistent_normalization=None if normalized is None else dict(
+            status=normalized.status,semantics='exact_task_instances; not_averaged_workload; original_scope_is_source_record',
+            operation_instances=normalized.operation_instances,loop_instances=normalized.loop_instances,
+            task_axes=normalized.task_axes,diagnostics=normalized.diagnostics,
+            retired_diagnostics=normalized.retired_diagnostics,
+            prepared_scope=None if normalized.scope is None else ws_prepared_report(normalized.scope)),
         barrier_declarations=scope.barrier_declarations, protocol_inputs=protocols,
         incoming_operations=[dict(instance_id=o.instance_id, source_work_ref=o.source_operation_id,
             owner=o.owner, activation=o.activation, bindings=fact(o.bindings),

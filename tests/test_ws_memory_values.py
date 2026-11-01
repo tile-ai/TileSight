@@ -76,6 +76,57 @@ def test_nonlinear_state_nonzero_loop_minimum(count):
     assert result.status=='constant' and int(result.value)==1
 
 
+@pytest.mark.parametrize('start',[0,3])
+def test_nested_same_cell_counter_keeps_symbolic_current_round(start):
+    tvm,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var')
+    w,k=t.Var('w','int32'),t.Var('k','int32')
+    inner=t.For(k,start,64,t.ForKind.SERIAL,t.SeqStmt([
+        check(t,s[0] == w*64+k-start),t.BufferStore(s,s[0]+1,[0])]))
+    stmt=t.SeqStmt([t.BufferStore(s,0,[0]),t.For(w,0,8,t.ForKind.SERIAL,inner)])
+    result=ask(stmt)
+    assert result.status in ('constant','symbolic'),result.reasons
+    for outer,current in ((0,start),(3,start+17),(7,start+63)):
+        assert int(tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(result.value,
+            {w:t.IntImm('int32',outer),k:t.IntImm('int32',current)})))==1
+
+
+def test_historical_counter_query_respects_numeric_current_round():
+    _,t,Context=native();s=t.decl_buffer((1,),'int32',scope='local.var');k=t.Var('k','int32')
+    context=Context({});context.fixed_coordinates[k]=t.IntImm('int32',50)
+    stmt=t.SeqStmt([t.BufferStore(s,0,[0]),t.For(k,3,64,t.ForKind.SERIAL,t.SeqStmt([
+        check(t,s[0]==47),t.BufferStore(s,s[0]+1,[0])]))])
+    result=ask(stmt,context=context)
+    assert result.status=='constant' and int(result.value)==1
+
+
+def test_final_constant_overwrite_does_not_demand_earlier_runtime_values():
+    _,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var');a=t.decl_buffer((64,),'int32');k=t.Var('k','int32')
+    update=t.IfThenElse(k<63,t.BufferStore(s,a[k],[0]),t.BufferStore(s,17,[0]))
+    stmt=t.SeqStmt([t.BufferStore(s,0,[0]),t.For(k,0,64,t.ForKind.SERIAL,update),check(t,s[0]==17)])
+    result=ask(stmt)
+    assert result.status=='constant' and int(result.value)==1
+
+
+def test_finite_table_checks_last_value_before_affine_compaction():
+    tvm,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var');k=t.Var('k','int32')
+    update=t.BufferStore(s,s[0]+t.Select(k==3,11,1),[0])
+    stmt=t.SeqStmt([t.BufferStore(s,0,[0]),t.For(k,0,5,t.ForKind.SERIAL,
+        t.SeqStmt([check(t,s[0]==t.Select(k<4,k,14)),update]))])
+    result=ask(stmt)
+    assert result.status in ('constant','symbolic'),result.reasons
+    for i in range(5):
+        assert int(tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(result.value,
+            {k:t.IntImm('int32',i)})))==1
+
+
+def test_narrow_integer_table_does_not_construct_out_of_range_offsets():
+    _,t,_=native();s=t.decl_buffer((1,),'int8',scope='local.var');k=t.Var('k','int32')
+    stmt=t.SeqStmt([t.BufferStore(s,t.IntImm('int8',0),[0]),t.For(k,0,130,t.ForKind.SERIAL,
+        t.SeqStmt([check(t,s[0]==t.IntImm('int8',0)),t.BufferStore(s,t.IntImm('int8',0),[0])]))])
+    result=ask(stmt)
+    assert result.status=='constant' and int(result.value)==1
+
+
 def test_target_address_is_frozen_at_use_while_writer_iteration_moves_back():
     _,t,Context=native();s=t.decl_buffer((5,),'int32',scope='shared');k=t.Var('k','int32')
     context=Context({});context.fixed_coordinates[k]=t.IntImm('int32',3)
@@ -95,6 +146,44 @@ def test_symbolic_body_state_preserves_current_coordinate(after):
     for i in range(4):
         value=tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(result.value,{k:t.IntImm('int32',i)}))
         assert int(value)==int(2**(i+int(after))==8)
+
+
+def test_previous_overwrite_uses_current_path_without_requiring_uninitialized_entry():
+    tvm,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var');k=t.Var('k','int32')
+    stmt=t.For(k,0,128,t.ForKind.SERIAL,t.SeqStmt([
+        t.IfThenElse(k>0,check(t,s[0] == (k-1)%4),None),t.BufferStore(s,k%4,[0])]))
+    result=ask(stmt,assumptions=(k>0,))
+    assert result.status in ('constant','symbolic')
+    for i in range(1,128):
+        assert int(tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(result.value,{k:t.IntImm('int32',i)})))==1
+    assert any(x.kind=='ws_previous_iteration_overwrite' for x in result.loop_summaries)
+    assert ask(stmt).status=='unresolved'
+    assert ask(stmt,ws=False,assumptions=(k>0,)).status=='unresolved'
+
+
+def test_previous_overwrite_does_not_use_current_condition_for_historical_rhs():
+    tvm,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var');k=t.Var('k','int32')
+    stmt=t.For(k,0,4,t.ForKind.SERIAL,t.SeqStmt([
+        t.IfThenElse(k>0,check(t,s[0] == t.Select(k==1,10,20)),None),
+        t.BufferStore(s,t.Select(k==0,10,20),[0])]))
+    result=ask(stmt,assumptions=(k>0,))
+    assert result.status in ('constant','symbolic')
+    for i in range(1,4):
+        assert int(tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(result.value,{k:t.IntImm('int32',i)})))==1
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_current_body_memo_cannot_initialize_historical_state(reverse):
+    _,t,_=native();s=t.decl_buffer((1,),'int32',scope='local.var')
+    r=t.decl_buffer((1,),'int32',scope='local.var');k=t.Var('k','int32')
+    value=r[0]+s[0] if reverse else s[0]+r[0]
+    stmt=t.For(k,0,4,t.ForKind.SERIAL,t.SeqStmt([
+        t.IfThenElse(k>0,check(t,value==2*k-3),None),
+        t.BufferStore(r,s[0],[0]),t.BufferStore(s,k,[0])]))
+    # At k=1, R still comes from the uninitialized entry S. A current-use
+    # proof for S(k-1) must not be reused while tracing historical R's RHS.
+    result=ask(stmt,assumptions=(k>0,))
+    assert result.status=='unresolved'
 
 
 def test_unknown_runtime_rhs_is_retained_and_unrelated_computation_is_not_executed():

@@ -16,6 +16,7 @@ class PreparedNode:
     condition_kind: str = ''
     activation: str = 'active'
     original: Any = field(default=None, compare=False, repr=False)
+    bindings: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,8 @@ class WSPreparedScope:
     incoming_protocol_inputs: tuple = ()
     incoming_boundaries: tuple = ()
     incoming_structure: tuple = ()
+    persistent_candidates: tuple = ()
+    persistent_normalization: Any = field(default=None,compare=False,repr=False)
 
 
 @dataclass(frozen=True)
@@ -162,6 +165,9 @@ class ProtocolInput:
     addresses: tuple = ()
     issues: tuple = ()
     resources: tuple = ()
+    implicit_commits: int = 0
+    election: tuple = ()
+    arrival_rule: str = ''
 
 
 @dataclass(frozen=True)

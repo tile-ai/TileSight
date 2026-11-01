@@ -43,7 +43,7 @@ class ExpressionResolver:
         self.by_operand = {(u.source, u.operand): u.use_id for u in index.uses}
         self.loops = {node.source: node for node in index.loops}
 
-    def resolve(self, request, context, *, protected_coordinates=(), assumptions=()):
+    def resolve(self, request, context, *, protected_coordinates=(), assumptions=(), ws_loop_domains=()):
         from tilelang import tvm
         from .operations import COLLECTIVES, _op_name, pure_value_call
         from .expressions import _safe_value
@@ -64,6 +64,17 @@ class ExpressionResolver:
         root = self.uses[request.use_id]
         ws_enabled = (request.ws_scope is not None and
                       root.source.path[:len(request.ws_scope.path)] == request.ws_scope.path)
+        used_loop_domains = []
+
+        def prepared_loop_domain(source, overrides):
+            if not ws_enabled or not ws_loop_domains:
+                return None
+            from .ws_query_domains import select_domain
+            domain = select_domain(ws_loop_domains, request.ws_scope, source,
+                overrides, seed.fixed_coordinates, self.definitions, self.symbols, self.index)
+            if domain is not None:
+                used_loop_domains.append(domain.fact_id)
+            return domain
 
         def is_private(buffer):
             return private_cell(buffer, allow_local=ws_enabled)
@@ -472,11 +483,16 @@ class ExpressionResolver:
             nonlocal history_depth, ws_queries
             d = self.definitions[did]
             historical = d.kind in ('loop_exit', 'loop_body')
+            current_body_use = (ws_enabled and d.kind == 'loop_body' and history_depth == 0 and
+                not overrides and len(root.source.path) > len(d.loop_source.path) and
+                root.source.path[:len(d.loop_source.path)] == d.loop_source.path)
             key = (did, overrides, expected.buffer if isinstance(expected, t.BufferLoad) else None,
                    bool(history_depth or historical))
             if isinstance(expected, t.BufferLoad) and ws_memory(expected.buffer):
                 key += (tuple(int(x) for x in expected.indices),)
             key += (memory_values.frame,)
+            if ws_enabled and historical:
+                key += (current_body_use,)
             if key in memo:
                 return memo[key]
             if key in active:
@@ -550,20 +566,28 @@ class ExpressionResolver:
                     result = finish(t.Select(condition.expression, values[0].expression, values[1].expression),
                                     (condition, *values))
             elif d.kind in ('loop_exit', 'loop_body'):
+                prepared_domain = prepared_loop_domain(d.loop_source, overrides)
                 extent_id = self.by_operand.get((d.loop_source, 'extent'))
-                extent = query_use(extent_id, overrides) if extent_id else None
+                if prepared_domain is not None:
+                    dtype = self.loops[d.loop_source].attribute('loop_var').dtype
+                    extent = _Value(t.IntImm(dtype, prepared_domain.extent), 'constant')
+                else:
+                    extent = query_use(extent_id, overrides) if extent_id else None
                 number = int(extent.expression) if extent and extent.status == 'constant' and isinstance(extent.expression, t.IntImm) else None
                 if ws_enabled and isinstance(expected, t.BufferLoad):
                     loop = self.loops.get(d.loop_source)
                     # Existing closed forms describe the generic loop body.
                     # They must not read the current-use seed while answering
                     # an explicitly instantiated historical state.
-                    generic = (not overrides and loop is not None and
+                    generic = (prepared_domain is None and not overrides and loop is not None and
                                loop.attribute('loop_var') not in seed.fixed_coordinates)
                     result = (bounded_loop(d, expected, overrides, extent)
                               if generic and number is not None and number > 1 and is_private(expected.buffer) else None)
                     if result is None:
-                        result = ws_values.loop(d, expected, overrides, extent)
+                        result = ws_values.loop(d, expected, overrides, extent,
+                            current_use=current_body_use,
+                            assumptions=assumptions,
+                            prepared_minimum=None if prepared_domain is None else prepared_domain.minimum)
                 elif number == 0 and d.kind == 'loop_exit' or number == 1 and d.kind == 'loop_body':
                     target = alternatives.get('entry')
                     result = (query_definition(target, expected, overrides) if target else
@@ -632,7 +656,8 @@ class ExpressionResolver:
         from .ws_value_queries import WSValueQueries
         memory_values = MemoryValueQueries(self, t, query_use, query_definition, entry_value,
                                           finish, leaf, thread_context)
-        ws_values = WSValueQueries(self, t, seed, query_use, query_definition, entry_value, finish, leaf)
+        ws_values = WSValueQueries(self, t, seed, query_use, query_definition, entry_value, finish, leaf,
+                                  prepared_loop_domain)
         value = query_use(root.use_id, child_path=request.child_path)
         bounds = None
         if request.requested_form == 'range' and value.status in ('constant', 'symbolic'):
@@ -653,4 +678,4 @@ class ExpressionResolver:
                            value.definitions, value.reasons, bounds, value.summaries, value.entries,
                            value.coordinates, not value.attribution_reasons, value.attribution_reasons,
                            value.value_coordinates, not value.value_attribution_reasons, value.value_attribution_reasons,
-                           value.publications)
+                           value.publications, tuple(dict.fromkeys(used_loop_domains)))

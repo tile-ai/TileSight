@@ -9,7 +9,7 @@ from .structure_queries import StructureQuerySession, structure_query_report
 from ..progress import fact
 from .access_descriptions import describe_operations, access_inventory_report
 
-STRUCTURE_SCHEMA_VERSION = 10
+STRUCTURE_SCHEMA_VERSION = 11
 
 
 def walk_structure(root):
@@ -19,10 +19,10 @@ def walk_structure(root):
         yield from walk_structure(child)
 
 
-def normalize_structure(tree, context=None):
+def normalize_structure(tree, context=None, *, compiler_layout_facts=()):
     queries = StructureQuerySession(tree)
     root = normalize_context(tree, context, queries=queries)
-    baseline = assemble_structure(tree, root, queries.finish())
+    baseline = assemble_structure(tree, root, queries.finish(), compiler_layout_facts=compiler_layout_facts)
     anchors = tuple(n for n in walk_structure(baseline.normalized_root) if n.ws is not None)
     if not anchors:
         return baseline
@@ -30,10 +30,10 @@ def normalize_structure(tree, context=None):
     # definition inventory is immutable and shared; query results are fresh.
     scoped = StructureQuerySession(tree, index=queries.index, ws_anchors=anchors)
     root = normalize_context(tree, context, queries=scoped)
-    return assemble_structure(tree, root, scoped.finish(), ws_origin=baseline)
+    return assemble_structure(tree, root, scoped.finish(), ws_origin=baseline, compiler_layout_facts=compiler_layout_facts)
 
 
-def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=None):
+def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=None, compiler_layout_facts=()):
     """Rebuild inventories from one contextual tree and its own query view."""
     from .participant_domains import capture_participants
     root = capture_participants(root)
@@ -85,7 +85,7 @@ def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=
                     if node.source not in represented and node.source not in excluded)
     return StructureResult(tree, root, tuple(partitions), tuple(issues),
                            tuple(dict.fromkeys(retained)), missing, classify_ws_structure(root), issuers, query_log,
-                           operations)
+                           operations, compiler_layout_facts)
 
 
 def analyze_structure(statement, context=None):
@@ -139,6 +139,7 @@ def structure_report(result):
     """Project recorded identities/expressions. Never reconstruct an analyzer."""
     from .participant_domains import participant_report
     from .ws_structure import ws_report
+    from ..capture_layouts import layout_fact_report
     nodes = tuple(walk_structure(result.normalized_root))
     def reference(node):
         return context_reference(node.occurrence)
@@ -200,6 +201,7 @@ def structure_report(result):
                 raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root),
                 issuers=None if result.issuers is None else issuer_report(result.issuers),
                 expression_queries=None if result.queries is None else structure_query_report(result.queries),
+                compiler_layout_facts=layout_fact_report(result.compiler_layout_facts),
                 ws_scopes=[ws_report(n.ws) for n in nodes if n.ws is not None],
                 ws_groups=[dict(marker=g.marker.node_id, marker_occurrence=list(g.marker_occurrence),
                     partitions=[reference(n) for n in g.partitions], common=[reference(n) for n in g.common])

@@ -129,12 +129,17 @@ def pipeline_analysis_report(result):
             inventory_status='completed',
             coverage_status='not_assessed' if plans else 'not_applicable',
             identified_scope_count=len(plans), ws_prepared_scope_count=len(execution.ws_scopes),
-            ws_analysis='partial' if result.ws_plans else 'not_run',
+            ws_analysis=('partial' if any(p.diagnostics or p.prepared.diagnostics for p in result.ws_plans)
+                         else 'completed') if result.ws_plans else 'not_run',
             ws_source_operation_count=sum(len(p.endpoints) for p in result.ws_plans),
             ws_event_inventory_count=sum(len(p.events) for p in result.ws_plans),
             ws_role_issue_execution=('partial' if any(dict(p.stages)['role_issue'] == 'partial'
                 for p in result.ws_plans) else 'completed') if result.ws_plans else 'not_run',
-            ws_barrier_generation_execution='not_run',
+            ws_barrier_generation_execution=('partial' if any(dict(p.stages)['barrier_generations']=='partial'
+                for p in result.ws_plans) else 'completed') if result.ws_plans else 'not_run',
+            ws_mapped_relation_count=sum(len(p.protocol_relations) for p in result.ws_plans),
+            ws_barrier_flip_count=sum(len(p.flips) for p in result.ws_plans),
+            ws_assumption_record_count=sum(len(p.assumptions) for p in result.ws_plans),
             ordinary_statistics=('checkpoint, treatment_execution_status, identified_scope_count, '
                                  'endpoint_count and relation_analysis describe ordinary scopes'),
             deferred_scope_count=sum(s.status != 'inactive' for s in result.deferred_scopes),

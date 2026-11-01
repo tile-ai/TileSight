@@ -67,7 +67,8 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
                                                  pass_configs=dict(resolved.pass_configs)))
         launch, launch_issues = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
         context, records, issues = input_context(captured.planned, dict(kernel.bindings), require_complete=False)
-        structure = run('structure', lambda: normalize_structure(extract_structure(captured.planned.body), context))
+        structure = run('structure', lambda: normalize_structure(extract_structure(captured.planned.body), context,
+            compiler_layout_facts=captured.shared_layout_facts))
         selected = run('selection', lambda: select_branches(structure))
         work = run('workload', lambda: bind_source_work(selected, extract_operation_work(selected)))
         profile.work_report = source_work_report(work)

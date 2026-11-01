@@ -10,6 +10,7 @@ def register(scope):
     loop_ids = {r.loop_ref for r in rounds}
     loop_domains = {r.loop_ref: r for r in rounds}
     operations = {o.instance_id: o for o in scope.operations}
+    protocols = {p.operation_ref:p for p in scope.protocol_inputs}
     endpoints, seen, findings = [], set(), []
 
     def visit(node, stack=(), inactive=False, unresolved=False):
@@ -23,8 +24,12 @@ def register(scope):
             op = operations[identity]
             disposition = ('inactive' if inactive or op.activation == 'inactive' else
                            'unresolved' if unresolved or len(stack) > 1 or op.activation != 'active' else 'active')
+            protocol = protocols.get(identity)
+            wait = next((integer(s.value) for s in protocol.scalars if s.path[-1]=='arg:15'), None) if protocol and protocol.implicit_commits else -1
+            if disposition == 'active' and (wait is None or wait > 0):
+                findings.append((identity,'WGMMA_implicit_partial_wait_control_pending'))
             endpoints.append(Endpoint(identity, op.source_operation_id, op.role_ref,
-                                      node.node_id, stack, disposition, op))
+                                      node.node_id, stack, disposition, op, issue_completion=wait==0))
         if node.kind == 'role_loop':
             if node.loop_ref not in loop_ids:
                 raise ValueError('WS role loop has no prepared header')

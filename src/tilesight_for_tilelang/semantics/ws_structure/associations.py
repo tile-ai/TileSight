@@ -9,6 +9,8 @@ BARRIER_ACTIONS = {
     'tirx.ptx_arrive_barrier': 'arrive',
     'tirx.ptx_arrive_barrier_expect_tx': 'arrive_expect_tx',
     'tl.mbarrier_expect_tx': 'expect_tx',
+    'tl.ptx_cp_async_barrier_noinc': 'async_arrive',
+    'tirx.ptx_cp_async_barrier_noinc': 'async_arrive',
 }
 ADDRESSED_BARRIERS = frozenset(BARRIER_ACTIONS)
 
@@ -65,9 +67,9 @@ def complementary(left, right):
     """Return (contribution, wait, slot basis), or no structural association."""
     if left.storage_ref != right.storage_ref:
         return None
-    if left.action == 'wait' and right.action in ('arrive', 'arrive_expect_tx'):
+    if left.action == 'wait' and right.action in ('arrive', 'arrive_expect_tx', 'async_arrive'):
         left, right = right, left
-    if left.action not in ('arrive', 'arrive_expect_tx') or right.action != 'wait':
+    if left.action not in ('arrive', 'arrive_expect_tx', 'async_arrive') or right.action != 'wait':
         return None
     a, b = left.element_bounds, right.element_bounds
     if a is not None and b is not None:

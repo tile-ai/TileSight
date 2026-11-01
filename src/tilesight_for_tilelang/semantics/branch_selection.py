@@ -142,7 +142,8 @@ def select_branches(structure, *, policy='first', coordinate_bindings=()):
         context.fixed_coordinates[variable] = tvm.tirx.IntImm(variable.dtype, value)
     root = normalize_context(structure.raw_root, context, queries=session)
     product = assemble_structure(structure.raw_root, root, session.finish(),
-                                 excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=structure)
+                                 excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=structure,
+                                 compiler_layout_facts=structure.compiler_layout_facts)
     represented = {(n.source, n.occurrence) for n in walk_structure(root)}
     missing = tuple(StructureIssue(s, 'selected_occurrence_missing', 'unknown_context', o)
                     for o, (s, _) in session.projection.items() if (s, o) not in represented)

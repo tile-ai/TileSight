@@ -55,7 +55,7 @@ def test_role_issue_keeps_startup_and_drain_as_finite_connections():
     assert all(b.source_event == 'start' for b in plan.boundaries)
     assert plan.rounds[0].minimum == 1 and plan.rounds[0].extent == 63
     assert not any('other' in (b.source,b.target) for b in plan.boundaries)
-    assert dict(plan.stages)['barrier_generations'] == 'not_run'
+    assert dict(plan.stages)['barrier_generations'] == 'completed'
     json.dumps(ws_dependency_report(plan))
 
 
@@ -238,7 +238,7 @@ def test_split_expression_edges_stay_in_the_same_physical_cell():
     assert all(events[e.source].endpoint_ref in ('left','right') and events[e.target].endpoint_ref=='sum' for e in values)
 
 
-@pytest.mark.parametrize('name', ['tl.tileop.tma_copy','tl.tileop.gemm','tl.named_barrier_arrive','tl.set_max_nreg'])
+@pytest.mark.parametrize('name', ['tl.tileop.tma_copy','tl.tileop.gemm','tl.set_max_nreg'])
 def test_multicell_protocol_call_is_retained_without_implicit_join(name):
     scope, op, operations = build()
     nodes = (op('producer','a'), op('call',None,bounds=(0,64)), op('consumer','b'))
@@ -248,9 +248,45 @@ def test_multicell_protocol_call_is_retained_without_implicit_join(name):
     plan=analyze_ws_scope(scope)
     event=next(e for e in plan.events if e.endpoint_ref=='call')
     assert event.disposition=='unresolved' and event.participation_fraction is None
-    assert ('call','event_call_partition_pending') in plan.diagnostics
+    diagnostic='register_control_warpgroup_membership_pending' if name=='tl.set_max_nreg' else 'event_call_partition_pending'
+    assert ('call',diagnostic) in plan.diagnostics
     assert not reachable(plan,'producer','consumer')
     assert dict(plan.stages)['role_issue']=='partial'
+
+
+def test_named_arrive_cells_do_not_form_an_implicit_thread_join():
+    scope,op,operations=build()
+    nodes=(op('producer','a'),op('arrive',None,bounds=(0,64)),op('consumer','b'))
+    records=tuple(replace(o,site=SimpleNamespace(expression_path=('value',),
+        name='tl.named_barrier_arrive',kind='call',accesses=()))
+        if o.instance_id=='arrive' else o for o in operations[-3:])
+    plan=analyze_ws_scope(replace(scope,root=PreparedNode('root','sequence',(),
+        tuple((str(i),n) for i,n in enumerate(nodes))),loops=(),operations=records))
+    assert len([e for e in plan.events if e.endpoint_ref=='arrive'])==2
+    assert not reachable(plan,'producer','consumer')
+
+
+def test_register_control_has_warp_events_without_warpgroup_completion_join():
+    scope,op,operations=build()
+    nodes=(op('reg',None,bounds=(256,384)),op('producer','a',bounds=(256,288)))
+    records=tuple(replace(o,site=SimpleNamespace(expression_path=('value',),name='tl.set_max_nreg',kind='call'))
+                  if o.instance_id=='reg' else o for o in operations[-2:])
+    plan=analyze_ws_scope(replace(scope,root=PreparedNode('root','sequence',(),tuple((str(i),n) for i,n in enumerate(nodes))),loops=(),operations=records))
+    reg=[e for e in plan.events if e.endpoint_ref=='reg']
+    assert len(reg)==4 and all(e.partition_kind=='warp_register_control' for e in reg)
+    assert all(e.participation_fraction is None for e in reg)
+    assert len(plan.relations)==1
+    edge=plan.relations[0].edge
+    assert edge.source==reg[0].event_id and edge.source_event=='done' and edge.target=='producer'
+
+
+def test_register_control_does_not_inherit_subwarp_scalar_cuts():
+    scope,op,operations=build()
+    nodes=(op('reg',None,bounds=(0,128)),op('leader','a',bounds=(0,1)))
+    records=tuple(replace(o,site=SimpleNamespace(expression_path=('value',),name='tl.set_max_nreg',kind='call'))
+                  if o.instance_id=='reg' else o for o in operations[-2:])
+    plan=analyze_ws_scope(replace(scope,root=PreparedNode('root','sequence',(),tuple((str(i),n) for i,n in enumerate(nodes))),loops=(),operations=records))
+    assert [e.participants.box.bounds[0] for e in plan.events if e.endpoint_ref=='reg']==[(0,32),(32,64),(64,96),(96,128)]
 
 
 def test_unknown_membership_never_uses_envelope_volume_as_exact_work_fraction():

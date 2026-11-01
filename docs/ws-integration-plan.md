@@ -30,15 +30,18 @@ Independent plan and code reviews remain required for the next milestone.
 
 ### Wiring readiness and order
 
-The current `WSDependencyPlan` implements event inventory and role issue; role
-issue is `completed` or `partial` per scope. It still marks
-`round_issue_closure`, `local_data` and `barrier_generations` as
-`not_run`, with `backend_readiness = pending_ws_solver`. P3-A currently retains
-`ws_scope` as a deferred boundary. A reportable event inventory is therefore not
-yet a schedulable WS pipeline. Do not remove this boundary before its producer
-emits the necessary relations and finite-domain mapping.
+The reviewed P2 implementation now executes event inventory, role issue,
+round issue closure, local data and barrier-generation analysis. Each stage
+reports its own local requirements. Supported scopes carry
+`backend_readiness = ready_for_ws_projection`; other scopes remain pending.
+The standalone GEMM/GQA examples passed finite event-graph and recurrence
+audits. The full 273-case scan retained 35 partial WS cases out of 36; its
+specific gaps must be discussed before another repair round. See the
+[P2 validation snapshot](ws-p2-dependency-plan.md#reviewed-validation-snapshot).
+P3-A still retains `ws_scope` as a deferred boundary. P2 completion is not
+Program emission or WS latency acceptance.
 
-1. Complete the P2 protocol/data/round stages using only prepared P1 products
+1. The P2 protocol/data/round stage implementation is reviewed, using only prepared P1 products
    and the [reviewed dependency contract](ws-p2-dependency-plan.md). Preserve
    independent thread-event identities, source-work ownership, multiple
    contributors and actual wait depth. Validate GEMM's three-slot handoff and

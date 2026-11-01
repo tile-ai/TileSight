@@ -9,7 +9,7 @@ from ...dependency_pass.geometry import subtract
 from ...participant_domains import integer
 
 
-def analyze_role_issue(scope, endpoints, edges):
+def analyze_role_issue(scope, endpoints, edges, closures=None):
     items = defaultdict(list)
     for e in endpoints:
         items[e.endpoint_ref].append(e)
@@ -87,6 +87,13 @@ def analyze_role_issue(scope, endpoints, edges):
                 visit(child, body, conditional)
             if not body.first:
                 return
+            if closures is not None:
+                for exits, prior in body.records:
+                    for entries, following in body.first:
+                        if prior.frame != following.frame or prior.box is None or following.box is None:
+                            continue
+                        if all(max(a,c)<min(b,d) for (a,b),(c,d) in zip(prior.box.bounds,following.box.bounds)):
+                            closures.extend((s,t,node.loop_ref) for s in exits for t in entries)
             # Merge a loop's finite exits into the enclosing issue state while
             # preserving thread subdomains; empty-body threads retain old state.
             incoming = frontier.fork()

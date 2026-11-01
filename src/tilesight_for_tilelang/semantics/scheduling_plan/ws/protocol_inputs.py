@@ -7,14 +7,15 @@ from ...expression_query import ExpressionResolver
 from ...operations import _SYNC_CALLS
 from ...scoped_context import restore_expressions
 from ...ws_structure.associations import ADDRESSED_BARRIERS
+from .tma_facts import prepare_tma_facts
 
 
 def is_protocol_call(site):
-    return (site.name in _SYNC_CALLS | ADDRESSED_BARRIERS or
+    return (site.name in _SYNC_CALLS | ADDRESSED_BARRIERS | {'tl.tileop.wgmma_gemm'} or
             'barrier' in dict(getattr(site.expression, 'annotations', {}) or {}))
 
 
-def prepare_protocol_inputs(scope, structure_nodes=(), query_index=None):
+def prepare_protocol_inputs(scope, structure_nodes=(), query_index=None, *, compiler_layout_facts=()):
     """Bind indexed protocol operands and lexically visible declarations.
 
     Only captured contextual nodes and P1 instances are consumed. Identity is
@@ -136,11 +137,20 @@ def prepare_protocol_inputs(scope, structure_nodes=(), query_index=None):
                         issues.append(('protocol_resource_unresolved', ('arg:1',), ()))
                     continue
                 scalar(argument, ('arg:' + str(i),))
+        # Explicit WGMMA lowering commits one group per tile GEMM. This is
+        # distinct from generic GEMM, whose implementation is chosen later.
+        if op.site.name == 'tl.tileop.wgmma_gemm':
+            if len(expression.args) > 15:
+                scalar(expression.args[15], ('arg:15',))
+            elif op.activation != 'inactive':
+                issues.append(('wgmma_wait_operand_missing', ('arg:15',), ()))
         # Scalar protocol annotations carry issue/count intent. Data operands
         # of copy/GEMM are deliberately not evaluated by this adapter.
         for path, value in expression_children(expression):
             if path.startswith('annotation/') and path != 'annotation/barrier':
                 scalar(value, (path,))
+        election, arrival_rule = prepare_tma_facts(op, compiler_layout_facts)
         results.append(ProtocolInput(op.instance_id, op.site.name, op.activation,
-                                    tuple(scalars), tuple(addresses), tuple(issues), tuple(resources)))
+                                    tuple(scalars), tuple(addresses), tuple(issues), tuple(resources),
+                                    int(op.site.name == 'tl.tileop.wgmma_gemm'), election, arrival_rule))
     return tuple(declarations), tuple(results)

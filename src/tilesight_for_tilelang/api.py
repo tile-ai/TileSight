@@ -326,7 +326,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             profile.structure_report = {'schema_version': STRUCTURE_SCHEMA_VERSION, 'raw_tree': syntax_report(tree),
                 'summary': {'stage': 'structure', 'execution_status': 'running', 'coverage_status': 'unknown'}}
             context, records, issues = input_context(profile.capture.planned, bindings, require_complete=False)
-            result = normalize_structure(tree, context)
+            result = normalize_structure(tree, context, compiler_layout_facts=profile.capture.shared_layout_facts)
             artifact = structure_report(result)
             artifact['input_bindings'] = dict(records)
             artifact['input_issues'] = [dict(code=code, message=message) for code, message in issues]

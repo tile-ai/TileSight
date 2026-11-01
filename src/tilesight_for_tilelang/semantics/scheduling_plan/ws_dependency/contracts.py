@@ -23,6 +23,8 @@ class Endpoint:
     loop_refs: tuple
     disposition: str
     operation: object = field(compare=False, repr=False)
+    work_ownership: str = 'local'
+    issue_completion: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,3 +109,40 @@ class WSDependencyPlan:
                      ('barrier_generations', 'not_run'))
     backend_readiness: str = 'pending_ws_solver'
     events: tuple = ()
+    protocol_relations: tuple = ()
+    flips: tuple = ()
+    initial_satisfactions: tuple = ()
+    protocol_actions: tuple = ()
+    barrier_result: object = field(default=None, compare=False, repr=False)
+    assumptions: tuple = ()
+    persistent_normalization: object = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class MappedRelation:
+    """Two affine coordinate maps of the same bounded relation parameter.
+
+    A None loop means a one-time event. A barrier:<id> loop is a generation
+    axis, never an execution/workload loop. Original source loop coordinates
+    remain intact, including startup/drain and unequal role-loop minima.
+    """
+    source: str
+    source_event: str
+    target: str
+    target_event: str
+    source_loop: str | None
+    target_loop: str | None
+    source_coordinates: object
+    target_coordinates: object
+    reason: str
+
+
+@dataclass(frozen=True)
+class BarrierFlip:
+    event_id: str
+    storage_ref: str
+    slot: tuple
+    threshold: int
+    protocol: str
+    zero_work: bool = True
+    event_semantics: str = 'start_equals_done; all_arrivals_and_transactions_complete'

@@ -51,6 +51,7 @@ def attach_incoming(scope, execution, structure_nodes):
                 item.bindings, item.cost_weight, item.participants, source.issuer,
                 source.site, context,
                 tuple((p.value, True, context.occurrence, 'incoming_context') for p in context.context.predicates),
+                sync_arguments=tuple(getattr(source.site.expression, 'args', ())),
                 operand_guards=guards))
             own.append(identity)
         children = tuple((label, collect(child)) for label, child in node.children)
@@ -64,7 +65,8 @@ def attach_incoming(scope, execution, structure_nodes):
     # must share a registry with local operations, so bind both in one invocation.
     combined = replace(scope, operations=scope.operations + tuple(incoming))
     declarations, protocols = prepare_protocol_inputs(combined, structure_nodes,
-                                                       execution.selected.queries.index)
+                                                       execution.selected.queries.index,
+                                                       compiler_layout_facts=execution.selected.compiler_layout_facts)
     local = {o.instance_id for o in scope.operations}
     return replace(scope, barrier_declarations=declarations,
         protocol_inputs=tuple(p for p in protocols if p.operation_ref in local),

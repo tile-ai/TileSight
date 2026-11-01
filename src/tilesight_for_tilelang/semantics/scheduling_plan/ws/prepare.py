@@ -10,7 +10,7 @@ from ...ws_structure.recognition import ADDRESSED_BARRIERS
 from ...operations import _SYNC_CALLS
 
 
-def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', incoming_guards=(), query_index=None, structure_nodes=()):
+def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', incoming_guards=(), query_index=None, structure_nodes=(), compiler_layout_facts=()):
     from tilelang import tvm
     from .conditions import prepare_operand_guards, excludes_operation
     t = tvm.tirx
@@ -75,7 +75,7 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
     for path, code, why in findings:
         issue(by_ref[path], code, why)
 
-    def visit(n, local, inside=False, inactive=False, predicates=(), unresolved_weight=False):
+    def build(n, local, inside=False, inactive=False, predicates=(), unresolved_weight=False):
         identity = prefix + ':node:' + str(n.occurrence) + ':' + binding_key(local)
         dead = inactive or n.context.empty or n.status == 'inactive'
         role = role_of_node.get(n.occurrence)
@@ -141,6 +141,9 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
         return PreparedNode(identity, kind, n.occurrence, tuple(children), tuple(own), role,
             main.get(n.occurrence), condition, classification, 'inactive' if dead else 'active', n)
 
+    def visit(n, local, inside=False, inactive=False, predicates=(), unresolved_weight=False):
+        return replace(build(n,local,inside,inactive,predicates,unresolved_weight),bindings=local)
+
     root = visit(node, bindings, inactive=inactive_scope, predicates=inherited)
     prepared_nodes = []
     def walk(n):
@@ -158,6 +161,10 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
         tuple(o.instance_id for o in operations if o.site.name in _SYNC_CALLS or o.site.name in ADDRESSED_BARRIERS),
         scope.barrier_references, tuple(issues), tuple(expansions), mode, bindings, inherited,
         scope.role_associations, scope.role_components, endpoints, groups)
+    from .persistent.recognition import identify_candidates
+    from .persistent.domains import prepare_domains
+    result = replace(result, persistent_candidates=prepare_domains(identify_candidates(result, nodes), nodes))
     from .protocol_inputs import prepare_protocol_inputs
-    declarations, protocols = prepare_protocol_inputs(result, structure_nodes or nodes, query_index)
+    declarations, protocols = prepare_protocol_inputs(result, structure_nodes or nodes, query_index,
+                                                     compiler_layout_facts=compiler_layout_facts)
     return replace(result, barrier_declarations=declarations, protocol_inputs=protocols)

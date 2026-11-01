@@ -55,6 +55,7 @@ class Capture:
     passes: Tuple[str, ...] = field(repr=False, default=())
     planned_sha256: str = ""
     kernel_source: str = field(repr=False, default="")
+    shared_layout_facts: tuple = field(repr=False, compare=False, default=())
 
 
 @lru_cache(maxsize=1)
@@ -137,6 +138,7 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
     configs = dict(pass_configs or {})
     planned: list = []
     passes: list = []
+    layout_facts: list = []
 
     @tvm.ir.instrument.pass_instrument
     class _Tap:
@@ -145,6 +147,9 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
             passes.append(name)
             if name.split(".")[-1] == PLANNED_PASS:
                 planned.append(mod)
+            if name.split(".")[-1] == 'LayoutInference':
+                from .capture_layouts import shared_layout_facts
+                layout_facts.extend(shared_layout_facts(mod))
 
     target = _target(target_arch)
     try:
@@ -173,4 +178,5 @@ def capture(prim_func: Any, *, target_arch: str, pass_configs: Optional[Mapping[
         passes=tuple(passes),
         planned_sha256=hashlib.sha256(text.encode()).hexdigest(),
         kernel_source=str(getattr(artifact, "kernel_source", "") or ""),
+        shared_layout_facts=tuple(layout_facts),
     )

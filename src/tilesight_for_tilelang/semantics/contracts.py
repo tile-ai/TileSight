@@ -156,6 +156,19 @@ class QueryResult:
     value_attribution_complete: bool = False
     value_attribution_reasons: Tuple[str, ...] = ()
     publications: Tuple['QueryPublication', ...] = ()
+    loop_domain_facts: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class QueryLoopDomain:
+    """P1 finite domain for one source loop in an exact WS task context."""
+    fact_id: str
+    ws_scope: SourceRef
+    loop_source: SourceRef
+    outer_coordinates: Tuple[Tuple[str, int], ...]
+    minimum: int
+    extent: int
+    query_index: Any = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -573,6 +586,7 @@ class StructureResult:
     issuers: Optional[IssuerAnalysis] = None
     queries: Optional[StructureQueryLog] = None
     operation_sites: Tuple['OperationSite', ...] = ()
+    compiler_layout_facts: tuple = field(default=(), compare=False, repr=False)
 
     @property
     def coverage_status(self) -> str:

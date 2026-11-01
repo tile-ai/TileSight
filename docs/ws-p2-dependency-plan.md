@@ -1,8 +1,10 @@
 # WS P2: prepared role structure to event dependencies
 
-Status: design reviewed and approved by the user. P1 protocol inputs and P2
-event/role-order products are implemented and independently reviewed. Local data,
-round closure and barrier generation solving remain subsequent P2 stages.
+Status: P1 protocol inputs, P2 events, local data, round closure and supported
+barrier protocols are implemented. The barrier implementation has been replaced
+by the independently reviewed [protocol state pipeline](ws-protocol-state-design.md).
+That document defines the current generation contracts and retained limitations;
+the original organization below is superseded. P3 WS projection remains separate.
 Baseline: `25a1eb0`, frozen examples in `ws-operand-20261029-r1/examples-r1`.
 
 ## Scope
@@ -64,8 +66,10 @@ scheduling_plan/ws_dependency/
   analysis.py        # ordered orchestration, no source parser
   rounds.py          # role-local -> logical round and finite domains
   roles.py           # forward role issue, expression and local data relations
-  protocols.py       # addressed barriers, named rendezvous, async queues
-  generations.py     # contribution groups, generation/slot/wait matching
+  barriers/          # normalization, streams, generations, projection, reports
+  protocol_values.py # scalar facts and mapped-relation value helpers
+  cp_async.py        # asynchronous copy group and deferred completion binding
+  wgmma.py           # WGMMA submit/wait completion binding
   reporting.py       # conversion evidence, assumptions and local findings
 ```
 
@@ -437,3 +441,150 @@ three-node counterexample, multiple common operations, per-cell expression
 relations, finite loop selectors, exact fraction sums, pending non-pointwise
 calls and preservation of all source work. Then repeat four-example regression
 and the 36-case WS audit, including multi-edge cross-domain reachability.
+
+## Protocol and recurrence implementation (2026-10-30)
+
+This implementation supersedes the earlier `not_run` status of round issue,
+role-local data and barrier generation stages. Its input remains the prepared
+WS product; it does not query original IR, memory values or a legacy parser.
+P1 additionally records the explicit WGMMA tile operation's one implicit commit
+and `wg_wait` operand. Generic GEMM is not assumed to use that mechanism.
+
+The modules under `scheduling_plan/ws_dependency` have separate responsibilities:
+
+| Module | Responsibility |
+| --- | --- |
+| `domains.py` | Specialize captured guards and protocol operands into bounded arithmetic progressions of source loop coordinates. |
+| `series.py` | Exact finite-domain equality, nearest predecessor and successor maps, including empty rounds and a finite last definition. |
+| `barriers/` | Normalized effects, source-local stream ranks, generation plans and dependency projection; see the protocol state design. |
+| `wgmma.py` | Commit-group FIFO accounting; retire old groups while retaining the requested newest groups. |
+| `memory.py` | Forward role-local storage frontiers, finite boundaries, affine and periodic coordinate recurrences. |
+| `closure.py` | Close physical-thread issue order across active rounds, including empty intervals. |
+
+`MappedRelation` retains source and target event identity, event kind, original
+loop identity and two coordinate maps of the same finite parameter. A zero-step
+coordinate map means a particular finite event supplies multiple later uses;
+it is not a zero-trip or repeated-work loop. Barrier generation axes are separate
+from source loop axes. `BarrierFlip` is a zero-work conjunction: every required
+software arrival and attached TMA completion must precede its completion.
+Transaction completion never increments the software thread-arrival threshold.
+
+Named blocking barriers contribute their own threads at start and wait for the
+matching flip at completion. Arrive-only primes increment the same generation
+account. `wait_wgmma(1)` retains one newest committed group; it does not identify
+group number one. Finite startup and drain actions remain explicit and can map
+to recurrent source coordinates without equating different role-loop minima.
+
+`set_max_nreg` has one event per physical warp. Warpgroup participation is
+validated separately; sub-warp scalar cuts do not subdivide this instruction,
+and no cross-warp completion barrier is invented. Source work is still owned
+once, independently of the number of time events.
+
+Unimplemented explicit commit protocols, elected TMA arrival rules that depend
+on lowering scope, incoming protocol prefixes, unresolved participant domains
+and unsupported coordinate inverses remain local requirements. They are not
+silently reported as solved. Conservative address/effect assumptions have a
+separate report collection. Ordinary P2 parsing and workload products remain
+unchanged. P3 projection and WS latency are outside this milestone.
+
+Validation combines arithmetic-map tests against exhaustive small-domain
+oracles, synthetic protocol counterexamples, real GEMM/GQA finite event-graph
+audits, four-example regression, independent code review, and a frozen full
+catalog scan. The finite graph expansion is validation-only; the production
+solver retains progression families. Scan findings are recorded for discussion
+without extending this milestone into a new repair round.
+
+### Reviewed validation snapshot
+
+Independent code review and the final reporting review passed. The native
+242-test batch passed, including the real-example event-graph audits. GEMM and
+GQA example graphs are acyclic; the checked reuse distances are three rounds
+for GEMM and two/one rounds for GQA K/V. GELU and Sum retain their baseline
+workloads and latencies (126.7032036458077 and 43.63539435386268 microseconds).
+
+The frozen catalog scan completed all 273 cases in 985.71 seconds: 252 reached
+P2, 15 retained capture failures and six retained build failures. There were no
+new stage failures or report failures. All 216 ordinary cases preserve their
+query results, branch choices and P2 products after normalizing unordered
+definition/protected-variable collections and run-local product identities.
+The 36 WS cases preserve source/event accounting and relation references.
+One catalog WS case is complete at P2; 35 retain specific local or inherited
+requirements. This is not a claim of complete WS coverage. In particular, the
+standalone GEMM example's acceptance does not establish acceptance of the
+different catalog entry `gemm-ws-f16-8192`, which remains partial.
+
+The largest overlapping requirement groups are contribution/threshold matching
+(29 cases), elected TMA arrivals (19), execution/slot conditions (16), incoming
+protocol prefixes (15), and explicit `ptx_commit_group` handling (eight).
+These counts overlap and must not be summed. No scan-driven fixes were applied.
+
+### Protocol wiring follow-up
+
+The next implementation registers addressed cp.async no-increment arrivals and
+consumes prepared incoming protocol instances. A commit is a nonblocking group
+boundary. A no-increment arrival contributes once per executing thread after
+that thread's preceding async copies finish, including uncommitted copies; it
+does not block subsequent issue. Its deferred completion is separate from issue.
+When middle IR retains shared stores rather than selected cp.async instructions,
+completion coverage is explicitly conservative; stores are not reclassified.
+
+Incoming instances retain their original source identity and external work
+ownership. They execute once, in the prepared prefix order. External loop-state
+boundaries remain explicit requirements. TMA transaction completion and elected
+software arrival are separate obligations. P1 records the applicable election
+facts; P2 must not query raw IR or guess a leader lane. Descriptor TMA is supported
+when captured global-region geometry excludes the bulk-1D alternative; unresolved
+lowering variants remain visible.
+
+Event partitioning follows instruction granularity: pointwise control calls can
+use thread cells, WGMMA retains warpgroup operations, and WGMMA waits retain warp
+synchronization and warpgroup FIFO ownership. Splitting thread issue domains must
+not duplicate source work. Targeted protocol traces and finite graph checks precede
+code review and a new frozen catalog scan. Existing nested WS and external-call
+requirements are outside this repair.
+
+The WS state resolver additionally handles an unconditional same-element tail
+overwrite `S = f(k)` at a current body use whose path proves `k > minimum`.
+It evaluates the definition without current-path assumptions and substitutes
+`k - 1`; it does not demand an unused, uninitialized first-iteration value.
+Historical queries, conditional tails and unresolved recurrences retain their
+existing rules. Bitwise masks used as phases are simplified before occurrence
+partitioning.
+
+The election contract currently supports one elected warp per TMA event. Mixed
+thread/coordinate predicates without an explicit election scope need the
+unspecialized lowering context; the specialized participant envelope is not
+substituted for it. Continuous bulk variants and multiple elected transactions
+remain local requirements. An implicit WGMMA wait of zero blocks successor issue
+until completion; positive-depth implicit wait control remains explicit pending
+work rather than being conflated with full GEMM completion.
+
+The follow-up passed independent code review after isolating current-body
+query memo entries from historical queries. Both operand orders of the
+uninitialized two-cell recurrence retain an unresolved result; the symbolic
+previous-overwrite positive cases remain supported. The final native regression
+batch passed 256 tests. Four-example comparison preserves the existing workloads
+and non-WS latencies; GEMM/GQA remain pending downstream WS projection.
+
+Targeted product inspection confirmed Conv1D deferred no-increment arrivals,
+nonblocking issue and three 128-thread ready-barrier contributions. Sliding
+Attention retains one externally owned Q transaction and one elected arrival,
+joined at barrier 12 and connected to the first wait. Catalog GEMM, MLA decode
+and Conv2D 1x1 also completed P2 without local diagnostics in the targeted run.
+Shared Expert retains six generic-copy event-partition requirements.
+
+The follow-up artifacts are under
+`/data/home/ang.gao/development/ws-wiring-20261030-r1/`.
+`examples-final/` contains the final example comparison. `targeted-final/`
+contains the six-case final rerun and passed the protocol product audit. Its
+source fingerprint matches `full-scan/run.json`, which records the frozen source for the
+273-case follow-up scan. That scan has finished and is the reference snapshot
+for the subsequent [protocol state redesign](ws-protocol-state-design.md).
+The redesign was validated with eight WS cases, not another full scan.
+
+Native artifacts: `/data/home/ang.gao/development/ws-protocol-p2-20261030-r1/`.
+`source-snapshot.json` records the source files, based on `a7eab59`, with digest
+`45743e91581f59a6170906985a9207fcd5c421848b8941aadb52b22e6ed234ef`.
+`scan-audit.json`, `full-scan/`, `examples/` and `validation.log` retain the
+comparison and validation results. The copied native checkout's Git HEAD is
+not the identity of the overlaid source; use the source snapshot instead.
