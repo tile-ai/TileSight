@@ -209,8 +209,8 @@ P3-B keeps its existing boundary rule, and P3-C assembles the common pipeline
 product. The public backend consumes only that final table. No legacy parser is
 invoked.
 
-The intake module `composition/inputs.py` adapts ordinary P2 and WS P2 products
-into the same `AnalyzedLoopInput`. Original header/body instance IDs describe P1
+The final P2 assembly in `scheduling_plan/pipeline_output/` adapts ordinary and WS
+results into the same `PipelinePlan`. Original header/body instance IDs describe P1
 ownership, while `pipeline.operations` describes the actual executable instances.
 P3-A compresses registered boundaries, B applies its unchanged completion-boundary
 rule, and C assembles every analyzed loop through the same path. `origin` is

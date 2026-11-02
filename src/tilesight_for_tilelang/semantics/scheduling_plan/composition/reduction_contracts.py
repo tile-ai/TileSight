@@ -103,7 +103,7 @@ class SourceReduction:
 
 @dataclass(frozen=True)
 class ReductionPlan:
-    pipeline_analysis: object = field(repr=False, compare=False)
+    pipeline_output: object = field(repr=False, compare=False)
     root_chain: str
     chains: object  # immutable mappings
     loops: object
@@ -112,8 +112,7 @@ class ReductionPlan:
     ownership: tuple
     reductions: tuple
     diagnostics: tuple = ()
-    loop_inputs: tuple = ()
 
     @property
     def input_identity(self):
-        return self.pipeline_analysis.input_identity
+        return self.pipeline_output.input_identity

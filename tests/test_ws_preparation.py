@@ -1,3 +1,4 @@
+from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_output import assemble_pipeline_output
 """Prepared WS preserves issue structure without solving protocol edges."""
 import json
 import pytest
@@ -31,8 +32,10 @@ def test_roles_headers_and_source_order_survive_opaque_backend_boundary():
     assert not any(n.kind == 'pipeline_loop' for n in tree(result.root))
     p2 = analyze_pipeline_scopes(result)
     assert not p2.plans
-    reduced = reduce_regions(p2)
-    assert any(i.kind == 'deferred' and i.source_node.kind == 'ws_scope' for c in reduced.chains.values() for i in c.items)
+    reduced = reduce_regions(assemble_pipeline_output(p2))
+    assert reduced.pipeline_output.plans[0].pipeline is None
+    assert reduced.pipeline_output.plans[0].requirements
+    assert any(i.kind == 'loop_boundary' for c in reduced.chains.values() for i in c.items)
     assert not report['summary']['diagnostic_codes']
     json.dumps(report)
 

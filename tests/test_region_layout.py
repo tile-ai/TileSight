@@ -6,7 +6,7 @@ import pytest
 from tilesight_for_tilelang.semantics.scheduling_plan.contracts import (
     ExecutionNode, ExecutionStructure, OperationInstance)
 from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_contracts import (
-    PipelineAnalysis, PipelinePlan, ScopeBinding)
+    PipelineAnalysis, PipelineRelations, ScopeBinding)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition import partition_regions
 
 
@@ -28,7 +28,7 @@ def analysis(root, selected=()):
                                  n.operations) for n in selected)
     body = {op for b in bindings for op in b.body_instance_ids}
     execution = ExecutionStructure('test', None, root, (), (), instances=instances)
-    return PipelineAnalysis(execution, tuple(PipelinePlan(n) for n in selected),
+    return PipelineAnalysis(execution, tuple(PipelineRelations(n) for n in selected),
                             outside_instances=tuple(i for i in instances if i.instance_id not in body),
                             scope_bindings=bindings)
 

@@ -1,7 +1,7 @@
 """Reduce P1 containment bottom-up, keeping P2 loops opaque and reconstructible."""
 from types import MappingProxyType
 
-from ..pipeline_contracts import PipelineAnalysis
+from ..pipeline_output import PipelineOutput
 from ...scoped_context import loop_domain_report
 from ...issuers import context_reference
 from .reduction_contracts import (
@@ -15,18 +15,14 @@ def walk(node):
         yield from walk(child)
 
 
-def reduce_regions(analysis, *, loop_inputs=None):
-    if not isinstance(analysis, PipelineAnalysis):
-        raise TypeError('reduction requires PipelineAnalysis')
+def reduce_regions(analysis):
+    if not isinstance(analysis, PipelineOutput):
+        raise TypeError('reduction requires final PipelineOutput')
     execution = analysis.execution
-    from .inputs import ordinary_loop_inputs
-    loop_inputs = ordinary_loop_inputs(analysis) if loop_inputs is None else tuple(loop_inputs)
-    plans = {p.boundary_ref:p for p in loop_inputs}
-    bindings = {b.scope_id: b for b in analysis.scope_bindings}
+    plans = {p.boundary_ref:p for p in analysis.plans}
     instances = {i.instance_id: i for i in execution.instances}
     nodes = tuple(walk(execution.root))
-    if (len(plans) != len(loop_inputs) or len(bindings) != len(analysis.scope_bindings)
-            or {p.scope_id for p in analysis.plans} != set(bindings) or len(instances) != len(execution.instances)):
+    if len(plans) != len(analysis.plans) or len(instances) != len(execution.instances):
         raise ValueError('duplicate or inconsistent upstream inventory')
     if len({n.node_id for n in nodes}) != len(nodes):
         raise ValueError('duplicate P1 node identity')
@@ -60,7 +56,7 @@ def reduce_regions(analysis, *, loop_inputs=None):
 
     def boundary(node):
         return node.node_id in plans or node.kind in (
-            'serial_loop', 'pipeline_loop', 'deferred_region', 'excluded', 'ws_scope')
+            'serial_loop', 'pipeline_loop', 'deferred_region', 'excluded')
 
     def has_boundary(node):
         return any(boundary(n) for n in walk(node))
@@ -99,7 +95,7 @@ def reduce_regions(analysis, *, loop_inputs=None):
         return identity
 
     def visit(node, chain, parent_loop, ctx):
-        if node.node_id not in plans and node.kind in ('excluded', 'deferred_region', 'ws_scope'):
+        if node.node_id not in plans and node.kind in ('excluded', 'deferred_region'):
             ids = tuple(i for n in walk(node) for i in n.operations)
             result = item(node, 'inactive' if node.kind == 'excluded' else 'deferred', ctx, ids)
             own(ids, result.item_id, result.kind)
@@ -174,16 +170,16 @@ def reduce_regions(analysis, *, loop_inputs=None):
         return values
 
     root = make_chain(execution.root, None, ())
-    body_ids = {i for b in bindings.values() for i in b.body_instance_ids}
+    body_ids = {i for p in analysis.plans for i in p.body_instance_ids}
     if {i.instance_id for i in analysis.outside_instances} != set(instances) - body_ids:
         raise ValueError('P2 outside inventory disagrees with scope ownership')
     if set(owners) != set(instances) or set(reductions) != {n.node_id for n in nodes}:
         raise ValueError('reduction lost upstream nodes or instances')
-    if {l.p2_scope_ref for l in loops.values() if l.p2_scope_ref} != {p.scope_id for p in loop_inputs}:
+    if {l.p2_scope_ref for l in loops.values() if l.p2_scope_ref} != {p.scope_id for p in analysis.plans}:
         raise ValueError('reduction lost P2 scopes')
     result = ReductionPlan(analysis, root, *(MappingProxyType(x) for x in
         (chains, loops, groups, contexts)), tuple(owners[i.instance_id] for i in execution.instances),
-        tuple(reductions[n.node_id] for n in nodes), loop_inputs=loop_inputs)
+        tuple(reductions[n.node_id] for n in nodes))
     validate_reduction(result)
     return result
 

@@ -1,7 +1,7 @@
 """P3-C: reference substitution and structural assembly; no semantic solver."""
 from ...scoped_context import loop_domain_report
 from .contracts import AssembledRegion, CompositionResult
-from .inherited import inherited_requirements
+from ..pipeline_output.findings import inherited_requirements
 
 
 def assemble_regions(layout, analysis):

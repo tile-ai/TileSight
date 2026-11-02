@@ -368,6 +368,9 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 profile.pipeline_analysis_report = pipeline_analysis_report(pipeline_result)
                 profile.pipeline_analysis_report['inherited_context']['input_issues'] = artifact['input_issues']
                 profile.pipeline_analysis_report['inherited_context']['input_bindings'] = artifact['input_bindings']
+                from .semantics.scheduling_plan.pipeline_output import assemble_pipeline_output, pipeline_output_report
+                output = assemble_pipeline_output(pipeline_result)
+                profile.pipeline_analysis_report['output'] = pipeline_output_report(output)
                 profile.stage_results['pipeline-analysis'].update(execution_status='completed',
                     coverage_status=profile.pipeline_analysis_report['summary']['coverage_status'],
                     relation_analysis=profile.pipeline_analysis_report['summary']['relation_analysis'],
@@ -375,7 +378,7 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
             if stop_after in ('region-layout', 'region-segments', 'region-composition'):
                 enter('region-layout')
                 from .semantics.scheduling_plan.composition import reduce_regions, reduction_report
-                region_layout = reduce_regions(pipeline_result)
+                region_layout = reduce_regions(output)
                 profile.region_layout_report = reduction_report(region_layout)
                 profile.region_layout_report['inherited_context'].update(
                     **profile.pipeline_analysis_report['inherited_context'],

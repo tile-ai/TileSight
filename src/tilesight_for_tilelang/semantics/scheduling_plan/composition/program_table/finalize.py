@@ -13,7 +13,7 @@ def finalize_program(composition, work_rows, operand_rows, launch, *, ledger=(),
     table = finalize_structure(composition, launch=launch, outer_trip_counts=outer_counts)
     table = replace(table, requirements=table.requirements + tuple(launch_issues))
     expected = {i for p in table.pipelines for i in p.operations}
-    bound_rows = tuple(o for p in composition.layout.loop_inputs for o in p.operations)
+    bound_rows = tuple(o for p in composition.layout.pipeline_output.plans for o in p.operations)
     bound_operations = {o.instance_id:o for o in bound_rows}
     if len(bound_operations) != len(bound_rows) or bound_operations.keys() - expected:
         raise ValueError('duplicate or unowned bound operation')

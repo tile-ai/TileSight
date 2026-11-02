@@ -21,7 +21,7 @@ class PipelineEndpoint:
 
 
 @dataclass(frozen=True, eq=False)
-class PipelinePlan:
+class PipelineRelations:
     node: ExecutionNode = field(repr=False, compare=False)
     endpoints: tuple[PipelineEndpoint, ...] = ()
     deferred_instances: tuple[OperationInstance, ...] = ()
@@ -51,7 +51,7 @@ class ScopeBinding:
 @dataclass(frozen=True, eq=False)
 class PipelineAnalysis:
     execution: ExecutionStructure = field(repr=False, compare=False)
-    plans: tuple[PipelinePlan, ...] = ()
+    plans: tuple[PipelineRelations, ...] = ()
     deferred_scopes: tuple = ()
     outside_instances: tuple[OperationInstance, ...] = ()
     scope_bindings: tuple[ScopeBinding, ...] = ()

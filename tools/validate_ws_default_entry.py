@@ -22,6 +22,10 @@ def main():
     def record(name, profile):
         payload = write_staged_bundle(profile, args.output_dir/name)
         records = payload['ws_projection']
+        output = payload['pipeline_output']
+        assert output['schema'] == 'tilesight-pipeline-output/v1'
+        assert output['summary']['plan_count'] == len(output['plans'])
+        assert 'P2-output' in payload['passes'] and 'P3-input' not in payload['passes']
         assert all(p['representation'] == 'symbolic_ws_event_domains' and
                    p['summary']['finite_main_loop_materialized'] is False for p in records)
         result = dict(status=payload['status'], failure=payload['failure'], estimate=payload['estimate'],

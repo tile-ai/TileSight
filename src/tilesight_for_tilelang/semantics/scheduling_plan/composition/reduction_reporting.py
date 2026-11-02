@@ -4,7 +4,7 @@ from ....progress import fact
 
 
 def reduction_report(plan):
-    analysis = plan.pipeline_analysis
+    analysis = plan.pipeline_output
     execution = analysis.execution
     def item_report(item):
         result = {f.name: getattr(item, f.name) for f in fields(item) if f.name != 'source_node'}
@@ -24,7 +24,7 @@ def reduction_report(plan):
             participant_group_count=participants, condition_context_count=conditions,
             context_count=len(plan.contexts), reduction_count=len(plan.reductions),
             operation_bundle_count=sum(i.kind == 'operations' for i in items),
-            analyzed_loop_count=len(plan.loop_inputs),
+            analyzed_loop_count=len(plan.pipeline_output.plans),
             outer_loop_count=sum(l.p2_scope_ref is None for l in plan.loops.values()),
             deferred_region_count=sum(i.kind == 'deferred' for i in items),
             inactive_region_count=sum(i.kind == 'inactive' for i in items),
@@ -40,7 +40,7 @@ def reduction_report(plan):
                         for i in execution.instances],
         inherited_context=dict(p1_diagnostics=execution.diagnostics, p2_deferred_scopes=analysis.deferred_scopes,
             analyzed_loops=[dict(scope_id=p.scope_id, requirements=p.requirements,
-                                findings=p.inherited_report) for p in plan.loop_inputs]),
+                                findings=p.inherited_report) for p in plan.pipeline_output.plans]),
         interpretation='A reduces structural containment, not timing or workload. '
             'Loop records reconstruct original nesting, headers, counts and P2 references. '
             'Participant variants are not serial repetitions. Unresolved guards remain annotated. '

@@ -40,7 +40,7 @@ class ChainProjection:
 
 
 def project_chain_accesses(layout):
-    execution = layout.pipeline_analysis.execution
+    execution = layout.pipeline_output.execution
     from .contracts import Endpoint
     sources = {op.operation_id: op for op in execution.operations}
     required = {o.instance_id for o in layout.ownership if o.placement not in ("p2_body", "deferred", "inactive")}

@@ -79,7 +79,8 @@ inventing Loop(1), changing protocol counts or fabricating latency.
 - `workload/ws_counts/`: original-P1 count tables, numeric fact joins and mean work.
 - `ws_projection/binding.py`: thin P2 output attachment and quantity replacement.
 - `ws_dependency/contracts.py`: optional output binding field only; solver unchanged.
-- `composition/inputs.py`: existing common P3 intake, no separate WS assembler.
+- `scheduling_plan/pipeline_output/`: final P2 contract and assembly; P3 has one
+  input. See [P2 output unification](p2-output-unification-plan.md).
 
 Retire actual-task coverage checks and W/(T*R_selected) allocation proposals.
 Do not retire existing task-bound parsing as part of this change. The old

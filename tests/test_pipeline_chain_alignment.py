@@ -17,10 +17,10 @@ def solver(request, monkeypatch):
             return NS(edges=result.dependencies, diagnostics=result.diagnostics,
                       sync=result.synchronizations, findings=result.source_findings)
         from tilesight_for_tilelang.semantics.scheduling_plan import pipeline_relations as m
-        from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_contracts import PipelinePlan
+        from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_contracts import PipelineRelations
         monkeypatch.setattr(m, 'project_pipeline_accesses', lambda *a: NS(operations=ops, equal_symbols=()))
         execution = replace(analysis(root).execution, selected=NS(queries=None))
-        result = m.analyze_same_round(execution, PipelinePlan(root))
+        result = m.analyze_same_round(execution, PipelineRelations(root))
         return NS(edges=result.relations, diagnostics=result.diagnostics,
                   sync=result.synchronizations, findings=result.source_findings)
     return run

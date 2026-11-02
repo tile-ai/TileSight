@@ -1,7 +1,7 @@
 """P2 scope inventory and ordinary same-round analysis; closure is separate."""
 from dataclasses import replace
 from .contracts import ExecutionStructure
-from .pipeline_contracts import PipelineAnalysis, PipelineEndpoint, PipelinePlan, ScopeBinding
+from .pipeline_contracts import PipelineAnalysis, PipelineEndpoint, PipelineRelations, ScopeBinding
 from .pipeline_selection import select_loop_scopes
 
 
@@ -90,7 +90,7 @@ def analyze_pipeline_scopes(execution, *, infer=True):
         retained = tuple(PipelineEndpoint(item, sources[item.source_operation_id])
                          for item in body if item.disposition == 'retained')
         deferred = tuple(item for item in body if item.disposition != 'retained')
-        plans.append(PipelinePlan(node, retained, deferred,
+        plans.append(PipelineRelations(node, retained, deferred,
             tuple(child for child in nodes.values() if child.node_id in body_owners
                   and child.kind == 'deferred_region'),
             tuple(issue for issue in execution.diagnostics if issue.node_id in descendants[node.node_id]),

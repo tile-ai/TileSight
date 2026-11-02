@@ -1,3 +1,4 @@
+from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_output import assemble_pipeline_output
 """C accounts for A/B facts without reopening their solvers."""
 from dataclasses import replace
 import pytest
@@ -118,7 +119,7 @@ def test_native_new_c_zero_trip_and_p2_product_are_preserved():
         t.For(k,0,0,t.ForKind.SERIAL,t.BufferStore(a,a[0]+1,[0])),t.Evaluate(a[0])])
     _,p2,_=run(stmt)
     before=json.dumps(pipeline_analysis_report(p2),sort_keys=True)
-    layout=reduce_regions(p2);b=analyze_chains(layout);c=assemble_chains(layout,b)
+    layout=reduce_regions(assemble_pipeline_output(p2));b=analyze_chains(layout);c=assemble_chains(layout,b)
     assert json.dumps(pipeline_analysis_report(p2),sort_keys=True)==before
     loop,=c.layout.loops.values()
     assert loop.resolved_domain[-1]==0

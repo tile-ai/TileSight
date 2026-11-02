@@ -35,7 +35,7 @@ def chain_analysis_report(analysis):
         assumptions=assumptions, source_findings=analysis.source_findings,
         protocols=analysis.protocols, collectives=analysis.collectives, synchronizations=analysis.synchronizations,
         scalar_references=analysis.scalar_references,
-        inherited_context=dict(p1_diagnostics=a.pipeline_analysis.execution.diagnostics,
-                               p2_deferred_scopes=a.pipeline_analysis.deferred_scopes),
+        inherited_context=dict(p1_diagnostics=a.pipeline_output.execution.diagnostics,
+                               p2_deferred_scopes=a.pipeline_output.deferred_scopes),
         interpretation='B analyzes A chains once. All edges have distance zero. Loop boundaries '
                        'are P3 completion assumptions. C partitioning, Program emission and timing have not run.'))

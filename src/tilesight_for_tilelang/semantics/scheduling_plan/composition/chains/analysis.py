@@ -11,7 +11,7 @@ from .protocols import analyze_protocols
 class ChainAnalyzer(OperationInterpreter):
     def __init__(self, layout, projection):
         self.layout, self.projection = layout, projection
-        self.execution = layout.pipeline_analysis.execution
+        self.execution = layout.pipeline_output.execution
         self.operations = {i.endpoint.endpoint_id: i for i in projection.operations}
         self.conditions = {f.instance_id: f for f in self.execution.conditional_values}
         self.edges = EventEdges()

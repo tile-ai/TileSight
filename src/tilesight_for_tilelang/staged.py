@@ -15,6 +15,7 @@ class StagedProfile:
     ws_workload_report: dict = field(default_factory=dict)
     ws_count_report: dict = field(default_factory=dict)
     ws_projection_report: tuple = ()
+    pipeline_output_report: dict = field(default_factory=dict)
     failure: dict | None = None
     backend_revision: str | None = None
 
@@ -28,6 +29,7 @@ class StagedProfile:
             'ws_workload': self.ws_workload_report,
             'ws_task_counts': self.ws_count_report,
             'ws_projection': self.ws_projection_report,
+            'pipeline_output': self.pipeline_output_report,
             'program_table': self.table.payload() if self.table else None,
             'table_digest': self.table.digest if self.table else None,
             'consumed_table_digest': self.binding.table_digest if self.binding else None,
@@ -104,9 +106,10 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         ws_timing = run('ws-timing-table', lambda: tuple(project_timing(p, ws_ledgers[p.scope_id], work, p1)
                                                        for p in p2.ws_plans))
         profile.ws_projection_report = tuple(p.report for p in ws_timing)
-        from .semantics.scheduling_plan.composition.inputs import prepare_loop_inputs
-        loop_inputs = run('P3-input', lambda: prepare_loop_inputs(p2, ws_timing))
-        a = run('P3-A', lambda: reduce_regions(p2, loop_inputs=loop_inputs))
+        from .semantics.scheduling_plan.pipeline_output import assemble_pipeline_output, pipeline_output_report
+        output = run('P2-output', lambda: assemble_pipeline_output(p2, ws_timing))
+        profile.pipeline_output_report = pipeline_output_report(output)
+        a = run('P3-A', lambda: reduce_regions(output))
         b = run('P3-B', lambda: analyze_chains(a))
         c = run('P3-C', lambda: assemble_chains(a, b))
         ledger = tuple(

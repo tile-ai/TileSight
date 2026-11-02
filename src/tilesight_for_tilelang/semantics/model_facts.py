@@ -53,3 +53,20 @@ class Operation:
     issues: tuple = ()
 
 
+@dataclass(frozen=True)
+class Dependency:
+    source: str
+    source_event: str
+    target: str
+    target_event: str
+    distance: int
+
+
+@dataclass(frozen=True)
+class Pipeline:
+    pipeline_id: str
+    operations: tuple[str, ...]
+    dependencies: tuple[Dependency, ...]
+    stages: int | None = None
+
+

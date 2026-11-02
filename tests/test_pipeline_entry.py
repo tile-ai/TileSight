@@ -89,6 +89,10 @@ def test_public_p2_consumes_same_p1_and_preserves_stage_failure(monkeypatch, tmp
     if not fail:
         assert payload['pipeline_analysis']['input_identity']==objects[0].input_identity
         assert payload['pipeline_analysis']['summary']['identified_scope_count']==1
+        output = payload['pipeline_analysis']['output']
+        assert output['schema']=='tilesight-pipeline-output/v1'
+        assert output['summary']['plan_count']==1
+        assert output['plans'][0]['trip_count']==4
     assert 'markdown' in write_bundle(result,tmp_path)
 
 

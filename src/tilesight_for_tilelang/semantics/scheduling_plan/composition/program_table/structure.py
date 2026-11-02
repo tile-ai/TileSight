@@ -7,7 +7,7 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
     """No dependency inference; upstream references end at this boundary."""
     from .....progress import fact
     layout = composition.layout
-    plans = {p.scope_id: p for p in layout.loop_inputs}
+    plans = {p.scope_id: p for p in layout.pipeline_output.plans}
     counts = dict(outer_trip_counts or {})
     outer = {l.loop_id for l in layout.loops.values() if not l.p2_scope_ref}
     if counts.keys() - outer:
@@ -68,8 +68,8 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
         ('chain_diagnostics', composition.analysis.diagnostics),
         ('chain_source_findings', composition.analysis.source_findings),
         ('layout_diagnostics', layout.diagnostics),
-        ('pipeline_deferred_scopes', layout.pipeline_analysis.deferred_scopes)]
-    execution = layout.pipeline_analysis.execution
+        ('pipeline_deferred_scopes', layout.pipeline_output.deferred_scopes)]
+    execution = layout.pipeline_output.execution
     findings.extend((('P1_diagnostics', execution.diagnostics),
                      ('representative_cta', execution.representative_cta)))
     for p in plans.values():

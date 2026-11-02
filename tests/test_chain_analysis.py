@@ -1,3 +1,4 @@
+from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_output import assemble_pipeline_output
 """B consumes A ownership and carries same-execution dependencies across groups."""
 from dataclasses import replace
 from types import SimpleNamespace as NS
@@ -26,7 +27,7 @@ def op(identity, *, reads=(), writes=(), participants=None, name='add', kind='bi
 def solve(root, operations, loops=()):
     p2 = analysis(root, loops)
     execution = replace(p2.execution, selected=NS(queries=None), operations=tuple(i.endpoint.operation for i in operations))
-    layout = reduce_regions(replace(p2, execution=execution))
+    layout = reduce_regions(assemble_pipeline_output(replace(p2, execution=execution)))
     return analyze_chains(layout, projection=ChainProjection(tuple(operations), None, ()))
 
 
@@ -175,7 +176,7 @@ def test_native_chain_entry_does_not_call_p2_solver_again(monkeypatch):
     from tilesight_for_tilelang.semantics.scheduling_plan import pipeline_relations, pipeline_analysis
     t=tvm.tirx; k=t.Var('k','int32');a=t.decl_buffer((8,),'float32',scope='shared')
     stmt=t.SeqStmt([t.BufferStore(a,1.,[0]),t.For(k,0,4,t.ForKind.SERIAL,t.BufferStore(a,a[0]+1,[0])),t.Evaluate(a[0])])
-    _,p2,_=run(stmt);layout=reduce_regions(p2)
+    _,p2,_=run(stmt);layout=reduce_regions(assemble_pipeline_output(p2))
     def fail(*a,**kw):raise AssertionError('B reopened P2 parser')
     monkeypatch.setattr(pipeline_relations,'analyze_same_round',fail)
     monkeypatch.setattr(pipeline_analysis,'analyze_pipeline_scopes',fail)

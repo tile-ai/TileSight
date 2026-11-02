@@ -30,6 +30,11 @@ def write_staged_bundle(profile, directory):
     page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
     page += '<h2>Pass execution</h2>' + dump(payload['passes'])
+    if payload.get('pipeline_output'):
+        output = payload['pipeline_output']
+        (target / 'pipeline-output.json').write_text(json.dumps(output, indent=2, allow_nan=False), encoding='utf-8')
+        page += '<h2>Unified P2 output</h2><p><a href="pipeline-output.json">Pipeline plans, source ownership and findings</a></p>'
+        page += dump(output['summary'])
     if payload.get('ws_task_counts'):
         counts = payload['ws_task_counts']
         (target / 'ws-task-counts.json').write_text(json.dumps(counts, indent=2, allow_nan=False), encoding='utf-8')
