@@ -45,6 +45,8 @@ def bind_source_work(structure, local_work):
     from .expression_costs import normalize_expression_costs
     if getattr(structure, 'operation_sites', ()):
         local_work = normalize_expression_costs(structure, local_work)
+        from .control_costs import classify_control_costs
+        local_work = classify_control_costs(structure, local_work)
     from .ws import ownership, logical_basis, scope_reports
     nodes = tuple(walk_structure(structure.normalized_root))
     by_ref = {n.occurrence: n for n in nodes}

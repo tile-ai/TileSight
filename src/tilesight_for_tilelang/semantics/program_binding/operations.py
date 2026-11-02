@@ -57,6 +57,10 @@ def bind_operations(table, sight):
         disposition = row.disposition
         cost_attributes = dict(row.attributes)
         result_dtype = row.dtype
+        if cost_attributes.get('cost_policy') == 'dependency_only_integer_bookkeeping':
+            operations[row.instance_id] = sight.Sync(identity, timing=Timing(0.), **common)
+            assumptions.append((row.instance_id, 'dependency_only_integer_bookkeeping'))
+            continue
         if row.family == 'value_reference':
             if row.quantities or row.accesses:
                 raise ValueError('value reference must have no work or memory effects')

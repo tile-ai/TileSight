@@ -364,7 +364,7 @@ and verified the final report changes: the HTML summary flags incomplete search,
 the compact scheduling summary omits duplicate witnesses, and Perfetto metadata
 retains the projection assumptions.
 
-## GQA boundary conversion: remaining contract decision
+## GQA boundary conversion and identification
 
 The existing P2 facts support this event-coordinate correspondence, separately
 for each consumer actor:
@@ -388,12 +388,235 @@ Independent source review also found that the old reroll was not lossless. It
 matched GEMM signatures, discarded the peeled/drained regions and increased the
 body count. The first softmax uses `logsum=ss`; subsequent iterations use
 `logsum*alpha+ss`, and include additional alpha-update operations. Those regions
-cannot all be declared operation-equivalent. A uniform-body approximation with
-explicit per-operation workload accounting is awaiting a contract decision.
-Until that decision and its implementation, GQA remains a pending conversion,
-with no reported complete latency.
+cannot all be declared operation-equivalent. The user approved the uniform-body
+approximation with actual per-operation execution counts averaged into workload
+and an explicit boundary-approximation report. This approval does not authorize
+guessing which source operations belong to the peeled or drained round. Until
+the identification and conversion are implemented, GQA remains pending without
+a complete latency result.
 
 Matching must be bounded by the corresponding QK/PV anchors and existing
 definitions. In particular, the multiplication before drained PV must not be
 confused with final normalization after `alpha=1/logsum`. They have similar
 operation and buffer signatures but different definitions and placement.
+
+### Boundary identification contract
+
+Identify the logical stage and its coordinates before averaging work. Source
+position before or after a role loop identifies candidates only; it does not
+establish that a candidate is a peeled or drained invocation.
+
+1. Retain each role's published loop interval and event domains. Normalize the
+   already resolved access and protocol coordinates to the common logical round.
+   In this example QK covers [1,N), whereas body PV covers [0,N-1).
+2. Match candidate boundary tile operations by actor, operation semantics,
+   input/output storage and views, dimensions and types. Require agreement with
+   the existing ready/consume protocol association and its generation-to-round
+   mapping. Physical slot or parity alone is insufficient: both repeat. Free
+   slot release relations must not be mistaken for same-round data readiness.
+3. Check that the candidate fills the corresponding missing boundary coordinate:
+   QK(0) or PV(N-1), without duplicate ownership. P2 first_active/last_active
+   markers help check execution boundaries but do not alone identify the logical
+   stage. Do not assign every once event to round zero.
+4. Use the matched tile anchors and existing definition/use and issue relations
+   to delimit the associated boundary computation. Preserve unrelated
+   initialization, normalization and stores as one-time operations. Do not
+   greedily match all operations with equal buffer signatures across the role.
+5. Produce an explicit table containing original event, actor, source position,
+   canonical stage, coordinate mapping, boundary classification and referenced
+   P2 relations. Apply the approved uniform-body approximation only after this
+   ownership table is established. Retain the differences between first-round
+   specialized arithmetic and the regular body in the workload/report ledger.
+
+Ambiguous association is a local conversion finding, not a fabricated stage
+mapping or a new kernel-wide semantic refusal. Test the mapping with unrelated
+prefix/suffix operations, final normalization sharing buffer/op signatures,
+multiple consumer actors, and repeated slot/parity values. Verification must
+check mapped event identities and coordinates, not just report completion.
+
+## GEMM comparison with the legacy example (diagnosis only)
+
+The user requested comparison before further production changes. Experiments
+below modify detached Program copies only. No production binding, dependency or
+solver policy was changed. `tools/compare_gemm_binding.py` reproduces the checks.
+
+Both routes use TileSight `75428c41b7a1127497151a3db4316a1223d342cf`, H200 SXM
+microbenchmark parameters, and identical example configuration and kernel files.
+The kernel source-file SHA-256 is
+`534c696e3362865468041fd8a623f1866e87b3100d11e3c570212420eedd3927`.
+The original legacy estimate, 1399.525955 us, uses two resident CTAs; its
+single-residency result is the appropriate comparison for the staged route.
+
+| Experiment | Kernel time (us) | Main II (us) | Search complete |
+| --- | ---: | ---: | --- |
+| Legacy, residency one | 1765.156983 | 0.419202823 | Yes |
+| Staged, residency one | 2990.919558 | 0.720775289 | No |
+| Staged: zero the eight integer control costs/resources; preserve nodes and dependencies | 1764.870114 | 0.419115710 | Yes |
+| Staged: reverse launch axes only | 2990.919560 | 0.720775289 | No |
+| Staged: contract zero-duration endpoints only | 2990.919558 | 0.720775289 | No |
+| Staged: scale integer work to 0.001, retain CUDA resource participation, reverse launch axes | 2977.503481 | 0.717499879 | No |
+
+Sixteen extra topology proposals and a separate increase from beam width 64 / 120
+orders per resource to 128 / 240 did not improve the full-cost result. These are
+diagnostic experiments, not recommendations to alter default search settings.
+
+### Confirmed launch-coordinate defect
+
+Official `KernelBuilder.work_axes` reverses the input CUDA grid because the public
+contract places the fastest axis last. The new common Launch binder passes
+`blockIdx.x, blockIdx.y, blockIdx.z` directly. As a result, the A/B cache reuse
+patterns are exchanged. Reversing axes in the experiment restores their intended
+roles, while barely changing total time in this symmetric example. It is a
+genuine common binding defect, but does not explain the large latency difference.
+
+### Explicit relations versus resource scheduling
+
+The checked macro-operation relations agree: A/B completion gates GEMM, A starts
+before B starts, GEMM recurrence has distance one, and shared-slot reuse has
+distance three. No distance-one/two GEMM-completion gate was found on the next
+producer load. Tensor work, TMA byte counts and tensor service time also agree.
+
+However, the staged body introduces eight integer CUDA operations (slot/phase
+and counter arithmetic) that the old tile-level body did not cost. Their impact
+is not explained by their own small arithmetic time: reducing that time by a
+factor of 1000 leaves most of the discrepancy. Nor does removing zero-duration
+endpoints fix it.
+
+The captured backend witness confirms all 30 phase window offsets are zero.
+Its CUDA cyclic order returns from the consumer's final increment to the next
+producer's slot computation with distance one. Together with the TMA and GEMM
+paths, this creates a resource cycle spanning almost the entire computation.
+In the actual witness its delay is:
+
+`0.249599485 + 0.169516225 + 0.298380890 + 3 * 0.001092896 = 0.720775288 us`.
+
+These terms are A service before B, B completion, GEMM completion, and three
+integer service intervals. The sum matches the selected II. The loop-closing
+edge comes from CUDA resource arbitration, not a newly inferred data/barrier
+edge directly serializing producer and consumer.
+
+For zero-offset users of one resource, a positive-delay same-round path
+`a(k) -> b(k)` forces every feasible cyclic resource order to place a before b.
+The return path then reaches `a(k+1)`, giving a lower bound from that whole path,
+even as the control arithmetic tends to zero. Thus incomplete search is not, by
+itself, an adequate explanation or remedy. The control-cost abstraction and its
+resource-window representation require discussion before changing production.
+
+The zero-cost result is only 0.0163% below the old single-residency result, but
+this is evidence about the checked core constraints, not proof that the full
+new binding is correct. It does not excuse the axis defect or resolve the
+control-resource representation. Independent review confirmed these limits.
+
+Raw comparisons are preserved under `ws-timing-20261102-r30/comparison` and
+`ws-timing-20261102-r31/comparison` on tileops-jp; the latter also contains
+`resource-witness.json`. Changes remain diagnostic pending discussion.
+
+### Open question: cross-actor resource-window placement (2026-11-02)
+
+The explicit dependency table does not contain `op_28 -> op_38, distance=1`.
+TileSight `_resource_constraints` generates it as the CUDA resource order's
+last-to-first edge. The current common binder supplies empty actor sequences
+and no resource orders, so all backend window offsets default to zero.
+The operations use independent producer/consumer counters; this is resource
+arbitration, not inferred value flow between those counters.
+
+An isolated fixed-order test retains all phase latencies and explicit dependency
+values: reducing CUDA service to 0.001 gives II 0.718591682 us (baseline
+0.720775289 us); removing only the generated CUDA return edge gives
+0.419115710 us. This establishes that edge's effect, not permission to remove
+resource exclusion. The earlier zero-cost Sync experiment preserved explicit
+dependency endpoints/distances, but removed CUDA participation and hence the
+generated resource edges; it did not preserve the full scheduling constraints.
+
+Next test: use public Program/Pipeline ResourceOrder sequences with explicit
+window offsets, keeping all work, timings, explicit dependencies and resources.
+Hold the captured resource order fixed, compare zero placement with producer
+offsets 1 and 2 versus consumer offset 0, and call public analyze. These are
+manual experimental placements for the three-slot GEMM, not an automatic rule
+or a production fix. Validate the returned resource occupancy and dependency
+constraints and record failure if any placement is infeasible. Do not equate
+a fixed-order successful solve with globally optimal scheduling.
+
+### Experiment result and rejected integration direction
+
+The public Program/analyze experiment (`tools/compare_gemm_windows.py`, remote
+`ws-timing-20261102-r36/window-comparison`) retained all operation costs, explicit
+dependencies and resource reservations. Uniform producer offsets 1/2 reduced
+II to 0.553444856 us, but did not recover the old result. An operation-level
+window placing the consumer's previous increment before its current preparation,
+with an explicit CUDA resource order, produced II 0.419115710 us and kernel time
+1764.975032 us. The returned witness passed dependency and resource-overlap
+checks. This establishes a better feasible schedule under the current model;
+it does not establish global optimality or a general construction method.
+
+The user rejected manually tuned windows as an integration strategy. Do not
+promote this placement or search for kernel-specific tuned constants in the
+frontend. The experiment is diagnostic only; production binding is unchanged.
+Empty window inputs must not automatically be classified as missing wiring:
+the frontend must provide program semantics, whereas freely selectable schedule
+placement belongs to the scheduler. The remaining open question is whether
+TileSight can derive/search such cross-iteration resource interleavings from
+the supplied dependencies and capacities, or whether the backend currently
+requires a fixed window and needs a general capability extension. No automatic
+window algorithm or backend modification has been approved by this experiment.
+
+### Accepted interim abstraction: dependency-only control arithmetic
+
+The user accepted ignoring the execution cost/resource reservation of pure
+bookkeeping arithmetic while preserving its explicit dependencies. This is
+not permission to ignore all operations other than copy/GEMM. Numeric tensor
+computation, including softmax, elementwise arithmetic, reduction and SFU work,
+must remain costed. Actor/participant information remains available during
+dependency construction. Do not remove resource edges from the solver or split
+the shared CUDA capacity into independent per-actor capacities.
+
+The checked GEMM body has eight relevant scalar events: each role computes
+`gi % 3`, `gi % 6`, the resulting `// 3`, and `gi + 1`. These correspond to the
+source slot, phase and loop-counter bookkeeping. The current diagnostic IDs
+are producer 38/40/2/8 and consumer 17/19/20/28; IDs and kernel names must not
+become production classification rules. Existing slot-selector projection
+does not yet classify this entire backward slice. General classification
+must follow value uses, distinguish control/address/protocol uses from numeric
+data uses, and keep mixed-use or unclassified arithmetic costed. The approved
+policy is implemented below; the manual window experiment remains diagnostic only.
+
+### Implemented control-cost policy (2026-11-02)
+
+`workload/control_costs.py` consumes the existing query index and marks pure
+integer bookkeeping with `cost_policy=dependency_only_integer_bookkeeping`.
+It follows definition identities, alias bindings and loop alternatives with
+finite graph closure. Address, structural condition, loop-bound and known
+protocol-parameter demands are separate from numeric/unknown value demands.
+Mixed uses, unclassified calls, pointer/view escapes and tensor-derived
+arithmetic remain costed. Structural join conditions do not become numeric
+operands merely because the selected arm writes tensor data; their unknown
+data origins still propagate to the joined value. Numeric Select remains a
+value expression with ordinary value operands.
+
+The workload quantities remain intact. The common Program binder alone maps
+marked operations to public `Sync(Timing(0.))`, with no resource reservations.
+Operation IDs, actors and explicit dependency endpoints/events/distances are
+preserved. The report retains both the source cost-policy attribute and a
+binding assumption. No backend resource constraint or window is patched.
+
+Native verification: `ws-timing-20261102-r43` on tileops-jp, backend revision
+`75428c41b7a1127497151a3db4316a1223d342cf`. The 78 selected tests passed,
+including mixed numeric use, data-dependent predicates, definition identity,
+selected condition heads, bitwise phase arithmetic and view/pointer escapes.
+Independent code review passed after fixing the two mixed-use counterexamples.
+
+Four-example results at residency 1:
+
+- GEMM: 2990.919558 us before the policy, 1764.800168 us after; the previous
+  legacy comparison was 1765.156983 us. Eight loop-body control arithmetic
+  events and two pure thread-condition comparisons are now zero cost.
+- GELU: unchanged at 126.703204 us; Sum: unchanged at 43.635394 us.
+- GQA: unchanged pending role-window alignment; no claim of timing completion.
+
+`control-verification.json` in that remote run records the table comparison.
+All scheduling fields, accesses, quantities and explicit dependencies match
+after excluding the deliberate cost-policy attribute. Unmarked public
+primitives compare equal; marked primitives retain IDs/actors and use zero
+timing. Report run identities, unordered inventory order and the embedded
+projection ledger prevent byte-for-byte report equality and are not semantic
+regressions. The shared-event workload ownership issues are still separate.
