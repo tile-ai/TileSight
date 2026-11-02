@@ -62,4 +62,6 @@ def analyze_ws_scope(prepared_scope):
                                              for name, status in result.stages))
     if not result.diagnostics and not prepared_scope.diagnostics:
         result=replace(result,backend_readiness='ready_for_ws_projection')
+    from .export_domains import export_event_domains
+    result=replace(result,event_domains=export_event_domains(events,{r.loop_ref:r for r in rounds}))
     return result

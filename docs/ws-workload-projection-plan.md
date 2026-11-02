@@ -1,6 +1,6 @@
 # WS workload projection
 
-Status: checkpoint 1 implemented, independently reviewed and validated.
+Status: checkpoints 1 and 2A implemented, independently reviewed and validated.
 Performance-template and timing projection remain pending. Protocol baseline: `c84ccb1`.
 
 ## Checkpoint 1: source-operation workload ledger
@@ -92,6 +92,107 @@ WS event/flip projection then translates the solved P2 maps into backend pipelin
 events and dependencies, preserving source workload ownership. P3 assembles the
 result as a pipeline loop. Final timing, HTML and Perfetto checks are a separate
 acceptance checkpoint; a complete workload ledger alone does not establish them.
+
+### Checkpoint 2: backend representation boundary
+
+The pinned public backend (`75428c41b7a1127497151a3db4316a1223d342cf`)
+accepts a fixed operation inventory and fixed-distance dependencies in each
+`Pipeline`. A `Loop` repeats that inventory an integer number of times. Its
+prologue and epilogue are separately composed regions; they do not expose an
+arbitrary dependency from a one-time event to a selected body occurrence.
+
+P2 already provides the required semantic relations. The remaining adapter must
+translate their representation, not recompute issue order, barrier credits,
+memory dependencies or source workload. Establish an explicit mapping table with:
+
+- source endpoint and independent thread-event identity;
+- owning source-work row, including zero-work and external references;
+- original role-loop coordinate or barrier-generation coordinate;
+- finite validity domain and original start/done endpoint;
+- target operation, target iteration coordinate and resulting edge distance;
+- workload allocation and any explicitly recorded approximation.
+
+Barrier generations are not kernel iterations. For example, the main GEMM
+report contains a contribution map from source rounds `0 + 3*j` to generations
+`j`. Copying the generation number as a loop coordinate would change its physical
+slot reuse distance. Likewise, GQA contains producer work over 64 rounds and
+consumer bodies over rounds 1 through 63, plus finite startup and final PV work.
+These domains cannot be silently padded or repeated to match one loop extent.
+
+Inspect and validate the mapping before changing P3's WS boundary. A finite
+dependency must not be silently widened to every iteration. Grouping all role
+prefixes, bodies and suffixes into three global sequences is not an exact
+encoding: it may remove valid overlap between roles. A representative task may
+reuse the accepted per-operation means only after its event inventory and
+entry/drain correspondence have been established. The previous checkpoints
+define the averaging arithmetic, not this representative's selection rule.
+
+The first adapter acceptance should compare projected finite event instances
+against the existing P2 relations for GEMM and GQA, without invoking the legacy
+parser. Check edge endpoints and distances, one-time work counts, independent
+thread-event ownership, and unchanged barrier counters. A backend representation
+limit is reported as a projection issue, not a new rejection in P1 or P2.
+
+#### Checkpoint 2A: finite mapping reference
+
+The reviewed first implementation publishes P2's existing occurrence domains
+and builds a bounded finite mapping as a validation reference. This does not
+select full expansion as the production performance template. It does not change
+P3 or assign timing costs. New code is grouped under `semantics/ws_projection/`:
+`contracts.py`, `finite.py` and `reporting.py`.
+
+P2 exports one `EventDomain` per independent thread event, distinguishing
+resolved, empty, inactive and unresolved states. Export uses P2's existing
+occurrence policy; the adapter only consumes the resulting integer Series.
+Possible masked-read assumptions remain relation-domain assumptions and never
+become workload invocation counts. Original P2 findings and readiness are not
+rewritten by this validation adapter.
+
+Build all instances before edges, including isolated operations and closed
+barrier generations with no wait. Flip inventory comes from the generation
+solver's `closed_generations`, not from existing edges. Initial satisfaction
+records never create a negative generation. External source ownership and
+independent thread identities remain explicit; shared source work is referenced,
+not allocated or duplicated at this checkpoint.
+
+Ordinary relations map `k` to `k + distance`; mapped relations zip equal-length
+coordinate Series, including constant (`step=0`) source coordinates. Boundary
+anchors select the first or last coordinate in the complete active-domain union.
+Evaluate separate validity clauses separately and then union their pairs; do
+not cross-combine guards. Edge deduplication includes both instance identities
+and both start/done endpoint kinds and retains relation provenance.
+
+Unknown domains remain local requirements. A mapped coordinate outside a known
+domain is a contract inconsistency, not an invitation to fabricate a node.
+Exceeding the finite materialization budget discards the partial prefix and
+reports an incomplete projection. The finite event graph also checks cycles,
+identifying flip start and done as the same zero-cost event. Validation compares
+GEMM/GQA inventory and edges against the independent finite reference in
+`tests/test_ws_example_protocols.py`, then exports standalone reports with
+`tools/validate_ws_finite_mapping.py`.
+
+The report distinguishes projection completeness from upstream dependency
+completeness. P1/P2 findings and P2 readiness remain present even when every known
+edge was mapped or a materialization budget was exceeded. A complete known
+subgraph cannot conceal missing upstream dependencies.
+
+Checkpoint 2A validation (2026-11-02), native revision
+`/data/home/ang.gao/development/ws-finite-projection-20261102-r2/`:
+
+| Example | Thread-event instances | Flip instances | Dependency edges | Relation families | Projection findings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GEMM | 6,670 | 256 | 11,138 | 190 | 0 |
+| GQA | 5,370 | 385 | 16,008 | 762 | 0 |
+
+All 302 focused tests passed, including exact equality with the independent
+finite event/edge reference for both examples. The ordinary example latency
+baseline remains unchanged. `finite-mapping/` contains the full mapping tables
+and summaries. These are validation graphs; no timing costs are assigned and
+neither WS example is claimed to have completed Program/analyze integration.
+
+```sh
+python -m tools.validate_ws_finite_mapping --output-dir reports/ws-finite-mapping
+```
 
 ## Validation and review
 

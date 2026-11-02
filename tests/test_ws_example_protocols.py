@@ -79,3 +79,21 @@ def test_real_WS_event_graph_is_acyclic_and_preserves_reuse(name,flip_count,reus
                 if source_domain[0]<128 and target_domain[0]>=256 or name=='gemm' and source_domain[0]>=128 and target_domain[0]<128:
                     actual.add(target[1]-source[1])
     assert actual==reuse_distances
+    # The adapter consumes published domains, never the parser used by this
+    # independent finite reference above. Compare full endpoint identities.
+    from tilesight_for_tilelang.semantics.ws_projection import build_finite_mapping
+    with patch('tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.domains.occurrences',
+               side_effect=AssertionError('adapter invoked P2 parser')):
+        projected=build_finite_mapping(plan)
+    assert projected.status=='complete',(projected.issues,[r for r in projected.relations if r.issues])
+    ids={i.instance_id:(i.event_ref,i.coordinate) for i in projected.instances}
+    expected_inventory={(identity,k) for identity,coords in active.items() for k in coords}
+    for generation in plan.barrier_result.generations:
+        if generation.plan_id in flips:
+            s=generation.closed_generations
+            expected_inventory.update((generation.plan_id,s.first+s.step*i) for i in range(s.count))
+    assert set(ids.values())==expected_inventory
+    expected_edges={(a,ae,b,be) for (a,ae),targets in graph.items() for b,be in targets
+                    if not (a==b and ae=='start' and be=='done')}
+    assert {(ids[e.source],e.source_event,ids[e.target],e.target_event)
+            for e in projected.edges}==expected_edges

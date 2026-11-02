@@ -116,6 +116,7 @@ class WSDependencyPlan:
     barrier_result: object = field(default=None, compare=False, repr=False)
     assumptions: tuple = ()
     persistent_normalization: object = field(default=None, compare=False, repr=False)
+    event_domains: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -146,3 +147,13 @@ class BarrierFlip:
     protocol: str
     zero_work: bool = True
     event_semantics: str = 'start_equals_done; all_arrivals_and_transactions_complete'
+
+
+@dataclass(frozen=True)
+class EventDomain:
+    event_id: str
+    loop_ref: str | None
+    coordinates: tuple = ()
+    status: str = 'unresolved'  # resolved | empty | inactive | unresolved
+    assumptions: tuple = ()
+    issues: tuple = ()
