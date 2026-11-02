@@ -37,5 +37,5 @@ def validate_table(table, *, require_work=True):
                 raise ValueError('dependency endpoint outside pipeline')
             if edge.source_event not in ('start', 'done') or edge.target_event not in ('start', 'done'):
                 raise ValueError('invalid event kind')
-            if type(edge.distance) is not int or edge.distance < 0:
+            if type(edge.distance) is not int:
                 raise ValueError('invalid dependency distance')

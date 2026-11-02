@@ -2,6 +2,7 @@
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
     ProgramTable, Region, Pipeline, Operation, Dependency as D)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.events import normalize_table_events
+from conftest import needs_tilelang
 
 
 def table(edges, instantaneous=False):
@@ -34,3 +35,31 @@ def test_instantaneous_event_has_no_separate_completion_cost_or_identity():
     normalized = normalize_table_events(table((D('a','done','b','done',1),),True))
     assert len(normalized.operations)==2
     assert normalized.pipelines[0].dependencies==(D('a','done','b','start',1),)
+
+
+def test_signed_done_target_survives_normalization_and_serialization():
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.validation import validate_table
+    original = table((D('a','done','b','done',-1), D('b','done','a','start',2)))
+    normalized = normalize_table_events(original)
+    validate_table(normalized)
+    assert D('a','done','b:completion','start',-1) in normalized.pipelines[0].dependencies
+    assert ProgramTable.from_payload(normalized.payload()) == normalized
+
+
+@needs_tilelang
+def test_native_signed_edges_reach_periodic_lowering_unchanged():
+    from tilesight_for_tilelang.backend import load
+    from tilesight_for_tilelang.semantics.program_binding import bind_regions
+    from tilesight.modeling.ir import Timing
+    from tilesight.modeling.program.lowering import lower_launch
+    from tilesight.modeling.lowering import lower_periodic
+    sight = load().sight
+    original = table((D('a','done','b','start',-1), D('b','done','a','start',2)))
+    operations = {i:sight.Sync(i, actor=i, timing=Timing(1e-9)) for i in ('a','b')}
+    result = bind_regions(original, sight, operations)
+    assert result.status == 'bound'
+    launch = sight.Launch(name='main', work_axes=(sight.WorkAxis('block',1),),
+                          threads=32, body=result.body, residency=1)
+    lowered = lower_launch(launch, 'default', sight.WorkGroup(), sight.Options())
+    dag = lower_periodic(lowered.kernel, result.body.loop_id)
+    assert sorted(e.iteration_distance for e in dag.dependencies) == [-1, 2]

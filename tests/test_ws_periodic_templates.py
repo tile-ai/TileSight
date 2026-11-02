@@ -94,7 +94,7 @@ def test_singleton_cannot_establish_generation_axis_and_other_contributors_survi
     assert len(result.projected_relations) == 3
     extra = result.projected_relations[-1]
     assert extra.source == 'other' and extra.source_event == 'start' and extra.distance == -1
-    assert extra.issues == (('negative_distance_requires_retiming',),)
+    assert not extra.issues
 
 
 def test_different_role_starts_are_preserved_without_equal_extent_assumption():

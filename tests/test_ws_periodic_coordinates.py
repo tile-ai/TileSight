@@ -62,13 +62,13 @@ def test_missing_mapping_or_incompatible_lattice_is_preserved(maps, expected):
     assert p.original_domains == (('generation', Series(1, 1, 4)), ('producer', Series(1, 1, 4)))
 
 
-def test_nonuniform_and_negative_distances_are_not_guessed():
+def test_nonuniform_distance_is_unresolved_and_signed_distance_is_preserved():
     maps = {a: CoordinateMap(a, 'ws') for a in ('generation', 'producer')}
     varying = project_relation(relation(Series(0, 1, 4), Series(0, 2, 4)), maps, relation_ref='v')
     assert varying.issues == (('relative_distance_varies',),)
     backwards = project_relation(relation(Series(2, 1, 4), Series(1, 1, 4)), maps, relation_ref='b')
     assert backwards.distance == -1
-    assert backwards.issues == (('negative_distance_requires_retiming',),)
+    assert backwards.kind == 'periodic' and not backwards.issues
 
 
 def test_empty_and_singleton_domains_do_not_invent_occurrences():

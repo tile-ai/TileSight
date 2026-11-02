@@ -95,8 +95,8 @@ def rebase_domain(axis, values, maps):
 def project_relation(relation, maps, *, relation_ref):
     """Preserve a paired P2 family and expose its relative logical-round offset.
 
-Negative distance is retained, with a retiming requirement. It is never silently
-changed to zero/one or passed to the public nonnegative-distance interface.
+Signed distances are preserved. The backend checks causality of the complete
+periodic graph; the sign of one edge alone is not an admission criterion.
 """
     source, a = rebase_domain(relation.source_loop, relation.source_coordinates, maps)
     target, b = rebase_domain(relation.target_loop, relation.target_coordinates, maps)
@@ -118,8 +118,6 @@ changed to zero/one or passed to the public nonnegative-distance interface.
         else:
             kind = 'periodic' if source.coordinates.count > 1 else 'point'
             distance = target.coordinates.first - source.coordinates.first
-            if distance < 0:
-                issues += (('negative_distance_requires_retiming',),)
     return ProjectedRelation(relation_ref, relation.source, relation.source_event,
         relation.target, relation.target_event, source, target, kind, distance,
         relation.reason, issues,

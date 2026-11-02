@@ -60,7 +60,9 @@ main-loop trip count.
    multi-contributor rendezvous into a choice of one contributor.
 3. Normalize phase/parity-split coordinate maps algebraically. Equal source and
    target strides yield a constant relative distance; retain finite activation
-   ranges and one-time endpoints separately. Do not replace all distances by zero.
+   ranges and one-time endpoints separately. Preserve signed distances; the
+   backend checks causality of the complete graph, not the sign of an individual
+   relation. Do not replace all distances by zero.
 4. Fold slot variants or peeled/drained operations only through an explicit
    equivalence mapping that preserves actor, work, operands and event relations.
    Matching operation names or equal costs alone is insufficient. Refer to the
@@ -108,7 +110,7 @@ consumes a published P2 mapped relation and explicit exact affine axis mappings,
 returning logical coordinate domains and a relative distance where defined.
 This component does not select mappings, fold operation templates, or emit public
 Dependencies. A single observed point is not labeled periodic. Zero-stride paired
-maps remain degenerate; negative distances require explicit retiming. Original
+maps remain degenerate; signed distances are retained. Original
 axes and progressions are retained even when conversion is unresolved.
 
 Independent code review passed; 12 focused tests cover three-slot reuse, GQA
@@ -251,6 +253,42 @@ operation variant mapping, one-time event placement, and conversion of finite
 validity domains into backend periodic constraints. Successful symbolic
 construction does not clear these pending implementation steps. Ordinary
 Pipeline/Loop inputs retain their original trip counts and cross-round edges.
+
+## Public-contract audit after output unification
+
+Commit `f97bb9d` unified the P2 output and retired the source-specific P3 intake.
+It did not construct the WS periodic body. The following audit used the pinned
+TileSight checkout `75428c41b7a1127497151a3db4316a1223d342cf`.
+
+- `program/contract.py::Dependency` accepts signed integer distances. The
+  projection and detached ProgramTable now preserve them. Completion-marker
+  normalization also preserves negative distances. Forty native focused tests
+  passed, including a two-operation recurrence with distances -1 and 2 passed
+  through public Program lowering to the periodic graph.
+- `Actor.sequence` supports operation window offsets. The current common binder
+  supplies an empty sequence. A future window mapping must carry the already
+  established actor issue order; populating sequence from arbitrary inventory
+  order would introduce new constraints. This field is not implemented yet.
+- Every operation in a public periodic Pipeline repeats each round. Its public
+  contract has no per-operation finite activation domain. Loop prologue and
+  epilogue are serial regions, not attachment points for cross-region event
+  dependencies. This distinction matters for genuinely one-time work.
+
+The saved native example products at `ws-timing-20261102-r23/examples` were
+inspected without re-running their parsers. GEMM has 18 multi-member candidate
+families; nine have disjoint dense coverage. Coverage alone does not certify
+operand equivalence. Its one-time inventory includes accumulator initialization
+and final read/conversion/store. GQA has no multi-member families under the
+current same-source grouping: peeled and drained operations require explicit
+cross-source equivalence mapping. Its one-time inventory also includes two TMA
+copies and four WGMMA operations; this inventory must be separated into recurring
+boundary instances and genuinely one-time operations before placement.
+
+The remaining implementation order is operation mapping, relation-domain
+projection, numeric binding, and then common Program/analyze execution. Do not
+interpret the signed-distance repair as completed WS timing. Do not silently
+serialize actor-local initialization with all actors' first iterations to make
+the remaining boundary records fit the API.
 
 `tools/validate_ws_default_entry.py` exercises the production staged path with
 both finite mapping and finite-reference timing replaced by exceptions. It
