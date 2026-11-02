@@ -10,12 +10,13 @@ from dataclasses import replace
 POLICY = 'dependency_only_integer_bookkeeping'
 
 
-def classify_control_costs(structure, local_work):
+def classify_control_costs(structure, local_work, *, eligible_source_ids):
     from tilelang import tvm
     from ..expression_index import expression_children, private_cell
     from ..operations import ADDRESS_CALLS, TILE_FAMILIES, _SYNC_CALLS, _op_name
     from ..call_descriptions import CALL_DESCRIPTIONS
     from ..structure_pass import walk_structure
+    from ..value_binding import operation_identity
     t = tvm.tirx
     index = structure.queries.index
     uses = {u.use_id: u for u in index.uses}
@@ -152,7 +153,8 @@ def classify_control_costs(structure, local_work):
         use = by_source.get((op.source, 'value'))
         key = (use.use_id, op.expression_path[1:]) if use is not None and op.expression_path[:1] == ('value',) else None
         expr = expressions.get(key)
-        eligible = (op.family == 'scalar' and expr is not None and arithmetic_expression(expr)
+        eligible = (operation_identity(op) in eligible_source_ids
+                    and op.family == 'scalar' and expr is not None and arithmetic_expression(expr)
                     and key in control_slice and key not in numeric_slice and key not in tainted)
         result.append(replace(op, attributes=op.attributes + (('cost_policy', POLICY),)) if eligible else op)
     return replace(local_work, operations=tuple(result))

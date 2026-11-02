@@ -620,3 +620,19 @@ primitives compare equal; marked primitives retain IDs/actors and use zero
 timing. Report run identities, unordered inventory order and the embedded
 projection ledger prevent byte-for-byte report equality and are not semantic
 regressions. The shared-event workload ownership issues are still separate.
+
+### Scope correction: WS only
+
+The user clarified that this interim cost abstraction applies only inside WS.
+The initial implementation in `24d6b5a` classified the common workload path;
+unchanged GELU/Sum results alone did not establish the intended scope boundary.
+The production entry now supplies only the existing WS ownership inventory
+(role operations and common operations) as eligible source IDs. Without WS,
+classification is not invoked. Full definition-use tracing remains available
+to detect mixed numeric uses, but ordinary operations cannot receive the mark.
+The common backend binder remains shared; there is no WS-specific API route.
+
+Native run `ws-timing-20261102-r44`: 26 focused tests passed, including an
+ordinary-structure counterexample with otherwise eligible control arithmetic.
+Independent scope review passed. All four example statuses and timings match
+r43 exactly, including GEMM 1764.800168 us and the existing GQA pending status.

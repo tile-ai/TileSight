@@ -18,7 +18,25 @@ def classify(body, selected=False):
         from tilesight_for_tilelang.semantics.branch_selection import select_branches
         structure = select_branches(structure)
     local = extract_operation_work(structure)
-    return local, classify_control_costs(structure, local)
+    from tilesight_for_tilelang.semantics.value_binding import operation_identity
+    return local, classify_control_costs(structure, local,
+        eligible_source_ids=frozenset(operation_identity(o) for o in local.operations))
+
+
+def test_ordinary_structure_does_not_enable_ws_cost_policy():
+    from tilelang import tvm
+    from tilesight_for_tilelang.semantics.structure_pass import analyze_structure
+    from tilesight_for_tilelang.semantics.workload.operations import extract_operation_work
+    from tilesight_for_tilelang.semantics.workload.binding import bind_source_work
+    t = tvm.tirx
+    k, v = t.Var('k', 'int32'), t.Var('v', 'int32')
+    out = t.decl_buffer((16,), 'int32', name='out')
+    body = t.For(k, 0, 8, t.ForKind.SERIAL, bind(v, k + 1, t.BufferStore(out, 7, [v])))
+    _, eligible = classify(body)
+    assert any(dict(o.attributes).get('cost_policy') for o in eligible.operations)
+    structure = analyze_structure(body)
+    bound = bind_source_work(structure, extract_operation_work(structure))
+    assert not any(dict(o.fact.attributes).get('cost_policy') for o in bound.operations)
 
 
 @pytest.mark.parametrize('numeric_use', [False, True])
