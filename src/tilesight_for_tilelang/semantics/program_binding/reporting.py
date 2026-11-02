@@ -21,6 +21,9 @@ def write_staged_bundle(profile, directory):
         writer = csv.writer(stream); writer.writerow(fields); writer.writerows(rows)
     estimate = payload['estimate']
     summary = f"Kernel latency: {estimate['kernel_body_s'] * 1e6:.6f} us; residency: 1 CTA/SM." if estimate else 'No complete latency result.'
+    if any(g['ii'] is not None and g['ii'].get('search_complete') is False
+           for region in payload['scheduling'] for g in region['groups']):
+        summary += ' Candidate schedule; search incomplete.'
     def dump(value):
         return '<pre>' + html.escape(json.dumps(value, indent=2)) + '</pre>'
     rendered = ''.join('<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in row) + '</tr>' for row in rows)
@@ -30,6 +33,7 @@ def write_staged_bundle(profile, directory):
     page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
     page += '<h2>Pass execution</h2>' + dump(payload['passes'])
+    page += '<h2>Periodic scheduling bounds and search status</h2>' + dump(payload['scheduling'])
     if payload.get('pipeline_output'):
         output = payload['pipeline_output']
         (target / 'pipeline-output.json').write_text(json.dumps(output, indent=2, allow_nan=False), encoding='utf-8')
@@ -58,7 +62,8 @@ def write_staged_bundle(profile, directory):
         page += '<h2>WS execution projection</h2><p><a href="ws-projection.json">Event mapping, workload allocation and completion endpoints</a></p>'
         page += dump([dict(scope_id=p['scope_id'], status=p['status'],
             representation=p['representation'], timing_projection=p['timing_projection'],
-            requirements=p['requirements'], summary=p['summary']) for p in payload['ws_projection']])
+            requirements=p['requirements'], summary=p['summary'],
+            projection_assumptions=p.get('projection_assumptions', [])) for p in payload['ws_projection']])
     page += '<h2>Unresolved fields and backend failures</h2>' + dump({'requirements':payload['requirements'], 'failure':payload['failure']})
     page += '<h2>Modeling assumptions</h2>' + dump(payload['assumptions'])
     page += '<h2>Final per-invocation quantities</h2><table><tr>' + ''.join('<th>'+f+'</th>' for f in fields) + '</tr>' + rendered + '</table>'
@@ -72,5 +77,7 @@ def write_staged_bundle(profile, directory):
         trace['adapter_program_table_digest'] = profile.table.digest
         trace['adapter_operation_ids'] = dict(profile.binding.operation_ids)
         trace['adapter_model_assumptions'] = payload['assumptions']
+        trace['adapter_projection_assumptions'] = [dict(scope_id=p['scope_id'],
+            assumptions=p.get('projection_assumptions', [])) for p in payload['ws_projection']]
         (target / 'trace.perfetto.json').write_text(json.dumps(trace), encoding='utf-8')
     return payload

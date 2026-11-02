@@ -36,7 +36,19 @@ class StagedProfile:
             'requirements': fact(self.binding.requirements) if self.binding else [],
             'assumptions': fact(self.binding.assumptions) if self.binding else [],
             'operation_ids': dict(self.binding.operation_ids or {}) if self.binding else {},
+            'scheduling': scheduling_summary(result),
             'estimate': {'kernel_body_s': launch.kernel_body_s, 'residency': 1} if launch else None}
+
+
+def scheduling_summary(result):
+    """Expose public solver bounds without duplicating the schedule witness."""
+    if result is None:
+        return []
+    return [dict(region=path, groups=[dict(work_group_id=g.work_group_id,
+        trip_count=g.trip_count, total_s=g.total_s, estimate_scope=g.estimate_scope,
+        ii={k:v for k,v in g.ii.to_dict().items() if k != 'witness'}
+        if g.ii is not None else None) for g in region.groups])
+        for path, region in result.regions.items()]
 
 
 def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',

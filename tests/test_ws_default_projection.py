@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from test_ws_periodic_templates import plan
 from tilesight_for_tilelang.semantics.ws_projection.timing import project_timing
+from tilesight_for_tilelang.semantics.ws_projection.periodic import PeriodicProduct
 
 
 def test_default_projection_never_calls_finite_reference_or_fabricates_loop_one():
@@ -16,14 +17,16 @@ def test_default_projection_never_calls_finite_reference_or_fabricates_loop_one(
         variable_quantities=False, multiplicity=(1,1)) for e in p.events)
     ledger = NS(scope_id=p.scope_id, rows=rows, external_references=(), status='complete')
     with patch('tilesight_for_tilelang.semantics.ws_projection.finite.build_finite_mapping', side_effect=AssertionError), \
-         patch('tilesight_for_tilelang.semantics.ws_projection.finite_reference.project_timing', side_effect=AssertionError):
+         patch('tilesight_for_tilelang.semantics.ws_projection.finite_reference.project_timing', side_effect=AssertionError), \
+         patch('tilesight_for_tilelang.semantics.ws_projection.periodic.project_periodic',
+               return_value=PeriodicProduct(requirements=(('test','incomplete_input'),))):
         result = project_timing(p, ledger, None, None)
     assert result.origin == 'ws_symbolic'
     assert result.pipeline is result.trip_count is result.coordinate_ref is None
     assert not result.operations and result.requirements
     assert result.report['summary']['finite_main_loop_materialized'] is False
     assert result.report['summary']['work_status'] == 'complete'
-    assert (p.scope_id, 'backend_periodic_template_not_constructed') in result.requirements
+    assert (p.scope_id, 'periodic_conversion_pending') in result.requirements
     assert result.report['normalized_relations']['families']
     assert result.report['symbolic_work']['events']
 
@@ -39,7 +42,9 @@ def test_output_consumes_attached_work_and_preserves_global_average_findings():
     original=bind_symbolic_work(p,ledger)
     p.workload_binding=NS(original=original,average=NS(enabled=True,status='partial',operations=(),
         issues=(('unmapped','prepared_work_identity_missing'),)),links=(),issues=())
-    with patch('tilesight_for_tilelang.semantics.ws_projection.timing.bind_symbolic_work',side_effect=AssertionError):
+    with patch('tilesight_for_tilelang.semantics.ws_projection.timing.bind_symbolic_work',side_effect=AssertionError), \
+         patch('tilesight_for_tilelang.semantics.ws_projection.periodic.project_periodic',
+               return_value=PeriodicProduct(requirements=(('test','incomplete_input'),))):
         result=project_timing(p,ledger,None,None)
     assert result.report['workload_binding']['average_issues']==[['unmapped','prepared_work_identity_missing']]
     assert result.report['workload_binding']['semantic_analysis']=='unchanged'

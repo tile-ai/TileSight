@@ -10,6 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--case', action='append', default=[])
+    parser.add_argument('--example', action='append', choices=('gemm', 'gqa', 'gelu', 'sum'))
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     from examples.run import request
@@ -26,7 +27,7 @@ def main():
         assert output['schema'] == 'tilesight-pipeline-output/v1'
         assert output['summary']['plan_count'] == len(output['plans'])
         assert 'P2-output' in payload['passes'] and 'P3-input' not in payload['passes']
-        assert all(p['representation'] == 'symbolic_ws_event_domains' and
+        assert all(p['representation'] in ('symbolic_ws_event_domains', 'periodic_ws_template') and
                    p['summary']['finite_main_loop_materialized'] is False for p in records)
         result = dict(status=payload['status'], failure=payload['failure'], estimate=payload['estimate'],
             ws_scopes=[dict(scope_id=p['scope_id'], summary=p['summary'],
@@ -44,12 +45,18 @@ def main():
                side_effect=AssertionError('default entry must not materialize WS main loops')), \
          patch('tilesight_for_tilelang.semantics.ws_projection.finite_reference.project_timing',
                side_effect=AssertionError('default entry must not use finite timing')):
-        for name in ('gemm', 'gqa', 'gelu', 'sum'):
+        for name in args.example or ('gemm', 'gqa', 'gelu', 'sum'):
             payload = record(name, profile_staged_request(request(name)))
             assert payload['failure'] is None, (name, payload['failure'])
-            if name in ('gemm', 'gqa'):
+            if name == 'gqa':
                 assert payload['status'] == 'pending' and payload['estimate'] is None
                 assert payload['ws_projection'] and payload['requirements']
+            elif name == 'gemm':
+                assert payload['status'] == 'complete'
+                assert payload['estimate']['kernel_body_s'] > 0
+                assert not payload['requirements']
+                assert all(p['timing_projection'] == 'allocated' for p in payload['ws_projection'])
+                assert (args.output_dir/name/'trace.perfetto.json').is_file()
             else:
                 baseline_us = {'gelu':126.7032036458077, 'sum':43.63539435386268}[name]
                 assert payload['status'] == 'complete'

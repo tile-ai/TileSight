@@ -57,7 +57,15 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
                 requirements.append((loop.loop_id, 'numeric_trip_count_missing'))
                 count = None
             coordinate = projection.coordinate_ref if loop.p2_scope_ref else 'loop:' + loop.source
-            return Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref=coordinate)
+            result = Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref=coordinate)
+            if loop.p2_scope_ref and (projection.prologue or projection.epilogue):
+                def once(p):
+                    return Region(p.pipeline_id + ':once', 'loop',
+                        (pipeline(p.pipeline_id, p.operations, p.dependencies, p.stages),), trip_count=1)
+                children = ((once(projection.prologue),) if projection.prologue else ()) + (result,) + (
+                    (once(projection.epilogue),) if projection.epilogue else ())
+                result = Region(node.region_id + ':regions', 'sequence', children)
+            return result
         return Region(node.region_id, 'deferred')
 
     root = walk(composition.root)

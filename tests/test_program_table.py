@@ -44,3 +44,22 @@ def test_digest_changes_with_work_or_dependencies():
     assert replace(table, operations=(Operation('a', 'a', 'actor', 'scalar', 'add', 'float32'),)).digest != table.digest
     p = table.pipelines[-1]
     assert replace(table, pipelines=table.pipelines[:-1] + (replace(p, stages=3),)).digest != table.digest
+
+
+def test_common_loop_boundaries_execute_once_and_do_not_change_body_count():
+    from tilesight_for_tilelang.semantics.model_facts import Pipeline, Dependency
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.validation import validate_table
+    c = product()
+    plan, = c.layout.pipeline_output.plans
+    pre = Pipeline('init', ('init_a','init_b'), (Dependency('init_a','done','init_b','start',0),))
+    post = Pipeline('finish', ('store',), ())
+    plan = replace(plan,prologue=pre,epilogue=post)
+    output = replace(c.layout.pipeline_output, plans=(plan,))
+    c = replace(c,layout=replace(c.layout,pipeline_output=output))
+    table = finalize_structure(c)
+    validate_table(table,require_work=False)
+    nested = table.root.children[1]
+    assert nested.kind=='sequence'
+    assert [r.trip_count for r in nested.children]==[1,3,1]
+    assert len({p.pipeline_id for p in table.pipelines})==5
+    assert ProgramTable.from_payload(table.payload())==table

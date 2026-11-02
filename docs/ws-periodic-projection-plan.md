@@ -1,7 +1,7 @@
 # WS periodic timing projection
 
-Status: the default staged WS entry now uses symbolic projection. Backend periodic
-template construction remains pending; WS timing has not passed acceptance.
+Status: compact GEMM conversion reaches the common backend. GQA window and
+boundary conversion remains pending; WS timing has not passed acceptance.
 This change must not introduce a second P3
 or Program/analyze implementation.
 
@@ -225,11 +225,13 @@ created per main-loop iteration. The exact relation-set checks from the prior
 checkpoint also passed unchanged. This validates quantity allocation, not
 execution-template equivalence or a new timing result.
 
-A source-level spot check distinguishes two GEMM families that must not be
+A source-level spot check distinguished two GEMM families that must not be
 conflated: the three slot-specific copies/GEMMs have disjoint modulo-three
 domains, whereas the three comparisons introduced by the static slot loop
-execute in every iteration. The latter must remain three operations even though
-they share a source site. GQA still requires explicit alignment of the peeled
+execute in every iteration. They are three distinct source evaluations even though
+they share a source site. The later dispatch projection described below excludes
+these identified control evaluations from tile timing; it does not merge them
+into one arithmetic operation. GQA still requires explicit alignment of the peeled
 QK and drained PV with body operations; one-time normalization/store costs must
 remain separately owned. Operation mappings remain pending after replacement
 of the default finite timing route.
@@ -309,3 +311,89 @@ coordinate axes; Shared Expert exposed unmapped axes and six workload partition
 issues. These are retained as projection diagnostics rather than triggering
 finite main-loop expansion. Persistent GQA checks were still running when
 this checkpoint was recorded.
+
+## Compact conversion checkpoint (2026-11-02)
+
+`ws_projection/periodic.py` consumes the existing event families, relation
+domains and numeric binding. It merges disjoint slot variants only when actor,
+operation semantics and storage facts agree. It binds the sum of their actual
+work divided by the retained trip count. Differing numeric quantities therefore
+do not determine dependency equivalence. Barrier flips retain all contributors;
+their folded domains and the domains of periodic edges are checked explicitly.
+
+`ws_projection/dispatch.py` contracts only comparison heads identified by P1's
+slot-selector records and the structure's condition-use identity. Contraction
+intersects the intermediate event coordinate domains before joining edges.
+This restores the previous tile-level dispatch abstraction: selector comparisons
+are control-only and are not charged as arithmetic work. Ordinary comparisons
+remain operations. The report preserves the excluded records and their edge
+projection audit.
+
+The common `PipelinePlan` carries optional one-time preparation and finalization
+pipelines. P3 assembles them with existing Sequence and Loop nodes, each executing
+once around the periodic body. This is an explicit sequential-boundary model;
+it does not claim cross-region overlap. There is no WS-specific Program binding.
+In particular, these fields do not authorize treating GQA's peeled QK or drained
+PV as unrelated globally sequential work.
+
+Native GEMM at `ws-timing-20261102-r26/compact/gemm` retains 128 body iterations,
+with 30 body operations and 79 event edges after common completion projection.
+The per-round matrix work is 2,097,152 FLOPs; the two TMA inputs each carry
+16,384 bytes. Preparation and finalization each execute once. The finite mapper
+is replaced with an exception in this validation run. JSON, HTML, CSV and Perfetto
+outputs are generated through the common route.
+
+The resulting 2,990.919558 microseconds is a candidate timing, **not an accuracy
+acceptance result**. The periodic search reports `search_complete=False`: its
+selected initiation interval is 0.720775289 microseconds, versus a resource lower
+bound of 0.339032450 and a recurrence lower bound of 0.300566681 microseconds.
+The public search status and bounds are now included in JSON and HTML reports.
+No WS-specific solver settings have been introduced.
+
+The initial implementation passed independent code review and 62 native focused
+tests. A subsequent regression test covers the actual split condition/domains
+structure used by selector heads. The resulting 63 native focused tests passed.
+Final four-example checks at `ws-timing-20261102-r27/examples` confirmed the
+GEMM result above, GQA pending without latency, and unchanged GELU/Sum results
+of 126.7032036458077 and 43.63539435386268 microseconds. Each analyzed table's
+digest matches the detached table reported to the user. These checks validate
+the current conversion scope, not complete WS coverage or timing accuracy.
+Incremental independent review passed with 26 focused tests. A detached-table
+reanalysis at `ws-timing-20261102-r28/reports` reproduced GEMM/GELU/Sum timing
+and verified the final report changes: the HTML summary flags incomplete search,
+the compact scheduling summary omits duplicate witnesses, and Perfetto metadata
+retains the projection assumptions.
+
+## GQA boundary conversion: remaining contract decision
+
+The existing P2 facts support this event-coordinate correspondence, separately
+for each consumer actor:
+
+| Source event | Logical coordinate |
+| --- | --- |
+| Producer K/V copy(k) | k, covering [0,64) |
+| Peeled QK | 0 |
+| Body QK(k) | k, covering [1,64) |
+| Body PV(k) | k-1, covering [0,63) |
+| Drained PV | 63 |
+
+This requires an event-specific mapping rather than one offset for an entire
+role axis. Existing P2 relations can then be rebased with
+`distance' = distance + target_offset - source_offset`. No protocol reanalysis
+or main-loop expansion is required. The mapping must retain actor issue order
+and window offsets: the backend uses windows when constructing resource-order
+edges, even when explicit P2 launch edges already retain the issue order.
+
+Independent source review also found that the old reroll was not lossless. It
+matched GEMM signatures, discarded the peeled/drained regions and increased the
+body count. The first softmax uses `logsum=ss`; subsequent iterations use
+`logsum*alpha+ss`, and include additional alpha-update operations. Those regions
+cannot all be declared operation-equivalent. A uniform-body approximation with
+explicit per-operation workload accounting is awaiting a contract decision.
+Until that decision and its implementation, GQA remains a pending conversion,
+with no reported complete latency.
+
+Matching must be bounded by the corresponding QK/PV anchors and existing
+definitions. In particular, the multiplication before drained PV must not be
+confused with final normalization after `alpha=1/logsum`. They have similar
+operation and buffer signatures but different definitions and placement.

@@ -19,10 +19,13 @@ class PipelinePlan:
     requirements: tuple = ()
     findings: object = None
     inherited_report: object = None
+    prologue: Pipeline | None = None
+    epilogue: Pipeline | None = None
 
     def __post_init__(self):
         if self.pipeline is None and (not self.requirements or self.trip_count is not None or
-                                     self.coordinate_ref is not None or self.operations):
+                                     self.coordinate_ref is not None or self.operations or
+                                     self.prologue is not None or self.epilogue is not None):
             raise ValueError('unprojected pipeline requires findings and no executable placeholders')
 
 
@@ -67,14 +70,18 @@ class PipelineOutput:
                 raise ValueError('pipeline source body owned more than once')
             owned.update(body)
             if plan.pipeline is not None:
-                pipeline = plan.pipeline
-                members = set(pipeline.operations)
-                if pipeline.pipeline_id in pipeline_ids or len(members) != len(pipeline.operations) or operation_ids & members:
-                    raise ValueError('duplicate pipeline or execution operation identity')
-                pipeline_ids.add(pipeline.pipeline_id)
-                operation_ids.update(members)
-                if any(e.source not in members or e.target not in members for e in pipeline.dependencies):
-                    raise ValueError('pipeline dependency endpoint missing')
+                members = set()
+                for pipeline in (plan.prologue, plan.pipeline, plan.epilogue):
+                    if pipeline is None:
+                        continue
+                    local = set(pipeline.operations)
+                    if pipeline.pipeline_id in pipeline_ids or len(local) != len(pipeline.operations) or operation_ids & local:
+                        raise ValueError('duplicate pipeline or execution operation identity')
+                    pipeline_ids.add(pipeline.pipeline_id)
+                    operation_ids.update(local)
+                    members.update(local)
+                    if any(e.source not in local or e.target not in local for e in pipeline.dependencies):
+                        raise ValueError('pipeline dependency endpoint missing')
                 bound = [o.instance_id for o in plan.operations]
                 if len(set(bound)) != len(bound) or not set(bound) <= members:
                     raise ValueError('duplicate or unowned bound operation')

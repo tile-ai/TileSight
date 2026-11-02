@@ -94,7 +94,9 @@ def assemble_pipeline_output(analysis, projections=()):
                 operations=projection.operations, external_instances=projection.external_instances,
                 requirements=projection.requirements, findings=projection.report,
                 inherited_report=dict(scope_id=scope.scope_id, findings=projection.requirements,
-                                      source_report=projection.report)))
+                                      source_report=projection.report),
+                prologue=getattr(projection, 'prologue', None),
+                epilogue=getattr(projection, 'epilogue', None)))
     represented = {p.boundary_ref for p in result}
     if any(n.kind == 'ws_scope' and n.node_id not in represented for n in nodes.values()):
         raise ValueError('WS source boundary missing from P2 output')

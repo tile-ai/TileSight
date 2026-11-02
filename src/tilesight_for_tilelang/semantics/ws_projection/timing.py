@@ -23,6 +23,8 @@ class TimingProjection:
     origin: str = 'ws_symbolic'
     trip_count: int | None = None
     coordinate_ref: str | None = None
+    prologue: object = None
+    epilogue: object = None
 
 
 def project_timing(plan, ledger, workload, execution):
@@ -44,17 +46,9 @@ def project_timing(plan, ledger, workload, execution):
     projected = tuple(project_relation(f.relation, coordinate_maps,
         relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i))
         for i, f in enumerate(normalized.families))
-    # Backend conversion diagnostics are distinct from P1/P2 semantic findings.
-    pending = [('backend_periodic_template_not_constructed', (plan.scope_id,))]
-    multiple = tuple(f.family_id for f in candidate.families if len(f.members) > 1)
-    if multiple:
-        pending.append(('operation_variant_mapping_pending', multiple))
-    once = tuple(e.event_ref for e in work.events if e.loop_ref is None and
-                 e.domain_status == 'resolved' and e.ownership == 'local')
-    if once:
-        pending.append(('one_time_event_placement_pending', once))
-    pending.append(('finite_validity_to_backend_constraints_pending',
-                    tuple(r.relation_ref for r in projected if r.kind != 'empty')))
+    from .periodic import project_periodic
+    product = project_periodic(plan,candidate,projected,work,workload,execution)
+    pending = [('periodic_conversion_pending', product.requirements)] if product.requirements else []
     inherited = []
     inherited.extend((plan.scope_id, 'P1_semantics_pending') for _ in plan.prepared.diagnostics)
     inherited.extend((plan.scope_id, 'P2_semantics_pending') for _ in plan.diagnostics)
@@ -72,6 +66,13 @@ def project_timing(plan, ledger, workload, execution):
         requirements=fact(requirements), backend_diagnostics=fact(pending),
         normalized_relations=fact(normalized), all_projected_relations=fact(projected),
         symbolic_work=fact(work), external_references=fact(ledger.external_references))
+    report['periodic_conversion'] = fact(product)
+    report['projection_assumptions'] = (
+        ['P1-identified slot dispatch is control-only; its comparison cost is excluded.']
+        if product.control_projection else []) + (
+        ['One-time preparation and finalization are sequential regions around the periodic body. '
+         'Cross-region overlap is not modeled.']
+        if product.prologue is not None or product.epilogue is not None else [])
     report['workload_binding'] = (None if binding is None else fact(dict(
         average_enabled=binding.average.enabled, average_status=binding.average.status,
         average_issues=binding.average.issues,
@@ -84,5 +85,11 @@ def project_timing(plan, ledger, workload, execution):
         all_relation_kinds=dict(Counter(r.kind for r in projected)),
         coordinate_issues=dict(Counter(x[0] for r in projected for x in r.issues)),
         finite_main_loop_materialized=False, backend_status='not_projected')
-    return TimingProjection(plan.scope_id, requirements=requirements, report=report,
-                            external_instances=ledger.external_references)
+    if not requirements:
+        report.update(status='complete',timing_projection='allocated',representation='periodic_ws_template')
+        report['summary']['backend_status']='projected'
+    return TimingProjection(plan.scope_id, pipeline=product.pipeline if not requirements else None,
+        operations=product.operations if not requirements else (),requirements=requirements,report=report,
+        external_instances=ledger.external_references,trip_count=product.trip_count if not requirements else None,
+        coordinate_ref=product.coordinate_ref if not requirements else None,
+        prologue=product.prologue if not requirements else None,epilogue=product.epilogue if not requirements else None)
