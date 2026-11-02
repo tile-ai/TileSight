@@ -636,3 +636,105 @@ Native run `ws-timing-20261102-r44`: 26 focused tests passed, including an
 ordinary-structure counterexample with otherwise eligible control arithmetic.
 Independent scope review passed. All four example statuses and timings match
 r43 exactly, including GEMM 1764.800168 us and the existing GQA pending status.
+
+### GQA continuation: general boundary-to-template alignment
+
+Do not implement the proposed raw interval-intersection shortcut. Source role
+intervals are not a proof that all boundary events can finish before/after the
+other actors' recurring work. Keep source scheduling coordinates distinct from
+the data-tile coordinate: GQA's body QK uses tile k while body PV uses tile k-1.
+The recurring relations already express this skew and must not be zeroed or
+shifted merely to equalize role loop minima.
+
+The next implementation belongs entirely in `ws_projection`, before the common
+PipelinePlan output. P3 and Program/analyze retain their single interfaces.
+
+1. Inventory recurring event families and boundary candidates by actor, existing
+   access facts, typed operation semantics, source placement and P2 relations.
+   Classify prologue/epilogue only after this association, not by global DFS order.
+2. Use ready/consume relations to anchor boundary tile invocations to a recurrent
+   family and an actual missing coordinate. Require agreement of operand storage,
+   geometry, dtype and operation flags; a repeated physical slot alone is not a
+   logical round. Preserve signed relative distances in source scheduling axes.
+3. Associate the surrounding boundary computations using their definition/use
+   links and ordering relative to those anchors. Distinguish drained accumulation
+   from subsequent output normalization even when both multiply the same buffers.
+   Unknown or ambiguous associations are reported with candidates and references.
+4. Construct the approved regular-body timing approximation. Preserve every
+   source invocation in a workload allocation ledger; average each operation's
+   actual total onto its template count. Do not silently discard first-round
+   special arithmetic, multiply totals again, or average protocol thresholds.
+5. Check every lifted relation and all remaining preparation/finalization edges.
+   A backward cross-region relation prevents sequential placement; it must not
+   be hidden by deleting the check. Report finite-boundary approximation separately
+   from genuine unresolved semantics. Do not unroll the main loop.
+
+Acceptance is event-level: QK(0), QK(1..N-1), PV(0..N-2), PV(N-1), P preparation
+and read/reuse relationships, both consumer actors, initial barrier contributions,
+and unmodified output normalization must be accounted for. Check quantity totals,
+all mapped relation distances, table/backend input, and only then latency. GEMM,
+GELU and Sum are regression controls; the current GQA diagnosis remains explicit
+until these checks pass. No kernel-name dispatch or manually tuned resource window.
+
+Plan-review refinements: keep `schedule_round` separate from `data_tile_round`;
+changing the former requires distance rebasing, changing the latter does not.
+RAW/definition uses identify boundary values; WAR/WAW/launch relations only
+validate ordering and must not grow the boundary computation's ownership slice.
+Retirement waits match by the retired operation, including the first QK wait(0)
+versus regular QK wait(1). Scalar matching must include expression operands and
+reaching value definitions, rather than `periodic.signature()` alone. One-time
+initialization and final normalization retain their own workload. The approved
+regular-body approximation must record shortened activation domains explicitly;
+it must not silently disable interval validation for all WS projections.
+
+### Boundary-coordinate association checkpoint
+
+`ws_projection/boundary_alignment.py` now consumes the existing P2 relation
+families and operation facts. Unequal role windows expose the association in
+`periodic_conversion.boundary_alignment`; this checkpoint does not yet produce
+a schedulable periodic body. `role_window_alignment_pending` remains visible.
+No workload, P2 dependency, P3 interface or backend resource window is changed.
+
+The GQA probe identifies both consumers' QK startup at source scheduling round
+0 / data round 0, and PV drain at source scheduling round 64 / data round 63.
+Together with the 63 recurring invocations, each tile family accounts for 64
+invocations. There are 42 coordinate/value/protocol association candidates.
+The first QK retirement wait(0) associates with the regular QK retirement
+wait(1) through the retired operation. Final normalization stays outside this
+candidate slice in the checked source. No kernel-name dispatch is used.
+
+Independent review corrections implemented in this checkpoint:
+
+- Recover local RAW reasons from the original P2 boundary/ordinary records;
+  the normalized `boundary` label alone does not identify value flow.
+- Preserve each expression path for each actor cell; do not overwrite shards.
+- Compose control-path coordinate pairs with their finite domain intersection.
+  Ready waits and tile operations retain their own scheduling coordinates.
+- Remove conflicting shared-wait associations from the confirmed map and retain
+  the alternatives in the report; do not silently replace one with another.
+- Exclude statically disjoint address ranges using offsets and strides, including
+  noninjective views. Symbolic region checks remain explicit `pending_checks`.
+- Use the retirement relation's coordinate offset for the associated wait.
+
+This checkpoint is **not** completion of GQA timing. Address-range overlap is
+not region equivalence; matching expression shape is not a proof of identical
+reaching definitions. In particular, symbolically indexed physical accesses
+still need their existing slot facts connected to this mapping. The two startup
+`logsum = ss` stores differ from the regular update expression and are retained
+as unmatched candidates. Arrival/release and flip mappings, finite activation
+domains, per-operation work allocation and all remaining cross-region edges
+still need to be consumed before enabling the periodic product. The current
+source-order slice protects the checked normalization example but does not
+claim to solve arbitrary moved normalization or multiple loop components.
+
+The current anchor inventory covers GEMM anchors and one adjacent peeled/drained
+round. Multiple peeled rounds and other anchor families are not claimed here.
+`tools/validate_ws_boundary_alignment.py` exports source/template identities,
+actors, expressions, both coordinates, relation evidence and pending checks;
+its assertions verify the coordinate checkpoint, not a latency result.
+
+Validation: native `ws-timing-20261102-r46`, 28 focused tests passed. Independent
+review accepted this report-only checkpoint. Four-example comparison against
+r44 passed: GEMM 1764.800168 us, GELU 126.703204 us and Sum 43.635394 us remain
+unchanged; GQA remains pending without execution failure. The native run retains
+`boundary-verification.json` and `examples/*/report.json` for inspection.

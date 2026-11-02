@@ -24,6 +24,7 @@ class PeriodicProduct:
     mapping: tuple = ()
     relation_audit: tuple = ()
     control_projection: tuple = ()
+    boundary_alignment: object = None
 
 
 def signature(op):
@@ -104,8 +105,14 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     if work.status != 'complete':
         return PeriodicProduct(requirements=(('source_work_binding_incomplete',),))
     bounds = {(integer(r.minimum),integer(r.extent)) for r in plan.rounds if r.activation != 'inactive'}
-    if len(bounds) != 1 or any(type(x) is not int for b in bounds for x in b):
+    if any(type(x) is not int for b in bounds for x in b):
         return PeriodicProduct(requirements=(('role_window_alignment_pending',),))
+    if len(bounds) != 1:
+        from .boundary_alignment import identify_boundaries
+        alignment = identify_boundaries(plan, projected, work,
+                                       bind_event_operations(plan, work, workload, execution))
+        return PeriodicProduct(requirements=(('role_window_alignment_pending',),),
+                               boundary_alignment=alignment)
     minimum, count = next(iter(bounds))
     if count <= 0:
         return PeriodicProduct(requirements=(('empty_periodic_scope',),))
