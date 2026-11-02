@@ -11,6 +11,12 @@ def ws_dependency_report(plan):
         event_refs.setdefault(event.endpoint_ref, []).append(event.event_id)
     return fact(dict(scope_id=plan.scope_id, execution_status='complete' if not plan.diagnostics and not plan.prepared.diagnostics else 'partial',
         stages=dict(plan.stages), backend_readiness=plan.backend_readiness,
+        workload_binding=None if plan.workload_binding is None else dict(
+            average_enabled=plan.workload_binding.average.enabled,
+            average_status=plan.workload_binding.average.status,
+            average_issues=plan.workload_binding.average.issues,
+            operations=plan.workload_binding.average.operations, links=plan.workload_binding.links,
+            issues=plan.workload_binding.issues, quantity_domain='per_owner_task'),
         persistent_preparation=None if normalization is None else dict(
             status=normalization.status,
             consumed='exact_task_scope' if normalization.status=='prepared' else 'original_scope_with_local_gap',

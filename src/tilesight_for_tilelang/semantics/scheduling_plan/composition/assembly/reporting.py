@@ -2,7 +2,6 @@
 from collections import Counter
 from .....progress import fact
 from ..chains.reporting import chain_analysis_report
-from ..inherited import inherited_requirements
 
 
 def composition_report(result):
@@ -12,12 +11,14 @@ def composition_report(result):
             yield from walk(child)
     nodes = tuple(walk(result.root))
     local = chain_analysis_report(result.analysis)
-    inherited = tuple(inherited_requirements(p) for p in result.layout.pipeline_analysis.plans)
+    inherited = tuple(p.inherited_report or dict(scope_id=p.scope_id, findings=p.requirements)
+                      for p in result.layout.loop_inputs)
     findings = sum(len(p['findings']) for p in inherited)
     deferred = sum(n.kind == 'deferred' for n in nodes)
     assumptions = tuple(dict(endpoint=b.endpoint_id, loop=b.loop_ref, rule=b.assumption)
                         for b in result.analysis.boundaries.values())
-    target = tuple(result.target_requirements)
+    target = tuple(dict.fromkeys((*result.target_requirements,
+                   *(r for p in result.layout.loop_inputs for r in p.requirements))))
     diagnostics = (*result.analysis.diagnostics, *result.diagnostics)
     limited = bool(diagnostics or target or findings or result.layout.pipeline_analysis.execution.diagnostics)
     return fact(dict(schema='tilesight-chain-composition/v1', canonical_product='composed_chains',
@@ -29,7 +30,7 @@ def composition_report(result):
             target_requirement_count=len(target), target_projection_status='pending' if target else 'ready',
             segment_count=len(result.segments), region_count=len(nodes),
             relation_dispositions=dict(Counter(r.disposition for r in result.relations)),
-            analyzed_loop_count=len(result.layout.pipeline_analysis.plans),
+            analyzed_loop_count=len(result.layout.loop_inputs),
             outer_loop_count=sum(n.kind == 'outer_loop' for n in nodes),
             deferred_region_count=deferred, inherited_requirement_count=findings,
             loop_completion_assumption_count=len(assumptions), segmentation='completed',

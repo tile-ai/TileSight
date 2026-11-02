@@ -25,6 +25,7 @@ def candidates_report(candidates, protocol_report=lambda p: dict(operation_ref=p
             consumed_domains=list(dict.fromkeys(d for p in task.protocols for s in p.scalars
                 if s.query is not None for d in s.query.loop_domain_facts))) for task in c.task_protocols],
         domains=[dict(role_ref=d.role_ref, axis_occurrences=d.axis_occurrences,
+            axis_populations=[vars(p) for p in d.axis_populations],
             instances=[vars(i) for i in d.instances], status=d.status,
             active_task_count=d.active_task_count, total_inner_rounds=d.total_inner_rounds,
             inner_round_count_mean=d.inner_round_count_mean,

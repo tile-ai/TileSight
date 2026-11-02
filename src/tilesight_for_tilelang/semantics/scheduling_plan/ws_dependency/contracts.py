@@ -117,6 +117,7 @@ class WSDependencyPlan:
     assumptions: tuple = ()
     persistent_normalization: object = field(default=None, compare=False, repr=False)
     event_domains: tuple = ()
+    workload_binding: object = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

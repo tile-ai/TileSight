@@ -1,7 +1,7 @@
 """Finite outer-task coordinates; no inner-loop replay or protocol averaging."""
 from dataclasses import replace
 from fractions import Fraction
-from .contracts import TaskInstance, TaskDomain
+from .contracts import TaskInstance, TaskDomain, TaskAxisPopulation
 
 
 def prepare_domains(candidates, source_nodes, *, enumeration_limit=4096):
@@ -17,6 +17,7 @@ def prepare_domains(candidates, source_nodes, *, enumeration_limit=4096):
         thread_vars = {a.variable for a in inner.context.axes if a.execution == 'thread'}
         analyzer = tvm.arith.Analyzer()
         rows, evaluations = [], 0
+        axis_populations = []
 
         def value(expression, env):
             if expression is None:
@@ -59,6 +60,9 @@ def prepare_domains(candidates, source_nodes, *, enumeration_limit=4096):
             selected,reasons=disposition(env)
             if selected is False:
                 rows.append(TaskInstance(coordinates,'inactive' if depth==len(role.task_axes) else 'inactive_prefix'))
+                if depth < len(role.task_axes):
+                    axis_populations.append(TaskAxisPopulation(role.task_axes[depth].occurrence,
+                        coordinates, None, None, 'inactive'))
                 return
             if depth==len(role.task_axes):
                 if selected is None:
@@ -76,6 +80,9 @@ def prepare_domains(candidates, source_nodes, *, enumeration_limit=4096):
             if minimum is None or extent is None or extent<0:
                 rows.append(TaskInstance(coordinates,'unresolved',reasons=(('task_axis_unresolved',axis.occurrence),)))
                 return
+            # Record this level even when it has no children. Parent execution
+            # counts must not be reconstructed from the surviving leaf rows.
+            axis_populations.append(TaskAxisPopulation(axis.occurrence, coordinates, minimum, extent))
             for index in range(minimum,minimum+extent):
                 if evaluations>=enumeration_limit:
                     rows.append(TaskInstance(coordinates,'unresolved',reasons=('task_enumeration_budget',)))
@@ -92,6 +99,6 @@ def prepare_domains(candidates, source_nodes, *, enumeration_limit=4096):
         return TaskDomain(role.role_ref,tuple(a.occurrence for a in role.task_axes),tuple(rows),
             'complete' if complete else 'partial', count,total,
             (mean.numerator,mean.denominator) if mean is not None else None,
-            len({r.inner_extent for r in active})>1 if complete else None, enumeration_limit)
+            len({r.inner_extent for r in active})>1 if complete else None, enumeration_limit, tuple(axis_populations))
 
     return tuple(replace(c,domains=tuple(domain(role) for role in c.roles)) for c in candidates)

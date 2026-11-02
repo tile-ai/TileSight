@@ -7,7 +7,7 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
     """No dependency inference; upstream references end at this boundary."""
     from .....progress import fact
     layout = composition.layout
-    plans = {p.scope_id: p for p in layout.pipeline_analysis.plans}
+    plans = {p.scope_id: p for p in layout.loop_inputs}
     counts = dict(outer_trip_counts or {})
     outer = {l.loop_id for l in layout.loops.values() if not l.p2_scope_ref}
     if counts.keys() - outer:
@@ -31,14 +31,23 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
         if node.kind in ('analyzed_loop', 'outer_loop'):
             loop = layout.loops[node.reference]
             if loop.p2_scope_ref:
-                p = plans[loop.p2_scope_ref]
-                if p.same_round is None or p.cross_round is None:
-                    requirements.append((loop.loop_id, 'pipeline_relation_product_missing'))
-                if p.deferred_instances or p.deferred_regions:
-                    requirements.append((loop.loop_id, 'pipeline_deferred_content'))
-                edges = tuple(getattr(p.same_round, 'relations', ())) + tuple(getattr(p.cross_round, 'relations', ()))
-                body = pipeline(p.scope_id, (e.endpoint_id for e in p.endpoints), edges, p.node.stages)
-                count = getattr(p.cross_round, 'trip_count', None)
+                projection = plans[loop.p2_scope_ref]
+                requirements.extend(projection.requirements)
+                if projection.pipeline is None:
+                    return Region(node.region_id, 'deferred')
+                body = pipeline(projection.pipeline.pipeline_id, projection.pipeline.operations,
+                                projection.pipeline.dependencies, projection.pipeline.stages)
+                count = projection.trip_count
+                # External events are references to costs owned before this boundary.
+                preceding = []
+                for item in layout.chains[loop.parent_chain].items:
+                    if item.item_id == loop.boundary_item:
+                        break
+                    if item.kind == 'operations':
+                        preceding.extend(item.instance_ids)
+                for identity in projection.external_instances:
+                    if identity not in preceding:
+                        requirements.append((identity, 'external_work_owner_not_preceding'))
             else:
                 if len(node.children) != 1 or node.children[0][0] != 'body':
                     raise ValueError('outer loop must have one reconstructed body')
@@ -47,7 +56,8 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
             if type(count) is not int or count < 0:
                 requirements.append((loop.loop_id, 'numeric_trip_count_missing'))
                 count = None
-            return Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref='loop:' + loop.source)
+            coordinate = projection.coordinate_ref if loop.p2_scope_ref else 'loop:' + loop.source
+            return Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref=coordinate)
         return Region(node.region_id, 'deferred')
 
     root = walk(composition.root)
@@ -63,18 +73,11 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
     findings.extend((('P1_diagnostics', execution.diagnostics),
                      ('representative_cta', execution.representative_cta)))
     for p in plans.values():
-        findings.append(('P2:' + p.scope_id, {
-            'inherited': p.inherited_diagnostics, 'relation_status': p.relation_status,
-            'deferred_instances': tuple(i.instance_id for i in p.deferred_instances),
-            'deferred_regions': tuple(n.node_id for n in p.deferred_regions),
-            'same_round_diagnostics': getattr(p.same_round, 'diagnostics', ()),
-            'same_round_source_findings': getattr(p.same_round, 'source_findings', ()),
-            'same_round_relations': getattr(p.same_round, 'relations', ()),
-            'cross_round_diagnostics': getattr(p.cross_round, 'diagnostics', ()),
-            'cross_round_relations': getattr(p.cross_round, 'relations', ()),
-            'cross_round_participation_findings': getattr(p.cross_round, 'participation_findings', ()),
-            'cross_round_memory_assumptions': getattr(getattr(p.cross_round, 'memory', None), 'assumptions', ()),
-            'iteration_treatment': getattr(p.cross_round, 'iteration_treatment', None)}))
+        findings.append(('P2:' + p.scope_id, p.findings))
+        if p.pipeline is None:
+            findings.append(('unprojected_input:' + p.scope_id, dict(
+                header_instance_ids=p.header_instance_ids, body_instance_ids=p.body_instance_ids,
+                external_instances=p.external_instances, requirements=p.requirements)))
     ledger = tuple((name, json.dumps(fact(value), sort_keys=True)) for name, value in findings)
     return ProgramTable(composition.input_identity, root, tuple(pipelines.values()), tuple(operations),
                         launch, tuple(requirements), ledger)

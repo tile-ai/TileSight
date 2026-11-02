@@ -30,6 +30,16 @@ def write_staged_bundle(profile, directory):
     page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
     page += '<h2>Pass execution</h2>' + dump(payload['passes'])
+    if payload.get('ws_task_counts'):
+        counts = payload['ws_task_counts']
+        (target / 'ws-task-counts.json').write_text(json.dumps(counts, indent=2, allow_nan=False), encoding='utf-8')
+        page += '<h2>WS intra-CTA task counts</h2><p><a href="ws-task-counts.json">Per-task operation counts and averages</a></p>'
+        page += '<p>Outer-task variation within the existing representative CTA. CTA selection and barrier counts are unchanged.</p>'
+        page += dump(dict(status=counts['status'], timing_binding=counts['timing_binding'],
+                         scopes=[dict(scope_id=s['scope_id'], operations=len(s['operations']),
+                                      nonuniform_operations=sum(o['nonuniform'] is True for o in s['operations']),
+                                      operations_with_findings=sum(bool(o['issues']) for o in s['operations']))
+                                 for s in counts['scopes']]))
     page += '<h2>Source workload binding</h2>' + dump(payload['workload'])
     if payload.get('ws_workload', {}).get('scopes'):
         ws_work = payload['ws_workload']
@@ -38,6 +48,12 @@ def write_staged_bundle(profile, directory):
         page += dump([dict(scope_id=s['scope_id'], status=s['status'], rows=len(s['rows']),
                            sources=len(s['sources']), issues=s['issues']) for s in ws_work['scopes']])
     page += '<h2>Instance projection</h2>' + dump(payload['instance_projection'])
+    if payload.get('ws_projection'):
+        (target / 'ws-projection.json').write_text(json.dumps(payload['ws_projection'], indent=2, allow_nan=False), encoding='utf-8')
+        page += '<h2>WS execution projection</h2><p><a href="ws-projection.json">Event mapping, workload allocation and completion endpoints</a></p>'
+        page += dump([dict(scope_id=p['scope_id'], status=p['status'],
+            representation=p['representation'], timing_projection=p['timing_projection'],
+            requirements=p['requirements'], summary=p['summary']) for p in payload['ws_projection']])
     page += '<h2>Unresolved fields and backend failures</h2>' + dump({'requirements':payload['requirements'], 'failure':payload['failure']})
     page += '<h2>Modeling assumptions</h2>' + dump(payload['assumptions'])
     page += '<h2>Final per-invocation quantities</h2><table><tr>' + ''.join('<th>'+f+'</th>' for f in fields) + '</tr>' + rendered + '</table>'

@@ -41,6 +41,14 @@ def test_nested_bounds_use_actual_nonzero_coordinates_and_identity():
     assert d.inner_round_count_mean==(8,1)
 
 
+def test_axis_population_preserves_parent_with_zero_child_iterations():
+    from tilelang import tvm
+    t=tvm.tirx; w=t.Var('w','int32'); j=t.Var('j','int32')
+    d=prepare((axis(w,0,2),axis(j,0,w,1)),1)
+    assert [i.coordinates for i in d.instances]==[(1,0)]
+    assert [(r.parent_coordinates,r.minimum,r.extent) for r in d.axis_populations]==[((),0,2),((0,),0,0),((1,),0,1)]
+
+
 def test_false_prefix_skips_unknown_subtask_range_and_inner_extent():
     from tilelang import tvm
     t=tvm.tirx; k=t.Var('k','int32'); j=t.Var('j','int32'); unknown=t.Var('unknown','int32')
@@ -49,6 +57,7 @@ def test_false_prefix_skips_unknown_subtask_range_and_inner_extent():
     assert d.instances[0].status=='inactive_prefix'
     assert d.instances[0].coordinates==(0,)
     assert d.inner_round_count_mean is None
+    assert [(r.parent_coordinates,r.status) for r in d.axis_populations]==[((),'active'),((0,),'inactive')]
 
 
 def test_zero_inner_extent_keeps_task_preparation_and_drain_identity():

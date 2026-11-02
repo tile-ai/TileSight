@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--baseline', type=Path)
+    parser.add_argument('--require-complete', action='store_true', help='Require all four model results and traces')
     args = parser.parse_args()
     from examples.run import request
     from tilesight_for_tilelang.staged import profile_staged_request
@@ -47,6 +48,12 @@ def main():
             profile = profile_staged_request(request(name))
         output = args.output_dir / name
         payload = write_staged_bundle(profile, output)
+        if args.require_complete:
+            import math
+            assert payload['status'] == 'complete', (name, payload['failure'], payload['requirements'])
+            assert math.isfinite(payload['estimate']['kernel_body_s']) and payload['estimate']['kernel_body_s'] > 0
+            assert profile.table.digest == profile.binding.table_digest
+            assert (output / 'trace.perfetto.json').is_file()
         for stage, report in (('structure', structure_report), ('selection', branch_selection_report), ('P1', execution_structure_report), ('P2', pipeline_analysis_report)):
             if stage in products:
                 encoded = json.dumps(report(products[stage]), indent=2)

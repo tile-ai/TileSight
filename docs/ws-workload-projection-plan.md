@@ -2,6 +2,8 @@
 
 Status: checkpoints 1 and 2A implemented, independently reviewed and validated.
 Performance-template and timing projection remain pending. Protocol baseline: `c84ccb1`.
+The current numeric binding contract is defined in
+[WS workload side branch and P2 output binding](ws-unified-handoff-plan.md).
 
 ## Checkpoint 1: source-operation workload ledger
 
@@ -81,12 +83,11 @@ per-operation quantities.
 
 ## Subsequent checkpoints
 
-After ledger validation, choose performance-template representatives. For
-invariant local work, an operation with represented multiplicity M over T owned
-tasks and R representative invocations has weight M/(T*R). If dimensions vary,
-use the already integrated per-operation quantity totals instead. A source with
-positive represented work and zero representative work requires another template
-component. Do not silently omit it or average protocol counters.
+After ledger validation, the P1 side branch computes mean work per owner task.
+The P2 output binder attaches these quantities using original operation identity;
+it does not choose an actual task to stand for the others. Numerical replacement
+requires the downstream scheduled invocation measure in the same owner domain,
+as specified in the linked binding contract. Protocol counters are unchanged.
 
 WS event/flip projection then translates the solved P2 maps into backend pipeline
 events and dependencies, preserving source workload ownership. P3 assembles the
@@ -195,6 +196,69 @@ python -m tools.validate_ws_finite_mapping --output-dir reports/ws-finite-mappin
 ```
 
 ## Validation and review
+
+### Checkpoint 2B: finite timing integration
+
+Use the validated finite graph as the first executable WS representation:
+`Loop(1, Pipeline)`, with distance-zero edges between the original occurrences.
+This preserves the solved startup/drain and slot-generation dependencies; it is
+not the compact periodic performance template. The graph budget remains explicit.
+
+P3-A compresses every adapted analyzed loop into a hard completion boundary.
+P3-B keeps its existing boundary rule, and P3-C assembles the common pipeline
+product. The public backend consumes only that final table. No legacy parser is
+invoked.
+
+The intake module `composition/inputs.py` adapts ordinary P2 and WS P2 products
+into the same `AnalyzedLoopInput`. Original header/body instance IDs describe P1
+ownership, while `pipeline.operations` describes the actual executable instances.
+P3-A compresses registered boundaries, B applies its unchanged completion-boundary
+rule, and C assembles every analyzed loop through the same path. `origin` is
+provenance only. P3 does not dispatch on a WS flag, inspect barrier protocols, or
+invoke another parser. Optional bound costs and external source references use
+the same ownership checks for all inputs. Source-specific reports are retained
+in the intake product rather than reconstructed in C.
+
+Header ownership is restricted to operations originally attached to the boundary
+node; a body operation cannot become a one-time header through adaptation.
+Reports count all adapted analyzed loops and preserve their requirements and
+source findings. An unresolved input requirement makes target projection pending
+without reclassifying the structural assembly itself as a failure.
+
+The unified intake and event projection do not establish timing acceptance.
+Full finite expansion remains a validation representation: the initial GEMM
+periodic search exceeded 17 minutes without producing a result and was stopped.
+Search settings and constraints were not weakened. Public Program construction,
+ordinary-example timing regression, and WS scheduling scalability are separate
+validation items; successful construction must not be reported as completed WS
+latency prediction.
+
+The unified intake implementation passed independent review and 349 native tests
+in `ws-timing-20261102-r8`. GEMM and GQA completed detached-table validation and
+construction through the shared public operation/region binding (7,309 and 6,523
+operation rows including control endpoints). GELU and Sum completed analysis at
+126.7032036458077 and 43.63539435386268 microseconds respectively, unchanged from
+the baseline. This run intentionally did not repeat the expensive full WS search.
+
+Public event lowering is shared by all pipelines in `program_table/events.py`.
+Ordinary start-target edges pass through. Done-target constraints receive an
+explicit completion marker; outgoing done references use that marker, while
+issue references keep the original operation start. Original iteration distances
+are preserved. An explicitly instantaneous event (such as a barrier flip) has
+one start/done identity. WS does not implement a separate backend binding rule.
+
+Allocate ledger quantities once per prepared endpoint. Single-event collective
+operations receive the full invocation work. Per-thread event partitions use P2
+fractions, checked for conservation; multi-event collective work is not silently
+divided. Zero-cost protocol endpoints retain all dependencies. Varying quantities
+use the ledger's per-operation means, with the approximation in the report.
+Incoming references have zero local cost only when P3 establishes their original
+instance as owned by a preceding completed region; otherwise retain a requirement.
+
+Bind GEMM using the official GemmOpSpec, not scalar arithmetic. Test allocation,
+external ownership, detached-table round trips and both WS examples; compare
+GELU/Sum against the previous complete baseline. Inspect numerical results and
+Perfetto, not only report existence. Review implementation before acceptance.
 
 Review the design before implementation and review code before acceptance.
 Tests must cover nested task ownership, empty/conditional rounds, dimension

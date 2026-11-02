@@ -112,6 +112,7 @@ class ReductionPlan:
     ownership: tuple
     reductions: tuple
     diagnostics: tuple = ()
+    loop_inputs: tuple = ()
 
     @property
     def input_identity(self):

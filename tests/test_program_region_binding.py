@@ -8,6 +8,18 @@ from test_chain_analysis import solve,op
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.assembly import assemble_chains
 from tilesight_for_tilelang.semantics.program_binding import bind_regions as project_regions
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table import finalize_structure
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.inputs import ordinary_loop_inputs
+
+
+def replace_pipeline_product(layout, plans):
+    analysis = replace(layout.pipeline_analysis, plans=plans)
+    return replace(layout, pipeline_analysis=analysis, loop_inputs=ordinary_loop_inputs(analysis))
+
+
+def relation_product(**values):
+    return NS(**dict(dict(diagnostics=(), treatments=(), projection=NS(operations=()),
+        issue=NS(diagnostics=()), synchronization=NS(diagnostics=()), memory=None,
+        iteration_treatment=None, relations=()), **values))
 
 
 def bind_regions(composition, sight, operations, *, outer_trip_counts=None):
@@ -25,8 +37,8 @@ def product(outer=False):
     from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_state import EventEdge
     recur=EventEdge('inside','done','inside','start',1,(('test','precise','synthetic'),))
     plan=replace(plan,endpoints=(NS(endpoint_id='inside'),),
-                 same_round=NS(relations=()),cross_round=NS(trip_count=3,relations=(recur,)))
-    layout=replace(b.layout,pipeline_analysis=replace(b.layout.pipeline_analysis,plans=(plan,)))
+                 same_round=relation_product(),cross_round=relation_product(trip_count=3,relations=(recur,)))
+    layout=replace_pipeline_product(b.layout,(plan,))
     b=replace(b,layout=layout)
     return assemble_chains(layout,b)
 
@@ -97,8 +109,8 @@ def test_native_zero_trip_is_kept_and_empty_body_has_no_fake_barrier():
     from tilesight_for_tilelang.backend import load
     sight=load().sight;c=product()
     p=c.layout.pipeline_analysis.plans[0]
-    p=replace(p,cross_round=NS(trip_count=0,relations=()))
-    layout=replace(c.layout,pipeline_analysis=replace(c.layout.pipeline_analysis,plans=(p,)))
+    p=replace(p,cross_round=relation_product(trip_count=0))
+    layout=replace_pipeline_product(c.layout,(p,))
     c=replace(c,layout=layout)
     r=bind_regions(c,sight,{i:sight.Sync(i) for i in ('a','b','inside')})
     assert r.body.children[1].trip_count==0
@@ -112,8 +124,8 @@ def test_native_true_outer_loop_counts_and_deduplicated_edges():
     from tilesight_for_tilelang.backend import load
     sight=load().sight;c=product(outer=True)
     p=c.layout.pipeline_analysis.plans[0]
-    p=replace(p,same_round=NS(relations=p.cross_round.relations))
-    layout=replace(c.layout,pipeline_analysis=replace(c.layout.pipeline_analysis,plans=(p,)))
+    p=replace(p,same_round=relation_product(relations=p.cross_round.relations))
+    layout=replace_pipeline_product(c.layout,(p,))
     c=replace(c,layout=layout)
     result=bind_regions(c,sight,{i:sight.Sync(i) for i in ('a','b','inside')},outer_trip_counts={'loop:outer':11})
     outer,=result.body.children

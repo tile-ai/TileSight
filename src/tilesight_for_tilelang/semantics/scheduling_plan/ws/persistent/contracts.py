@@ -92,6 +92,15 @@ class TaskInstance:
 
 
 @dataclass(frozen=True)
+class TaskAxisPopulation:
+    axis_occurrence: tuple
+    parent_coordinates: tuple
+    minimum: int | None
+    extent: int | None
+    status: str = 'active'
+
+
+@dataclass(frozen=True)
 class TaskDomain:
     role_ref: str
     axis_occurrences: tuple
@@ -102,3 +111,4 @@ class TaskDomain:
     inner_round_count_mean: tuple | None
     inner_count_nonuniform: bool | None
     enumeration_limit: int
+    axis_populations: tuple = ()

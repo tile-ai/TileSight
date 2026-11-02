@@ -14,6 +14,8 @@ class InstanceOperands:
     actor: str
     dtype: str
     accesses: tuple
+    compute_dtype: str = ''
+    input_dtype: str = ''
 
 
 def project_operands(execution, inputs):
@@ -29,8 +31,17 @@ def project_operands(execution, inputs):
         dtype = str(getattr(site.expression, 'dtype', ''))
         if not dtype or dtype == 'handle':
             dtype = accesses[0].dtype if accesses else 'float32'
+        # A comparison produces a predicate but consumes numeric operands.
+        # Preserve the operand type for throughput, separately from result type.
+        compute_dtype = dtype
+        if dtype == 'bool':
+            operand = getattr(site.expression, 'a', None)
+            if operand is not None:
+                compute_dtype = str(operand.dtype)
+        value = getattr(site.expression, 'value', None) if type(site.expression).__name__ == 'Cast' else None
+        input_dtype = str(value.dtype) if value is not None else compute_dtype
         rows.append(InstanceOperands(instance.instance_id, instance.source_id,
-            source.issuer.issuer_ref if source.issuer else 'issuer:unresolved', dtype, accesses))
+            source.issuer.issuer_ref if source.issuer else 'issuer:unresolved', dtype, accesses, compute_dtype, input_dtype))
     return tuple(rows)
 
 

@@ -15,16 +15,18 @@ def walk(node):
         yield from walk(child)
 
 
-def reduce_regions(analysis):
+def reduce_regions(analysis, *, loop_inputs=None):
     if not isinstance(analysis, PipelineAnalysis):
         raise TypeError('reduction requires PipelineAnalysis')
     execution = analysis.execution
-    plans = {p.scope_id: p for p in analysis.plans}
+    from .inputs import ordinary_loop_inputs
+    loop_inputs = ordinary_loop_inputs(analysis) if loop_inputs is None else tuple(loop_inputs)
+    plans = {p.boundary_ref:p for p in loop_inputs}
     bindings = {b.scope_id: b for b in analysis.scope_bindings}
     instances = {i.instance_id: i for i in execution.instances}
     nodes = tuple(walk(execution.root))
-    if (len(plans) != len(analysis.plans) or len(bindings) != len(analysis.scope_bindings)
-            or set(plans) != set(bindings) or len(instances) != len(execution.instances)):
+    if (len(plans) != len(loop_inputs) or len(bindings) != len(analysis.scope_bindings)
+            or {p.scope_id for p in analysis.plans} != set(bindings) or len(instances) != len(execution.instances)):
         raise ValueError('duplicate or inconsistent upstream inventory')
     if len({n.node_id for n in nodes}) != len(nodes):
         raise ValueError('duplicate P1 node identity')
@@ -97,7 +99,7 @@ def reduce_regions(analysis):
         return identity
 
     def visit(node, chain, parent_loop, ctx):
-        if node.kind in ('excluded', 'deferred_region', 'ws_scope'):
+        if node.node_id not in plans and node.kind in ('excluded', 'deferred_region', 'ws_scope'):
             ids = tuple(i for n in walk(node) for i in n.operations)
             result = item(node, 'inactive' if node.kind == 'excluded' else 'deferred', ctx, ids)
             own(ids, result.item_id, result.kind)
@@ -106,15 +108,20 @@ def reduce_regions(analysis):
             return [result]
         if node.node_id in plans or node.kind in ('serial_loop', 'pipeline_loop'):
             identity = 'loop:' + node.node_id
-            header = bundle(node, chain, ctx, local=True, placement='loop_header')
-            hard = item(node, 'loop_boundary', ctx, target=identity)
             plan = plans.get(node.node_id)
+            from dataclasses import replace
+            header_node = replace(node, operations=plan.header_instance_ids) if plan is not None else node
+            header = bundle(header_node, chain, ctx, local=True, placement='loop_header')
+            hard = item(node, 'loop_boundary', ctx, target=identity)
             body_ids = tuple(i for _, child in node.children for n in walk(child) for i in n.operations)
             if plan is not None:
-                binding = bindings[node.node_id]
-                if tuple(node.operations) != binding.header_instance_ids or set(body_ids) != set(binding.body_instance_ids):
+                original = (*node.operations, *body_ids)
+                if (not set(plan.header_instance_ids) <= set(node.operations) or
+                        set(original) != set(plan.header_instance_ids) | set(plan.body_instance_ids) or
+                        set(plan.header_instance_ids) & set(plan.body_instance_ids)):
                     raise ValueError('P2 body/header binding differs from P1')
-                own(binding.body_instance_ids, identity, 'p2_body')
+                body_ids = plan.body_instance_ids
+                own(body_ids, identity, 'p2_body')
                 for _, child in node.children:
                     for n in walk(child):
                         record(n, 'opaque_p2_body', chain, (), identity)
@@ -126,15 +133,13 @@ def reduce_regions(analysis):
                     body.extend(visit(child, body_chain, identity, ctx + (context(node, role, ordinal),)))
                 chains[body_chain] = ReducedChain(body_chain, identity, tuple(body))
             domain = getattr(node.original, 'loop', None)
-            closure = plan.cross_round if plan is not None else None
-            resolved = None if closure is None else (
-                closure.axis_ref, closure.minimum, closure.extent, closure.trip_count)
+            resolved = plan.resolved_domain if plan is not None else None
             loops[identity] = CompressionRecord(identity, node.node_id, node.source,
                 node.occurrence, parent_loop, chain, hard.item_id, ctx,
                 plan.origin if plan is not None else 'outer_serial',
                 loop_domain_report(domain) if domain is not None else None,
                 node.effective_domain, resolved, header[0].item_id if header else None,
-                tuple(node.operations), body_chain, node.node_id if plan is not None else None, body_ids)
+                tuple(header_node.operations), body_chain, plan.scope_id if plan is not None else None, body_ids)
             record(node, 'opaque_p2_loop' if plan else 'recursive_loop_compression', chain,
                    tuple(x.item_id for x in (*header, hard)), identity)
             return [*header, hard]
@@ -174,11 +179,11 @@ def reduce_regions(analysis):
         raise ValueError('P2 outside inventory disagrees with scope ownership')
     if set(owners) != set(instances) or set(reductions) != {n.node_id for n in nodes}:
         raise ValueError('reduction lost upstream nodes or instances')
-    if {l.p2_scope_ref for l in loops.values() if l.p2_scope_ref} != set(plans):
+    if {l.p2_scope_ref for l in loops.values() if l.p2_scope_ref} != {p.scope_id for p in loop_inputs}:
         raise ValueError('reduction lost P2 scopes')
     result = ReductionPlan(analysis, root, *(MappingProxyType(x) for x in
         (chains, loops, groups, contexts)), tuple(owners[i.instance_id] for i in execution.instances),
-        tuple(reductions[n.node_id] for n in nodes))
+        tuple(reductions[n.node_id] for n in nodes), loop_inputs=loop_inputs)
     validate_reduction(result)
     return result
 

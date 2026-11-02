@@ -13,7 +13,7 @@ class PrimitiveBindings:
 
 def bind_operations(table, sight):
     from tilesight.modeling.ops.schema import (ElementwiseOpSpec, TensorOperandSpec, TensorResultSpec,
-                                             ScalarWorkSpec, ReduceOpSpec, ReductionAxisSpec)
+                                             ScalarWorkSpec, ReduceOpSpec, ReductionAxisSpec, GemmOpSpec)
     from tilesight.modeling.ir import Timing
     from .regions import operation_loop_axes
     loop_axes = operation_loop_axes(table)
@@ -56,6 +56,7 @@ def bind_operations(table, sight):
             continue
         disposition = row.disposition
         cost_attributes = dict(row.attributes)
+        result_dtype = row.dtype
         if row.family == 'value_reference':
             if row.quantities or row.accesses:
                 raise ValueError('value reference must have no work or memory effects')
@@ -77,7 +78,30 @@ def bind_operations(table, sight):
             operations[row.instance_id] = sight.Sync(identity, timing=Timing(0.), **common)
             assumptions.append((row.instance_id, disposition))
             continue
-        if row.family == 'copy':
+        if row.family == 'gemm':
+            try:
+                m, n, k = (int(cost_attributes[x]) for x in ('m', 'n', 'k'))
+                a, b, c = row.accesses[:3]
+            except (KeyError, ValueError, TypeError):
+                pending('gemm_geometry_missing'); continue
+            if not math.isclose(quantities.get('flops', -1), 2*m*n*k):
+                pending('gemm_scaled_work_needs_semantic_projection'); continue
+            spec = GemmOpSpec(identity, m=m, n=n, k=k, a_storage_dtype=a.dtype,
+                b_storage_dtype=b.dtype, result_storage_dtype=c.dtype,
+                compute_dtype=a.dtype, accumulation_dtype=c.dtype)
+            operations[row.instance_id] = sight.Compute(identity, spec, engine='tensor', **common)
+            continue
+        if row.family == 'fill':
+            if len(row.accesses) != 1 or row.accesses[0].storage != 'register':
+                pending('fill_storage_mapping_pending'); continue
+            count, cls = quantities['declared_write_elements'], 'mov'
+        elif row.family == 'copy' and len(row.accesses) == 2 and all(a.storage == 'register' for a in row.accesses):
+            src, dst = row.accesses
+            count = quantities['declared_read_bytes'] / src.element_bytes
+            cls = 'mov' if src.dtype == dst.dtype else 'cast'
+            result_dtype = dst.dtype
+            cost_attributes.update(input_dtype=src.dtype, compute_dtype=dst.dtype)
+        elif row.family == 'copy':
             if len(row.accesses) != 2:
                 pending('copy_operand_schema_unavailable'); continue
             src, dst = row.accesses
@@ -135,11 +159,15 @@ def bind_operations(table, sight):
             pending('primitive_rule_unavailable:' + row.family); continue
         engine = 'sfu' if cls in ('exp', 'exp2', 'log', 'log2', 'sqrt', 'rsqrt', 'sin', 'cos', 'tanh') else 'cuda'
         semantic = quantities.get('flops', 0.) / count if count else 0.
-        work = ScalarWorkSpec(cls, count, engine, row.dtype, semantic, 1.,
+        compute_dtype = cost_attributes.get('compute_dtype', row.dtype)
+        if compute_dtype == 'bool':
+            compute_dtype = 'int32'
+            assumptions.append((row.instance_id, 'predicate_instruction_uses_int32_throughput'))
+        work = ScalarWorkSpec(cls, count, engine, compute_dtype, semantic, 1.,
                               attrs={'issue_unit': 'cuda_instruction' if engine == 'cuda' else 'sfu_op'})
         # Shape one describes one aggregate value-producing event. ScalarWorkSpec
         # already holds all lane/element work; no fake storage is allocated here.
-        spec = ElementwiseOpSpec(identity, (TensorOperandSpec('input', (1,), row.dtype),),
-            TensorResultSpec('output', (1,), row.dtype), (work,), compute_dtype=row.dtype)
+        spec = ElementwiseOpSpec(identity, (TensorOperandSpec('input', (1,), cost_attributes.get('input_dtype', row.dtype)),),
+            TensorResultSpec('output', (1,), result_dtype), (work,), compute_dtype=compute_dtype)
         operations[row.instance_id] = sight.Compute(identity, spec, **common)
     return PrimitiveBindings(operations, tuple(requirements), tuple(assumptions))
