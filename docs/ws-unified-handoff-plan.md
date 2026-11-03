@@ -395,3 +395,19 @@ stopped under the agreed timeout policy.  Their semantic fixtures and the full
 WS unit corpus remain covered, but end-to-end persistent-GQA probe performance
 is an open question to investigate separately; it must not be reported as a
 semantic pass or failure here.
+
+### Open questions retained after the WS workload refactor
+
+The following downstream semantic gaps are deliberately outside the P2
+loop-domain and conservative-distance repair:
+
+- Attention backward and Shared Expert retain 133
+  `operation_fields_unresolved` records. The operation-field contract must be
+  extended at the operation/workload boundary rather than guessed during WS
+  dependency projection.
+- The two Attention backward fixtures retain six
+  `primitive_rule_unavailable:atomic_tile` records. A reviewed `atomic_tile`
+  workload rule is required before those quantities can be considered bound.
+
+Both items remain visible in reports. They are not WS protocol failures and
+must not be hidden by a readiness or report-only exception.

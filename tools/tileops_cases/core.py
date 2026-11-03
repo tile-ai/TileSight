@@ -324,6 +324,18 @@ def bindings(case, prim):
             values[name] = list(value['values'])          # declared contents (offsets, block tables)
         elif isinstance(value, dict) and value.get('kind') == 'uniform_tensor' and 'value' in value:
             values[name] = {'fill': value['value']}
+        if (isinstance(value, dict) and value.get('kind') == 'scalar'
+                and isinstance(value.get('value'), int)
+                and isinstance(value.get('parameter_index'), int)):
+            index = value['parameter_index']
+            if index < 0 or index >= len(prim.params):
+                raise ValueError('scalar parameter_index is outside the PrimFunc ABI')
+            parameter = prim.params[index]
+            if prim.buffer_map.get(parameter) is not None:
+                raise ValueError('scalar parameter_index names a buffer parameter')
+            parameter_name = str(parameter.name)
+            if values.setdefault(parameter_name, value['value']) != value['value']:
+                raise ValueError('explicit scalar inputs disagree for ' + parameter_name)
     shapes = {spec['name']: spec['shape'] for spec in case.get('inputs', ())}
     for param in prim.params:
         buffer = prim.buffer_map.get(param)

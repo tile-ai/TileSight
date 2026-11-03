@@ -11,6 +11,8 @@ from .series import Series, equal_values, predecessors
 from .data_domains import data_occurrences
 from .protocol_values import mapped
 from ...participant_domains import integer
+from ..conservative.contracts import PositiveDistance
+from ..conservative.policy import decide_dependency
 
 
 @dataclass(frozen=True)
@@ -201,7 +203,21 @@ def analyze(events,rounds,edges):
                         for match in predecessors(source.coordinates,target.coordinates):
                             relations.append(mapped(source,target,match,'local_'+reason,'done','start'))
             except DomainPending as exc:
-                findings.append((b.event.event_id,str(exc)))
+                # The source/target events and their positive cross-round
+                # direction are already established here. Missing inner
+                # coordinates prevent an exact address inverse, but do not
+                # invalidate the possible overlap.
+                decision=decide_dependency(PositiveDistance(str(exc),'one'))
+                try:
+                    for source in domain(a.event):
+                        for target in domain(b.event):
+                            for match in predecessors(source.coordinates,target.coordinates,
+                                                      decision.distance,decision.distance):
+                                relations.append(mapped(source,target,match,'local_'+reason,'done','start'))
+                    assumptions.append((a.event.event_id,b.event.event_id,
+                        decision.rule_id,decision.reason,'address_overlap_possible'))
+                except DomainPending as domain_exc:
+                    findings.append((b.event.event_id,str(domain_exc)))
             return
         try:
             for source in domain(a.event):

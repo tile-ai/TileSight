@@ -119,6 +119,22 @@ def replace_namespace(value,**kwargs):
     return SimpleNamespace(**(vars(value)|kwargs))
 
 
+def test_unresolved_inner_address_uses_conservative_positive_distance_one():
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
+    from tilesight_for_tilelang.semantics.contracts import AccessDescription
+    f=Fixture();k=f.t.Var('k','int32');j=f.t.Var('j','int32')
+    buffer=f.t.decl_buffer((128,),'float32',scope='local')
+    write=f.op('write','test.write','a',(0,128))
+    access=AccessDescription('dst','write','point',buffer,'S','S',(k//2+j,),(1,))
+    f.operations[0]=replace(f.operations[0],site=replace_namespace(f.operations[0].site,accesses=(access,)))
+    plan=analyze_ws_scope(f.scope([f.loop('loop','a',k,0,8,[write])]))
+    assert not plan.diagnostics
+    carried=[r for r in plan.protocol_relations if r.source==r.target=='write' and r.reason=='local_WAW']
+    assert carried and all(r.target_coordinates.first-r.source_coordinates.first==1 for r in carried)
+    assert any(a[2]=='unknown_positive_distance_one' and a[3]=='protocol_execution_or_slot_unresolved'
+               for a in plan.assumptions)
+
+
 def test_empty_rounds_preserve_issue_and_local_data_order():
     from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
     from tilesight_for_tilelang.semantics.contracts import AccessDescription
