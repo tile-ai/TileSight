@@ -133,14 +133,22 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     event_ops = {i:replace(op,accesses=tuple(replace(a,projection=None if a.projection is None else
         tuple(coordinate_ref if ref in aliases else ref for ref in a.projection)) for a in op.accesses))
         for i,op in event_ops.items()}
+    event_work = {w.event_ref:w for w in work.events}
+    event_records = {e.event_id:e for e in plan.events}
     from .dispatch import selector_events, eliminate_controls
     controls = selector_events(plan,event_ops)
     projected,control_audit = eliminate_controls(projected,controls)
     control_projection = tuple((event_ops[e],a) for e,a in zip(controls,control_audit))
+    # Region partitioning only retains schedulable prefix/body/suffix events.
+    # Product B still needs the original work/domain and participant records
+    # for dependency-only controls so it can prove that their source budgets
+    # were deliberately discarded rather than silently lost.
+    control_event_work = {event_ref:event_work[event_ref] for event_ref in controls
+                          if event_ref in event_work}
+    control_event_records = {event_ref:event_records[event_ref] for event_ref in controls
+                             if event_ref in event_records}
     event_ops = {i:o for i,o in event_ops.items() if i not in set(controls)}
     placements = event_placements(plan)
-    event_work = {w.event_ref:w for w in work.events}
-    event_records = {e.event_id:e for e in plan.events}
     external = {w.event_ref for w in work.events if w.ownership != 'local'}
     families, flips, partition_report = candidate.families, plan.flips, None
     if len(bounds)!=1:
@@ -160,6 +168,8 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
         event_ops,event_work = bind_boundary_operands(plan,partition,execution),partition.work
         event_records = {key:event_records[original]
             for original,key,_,_,_ in partition.slices if original in event_records}
+        event_work.update(control_event_work)
+        event_records.update(control_event_records)
         families,flips,projected = partition.families,partition.flips,partition.relations
         placements = partition.placements
     from .operation_templates import project_operation_templates

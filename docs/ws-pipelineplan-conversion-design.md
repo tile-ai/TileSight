@@ -176,6 +176,31 @@ barrier identity, threshold, participant contribution set and mapped peers. A
 drain consumer does not create a new recurring flip. Missing workload never
 removes a flip or a relation.
 
+The concrete grouping and rebinding contract is:
+
+- mbarrier array slots sharing one storage identity are cyclic phases of one
+  logical flip template when their participant-actor topology agrees; their
+  complementary finite domains jointly prove recurring coverage;
+- named-barrier numbers remain distinct synchronization objects even when
+  their actors and thresholds happen to match;
+- cross-region peers do not participate in a body flip's periodic-domain
+  proof; they remain prefix/body or body/suffix boundary relations;
+- flip-to-flip relations are rebound only after all participating flips have
+  logical templates, so traversal order cannot create unmapped peers;
+- a solved P2 flip relation retains its source coordinate domain and relative
+  distance. Product C never rewrites a nonzero distance to zero;
+- only a control-contraction relation whose flip endpoint is intentionally
+  open may take its occurrence from the ordinary peer and infer same-round
+  distance. The consumed barrier-axis issue is recorded, not generalized to
+  unrelated coordinate failures.
+
+If P1 region partitioning removes dependency-only controls from the scheduled
+prefix/body/suffix inventory, their original EventWork and participant records
+remain available to Product B. They are needed to prove that the complete
+source-work share was deliberately discarded by the zero-cost policy. Losing
+those records is a conversion-wiring error, not evidence that the source work
+has no active event.
+
 Within C, the original source and target endpoint kinds and signed relative
 distance are preserved. Finite validity fragments are unioned before checking
 periodic coverage. Cross-region relations become boundary-state records because

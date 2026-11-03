@@ -14,6 +14,42 @@ def exact_interval(domains, first, count):
     return measure(union_terms(domains)) == count
 
 
+def flip_peer_domain(relation, flip_id):
+    """A flip has no P2 loop axis; its peer occurrence establishes its round."""
+    return relation.target_domain if relation.source == flip_id else relation.source_domain
+
+
+def consume_flip_axis_issues(relation, flip_ids):
+    if relation.source not in flip_ids and relation.target not in flip_ids:
+        return relation.issues
+    return tuple(issue for issue in relation.issues if not (
+        isinstance(issue, tuple) and len(issue) >= 2 and
+        issue[0] == 'coordinate_axis_not_mapped' and str(issue[1]).startswith('barrier:')))
+
+
+def conservative_event_envelopes(grouped):
+    """Merge round-varying event kinds into one conservative backend edge."""
+    buckets=defaultdict(list)
+    for dependency,domains in grouped.items():
+        buckets[(dependency.source,dependency.target,dependency.distance)].append((dependency,domains))
+    merged,requirements,audit={},[],[]
+    for (source,target,distance),rows in buckets.items():
+        source_events={dependency.source_event for dependency,_ in rows}
+        target_events={dependency.target_event for dependency,_ in rows}
+        if not source_events <= {'start','done'} or not target_events <= {'start','done'}:
+            requirements.append((source,target,'relation_event_envelope_unsupported',
+                                 tuple(sorted(source_events)),tuple(sorted(target_events))))
+            continue
+        # A later source event and an earlier target event are the conservative
+        # envelope: every original relation remains satisfied in every round.
+        source_event='done' if 'done' in source_events else 'start'
+        target_event='start' if 'start' in target_events else 'done'
+        dependency=Dependency(source,source_event,target,target_event,distance)
+        merged[dependency]=[domain for _,domains in rows for domain in domains]
+        audit.append(('event_envelope',tuple(dependency for dependency,_ in rows),dependency))
+    return merged,requirements,audit
+
+
 def project_template_relations(scope_id, plan, relations, flips, templates, work,
                                placements, minimum, count, external):
     operations,event_map,regions = maps(templates)
@@ -31,22 +67,34 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         return identity
 
     flip_groups=defaultdict(list)
+    flip_ids={flip.event_id for flip in flips}
     for flip in flips:
         touching=[relation for relation in relations
-                  if relation.kind!='empty' and flip.event_id in (relation.source,relation.target)]
+                  if relation.kind!='empty' and flip.event_id in (relation.source,relation.target)
+                  and not relation.source==relation.target==flip.event_id]
         if not touching:
             continue
         neighbors,domains,missing=[],[],set()
         for relation in touching:
             outgoing=relation.source==flip.event_id
             peer=relation.target if outgoing else relation.source
+            # Flip-to-flip edges are mapped only after every flip has obtained
+            # a logical template. They do not define either flip's ownership.
+            if peer in flip_ids:
+                continue
             if peer not in event_map:
                 missing.add(peer)
             else:
-                if flip.event_id not in placements or placements.get(flip.event_id)==regions[event_map[peer]]:
-                    neighbors.append((outgoing,event_map[peer],relation.source_event,
-                                      relation.target_event,relation.distance))
-            domains.append(relation.source_domain if outgoing else relation.target_domain)
+                same_region=(flip.event_id not in placements or
+                             placements.get(flip.event_id)==regions[event_map[peer]])
+                if same_region:
+                    # A cyclic barrier slot may be connected to a different
+                    # source instance on alternating rounds. The stable
+                    # topology is its participant actor, not that instance id.
+                    neighbors.append((outgoing,operations[event_map[peer]].actor,
+                                      relation.source_event,relation.target_event,
+                                      relation.distance))
+                    domains.append(flip_peer_domain(relation,flip.event_id))
         if missing:
             requirements.append((flip.event_id,'relation_flip_peer_unmapped',tuple(sorted(missing))))
             continue
@@ -61,10 +109,16 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
             region=regions[event_map[peer]]
         else:
             region='body'
-        key=(region,flip.threshold,flip.protocol,tuple(sorted(set(neighbors))))
+        storage=getattr(flip,'storage_ref',flip.event_id)
+        # mbarrier array slots are phases of one recurring protocol. Named
+        # barrier numbers are distinct synchronization objects and must not be
+        # merged merely because their participant topology is equal.
+        slot=getattr(flip,'slot',()) if flip.protocol=='named' else ()
+        key=(region,storage,slot,flip.threshold,flip.protocol,
+             tuple(sorted(set(neighbors))))
         flip_groups[key].append((flip,tuple(domain.coordinates for domain in domains)))
 
-    for (region,_,_,_),records in flip_groups.items():
+    for (region,_,_,_,_,_),records in flip_groups.items():
         domains=[domain for _,values in records for domain in values]
         if region=='body' and not exact_interval(domains,minimum,count):
             requirements.append((records[0][0].event_id,'relation_flip_periodic_domain_incomplete'))
@@ -78,6 +132,11 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
     for relation in relations:
         if relation.kind=='empty':
             relation_rows.append(RelationDisposition(relation.relation_ref,'empty'))
+            continue
+        if relation.source==relation.target and relation.source in flip_ids:
+            relation_rows.append(RelationDisposition(relation.relation_ref,'protocol_identity',
+                relation.source,relation.target,source_domain=relation.source_domain,
+                target_domain=relation.target_domain))
             continue
         if relation.source in external:
             relation_rows.append(RelationDisposition(relation.relation_ref,'external_predecessor',
@@ -98,14 +157,37 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
                 source_domain=relation.source_domain,target_domain=relation.target_domain))
             continue
         if source_region=='body':
-            if relation.distance is None or relation.issues:
+            source_flip=relation.source in flip_ids
+            target_flip=relation.target in flip_ids
+            touches_flip=source_flip or target_flip
+            if source_flip and target_flip:
+                # P2 has already mapped both barrier-generation axes. Preserve
+                # their actual cross-slot / cross-generation distance.
+                activation=relation.source_domain
+                distance=relation.distance
+            elif touches_flip:
+                # A solved P2 handoff already carries its distance in the
+                # common logical-round coordinate system. Its source domain
+                # is therefore the coverage domain, even when that source is
+                # a barrier generation. Only control contraction may leave a
+                # flip endpoint open; then the ordinary peer supplies a
+                # same-round occurrence.
+                peer=flip_peer_domain(relation,relation.source if source_flip else relation.target)
+                activation=relation.source_domain if relation.source_domain is not None else peer
+                distance=relation.distance if relation.distance is not None else (
+                    0 if peer is not None else None)
+            else:
+                activation=relation.source_domain
+                distance=relation.distance
+            issues=consume_flip_axis_issues(relation,flip_ids)
+            if distance is None or issues or activation is None:
                 requirements.append((relation.relation_ref,'relation_periodic_distance_unresolved'))
                 relation_rows.append(RelationDisposition(relation.relation_ref,'unresolved_domain',source,target,
                     source_domain=relation.source_domain,target_domain=relation.target_domain,
-                    issues=relation.issues or ('distance_missing',)))
+                    issues=issues or ('distance_missing',)))
                 continue
-            dependency=Dependency(source,relation.source_event,target,relation.target_event,relation.distance)
-            grouped[dependency].append(relation.source_domain.coordinates)
+            dependency=Dependency(source,relation.source_event,target,relation.target_event,distance)
+            grouped[dependency].append(activation.coordinates)
         else:
             dependency=Dependency(source,relation.source_event,target,relation.target_event,0)
             grouped[dependency].append(None)
@@ -115,6 +197,9 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
 
     for endpoint in sorted(unresolved_endpoints):
         requirements.append((endpoint,'relation_endpoint_unmapped'))
+    grouped,envelope_requirements,envelope_audit=conservative_event_envelopes(grouped)
+    requirements.extend(envelope_requirements)
+    audit.extend(envelope_audit)
     dependencies=[]
     for dependency,domains in grouped.items():
         if regions[dependency.source]=='body':

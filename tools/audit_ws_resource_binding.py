@@ -18,6 +18,7 @@ def inspect_case(name, output):
     from tilesight_for_tilelang.staged import profile_staged_request
     from tilesight_for_tilelang.semantics.ws_projection import periodic
     from tilesight_for_tilelang import backend
+    from tilesight_for_tilelang.progress import fact
     from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
     from tilesight_for_tilelang.semantics.program_binding.regions import bind_regions
     if name.startswith('example-'):
@@ -84,7 +85,7 @@ def inspect_case(name, output):
             bound = bind_operations(profile.table, ts.sight)
         except Exception as error:
             record['primitive_binding_error'] = type(error).__name__ + ': ' + str(error)
-            (output/(name+'.json')).write_text(json.dumps(record, indent=2))
+            (output/(name+'.json')).write_text(json.dumps(fact(record), indent=2))
             return record
         record['primitive_requirements'] = bound.requirements
         if not profile.table.requirements and not bound.requirements:
@@ -95,10 +96,10 @@ def inspect_case(name, output):
                     if isinstance(bound.operations[i], ts.sight.Compute)
                     and any(w.engine.name == 'cuda' for w in getattr(bound.operations[i].spec, 'operations', ())))
                 record['executable_regions'].append(dict(pipeline=p.pipeline_id,
-                    compute_cuda_by_actor=dict(counts)))
+                    compute_cuda_by_actor={str(actor):count for actor,count in counts.items()}))
             # No analyze call: unscheduled cases must not be called affected schedules.
             record['backend_schedule_run'] = False
-    (output/(name+'.json')).write_text(json.dumps(record, indent=2))
+    (output/(name+'.json')).write_text(json.dumps(fact(record), indent=2))
     return record
 
 

@@ -8,7 +8,8 @@ from tilesight_for_tilelang.semantics.ws_projection.periodic import project_peri
 from tilesight_for_tilelang.semantics.ws_projection.conversion_contracts import (
     EventDisposition,OperationTemplateProjection)
 from tilesight_for_tilelang.semantics.ws_projection.template_work import bind_template_work
-from tilesight_for_tilelang.semantics.ws_projection.coordinates import CoordinateMap,project_relation
+from tilesight_for_tilelang.semantics.ws_projection.coordinates import (
+    CoordinateDomain,CoordinateMap,ProjectedRelation,project_relation)
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.contracts import MappedRelation
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.series import Series
 
@@ -119,3 +120,93 @@ def test_product_b_reports_dependency_only_share_without_scheduling_its_cost():
     assert result.sources[0].disposition=='partially_zero_cost'
     assert result.sources[0].allocated_quantities[0].value==32.
     assert result.sources[0].discarded_quantities[0].value==32.
+
+
+def test_product_c_binds_open_flip_axis_from_solved_peer_occurrences():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    producer=Operation('producer','source-p','actor-p','copy','copy','float32')
+    consumer=Operation('consumer','source-c','actor-c','gemm','gemm','float32')
+    templates=OperationTemplateProjection((producer,consumer),(
+        EventDisposition('producer','producer','body','operation'),
+        EventDisposition('consumer','consumer','body','operation')))
+    work=NS(operations=(producer,consumer))
+    domain=CoordinateDomain('k','logical','logical_round',Series(0,1,4))
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('arrive','producer','done','flip','done',domain,None,
+                          'unresolved',None,'arrival_contribution',issue),
+        ProjectedRelation('wait','flip','done','consumer','start',None,domain,
+                          'unresolved',None,'barrier_wait_completion',issue),
+        ProjectedRelation('identity','flip','done','flip','done',None,None,
+                          'boundary',None,'contracted_protocol_identity'))
+    flips=(NS(event_id='flip',threshold=1,protocol='mbarrier'),)
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,4,set())
+    assert result.status=='complete'
+    assert len(result.operations)==3 and len(result.dependencies)==2
+    assert {(d.source_event,d.target_event,d.distance) for d in result.dependencies}=={
+        ('done','done',0),('done','start',0)}
+    assert any(row.disposition=='protocol_identity' for row in result.relations)
+
+
+def test_product_c_uses_conservative_event_envelope_across_round_variants():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import conservative_event_envelopes
+    from tilesight_for_tilelang.semantics.model_facts import Dependency
+    grouped={
+        Dependency('gemm','start','flip','done',0):[Series(1,2,2)],
+        Dependency('gemm','done','flip','done',0):[Series(0,2,2)],
+    }
+    merged,requirements,audit=conservative_event_envelopes(grouped)
+    dependency,=merged
+    assert not requirements and dependency==Dependency('gemm','done','flip','done',0)
+    assert merged[dependency]==[Series(1,2,2),Series(0,2,2)]
+    assert audit[0][0]=='event_envelope'
+
+
+def test_product_c_maps_flip_to_flip_edges_after_flip_templates_exist():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    operation=Operation('op','source','actor','gemm','gemm','float32')
+    templates=OperationTemplateProjection((operation,),(
+        EventDisposition('op','op','body','operation'),))
+    work=NS(operations=(operation,))
+    first=CoordinateDomain('k','logical','logical_round',Series(0,0,1))
+    second=CoordinateDomain('k','logical','logical_round',Series(1,0,1))
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('op-a','op','done','flip-a','done',first,None,
+                          'unresolved',None,'arrival',issue),
+        ProjectedRelation('a-op','flip-a','done','op','start',None,first,
+                          'unresolved',None,'wait',issue),
+        ProjectedRelation('op-b','op','done','flip-b','done',second,None,
+                          'unresolved',None,'arrival',issue),
+        ProjectedRelation('b-op','flip-b','done','op','start',None,second,
+                          'unresolved',None,'wait',issue),
+        ProjectedRelation('a-b','flip-a','done','flip-b','done',first,second,
+                          'periodic',1,'generation_order'))
+    flips=(NS(event_id='flip-a',storage_ref='barrier',slot=(0,),threshold=1,protocol='mbarrier'),
+           NS(event_id='flip-b',storage_ref='barrier',slot=(1,),threshold=1,protocol='mbarrier'))
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,2,set())
+    assert result.status=='complete'
+    assert any(d.source==d.target and d.distance==1 for d in result.dependencies)
+
+
+def test_product_c_preserves_solved_flip_distance_and_source_coverage():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    from tilesight_for_tilelang.semantics.model_facts import Dependency
+    operation=Operation('op','source','actor','copy','copy','float16')
+    templates=OperationTemplateProjection((operation,),(
+        EventDisposition('op','op','body','operation'),))
+    work=NS(operations=(operation,))
+    whole=CoordinateDomain('k','logical','logical_round',Series(0,1,4))
+    source=CoordinateDomain('barrier:flip','logical','logical_round',Series(0,1,3))
+    target=CoordinateDomain('k','logical','logical_round',Series(1,1,3))
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('arrive','op','done','flip','done',whole,None,
+                          'unresolved',None,'arrival',issue),
+        ProjectedRelation('reuse','flip','done','op','start',source,target,
+                          'periodic',1,'barrier_wait_completion'))
+    flips=(NS(event_id='flip',threshold=1,protocol='mbarrier'),)
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,4,set())
+    assert result.status=='complete'
+    logical=next(row.operation_ref for row in result.dispositions if row.event_ref=='flip')
+    assert Dependency(logical,'done','op','start',1) in result.dependencies

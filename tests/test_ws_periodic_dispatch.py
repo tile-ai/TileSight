@@ -31,6 +31,19 @@ def test_different_slot_residues_never_create_a_dependency():
     assert eliminate_controls((left,right),('selector',))[0]==()
 
 
+def test_protocol_control_contraction_preserves_open_flip_endpoint():
+    left=relation('copy','arrive',Series(0,1,4),Series(0,1,4))
+    right=replace(relation('arrive','flip',Series(0,1,4),Series(0,1,4)),
+                  target_domain=None,kind='unresolved',distance=None,
+                  issues=(('coordinate_axis_not_mapped','barrier:flip'),))
+    out,audit=eliminate_controls((left,right),('arrive',))
+    edge,=out
+    assert (edge.source,edge.target)==('copy','flip')
+    assert edge.source_domain.coordinates==Series(0,1,4)
+    assert edge.target_domain is None and edge.kind=='boundary' and edge.distance is None
+    assert audit==(('arrive',1,1,1),)
+
+
 def test_selector_identity_excludes_numeric_comparisons_and_nested_value_branch():
     def node(identity,path,kind='sequence',children=(),ops=(),condition_kind=''):
         return NS(node_id=identity,occurrence=path,kind=kind,children=children,

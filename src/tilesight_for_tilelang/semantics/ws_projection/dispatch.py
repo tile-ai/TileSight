@@ -66,11 +66,15 @@ def eliminate_controls(relations, identities):
                     raise ValueError('selector middle domains disagree')
                 common = intersection(a.coordinates,b.coordinates)
                 if common is None: continue
-                source = replace(left.source_domain,coordinates=select(left.source_domain.coordinates,
-                    _pullback(a.coordinates,common)))
-                target = replace(right.target_domain,coordinates=select(right.target_domain.coordinates,
-                    _pullback(b.coordinates,common)))
-                boundary = source.kind=='one_time' or target.kind=='one_time'
+                source = None if left.source_domain is None else replace(left.source_domain,
+                    coordinates=select(left.source_domain.coordinates,_pullback(a.coordinates,common)))
+                target = None if right.target_domain is None else replace(right.target_domain,
+                    coordinates=select(right.target_domain.coordinates,_pullback(b.coordinates,common)))
+                # Barrier flips intentionally have no ordinary loop coordinate.
+                # Preserve that open endpoint; Product C binds it from the
+                # already-solved peer occurrence after control contraction.
+                boundary = (source is None or target is None or
+                            source.kind=='one_time' or target.kind=='one_time')
                 distance = None if boundary else target.coordinates.first-source.coordinates.first
                 replacement.append(replace(left,relation_ref='dispatch:'+str(len(audit))+':'+str(len(replacement)),
                     target=right.target,target_event=right.target_event,source_domain=source,target_domain=target,
