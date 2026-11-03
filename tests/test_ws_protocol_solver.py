@@ -68,6 +68,18 @@ def test_ready_and_two_consumer_free_use_different_round_maps():
     assert all(a.weight==128 for a in plan.protocol_actions if a.kind=='arrival' and a.key[0]=='bar')
 
 
+def test_protocol_occurrence_consumes_projected_participants_not_source_thread_predicate():
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
+    f=Fixture();k=f.t.Var('k','int32');tx=f.t.Var('tx','int32')
+    node=f.op('arrive','tl.ptx_cp_async_barrier_noinc','p',(0,128),slot=k%2)
+    f.operations[0]=replace(f.operations[0],predicates=((tx<128,True,(),'participant'),))
+    plan=analyze_ws_scope(f.scope([f.loop('loop','p',k,0,8,[node])],[('bar',(128,128))]))
+    assert not plan.diagnostics
+    actions=[a for a in plan.protocol_actions if a.kind=='async_arrival']
+    assert {a.key[1] for a in actions}=={(0,),(1,)}
+    assert sum(a.occurrence.coordinates.count for a in actions)==8
+
+
 def test_wait_one_retires_QK_and_wait_zero_retires_PV():
     from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
     f=Fixture();k=f.t.Var('k','int32')
@@ -150,6 +162,38 @@ def test_empty_rounds_preserve_issue_and_local_data_order():
                for r in plan.protocol_relations)
     assert any(r.reason=='role_issue_next_round' and r.target_coordinates.first-r.source_coordinates.first==2
                for r in plan.protocol_relations)
+
+
+def test_issue_closure_uses_ordinary_data_condition_union():
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
+    f=Fixture();k=f.t.Var('k','int32');i=f.t.Var('i','int32')
+    a=f.op('a','test.scalar','a',(0,128));b=f.op('b','test.scalar','a',(0,128))
+    f.operations[0]=replace(f.operations[0],
+        site=replace_namespace(f.operations[0].site,kind='scalar'),
+        predicates=((i<32,True,(),'data'),))
+    plan=analyze_ws_scope(f.scope([f.loop('loop','a',k,0,8,[a,b])]))
+    assert not plan.diagnostics
+    assert any(r.reason=='role_issue_next_round' for r in plan.protocol_relations)
+    assert any(a[1]=='possible_data_condition_union' for a in plan.assumptions)
+
+
+def test_cp_async_source_uses_ordinary_data_condition_union():
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.analysis import analyze_ws_scope
+    from tilesight_for_tilelang.semantics.contracts import AccessDescription
+    f=Fixture();k=f.t.Var('k','int32');i=f.t.Var('i','int32')
+    shared=f.t.decl_buffer((128,),'float32',scope='shared')
+    write=f.op('write','test.store','p',(0,128))
+    arrive=f.op('arrive','tl.ptx_cp_async_barrier_noinc','p',(0,128),slot=k%2)
+    access=AccessDescription('store','write','point',shared,'S','S',(i,),(1,))
+    f.operations[0]=replace(f.operations[0],
+        site=replace_namespace(f.operations[0].site,kind='store',accesses=(access,)),
+        predicates=((i<32,True,(),'coordinate'),))
+    plan=analyze_ws_scope(f.scope([f.loop('loop','p',k,0,8,[write,arrive])],[('bar',(128,128))]))
+    assert not plan.diagnostics
+    assert any(r.source=='write' and r.target=='arrive' and
+               r.reason=='cp_async_deferred_arrival_completion'
+               for r in plan.protocol_relations)
+    assert any(a[1]=='possible_data_condition_union' for a in plan.assumptions)
 
 
 def test_barrier_view_offset_changes_physical_slot():

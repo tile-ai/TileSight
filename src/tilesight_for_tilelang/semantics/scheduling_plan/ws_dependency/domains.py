@@ -111,7 +111,12 @@ def occurrences(event, rounds, values=()):
         return ()
     if loop and loop.source_variable is None:
         raise DomainPending('protocol_loop_coordinate_missing')
-    predicates = [(x,p) for x,p,_,_ in event.operation.predicates]
+    # P1 has already projected participant predicates into this event's exact
+    # thread cell.  Re-evaluating (for example) ``tx < 128`` here duplicates
+    # participant analysis and can fail merely because the source thread
+    # variable is no longer present in the loop-coordinate environment.
+    predicates = [(x,p) for x,p,_,kind in event.operation.predicates
+                  if kind != 'participant']
     predicates += [(g.effective_expression, g.polarity)
                    for g in event.operation.operand_guards]
     period = _period([x for x,_ in predicates] + list(values)) if loop else 1

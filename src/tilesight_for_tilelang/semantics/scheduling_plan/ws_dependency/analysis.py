@@ -33,6 +33,7 @@ def analyze_ws_scope(prepared_scope):
     closures=[]
     findings += analyze_role_issue(solver_scope, events, table, closures)
     data_relations, data_findings, assumptions = analyze_memory(events,{r.loop_ref:r for r in rounds},table)
+    assumptions = list(assumptions)
     relations, boundaries = table.snapshot()
     barrier_result = solve_protocols(solver_scope, events, {r.loop_ref:r for r in rounds})
     protocol_relations, protocol_findings = barrier_result.relations, barrier_result.findings
@@ -42,16 +43,18 @@ def analyze_ws_scope(prepared_scope):
     cp_relations, cp_findings, cp_assumptions = solve_cp_async(events, {r.loop_ref:r for r in rounds})
     protocol_relations += cp_relations
     protocol_findings += cp_findings
-    assumptions += cp_assumptions
-    closure_relations, closure_findings = close(closures,events,{r.loop_ref:r for r in rounds})
+    assumptions.extend(cp_assumptions)
+    closure_relations, closure_findings = close(
+        closures,events,{r.loop_ref:r for r in rounds},assumptions)
     protocol_relations += closure_relations
     protocol_relations += data_relations
     result = WSDependencyPlan(prepared_scope.scope_id, prepared_scope, rounds,
                             endpoints, relations, boundaries, findings + protocol_findings + closure_findings + data_findings,
                             events=events, protocol_relations=protocol_relations,
                             flips=barrier_result.flips, initial_satisfactions=barrier_result.initial,
-                            protocol_actions=barrier_result.actions, barrier_result=barrier_result, assumptions=assumptions,
-                            persistent_normalization=normalization)
+                            protocol_actions=barrier_result.actions, barrier_result=barrier_result,
+                            persistent_normalization=normalization,
+                            assumptions=tuple(assumptions))
     result = replace(result, stages=tuple((name,
         ('partial' if protocol_findings else 'completed') if name=='barrier_generations' else
         ('partial' if data_findings else 'completed') if name=='local_data' else

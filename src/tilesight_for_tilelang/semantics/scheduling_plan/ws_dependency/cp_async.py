@@ -1,5 +1,6 @@
 """Deferred no-increment arrivals; commit boundaries never block issue."""
 from .domains import occurrences, DomainPending
+from .data_domains import data_occurrences
 from .series import Series, equal_values, successors
 from .protocol_values import mapped
 
@@ -39,7 +40,7 @@ def solve(events, rounds):
                     for access in source.operation.site.accesses)
                 if not async_source and not shared_write:
                     continue
-                for s in occurrences(source, rounds):
+                for s in data_occurrences(source, rounds, assumptions):
                     for t in targets:
                         for pair in _following(s,t,order):
                             relations.append(mapped(s,t,pair,'cp_async_deferred_arrival_completion'))
