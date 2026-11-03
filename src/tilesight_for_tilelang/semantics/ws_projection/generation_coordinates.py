@@ -189,6 +189,60 @@ def _recurrent_candidate(relation, unknown_axis, known_axis, maps):
                                scale, offset, known.unit)
 
 
+def _singleton_recurrent_candidates(records, unknown_axis, maps):
+    """Recover affine axes from repeated singleton protocol observations.
+
+    P2 may publish one relation row per observed generation instead of one
+    multi-point Series.  Only rows from the same peer event and mapped peer
+    axis form one observation stream.  Combining unrelated peers would turn
+    dependency offsets into a false definition of the barrier axis.
+    """
+    groups = {}
+    for index, relation, unknown_values, peer, known_axis, known_values, side in records:
+        if side == 'target':
+            allowed = relation.reason in ('arrival_contribution',
+                                          'transaction_completion')
+        else:
+            allowed = relation.reason == 'barrier_wait_completion'
+        known = maps.get(known_axis)
+        if (not allowed or known is None
+                or isinstance(known, (OneTimeCoordinateMap, FiniteCoordinateMap))
+                or known_values.count != 1 or unknown_values.count != 1):
+            continue
+        key = (side, peer, known_axis, known.coordinate_system_id, known.unit)
+        logical = known.scale * known_values.first + known.offset
+        groups.setdefault(key, []).append((index, unknown_values.first, logical, known))
+
+    result = []
+    for observations in groups.values():
+        # Repeated rows for the same point are protocol multiplicity, not
+        # additional coordinate evidence.  Conflicting values at one
+        # generation cannot define an affine map.
+        points = {}
+        conflict = False
+        for _, generation, logical, _ in observations:
+            if generation in points and points[generation] != logical:
+                conflict = True
+                break
+            points[generation] = logical
+        if conflict or len(points) < 2:
+            continue
+        ordered = sorted(points.items())
+        (u0, y0), (u1, y1) = ordered[:2]
+        scale = Fraction(y1 - y0, u1 - u0)
+        if scale <= 0:
+            continue
+        offset = y0 - scale * u0
+        if any(scale * generation + offset != logical
+               for generation, logical in ordered):
+            continue
+        known = observations[0][3]
+        mapping = PhasedCoordinateMap(
+            unknown_axis, known.coordinate_system_id, scale, offset, known.unit)
+        result.append((tuple(index for index, *_ in observations), mapping))
+    return tuple(result)
+
+
 def resolve_generation_coordinates(plan, loop_maps, domains):
     """Resolve every barrier-generation axis once, with an axis-level audit."""
     relations = tuple(plan.protocol_relations)
@@ -232,7 +286,12 @@ def resolve_generation_coordinates(plan, loop_maps, domains):
                 candidate = _recurrent_candidate(relation, axis, peer_axis, maps)
                 if candidate is not None:
                     target = (contributions if relation.target_loop == axis else waits)
-                    target.append((index, relation, candidate))
+                    target.append(((index,), candidate))
+            for indices, candidate in _singleton_recurrent_candidates(
+                    records[axis], axis, maps):
+                relation = relations[indices[0]]
+                target = (contributions if relation.target_loop == axis else waits)
+                target.append((indices, candidate))
             candidates = contributions or waits
             if not candidates:
                 continue
@@ -241,11 +300,13 @@ def resolve_generation_coordinates(plan, loop_maps, domains):
             # distances, not conflicting definitions of the generation axis.
             # Preserve the P2 protocol order as the canonical anchor, matching
             # the existing projection contract.
-            mapping = candidates[0][2]
+            candidates.sort(key=lambda item: item[0][0])
+            mapping = candidates[0][1]
             maps[axis] = mapping
             resolutions[axis] = GenerationCoordinateResolution(
                 axis, 'recurrent_affine', mapping,
-                tuple('mapped:' + str(i) for i, _, _ in candidates), len(records[axis]))
+                tuple('mapped:' + str(i) for indices, _ in candidates for i in indices),
+                len(records[axis]))
             progress = True
         if not progress:
             break
@@ -266,8 +327,10 @@ def resolve_generation_coordinates(plan, loop_maps, domains):
             else:
                 known, unknown = relation.target_coordinates, relation.source_coordinates
                 allowed = relation.reason == 'barrier_wait_completion'
-            if (allowed and known.count == unknown.count == 1
-                    and known.step > 0 and unknown.step > 0):
+            # A singleton's stored step has no semantic weight.  A zero step
+            # still means one observation, not the absence of a recurrent
+            # candidate.
+            if allowed and known.count == unknown.count == 1:
                 undersampled = True
                 evidence.append('mapped:' + str(index))
         issue = ('periodic_model_minimum_observations_not_met' if undersampled

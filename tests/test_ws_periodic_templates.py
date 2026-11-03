@@ -97,6 +97,35 @@ def test_singleton_cannot_establish_generation_axis_and_other_contributors_survi
     assert not extra.issues
 
 
+def test_same_peer_singletons_establish_generation_axis():
+    p = plan()
+    p.protocol_relations = (
+        MappedRelation('copy0', 'done', 'f', 'done', 'producer', 'barrier:f',
+            Series(1, 0, 1), Series(0, 0, 1), 'arrival_contribution'),
+        MappedRelation('copy0', 'done', 'f', 'done', 'producer', 'barrier:f',
+            Series(4, 0, 1), Series(1, 0, 1), 'arrival_contribution'))
+    result = candidate(p)
+    assert not result.issues
+    anchor, = result.generation_anchors
+    assert anchor.mapping.scale == 3 and anchor.mapping.offset == 1
+    resolution, = result.generation_resolutions
+    assert resolution.relation_refs == ('mapped:0', 'mapped:1')
+    assert [relation.distance for relation in result.projected_relations] == [0, 0]
+
+
+def test_singletons_from_different_peers_do_not_establish_generation_axis():
+    p = plan()
+    p.protocol_relations = (
+        MappedRelation('copy0', 'done', 'f', 'done', 'producer', 'barrier:f',
+            Series(1, 0, 1), Series(0, 0, 1), 'arrival_contribution'),
+        MappedRelation('copy1', 'done', 'f', 'done', 'producer', 'barrier:f',
+            Series(4, 0, 1), Series(1, 0, 1), 'arrival_contribution'))
+    result = candidate(p)
+    assert not result.generation_anchors
+    assert result.issues == (('barrier:f',
+                              'periodic_model_minimum_observations_not_met'),)
+
+
 def test_different_role_starts_are_preserved_without_equal_extent_assumption():
     p = plan(64)
     p.rounds += (NS(loop_ref='consumer', minimum=1, extent=63, activation='active'),)
