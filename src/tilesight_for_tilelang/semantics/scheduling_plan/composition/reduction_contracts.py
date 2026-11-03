@@ -42,6 +42,7 @@ class CompressionRecord:
     body_chain: str | None
     p2_scope_ref: str | None
     body_instance_ids: tuple
+    boundary: object = None
     completion: str = 'P3 hard boundary: executed body completes; not a CUDA barrier assertion'
 
 

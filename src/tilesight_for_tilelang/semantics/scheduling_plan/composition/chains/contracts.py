@@ -30,6 +30,7 @@ class Boundary:
     loop_ref: str
     incoming: tuple
     protocol_entry: str
+    pipeline_boundary: object = None
     protocol_exit: str = 'drained_by_P3_boundary'
     assumption: str = 'P3 hard separator, including zero-trip loops; not an emitted hardware barrier'
 

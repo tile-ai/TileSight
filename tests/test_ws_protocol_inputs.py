@@ -161,6 +161,29 @@ def test_incoming_nonprotocol_loop_is_not_a_protocol_boundary():
     json.dumps(report)
 
 
+def test_self_closed_named_sync_before_ws_stays_in_surrounding_sequence():
+    from tilelang import tvm
+    from test_ws_structure import fixture
+    from test_execution_structure import run
+    from tilesight_for_tilelang.semantics.structure import WS_SCOPE_ATTRIBUTE
+    t = tvm.tirx
+    body = fixture()
+    sync = t.Evaluate(t.call_intrin('handle', tvm.ir.Op.get('tirx.tvm_storage_sync'),
+                                    'shared', 3, 128))
+    marked = t.AttrStmt(body.node.var, WS_SCOPE_ATTRIBUTE, 1, body.body)
+    stmt = t.AttrStmt(body.node, body.attr_key, body.value, t.SeqStmt([sync, marked]))
+    result, report = run(stmt)
+    scope, = result.ws_scopes
+    assert not scope.incoming_operations
+    assert not scope.incoming_protocol_inputs
+    prefix, = scope.incoming_structure
+    assert prefix.operations == () and prefix.state_status == 'candidate'
+    assert any(i.source_operation_id == next(
+        o.operation_id for o in result.operations if o.site.name == 'tirx.tvm_storage_sync')
+        for i in result.instances)
+    json.dumps(report)
+
+
 def test_incoming_tma_attachment_preserves_external_completion_owner():
     from tilelang import tvm
     from test_operation_work import region

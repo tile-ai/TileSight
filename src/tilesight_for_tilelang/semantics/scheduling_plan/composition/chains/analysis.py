@@ -126,8 +126,9 @@ class ChainAnalyzer(OperationInterpreter):
         incoming = tuple(sorted(state.seen | state.anchors))
         for source in incoming:
             self.edges.add(source, identity, kind='hard_boundary', evidence='P3 completion separator')
+        loop = self.layout.loops[item.target_ref]
         self.boundaries[identity] = Boundary(identity, chain_id, item.item_id, item.target_ref,
-                                             incoming, state.entry_state)
+                                             incoming, state.entry_state, loop.boundary)
         self.assumptions.append((identity, 'P3_loop_completion_separator'))
         new = self.state()
         new.anchors, new.seen = {identity}, {identity}

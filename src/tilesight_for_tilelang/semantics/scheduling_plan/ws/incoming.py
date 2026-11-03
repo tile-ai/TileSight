@@ -1,7 +1,7 @@
 """Reference preceding protocol instances without transferring work ownership."""
 from dataclasses import replace
 from .contracts import PreparedOperation, IncomingProtocolNode
-from .protocol_inputs import prepare_protocol_inputs, is_protocol_call
+from .protocol_inputs import prepare_protocol_inputs, carries_protocol_state as call_carries_protocol_state
 from .conditions import prepare_operand_guards, excludes_operation
 
 
@@ -41,7 +41,7 @@ def attach_incoming(scope, execution, structure_nodes):
         """
         for identity in node.operations:
             item = instances[identity]
-            if is_protocol_call(operations[item.source_operation_id].site):
+            if call_carries_protocol_state(operations[item.source_operation_id].site):
                 return True
         return any(carries_protocol_state(child) for _, child in node.children)
 
@@ -56,7 +56,7 @@ def attach_incoming(scope, execution, structure_nodes):
         for identity in node.operations:
             item = instances[identity]
             source = operations[item.source_operation_id]
-            if not is_protocol_call(source.site):
+            if not call_carries_protocol_state(source.site):
                 continue
             context = source.context
             inactive = item.disposition == 'inactive' or context.context.empty

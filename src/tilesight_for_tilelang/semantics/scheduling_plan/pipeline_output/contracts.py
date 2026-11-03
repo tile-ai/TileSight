@@ -4,6 +4,42 @@ from ...model_facts import Pipeline
 
 
 @dataclass(frozen=True)
+class PipelineFrontierEvent:
+    operation_ref: str
+    event: str
+
+
+@dataclass(frozen=True)
+class PipelineBoundary:
+    entry_frontier: tuple[PipelineFrontierEvent, ...]
+    exit_frontier: tuple[PipelineFrontierEvent, ...]
+    entry_protocol_requirements: tuple = ()
+    exit_protocol_requirements: tuple = ()
+
+
+def pipeline_boundary(pipeline, *, entry_protocol=(), exit_protocol=()):
+    """Build the common loop boundary from the final same-round body DAG."""
+    if pipeline is None:
+        return None
+    members = tuple(pipeline.operations)
+    local = set(members)
+    constrained_starts, forwarded_completions = set(), set()
+    for edge in pipeline.dependencies:
+        if edge.distance != 0 or edge.source not in local or edge.target not in local:
+            continue
+        if edge.target_event == 'start':
+            constrained_starts.add(edge.target)
+        if edge.source_event == 'done':
+            forwarded_completions.add(edge.source)
+    return PipelineBoundary(
+        tuple(PipelineFrontierEvent(identity, 'start') for identity in members
+              if identity not in constrained_starts),
+        tuple(PipelineFrontierEvent(identity, 'done') for identity in members
+              if identity not in forwarded_completions),
+        tuple(entry_protocol), tuple(exit_protocol))
+
+
+@dataclass(frozen=True)
 class PipelinePlan:
     scope_id: str
     boundary_ref: str
@@ -21,12 +57,22 @@ class PipelinePlan:
     inherited_report: object = None
     prologue: Pipeline | None = None
     epilogue: Pipeline | None = None
+    boundary: PipelineBoundary | None = None
 
     def __post_init__(self):
         if self.pipeline is None and (not self.requirements or self.trip_count is not None or
                                      self.coordinate_ref is not None or self.operations or
                                      self.prologue is not None or self.epilogue is not None):
             raise ValueError('unprojected pipeline requires findings and no executable placeholders')
+        if self.pipeline is not None and self.boundary is None:
+            object.__setattr__(self, 'boundary', pipeline_boundary(self.pipeline))
+        if self.pipeline is None and self.boundary is not None:
+            raise ValueError('unprojected pipeline cannot expose an executable boundary')
+        if self.boundary is not None:
+            members = set(self.pipeline.operations)
+            if any(event.operation_ref not in members
+                   for event in self.boundary.entry_frontier + self.boundary.exit_frontier):
+                raise ValueError('pipeline boundary endpoint missing from body')
 
 
 @dataclass(frozen=True)

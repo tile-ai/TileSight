@@ -29,6 +29,32 @@ def test_solver_origin_does_not_change_reduction_or_duplicate_header(origin):
     assert compressed.body_chain is None
     assert {entry.instance_id for entry in result.ownership} == {'before', 'header', 'source', 'after'}
     assert result.pipeline_output.plans[0].pipeline.operations == ('instance:0', 'instance:1')
+    boundary = result.pipeline_output.plans[0].boundary
+    assert [(x.operation_ref, x.event) for x in boundary.entry_frontier] == [
+        ('instance:0', 'start'), ('instance:1', 'start')]
+    assert [(x.operation_ref, x.event) for x in boundary.exit_frontier] == [
+        ('instance:0', 'done'), ('instance:1', 'done')]
+    assert result.loops['loop:boundary'].boundary is boundary
+
+
+def test_common_boundary_uses_only_same_round_edges_and_keeps_protocol_state():
+    from tilesight_for_tilelang.semantics.model_facts import Dependency
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_output import pipeline_boundary
+    pipeline = Pipeline('p', ('a', 'b', 'c', 'd'), (
+        Dependency('a', 'done', 'b', 'start', 0),
+        Dependency('b', 'start', 'c', 'start', 0),
+        Dependency('c', 'done', 'd', 'start', 0),
+        Dependency('b', 'done', 'a', 'start', 1),
+    ))
+    boundary = pipeline_boundary(pipeline,
+        entry_protocol=({'requirement': 'initial_queue'},),
+        exit_protocol=({'status': 'uncommitted'},))
+    assert [(x.operation_ref, x.event) for x in boundary.entry_frontier] == [
+        ('a', 'start')]
+    assert [(x.operation_ref, x.event) for x in boundary.exit_frontier] == [
+        ('b', 'done'), ('d', 'done')]
+    assert boundary.entry_protocol_requirements == ({'requirement': 'initial_queue'},)
+    assert boundary.exit_protocol_requirements == ({'status': 'uncommitted'},)
 
 
 def test_intake_preserves_ws_source_ownership_separately_from_execution_ids():
@@ -102,7 +128,7 @@ def test_unprojected_input_keeps_source_ownership_and_blocks_partial_latency():
     original, = b.layout.pipeline_output.plans
     product = replace(original, pipeline=None, trip_count=None, coordinate_ref=None,
         requirements=(('k', 'backend_template_pending'),), external_instances=('external-work',),
-        findings={'symbolic_records': ['work']})
+        findings={'symbolic_records': ['work']}, boundary=None)
     layout = replace(b.layout, pipeline_output=replace(b.layout.pipeline_output,plans=(product,)))
     table = finalize_structure(assemble_chains(layout, replace(b, layout=layout)))
     assert table.root.children[-1].kind == 'deferred'

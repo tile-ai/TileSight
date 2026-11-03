@@ -15,6 +15,17 @@ def is_protocol_call(site):
             'barrier' in dict(getattr(site.expression, 'annotations', {}) or {}))
 
 
+def carries_protocol_state(site):
+    """Whether a call may leave protocol state for a later structural region.
+
+    Storage sync is an arrive-and-wait rendezvous owned by its source position;
+    it orders the following region structurally but does not initialize a later
+    WS barrier generation.  Open arrivals/submissions keep using the existing
+    incoming-protocol path.
+    """
+    return is_protocol_call(site) and site.name != 'tirx.tvm_storage_sync'
+
+
 def prepare_protocol_inputs(scope, structure_nodes=(), query_index=None, *, compiler_layout_facts=()):
     """Bind indexed protocol operands and lexically visible declarations.
 

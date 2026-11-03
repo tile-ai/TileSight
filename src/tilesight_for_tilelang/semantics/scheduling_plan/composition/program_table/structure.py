@@ -84,6 +84,7 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
                      ('representative_cta', execution.representative_cta)))
     for p in plans.values():
         findings.append(('P2:' + p.scope_id, p.findings))
+        findings.append(('P2-boundary:' + p.scope_id, p.boundary))
         if p.pipeline is None:
             findings.append(('unprojected_input:' + p.scope_id, dict(
                 header_instance_ids=p.header_instance_ids, body_instance_ids=p.body_instance_ids,

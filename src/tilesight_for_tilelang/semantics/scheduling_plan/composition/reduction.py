@@ -136,6 +136,8 @@ def reduce_regions(analysis):
                 loop_domain_report(domain) if domain is not None else None,
                 node.effective_domain, resolved, header[0].item_id if header else None,
                 tuple(header_node.operations), body_chain, plan.scope_id if plan is not None else None, body_ids)
+            if plan is not None:
+                loops[identity] = replace(loops[identity], boundary=plan.boundary)
             record(node, 'opaque_p2_loop' if plan else 'recursive_loop_compression', chain,
                    tuple(x.item_id for x in (*header, hard)), identity)
             return [*header, hard]

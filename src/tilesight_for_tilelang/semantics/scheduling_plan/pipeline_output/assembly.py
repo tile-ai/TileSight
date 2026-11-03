@@ -1,5 +1,5 @@
 """Adapt solved P2 products to one final output. No dependency inference."""
-from .contracts import PipelinePlan, PipelineOutput
+from .contracts import PipelinePlan, PipelineOutput, pipeline_boundary
 from ...model_facts import Pipeline, Dependency
 from ..pipeline_contracts import PipelineAnalysis
 
@@ -20,6 +20,10 @@ def _ordinary_plans(analysis):
         pipeline = Pipeline(p.scope_id, tuple(e.endpoint_id for e in p.endpoints),
             tuple(dict.fromkeys(Dependency(e.source,e.source_event,e.target,e.target_event,e.distance) for e in edges)),
             p.node.stages)
+        protocols = getattr(p.same_round, 'protocols', None)
+        boundary = pipeline_boundary(pipeline,
+            entry_protocol=getattr(protocols, 'entry_requirements', ()),
+            exit_protocol=getattr(protocols, 'exit_requirements', ()))
         domain = None if closure is None else tuple(getattr(closure,k,None) for k in ('axis_ref','minimum','extent','trip_count'))
         findings = dict(inherited=p.inherited_diagnostics, relation_status=p.relation_status,
             deferred_instances=tuple(i.instance_id for i in p.deferred_instances),
@@ -35,7 +39,7 @@ def _ordinary_plans(analysis):
         result.append(PipelinePlan(p.scope_id,p.node.node_id,p.origin,b.header_instance_ids,
             b.body_instance_ids,pipeline,getattr(closure,'trip_count',None),'loop:'+p.node.source,
             domain,requirements=tuple(issues),findings=findings,
-            inherited_report=inherited_requirements(p)))
+            inherited_report=inherited_requirements(p), boundary=boundary))
     return tuple(result)
 
 
