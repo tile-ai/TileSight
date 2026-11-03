@@ -1,7 +1,8 @@
-"""Project P1-identified slot dispatch controls out of the tile timing model.
+"""Project established dependency-only controls out of the timing model.
 
-This restores the legacy selector abstraction. Only the heads of already
-identified selector loops qualify; ordinary value comparisons remain costed.
+Slot-selector heads come from P1 topology. Other pure integer bookkeeping must
+carry the explicit workload cost policy. Ordinary value comparisons remain
+costed; neither operation names nor sparse occurrence domains classify them.
 """
 from dataclasses import replace
 from .relations import intersection
@@ -30,9 +31,12 @@ def selector_events(plan, operations):
         for _,child in node.children:
             visit(child,inside)
     visit(plan.prepared.root)
-    return tuple(e.event_id for e in plan.events if e.endpoint_ref in heads and e.event_id in operations
+    def dependency_only(operation):
+        return dict(operation.attributes).get('cost_policy') == 'dependency_only_integer_bookkeeping'
+    return tuple(e.event_id for e in plan.events if e.event_id in operations
         and operations[e.event_id].family=='scalar'
-        and all(a.mode=='read' for a in operations[e.event_id].accesses))
+        and all(a.mode=='read' for a in operations[e.event_id].accesses)
+        and (e.endpoint_ref in heads or dependency_only(operations[e.event_id])))
 
 
 def _pullback(coordinates, common):

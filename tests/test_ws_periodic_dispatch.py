@@ -44,6 +44,19 @@ def test_selector_identity_excludes_numeric_comparisons_and_nested_value_branch(
     assert selector_events(plan,ops)==('test',)
 
 
+def test_explicit_dependency_only_cost_policy_projects_sparse_bookkeeping_control():
+    root=NS(node_id='root',occurrence=(),kind='sequence',children=(),operations=(),condition_kind='')
+    events=(NS(event_id='bookkeeping',endpoint_ref='ordinary'),
+            NS(event_id='numeric',endpoint_ref='ordinary-numeric'))
+    plan=NS(prepared=NS(root=root,handoff_endpoints=()),events=events)
+    operations={
+        'bookkeeping':Operation('bookkeeping','source','actor','scalar','mod','int32',
+            attributes=(('cost_policy','dependency_only_integer_bookkeeping'),)),
+        'numeric':Operation('numeric','source2','actor','scalar','cmp','bool'),
+    }
+    assert selector_events(plan,operations)==('bookkeeping',)
+
+
 def test_dispatch_projection_does_not_enumerate_the_main_loop():
     n=10**12
     left=relation('a','condition',Series(0,1,n),Series(0,1,n))

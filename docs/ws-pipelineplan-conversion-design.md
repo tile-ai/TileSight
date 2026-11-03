@@ -119,6 +119,13 @@ dependency-only fragments must conserve the sum of both shares.  A control row
 with no quantities needs no invocation-count proof.  This is distinct from an
 event with no Product A disposition, which remains an ownership error.
 
+Product A recognizes such controls from either an established P1 slot-selector
+topology or the explicit workload policy
+`cost_policy=dependency_only_integer_bookkeeping`.  The latter is necessary for
+sparse round-local index arithmetic: its event domains are contracted through
+the normalized P2 relations and are not required to cover the full recurring
+interval.  Unclassified comparisons and arithmetic remain scheduled work.
+
 The proof starts from `RowAllocation.source_totals`; it deliberately does not
 sum the legacy per-event totals, because those totals predate collective
 participant allocation and may already contain the duplication Product B is
