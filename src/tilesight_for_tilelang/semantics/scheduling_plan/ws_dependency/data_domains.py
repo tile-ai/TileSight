@@ -34,7 +34,11 @@ def unresolved_data_predicate(event,predicate,rounds):
         if loop is not None and loop.source_variable is not None:
             allowed.append(loop.source_variable)
     context=getattr(getattr(event.operation,'context',None),'context',None)
-    allowed.extend(a.variable for a in getattr(context,'axes',()))
+    # evaluator() binds only physical participant axes. Inner serial/vector
+    # axes remain element coordinates and therefore require conservative
+    # support when they survive into an ordinary data predicate.
+    allowed.extend(a.variable for a in getattr(context,'axes',())
+                   if getattr(a,'physical_tag',None))
     variables=[]
     t.stmt_functor.post_order_visit(expression,
         lambda x:variables.append(x) if isinstance(x,t.Var) else None)
