@@ -33,6 +33,12 @@ def normalize_table_events(table):
     rows = {o.instance_id:o for o in table.operations}
     projected, pipelines, reports = [], [], []
     for p in table.pipelines:
+        if p.serial:
+            # Sequence already completes every member before the next one.
+            # Its audit edges are not public Pipeline dependencies and need no
+            # start-target adapter or extra, unordered completion markers.
+            pipelines.append(p)
+            continue
         members = tuple(rows[i] for i in p.operations)
         instantaneous = {o.instance_id for o in members
                          if dict(o.attributes).get('event_semantics') == 'instantaneous'}

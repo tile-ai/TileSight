@@ -801,3 +801,114 @@ GQA remains pending without execution failure. Independent design and code
 reviews passed. The pre-existing protocol-only candidate report in
 `TemplateCandidate.projected_relations` still uses its original `reason/ref`;
 the new provenance field is wired through the normalized conversion chain.
+
+### Superseded: compact template binding implementation
+
+Use a finite binding table: `(source_event, template_event, region,
+source_coordinate_offset, once_coordinate, basis)`. It does not contain newly
+inferred dependencies. The common projector substitutes endpoint identities and
+uses the supplied coordinate offsets to rebase the existing paired domains.
+
+For the supported peeled/drained pattern, each role has one active recurring
+loop. Select the regular body as the template. Match tile anchors by existing
+typed operation, actor, operand storage/geometry and operation flags. Use source
+structure only to delimit the prefix ending at the loop and the suffix ending at
+the drained tile plus its already-associated retirement/release operations.
+Final numeric normalization after that suffix stays one-time. This is the
+approved regular-body boundary approximation, not a claim of instruction-level
+equivalence of the peeled source.
+
+- Within those delimited regions, bind uniquely compatible existing operation
+  records. Scalar comparisons may use the existing expression-identity utility
+  with corresponding element-axis variables; no definition/RAW traversal.
+- Bind protocol operations by the existing P2 protocol-action barrier identities
+  and participant cells. Match group waits using existing retirement relations.
+  Do not infer barrier identity from address expressions or neighboring calls.
+- Preserve unmatched operations in a selected boundary region as distinct
+  weighted boundary operations; do not discard their cost or source identity.
+- Derive template count and offset from the recurring domain plus the associated
+  adjacent boundary coordinate. Keep ordinary source coordinates unchanged until
+  this explicit per-template rebasing step. An operation without a peeled/drained
+  counterpart retains its source offset and actual per-operation total workload.
+- Bind quantities as the sum of source-event totals divided by template count;
+  initialization/finalization remain one-time. Do not scale protocol thresholds.
+- Keep a per-relation audit including original domains, endpoint mapping, rebased
+  distance, and any regular-body finite-boundary approximation. Preserve same-
+  template positive-distance relations. Do not silently remove contradictory
+  same-round self dependencies or backward region edges.
+
+Retain the existing equal-window conversion for regression stability. The new
+binding path handles the supported unequal-window pattern, feeding the same
+PeriodicProduct/PipelinePlan/P3 chain. No kernel-name dispatch, main-loop
+expansion, tuned resource window, or independent WS backend is introduced.
+Review before implementation; afterwards verify source work, boundary placement,
+mapped relations and the four examples before interpreting the GQA timing.
+
+Review refinements: prefix begins at the peeled tile and its existing matched
+protocol operations, never at the start of the role; earlier initialization
+stays one-time. Boundary coordinates come from P2 `protocol_actions` affine
+generation/occurrence pairs for the same full barrier key, action kind,
+threshold and participant cell. All applicable pairs must agree. Source order
+delimits a region but does not assign its round. Unmatched operations *within*
+that chosen region remain separate weighted periodic nodes, with their original
+activation and count recorded as an approximation. All other operations stay
+one-time. Each template has its own offset; conflicting matches remain findings.
+
+### Authoritative correction: only C is periodic (2026-11-03)
+
+User decision: guarantee the recurring C body only. Keep A initialization and B
+peeled preparation before it, and D drain and E normalization afterwards, with
+sequential region composition through the existing common Program interface.
+No boundary-operation equivalence matching, peeled/drained workload averaging,
+or QK/PV coordinate shifts. In C, QK(k) and PV(k-1) retain the same SOURCE
+iteration k; data/barrier dependencies already express the prior-tile use.
+
+Retire the uncommitted template_binding/template_relations experiment and its
+tests. Restore strict finite-domain checks. Keep the committed P2 normalization,
+provenance, slot-family grouping, source work ownership and common P3 interface.
+
+For different role loop bounds, partition existing solved occurrence domains
+without enumerating the main loop. The joint recurring interval is their
+intersection. In the current GQA, producer k=[0,64), consumer k=[1,64): C is
+[1,64), 63 rounds; producer k=0 stays in the preparation region alongside B.
+Each source event can have a preparation/body/drain slice. A slice keeps its
+actor, source identity, original coordinate and work ownership. This is region
+partitioning, not re-identification of barrier protocols or operation variants.
+Initially support one occurrence per boundary slice; larger peeled regions
+remain explicit pending findings instead of expansion or collapsed work.
+
+Partition existing paired relations at the SAME pair index when either endpoint
+crosses a region boundary; preserve provenance and signed distance in C.
+One-time source events remain one-time using their existing placement. Flips
+use their existing projected coordinates, not newly inferred generations.
+Relations crossing regions are recorded as boundary state transfers, not added
+as scheduling constraints or refusal checks: the user explicitly requires
+Sequence completion between regions. Incorrect source placement is corrected
+at the placement layer rather than diagnosed as a serial scheduling conflict.
+Within each region preserve actor and synchronization relations; "sequential"
+does not mean serializing whole WS roles or deleting their handshake.
+
+Bind per-slice work by the original invocation quantities and resolved domain
+measure. C totals/count yield the original per-invocation work for uniform
+families; no B/D contribution is merged into C. Check conservation against all
+original event work and verify full finite-domain coverage for C relations and
+flips. Report cuts, slice ownership, original/partitioned relations and region
+placement so the change can be inspected without interpreting a latency.
+
+Acceptance: independent plan review first; then implement and test source-domain
+partitioning (including huge counts without enumeration, cross-boundary pairs,
+work conservation, and unequal role bounds). Native GQA must show 63 C rounds,
+two QK and two PV recurring operations, separate initial/peeled/drain/final work,
+no template-coordinate rebasing. Verify concrete barrier/data relations, then
+run four examples and independent code review. If backend scheduling fails,
+capture the exact region and constraint before changing anything further.
+
+Entry-state clarification: skipping source round 0 does not reset buffers or
+barriers. The cut retains all pre -> C paired relations as entry records, all
+initial satisfactions already solved by P2, and C -> post exit records. In GQA,
+P(0), V(0), logsum/sm/alpha state and the completed initial protocol generations
+are supplied by pre. C still uses source k=1..63, so its logical index t obeys
+k=t+1. Relative distances are translation invariant; slot/parity relations are
+already resolved in P2 at source k and must not be recomputed starting at zero.
+Per-slot flips are grouped by their recurring peers; a boundary drain consumer
+does not create a different recurring protocol identity.

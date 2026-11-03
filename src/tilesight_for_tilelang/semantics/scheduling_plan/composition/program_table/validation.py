@@ -12,10 +12,12 @@ def validate_table(table, *, require_work=True):
     region_ids, referenced = [], []
     def visit(region):
         region_ids.append(region.region_id)
-        if region.kind == 'pipeline':
+        if region.kind in ('pipeline','serial'):
             if region.pipeline not in pipelines:
                 raise ValueError('unknown pipeline reference')
             referenced.append(region.pipeline)
+            if pipelines[region.pipeline].serial != (region.kind=='serial'):
+                raise ValueError('serial region/table mode mismatch')
         elif region.kind == 'loop':
             if len(region.children) != 1:
                 raise ValueError('loop must have one body')
@@ -32,6 +34,7 @@ def validate_table(table, *, require_work=True):
     if require_work and set(members) != {o.instance_id for o in table.operations}:
         raise ValueError('operation table differs from pipeline members')
     for p in table.pipelines:
+        ordinal={identity:i for i,identity in enumerate(p.operations)}
         for edge in p.dependencies:
             if edge.source not in p.operations or edge.target not in p.operations:
                 raise ValueError('dependency endpoint outside pipeline')
@@ -39,3 +42,5 @@ def validate_table(table, *, require_work=True):
                 raise ValueError('invalid event kind')
             if type(edge.distance) is not int:
                 raise ValueError('invalid dependency distance')
+            if p.serial and (edge.distance or ordinal[edge.source]>=ordinal[edge.target]):
+                raise ValueError('serial operation order violates recorded dependency')

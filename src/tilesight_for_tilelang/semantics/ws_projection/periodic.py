@@ -24,6 +24,8 @@ class PeriodicProduct:
     mapping: tuple = ()
     relation_audit: tuple = ()
     control_projection: tuple = ()
+    region_partition: object = None
+    serial_projection: tuple = ()
 
 
 def signature(op):
@@ -84,7 +86,20 @@ def event_placements(plan):
     all_loops = [n for values in role_loops.values() for n in values]
     result = {}
     for event in plan.events:
-        candidates = role_loops.get(event.role_ref, all_loops)
+        candidates = role_loops.get(event.role_ref)
+        if candidates is None:
+            # Shared source statements have already been split into participant
+            # cells. Use that cell's role, not the first loop of another role.
+            cell = getattr(event,'participants',None)
+            matching = set()
+            if cell is not None:
+                for peer in plan.events:
+                    other = getattr(peer,'participants',None)
+                    if peer.role_ref not in role_loops or other is None or cell.frame!=other.frame:
+                        continue
+                    if all(max(a,c)<min(b,d) for (a,b),(c,d) in zip(cell.box.bounds,other.box.bounds)):
+                        matching.add(peer.role_ref)
+            candidates = [i for role in sorted(matching) for i in role_loops[role]] or all_loops
         index = nodes.get(event.source.node_ref)
         if index is None or not candidates:
             result[event.event_id] = None
@@ -104,9 +119,10 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     if work.status != 'complete':
         return PeriodicProduct(requirements=(('source_work_binding_incomplete',),))
     bounds = {(integer(r.minimum),integer(r.extent)) for r in plan.rounds if r.activation != 'inactive'}
-    if len(bounds) != 1 or any(type(x) is not int for b in bounds for x in b):
+    if not bounds or any(type(x) is not int for b in bounds for x in b):
         return PeriodicProduct(requirements=(('role_window_alignment_pending',),))
-    minimum, count = next(iter(bounds))
+    minimum = max(b[0] for b in bounds)
+    count = min(a+b for a,b in bounds)-minimum
     if count <= 0:
         return PeriodicProduct(requirements=(('empty_periodic_scope',),))
     event_ops = bind_event_operations(plan,work,workload,execution)
@@ -125,6 +141,25 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     placements = event_placements(plan)
     mapping, parts, operations = {}, {}, {}
     event_work = {w.event_ref:w for w in work.events}
+    external = {w.event_ref for w in work.events if w.ownership != 'local'}
+    families, flips, partition_report = candidate.families, plan.flips, None
+    if len(bounds)!=1:
+        from .regions import partition_regions,bind_boundary_operands
+        partition = partition_regions(plan,candidate,projected,event_ops,event_work,placements,minimum,count)
+        partition_report = dict(minimum=minimum,count=count,slices=partition.slices,
+            relations=partition.relation_audit,issues=partition.issues,
+            entry_relations=tuple(r for r in partition.relations
+                if partition.placements.get(r.source)=='pre' and partition.placements.get(r.target)=='body'),
+            exit_relations=tuple(r for r in partition.relations
+                if partition.placements.get(r.source)=='body' and partition.placements.get(r.target)=='post'),
+            initial_satisfactions=getattr(candidate,'initial_satisfactions',()),
+            policy='C_only_periodic; preparation_and_drain_sequential; source_coordinates_unchanged')
+        if partition.issues:
+            return PeriodicProduct(requirements=partition.issues,region_partition=partition_report,
+                                   control_projection=control_projection)
+        event_ops,event_work = bind_boundary_operands(plan,partition,execution),partition.work
+        families,flips,projected = partition.families,partition.flips,partition.relations
+        placements = partition.placements
     def add(members, part, operation):
         identity = plan.scope_id + ':periodic:' + str(len(operations))
         operations[identity] = replace(operation,instance_id=identity)
@@ -132,7 +167,7 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
         for member in members:
             mapping[member] = identity
         return identity
-    for f in candidate.families:
+    for f in families:
         members = [m for m in f.members if m.event_ref in event_ops]
         if not members:
             continue
@@ -154,10 +189,8 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
                     issues.append((m.event_ref,'slot_operation_equivalence_pending')); continue
                 add((m.event_ref,),'body',event_ops[m.event_ref])
     # External event endpoints reference already completed preceding work.
-    external = {w.event_ref for w in work.events if w.ownership != 'local'}
-    flip_ids = {f.event_id for f in plan.flips}
     flip_groups = defaultdict(list)
-    for flip in plan.flips:
+    for flip in flips:
         touching = [r for r in projected if r.kind != 'empty' and flip.event_id in (r.source,r.target)]
         if not touching:
             continue
@@ -167,12 +200,15 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
             peer = r.target if outgoing else r.source
             if peer not in mapping:
                 issues.append((flip.event_id,'flip_peer_mapping_missing')); continue
-            neighbors.append((outgoing,mapping[peer],r.source_event,r.target_event,r.distance))
+            # A drain user does not make one physical slot a different recurring
+            # barrier. Region boundaries are consumed by Sequence, below.
+            if partition_report is None or placements[flip.event_id]==parts[mapping[peer]]:
+                neighbors.append((outgoing,mapping[peer],r.source_event,r.target_event,r.distance))
             domains.append(r.source_domain if outgoing else r.target_domain)
         if any(d is None for d in domains):
             issues.append((flip.event_id,'flip_coordinate_missing')); continue
         is_once = all(d.kind == 'one_time' for d in domains)
-        part = (parts[mapping[next(r.target if r.source==flip.event_id else r.source for r in touching)]]
+        part = placements[flip.event_id] if partition_report is not None else (parts[mapping[next(r.target if r.source==flip.event_id else r.source for r in touching)]]
                 if is_once and all((r.target if r.source==flip.event_id else r.source) in mapping for r in touching) else 'body')
         key = (part,flip.threshold,flip.protocol,tuple(sorted(set(neighbors))))
         flip_groups[key].append((flip,tuple(d.coordinates for d in domains)))
@@ -184,7 +220,6 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
         add(ids,part,Operation(ids[0],ids[0],'protocol','synchronization','barrier_flip','int32',
             attributes=(('event_semantics','instantaneous'),),disposition='control_endpoint'))
     groups, boundaries = defaultdict(list), []
-    order = {'pre':0,'body':1,'post':2}
     for r in projected:
         if r.kind=='empty': continue
         if r.source in external:
@@ -194,8 +229,6 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
         a,b = mapping[r.source],mapping[r.target]
         pa,pb = parts[a],parts[b]
         if pa != pb:
-            if order[pa] > order[pb]:
-                issues.append((r.relation_ref,'region_order_conflicts_with_relation'))
             boundaries.append((r.relation_ref,'sequence_boundary',pa,pb)); continue
         if pa=='body':
             if r.distance is None or r.issues:
@@ -223,15 +256,24 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     mapped = tuple((e,i,parts[i]) for e,i in mapping.items())
     if issues:
         return PeriodicProduct(requirements=tuple(dict.fromkeys(issues)),mapping=mapped,
-            relation_audit=tuple(audit)+tuple(boundaries),control_projection=control_projection)
+            relation_audit=tuple(audit)+tuple(boundaries),control_projection=control_projection,
+            region_partition=partition_report)
     from ..workload.ws_ledger.conversions import converting_stores
-    all_ops, pipelines = [], {}
+    all_ops, pipelines,serial_audit = [], {}, []
     for part in ('pre','body','post'):
         rows = tuple(op for i,op in operations.items() if parts[i]==part)
         deps = tuple(e for e in edges if parts[e.source]==part)
         rows,deps,_ = converting_stores(rows,deps)
+        serial = part!='body' and partition_report is not None
+        if serial and rows:
+            from ..serial_regions import serialize_region
+            rows,deps,record,pending = serialize_region(rows,deps)
+            serial_audit.append((part,record))
+            if pending:
+                return PeriodicProduct(requirements=pending,mapping=mapped,region_partition=partition_report,
+                    relation_audit=tuple(audit)+tuple(boundaries),serial_projection=tuple(serial_audit))
         all_ops.extend(rows)
-        pipelines[part] = Pipeline(plan.scope_id+':'+part,tuple(o.instance_id for o in rows),deps) if rows else None
+        pipelines[part] = Pipeline(plan.scope_id+':'+part,tuple(o.instance_id for o in rows),deps,serial=serial) if rows else None
     return PeriodicProduct(pipelines['body'],pipelines['pre'],pipelines['post'],tuple(all_ops),count,
         coordinate_ref,mapping=mapped,relation_audit=tuple(audit)+tuple(boundaries),
-        control_projection=control_projection)
+        control_projection=control_projection,region_partition=partition_report,serial_projection=tuple(serial_audit))

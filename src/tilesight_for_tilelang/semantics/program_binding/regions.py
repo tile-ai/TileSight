@@ -22,7 +22,7 @@ def operation_loop_axes(table):
     def visit(node, axes):
         if node.kind == 'loop' and node.coordinate_ref:
             axes = {**axes, node.coordinate_ref: names[node.region_id]}
-        if node.kind == 'pipeline':
+        if node.kind in ('pipeline','serial'):
             for identity in pipelines[node.pipeline].operations:
                 result[identity] = axes
         for child in node.children:
@@ -108,6 +108,12 @@ def bind_regions(table, sight, operations):
         if node.kind == 'pipeline':
             p = pipelines[node.pipeline]
             return pipeline(p.pipeline_id, p.operations, p.dependencies, p.stages)
+        if node.kind == 'serial':
+            p = pipelines[node.pipeline]
+            if not p.operations:
+                empty.append(node.region_id)
+                return None
+            return sight.Sequence(tuple(operations[i] for i in p.operations),name=identity)
         if node.kind == 'loop':
             if len(node.children) != 1:
                 raise ValueError('loop must have one body')

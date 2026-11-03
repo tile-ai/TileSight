@@ -10,7 +10,7 @@ from ....model_facts import Quantity, Access, Operation, Launch, Pipeline, Depen
 @dataclass(frozen=True)
 class Region:
     region_id: str
-    kind: str  # sequence | loop | pipeline | deferred
+    kind: str  # sequence | loop | pipeline | serial | deferred
     children: tuple = ()
     pipeline: str | None = None
     trip_count: int | None = None
@@ -66,7 +66,7 @@ class ProgramTable:
                 'quantities': tuple(Quantity(**q) for q in row['quantities']),
                 'accesses': tuple(Access(**{k: tuples(v) for k, v in a.items()}) for a in row['accesses'])}))
         pipelines = tuple(Pipeline(p['pipeline_id'], tuple(p['operations']),
-                                   tuple(Dependency(**e) for e in p['dependencies']), p['stages'])
+                                   tuple(Dependency(**e) for e in p['dependencies']), p['stages'],p.get('serial',False))
                           for p in payload['pipelines'])
         launch = payload['launch']
         return cls(payload['input_identity'], region(payload['root']), pipelines, tuple(operations),

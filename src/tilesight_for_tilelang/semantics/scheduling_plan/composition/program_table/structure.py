@@ -15,11 +15,11 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
     requirements = list(composition.target_requirements)
     pipelines = {}
 
-    def pipeline(identity, members, edges, stages=None):
+    def pipeline(identity, members, edges, stages=None, serial=False):
         deps = tuple(dict.fromkeys(Dependency(e.source, e.source_event, e.target,
                                               e.target_event, e.distance) for e in edges))
-        pipelines[identity] = Pipeline(identity, tuple(members), deps, stages)
-        return Region(identity + ':body', 'pipeline', pipeline=identity)
+        pipelines[identity] = Pipeline(identity, tuple(members), deps, stages, serial)
+        return Region(identity + ':body', 'serial' if serial else 'pipeline', pipeline=identity)
 
     def walk(node):
         if node.kind == 'sequence':
@@ -60,6 +60,8 @@ def finalize_structure(composition, operations=(), *, launch=None, outer_trip_co
             result = Region(node.region_id, 'loop', (body,), trip_count=count, coordinate_ref=coordinate)
             if loop.p2_scope_ref and (projection.prologue or projection.epilogue):
                 def once(p):
+                    if p.serial:
+                        return pipeline(p.pipeline_id,p.operations,p.dependencies,p.stages,serial=True)
                     return Region(p.pipeline_id + ':once', 'loop',
                         (pipeline(p.pipeline_id, p.operations, p.dependencies, p.stages),), trip_count=1)
                 children = ((once(projection.prologue),) if projection.prologue else ()) + (result,) + (

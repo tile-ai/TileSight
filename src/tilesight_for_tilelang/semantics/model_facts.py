@@ -68,5 +68,6 @@ class Pipeline:
     operations: tuple[str, ...]
     dependencies: tuple[Dependency, ...]
     stages: int | None = None
+    serial: bool = False
 
 
