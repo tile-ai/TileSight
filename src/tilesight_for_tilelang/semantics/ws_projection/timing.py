@@ -68,6 +68,12 @@ def project_timing(plan, ledger, workload, execution):
         normalized_relations=fact(normalized), all_projected_relations=fact(projected),
         symbolic_work=fact(work), external_references=fact(ledger.external_references))
     report['periodic_conversion'] = fact(product)
+    stages = dict(operation_templates=product.template_projection,
+                  template_work=product.work_projection,
+                  template_relations=product.relation_projection,
+                  pipeline_assembly=product.assembly_projection)
+    report['conversion_stages'] = {name:None if stage is None else fact(stage)
+                                   for name,stage in stages.items()}
     report['projection_assumptions'] = (
         ['P1-identified slot dispatch is control-only; its comparison cost is excluded.']
         if product.control_projection else []) + (
@@ -86,6 +92,8 @@ def project_timing(plan, ledger, workload, execution):
         all_relation_kinds=dict(Counter(r.kind for r in projected)),
         coordinate_issues=dict(Counter(x[0] for r in projected for x in r.issues)),
         finite_main_loop_materialized=False, backend_status='not_projected')
+    report['summary']['conversion_stage_status'] = {
+        name:'not_run' if stage is None else stage.status for name,stage in stages.items()}
     if not requirements:
         report.update(status='complete',timing_projection='allocated',representation='periodic_ws_template')
         report['summary']['backend_status']='projected'

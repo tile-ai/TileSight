@@ -34,3 +34,9 @@ def test_slot_work_values_do_not_control_dependency_mapping():
     assert out.pipeline.dependencies[0].distance==1
     assert len(out.pipeline.dependencies)==1
     assert len(out.mapping)==2
+    assert out.template_projection.status=='complete'
+    assert out.work_projection.status=='complete'
+    assert out.relation_projection.status=='complete'
+    assert out.assembly_projection.status=='complete'
+    assert len(out.template_projection.dispositions)==2
+    assert len(out.relation_projection.relations)==2

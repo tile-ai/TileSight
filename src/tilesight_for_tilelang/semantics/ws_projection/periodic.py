@@ -5,10 +5,9 @@ used only for placement; all event relations come from the P2 product.
 """
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from math import isclose
 
-from ..model_facts import Operation, Pipeline, Dependency
-from .templates import domain_coverage, integer
+from ..model_facts import Operation
+from .templates import integer
 from .work import union_terms, measure
 
 
@@ -26,6 +25,10 @@ class PeriodicProduct:
     control_projection: tuple = ()
     region_partition: object = None
     serial_projection: tuple = ()
+    template_projection: object = None
+    work_projection: object = None
+    relation_projection: object = None
+    assembly_projection: object = None
 
 
 def signature(op):
@@ -115,9 +118,6 @@ def exact_interval(domains, first, count):
 
 
 def project_periodic(plan, candidate, projected, work, workload, execution):
-    issues, audit = [], []
-    if work.status != 'complete':
-        return PeriodicProduct(requirements=(('source_work_binding_incomplete',),))
     bounds = {(integer(r.minimum),integer(r.extent)) for r in plan.rounds if r.activation != 'inactive'}
     if not bounds or any(type(x) is not int for b in bounds for x in b):
         return PeriodicProduct(requirements=(('role_window_alignment_pending',),))
@@ -139,7 +139,6 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     control_projection = tuple((event_ops[e],a) for e,a in zip(controls,control_audit))
     event_ops = {i:o for i,o in event_ops.items() if i not in set(controls)}
     placements = event_placements(plan)
-    mapping, parts, operations = {}, {}, {}
     event_work = {w.event_ref:w for w in work.events}
     external = {w.event_ref for w in work.events if w.ownership != 'local'}
     families, flips, partition_report = candidate.families, plan.flips, None
@@ -160,120 +159,26 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
         event_ops,event_work = bind_boundary_operands(plan,partition,execution),partition.work
         families,flips,projected = partition.families,partition.flips,partition.relations
         placements = partition.placements
-    def add(members, part, operation):
-        identity = plan.scope_id + ':periodic:' + str(len(operations))
-        operations[identity] = replace(operation,instance_id=identity)
-        parts[identity] = part
-        for member in members:
-            mapping[member] = identity
-        return identity
-    for f in families:
-        members = [m for m in f.members if m.event_ref in event_ops]
-        if not members:
-            continue
-        if f.loop_ref is None:
-            for m in members:
-                part = placements.get(m.event_ref)
-                if part is None:
-                    issues.append((m.event_ref,'one_time_placement_missing')); continue
-                add((m.event_ref,),part,event_ops[m.event_ref])
-            continue
-        if f.dense_domain and all(signature(event_ops[m.event_ref]) == signature(event_ops[members[0].event_ref]) for m in members):
-            prototype = event_ops[members[0].event_ref]
-            quantities = tuple(replace(q,value=sum(event_work[m.event_ref].total_quantities[n].value
-                for m in members)/count) for n,q in enumerate(prototype.quantities))
-            add(tuple(m.event_ref for m in members),'body',replace(prototype,quantities=quantities))
-        else:
-            for m in members:
-                if not domain_coverage(m.coordinates,minimum,count)[0]:
-                    issues.append((m.event_ref,'slot_operation_equivalence_pending')); continue
-                add((m.event_ref,),'body',event_ops[m.event_ref])
-    # External event endpoints reference already completed preceding work.
-    flip_groups = defaultdict(list)
-    for flip in flips:
-        touching = [r for r in projected if r.kind != 'empty' and flip.event_id in (r.source,r.target)]
-        if not touching:
-            continue
-        neighbors, domains = [], []
-        for r in touching:
-            outgoing = r.source == flip.event_id
-            peer = r.target if outgoing else r.source
-            if peer not in mapping:
-                issues.append((flip.event_id,'flip_peer_mapping_missing')); continue
-            # A drain user does not make one physical slot a different recurring
-            # barrier. Region boundaries are consumed by Sequence, below.
-            if partition_report is None or placements[flip.event_id]==parts[mapping[peer]]:
-                neighbors.append((outgoing,mapping[peer],r.source_event,r.target_event,r.distance))
-            domains.append(r.source_domain if outgoing else r.target_domain)
-        if any(d is None for d in domains):
-            issues.append((flip.event_id,'flip_coordinate_missing')); continue
-        is_once = all(d.kind == 'one_time' for d in domains)
-        part = placements[flip.event_id] if partition_report is not None else (parts[mapping[next(r.target if r.source==flip.event_id else r.source for r in touching)]]
-                if is_once and all((r.target if r.source==flip.event_id else r.source) in mapping for r in touching) else 'body')
-        key = (part,flip.threshold,flip.protocol,tuple(sorted(set(neighbors))))
-        flip_groups[key].append((flip,tuple(d.coordinates for d in domains)))
-    for (part,_,_,_), records in flip_groups.items():
-        domains = [d for _,ds in records for d in ds]
-        if part=='body' and not exact_interval(domains,minimum,count):
-            issues.append((records[0][0].event_id,'flip_periodic_domain_incomplete')); continue
-        ids = tuple(f.event_id for f,_ in records)
-        add(ids,part,Operation(ids[0],ids[0],'protocol','synchronization','barrier_flip','int32',
-            attributes=(('event_semantics','instantaneous'),),disposition='control_endpoint'))
-    groups, boundaries = defaultdict(list), []
-    for r in projected:
-        if r.kind=='empty': continue
-        if r.source in external:
-            boundaries.append((r.relation_ref,'external_preceding_work')); continue
-        if r.source not in mapping or r.target not in mapping:
-            issues.append((r.relation_ref,'relation_operation_mapping_missing')); continue
-        a,b = mapping[r.source],mapping[r.target]
-        pa,pb = parts[a],parts[b]
-        if pa != pb:
-            boundaries.append((r.relation_ref,'sequence_boundary',pa,pb)); continue
-        if pa=='body':
-            if r.distance is None or r.issues:
-                issues.append((r.relation_ref,'periodic_relative_distance_missing')); continue
-            groups[Dependency(a,r.source_event,b,r.target_event,r.distance)].append(r.source_domain.coordinates)
-        else:
-            groups[Dependency(a,r.source_event,b,r.target_event,0)].append(None)
-    edges = []
-    for edge, domains in groups.items():
-        if parts[edge.source]=='body':
-            start = minimum + max(0,-edge.distance)
-            size = max(0,count-abs(edge.distance))
-            complete = exact_interval(domains,start,size)
-            audit.append((edge,tuple(domains),complete))
-            if not complete:
-                issues.append((edge.source,edge.target,'finite_relation_domain_not_periodic')); continue
-        edges.append(edge)
-    # Numeric conservation is checked against source-event ownership, not cost names.
-    for identity,op in operations.items():
-        originals = [event_work[e] for e,i in mapping.items() if i==identity and e in event_work]
-        for n,q in enumerate(op.quantities):
-            total = sum(w.total_quantities[n].value for w in originals)
-            if q.value is None or not isclose(total,q.value*(count if parts[identity]=='body' else 1),rel_tol=1e-9,abs_tol=1e-9):
-                issues.append((identity,'periodic_work_not_conserved'))
-    mapped = tuple((e,i,parts[i]) for e,i in mapping.items())
-    if issues:
-        return PeriodicProduct(requirements=tuple(dict.fromkeys(issues)),mapping=mapped,
-            relation_audit=tuple(audit)+tuple(boundaries),control_projection=control_projection,
-            region_partition=partition_report)
-    from ..workload.ws_ledger.conversions import converting_stores
-    all_ops, pipelines,serial_audit = [], {}, []
-    for part in ('pre','body','post'):
-        rows = tuple(op for i,op in operations.items() if parts[i]==part)
-        deps = tuple(e for e in edges if parts[e.source]==part)
-        rows,deps,_ = converting_stores(rows,deps)
-        serial = part!='body' and partition_report is not None
-        if serial and rows:
-            from ..serial_regions import serialize_region
-            rows,deps,record,pending = serialize_region(rows,deps)
-            serial_audit.append((part,record))
-            if pending:
-                return PeriodicProduct(requirements=pending,mapping=mapped,region_partition=partition_report,
-                    relation_audit=tuple(audit)+tuple(boundaries),serial_projection=tuple(serial_audit))
-        all_ops.extend(rows)
-        pipelines[part] = Pipeline(plan.scope_id+':'+part,tuple(o.instance_id for o in rows),deps,serial=serial) if rows else None
-    return PeriodicProduct(pipelines['body'],pipelines['pre'],pipelines['post'],tuple(all_ops),count,
-        coordinate_ref,mapping=mapped,relation_audit=tuple(audit)+tuple(boundaries),
-        control_projection=control_projection,region_partition=partition_report,serial_projection=tuple(serial_audit))
+    from .operation_templates import project_operation_templates
+    templates = project_operation_templates(plan.scope_id,families,event_ops,placements,
+                                             minimum,count,controls,control_projection)
+    from .template_work import bind_template_work
+    work_projection = bind_template_work(templates,event_work,count,work.status)
+    from .template_relations import project_template_relations
+    relation_projection = project_template_relations(plan.scope_id,plan,projected,flips,templates,
+        work_projection,placements,minimum,count,external)
+    from .assembly import assemble_pipeline_plan
+    assembly = assemble_pipeline_plan(plan.scope_id,relation_projection,partition_report)
+    requirements = tuple(dict.fromkeys((*templates.requirements,*work_projection.requirements,
+                                        *relation_projection.requirements,*assembly.requirements)))
+    mapped = tuple((row.event_ref,row.operation_ref,row.region) for row in relation_projection.dispositions
+                   if row.operation_ref is not None)
+    relation_audit = tuple(relation_projection.audit) + tuple(
+        (row.relation_ref,row.disposition,row.source,row.target,row.issues)
+        for row in relation_projection.relations)
+    return PeriodicProduct(assembly.pipeline if not requirements else None,
+        assembly.prologue if not requirements else None,assembly.epilogue if not requirements else None,
+        assembly.operations if not requirements else (),count if not requirements else None,
+        coordinate_ref if not requirements else None,requirements,mapped,relation_audit,
+        control_projection,partition_report,assembly.serial_projection,
+        templates,work_projection,relation_projection,assembly)
