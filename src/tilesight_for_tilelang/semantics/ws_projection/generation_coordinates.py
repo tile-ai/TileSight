@@ -119,15 +119,50 @@ def _one_time_mapping(plan, axis, records, closed, domains, loop_maps):
 
 
 def _finite_boundary_mapping(plan, axis, records, closed, domains):
-    """Recognize a finite, non-persistent protocol with no execution axis."""
-    if (closed is None or closed.count <= 1 or not _closed_coordinates(records, closed)
-            or getattr(plan, 'persistent_normalization', None) is not None):
+    """Recognize a finite protocol with no recurring execution axis."""
+    if closed is None or closed.count <= 1 or not _closed_coordinates(records, closed):
         return None
     if not all(_resolved_once(peer, peer_axis, peer_values, domains)
                for _, _, _, peer, peer_axis, peer_values, _ in records):
         return None
-    return FiniteCoordinateMap(axis, 'finite:' + plan.scope_id,
-                               unit='finite_generation')
+    normalization = getattr(plan, 'persistent_normalization', None)
+    if normalization is None:
+        classification = 'finite_boundary'
+    elif _persistent_single_task_boundary(plan, records, normalization):
+        classification = 'persistent_finite_boundary'
+    else:
+        return None
+    return classification, FiniteCoordinateMap(
+        axis, 'finite:' + plan.scope_id, unit='finite_generation')
+
+
+def _integer(value):
+    if type(value) is int:
+        return value
+    if type(getattr(value, 'value', None)) is int:
+        return value.value
+    return None
+
+
+def _persistent_single_task_boundary(plan, records, normalization):
+    """Prove that a task-local finite protocol has no task recurrence.
+
+    Persistent normalization publishes exact task provenance.  When every
+    task axis has extent one and every touching peer belongs to one of those
+    exact task-operation instances, the protocol is finite within the sole
+    task; no workload-average fact participates in this proof.
+    """
+    if normalization.status != 'prepared' or not normalization.task_axes:
+        return False
+    if any(len(row) < 5 or _integer(row[4]) != 1
+           for row in normalization.task_axes):
+        return False
+    operation_coordinates = {row[0]: row[3] for row in normalization.operation_instances
+                             if len(row) >= 4}
+    event_endpoints = {event.event_id: event.endpoint_ref for event in plan.events}
+    peers = tuple(peer for _, _, _, peer, _, _, _ in records)
+    return bool(peers) and all(event_endpoints.get(peer) in operation_coordinates
+                               for peer in peers)
 
 
 def _recurrent_candidate(relation, unknown_axis, known_axis, maps):
@@ -175,9 +210,10 @@ def resolve_generation_coordinates(plan, loop_maps, domains):
             continue
         finite = _finite_boundary_mapping(plan, axis, records[axis], closed, domains)
         if finite is not None:
-            maps[axis] = finite
+            classification, mapping = finite
+            maps[axis] = mapping
             resolutions[axis] = GenerationCoordinateResolution(
-                axis, 'finite_boundary', finite,
+                axis, classification, mapping,
                 tuple('mapped:' + str(i) for i, *_ in records[axis]), len(records[axis]))
 
     # Propagate affine maps in either direction.  Contribution coordinates

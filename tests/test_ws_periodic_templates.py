@@ -197,3 +197,37 @@ def test_finite_nonpersistent_generations_do_not_become_periodic_rounds():
     resolution = next(r for r in result.generation_resolutions if r.axis_ref == 'barrier:q')
     assert resolution.classification == 'finite_boundary'
     assert all(r.kind == 'boundary' for r in result.projected_relations[-4:])
+
+
+def test_single_task_persistent_protocol_is_finite_but_multi_task_is_not():
+    p = plan()
+    p.events += (event('prime0'), event('prime1'), event('wait0'), event('wait1'))
+    p.event_domains += tuple(EventDomain(name, None, (Series(0, 1, 1),), 'resolved')
+                             for name in ('prime0', 'prime1', 'wait0', 'wait1'))
+    p.flips += (NS(event_id='q'),)
+    p.barrier_result = NS(generations=(NS(plan_id='q',
+        closed_generations=Series(0, 1, 2), requirements=()),))
+    p.protocol_relations += (
+        MappedRelation('prime0', 'done', 'q', 'done', None, 'barrier:q',
+            Series(0, 1, 1), Series(0, 1, 1), 'arrival_contribution'),
+        MappedRelation('q', 'done', 'wait0', 'done', 'barrier:q', None,
+            Series(0, 1, 1), Series(0, 1, 1), 'barrier_wait_completion'),
+        MappedRelation('prime1', 'done', 'q', 'done', None, 'barrier:q',
+            Series(0, 1, 1), Series(1, 1, 1), 'arrival_contribution'),
+        MappedRelation('q', 'done', 'wait1', 'done', 'barrier:q', None,
+            Series(1, 1, 1), Series(0, 1, 1), 'barrier_wait_completion'))
+    operations = tuple((name, 'old', 'source', (('task', 0),))
+                       for name in ('prime0', 'prime1', 'wait0', 'wait1'))
+    p.persistent_normalization = NS(status='prepared',
+        task_axes=(('task-node', 'old-node', (), 0, 1),),
+        operation_instances=operations)
+    result = candidate(p)
+    resolution = next(r for r in result.generation_resolutions if r.axis_ref == 'barrier:q')
+    assert resolution.classification == 'persistent_finite_boundary'
+    assert not resolution.issue
+
+    p.persistent_normalization = NS(status='prepared',
+        task_axes=(('task-node', 'old-node', (), 0, 2),),
+        operation_instances=operations)
+    unresolved = candidate(p)
+    assert ('barrier:q', 'recurrent_generation_anchor_unavailable') in unresolved.issues

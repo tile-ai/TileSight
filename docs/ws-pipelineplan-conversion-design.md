@@ -432,6 +432,9 @@ once as one of:
 - `one_time`: a completely finite one-generation protocol;
 - `finite_boundary`: a non-persistent, multi-generation protocol whose peers
   are all resolved one-time sites;
+- `persistent_finite_boundary`: the same finite protocol inside an exact
+  persistent task view only when every task axis has extent one and every peer
+  is traced to a published task-operation instance;
 - `recurrent_affine`: an affine recurring generation anchored by at least two
   paired observations;
 - `undersampled_recurrent`: a recurring candidate with only one observation;
@@ -446,9 +449,11 @@ affine map.
 
 Finite boundary maps retain exact generation numbers for pairing, but their
 projected relation kind is `boundary`; they cannot become periodic backend
-edges.  Persistent task operations are deliberately excluded from the generic
-finite-boundary rule.  Their task-to-generation mapping must later consume the
-existing P2 persistent provenance and must not use averaged workload as proof.
+edges.  Persistent task operations are excluded from the generic
+finite-boundary rule.  The proven single-task case consumes exact P2 task
+provenance.  A multi-task task-to-generation mapping remains unresolved until
+an explicit task-coordinate map is available; it must not use averaged
+workload as proof.
 
 The report publishes one resolution record per generation axis, including its
 classification, evidence relation refs, affected relation count and root issue.
