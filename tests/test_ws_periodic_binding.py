@@ -235,3 +235,66 @@ def test_product_c_places_single_use_external_seeded_flip_in_prefix():
                for row in result.relations)
     assert any(row.relation_ref=='first' and row.disposition=='serial_boundary'
                and row.source==logical and row.target=='consumer' for row in result.relations)
+
+
+def test_product_c_separates_periodic_boundary_evidence_from_interior_gaps():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import periodic_coverage
+    assert periodic_coverage((Series(1,1,4),),0,5)[0]=='extrapolated'
+    assert periodic_coverage((Series(5,0,1),),0,5)[0]=='boundary_only'
+    assert periodic_coverage((Series(0,2,3),),0,5)[0]=='incomplete'
+
+
+def test_product_c_groups_mbarrier_boundary_phase_by_actor_topology():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    producer=Operation('producer','source-p','producer-actor','copy','copy','float16')
+    consumer=Operation('consumer','source-c','consumer-actor','gemm','gemm','float16')
+    templates=OperationTemplateProjection((producer,consumer),(
+        EventDisposition('producer','producer','body','operation'),
+        EventDisposition('consumer','consumer','body','operation')))
+    work=NS(operations=(producer,consumer))
+    first=CoordinateDomain('k','logical','logical_round',Series(0,1,2))
+    boundary=CoordinateDomain('k','logical','logical_round',Series(2,0,1))
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('p-f0','producer','done','flip-0','done',first,None,
+                          'unresolved',0,'arrival',issue),
+        ProjectedRelation('f0-c','flip-0','done','consumer','start',None,first,
+                          'unresolved',0,'wait',issue),
+        ProjectedRelation('p-f1','producer','start','flip-1','done',boundary,None,
+                          'unresolved',0,'arrival',issue))
+    flips=(
+        NS(event_id='flip-0',storage_ref='barrier',slot=(0,),threshold=1,protocol='mbarrier'),
+        NS(event_id='flip-1',storage_ref='barrier',slot=(1,),threshold=1,protocol='mbarrier'))
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,3,set())
+    mapped={row.event_ref:row.operation_ref for row in result.dispositions
+            if row.event_ref in ('flip-0','flip-1')}
+    assert mapped['flip-0']==mapped['flip-1']
+    kinds={row[-1] for row in result.requirements}
+    assert 'relation_flip_periodic_domain_incomplete' not in kinds
+    assert 'relation_endpoint_unmapped' not in kinds
+
+
+def test_product_c_keeps_ordinary_one_time_flip_in_prefix():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    producer=Operation('producer','producer-source','producer-actor','copy','copy','float16')
+    consumer=Operation('consumer','consumer-source','consumer-actor','copy','copy','float16')
+    templates=OperationTemplateProjection((producer,consumer),(
+        EventDisposition('producer','producer','pre','operation'),
+        EventDisposition('consumer','consumer','body','operation')))
+    work=NS(operations=(producer,consumer))
+    once=CoordinateDomain(None,None,'one_time_event',Series(0,1,1),'one_time')
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('seed','producer','done','flip','done',once,None,
+                          'unresolved',None,'arrival',issue),
+        ProjectedRelation('first','flip','done','consumer','start',None,once,
+                          'unresolved',None,'wait',issue))
+    flips=(NS(event_id='flip',storage_ref='barrier',slot=(0,),threshold=1,protocol='mbarrier'),)
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,4,set())
+    assert result.status=='complete'
+    logical=next(row.operation_ref for row in result.dispositions if row.event_ref=='flip')
+    assert next(row.region for row in result.dispositions if row.event_ref=='flip')=='pre'
+    assert any(row.relation_ref=='seed' and row.disposition=='serial_dependency'
+               and row.source=='producer' and row.target==logical for row in result.relations)
+    assert any(row.relation_ref=='first' and row.disposition=='serial_boundary'
+               and row.source==logical and row.target=='consumer' for row in result.relations)

@@ -194,12 +194,25 @@ The concrete grouping and rebinding contract is:
   distance. The consumed barrier-axis issue is recorded, not generalized to
   unrelated coordinate failures.
 
-A flip with an incoming external predecessor and a total touched domain of one
-logical coordinate is a prefix boundary endpoint, even when its sole consumer
-is tagged with a recurrent loop axis. Product C places that zero-work flip in
-`pre`, retains the incoming relation as `external_predecessor`, and records the
-consumer relation as a `pre -> body` serial boundary. It must not manufacture a
+A flip whose ordinary peer domains are all one-time remains a prefix boundary
+endpoint. In addition, a flip with an incoming external predecessor and a total
+touched domain of one logical coordinate is a prefix boundary endpoint, even
+when its sole consumer is tagged with a recurrent loop axis. These are additive
+rules: support for an external seed must not remove the ordinary one-time-domain
+classification. Product C places that zero-work flip in `pre`, retains an
+incoming external relation as `external_predecessor`, and records a consumer
+relation as a `pre -> body` serial boundary. It must not manufacture a
 one-iteration periodic barrier template merely to satisfy endpoint mapping.
+
+For recurring flips, protocol topology is identified by the incoming/outgoing
+direction and participant actor, not by the exact event kind or round distance
+of each finite fragment. Under the same storage identity, Product C first finds
+the maximal actor topologies, then assigns a one-sided prefix/suffix fragment to
+the unique maximal topology that contains it. More than one compatible maximal
+topology is reported as `relation_flip_topology_ambiguous`; it is never guessed.
+This retains two opposite handoff protocols that share one storage while
+merging their finite boundary phases. mbarrier slots are phases and do not enter
+the identity; named-barrier numbers remain distinct.
 
 If P1 region partitioning removes dependency-only controls from the scheduled
 prefix/body/suffix inventory, their original EventWork and participant records
@@ -213,6 +226,15 @@ distance are preserved. Finite validity fragments are unioned before checking
 periodic coverage. Cross-region relations become boundary-state records because
 region sequencing supplies completion; they are not reintroduced as periodic
 edges.
+
+Coverage is checked against the dependency's mathematically valid source
+window after clipping finite prefix/suffix evidence. Full clipped coverage is
+exact. A contiguous interior observed in at least two logical rounds may be
+conservatively extrapolated to the recurring edge, with the missing boundary
+recorded in the audit. Evidence entirely outside the valid recurring window is
+a serial boundary effect and does not create a body edge. A non-contiguous
+interior remains `relation_finite_domain_not_periodic`; Product C does not fill
+interior holes.
 
 Required report fields:
 

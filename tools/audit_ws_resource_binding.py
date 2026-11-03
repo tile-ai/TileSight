@@ -57,6 +57,15 @@ def inspect_case(name, output):
         result = original(plan, candidate, projected, work, workload, execution)
         if os.environ.get('WS_AUDIT_DETAILS') == '1':
             from tilesight_for_tilelang.progress import fact
+            record['conversion_requirements'] = fact(result.requirements)
+            relation_projection = result.relation_projection
+            record['conversion_relations'] = fact(
+                () if relation_projection is None else relation_projection.relations)
+            record['conversion_dispositions'] = fact(
+                () if relation_projection is None else relation_projection.dispositions)
+            record['conversion_audit'] = fact(
+                () if relation_projection is None else relation_projection.audit)
+            record['barrier_flips'] = fact(plan.flips)
             record['p2_diagnostics'] = fact(plan.diagnostics)
             record['p1_diagnostics'] = fact(plan.prepared.diagnostics)
             record['work_issues'] = fact(work.issues)

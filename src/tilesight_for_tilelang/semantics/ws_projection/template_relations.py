@@ -3,15 +3,46 @@ from collections import defaultdict
 from dataclasses import replace
 
 from ..model_facts import Operation, Dependency
+from ..scheduling_plan.ws_dependency.series import Series
+from .relations import intersection
 from .conversion_contracts import EventDisposition, RelationDisposition, TemplateRelationProjection
 from .operation_templates import maps
-from .work import union_terms, measure
+from .work import union_terms, measure, intersection_measure
 
 
 def exact_interval(domains, first, count):
     if any(series.count and (series.first < first or series.last >= first+count) for series in domains):
         return False
     return measure(union_terms(domains)) == count
+
+
+def periodic_coverage(domains, first, count):
+    """Classify finite evidence for a recurring dependency.
+
+    Fragments outside the mathematically valid source window are boundary
+    evidence. A dense interior observed in at least two rounds may be
+    conservatively extrapolated to the steady-state edge; a boundary-only or
+    non-contiguous fragment must not be mistaken for periodic evidence.
+    """
+    if count<=0:
+        return 'boundary_only',(first,count,0,measure(union_terms(domains)),None,None)
+    expected=Series(first,1,count)
+    terms=union_terms(domains)
+    inside=tuple(common for domain in domains
+                 if (common := intersection(domain,expected)) is not None)
+    covered=intersection_measure(terms,((expected,1),))
+    total=measure(terms)
+    detail=(first,count,covered,total-covered,
+            None if not inside else min(value.first for value in inside),
+            None if not inside else max(value.last for value in inside))
+    if covered==count:
+        return ('exact' if total==covered else 'exact_with_boundary'),detail
+    if not covered:
+        return 'boundary_only',detail
+    low,high=detail[-2:]
+    if covered>=2 and covered==high-low+1:
+        return 'extrapolated',detail
+    return 'incomplete',detail
 
 
 def flip_peer_domain(relation, flip_id):
@@ -66,7 +97,7 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
             dispositions.append(EventDisposition(member,identity,region,disposition))
         return identity
 
-    flip_groups=defaultdict(list)
+    flip_candidates=[]
     flip_ids={flip.event_id for flip in flips}
     for flip in flips:
         touching=[relation for relation in relations
@@ -109,8 +140,9 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         if any(domain is None for domain in domains):
             requirements.append((flip.event_id,'relation_flip_coordinate_missing'))
             continue
-        is_once=(external_seed and
-                 measure(union_terms(domain.coordinates for domain in domains))==1)
+        is_once=(all(domain.kind=='one_time' for domain in domains) or
+                 (external_seed and
+                  measure(union_terms(domain.coordinates for domain in domains))==1))
         if flip.event_id in placements:
             region=placements[flip.event_id]
         elif is_once:
@@ -122,11 +154,37 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         # barrier numbers are distinct synchronization objects and must not be
         # merged merely because their participant topology is equal.
         slot=getattr(flip,'slot',()) if flip.protocol=='named' else ()
-        key=(region,storage,slot,flip.threshold,flip.protocol,
-             tuple(sorted(set(neighbors))))
-        flip_groups[key].append((flip,tuple(domain.coordinates for domain in domains)))
+        topology=frozenset((outgoing,actor) for outgoing,actor,*_ in neighbors)
+        key=(region,storage,slot,flip.threshold,flip.protocol)
+        audit.append(('flip_group_candidate',flip.event_id,region,storage,slot,
+                      flip.threshold,flip.protocol,tuple(sorted(set(neighbors))),
+                      tuple(domains)))
+        flip_candidates.append((key,topology,flip,
+                                tuple(domain.coordinates for domain in domains)))
 
-    for (region,_,_,_,_,_),records in flip_groups.items():
+    flip_groups=defaultdict(list)
+    candidates_by_key=defaultdict(list)
+    for candidate in flip_candidates:
+        candidates_by_key[candidate[0]].append(candidate)
+    for key,candidates in candidates_by_key.items():
+        topologies={candidate[1] for candidate in candidates}
+        maximal=tuple(topology for topology in topologies
+                      if not any(topology < other for other in topologies))
+        for _,topology,flip,domains in candidates:
+            compatible=tuple(target for target in maximal if topology <= target)
+            if len(compatible)!=1:
+                requirements.append((flip.event_id,'relation_flip_topology_ambiguous',
+                                     tuple(tuple(sorted(value)) for value in compatible)))
+                audit.append(('flip_group_assignment',flip.event_id,'ambiguous',
+                              tuple(sorted(topology)),tuple(tuple(sorted(value))
+                                                           for value in compatible)))
+                continue
+            assigned=compatible[0]
+            audit.append(('flip_group_assignment',flip.event_id,'assigned',
+                          tuple(sorted(topology)),tuple(sorted(assigned))))
+            flip_groups[(key,assigned)].append((flip,domains))
+
+    for ((region,_,_,_,_),_),records in flip_groups.items():
         domains=[domain for _,values in records for domain in values]
         if region=='body' and not exact_interval(domains,minimum,count):
             requirements.append((records[0][0].event_id,'relation_flip_periodic_domain_incomplete'))
@@ -213,12 +271,17 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         if regions[dependency.source]=='body':
             start=minimum+max(0,-dependency.distance)
             size=max(0,count-abs(dependency.distance))
-            complete=exact_interval(domains,start,size)
-            audit.append((dependency,tuple(domains),complete))
-            if not complete:
+            coverage,detail=periodic_coverage(domains,start,size)
+            audit.append(('periodic_coverage',dependency,tuple(domains),coverage,detail))
+            if coverage=='boundary_only':
+                audit.append(('boundary_only_dependency',dependency,detail))
+                continue
+            if coverage=='incomplete':
                 requirements.append((dependency.source,dependency.target,
                                      'relation_finite_domain_not_periodic'))
                 continue
+            if coverage=='extrapolated':
+                audit.append(('periodic_boundary_extrapolation',dependency,detail))
         dependencies.append(dependency)
 
     relation_refs={row.relation_ref for row in relation_rows}
