@@ -14,7 +14,8 @@ from tilesight_for_tilelang.semantics.ws_projection.binding import attach_worklo
 def fixture(unknown=False):
     q=Quantity('read_bytes','bytes',None,'declared','smem','S')
     scope=NS(scope_id='ws',persistent_normalization=NS(status='prepared',operation_instances=(
-        ('task0','original','source',()),('task1','original','source',()))))
+        ('task0','original','source',(('k',0),)),
+        ('task1','original','source',(('k',1),)))))
     members=tuple(WorkRow('task'+str(i),'source','actor','body',('k',),(i,),'n'+str(i),n,
         (n*3,2),(3,2),(replace(q,value=n*15.),),(replace(q,value=15.),),False)
         for i,n in enumerate((2,4)))
@@ -58,6 +59,10 @@ def test_output_binding_preserves_all_semantic_fields_and_maps_shards_once():
     assert binding.original.status=='complete'
     assert binding.links[0].endpoint_refs==('task0','task1')
     assert len(binding.links[0].event_refs)==4 and len(binding.average.operations)==1
+    assert binding.links[0].owner_task_coordinates==((0,),(1,))
+    assert [(target.endpoint_ref,target.owner_task_coordinates,target.phase)
+            for target in binding.links[0].targets]==[
+                ('task0',(0,), 'body'),('task1',(1,), 'body')]
     assert sum(e.total_quantities[0].value for e in binding.original.events)==90
 
 

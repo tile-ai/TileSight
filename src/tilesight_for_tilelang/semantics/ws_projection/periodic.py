@@ -117,7 +117,8 @@ def exact_interval(domains, first, count):
     return measure(union_terms(domains)) == count
 
 
-def project_periodic(plan, candidate, projected, work, workload, execution):
+def project_periodic(plan, candidate, projected, work, workload, execution,
+                     workload_binding=None):
     bounds = {(integer(r.minimum),integer(r.extent)) for r in plan.rounds if r.activation != 'inactive'}
     if not bounds or any(type(x) is not int for b in bounds for x in b):
         return PeriodicProduct(requirements=(('role_window_alignment_pending',),))
@@ -176,7 +177,8 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     templates = project_operation_templates(plan.scope_id,families,event_ops,placements,
                                              minimum,count,controls,control_projection)
     from .template_work import bind_template_work
-    work_projection = bind_template_work(templates,work,event_work,event_records,count)
+    work_projection = bind_template_work(
+        templates,work,event_work,event_records,count,workload_binding)
     from .template_relations import project_template_relations
     relation_projection = project_template_relations(plan.scope_id,plan,projected,flips,templates,
         work_projection,placements,minimum,count,external)

@@ -1,4 +1,5 @@
 """Compact output conserves source work and merges relation fragments by domain."""
+from dataclasses import replace
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 from tilesight_for_tilelang.semantics.model_facts import Operation,Quantity
@@ -8,6 +9,8 @@ from tilesight_for_tilelang.semantics.ws_projection.periodic import project_peri
 from tilesight_for_tilelang.semantics.ws_projection.conversion_contracts import (
     EventDisposition,OperationTemplateProjection)
 from tilesight_for_tilelang.semantics.ws_projection.template_work import bind_template_work
+from tilesight_for_tilelang.semantics.ws_projection.binding import (
+    WorkLink, WorkTargetLink, WSWorkBinding)
 from tilesight_for_tilelang.semantics.ws_projection.coordinates import (
     CoordinateDomain,CoordinateMap,ProjectedRelation,project_relation)
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.contracts import MappedRelation
@@ -92,6 +95,8 @@ def test_product_b_partitions_one_collective_budget_across_exact_actor_cells():
     assert [op.quantities[0].value for op in result.operations]==[16.,16.]
     assert result.sources[0].operation_shares==( ('op0',(1,2)), ('op1',(1,2)) )
     assert result.sources[0].allocated_quantities[0].value==128.
+    assert ('upstream_issue_repair','endpoint','work_partition_not_conservative_per_coordinate',
+            'template_source_reallocation',True) in result.audit
 
 
 def test_product_b_rejects_overlapping_actor_cells_instead_of_double_charging():
@@ -120,6 +125,67 @@ def test_product_b_reports_dependency_only_share_without_scheduling_its_cost():
     assert result.sources[0].disposition=='partially_zero_cost'
     assert result.sources[0].allocated_quantities[0].value==32.
     assert result.sources[0].discarded_quantities[0].value==32.
+
+
+def _averaged_product(endpoint_values, owner_tasks, *, phase='body', region='body',
+                      symbolic_issues=(), upstream_status='complete', event_issues=()):
+    q=lambda value:Quantity('flops','flops',value,'collective_invocation')
+    whole=ParticipantDomain(('threadIdx.x',),Box(((0,32),)),True,False)
+    operation=Operation('template','source','actor','gemm','gemm','float32',(q(None),))
+    targets=[];dispositions=[];event_work={};event_records={};rows=[]
+    for index,(coordinates,value) in enumerate(endpoint_values):
+        endpoint='endpoint'+str(index);event='event'+str(index)
+        targets.append(WorkTargetLink(endpoint,(event,),coordinates,phase))
+        dispositions.append(EventDisposition(event,'template',region,'operation'))
+        event_work[event]=NS(event_ref=event,endpoint_ref=endpoint,source_work_ref='source',
+            ownership='local',coordinates=(Series(0,1,3),),issues=event_issues)
+        event_records[event]=NS(participants=whole,source=NS(operation=NS(participants=whole)))
+        rows.append(NS(endpoint_ref=endpoint,ledger_count=3,source_totals=(q(value),),issues=()))
+    templates=OperationTemplateProjection((operation,),tuple(dispositions))
+    symbolic=NS(scope_id='scope',events=tuple(event_work.values()),rows=tuple(rows),
+        issues=symbolic_issues,upstream_issues=(),upstream_status=upstream_status)
+    mean_value=sum(value for _,value in endpoint_values)/len(owner_tasks)
+    mean=NS(operation_ref='original',owner_tasks=len(owner_tasks),quantities=(q(mean_value),),issues=())
+    average=NS(enabled=True,status='complete',operations=(mean,),issues=())
+    link=WorkLink('original',tuple(owner_tasks),tuple(targets))
+    binding=WSWorkBinding('scope',symbolic,average,(link,),())
+    return bind_template_work(templates,symbolic,event_work,event_records,3,binding)
+
+
+def test_product_b_applies_owner_task_average_after_endpoint_allocation():
+    result=_averaged_product((((0,),30.),((1,),60.)),((0,),(1,)))
+    assert result.status=='complete'
+    assert result.operations[0].quantities[0].value==15.
+    assert [row.source_quantities[0].value for row in result.sources]==[15.,30.]
+    assert any(row[:2]==('average_replacement','applied') for row in result.audit)
+
+
+def test_product_b_keeps_zero_work_task_in_average_denominator_without_endpoint():
+    result=_averaged_product((((0,),30.),((1,),60.)),((0,),(1,),(2,)))
+    assert result.status=='complete'
+    assert result.operations[0].quantities[0].value==10.
+
+
+def test_product_b_sums_multiple_endpoints_in_one_task_before_averaging():
+    result=_averaged_product((((0,),10.),((0,),20.),((1,),30.)),((0,),(1,)))
+    assert result.status=='complete'
+    assert result.operations[0].quantities[0].value==10.
+
+
+def test_product_b_blocks_phase_region_mismatch_without_partial_replacement():
+    result=_averaged_product((((0,),30.),((1,),60.)),((0,),(1,)),phase='prefix',region='body')
+    assert result.status=='partial'
+    assert result.operations[0].quantities[0].value==30.  # original allocation remains atomic
+    assert any('average_phase_region_mismatch' in row for row in result.requirements)
+
+
+def test_product_b_forwards_each_symbolic_partial_source_to_final_requirements():
+    global_issue=_averaged_product((((0,),30.),),((0,),),symbolic_issues=('global_issue',))
+    assert ('scope','global_issue') in global_issue.requirements
+    upstream=_averaged_product((((0,),30.),),((0,),),upstream_status='partial')
+    assert ('scope','upstream_symbolic_work_partial') in upstream.requirements
+    event=_averaged_product((((0,),30.),),((0,),),event_issues=('event_issue',))
+    assert ('endpoint0','event_issue') in event.requirements
 
 
 def test_product_c_binds_open_flip_axis_from_solved_peer_occurrences():

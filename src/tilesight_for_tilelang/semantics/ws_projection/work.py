@@ -85,6 +85,7 @@ class SymbolicWork:
     external_references: tuple
     upstream_status: str
     issues: tuple = ()
+    upstream_issues: tuple = ()
 
     @property
     def status(self):
@@ -211,5 +212,9 @@ def bind_symbolic_work(plan, ledger, *, fragment_limit=16384):
             row.invocation_count if row else None, support,
             (weighted_error.numerator, weighted_error.denominator) if weighted_error is not None else None,
             quantities, totals, tuple(assumptions), tuple(dict.fromkeys(issues))))
+    upstream = tuple(('ledger', issue) for issue in getattr(ledger, 'issues', ())) + tuple(
+        ('source', source.source_id, source.phase, issue)
+        for source in getattr(ledger, 'sources', ()) for issue in source.issues)
     return SymbolicWork(plan.scope_id, tuple(event_work), tuple(audits),
-        tuple(f.event_id for f in plan.flips), ledger.external_references, ledger.status, tuple(findings))
+        tuple(f.event_id for f in plan.flips), ledger.external_references, ledger.status,
+        tuple(findings), upstream)

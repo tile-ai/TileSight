@@ -57,7 +57,7 @@ def project_timing(plan, ledger, workload, execution):
     product = (PeriodicProduct(requirements=(
         ('periodic_model_minimum_observations_not_met', undersampled_axes, 1, 2),))
         if undersampled_axes else
-        project_periodic(plan,candidate,projected,work,workload,execution))
+        project_periodic(plan,candidate,projected,work,workload,execution,binding))
     pending = ([] if undersampled_axes else
                [('periodic_conversion_pending', product.requirements)] if product.requirements else [])
     inherited = []
@@ -76,8 +76,6 @@ def project_timing(plan, ledger, workload, execution):
     if normalized.issues or any(any(not consequential_axis_issue(issue) for issue in r.issues)
                                 for r in projected):
         inherited.append((plan.scope_id, 'symbolic_relation_projection_pending'))
-    if work.status != 'complete':
-        inherited.append((plan.scope_id, 'symbolic_work_allocation_pending'))
     requirements = tuple(dict.fromkeys((*inherited, *((plan.scope_id, code) for code, _ in pending))))
     report = candidate_report(candidate)
     report.update(status='pending', representation='symbolic_ws_event_domains', timing_projection='pending',
@@ -101,9 +99,15 @@ def project_timing(plan, ledger, workload, execution):
         average_enabled=binding.average.enabled, average_status=binding.average.status,
         average_issues=binding.average.issues,
         average_operations=binding.average.operations, links=binding.links, issues=binding.issues,
-        quantity_domain='per_owner_task', replacement='requires_scheduled_measure',
+        quantity_domain='per_owner_task', replacement=(
+            'not_run' if product.work_projection is None else
+            next((row[1] for row in reversed(product.work_projection.audit)
+                  if row and row[0] == 'average_replacement'), 'not_applicable')),
         semantic_analysis='unchanged')))
-    report['summary'].update(work_status=work.status, work_event_records=len(work.events),
+    report['summary'].update(work_status=work.status, source_work_status=work.status,
+        template_work_status=('not_run' if product.work_projection is None
+                              else product.work_projection.status),
+        work_event_records=len(work.events),
         work_ledger_rows=len(work.rows), work_row_issues=dict(Counter(x for r in work.rows for x in r.issues)),
         normalized_relation_families=len(normalized.families), normalization_issues=len(normalized.issues),
         all_relation_kinds=dict(Counter(r.kind for r in projected)),

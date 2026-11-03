@@ -46,6 +46,31 @@ def _participant_intersection(left, right):
     return Fraction(overlap,whole) if whole > 0 else None
 
 
+def _issue_code(issue):
+    if isinstance(issue, str):
+        return issue
+    if isinstance(issue, tuple):
+        return next((value for value in reversed(issue) if isinstance(value, str)), str(issue))
+    return str(issue)
+
+
+def _quantity_identity(quantity):
+    return (quantity.metric, quantity.unit, quantity.basis, quantity.storage, quantity.buffer)
+
+
+def _quantities_conserved(source, allocated, discarded):
+    if not (len(source) == len(allocated) == len(discarded)):
+        return False
+    for original, scheduled, removed in zip(source, allocated, discarded):
+        if _quantity_identity(original) != _quantity_identity(scheduled) or _quantity_identity(original) != _quantity_identity(removed):
+            return False
+        if original.value is None or scheduled.value is None or removed.value is None:
+            return False
+        if not isclose(original.value, scheduled.value + removed.value, rel_tol=1e-9, abs_tol=1e-9):
+            return False
+    return True
+
+
 def _source_allocations(templates, symbolic_work, event_work, event_records):
     """Allocate a row over coordinate x participant cells and prove conservation."""
     _, event_map, _ = maps(templates)
@@ -56,12 +81,14 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
         if (record.ownership == 'local' and
                 getattr(record, 'domain_status', 'resolved') not in ('empty', 'inactive')):
             grouped[record.endpoint_ref].append((event_ref, record))
-    event_shares, source_results, requirements = {}, [], []
+    event_shares, source_results, requirements, repair_audit = {}, [], [], []
     for endpoint_ref in dict.fromkeys((*rows, *grouped)):
         row, members = rows.get(endpoint_ref), grouped.get(endpoint_ref, ())
         source_quantities = row.source_totals if row is not None else ()
-        issues = [issue for issue in (row.issues if row is not None else ('ws_workload_row_missing',))
-                  if issue not in _REPAIRED_UPSTREAM_ISSUES]
+        raw_issues = tuple(dict.fromkeys((row.issues if row is not None else ('ws_workload_row_missing',)) +
+            tuple(issue for _, record in members for issue in getattr(record, 'issues', ()))))
+        repairable = tuple(issue for issue in raw_issues if _issue_code(issue) in _REPAIRED_UPSTREAM_ISSUES)
+        issues = [issue for issue in raw_issues if _issue_code(issue) not in _REPAIRED_UPSTREAM_ISSUES]
         has_work = bool(source_quantities and any(q.value not in (0, 0.) for q in source_quantities))
         if not members and has_work:
             issues.append('source_work_has_no_active_event')
@@ -93,9 +120,16 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
         discarded = tuple(event_ref for event_ref in recognized if event_ref not in event_map)
         support = row.ledger_count if row is not None else None
         if not source_quantities:
-            source_results.append(SourceWorkAllocation(endpoint_ref,
+            allocation = SourceWorkAllocation(endpoint_ref,
                 next((record.source_work_ref for _, record in members), None), mapped, (),
-                source_quantities, (), (), 'zero_work', None, tuple(dict.fromkeys(issues))))
+                source_quantities, (), (), 'zero_work', None, tuple(dict.fromkeys(issues)))
+            source_results.append(allocation)
+            for issue in repairable:
+                repaired = not allocation.issues
+                repair_audit.append(('upstream_issue_repair', endpoint_ref, _issue_code(issue),
+                                     'template_source_reallocation', repaired))
+                if not repaired:
+                    issues.append(issue)
             requirements.extend((endpoint_ref, issue) for issue in dict.fromkeys(issues))
             continue
         if support is None or support < 0:
@@ -144,25 +178,230 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
                        for operation_ref, share in sorted(operation_shares.items()))
         disposition = ('dependency_only_zero_cost' if discarded_share == 1 else
                        'partially_zero_cost' if discarded_share else 'allocated')
-        source_results.append(SourceWorkAllocation(endpoint_ref,
+        allocation = SourceWorkAllocation(endpoint_ref,
             next((record.source_work_ref for _, record in members), None), mapped, shares,
             source_quantities, allocated,discarded_quantities,disposition,
             (partition_error.numerator,partition_error.denominator)
                 if partition_error is not None else None,
-            issues))
+            issues)
+        source_results.append(allocation)
+        repair_succeeded = not issues and _quantities_conserved(
+            source_quantities, allocated, discarded_quantities)
+        for issue in repairable:
+            repair_audit.append(('upstream_issue_repair', endpoint_ref, _issue_code(issue),
+                                 'template_source_reallocation', repair_succeeded))
+            if not repair_succeeded:
+                requirements.append((endpoint_ref, issue))
         requirements.extend((endpoint_ref, issue) for issue in issues)
-    return event_shares, tuple(source_results), tuple(requirements)
+    return event_shares, tuple(source_results), tuple(requirements), tuple(repair_audit)
 
 
-def bind_template_work(templates, symbolic_work, event_work, event_records, periodic_count):
+def _reconcile_symbolic_issues(symbolic_work, sources, repair_audit):
+    """Account for every cause of SymbolicWork.partial before retiring its gate."""
+    requirements, audit = [], list(repair_audit)
+    repaired = {(row[1], row[2]) for row in repair_audit if row[-1]}
+
+    def record(location, issue):
+        code = _issue_code(issue)
+        if code in _REPAIRED_UPSTREAM_ISSUES and (location, code) in repaired:
+            return
+        requirements.append((location, code))
+
+    concrete = False
+    for issue in getattr(symbolic_work, 'issues', ()):
+        concrete = True
+        record(symbolic_work.scope_id, issue)
+    for issue in getattr(symbolic_work, 'upstream_issues', ()):
+        concrete = True
+        record(symbolic_work.scope_id, issue)
+    for event in getattr(symbolic_work, 'events', ()):
+        for issue in getattr(event, 'issues', ()):
+            concrete = True
+            record(event.endpoint_ref, issue)
+    for row in getattr(symbolic_work, 'rows', ()):
+        for issue in getattr(row, 'issues', ()):
+            concrete = True
+            record(row.endpoint_ref, issue)
+    for source in sources:
+        for issue in source.issues:
+            concrete = True
+            record(source.endpoint_ref, issue)
+    if getattr(symbolic_work, 'upstream_status', 'complete') != 'complete':
+        if concrete:
+            audit.append(('upstream_status_reconciled', symbolic_work.scope_id,
+                          not bool(requirements)))
+        else:
+            requirements.append((symbolic_work.scope_id, 'upstream_symbolic_work_partial'))
+    return tuple(dict.fromkeys(requirements)), tuple(audit)
+
+
+def _phase_matches_region(phase, region):
+    expected = {
+        'body': 'body',
+        'prefix': 'pre',
+        'setup': 'pre',
+        'loop_header': 'pre',
+        'suffix': 'post',
+        'final': 'post',
+        'finalization': 'post',
+    }
+    return expected.get(phase) == region
+
+
+def _apply_average_work(projection, binding, regions, periodic_count):
+    """Replace template numbers atomically; semantic identities stay unchanged."""
+    if binding is None:
+        return projection
+    average = binding.average
+    audit = list(projection.audit)
+    if not average.enabled:
+        requirements = tuple(dict.fromkeys((*projection.requirements,
+            *((binding.scope_id, _issue_code(issue)) for issue in (*binding.issues, *average.issues)))))
+        audit.append(('average_replacement', 'not_applicable'))
+        return replace(projection, requirements=requirements, audit=tuple(audit))
+
+    requirements = list(projection.requirements)
+    requirements.extend((binding.scope_id, _issue_code(issue)) for issue in binding.issues)
+    requirements.extend((binding.scope_id, _issue_code(issue)) for issue in average.issues)
+    averages = {row.operation_ref: row for row in average.operations}
+    links = {row.operation_ref: row for row in binding.links}
+    if len(averages) != len(average.operations) or len(links) != len(binding.links):
+        requirements.append((binding.scope_id, 'average_replacement_identity_duplicate'))
+    sources = {row.endpoint_ref: row for row in projection.sources}
+    operations = {row.instance_id: row for row in projection.operations}
+    claims = {}
+    contributions = defaultdict(lambda: defaultdict(float))
+    discarded = defaultdict(float)
+    averaged_sources = {}
+    source_owners = {}
+
+    for operation_ref, mean in averages.items():
+        link = links.get(operation_ref)
+        if mean.issues:
+            requirements.extend((operation_ref, _issue_code(issue)) for issue in mean.issues)
+        if link is None:
+            requirements.append((operation_ref, 'average_work_link_missing'))
+            continue
+        owner_domain = tuple(dict.fromkeys(link.owner_task_coordinates))
+        if len(owner_domain) != mean.owner_tasks or mean.owner_tasks <= 0:
+            requirements.append((operation_ref, 'average_owner_domain_mismatch'))
+            continue
+        target_endpoints = set()
+        for target in link.targets:
+            if target.endpoint_ref in target_endpoints:
+                requirements.append((operation_ref, 'average_endpoint_task_ambiguous'))
+                continue
+            target_endpoints.add(target.endpoint_ref)
+            if target.owner_task_coordinates not in owner_domain or target.task_weight != (1, 1):
+                requirements.append((operation_ref, 'average_owner_task_provenance_invalid'))
+                continue
+            source = sources.get(target.endpoint_ref)
+            if source is None:
+                requirements.append((operation_ref, target.endpoint_ref, 'average_source_allocation_missing'))
+                continue
+            if source.issues:
+                requirements.append((operation_ref, target.endpoint_ref,
+                                     'average_source_allocation_partial'))
+                continue
+            previous = source_owners.setdefault(target.endpoint_ref, operation_ref)
+            if previous != operation_ref:
+                requirements.append((target.endpoint_ref, 'average_source_claim_conflict'))
+                continue
+            if len(source.source_quantities) != len(mean.quantities) or any(
+                    _quantity_identity(a) != _quantity_identity(b)
+                    for a, b in zip(source.source_quantities, mean.quantities)):
+                requirements.append((operation_ref, target.endpoint_ref,
+                                     'average_work_quantity_schema_mismatch'))
+                continue
+            denominator = mean.owner_tasks
+            averaged_sources[target.endpoint_ref] = replace(source,
+                source_quantities=tuple(replace(q, value=None if q.value is None else q.value/denominator)
+                                        for q in source.source_quantities),
+                allocated_quantities=tuple(replace(q, value=None if q.value is None else q.value/denominator)
+                                           for q in source.allocated_quantities),
+                discarded_quantities=tuple(replace(q, value=None if q.value is None else q.value/denominator)
+                                           for q in source.discarded_quantities))
+            for template_ref, fraction in source.operation_shares:
+                template = operations.get(template_ref)
+                region = regions.get(template_ref)
+                if template is None or region is None:
+                    requirements.append((operation_ref, template_ref,
+                                         'average_template_target_missing'))
+                    continue
+                if not _phase_matches_region(target.phase, region):
+                    requirements.append((operation_ref, target.endpoint_ref,
+                                         'average_phase_region_mismatch', target.phase, region))
+                    continue
+                previous = claims.setdefault(template_ref, operation_ref)
+                if previous != operation_ref:
+                    requirements.append((template_ref, 'average_template_claim_conflict'))
+                    continue
+                share = Fraction(*fraction)
+                for index, quantity in enumerate(source.source_quantities):
+                    if quantity.value is None:
+                        requirements.append((operation_ref, target.endpoint_ref,
+                                             'average_work_quantity_unresolved'))
+                    else:
+                        contributions[template_ref][index] += quantity.value * float(share) / denominator
+            for index, quantity in enumerate(source.discarded_quantities):
+                if quantity.value is None:
+                    requirements.append((operation_ref, target.endpoint_ref,
+                                         'average_discarded_quantity_unresolved'))
+                else:
+                    discarded[(operation_ref, index)] += quantity.value / denominator
+
+        for index, expected in enumerate(mean.quantities):
+            represented = sum(values.get(index, 0.) for template, values in contributions.items()
+                              if claims.get(template) == operation_ref)
+            represented += discarded[(operation_ref, index)]
+            if expected.value is None or not isclose(represented, expected.value,
+                                                     rel_tol=1e-9, abs_tol=1e-9):
+                requirements.append((operation_ref, 'average_work_not_conserved', index,
+                                     expected.value, represented))
+            audit.append(('average_source_reconstruction', operation_ref, index,
+                          expected.value, represented,
+                          expected.value is not None and isclose(represented, expected.value,
+                                                                 rel_tol=1e-9, abs_tol=1e-9)))
+
+    requirements = tuple(dict.fromkeys(requirements))
+    if requirements:
+        audit.append(('average_replacement', 'blocked', requirements))
+        return replace(projection, requirements=requirements, audit=tuple(audit))
+
+    replaced_operations = []
+    for operation in projection.operations:
+        values = contributions.get(operation.instance_id)
+        if values is None:
+            replaced_operations.append(operation)
+            continue
+        divisor = periodic_count if regions[operation.instance_id] == 'body' else 1
+        quantities = tuple(replace(quantity, value=values[index]/divisor)
+                           for index, quantity in enumerate(operation.quantities))
+        replaced_operations.append(replace(operation, quantities=quantities))
+        audit.append(('average_template_replacement', operation.instance_id, divisor,
+                      tuple(q.value for q in quantities)))
+    by_operation = {row.instance_id: row for row in replaced_operations}
+    replaced_allocations = tuple(replace(row, quantities=by_operation[row.operation_ref].quantities)
+                                 for row in projection.allocations)
+    replaced_sources = tuple(averaged_sources.get(row.endpoint_ref, row) for row in projection.sources)
+    audit.append(('average_replacement', 'applied', len(claims)))
+    return TemplateWorkProjection(tuple(replaced_operations), replaced_allocations,
+        replaced_sources, (), tuple(audit))
+
+
+def bind_template_work(templates, symbolic_work, event_work, event_records, periodic_count,
+                       workload_binding=None):
     operations,event_map,regions = maps(templates)
     by_operation = {}
     for event_ref,operation_ref in event_map.items():
         by_operation.setdefault(operation_ref,[]).append(event_ref)
     result,allocations,requirements,audit = [],[],[],[]
-    event_shares,sources,source_requirements = _source_allocations(
+    event_shares,sources,source_requirements,repair_audit = _source_allocations(
         templates,symbolic_work,event_work,event_records)
     requirements.extend(source_requirements)
+    reconciled, repair_audit = _reconcile_symbolic_issues(symbolic_work, sources, repair_audit)
+    requirements.extend(reconciled)
+    audit.extend(repair_audit)
     source_rows = {row.endpoint_ref:row for row in symbolic_work.rows}
     for operation_ref,operation in operations.items():
         event_refs = tuple(by_operation.get(operation_ref,()))
@@ -216,5 +455,6 @@ def bind_template_work(templates, symbolic_work, event_work, event_records, peri
                 requirements.append((operation_ref,'work_quantity_not_conserved',index))
         for issue in dict.fromkeys(issues):
             requirements.append((operation_ref,issue))
-    return TemplateWorkProjection(tuple(result),tuple(allocations),sources,
+    projection = TemplateWorkProjection(tuple(result),tuple(allocations),sources,
         tuple(dict.fromkeys(requirements)),tuple(audit))
+    return _apply_average_work(projection, workload_binding, regions, periodic_count)

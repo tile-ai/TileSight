@@ -35,15 +35,27 @@ class AverageWork:
         return 'partial' if self.issues or any(o.issues for o in self.operations) else 'complete'
 
 
-def instance_sources(scope):
+def instance_bindings(scope):
+    """Prepared identity -> (original identity, owner-task coordinates)."""
+    def owner_coordinates(coordinates):
+        coordinates = tuple(coordinates)
+        if coordinates and all(isinstance(row, tuple) and len(row) == 2 for row in coordinates):
+            return tuple(value for _, value in coordinates)
+        return coordinates
+
     view = scope.persistent_normalization
     if view is not None and view.status == 'prepared':
-        pairs = [(new,old) for new,old,_,_ in view.operation_instances]
+        pairs = [(new,(old,owner_coordinates(coordinates)))
+                 for new,old,_,coordinates in view.operation_instances]
     else:
-        pairs = [(o.instance_id,o.instance_id) for o in scope.operations]
+        pairs = [(o.instance_id,(o.instance_id,())) for o in scope.operations]
     if len({a for a,_ in pairs}) != len(pairs):
         raise ValueError('duplicate P1 work identity mapping')
     return dict(pairs)
+
+
+def instance_sources(scope):
+    return {prepared: original for prepared, (original, _) in instance_bindings(scope).items()}
 
 
 def prepare_average_work(scope, counts, ledger):
