@@ -148,3 +148,223 @@ python -m tools.validate_ws_workload_binding --output-dir reports/ws-binding \
   --case unmapped-gqa-ws-persistent-noncausal-8192 \
   --case unmapped-gqa-ws-persistent-causal-8192
 ```
+
+## 2026-11-03: periodic-consumer reconciliation
+
+The attachment checkpoint above is valid, but its numeric replacement API was
+never connected to the production periodic converter.  The current production
+path is:
+
+```
+attach_workload
+  -> WSWorkBinding(original, average, links)
+  -> project_timing selects binding.original
+  -> bind_template_work allocates original source totals to templates
+  -> assembly
+```
+
+`ScheduledMeasure`, `replace_quantities` and `replace_workloads` form a second,
+test-only path.  No production caller constructs their target table.  Keeping
+that path and adding a call beside `bind_template_work` would create two owners
+for quantity conservation and two different definitions of template work.
+
+Use one final template-work contract instead:
+
+1. `bind_template_work` remains the only allocator from P2 events to periodic
+   operation templates.  Its source/event/participant allocation and discarded
+   dependency-control accounting remain authoritative.
+2. When averaging is disabled, its current quantities are final.
+3. When averaging is enabled, use an extended `WSWorkBinding.links` plus the
+   allocator's exact `SourceWorkAllocation.operation_shares` to replace only
+   the numeric values of the already-created template operations.  A link must
+   preserve the owner-task coordinates from P1 `operation_instances`; the
+   current `(operation_ref, endpoint_refs, event_refs)` form is insufficient.
+   Identity, actor, accesses, region, multiplicity and dependency products are
+   unchanged.
+4. A body template's scheduled measure is the periodic count; a pre/post
+   template's measure is one.  Allocation fractions come from the existing
+   conserved source allocation, never from operation names or thread-count
+   heuristics.  Each mean row is in the `per_owner_task` domain and must retain
+   that domain through replacement.
+5. Dependency-only controls keep their allocator-proven discarded fraction and
+   remain zero-cost.  They are not reported as missing average targets.
+6. The final `TemplateWorkProjection.requirements` becomes the only workload
+   gate only after every reason that can make `SymbolicWork.status` partial is
+   reconciled as described below.  The template allocator may repair the two
+   documented per-coordinate partition findings, but it must audit the repair;
+   it may not silently discard other event, row, global or upstream findings.
+
+Pass the binding explicitly through the production call chain:
+
+```
+timing.project_timing
+  -> periodic.project_periodic(..., workload_binding=...)
+  -> template_work.bind_template_work(..., workload_binding=...)
+```
+
+The allocator must not recover the binding from a plan object or import the
+average side branch implicitly.  This keeps the final numeric consumer visible
+at the API boundary and prevents WS-specific state from leaking into ordinary
+template construction.
+
+### Owner-task provenance contract
+
+The mean is defined per owner task, while one source operation may be copied to
+several prepared endpoints and each endpoint may be split into several events.
+Therefore replacement cannot infer task ownership from endpoint count, event
+order, operation name or actor size.
+
+Extend each work link with explicit task-scoped targets, conceptually:
+
+```
+WorkTargetLink
+  operation_ref
+  endpoint_ref
+  event_refs
+  owner_task_coordinates
+  task_weight
+```
+
+The coordinates come from P1 `persistent_normalization.operation_instances`
+and are joined by prepared operation identity.  Ordinary WS uses the singleton
+task coordinate `()` with weight one.  The consumer first groups targets by
+owner-task coordinates, validates the complete owner domain against
+`AverageOperation.owner_tasks`, then applies the existing per-endpoint
+`SourceWorkAllocation.operation_shares`.  Multiple endpoints belonging to one
+task do not create multiple task samples.  Missing or conflicting task
+provenance is a requirement, never a reason to divide by endpoint count.
+
+The owner domain comes from the corresponding count samples, not from links.
+Let `T` be the complete number of owner-task samples, including samples with
+zero work and therefore no endpoint.  Current samples have equal task weight
+one; any future non-unit rational weight must be carried explicitly by the
+count product and the link, never inferred downstream.  For metric `q`, endpoint
+`e`, template `o`, and that template's scheduled measure `M_o`:
+
+```
+average_total[q] = sum_e(source_quantity[e,q]) / T
+
+template_quantity[o,q] =
+    sum_e(source_quantity[e,q] * operation_share[e,o] / T) / M_o
+```
+
+`operation_share[e,o]` is the allocator-proven share within endpoint `e`; it is
+not a task-average weight.  A task with several endpoints contributes each
+endpoint's real source quantity exactly once.  Every positive-work endpoint has
+one unique task coordinate.  Discarded dependency-control quantity receives the
+same `1/T` task weight.  Per metric, multiplying each final template quantity by
+its `M_o`, then adding averaged discarded quantity, must reconstruct
+`AverageOperation.quantities` exactly.  Zero-work tasks remain in `T` even when
+they have no link.  Failure of this reconstruction blocks replacement.
+
+### Phase-to-region contract
+
+Average rows and periodic templates use different vocabularies.  Before numeric
+replacement, build and validate one explicit mapping:
+
+- `body` maps only to a body template;
+- `prefix`, `setup` and a true one-time `loop_header` map to pre-loop templates;
+- `suffix` and `final`/finalization rows map to post-loop templates;
+- `envelope_control`, `alternative`, `outside_loop` and any new phase require an
+  explicit disposition from P1/P2 and are not guessed by relative order.
+
+The concrete vocabulary is frozen from the P1 region inventory before code is
+changed.  A phase/region mismatch blocks average replacement for that source;
+it does not move an operation between pre/body/post.
+
+### Issue reconciliation contract
+
+Before removing the intermediate gate, every partial source has one defined
+destination:
+
+| Source of partial status | Final treatment |
+| --- | --- |
+| `SymbolicWork.issues` | forward to `TemplateWorkProjection.requirements` |
+| `upstream_status != complete` | forward as an upstream-work requirement |
+| `EventWork.issues` | forward per event unless an exact repair rule names it |
+| row issues other than the two approved partition findings | forward per source |
+| `work_partition_not_conservative_per_coordinate` or `allocated_work_not_conserved` | repair only after the final allocation is conserved; record rule and validation in audit |
+| `SourceWorkAllocation.issues` | forward unless the same audited repair closed it |
+| average, link, owner-task, schema or phase issues | forward as average-replacement requirements |
+
+Each repaired finding produces an audit row containing the original location,
+issue code, repair rule, conservation check and result.  The migration test set
+must include a case whose only failure is a global issue, upstream partial
+status, or an event issue; none may disappear when the old gate is removed.
+
+Average replacement is admitted only when the average product is complete, the
+quantity schema agrees, owner-task provenance is complete, source allocation is
+conserved, phase and region agree, no template is claimed by unrelated average
+sources, and dependency-only discarded work is allocator-proven.  The consumer
+first constructs and validates a complete immutable replacement table, then
+applies it atomically.
+
+Retire after the unified consumer is covered:
+
+- the public test-only `ScheduledMeasure`, `replace_quantities` and
+  `replace_workloads` API;
+- the `project_timing` fallback that recomputes symbolic work when the binding
+  is absent;
+- the report wording `replacement=requires_scheduled_measure` once the final
+  template projection publishes its applied replacement audit.
+
+Keep `attach_workload`, `WSWorkBinding`, the extended task-aware `WorkLink`, the
+original symbolic view, and the mean-work side product.  Keep
+`finite_reference.project_timing`, which is a separate validation interface,
+not the production fallback.  These products are distinct inputs to the one
+template allocator, not competing allocation paths.
+
+Validation must prove ordinary WS quantities are byte-for-byte unchanged,
+averaged WS source budgets are conserved once, dependency-only controls remain
+zero-cost, and a source split across thread cells is not assigned the full mean
+to every cell.  Run focused unit tests, the four examples, Shared Expert and
+both persistent GQA variants before removing the old API.
+
+### Refactor stages and acceptance gates
+
+This is a staged refactor, not an in-place call-site patch.
+
+1. **Freeze the contracts.** Add tests around the existing production
+   `TemplateWorkProjection` and record ordinary-WS operation quantities,
+   allocations, discarded control shares and requirements.  Add persistent
+   fixtures proving that `AverageWork` and `WorkLink` identify every positive
+   source row.  No production behavior changes in this stage.
+2. **Complete the provenance and issue contracts.** Extend `WorkLink` with the
+   P1 owner-task coordinates and freeze the phase-to-region mapping.  Add an
+   issue-reconciliation adapter that accounts for global, upstream, event, row,
+   source-allocation and average findings.  This stage changes contracts and
+   reports but does not change final numeric quantities.
+3. **Add one final average consumer.** Extend the template-work allocator with
+   an explicit optional `WSWorkBinding`.  It may use only existing template
+   dispositions, source allocations, regions, the periodic count and explicit
+   task-aware work links.
+   It must not inspect IR, operation names, barriers or actor heuristics.  First
+   construct a complete replacement table and verify its source budgets; only
+   then replace operation and allocation quantities atomically.
+4. **Move authority to the final product.** `project_timing` gates workload
+   readiness on the final `TemplateWorkProjection.requirements`, not the
+   intermediate `SymbolicWork.status`.  Reports retain both
+   `source_work_status` and `template_work_status`, plus the applied replacement
+   audit, so a repaired upstream finding is not silently erased.
+5. **Full semantic regression with both APIs present.** Run the focused suites,
+   four examples, all ordinary WS cases, Shared Expert, causal/noncausal GQA and
+   the full WS corpus.  Include hand-derived quantity oracles for Shared Expert
+   and both GQA variants; same-task/multi-endpoint and multi-task/multi-endpoint
+   cases; mixed pre/body/post; dependency-only discard; partial average;
+   missing task provenance; schema/phase mismatch; and every gate-migration
+   source listed above.  Average-disabled output must be exactly unchanged.
+6. **Remove the parallel path and rerun acceptance.** Only after stage 5 passes,
+   delete the unused
+   `ScheduledMeasure`, `replace_quantities` and `replace_workloads` API and
+   rewrite their tests against the unified allocator.  Remove the direct
+   `project_timing` fallback that calls `bind_symbolic_work`; every production
+   and test caller must provide the same bound P2 product.  Rerun the complete
+   stage-5 matrix after deletion.  The final acceptance run only reconciles and
+   reports remaining requirements; it does not repair code.
+
+Stop a stage rather than adding a fallback if owner-task provenance is missing,
+an average source maps to more than one unrelated template identity, two average
+sources compete for one template, phase and region disagree, the source
+allocation is not conserved, an issue has no explicit destination, or the
+scheduled invocation domain is not `per_owner_task`.  Those are contract
+failures requiring design review, not conditions for heuristic allocation.
