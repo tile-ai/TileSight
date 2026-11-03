@@ -6,10 +6,9 @@ boundary/conditional relations.
 """
 from collections import defaultdict
 from dataclasses import dataclass
-from fractions import Fraction
-
-from .coordinates import (CoordinateMap, PhasedCoordinateMap,
+from .coordinates import (FiniteCoordinateMap, PhasedCoordinateMap,
                           OneTimeCoordinateMap, project_relation)
+from .generation_coordinates import resolve_generation_coordinates
 from ..scheduling_plan.ws_dependency.series import equal_values
 
 
@@ -55,6 +54,7 @@ class TemplateCandidate:
     loop_bounds: tuple
     coordinate_maps: tuple
     generation_anchors: tuple
+    generation_resolutions: tuple
     families: tuple
     projected_relations: tuple
     guarded_relations: tuple
@@ -110,34 +110,6 @@ def domain_coverage(series, minimum, extent):
     return not issues, tuple(issues)
 
 
-def one_time_generation_maps(plan, domains):
-    """Only closed single generations whose every peer is a resolved once site."""
-    generations = {g.plan_id: g for g in getattr(getattr(plan, 'barrier_result', None), 'generations', ())}
-    result = {}
-    for flip in plan.flips:
-        generation = generations.get(flip.event_id)
-        closed = getattr(generation, 'closed_generations', None)
-        if closed is None or closed.count != 1 or generation.requirements:
-            continue
-        axis = 'barrier:' + flip.event_id
-        touching = []
-        for r in plan.protocol_relations:
-            if r.source_loop == axis:
-                touching.append((r.source, r.source_coordinates, r.target, r.target_loop, r.target_coordinates))
-            if r.target_loop == axis:
-                touching.append((r.target, r.target_coordinates, r.source, r.source_loop, r.source_coordinates))
-        def is_once(record):
-            identity, values, peer, peer_axis, peer_values = record
-            d = domains.get(peer)
-            return (identity == flip.event_id and values.count == 1 and values.first == closed.first
-                    and peer_axis is None and peer_values.count == 1 and peer_values.first == 0
-                    and d is not None and d.loop_ref is None and d.status == 'resolved'
-                    and bool(d.coordinates) and all(s.count == 1 and s.first == 0 for s in d.coordinates))
-        if touching and all(is_once(r) for r in touching):
-            result[axis] = OneTimeCoordinateMap(axis, closed.first)
-    return result
-
-
 def build_candidate(plan, loop_maps, *, alignment_basis):
     """Register families and convert protocol coordinates under explicit maps."""
     if not alignment_basis:
@@ -186,40 +158,20 @@ def build_candidate(plan, loop_maps, *, alignment_basis):
         families.append(EventFamily(plan.scope_id + ':family:' + str(len(families)),
             source, role, axis, kind, participants, ownership, tuple(members), dense, coverage))
 
+    generation_result = resolve_generation_coordinates(plan, maps, domains)
+    maps = {m.axis_ref: m for m in generation_result.maps}
     anchors = []
-    undersampled_axes = set()
-    flip_axes = {'barrier:' + f.event_id for f in plan.flips}
-    maps.update(one_time_generation_maps(plan, domains))
-    for i, relation in enumerate(plan.protocol_relations):
-        axis = relation.target_loop
-        if axis not in flip_axes or axis in maps or relation.source_loop not in maps:
+    relations = tuple(plan.protocol_relations)
+    for resolution in generation_result.resolutions:
+        if not isinstance(resolution.mapping, PhasedCoordinateMap):
             continue
-        if relation.reason not in ('arrival_contribution', 'transaction_completion'):
-            continue
-        a, b = relation.source_coordinates, relation.target_coordinates
-        if a.count == b.count == 1 and a.step > 0 and b.step > 0:
-            # A single occurrence can describe a boundary point, but it cannot
-            # establish the affine recurrence of a periodic barrier generation.
-            # Keep this distinct from an unsupported coordinate expression: the
-            # kernel simply does not contain enough rounds for periodic timing.
-            undersampled_axes.add(axis)
-            continue
-        if a.count < 2 or a.count != b.count or a.step <= 0 or b.step <= 0:
-            continue
-        source = maps[relation.source_loop]
-        scale = source.scale * Fraction(a.step, b.step)
-        offset = source.scale * a.first + source.offset - scale * b.first
-        # Barrier generation numbers may encode a stable sub-generation phase
-        # in addition to the logical WS round.  Preserve that phase explicitly;
-        # ordinary loop maps remain strict integer-lattice CoordinateMaps.
-        mapping = PhasedCoordinateMap(axis, source.coordinate_system_id,
-                                      scale, offset, source.unit)
-        maps[axis] = mapping
-        anchors.append(GenerationAnchor(axis, 'mapped:' + str(i), relation.source, mapping))
-    for axis in sorted(flip_axes - maps.keys()):
-        issues.append((axis, 'periodic_model_minimum_observations_not_met'
-                       if axis in undersampled_axes else
-                       'recurrent_generation_anchor_unavailable'))
+        index = int(resolution.relation_refs[0].split(':')[-1])
+        relation = relations[index]
+        source = (relation.source if relation.source_loop in loop_maps
+                  else relation.target)
+        anchors.append(GenerationAnchor(resolution.axis_ref,
+            resolution.relation_refs[0], source, resolution.mapping))
+    issues.extend(generation_result.issues)
     projected = tuple(project_relation(r, maps, relation_ref='mapped:' + str(i))
                       for i, r in enumerate(plan.protocol_relations))
     inventory = tuple((event, family.family_id) for family in families for event in
@@ -227,7 +179,8 @@ def build_candidate(plan, loop_maps, *, alignment_basis):
     assert len(inventory) == len(plan.events) and {e for e, _ in inventory} == events.keys()
     return TemplateCandidate(plan.scope_id, alignment_basis,
         tuple((r.loop_ref, integer(r.minimum), integer(r.extent), r.activation) for r in plan.rounds),
-        tuple(maps.values()), tuple(anchors), tuple(families), projected,
+        tuple(maps.values()), tuple(anchors), generation_result.resolutions,
+        tuple(families), projected,
         plan.relations, plan.boundaries, plan.initial_satisfactions, plan.flips,
         inventory, tuple(issues),
         (('P2_diagnostics', getattr(plan, 'diagnostics', ())),
@@ -243,7 +196,8 @@ def candidate_report(candidate):
         if isinstance(m, OneTimeCoordinateMap):
             return dict(axis_ref=m.axis_ref, kind='one_time', coordinate=m.coordinate)
         return dict(axis_ref=m.axis_ref,
-            kind='phased' if isinstance(m, PhasedCoordinateMap) else 'ordinary',
+            kind=('phased' if isinstance(m, PhasedCoordinateMap) else
+                  'finite' if isinstance(m, FiniteCoordinateMap) else 'ordinary'),
             coordinate_system_id=m.coordinate_system_id, unit=m.unit,
             scale=(m.scale.numerator, m.scale.denominator), offset=(m.offset.numerator, m.offset.denominator))
     return fact(dict(schema='tilesight-ws-template-candidate/v1', scope_id=candidate.scope_id,
@@ -251,6 +205,12 @@ def candidate_report(candidate):
             family_count=len(candidate.families), source_event_count=len(candidate.inventory),
             dense_domain_families=sum(f.dense_domain for f in candidate.families),
             one_time_families=sum(f.loop_ref is None for f in candidate.families),
+            generation_coordinate_classes=dict(Counter(
+                r.classification for r in candidate.generation_resolutions)),
+            generation_coordinate_issues=dict(Counter(
+                r.issue for r in candidate.generation_resolutions if r.issue)),
+            generation_affected_relations=sum(
+                r.affected_relation_count for r in candidate.generation_resolutions if r.issue),
             relation_kinds=dict(Counter(r.kind for r in candidate.projected_relations)),
             relation_issues=dict(Counter(x[0] for r in candidate.projected_relations for x in r.issues)),
             source_guarded_relations=len(candidate.guarded_relations),
@@ -259,6 +219,10 @@ def candidate_report(candidate):
         coordinate_maps=[mapping(m) for m in candidate.coordinate_maps],
         generation_anchors=[dict(axis_ref=a.axis_ref, relation_ref=a.relation_ref,
             source_event=a.source_event, mapping=mapping(a.mapping)) for a in candidate.generation_anchors],
+        generation_resolutions=[dict(axis_ref=r.axis_ref, classification=r.classification,
+            mapping=None if r.mapping is None else mapping(r.mapping),
+            relation_refs=r.relation_refs, affected_relation_count=r.affected_relation_count,
+            issue=r.issue) for r in candidate.generation_resolutions],
         families=candidate.families, projected_relations=candidate.projected_relations,
         guarded_relations=candidate.guarded_relations, boundary_relations=candidate.boundary_relations,
         initial_satisfactions=candidate.initial_satisfactions, barrier_flips=candidate.barrier_flips,

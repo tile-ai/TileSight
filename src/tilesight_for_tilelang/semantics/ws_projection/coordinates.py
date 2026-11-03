@@ -44,6 +44,17 @@ class PhasedCoordinateMap(CoordinateMap):
 
 
 @dataclass(frozen=True)
+class FiniteCoordinateMap(CoordinateMap):
+    """Map a finite protocol generation without declaring it periodic.
+
+    A closed preparation/drain protocol may contain several barrier
+    generations even though it has no execution-loop axis.  Its generation
+    numbers remain useful for pairing contributions and waits, but must never
+    be interpreted as recurring logical rounds.
+    """
+
+
+@dataclass(frozen=True)
 class OneTimeCoordinateMap:
     axis_ref: str
     coordinate: int
@@ -98,6 +109,7 @@ def rebase_domain(axis, values, maps):
     # An empty family has no observed lattice points. For a singleton the
     # progression stride is not observable and is canonically zero.
     phase = (0, 1)
+    kind = 'finite' if isinstance(mapping, FiniteCoordinateMap) else 'recurrent'
     if isinstance(mapping, PhasedCoordinateMap):
         # A phase is meaningful only when it is constant for the whole affine
         # family.  Alternating residues require the P2 family to be split first;
@@ -118,7 +130,7 @@ def rebase_domain(axis, values, maps):
     else:
         transformed = Series(int(first), int(step) if values.count > 1 else 0, values.count)
     return CoordinateDomain(axis, mapping.coordinate_system_id, mapping.unit,
-                            transformed, phase=phase), ()
+                            transformed, kind=kind, phase=phase), ()
 
 
 def project_relation(relation, maps, *, relation_ref, provenance=()):
@@ -136,7 +148,7 @@ periodic graph; the sign of one edge alone is not an admission criterion.
     if not issues:
         if not source.coordinates.count:
             kind = 'empty'
-        elif source.kind == 'one_time' or target.kind == 'one_time':
+        elif source.kind in ('one_time', 'finite') or target.kind in ('one_time', 'finite'):
             kind = 'boundary'
         elif (source.coordinate_system_id, source.unit) != (target.coordinate_system_id, target.unit):
             issues += (('coordinate_system_mismatch',),)

@@ -134,7 +134,7 @@ def test_domain_and_upstream_findings_survive_detached_report():
     assert dict(report['upstream'])['P2_readiness'] == 'pending_ws_solver'
 
 
-def test_closed_one_time_generation_is_a_boundary_not_a_recurrent_anchor():
+def test_closed_one_time_generation_and_entry_seed_are_finite_boundaries():
     from dataclasses import replace
     p = plan()
     p.events += (event('prime'), event('wait'))
@@ -155,4 +155,45 @@ def test_closed_one_time_generation_is_a_boundary_not_a_recurrent_anchor():
     assert ('barrier:q', 'recurrent_generation_anchor_unavailable') in candidate(p).issues
     p.event_domains = (*p.event_domains[:-1], replace(p.event_domains[-1], status='resolved', loop_ref='producer'))
     p.protocol_relations = (*p.protocol_relations[:-1], replace(p.protocol_relations[-1], target_loop='producer'))
-    assert ('barrier:q', 'recurrent_generation_anchor_unavailable') in candidate(p).issues
+    seeded = candidate(p)
+    assert not seeded.issues
+    resolution = next(r for r in seeded.generation_resolutions if r.axis_ref == 'barrier:q')
+    assert resolution.classification == 'entry_seed'
+    assert resolution.affected_relation_count == 2
+    assert [r.kind for r in seeded.projected_relations[-2:]] == ['boundary', 'boundary']
+
+
+def test_wait_side_can_anchor_recurrent_generation_when_contribution_is_absent():
+    p = plan()
+    p.protocol_relations = (MappedRelation('f', 'done', 'copy0', 'done',
+        'barrier:f', 'producer', Series(0, 1, 42), Series(3, 3, 42),
+        'barrier_wait_completion'),)
+    result = candidate(p)
+    assert not result.issues
+    anchor, = result.generation_anchors
+    assert anchor.mapping.scale == 3 and anchor.mapping.offset == 3
+    assert result.projected_relations[0].distance == 0
+
+
+def test_finite_nonpersistent_generations_do_not_become_periodic_rounds():
+    p = plan()
+    p.events += (event('prime0'), event('prime1'), event('wait0'), event('wait1'))
+    p.event_domains += tuple(EventDomain(name, None, (Series(0, 1, 1),), 'resolved')
+                             for name in ('prime0', 'prime1', 'wait0', 'wait1'))
+    p.flips += (NS(event_id='q'),)
+    p.barrier_result = NS(generations=(NS(plan_id='q',
+        closed_generations=Series(0, 1, 2), requirements=()),))
+    p.protocol_relations += (
+        MappedRelation('prime0', 'done', 'q', 'done', None, 'barrier:q',
+            Series(0, 1, 1), Series(0, 1, 1), 'arrival_contribution'),
+        MappedRelation('q', 'done', 'wait0', 'done', 'barrier:q', None,
+            Series(0, 1, 1), Series(0, 1, 1), 'barrier_wait_completion'),
+        MappedRelation('prime1', 'done', 'q', 'done', None, 'barrier:q',
+            Series(0, 1, 1), Series(1, 1, 1), 'arrival_contribution'),
+        MappedRelation('q', 'done', 'wait1', 'done', 'barrier:q', None,
+            Series(1, 1, 1), Series(0, 1, 1), 'barrier_wait_completion'))
+    result = candidate(p)
+    assert not result.issues
+    resolution = next(r for r in result.generation_resolutions if r.axis_ref == 'barrier:q')
+    assert resolution.classification == 'finite_boundary'
+    assert all(r.kind == 'boundary' for r in result.projected_relations[-4:])

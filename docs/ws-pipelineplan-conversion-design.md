@@ -413,3 +413,55 @@ only Product B quantities; it does not identify slot variants, barriers,
 dependencies, or the periodic body.  Prefer symbolic sums, memoized expression
 evaluation and compact audit summaries over materializing task/round instances.
 Do not weaken semantic diagnostics merely to meet the audit timeout.
+
+## Barrier-generation coordinate resolver (2026-11-03)
+
+The remaining coordinate findings are owned by the WS P2-to-`PipelinePlan`
+projection.  They do not authorize P3 to reopen a P2 loop, and they do not
+authorize the converter to inspect source IR.  A dedicated generation
+coordinate resolver now runs after the P1 handoff-loop maps are registered and
+before relations are projected.
+
+The resolver consumes only published P2 facts: closed barrier generations,
+protocol relation coordinate pairs, event domains, P1 handoff-loop maps and,
+when needed later, persistent task provenance.  It classifies each barrier axis
+once as one of:
+
+- `entry_seed`: one closed generation produced by resolved one-time sites and
+  consumed by a singleton occurrence in a mapped loop;
+- `one_time`: a completely finite one-generation protocol;
+- `finite_boundary`: a non-persistent, multi-generation protocol whose peers
+  are all resolved one-time sites;
+- `recurrent_affine`: an affine recurring generation anchored by at least two
+  paired observations;
+- `undersampled_recurrent`: a recurring candidate with only one observation;
+- `unresolved`: no valid published coordinate anchor.
+
+Contribution/transaction relations are the canonical recurring anchors.  A
+wait relation may provide the reverse anchor only when no contribution-side
+anchor exists.  This distinction is necessary because a wait encodes the
+distance from a barrier generation to its consumer; it does not redefine the
+generation origin.  A single recurring observation is never promoted to an
+affine map.
+
+Finite boundary maps retain exact generation numbers for pairing, but their
+projected relation kind is `boundary`; they cannot become periodic backend
+edges.  Persistent task operations are deliberately excluded from the generic
+finite-boundary rule.  Their task-to-generation mapping must later consume the
+existing P2 persistent provenance and must not use averaged workload as proof.
+
+The report publishes one resolution record per generation axis, including its
+classification, evidence relation refs, affected relation count and root issue.
+Individual relation records retain local projection issues for audit, but the
+summary no longer presents hundreds of occurrences as independent semantic
+bugs.
+
+Implementation order is bounded to this projection layer:
+
+1. classify and project entry seeds and ordinary finite boundaries;
+2. support contribution- and wait-anchored recurrent affine axes;
+3. retain singleton recurring axes as minimum-observation findings;
+4. add persistent task-coordinate consumption without altering dependency
+   solving or workload averaging;
+5. rerun the focused coordinate cohort, four primary examples and full WS
+   inventory before changing P3.
