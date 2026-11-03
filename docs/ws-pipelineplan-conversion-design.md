@@ -1,0 +1,256 @@
+# WS P2 to common PipelinePlan conversion
+
+Status: design checkpoint before implementation. This document replaces
+diagnostic-driven edits to `ws_projection/periodic.py` with a staged conversion
+contract. It does not change P1 or P2 semantics.
+
+## Objective
+
+Convert an already solved WS P2 product into the same `PipelinePlan` consumed by
+P3 and `Program/analyze`. The converter must preserve P2 event identity,
+dependencies, actor domains, loop coordinates and workload ownership. It must
+not re-read IR, infer barriers, choose a kernel-specific route or create a second
+backend.
+
+The converter has four independently reportable products:
+
+1. logical operation templates;
+2. uniquely owned work bound to those templates;
+3. P2 relations rebound to template endpoints;
+4. `Sequence(prefix, Loop(Pipeline), suffix)` assembly.
+
+A local gap in one product is not an admission failure for the others. An
+incomplete final plan remains non-executable, but every completed product is
+retained for inspection and later consumption.
+
+## Inputs already established upstream
+
+The converter consumes, by identity:
+
+- P1/P2 WS scope, role, event, barrier-flip and round records;
+- normalized P2 relations, including start/done endpoint kinds, finite domains,
+  relative distances, initial satisfactions and boundary relations;
+- the symbolic workload ledger and optional persistent average overlay;
+- operand/access descriptions already projected from the structure/workload
+  passes;
+- the previously selected C-only periodic interval and prefix/body/suffix
+  placement product when role windows differ.
+
+These are facts. The converter may normalize their representation but may not
+derive replacement dependency semantics.
+
+## Product A: operation template projection
+
+`OperationTemplateProjection` owns the complete event-domain disposition table:
+
+```text
+source P2 event
+  -> recurring operation template
+  -> one-time prefix/suffix operation
+  -> barrier-flip control endpoint
+  -> external endpoint
+  -> dependency-only selector/control endpoint
+```
+
+One P2 event may be cut into disjoint prefix/body/suffix domain slices. Every
+slice has exactly one disposition, and the union of the slices must equal the
+original event domain. Removing a zero-cost selector from resource scheduling
+does not remove its identity or relations; its dependencies are contracted
+through the established selector projection.
+
+Slot variants may share one recurring template only when the existing family
+product proves:
+
+- identical typed operation and actor;
+- identical access/operand geometry modulo the recorded slot coordinate;
+- complete, disjoint coverage of the selected periodic interval;
+- compatible workload ownership and relation endpoint semantics.
+
+No operation-name, cost or source-order heuristic is permitted. A variant that
+cannot be folded remains a distinct template; it does not prevent unrelated
+events from being mapped.
+
+Required report fields:
+
+- event-to-template table and disposition;
+- template members, region and periodic domain;
+- excluded dependency-only controls and their contraction audit;
+- unmapped events with one local reason each;
+- event inventory conservation counts.
+
+## Product B: unique work ownership
+
+`TemplateWorkProjection` binds work after Product A and does not alter event or
+dependency structure.
+
+One source workload row owns one budget. If P1/P2 split that source operation
+into several participant cells, those cells receive explicit fractions whose
+sum is one. They do not each inherit the full collective cost. Conversely, a
+truly repeated source operation retains all repetitions.
+
+For every source row:
+
+```text
+sum(template allocation fraction) == 1
+sum(template total quantity) == source total quantity
+```
+
+The check is per quantity identity, including metric, storage and buffer, and
+per source coordinate when the domain is periodic. Unknown numeric quantities
+remain unknown without erasing a valid operation mapping.
+
+Persistent average work is a numeric overlay here only. It replaces quantities
+for the already selected owner/task domain. It never selects templates, buffer
+slots, actors or dependencies.
+
+Required report fields:
+
+- source-row to template allocations and fractions;
+- per-coordinate and aggregate conservation;
+- unresolved quantities separated from unresolved ownership;
+- persistent overlay provenance;
+- operations that remain schedulable with unknown cost versus operations whose
+  ownership itself is ambiguous.
+
+## Product C: relation endpoint rebinding
+
+`TemplateRelationProjection` consumes the complete Product A event map and the
+existing normalized P2 relations. It does not inspect workload status.
+
+One P2 relation may likewise be cut into several disjoint validity fragments.
+Each fragment has exactly one disposition, and their paired domains must union
+back to the original relation domain:
+
+- periodic dependency inside C;
+- serial boundary transfer from prefix to C or C to suffix;
+- dependency inside prefix/suffix;
+- external-predecessor record;
+- selector/control contraction already accounted for by Product A;
+- local unresolved endpoint/domain record.
+
+Barrier flips are first-class dependency endpoints. Flip grouping uses the P2
+barrier identity, threshold, participant contribution set and mapped peers. A
+drain consumer does not create a new recurring flip. Missing workload never
+removes a flip or a relation.
+
+Within C, the original source and target endpoint kinds and signed relative
+distance are preserved. Finite validity fragments are unioned before checking
+periodic coverage. Cross-region relations become boundary-state records because
+region sequencing supplies completion; they are not reintroduced as periodic
+edges.
+
+Required report fields:
+
+- relation-ref to output disposition;
+- original and mapped endpoints;
+- source/target event kinds, distance and validity domain;
+- flip grouping and contribution membership;
+- relation inventory conservation counts.
+
+## Product D: common structure assembly
+
+`PipelinePlanAssembly` consumes Products A-C:
+
+```text
+Sequence(
+  prefix serial region,
+  Loop(periodic Pipeline C),
+  suffix serial region,
+)
+```
+
+Empty regions are omitted. Prefix and suffix use the existing serial-region
+serializer. C uses the common `Pipeline` contract and is the only region with
+cross-round dependencies. P3 receives no WS-specific alternative input.
+
+Assembly is executable only when:
+
+- every active local event has a template disposition;
+- every required relation has a disposition;
+- operation ownership is known and numeric costs meet backend requirements;
+- the periodic body has a concrete positive trip count;
+- serial regions and the periodic Pipeline satisfy their own contracts.
+
+An unexecutable assembly retains Products A-C and exact requirements. It must
+not collapse all local findings into `periodic_conversion_pending`.
+
+## Conservation and diagnostic contract
+
+The converter publishes three independent ledgers:
+
+| Ledger | Conservation equation |
+| --- | --- |
+| Events | active + inactive + external = mapped + dependency-only + locally unresolved |
+| Relations | non-empty P2 relations = periodic + serial + boundary + external + contracted + locally unresolved |
+| Work | each source budget = sum of template allocations; no duplicated collective cost |
+
+Diagnostics are stage-owned:
+
+- `template_*`: event family, slot variant or placement issue;
+- `work_*`: ownership/allocation/quantity issue;
+- `relation_*`: endpoint, domain or flip grouping issue;
+- `assembly_*`: backend-contract or region-composition issue;
+- inherited `P1_*` and `P2_*` findings remain separate.
+
+One unresolved event may account for several relations, but the report records
+one root template finding plus affected relation references. It must not emit a
+separate generic mapping error for every downstream relation.
+
+## Implementation structure
+
+```text
+ws_projection/
+  operation_templates.py   Product A
+  template_work.py         Product B
+  template_relations.py    Product C
+  assembly.py              Product D
+  contracts.py             immutable product/report contracts
+  periodic.py              thin orchestrator only
+```
+
+Existing reusable components remain authoritative:
+
+- coordinate/domain normalization in `coordinates.py`, `relations.py` and
+  `templates.py`;
+- operand projection and the existing workload ledger;
+- selector contraction in `dispatch.py`;
+- C-only region partition in `regions.py`;
+- common `Operation`, `Dependency`, `Pipeline` and serial-region contracts.
+
+`periodic.py` is retired as a monolithic interpreter. Its final form only calls
+the four products, combines reports and returns their immutable results.
+
+## Migration order
+
+1. Add contracts and reports; extract Products A-D without changing behavior.
+2. Replace the global `work.status != complete` return with independent Product
+   A/C construction and Product B-local findings.
+3. Enforce event/relation/work conservation in focused tests.
+4. Connect existing slot-family, flip and C-only region products through the
+   explicit event map.
+5. Correct split collective work ownership through allocation fractions; do not
+   alter P1/P2 event splitting.
+6. Make the common assembly consume only complete stage products and retire old
+   generic pending diagnostics.
+7. Re-run GEMM/GQA, then the targeted WS cohort, then the full WS inventory.
+
+Each step receives a code review before the next step. No catalog-specific
+hotfix is accepted unless it changes an explicit contract above.
+
+## Acceptance
+
+- GEMM and GQA retain their reviewed P2 relation sets and current region policy.
+- Their timing changes only when a documented work or dependency correction
+  changes the common PipelinePlan.
+- Conv1D/decode/MLA/FP8 mapping findings are attributable to one Product A/C
+  root cause rather than multiplied downstream errors.
+- Shared Expert and Attention backward participant fragments conserve each
+  source work budget exactly once.
+- Conv2D and DeltaNet retain executable conversion products while their inherited
+  P2 findings remain visible and separate.
+- Grouped Tight retains its genuine P1/P2 gaps without blocking independent
+  template, relation or work reports.
+- Persistent and non-persistent WS share Products A-D; persistent averaging is
+  visible only in Product B.
+- The four primary examples and all focused unit tests pass before a full WS
+  inventory is used as acceptance evidence.
