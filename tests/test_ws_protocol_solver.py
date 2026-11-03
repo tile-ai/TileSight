@@ -131,7 +131,7 @@ def test_unresolved_inner_address_uses_conservative_positive_distance_one():
     assert not plan.diagnostics
     carried=[r for r in plan.protocol_relations if r.source==r.target=='write' and r.reason=='local_WAW']
     assert carried and all(r.target_coordinates.first-r.source_coordinates.first==1 for r in carried)
-    assert any(a[2]=='unknown_positive_distance_one' and a[3]=='protocol_execution_or_slot_unresolved'
+    assert any(a[2]=='unknown_positive_distance_one' and a[4]=='address_overlap_possible'
                for a in plan.assumptions)
 
 
