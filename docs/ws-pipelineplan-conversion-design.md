@@ -470,3 +470,32 @@ Implementation order is bounded to this projection layer:
    solving or workload averaging;
 5. rerun the focused coordinate cohort, four primary examples and full WS
    inventory before changing P3.
+
+Validation checkpoint `8508231`:
+
+- local projection suites: 63 passed, 42 skipped by their existing optional
+  environment markers;
+- native coordinate/template tests on `tileops-jp`: 30 passed;
+- focused coordinate cohort: all 15 previously affected cases were rerun;
+  entry and finite axes no longer emit an unresolved coordinate root cause;
+- four primary examples completed with unchanged timing: GEMM 1764.800 us,
+  GQA 561.446 us, GELU 126.703 us and Sum 43.635 us;
+- full 32-case WS inventory completed in 297 seconds with no report failures:
+  14 complete, 17 with target requirements and one with the pre-existing named
+  barrier diagnostic.
+
+The full generation ledger contains 162 `recurrent_affine`, 11 `entry_seed`,
+three `finite_boundary`, four `persistent_finite_boundary`, five `one_time` and
+26 `undersampled_recurrent` axes.  There are no unresolved generation axes and
+no `symbolic_coordinate_inventory_pending` requirement.  The 26 undersampled
+axes remain eight case-level `periodic_model_minimum_observations_not_met`
+requirements by design.  Their 137 relation-local missing-map records remain
+available only as consequential audit evidence; they are not reported as 137
+independent semantic failures.
+
+Native artifacts are retained on `tileops-jp` under:
+
+- `/data/home/ang.gao/development/ws-generation-coordinates-20261103-r1`;
+- `/data/home/ang.gao/development/ws-generation-coordinates-20261103-r3`;
+- `/data/home/ang.gao/development/ws-generation-coordinates-20261103-r7-examples`;
+- `/data/home/ang.gao/development/ws-generation-coordinates-20261103-r8-full`.
