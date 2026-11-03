@@ -15,6 +15,32 @@ def ordinary_data_value(event):
     return site.kind in ('load','store','scalar') or site.kind=='call' and pure_value_call(site.name)
 
 
+def unresolved_data_predicate(event,predicate,rounds):
+    expression,_,_,kind=predicate
+    if kind not in ('coordinate','data'):
+        return False
+    if expression is None:
+        return True
+    from tilelang import tvm
+    t=tvm.tirx
+    if not isinstance(expression,t.PrimExpr):
+        return not isinstance(expression,(int,bool))
+    substitutions={b.variable:t.IntImm(b.variable.dtype,b.actual_value)
+                   for b in event.operation.bindings if b.actual_value is not None}
+    expression=t.stmt_functor.substitute(expression,substitutions)
+    allowed=[]
+    if event.loop_refs:
+        loop=rounds.get(event.loop_refs[0])
+        if loop is not None and loop.source_variable is not None:
+            allowed.append(loop.source_variable)
+    context=getattr(getattr(event.operation,'context',None),'context',None)
+    allowed.extend(a.variable for a in getattr(context,'axes',()))
+    variables=[]
+    t.stmt_functor.post_order_visit(expression,
+        lambda x:variables.append(x) if isinstance(x,t.Var) else None)
+    return any(not any(x.same_as(a) for a in allowed) for x in variables)
+
+
 def data_occurrences(event,rounds,assumptions,values=()):
     try:
         return occurrences(event,rounds,values)
@@ -24,8 +50,10 @@ def data_occurrences(event,rounds,assumptions,values=()):
         op=event.operation
         guards=event.operation.operand_guards
         union_guards=bool(guards) and all(g.kind=='lazy_branch' for g in guards)
-        removed_predicates=tuple(p for p in op.predicates if p[3] in ('coordinate','data'))
-        predicates=tuple(p for p in op.predicates if p[3] not in ('coordinate','data'))
+        removed_indices={i for i,p in enumerate(op.predicates)
+                         if unresolved_data_predicate(event,p,rounds)}
+        removed_predicates=tuple(p for i,p in enumerate(op.predicates) if i in removed_indices)
+        predicates=tuple(p for i,p in enumerate(op.predicates) if i not in removed_indices)
         union_predicates=bool(removed_predicates)
         if not union_guards and not union_predicates:
             raise
