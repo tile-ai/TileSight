@@ -38,12 +38,14 @@ def test_convolution_ws_fixtures_cover_each_staged_slot_twice():
     _require_two_observations(case, args["c_in_g"] * args["kernel_h"] * args["kernel_w"])
 
 
-def test_shared_expert_ws_fixtures_cover_each_staged_slot_twice():
+def test_shared_expert_ws_fixtures_cover_each_staged_slot_twice_before_drain():
     for case_id in ("shared-expert-dense-gate-up", "shared-expert-dense-down"):
         case = _cases()[case_id]
         spec = case["builder"]["record_arguments"]["spec"]["fields"]
-        _require_two_observations(case, spec["shape_k"], block_k=spec["block_k"],
-                                  num_stages=spec["num_stages"])
+        rounds = math.ceil(spec["shape_k"] / spec["block_k"])
+        # The final generation can be a one-time drain.  Keep two recurring
+        # observations per slot before that boundary generation.
+        assert rounds >= 3 * spec["num_stages"], (case_id, rounds, spec["num_stages"])
 
 
 def _sliding_rounds(case):
