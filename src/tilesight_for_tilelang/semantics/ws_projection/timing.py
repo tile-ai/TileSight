@@ -44,7 +44,8 @@ def project_timing(plan, ledger, workload, execution):
     work = binding.original if binding is not None else bind_symbolic_work(plan, ledger)
     coordinate_maps = {m.axis_ref:m for m in candidate.coordinate_maps}
     projected = tuple(project_relation(f.relation, coordinate_maps,
-        relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i))
+        relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i),
+        provenance=f.provenance)
         for i, f in enumerate(normalized.families))
     from .periodic import project_periodic
     product = project_periodic(plan,candidate,projected,work,workload,execution)

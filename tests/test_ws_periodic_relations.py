@@ -88,3 +88,37 @@ def test_trillion_rounds_remain_one_symbolic_relation():
     assert not result.issues
     assert family.relation.source_coordinates == Series(0, 1, 10**12-3)
     assert family.relation.target_coordinates == Series(3, 1, 10**12-3)
+
+
+def test_original_reasons_survive_normalization_and_coordinate_projection():
+    from tilesight_for_tilelang.semantics.scheduling_plan.pipeline_state import EventEdge
+    from tilesight_for_tilelang.semantics.ws_projection.coordinates import CoordinateMap, project_relation
+    reasons = (('local_RAW', 'precise', 'region:1'), ('local_WAW', 'conservative', 'region:2'))
+    for boundary in (False, True):
+        p = plan([domain('a', [Series(0, 1, 4)]), domain('b', [Series(0, 1, 4)])],
+                 [validity(sa='last_active', ta='first_active') if boundary else validity()], boundary=boundary)
+        if boundary:
+            p.boundaries = (replace(p.boundaries[0], reasons=reasons),)
+        else:
+            p.relations = (replace(p.relations[0], edge=EventEdge('a', 'done', 'b', 'start', 0, reasons)),)
+        family, = normalize_relations(p).families
+        category = 'boundary' if boundary else 'ordinary'
+        assert family.provenance == ((category+':0', 0, reasons),)
+        maps = {'k': CoordinateMap('k', 'scope')}
+        plain = project_relation(family.relation, maps, relation_ref='f')
+        annotated = project_relation(family.relation, maps, relation_ref='f', provenance=family.provenance)
+        assert replace(annotated, provenance=()) == plain
+        assert annotated.provenance == family.provenance
+        assert annotated.reason == category
+
+
+def test_mapped_protocol_reason_is_forwarded_without_reclassification():
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.contracts import MappedRelation
+    p = plan([], [])
+    p.relations = ()
+    relation = MappedRelation('copy', 'done', 'flip', 'done', 'k', 'generation',
+                             Series(0, 1, 4), Series(0, 1, 4), 'transaction_completion')
+    p.protocol_relations = (relation,)
+    family, = normalize_relations(p).families
+    assert family.relation is relation
+    assert family.provenance == (('mapped:0', None, ('transaction_completion',)),)

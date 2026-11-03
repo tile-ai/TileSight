@@ -14,6 +14,7 @@ class RelationFamily:
     relation_ref: str
     validity_index: int | None
     relation: MappedRelation
+    provenance: tuple = ()  # (source relation ref, validity index, original reasons)
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,8 @@ def normalize_relations(plan):
             for l, r in dict.fromkeys(pairs):
                 families.append(RelationFamily(ref, index, MappedRelation(
                     edge.source, edge.source_event, edge.target, edge.target_event,
-                    v.source_loop, v.target_loop, l, r, ref.split(':')[0])))
+                    v.source_loop, v.target_loop, l, r, ref.split(':')[0]),
+                    ((ref, index, tuple(getattr(edge, 'reasons', ()))),)))
 
     for i, r in enumerate(plan.relations):
         guarded(r.edge, r.validity, 'ordinary:' + str(i), r.edge.distance)
@@ -118,6 +120,6 @@ def normalize_relations(plan):
         if r.source_coordinates.count != r.target_coordinates.count:
             issues.append((ref, None, 'mapped_coordinate_count_mismatch'))
         else:
-            families.append(RelationFamily(ref, None, r))
+            families.append(RelationFamily(ref, None, r, ((ref, None, (r.reason,)),)))
     return NormalizedRelations(tuple(families), tuple(issues), tuple(inventory),
                                plan.initial_satisfactions)

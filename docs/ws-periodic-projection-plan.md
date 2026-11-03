@@ -689,6 +689,10 @@ it must not silently disable interval validation for all WS projections.
 
 ### Boundary-coordinate association checkpoint
 
+**Superseded 2026-11-03:** the report-only association experiment below is
+retired by the contract reconciliation at the end of this document. Native
+r46 artifacts and commit `23801d2` retain the experiment for inspection.
+
 `ws_projection/boundary_alignment.py` now consumes the existing P2 relation
 families and operation facts. Unequal role windows expose the association in
 `periodic_conversion.boundary_alignment`; this checkpoint does not yet produce
@@ -738,3 +742,62 @@ review accepted this report-only checkpoint. Four-example comparison against
 r44 passed: GEMM 1764.800168 us, GELU 126.703204 us and Sum 43.635394 us remain
 unchanged; GQA remains pending without execution failure. The native run retains
 `boundary-verification.json` and `examples/*/report.json` for inspection.
+
+### 2026-11-03: contract reconciliation and retirement plan
+
+The conversion must consume solved P2 facts, not add another dependency/value
+parser. The previous `boundary_alignment` experiment walked control predecessors,
+rebuilt expression links, tested address overlap and grew RAW slices. These are
+not a thin output adapter. Remove that experiment from the production path and
+remove its implementation-specific tests/probe; retain its archived findings.
+Do not replace it with another inference layer under a different name.
+
+| Consumer needs | Existing source | Classification and action |
+| --- | --- | --- |
+| Operation and workload identity | `WSDependencyPlan.events` → `Endpoint.source_work_ref`; `EventWork` | Already available; direct identity binding |
+| Actor / participant cell | `ThreadEvent.participants`, `partition_kind` | Already available; preserve each independent event |
+| Main loop coordinate and active domain | `rounds`, `event_domains`, normalized relation domains | Already available; no loop expansion |
+| Issue/completion endpoint and relative rounds | `relations`, `boundaries`, `protocol_relations`; `ProjectedRelation` | Already available; translate the given pairs, no dependency traversal |
+| RAW/WAR/WAW and interpretation/evidence | `GuardedEdge.edge.reasons`, `BoundaryEdge.reasons` | Computed but lost during normalization; forward as provenance metadata |
+| Barrier object, slot, threshold, generation and retirement | `flips`, `barrier_result`, `protocol_relations`, `initial_satisfactions` | Already available; refer to those records, do not rediscover them from addresses or call names |
+| Per-event work and source totals | `workload_binding.original` or `bind_symbolic_work`; `EventWork` | Already available; keep the allocation ledger and its conservation checks |
+| Same-source slot variants | `TemplateCandidate.families`, source identity, member domains | Already available as an inventory; compact using existing compatible-operation binding |
+| Different-source peeled/drained operation → recurring template | No explicit mapping in the current `WSDependencyPlan` | Not merely a missing exported field. This remains a conversion decision; the previous 42 candidates were not a completed upstream product |
+| Schedule-coordinate offset for each compact template | Source coordinate maps exist; per-template rebasing is not supplied | Convert only under an explicit template map; preserve `d' = d + target_offset - source_offset` |
+| Common `PipelinePlan` and P3 ownership | `pipeline_output.assembly` already forwards `TimingProjection` | Existing common entry; no new WS/Persistent entry needed |
+
+Implement this bounded cleanup first:
+
+1. Preserve reason tuples on `RelationFamily` and `ProjectedRelation`, forwarding
+   metadata through the normalizer/projector. Keep reason *categories*, numeric
+   domains, event identities, edge counts and distances unchanged. Synthetic
+   selector-elimination edges combine provenance from both source relations.
+   These records retain the source relation ref, validity index and original
+   reasons. A composed edge containing RAW provenance is not thereby a direct
+   RAW edge; its own reason category remains `selector_control_projection`.
+2. Remove the automatic unequal-window association call, its product field,
+   `boundary_alignment.py`, its dedicated tests and validation probe. The
+   original unresolved conversion report remains; no fake executable body.
+3. Test that finite/ordinary reasons survive, protocol labels remain intact,
+   and selector projection preserves metadata. Recheck the four examples
+   against r46. GQA staying pending is expected; it is not timing completion.
+4. Independently review the cleanup. Keep the next implementation narrowly
+   focused on an explicit source-event → template/coordinate/work-allocation
+   map and consumption of existing P2 relations. Do not resurrect symbolic
+   address analysis, expression ancestry or barrier discovery in the adapter.
+
+This is a correction of scope, not a claim that every remaining conversion is
+already solved upstream. Final GQA acceptance still requires a schedulable
+common PipelinePlan, source-work conservation, relationship checks and timing.
+
+Cleanup validation: native `ws-timing-20261102-r47`, 25 focused tests passed.
+The same two WS plans were processed by the archived r46 and current normalizer,
+coordinate projector and selector projection. After removing only the new
+provenance field, all 952 normalized families, 952 projected relations and 211
+selector outputs were identical, including endpoints, event types, domains,
+distances and counts. `relation-equivalence.json` records these comparisons.
+Four examples matched r46: GEMM 1764.800168 us, GELU 126.703204 us, Sum 43.635394 us;
+GQA remains pending without execution failure. Independent design and code
+reviews passed. The pre-existing protocol-only candidate report in
+`TemplateCandidate.projected_relations` still uses its original `reason/ref`;
+the new provenance field is wired through the normalized conversion chain.

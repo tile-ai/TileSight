@@ -64,6 +64,7 @@ class ProjectedRelation:
     reason: str
     issues: tuple = ()
     original_domains: tuple = ()  # (axis, Series), source then target
+    provenance: tuple = ()  # source reasons; not the semantics of a composed edge
 
 
 def rebase_domain(axis, values, maps):
@@ -92,7 +93,7 @@ def rebase_domain(axis, values, maps):
     return CoordinateDomain(axis, mapping.coordinate_system_id, mapping.unit, transformed), ()
 
 
-def project_relation(relation, maps, *, relation_ref):
+def project_relation(relation, maps, *, relation_ref, provenance=()):
     """Preserve a paired P2 family and expose its relative logical-round offset.
 
 Signed distances are preserved. The backend checks causality of the complete
@@ -122,4 +123,4 @@ periodic graph; the sign of one edge alone is not an admission criterion.
         relation.target, relation.target_event, source, target, kind, distance,
         relation.reason, issues,
         ((relation.source_loop, relation.source_coordinates),
-         (relation.target_loop, relation.target_coordinates)))
+         (relation.target_loop, relation.target_coordinates)), tuple(provenance))

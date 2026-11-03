@@ -65,3 +65,18 @@ def test_named_condition_head_consumes_selection_use_identity():
     assert selector_events(plan,ops)==('event',)
     condition.original.syntax.attribute=lambda key:None
     assert selector_events(plan,ops)==()
+
+
+def test_composed_provenance_keeps_both_sources_without_changing_edge_semantics():
+    source = ('raw:0', 0, (('local_RAW', 'precise', 'source'),))
+    target = ('issue:0', 0, (('launch', 'precise', 'target'),))
+    left = relation('a', 'selector', Series(0, 1, 8), Series(1, 1, 8))
+    right = relation('selector', 'b', Series(1, 3, 3), Series(3, 3, 3), 'start')
+    plain, plain_audit = eliminate_controls((left, right), ('selector',))
+    annotated, audit = eliminate_controls((replace(left, provenance=(source,)),
+        replace(right, provenance=(source, target))), ('selector',))
+    assert tuple(replace(r, provenance=()) for r in annotated) == plain
+    assert audit == plain_audit
+    assert annotated[0].provenance == (source, target)
+    assert annotated[0].reason == 'selector_control_projection'
+    assert replace(annotated[0], relation_ref='renamed').provenance == (source, target)

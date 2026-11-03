@@ -125,7 +125,8 @@ def main():
                 work = bind_symbolic_work(plan, captured_work[plan.scope_id])
             axis_maps = {m.axis_ref:m for m in result.coordinate_maps}
             all_relations = tuple(project_relation(f.relation, axis_maps,
-                relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i))
+                relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i),
+                provenance=f.provenance)
                 for i, f in enumerate(normalized.families))
             report = candidate_report(result)
             report['normalized_relations'] = fact(normalized)

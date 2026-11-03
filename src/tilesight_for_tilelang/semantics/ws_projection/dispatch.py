@@ -70,7 +70,8 @@ def eliminate_controls(relations, identities):
                 replacement.append(replace(left,relation_ref='dispatch:'+str(len(audit))+':'+str(len(replacement)),
                     target=right.target,target_event=right.target_event,source_domain=source,target_domain=target,
                     kind='boundary' if boundary else 'periodic' if common.count>1 else 'point',
-                    distance=distance,reason='selector_control_projection',issues=left.issues+right.issues))
+                    distance=distance,reason='selector_control_projection',issues=left.issues+right.issues,
+                    provenance=tuple(dict.fromkeys(left.provenance+right.provenance))))
         current = [r for r in current if identity not in (r.source,r.target)] + replacement
         audit.append((identity,len(incoming),len(outgoing),len(replacement)))
     return tuple(current),tuple(audit)
