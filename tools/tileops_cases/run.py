@@ -24,7 +24,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from .core import ROOT, build_source, identity, load_suite, profile_case
+from .core import ROOT, build_source, identity, load_suite, profile_case, profile_staged_case
 
 REPO = ROOT.parents[1]
 
@@ -52,7 +52,7 @@ def write_csv(results, path: Path) -> None:
                          "dependency_execution", "dependency_coverage", "relation_execution",
                          "dependency_diagnostics", "seconds", "report_path",
                          "selection_execution", "selection_coverage", "selection_choices",
-                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product", "segments_chains", "segments_boundaries", "segments_product"))
+                         "pipeline_execution", "pipeline_scopes", "pipeline_deferred_scopes", "pipeline_relations", "pipeline_diagnostics", "pipeline_outcome", "condition_assumptions", "recurrence_assumptions", "pipeline_assumption_records", "pipeline_source_findings", "pipeline_scope_origins", "region_outcome", "region_segments", "region_outer_loops", "region_deferred", "region_owned_instances", "region_diagnostics", "region_empty_regions", "composition_outcome", "composition_relations", "composition_diagnostics", "composition_assumptions", "composition_loop_completions", "composition_evaluations", "composition_assembly_diagnostics", "segments_outcome", "segments_relations", "segments_diagnostics", "region_chains", "region_loop_records", "region_groups", "region_product", "segments_chains", "segments_boundaries", "segments_product", "model_route", "staged_scope_kind", "staged_ws_scopes", "staged_failure_stage", "staged_requirements", "staged_operation_findings", "staged_source_findings"))
         for r in results:
             problem = r.get("refusal") or r.get("error") or {}
             message = (problem.get("message") or "").replace(str(REPO) + os.sep, "").replace(str(Path.home()), "~")
@@ -115,7 +115,13 @@ def write_csv(results, path: Path) -> None:
                              (r.get('region_layout') or {}).get('canonical_product', ''),
                              (r.get('region_segments') or {}).get('chain_count', 0),
                              (r.get('region_segments') or {}).get('boundary_count', 0),
-                             (r.get('region_segments') or {}).get('canonical_product', '')))
+                             (r.get('region_segments') or {}).get('canonical_product', ''),
+                             r.get('model_route', 'legacy'), (r.get('staged') or {}).get('scope_kind', ''),
+                             (r.get('staged') or {}).get('ws_scope_count', 0),
+                             (r.get('staged') or {}).get('failure_stage', ''),
+                             (r.get('staged') or {}).get('requirement_count', 0),
+                             (r.get('staged') or {}).get('operation_finding_count', 0),
+                             (r.get('staged') or {}).get('source_finding_count', 0)))
 
 
 def find_case(case_id: str):
@@ -129,7 +135,9 @@ def find_case(case_id: str):
 def model_worker(args) -> int:
     """Runs inside the isolated process: build the PrimFunc, profile it, write result.json."""
 
-    result = {"case_id": args.case, "status": "failed", "stage": "case"}
+    model_route = getattr(args, 'model_route', 'legacy')
+    result = {"case_id": args.case, "status": "failed", "stage": "case",
+              "model_route": model_route}
     result['attempt'] = getattr(args, 'attempt', None)
     stop_after = getattr(args, 'stop_after', None)
     if stop_after:
@@ -145,6 +153,55 @@ def model_worker(args) -> int:
         (args.output / "kernel.tir.txt").write_text(script, encoding="utf-8")
         result["identity"] = identity(case, snapshot, script)
         result["stage"] = "profile"
+        if model_route == 'staged' and stop_after:
+            raise ValueError('the staged model route runs the complete explicit pass pipeline; use the existing stop-after route for pass scans')
+        if model_route == 'staged':
+            profile = profile_staged_case(
+                case, jit, prim, args.tilesight_source_root,
+                pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
+            from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
+            payload = write_staged_bundle(profile, args.output / 'report')
+            requirements = tuple(payload.get('requirements') or ())
+            operation_findings = tuple(
+                (operation.instance_id, issue)
+                for operation in (profile.table.operations if profile.table else ())
+                for issue in operation.issues)
+            source_findings = tuple((profile.work_report or {}).get('inherited_issues') or ())
+            ws_projection = tuple(payload.get('ws_projection') or ())
+            ws_projection_complete = payload.get('passes', {}).get('WS-projection', {}).get('execution_status') == 'completed'
+            scope_kind = 'ws' if ws_projection else 'non_ws' if ws_projection_complete else 'unclassified'
+            limitations = [dict(kind='backend_requirement', value=value) for value in requirements]
+            limitations += [dict(kind='operation_finding', operation=operation, value=value)
+                            for operation, value in operation_findings]
+            limitations += [dict(kind='source_finding', value=value) for value in source_findings]
+            result.update(
+                model_route='staged', passes=payload.get('passes', {}),
+                staged=dict(table_digest=payload.get('table_digest'),
+                            consumed_table_digest=payload.get('consumed_table_digest'),
+                            requirement_count=len(requirements),
+                            assumption_count=len(payload.get('assumptions') or ()),
+                            operation_finding_count=len(operation_findings),
+                            source_finding_count=len(source_findings),
+                            scope_kind=scope_kind, ws_scope_count=len(ws_projection),
+                            failure_stage=(payload.get('failure') or {}).get('stage')),
+                source_coverage=dict(
+                    source_semantics_complete=not limitations and payload.get('status') == 'complete',
+                    prediction_basis='staged_program_table' if payload.get('estimate') else None,
+                    limitations=limitations),
+                report_path='report/report.json', report_status='completed')
+            estimate = payload.get('estimate')
+            if estimate is not None:
+                result['estimate_us'] = estimate['kernel_body_s'] * 1e6
+                result['residency'] = estimate['residency']
+            if payload.get('failure'):
+                result.update(status='failed', stage='done', error=dict(payload['failure']))
+            elif estimate is None:
+                result.update(status='partial', stage='done')
+            else:
+                result.update(status='complete', stage='done')
+            result['seconds'] = round(time.time() - started, 2)
+            write_json(args.output / 'result.json', result)
+            return 0 if result['status'] == 'complete' else 3 if result['status'] == 'partial' else 2
         profile = profile_case(case, jit, prim, args.tilesight_source_root, stop_after=stop_after, pipeline_inner_loop_mode=getattr(args, 'pipeline_inner_loop_mode', None))
         from tilesight_for_tilelang.consumer_inputs import source_coverage
         result.update(status=profile.status, stage="report", refusal=profile.refusal,
@@ -192,7 +249,8 @@ def model_worker(args) -> int:
     return 0 if result["status"] == "complete" else 3 if result["status"] in ("refused", "partial") else 2
 
 
-def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float, stop_after=None, pipeline_inner_loop_mode=None) -> dict:
+def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float, stop_after=None,
+                 pipeline_inner_loop_mode=None, model_route='legacy') -> dict:
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "",
            "PYTHONPATH": os.pathsep.join([str(REPO / "src"), str(REPO), os.environ.get("PYTHONPATH", "")])}
     if tilesight_source_root:
@@ -200,7 +258,7 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
     output.mkdir(parents=True, exist_ok=True)
     attempt = uuid.uuid4().hex
     command = [sys.executable, "-m", "tools.tileops_cases.run", "_model", "--case", case_id,
-               "--output", str(output), '--attempt', attempt]
+               "--output", str(output), '--attempt', attempt, '--model-route', model_route]
     if stop_after:
         command += ['--stop-after', stop_after]
     if pipeline_inner_loop_mode is not None:
@@ -333,11 +391,38 @@ def coverage_summary(results, stop_after=None):
                     'latency_complete_semantics' if complete is True else
                     'latency_with_gaps' if complete is False else 'latency_coverage_unassessed')
         outcomes[category] += 1
-    return {'cases': len(results), 'status': dict(collections.Counter(r['status'] for r in results)),
+    summary = {'cases': len(results), 'status': dict(collections.Counter(r['status'] for r in results)),
             'outcomes': dict(outcomes),
             'reasons': dict(collections.Counter(
                 (r.get('refusal') or {}).get('code') or (r.get('error') or {}).get('type') or r.get('stage')
                 for r in results if r.get('estimate_us') is None).most_common())}
+    staged = [r for r in results if r.get('model_route') == 'staged']
+    if staged:
+        def staged_failure_stage(result):
+            details = result.get('staged') or {}
+            if details.get('failure_stage'):
+                return details['failure_stage']
+            if details.get('requirement_count', 0):
+                return 'requirements'
+            if details.get('operation_finding_count', 0):
+                return 'operation-findings'
+            if details.get('source_finding_count', 0):
+                return 'source-findings'
+            return (result.get('error') or {}).get('stage') or result.get('stage')
+        summary['staged'] = dict(
+            scope_kinds=dict(collections.Counter((r.get('staged') or {}).get('scope_kind', 'unclassified')
+                                                  for r in staged)),
+            failure_stages=dict(collections.Counter(staged_failure_stage(r)
+                                                     for r in staged if r.get('estimate_us') is None)),
+            requirement_cases=sum((r.get('staged') or {}).get('requirement_count', 0) > 0 for r in staged),
+            requirement_count=sum((r.get('staged') or {}).get('requirement_count', 0) for r in staged),
+            operation_finding_cases=sum((r.get('staged') or {}).get('operation_finding_count', 0) > 0
+                                        for r in staged),
+            operation_finding_count=sum((r.get('staged') or {}).get('operation_finding_count', 0)
+                                        for r in staged),
+            source_finding_cases=sum((r.get('staged') or {}).get('source_finding_count', 0) > 0 for r in staged),
+            source_finding_count=sum((r.get('staged') or {}).get('source_finding_count', 0) for r in staged))
+    return summary
 
 
 def coverage(args) -> int:
@@ -355,12 +440,14 @@ def coverage(args) -> int:
         write_json(args.output / 'coverage.json', {
             'state': state, 'total_cases': len(cases), 'elapsed_seconds': round(time.time() - started, 2),
             'analysis_scope': stop_after or 'model',
+            'model_route': getattr(args, 'model_route', 'legacy'),
             'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None,
             'summary': coverage_summary(ordered, stop_after), 'results': ordered})
     checkpoint('running')
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(run_isolated, c["id"], args.output / c["id"], args.tilesight_source_root,
-                               args.timeout, stop_after, getattr(args, 'pipeline_inner_loop_mode', None)): c for c in cases}
+                               args.timeout, stop_after, getattr(args, 'pipeline_inner_loop_mode', None),
+                               getattr(args, 'model_route', 'legacy')): c for c in cases}
         for future in concurrent.futures.as_completed(futures):
             case = futures[future]
             try:
@@ -512,10 +599,13 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=float, default=900)
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
+    parser.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
     parser.add_argument('--attempt', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
+    if args.model_route == 'staged' and args.stop_after is not None:
+        parser.error('--model-route staged runs the complete staged route and cannot be combined with --stop-after')
     if args.mode == "list":
         suite, _ = load_suite()
         for case in suite["cases"]:
@@ -533,7 +623,8 @@ def main(argv=None) -> int:
     if args.mode == "model":
         if not args.case or len(args.case) != 1:
             parser.error("model needs exactly one --case")
-        result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout, args.stop_after, args.pipeline_inner_loop_mode)
+        result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout,
+                              args.stop_after, args.pipeline_inner_loop_mode, args.model_route)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error",
                                                    "source_coverage", "passes", "structure", "analysis_scope",
                                                    "workload", "dependency", "input_issues", "report_status")}, default=str))

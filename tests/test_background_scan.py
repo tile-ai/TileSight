@@ -31,6 +31,49 @@ def test_scan_checkpoints_keep_qualified_estimates_and_worker_failures(tmp_path,
     assert json.loads((tmp_path / 'crash/result.json').read_text())['error']['type'] == 'RuntimeError'
 
 
+def test_scan_forwards_explicit_staged_route(tmp_path, monkeypatch):
+    cases = [{'id': 'plain', 'op': 'SampleOp', 'kernel': {'symbol': 'Kernel'}}]
+    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))
+    observed = []
+    def isolated(case_id, output, source, timeout, stop_after, loop_mode, model_route):
+        observed.append((case_id, stop_after, loop_mode, model_route))
+        return {'case_id': case_id, 'status': 'complete', 'estimate_us': 1.0,
+                'model_route': model_route, 'staged': {'scope_kind': 'non_ws', 'ws_scope_count': 0,
+                                                       'requirement_count': 0, 'source_finding_count': 0},
+                'source_coverage': {'source_semantics_complete': True, 'limitations': []}}
+    monkeypatch.setattr(run, 'run_isolated', isolated)
+    config = args(tmp_path)
+    config.model_route = 'staged'
+    assert run.coverage(config) == 0
+    assert observed == [('plain', None, None, 'staged')]
+    report = json.loads((tmp_path / 'coverage.json').read_text())
+    assert report['model_route'] == 'staged'
+    assert report['summary']['outcomes'] == {'latency_complete_semantics': 1}
+    assert report['summary']['staged']['scope_kinds'] == {'non_ws': 1}
+
+
+def test_staged_summary_attributes_partial_to_requirements():
+    result = run.coverage_summary([
+        {'status': 'partial', 'stage': 'done', 'model_route': 'staged',
+         'staged': {'scope_kind': 'non_ws', 'requirement_count': 2,
+                    'operation_finding_count': 1, 'source_finding_count': 0},
+         'source_coverage': {'source_semantics_complete': False}},
+    ])
+    assert result['staged']['failure_stages'] == {'requirements': 1}
+    assert result['staged']['operation_finding_cases'] == 1
+    assert result['staged']['operation_finding_count'] == 1
+
+
+def test_staged_worker_keeps_route_on_early_case_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, 'find_case', lambda unused: (_ for _ in ()).throw(RuntimeError('early')))
+    config = NS(case='broken', output=tmp_path, attempt='attempt', model_route='staged',
+                stop_after=None, pipeline_inner_loop_mode=None, tilesight_source_root=None)
+    assert run.model_worker(config) == 2
+    result = json.loads((tmp_path / 'result.json').read_text())
+    assert result['model_route'] == 'staged'
+    assert result['stage'] == 'case'
+
+
 def test_unknown_selection_does_not_report_empty_success(tmp_path, monkeypatch):
     monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': []}, {}))
     with pytest.raises(ValueError, match='unknown or empty'):
@@ -54,6 +97,7 @@ def test_start_is_detached_unique_and_does_not_overwrite_fast_completion(tmp_pat
     assert json.loads((output / 'state.json').read_text())['state'] == 'finished'
     assert json.loads((output / 'launch.json').read_text())['pid'] == 123
     assert calls[0][0][-2:] == ['--case', config.case[0]]
+    assert calls[0][0][calls[0][0].index('--model-route') + 1] == 'legacy'
     with pytest.raises(FileExistsError): background.start(config)
 
 

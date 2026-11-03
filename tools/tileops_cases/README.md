@@ -50,6 +50,18 @@ python -m tools.tileops_cases.background start --output /path/to/full-scan --job
 python -m tools.tileops_cases.background status --output /path/to/full-scan
 ```
 
+To run the explicit structure/workload/P1/P2/P3/ProgramTable route through
+TileSight `analyze`, select it explicitly:
+
+```bash
+python -m tools.tileops_cases.background start --output /path/to/staged-scan \
+  --model-route staged --jobs 4 --timeout 900
+```
+
+The default remains `legacy` for historical comparisons.  The staged model
+route is a complete timing route and cannot be combined with `--stop-after`;
+use the existing stop-after scans to inspect an individual pass.
+
 `run.json` records source/catalog hashes, base commit, TileOps/TileSight revisions,
 Python executable and scan options. `launch.json` identifies the detached worker;
 `scan.log` stores its output. `state.json` records the worker's last reported state

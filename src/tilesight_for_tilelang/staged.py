@@ -52,7 +52,8 @@ def scheduling_summary(result):
 
 
 def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM',
-                           arch_profile='set_to_microbench', inner_loop_mode='cap16', table_only=False):
+                           arch_profile='set_to_microbench', inner_loop_mode='cap16', table_only=False,
+                           prim_func=None):
     from .entry import resolve
     from .capture import capture
     from .semantics.context import input_context
@@ -82,9 +83,14 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         profile.stages[name] = {'execution_status': 'completed', 'elapsed_seconds': time.perf_counter() - start}
         return value
     try:
-        resolved = run('entry', lambda: resolve(kernel))
-        captured = run('capture', lambda: capture(resolved.prim_func, target_arch=kernel.target_arch,
-                                                 pass_configs=dict(resolved.pass_configs)))
+        def entry():
+            if prim_func is None:
+                resolved = resolve(kernel)
+                return resolved.prim_func, dict(resolved.pass_configs)
+            return prim_func, dict(kernel.pass_configs or {})
+        source, pass_configs = run('entry', entry)
+        captured = run('capture', lambda: capture(source, target_arch=kernel.target_arch,
+                                                  pass_configs=pass_configs))
         launch, launch_issues = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
         context, records, issues = input_context(captured.planned, dict(kernel.bindings), require_complete=False)
         structure = run('structure', lambda: normalize_structure(extract_structure(captured.planned.body), context,
@@ -129,3 +135,12 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         profile.failure = {'stage': current, 'type': type(error).__name__, 'message': str(error)}
         profile.stages[current] = {'execution_status': 'failed'}
     return profile
+
+
+def profile_staged_primfunc(prim_func, *, target_arch='sm_90a', pass_configs=None,
+                            bindings=None, name='primfunc', **options):
+    """Run the staged route on an already constructed, audited PrimFunc."""
+    from .entry import KernelRequest
+    request = KernelRequest(name, '<primfunc>', {}, {}, target_arch,
+                            dict(pass_configs or {}), dict(bindings or {}))
+    return profile_staged_request(request, prim_func=prim_func, **options)

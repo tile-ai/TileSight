@@ -57,6 +57,26 @@ def examples():
 
 
 @needs_tilelang
+def test_staged_primfunc_entry_matches_source_request():
+    from examples.run import request
+    from tilesight_for_tilelang.entry import resolve
+    from tilesight_for_tilelang.staged import profile_staged_primfunc, profile_staged_request
+    requested = request('sum')
+    resolved = resolve(requested)
+    source = profile_staged_request(requested, table_only=True)
+    direct = profile_staged_primfunc(
+        resolved.prim_func, target_arch=requested.target_arch,
+        pass_configs=dict(resolved.pass_configs), bindings=requested.bindings,
+        name='sum-direct', table_only=True)
+    assert source.failure is None and direct.failure is None
+    assert replace(direct.table, input_identity=source.table.input_identity).digest == source.table.digest
+    direct_output, source_output = dict(direct.pipeline_output_report), dict(source.pipeline_output_report)
+    direct_output.pop('input_identity')
+    source_output.pop('input_identity')
+    assert direct_output == source_output
+
+
+@needs_tilelang
 def test_real_example_work_is_single_invocation_and_detached(examples):
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable
     gelu, reduction = (examples[n] for n in ('gelu', 'sum'))

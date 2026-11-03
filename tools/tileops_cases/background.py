@@ -39,6 +39,7 @@ def provenance(args):
             'tilesight_commit': revision(args.tilesight_source_root) if args.tilesight_source_root else None,
             'file_sha256': hashes, 'jobs': args.jobs, 'timeout_seconds': args.timeout,
             'stop_after': getattr(args, 'stop_after', None),
+            'model_route': getattr(args, 'model_route', 'legacy'),
             'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if getattr(args, 'stop_after', None) in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None,
             'case_selection': args.case or 'all', 'gpu_visible': False}
 
@@ -72,6 +73,7 @@ def start(args):
         command += ['--stop-after', args.stop_after]
     if getattr(args, 'pipeline_inner_loop_mode', None):
         command += ['--pipeline-inner-loop-mode', args.pipeline_inner_loop_mode]
+    command += ['--model-route', getattr(args, 'model_route', 'legacy')]
     for case in args.case or ():
         command += ['--case', case]
     env = {**os.environ, 'CUDA_VISIBLE_DEVICES': '',
@@ -100,10 +102,13 @@ def main(argv=None):
     parser.add_argument('--timeout', type=float, default=900)
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))
     parser.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
+    parser.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
     parser.add_argument('--tilesight-source-root', default=os.environ.get('TILESIGHT_SOURCE_ROOT'))
     args = parser.parse_args(argv)
     if args.pipeline_inner_loop_mode is not None and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
+    if args.model_route == 'staged' and args.stop_after is not None:
+        parser.error('--model-route staged runs the complete staged route and cannot be combined with --stop-after')
     args.output = args.output.resolve()
     if args.jobs < 1 or args.timeout <= 0:
         parser.error('jobs and timeout must be positive')
