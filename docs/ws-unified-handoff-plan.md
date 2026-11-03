@@ -368,3 +368,30 @@ sources compete for one template, phase and region disagree, the source
 allocation is not conserved, an issue has no explicit destination, or the
 scheduled invocation domain is not `per_owner_task`.  Those are contract
 failures requiring design review, not conditions for heuristic allocation.
+
+### Implementation and acceptance checkpoint (2026-11-03)
+
+The unified consumer is implemented in commits `d6bdc52` and `2c6f6db`.
+Commit `22f930d` removed `ScheduledMeasure`, `replace_quantities`,
+`replace_workloads`, and the `project_timing` symbolic-work fallback.  P3 now
+requires the explicit P2 `WSWorkBinding`; average-disabled and averaged WS use
+the same template allocator and final readiness contract.
+
+Acceptance on a clean remote checkout at `22f930d` produced:
+
+- 36/36 focused binding/projection tests and 432/432 complete WS tests passed;
+- GEMM 1764.800168 us, GQA 561.446354 us, GELU 126.703204 us, and Sum
+  43.635394 us, unchanged from the frozen example results;
+- Shared Expert completed with 154 average rows and links, zero P2 or link
+  diagnostics, and 171 reconstructed quantities.  The final replacement was
+  `applied`, with `template_work_status=complete` and no timing requirements,
+  even though the retained source view was partial as expected after audited
+  reconciliation.
+
+The two persistent GQA workload-binding probes are not acceptance blockers for
+this checkpoint.  A combined probe remained at 100% of one CPU for more than
+15 minutes (about 9.8 GB RSS) without finishing the first GQA case, so it was
+stopped under the agreed timeout policy.  Their semantic fixtures and the full
+WS unit corpus remain covered, but end-to-end persistent-GQA probe performance
+is an open question to investigate separately; it must not be reported as a
+semantic pass or failure here.
