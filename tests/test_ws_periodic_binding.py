@@ -45,11 +45,25 @@ def test_slot_work_values_do_not_control_dependency_mapping():
     assert len(out.pipeline.dependencies)==1
     assert len(out.mapping)==2
     assert out.template_projection.status=='complete'
+    assert out.template_projection.control_projection==()
+    assert len(out.template_projection.inventory)==2
     assert out.work_projection.status=='complete'
     assert out.relation_projection.status=='complete'
     assert out.assembly_projection.status=='complete'
     assert len(out.template_projection.dispositions)==2
     assert len(out.relation_projection.relations)==2
+
+
+def test_product_a_requirements_are_not_miswired_into_control_projection():
+    operation=Operation('event','source','actor','scalar','add','int32')
+    family=NS(loop_ref='k',members=(NS(event_ref='event',coordinates=(Series(1,0,1),)),),
+              dense_domain=False)
+    from tilesight_for_tilelang.semantics.ws_projection.operation_templates import project_operation_templates
+    result=project_operation_templates('scope',(family,),{'event':operation},{'event':'body'},0,2)
+    assert result.control_projection==()
+    assert result.requirements==( ('event','template_slot_equivalence_pending',
+                                    ('domain_count_differs_from_loop',)), )
+    assert result.dispositions[0].disposition=='unresolved'
 
 
 def _split_collective(overlap=False):

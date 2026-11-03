@@ -60,11 +60,14 @@ def project_operation_templates(scope_id, families, event_operations, placements
     active = set(event_operations)
     accounted = {row.event_ref for row in dispositions}
     requirements.extend((event_ref,'template_event_unaccounted') for event_ref in sorted(active-accounted))
+    inventory = tuple((row.event_ref,row.disposition,row.operation_ref,row.region)
+                      for row in dispositions)
     audit = (('active_events',len(active)),('accounted_events',len(active & accounted)),
              ('control_events',len(controls)),('operation_templates',len(operations)),
              ('control_projection',tuple(control_projection)))
-    return OperationTemplateProjection(tuple(operations.values()),tuple(dispositions),
-        tuple(dict.fromkeys(requirements)),audit)
+    return OperationTemplateProjection(operations=tuple(operations.values()),
+        dispositions=tuple(dispositions),control_projection=tuple(control_projection),
+        inventory=inventory,requirements=tuple(dict.fromkeys(requirements)),audit=audit)
 
 
 def maps(product):

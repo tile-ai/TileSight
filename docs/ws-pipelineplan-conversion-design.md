@@ -126,6 +126,13 @@ sparse round-local index arithmetic: its event domains are contracted through
 the normalized P2 relations and are not required to cover the full recurring
 interval.  Unclassified comparisons and arithmetic remain scheduled work.
 
+Zero-work operations already classified upstream as `family=control` are also
+dependency-only protocol controls.  P2 owns their wait/arrive/fence semantics;
+Product A contracts their normalized relations and does not require a sparse
+wait or arrival site to cover every recurring round.  A control with declared
+work remains a normal operation, so the rule does not depend on a call-name
+allowlist.
+
 The proof starts from `RowAllocation.source_totals`; it deliberately does not
 sum the legacy per-event totals, because those totals predate collective
 participant allocation and may already contain the duplication Product B is

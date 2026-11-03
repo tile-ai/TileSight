@@ -47,14 +47,16 @@ def test_selector_identity_excludes_numeric_comparisons_and_nested_value_branch(
 def test_explicit_dependency_only_cost_policy_projects_sparse_bookkeeping_control():
     root=NS(node_id='root',occurrence=(),kind='sequence',children=(),operations=(),condition_kind='')
     events=(NS(event_id='bookkeeping',endpoint_ref='ordinary'),
+            NS(event_id='protocol',endpoint_ref='ordinary-protocol'),
             NS(event_id='numeric',endpoint_ref='ordinary-numeric'))
     plan=NS(prepared=NS(root=root,handoff_endpoints=()),events=events)
     operations={
         'bookkeeping':Operation('bookkeeping','source','actor','scalar','mod','int32',
             attributes=(('cost_policy','dependency_only_integer_bookkeeping'),)),
+        'protocol':Operation('protocol','source3','actor','control','barrier_arrive','float32'),
         'numeric':Operation('numeric','source2','actor','scalar','cmp','bool'),
     }
-    assert selector_events(plan,operations)==('bookkeeping',)
+    assert selector_events(plan,operations)==('bookkeeping','protocol')
 
 
 def test_dispatch_projection_does_not_enumerate_the_main_loop():

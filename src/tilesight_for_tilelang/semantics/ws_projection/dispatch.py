@@ -32,9 +32,10 @@ def selector_events(plan, operations):
             visit(child,inside)
     visit(plan.prepared.root)
     def dependency_only(operation):
-        return dict(operation.attributes).get('cost_policy') == 'dependency_only_integer_bookkeeping'
+        return (dict(operation.attributes).get('cost_policy') == 'dependency_only_integer_bookkeeping'
+                or operation.family == 'control' and not operation.quantities)
     return tuple(e.event_id for e in plan.events if e.event_id in operations
-        and operations[e.event_id].family=='scalar'
+        and operations[e.event_id].family in ('scalar','control')
         and all(a.mode=='read' for a in operations[e.event_id].accesses)
         and (e.endpoint_ref in heads or dependency_only(operations[e.event_id])))
 
