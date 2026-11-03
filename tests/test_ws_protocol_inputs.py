@@ -140,6 +140,27 @@ def test_incoming_prime_is_an_external_reference_and_prior_loop_not_flattened():
     json.dumps(report)
 
 
+def test_incoming_nonprotocol_loop_is_not_a_protocol_boundary():
+    from tilelang import tvm
+    from test_ws_structure import fixture
+    from test_execution_structure import run
+    from tilesight_for_tilelang.semantics.structure import WS_SCOPE_ATTRIBUTE
+    t = tvm.tirx
+    body = fixture()
+    k = t.Var('prior', 'int32')
+    ordinary = t.For(k, 0, 2, t.ForKind.SERIAL, t.Evaluate(k + 1))
+    marked = t.AttrStmt(body.node.var, WS_SCOPE_ATTRIBUTE, 1, body.body)
+    stmt = t.AttrStmt(body.node, body.attr_key, body.value,
+                      t.SeqStmt([ordinary, marked]))
+    result, report = run(stmt)
+    scope, = result.ws_scopes
+    assert not scope.incoming_boundaries
+    boundary, = scope.incoming_structure
+    assert boundary.kind == 'serial_loop'
+    assert boundary.state_status == 'no_protocol_effect'
+    json.dumps(report)
+
+
 def test_incoming_tma_attachment_preserves_external_completion_owner():
     from tilelang import tvm
     from test_operation_work import region

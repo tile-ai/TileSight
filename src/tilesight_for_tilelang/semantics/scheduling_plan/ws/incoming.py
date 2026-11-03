@@ -31,10 +31,27 @@ def attach_incoming(scope, execution, structure_nodes):
     instances = {i.instance_id: i for i in execution.instances}
     incoming, boundaries = [], []
 
+    def carries_protocol_state(node):
+        """Whether a structural boundary can change the WS protocol ledger.
+
+        Ordinary loops before a WS scope still belong to the surrounding P3
+        sequence, but they are not WS protocol inputs.  Only a boundary that
+        contains a recognized protocol operation needs a later state summary;
+        treating every preceding loop as such creates a false P2 requirement.
+        """
+        for identity in node.operations:
+            item = instances[identity]
+            if is_protocol_call(operations[item.source_operation_id].site):
+                return True
+        return any(carries_protocol_state(child) for _, child in node.children)
+
     def collect(node):
         if node.kind in ('serial_loop', 'pipeline_loop', 'ws_scope', 'deferred_region'):
-            boundaries.append(node.node_id)
-            return IncomingProtocolNode(node.node_id, node.kind, state_status='external_state_pending')
+            status = ('external_state_pending' if carries_protocol_state(node)
+                      else 'no_protocol_effect')
+            if status == 'external_state_pending':
+                boundaries.append(node.node_id)
+            return IncomingProtocolNode(node.node_id, node.kind, state_status=status)
         own = []
         for identity in node.operations:
             item = instances[identity]
