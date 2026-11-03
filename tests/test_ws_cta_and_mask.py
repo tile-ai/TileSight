@@ -63,12 +63,20 @@ def test_symbolic_mask_unions_reads_and_preserves_loop_selection():
     with pytest.raises(DomainPending):occurrences(e,rounds)
 
 
-@pytest.mark.parametrize('kind,mode,structural',[('store','write',False),('call','read_write',False),('load','read',True)])
-def test_write_effects_and_unresolved_structure_are_not_read_mask_fallback(kind,mode,structural):
+def test_effectful_calls_do_not_use_data_condition_union():
     from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.data_domains import data_occurrences
     from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.domains import DomainPending
-    e,rounds,_=masked_event(kind,mode,structural)
+    e,rounds,_=masked_event('call','read_write',False)
     with pytest.raises(DomainPending):data_occurrences(e,rounds,[])
+
+
+@pytest.mark.parametrize('kind,mode',[('store','write'),('load','read')])
+def test_ordinary_data_conditions_use_conservative_occurrence_union(kind,mode):
+    from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.data_domains import data_occurrences
+    e,rounds,_=masked_event(kind,mode,True);assumptions=[]
+    result=data_occurrences(e,rounds,assumptions)
+    assert sum(o.coordinates.count for o in result)==8
+    assert assumptions and assumptions[0][1]=='possible_data_condition_union'
 
 
 def test_mask_policy_does_not_fabricate_a_numeric_address():
