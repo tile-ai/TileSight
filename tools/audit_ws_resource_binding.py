@@ -12,6 +12,15 @@ from unittest.mock import patch
 from contextlib import nullcontext
 
 
+def issue_counts(records):
+    counts = Counter()
+    for record in records:
+        for issue in record.issues:
+            kind = issue[0] if isinstance(issue, (tuple, list)) and issue else str(issue)
+            counts[str(kind)] += 1
+    return dict(counts)
+
+
 def inspect_case(name, output):
     from tools.tileops_cases.core import load_suite, build_source, bindings
     from tilesight_for_tilelang.entry import ResolvedKernel
@@ -55,34 +64,45 @@ def inspect_case(name, output):
             conversion_status='not_returned')
         scopes.append(record)
         result = original(plan, candidate, projected, work, workload, execution)
-        if os.environ.get('WS_AUDIT_DETAILS') == '1':
+        full_details = os.environ.get('WS_AUDIT_FULL_DETAILS') == '1'
+        if os.environ.get('WS_AUDIT_DETAILS') == '1' or full_details:
             from tilesight_for_tilelang.progress import fact
             record['conversion_requirements'] = fact(result.requirements)
             relation_projection = result.relation_projection
-            record['conversion_relations'] = fact(
-                () if relation_projection is None else relation_projection.relations)
-            record['conversion_dispositions'] = fact(
-                () if relation_projection is None else relation_projection.dispositions)
-            record['conversion_audit'] = fact(
-                () if relation_projection is None else relation_projection.audit)
+            relations = () if relation_projection is None else relation_projection.relations
+            audit = () if relation_projection is None else relation_projection.audit
+            record['conversion_relation_dispositions'] = dict(Counter(
+                row.disposition for row in relations))
+            record['conversion_audit_kinds'] = dict(Counter(
+                str(row[0]) if isinstance(row, (tuple, list)) and row else type(row).__name__
+                for row in audit))
             record['barrier_flips'] = fact(plan.flips)
             record['p2_diagnostics'] = fact(plan.diagnostics)
             record['p1_diagnostics'] = fact(plan.prepared.diagnostics)
-            record['work_issues'] = fact(work.issues)
+            record['work_issue_counts'] = issue_counts((*work.rows,*work.events))
+            record['work_issues'] = fact(work.issues[:100])
             record['work_upstream_status'] = work.upstream_status
-            record['work_rows_with_issues'] = fact(tuple(r for r in work.rows if r.issues))
-            record['work_events_with_issues'] = fact(tuple(e for e in work.events if e.issues))
-            record['event_operations'] = fact(tuple(dict(event=e.event_id,role=e.role_ref,
-                source=e.source.source_work_ref,name=e.operation.site.name,
-                participants=e.participants,loop=e.loop_ref if hasattr(e,'loop_ref') else None)
-                for e in plan.events))
+            record['work_rows_with_issues'] = sum(bool(row.issues) for row in work.rows)
+            record['work_events_with_issues'] = sum(bool(event.issues) for event in work.events)
+            record['event_operation_count'] = len(plan.events)
+            if full_details:
+                record['conversion_relations'] = fact(relations)
+                record['conversion_dispositions'] = fact(
+                    () if relation_projection is None else relation_projection.dispositions)
+                record['conversion_audit'] = fact(audit)
+                record['work_issue_rows'] = fact(tuple(r for r in work.rows if r.issues))
+                record['work_issue_events'] = fact(tuple(e for e in work.events if e.issues))
+                record['event_operations'] = fact(tuple(dict(event=e.event_id,role=e.role_ref,
+                    source=e.source.source_work_ref,name=e.operation.site.name,
+                    participants=e.participants,loop=e.loop_ref if hasattr(e,'loop_ref') else None)
+                    for e in plan.events))
         record.update(conversion_status='ready' if result.pipeline is not None else 'pending',
             requirement_counts=dict(Counter(r[-1] for r in result.requirements)))
         return result
     with resolution, \
          patch.object(periodic, 'project_periodic', inspect):
         profile = profile_staged_request(kernel, table_only=True)
-    if os.environ.get('WS_AUDIT_DETAILS') == '1':
+    if os.environ.get('WS_AUDIT_FULL_DETAILS') == '1':
         (output/(name+'.profile.json')).write_text(json.dumps(profile.payload(),indent=2))
     record = dict(case=name, failure=profile.failure, ws_scopes=scopes,
                   executable_regions=[], table_requirements=[])

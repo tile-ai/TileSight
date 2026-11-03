@@ -16,6 +16,11 @@ def exact_interval(domains, first, count):
     return measure(union_terms(domains)) == count
 
 
+def stable_unique(values):
+    """Deterministic reporting order for heterogeneous optional fields."""
+    return tuple(sorted(set(values),key=repr))
+
+
 def periodic_coverage(domains, first, count):
     """Classify finite evidence for a recurring dependency.
 
@@ -157,7 +162,7 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         topology=frozenset((outgoing,actor) for outgoing,actor,*_ in neighbors)
         key=(region,storage,slot,flip.threshold,flip.protocol)
         audit.append(('flip_group_candidate',flip.event_id,region,storage,slot,
-                      flip.threshold,flip.protocol,tuple(sorted(set(neighbors))),
+                      flip.threshold,flip.protocol,stable_unique(neighbors),
                       tuple(domains)))
         flip_candidates.append((key,topology,flip,
                                 tuple(domain.coordinates for domain in domains)))

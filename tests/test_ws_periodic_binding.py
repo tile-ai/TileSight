@@ -258,6 +258,8 @@ def test_product_c_groups_mbarrier_boundary_phase_by_actor_topology():
     relations=(
         ProjectedRelation('p-f0','producer','done','flip-0','done',first,None,
                           'unresolved',0,'arrival',issue),
+        ProjectedRelation('p-f0-open','producer','start','flip-0','done',boundary,None,
+                          'unresolved',None,'arrival',issue),
         ProjectedRelation('f0-c','flip-0','done','consumer','start',None,first,
                           'unresolved',0,'wait',issue),
         ProjectedRelation('p-f1','producer','start','flip-1','done',boundary,None,
