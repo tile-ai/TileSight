@@ -1,8 +1,6 @@
 """Thin WS P2 output join. No IR, dependency, buffer or protocol interpretation."""
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from fractions import Fraction
-import json
 from ..workload.ws_counts.means import instance_bindings
 from .work import bind_symbolic_work
 
@@ -38,15 +36,6 @@ class WSWorkBinding:
     average: object
     links: tuple
     issues: tuple = ()
-
-
-@dataclass(frozen=True)
-class ScheduledMeasure:
-    operation_ref: str
-    owner_ref: str
-    invocations: tuple | None
-    allocation_fraction: tuple = (1,1)
-    domain: str = 'per_owner_task'
 
 
 def attach_workload(plan, scope, ledger, average):
@@ -92,47 +81,3 @@ def attach_workload(plan, scope, ledger, average):
             issues.append((row.operation_ref,'average_work_endpoint_missing'))
     return replace(plan,workload_binding=WSWorkBinding(
         plan.scope_id, normal, average, tuple(links), tuple(dict.fromkeys(issues))))
-
-
-def replace_quantities(operation, average=None, measure=None):
-    """Replace, never add, work. S and M must both be per the same owner task."""
-    if average is None:
-        return operation
-    issues = list(average.issues)
-    if (measure is None or measure.operation_ref != average.operation_ref or
-        measure.owner_ref != average.owner_ref or measure.domain != average.quantity_domain or
-        operation.source_id != average.source_ref):
-        raise ValueError('average replacement identity or measurement domain mismatch')
-    repetitions = Fraction(*measure.invocations) if measure.invocations is not None else None
-    fraction = Fraction(*measure.allocation_fraction)
-    if not 0 <= fraction <= 1 or repetitions is not None and repetitions < 0:
-        raise ValueError('invalid scheduled workload measure')
-    if repetitions is None: issues.append('scheduled_work_count_unresolved')
-    if repetitions == 0 and any(q.value not in (None,0) for q in average.quantities):
-        issues.append('positive_average_work_without_scheduled_invocation')
-    if any(q.value is None for q in average.quantities): issues.append('average_work_quantity_unresolved')
-    quantities = tuple(replace(q,value=None if issues else
-        float(q.value*fraction/repetitions) if repetitions else 0.) for q in average.quantities)
-    provenance = json.dumps(dict(operation=average.operation_ref,owner=average.owner_ref,
-        quantity_domain=average.quantity_domain,scheduled_invocations=measure.invocations,
-        allocation_fraction=measure.allocation_fraction,assumptions=average.assumptions))
-    return replace(operation,quantities=quantities,issues=tuple(dict.fromkeys((*operation.issues,*issues))),
-        attributes=operation.attributes+(('ws_average_binding',provenance),))
-
-
-def replace_workloads(operations, averages, targets):
-    """Apply a complete template allocation table, checking each source budget once."""
-    by_source = {a.operation_ref:a for a in averages}
-    if len(by_source)!=len(averages) or len({o.instance_id for o in operations})!=len(operations):
-        raise ValueError('duplicate workload replacement identity')
-    if set(targets)-{o.instance_id for o in operations}:
-        raise ValueError('workload target operation missing')
-    fractions = defaultdict(Fraction)
-    for target in targets.values():
-        if target.operation_ref not in by_source:
-            raise ValueError('workload target average missing')
-        fractions[target.operation_ref] += Fraction(*target.allocation_fraction)
-    if set(fractions)!=set(by_source) or any(f!=1 for f in fractions.values()):
-        raise ValueError('average work allocation fractions do not conserve source budget')
-    return tuple(replace_quantities(op,by_source[targets[op.instance_id].operation_ref],targets[op.instance_id])
-                 if op.instance_id in targets else op for op in operations)

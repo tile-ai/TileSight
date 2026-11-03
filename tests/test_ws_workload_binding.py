@@ -2,13 +2,13 @@
 from dataclasses import fields, replace
 from types import SimpleNamespace as NS
 import pytest
-from tilesight_for_tilelang.semantics.model_facts import Quantity, Operation, Access
+from tilesight_for_tilelang.semantics.model_facts import Quantity
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.contracts import WSDependencyPlan, EventDomain
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.series import Series
 from tilesight_for_tilelang.semantics.workload.ws_ledger.contracts import WorkLedger, WorkRow
 from tilesight_for_tilelang.semantics.workload.ws_counts.contracts import CountTable, OperationCounts, TaskCount
 from tilesight_for_tilelang.semantics.workload.ws_counts.means import prepare_average_work
-from tilesight_for_tilelang.semantics.ws_projection.binding import attach_workload, replace_quantities, replace_workloads, ScheduledMeasure
+from tilesight_for_tilelang.semantics.ws_projection.binding import attach_workload
 
 
 def fixture(unknown=False):
@@ -66,22 +66,6 @@ def test_output_binding_preserves_all_semantic_fields_and_maps_shards_once():
     assert sum(e.total_quantities[0].value for e in binding.original.events)==90
 
 
-def test_per_task_mean_replacement_conserves_work_and_does_not_repeat_cap16():
-    scope,counts,ledger,_=fixture()
-    mean=prepare_average_work(scope,counts,ledger).operations[0]
-    op=Operation('template','source','actor','copy','copy','float16',
-        (Quantity('read_bytes','bytes',999.,'declared','smem','S'),),
-        (Access('S','smem','read','float16',(128,),(0,),(128,)),),multiplicity=(3,2))
-    bound=[replace_quantities(op,mean,ScheduledMeasure('original','owner',(3,1),fraction))
-           for fraction in ((1,4),(3,4))]
-    assert [o.quantities[0].value for o in bound]==[3.75,11.25]
-    assert sum(o.quantities[0].value*3 for o in bound)==45
-    assert all(o.accesses is op.accesses and o.multiplicity==op.multiplicity and o.actor==op.actor for o in bound)
-    assert replace_quantities(op) is op
-    with pytest.raises(ValueError,match='domain'):
-        replace_quantities(op,mean,ScheduledMeasure('original','owner',(6,1),domain='whole_program'))
-
-
 @pytest.mark.parametrize('mode,expected',[
     ('mismatch','prepared_work_count_disagrees'),('missing','prepared_work_count_missing'),
     ('wrong_actor','prepared_work_identity_mismatch')])
@@ -105,13 +89,10 @@ def test_outer_owner_zero_tasks_and_zero_work_are_not_confused():
         total_quantities=(replace(r.total_quantities[0],value=10.),)) for r in ledger.rows)
     average=prepare_average_work(scope,replace(counts,operations=(prefix,)),replace(ledger,rows=rows))
     assert average.operations[0].owner_tasks==2 and average.operations[0].quantities[0].value==10
-    op=Operation('x','source','actor','copy','copy','float16')
     mean=average.operations[0]
-    bad=replace_quantities(op,mean,ScheduledMeasure('original','owner',(0,1)))
-    assert 'positive_average_work_without_scheduled_invocation' in bad.issues
-    assert bad.quantities[0].value is None
+    assert mean.quantities[0].value==10
     zero=replace(mean,quantities=(replace(mean.quantities[0],value=0.),))
-    assert replace_quantities(op,zero,ScheduledMeasure('original','owner',(0,1))).quantities[0].value==0
+    assert zero.quantities[0].value==0
 
 
 def test_no_outer_tasks_reuses_original_work_without_average_rows():
@@ -147,16 +128,3 @@ def test_unknown_owner_does_not_become_empty_after_join():
     result=mean.counts.operations[0]
     assert result.total_count is result.mean_count is result.nonuniform is None
     assert mean.status=='partial'
-
-
-def test_complete_replacement_table_checks_shard_budget_and_keeps_provenance():
-    scope,counts,ledger,_=fixture()
-    average=prepare_average_work(scope,counts,ledger).operations[0]
-    ops=tuple(Operation(n,'source','actor','copy','copy','float16') for n in ('a','b'))
-    targets={n:ScheduledMeasure('original','owner',(3,1),(1,2)) for n in ('a','b')}
-    result=replace_workloads(ops,(average,),targets)
-    assert sum(o.quantities[0].value*3 for o in result)==45
-    assert all(dict(o.attributes)['ws_average_binding'] for o in result)
-    targets['a']=replace(targets['a'],allocation_fraction=(1,1))
-    with pytest.raises(ValueError,match='conserve'):
-        replace_workloads(ops,(average,),targets)

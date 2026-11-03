@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from .coordinates import CoordinateMap, project_relation
 from .templates import build_candidate, candidate_report
 from .relations import normalize_relations
-from .work import bind_symbolic_work
 
 
 @dataclass(frozen=True)
@@ -41,7 +40,9 @@ def project_timing(plan, ledger, workload, execution):
                         'operation alignment is not yet a backend template')
     normalized = normalize_relations(plan)
     binding = getattr(plan,'workload_binding',None)
-    work = binding.original if binding is not None else bind_symbolic_work(plan, ledger)
+    if binding is None:
+        raise ValueError('WS projection requires the P2 workload binding')
+    work = binding.original
     coordinate_maps = {m.axis_ref:m for m in candidate.coordinate_maps}
     projected = tuple(project_relation(f.relation, coordinate_maps,
         relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i),
@@ -95,7 +96,7 @@ def project_timing(plan, ledger, workload, execution):
         ['One-time preparation and finalization are sequential regions around the periodic body. '
          'Cross-region overlap is not modeled.']
         if product.prologue is not None or product.epilogue is not None else [])
-    report['workload_binding'] = (None if binding is None else fact(dict(
+    report['workload_binding'] = fact(dict(
         average_enabled=binding.average.enabled, average_status=binding.average.status,
         average_issues=binding.average.issues,
         average_operations=binding.average.operations, links=binding.links, issues=binding.issues,
@@ -103,7 +104,7 @@ def project_timing(plan, ledger, workload, execution):
             'not_run' if product.work_projection is None else
             next((row[1] for row in reversed(product.work_projection.audit)
                   if row and row[0] == 'average_replacement'), 'not_applicable')),
-        semantic_analysis='unchanged')))
+        semantic_analysis='unchanged'))
     report['summary'].update(work_status=work.status, source_work_status=work.status,
         template_work_status=('not_run' if product.work_projection is None
                               else product.work_projection.status),
