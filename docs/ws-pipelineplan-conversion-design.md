@@ -112,6 +112,13 @@ by participant volume; a source split in both dimensions uses both factors.
 Overlapping cells, holes, envelopes and unresolved membership produce a local
 Product B ownership finding rather than duplicated cost.
 
+Events classified by Product A as dependency-only controls remain in this
+partition proof but receive no scheduled work.  Their exact share is reported
+as `discarded_by_zero_cost_policy`; a source split between scheduled and
+dependency-only fragments must conserve the sum of both shares.  A control row
+with no quantities needs no invocation-count proof.  This is distinct from an
+event with no Product A disposition, which remains an ownership error.
+
 The proof starts from `RowAllocation.source_totals`; it deliberately does not
 sum the legacy per-event totals, because those totals predate collective
 participant allocation and may already contain the duplication Product B is

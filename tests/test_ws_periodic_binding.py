@@ -84,3 +84,24 @@ def test_product_b_rejects_overlapping_actor_cells_instead_of_double_charging():
     assert result.status=='partial'
     assert 'work_participant_partition_not_conservative_per_coordinate' in result.sources[0].issues
     assert all(op.quantities[0].value is None for op in result.operations)
+
+
+def test_product_b_reports_dependency_only_share_without_scheduling_its_cost():
+    q=lambda value:Quantity('operation_count','operations',value,'scalar_invocation')
+    whole=ParticipantDomain(('threadIdx.x',),Box(((0,64),)),True,False)
+    cells=tuple(ParticipantDomain(('threadIdx.x',),Box((bounds,)),True,False)
+                for bounds in ((0,32),(32,64)))
+    operation=Operation('op','source','actor','scalar','add','int32',(q(None),))
+    templates=OperationTemplateProjection((operation,),(
+        EventDisposition('scheduled','op','body','operation'),
+        EventDisposition('control',None,None,'dependency_only_control')))
+    event_work={name:NS(event_ref=name,endpoint_ref='endpoint',source_work_ref='source',
+        ownership='local',coordinates=(Series(0,1,4),),issues=()) for name in ('scheduled','control')}
+    records={name:NS(participants=cells[i],source=NS(operation=NS(participants=whole)))
+             for i,name in enumerate(('scheduled','control'))}
+    symbolic=NS(rows=(NS(endpoint_ref='endpoint',ledger_count=4,source_totals=(q(64.),),issues=()),))
+    result=bind_template_work(templates,symbolic,event_work,records,4)
+    assert result.status=='complete' and result.operations[0].quantities[0].value==8.
+    assert result.sources[0].disposition=='partially_zero_cost'
+    assert result.sources[0].allocated_quantities[0].value==32.
+    assert result.sources[0].discarded_quantities[0].value==32.

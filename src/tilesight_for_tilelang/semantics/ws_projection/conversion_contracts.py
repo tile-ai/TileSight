@@ -45,6 +45,8 @@ class SourceWorkAllocation:
     operation_shares: tuple
     source_quantities: tuple
     allocated_quantities: tuple
+    discarded_quantities: tuple = ()
+    disposition: str = 'allocated'
     participant_partition_error: tuple | None = None
     issues: tuple = ()
 

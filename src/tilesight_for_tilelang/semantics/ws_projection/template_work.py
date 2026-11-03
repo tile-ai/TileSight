@@ -49,6 +49,7 @@ def _participant_intersection(left, right):
 def _source_allocations(templates, symbolic_work, event_work, event_records):
     """Allocate a row over coordinate x participant cells and prove conservation."""
     _, event_map, _ = maps(templates)
+    dispositions = {row.event_ref:row.disposition for row in templates.dispositions}
     rows = {row.endpoint_ref: row for row in symbolic_work.rows}
     grouped = defaultdict(list)
     for event_ref, record in event_work.items():
@@ -61,12 +62,15 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
         source_quantities = row.source_totals if row is not None else ()
         issues = [issue for issue in (row.issues if row is not None else ('ws_workload_row_missing',))
                   if issue not in _REPAIRED_UPSTREAM_ISSUES]
-        if not members and any(q.value not in (0, 0.) for q in source_quantities):
+        has_work = bool(source_quantities and any(q.value not in (0, 0.) for q in source_quantities))
+        if not members and has_work:
             issues.append('source_work_has_no_active_event')
         terms, counts, cells, weights = {}, {}, {}, {}
         for event_ref, record in members:
-            if event_ref not in event_map:
-                if any(q.value not in (0, 0.) for q in source_quantities):
+            disposition = dispositions.get(event_ref)
+            recognized = event_ref in event_map or disposition == 'dependency_only_control'
+            if not recognized:
+                if has_work:
                     issues.append('source_event_has_no_operation_template')
                 continue
             event = event_records.get(event_ref)
@@ -83,22 +87,31 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
             counts[event_ref] = measure(event_terms)
             cells[event_ref] = cell
             weights[event_ref] = cell[2]
-        mapped = tuple(event_ref for event_ref, _ in members if event_ref in event_map)
+        recognized = tuple(event_ref for event_ref, _ in members
+                           if event_ref in event_map or dispositions.get(event_ref) == 'dependency_only_control')
+        mapped = tuple(event_ref for event_ref in recognized if event_ref in event_map)
+        discarded = tuple(event_ref for event_ref in recognized if event_ref not in event_map)
         support = row.ledger_count if row is not None else None
+        if not source_quantities:
+            source_results.append(SourceWorkAllocation(endpoint_ref,
+                next((record.source_work_ref for _, record in members), None), mapped, (),
+                source_quantities, (), (), 'zero_work', None, tuple(dict.fromkeys(issues))))
+            requirements.extend((endpoint_ref, issue) for issue in dict.fromkeys(issues))
+            continue
         if support is None or support < 0:
             issues.append('work_source_invocation_count_unresolved')
-        if mapped and (set(mapped) != set(terms) or set(mapped) != set(weights)):
+        if recognized and (set(recognized) != set(terms) or set(recognized) != set(weights)):
             issues.append('work_partition_facts_incomplete')
         partition_error = None
-        if support is not None and set(mapped) == set(terms) == set(weights):
-            first = sum(weights[e]*counts[e] for e in mapped)
+        if support is not None and set(recognized) == set(terms) == set(weights):
+            first = sum(weights[e]*counts[e] for e in recognized)
             intersections = {(a,b):_participant_intersection(cells[a],cells[b])
-                             for a in mapped for b in mapped}
+                             for a in recognized for b in recognized}
             if any(value is None for value in intersections.values()):
                 issues.append('work_participant_source_domain_mismatch')
             else:
                 second = sum(intersections[a,b]*intersection_measure(terms[a], terms[b])
-                             for a in mapped for b in mapped)
+                             for a in recognized for b in recognized)
                 partition_error = second - 2*first + support
                 if partition_error:
                     issues.append('work_participant_partition_not_conservative_per_coordinate')
@@ -108,23 +121,32 @@ def _source_allocations(templates, symbolic_work, event_work, event_records):
             issues.append('positive_work_without_event')
         issues = tuple(dict.fromkeys(issues))
         operation_shares = defaultdict(Fraction)
+        discarded_share = Fraction()
         if not issues and support:
-            for event_ref in mapped:
+            for event_ref in recognized:
                 share = weights[event_ref] * counts[event_ref] / support
-                event_shares[event_ref] = share
-                operation_shares[event_map[event_ref]] += share
+                if event_ref in event_map:
+                    event_shares[event_ref] = share
+                    operation_shares[event_map[event_ref]] += share
+                else:
+                    discarded_share += share
         elif not issues and support == 0:
             for event_ref in mapped:
                 event_shares[event_ref] = Fraction(0)
-        if not issues and sum(operation_shares.values(), Fraction()) != Fraction(1 if support else 0):
+        scheduled_share = sum(operation_shares.values(), Fraction())
+        if not issues and scheduled_share + discarded_share != Fraction(1 if support else 0):
             issues = ('work_source_allocation_not_conserved',)
-        allocated = tuple(replace(q, value=(q.value*float(sum(operation_shares.values(), Fraction()))
+        allocated = tuple(replace(q, value=(q.value*float(scheduled_share)
+            if not issues and q.value is not None else None)) for q in source_quantities)
+        discarded_quantities = tuple(replace(q, value=(q.value*float(discarded_share)
             if not issues and q.value is not None else None)) for q in source_quantities)
         shares = tuple((operation_ref, (share.numerator, share.denominator))
                        for operation_ref, share in sorted(operation_shares.items()))
+        disposition = ('dependency_only_zero_cost' if discarded_share == 1 else
+                       'partially_zero_cost' if discarded_share else 'allocated')
         source_results.append(SourceWorkAllocation(endpoint_ref,
             next((record.source_work_ref for _, record in members), None), mapped, shares,
-            source_quantities, allocated,
+            source_quantities, allocated,discarded_quantities,disposition,
             (partition_error.numerator,partition_error.denominator)
                 if partition_error is not None else None,
             issues))
