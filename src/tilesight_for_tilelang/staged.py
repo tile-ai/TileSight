@@ -93,31 +93,21 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         work = run('workload', lambda: bind_source_work(selected, extract_operation_work(selected)))
         profile.work_report = source_work_report(work)
         p1 = run('P1', lambda: normalize_execution_structure(selected, inner_loop_mode=inner_loop_mode))
-        from .semantics.workload.ws_counts import project_ws_counts, count_report
-        ws_counts = run('ws-task-counts', lambda: project_ws_counts(work,p1))
-        profile.ws_count_report = count_report(ws_counts)
-        from .semantics.workload.ws_ledger import project_ws_work, ledger_report
-        ws_work = run('ws-workload', lambda: project_ws_work(work, p1))
-        profile.ws_workload_report = ledger_report(ws_work)
-        from .semantics.workload.ws_counts.means import prepare_average_work
-        ws_scopes = {s.scope_id:s for s in p1.ws_scopes}
-        ws_ledgers = {w.scope_id:w for w in ws_work}
-        ws_averages = run('ws-average-work', lambda: {
-            c.scope_id:prepare_average_work(ws_scopes[c.scope_id],c,ws_ledgers[c.scope_id]) for c in ws_counts})
-        profile.ws_count_report = count_report(tuple(a.counts for a in ws_averages.values()))
         inputs = instance_inputs(p1)
         projected_work = run('instance-work', lambda: project_instance_work(work, inputs))
         operands = run('instance-operands', lambda: project_operands(p1, inputs))
         profile.projection_report = {'work': fact(projected_work), 'operands': fact(operands)}
         p2 = run('P2', lambda: analyze_pipeline_scopes(p1))
-        from dataclasses import replace
-        from .semantics.ws_projection.binding import attach_workload
-        p2 = run('P2-workload-binding', lambda: replace(p2,ws_plans=tuple(
-            attach_workload(p,ws_scopes[p.scope_id],ws_ledgers[p.scope_id],ws_averages[p.scope_id]) for p in p2.ws_plans)))
-        from .semantics.ws_projection.timing import project_timing
-        ws_timing = run('ws-timing-table', lambda: tuple(project_timing(p, ws_ledgers[p.scope_id], work, p1)
-                                                       for p in p2.ws_plans))
-        profile.ws_projection_report = tuple(p.report for p in ws_timing)
+        from .semantics.ws_projection.stage import project_ws_pipeline
+        ws_stage = run('WS-projection', lambda: project_ws_pipeline(work, p1, p2))
+        p2 = ws_stage.analysis
+        ws_timing = ws_stage.timings
+        from .semantics.workload.ws_counts import count_report
+        from .semantics.workload.ws_ledger import ledger_report
+        profile.ws_count_report = count_report(tuple(
+            average.counts for average in ws_stage.averages.values()))
+        profile.ws_workload_report = ledger_report(ws_stage.ledgers)
+        profile.ws_projection_report = tuple(projection.report for projection in ws_timing)
         from .semantics.scheduling_plan.pipeline_output import assemble_pipeline_output, pipeline_output_report
         output = run('P2-output', lambda: assemble_pipeline_output(p2, ws_timing))
         profile.pipeline_output_report = pipeline_output_report(output)

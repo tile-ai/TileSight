@@ -148,6 +148,39 @@ def test_product_c_binds_open_flip_axis_from_solved_peer_occurrences():
     assert any(row.disposition=='protocol_identity' for row in result.relations)
 
 
+def test_product_c_keeps_barrier_subgeneration_phases_as_distinct_endpoints():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    producer=Operation('producer','source-p','actor-p','copy','copy','float32')
+    consumer=Operation('consumer','source-c','actor-c','gemm','gemm','float32')
+    templates=OperationTemplateProjection((producer,consumer),(
+        EventDisposition('producer','producer','body','operation'),
+        EventDisposition('consumer','consumer','body','operation')))
+    work=NS(operations=(producer,consumer))
+    rounds=Series(0,1,4)
+    ordinary=CoordinateDomain('k','logical','logical_round',rounds)
+    phase0=CoordinateDomain('barrier:flip','logical','logical_round',rounds,
+                            phase=(0,1))
+    phase1=CoordinateDomain('barrier:flip','logical','logical_round',rounds,
+                            phase=(1,2))
+    relations=(
+        ProjectedRelation('a0','producer','done','flip','done',ordinary,phase0,
+                          'periodic',0,'arrival'),
+        ProjectedRelation('w0','flip','done','consumer','start',phase0,ordinary,
+                          'periodic',0,'wait'),
+        ProjectedRelation('a1','producer','done','flip','done',ordinary,phase1,
+                          'periodic',0,'arrival'),
+        ProjectedRelation('w1','flip','done','consumer','start',phase1,ordinary,
+                          'periodic',0,'wait'))
+    flips=(NS(event_id='flip',storage_ref='barrier',slot=(0,),threshold=2,protocol='mbarrier'),)
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,4,set())
+    assert result.status=='complete'
+    flip_rows=[row for row in result.dispositions if row.event_ref=='flip']
+    assert len(flip_rows)==2 and len({row.operation_ref for row in flip_rows})==2
+    assert {row.domains for row in flip_rows}=={
+        (('phase',(0,1)),),(('phase',(1,2)),)}
+    assert len(result.dependencies)==4
+
+
 def test_product_c_uses_conservative_event_envelope_across_round_variants():
     from tilesight_for_tilelang.semantics.ws_projection.template_relations import conservative_event_envelopes
     from tilesight_for_tilelang.semantics.model_facts import Dependency

@@ -296,7 +296,9 @@ def build_source(case, root=ROOT):
 
 
 def adapter_revision(root=ROOT):
-    return subprocess.check_output(['git', '-C', str(root.parents[1]), 'rev-parse', 'HEAD'], text=True).strip()
+    result = subprocess.run(['git', '-C', str(root.parents[1]), 'rev-parse', 'HEAD'],
+                            capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def identity(case, snapshot, script, root=ROOT):

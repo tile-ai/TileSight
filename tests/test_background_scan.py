@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from tools.tileops_cases import background, run
+from tools.tileops_cases import background, core, run
 
 
 def args(path, **changes):
@@ -66,3 +66,9 @@ def test_worker_failure_has_terminal_state_and_status_is_read_only(tmp_path, mon
     state = json.loads(capsys.readouterr().out)
     assert state['state'] == 'failed' and state['exit_code'] == 1
     assert (tmp_path / 'state.json').read_bytes() == before
+
+
+def test_case_identity_allows_a_content_hashed_non_git_overlay(monkeypatch):
+    monkeypatch.setattr(core.subprocess, 'run', lambda *args, **kwargs: NS(
+        returncode=128, stdout='', stderr='not a git repository'))
+    assert core.adapter_revision() is None

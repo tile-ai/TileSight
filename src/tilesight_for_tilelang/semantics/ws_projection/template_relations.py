@@ -55,6 +55,12 @@ def flip_peer_domain(relation, flip_id):
     return relation.target_domain if relation.source == flip_id else relation.source_domain
 
 
+def flip_phase(relation, flip_id):
+    """Return the explicit sub-generation phase for this flip occurrence."""
+    domain = relation.source_domain if relation.source == flip_id else relation.target_domain
+    return None if domain is None else domain.phase
+
+
 def consume_flip_axis_issues(relation, flip_ids):
     if relation.source not in flip_ids and relation.target not in flip_ids:
         return relation.issues
@@ -103,6 +109,7 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         return identity
 
     flip_candidates=[]
+    flip_event_map={}
     flip_ids={flip.event_id for flip in flips}
     for flip in flips:
         touching=[relation for relation in relations
@@ -110,8 +117,10 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
                   and not relation.source==relation.target==flip.event_id]
         if not touching:
             continue
-        neighbors,domains,missing=[],[],set()
-        external_seed=False
+        known_phases={flip_phase(relation,flip.event_id) for relation in touching
+                      if flip_phase(relation,flip.event_id) is not None}
+        phase_buckets=defaultdict(lambda:dict(neighbors=[],domains=[],missing=set(),
+                                              external_seed=False))
         for relation in touching:
             outgoing=relation.source==flip.event_id
             peer=relation.target if outgoing else relation.source
@@ -119,15 +128,22 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
             # a logical template. They do not define either flip's ownership.
             if peer in flip_ids:
                 continue
+            phase=flip_phase(relation,flip.event_id)
+            # Older/open flip axes deliberately leave the flip side unmapped.
+            # They may inherit a phase only when every explicitly mapped peer
+            # agrees; never guess between several sub-generations.
+            if phase is None and len(known_phases)==1:
+                phase=next(iter(known_phases))
+            bucket=phase_buckets[phase]
             if peer in external:
                 # An operation outside this WS scope may seed a one-time
                 # barrier before the recurring body. It is a boundary source,
                 # not a missing periodic operation template.
-                external_seed |= not outgoing
-                domains.append(flip_peer_domain(relation,flip.event_id))
+                bucket['external_seed'] |= not outgoing
+                bucket['domains'].append(flip_peer_domain(relation,flip.event_id))
                 continue
             if peer not in event_map:
-                missing.add(peer)
+                bucket['missing'].add(peer)
             else:
                 same_region=(flip.event_id not in placements or
                              placements.get(flip.event_id)==regions[event_map[peer]])
@@ -135,37 +151,40 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
                     # A cyclic barrier slot may be connected to a different
                     # source instance on alternating rounds. The stable
                     # topology is its participant actor, not that instance id.
-                    neighbors.append((outgoing,operations[event_map[peer]].actor,
-                                      relation.source_event,relation.target_event,
-                                      relation.distance))
-                    domains.append(flip_peer_domain(relation,flip.event_id))
-        if missing:
-            requirements.append((flip.event_id,'relation_flip_peer_unmapped',tuple(sorted(missing))))
-            continue
-        if any(domain is None for domain in domains):
-            requirements.append((flip.event_id,'relation_flip_coordinate_missing'))
-            continue
-        is_once=(all(domain.kind=='one_time' for domain in domains) or
-                 (external_seed and
-                  measure(union_terms(domain.coordinates for domain in domains))==1))
-        if flip.event_id in placements:
-            region=placements[flip.event_id]
-        elif is_once:
-            region='pre'
-        else:
-            region='body'
-        storage=getattr(flip,'storage_ref',flip.event_id)
-        # mbarrier array slots are phases of one recurring protocol. Named
-        # barrier numbers are distinct synchronization objects and must not be
-        # merged merely because their participant topology is equal.
-        slot=getattr(flip,'slot',()) if flip.protocol=='named' else ()
-        topology=frozenset((outgoing,actor) for outgoing,actor,*_ in neighbors)
-        key=(region,storage,slot,flip.threshold,flip.protocol)
-        audit.append(('flip_group_candidate',flip.event_id,region,storage,slot,
-                      flip.threshold,flip.protocol,stable_unique(neighbors),
-                      tuple(domains)))
-        flip_candidates.append((key,topology,flip,
-                                tuple(domain.coordinates for domain in domains)))
+                    bucket['neighbors'].append((outgoing,operations[event_map[peer]].actor,
+                                                relation.source_event,relation.target_event,
+                                                relation.distance))
+                    bucket['domains'].append(flip_peer_domain(relation,flip.event_id))
+        for phase,bucket in phase_buckets.items():
+            neighbors,domains,missing=(bucket['neighbors'],bucket['domains'],bucket['missing'])
+            if missing:
+                requirements.append((flip.event_id,'relation_flip_peer_unmapped',
+                                     phase,tuple(sorted(missing))))
+                continue
+            if any(domain is None for domain in domains):
+                requirements.append((flip.event_id,'relation_flip_coordinate_missing',phase))
+                continue
+            is_once=(all(domain.kind=='one_time' for domain in domains) or
+                     (bucket['external_seed'] and
+                      measure(union_terms(domain.coordinates for domain in domains))==1))
+            if flip.event_id in placements:
+                region=placements[flip.event_id]
+            elif is_once:
+                region='pre'
+            else:
+                region='body'
+            storage=getattr(flip,'storage_ref',flip.event_id)
+            # Source array slots and a generation's sub-round phase are
+            # different facts.  mbarrier slots remain one protocol identity,
+            # while a stable phase obtains its own zero-work endpoint.
+            slot=getattr(flip,'slot',()) if flip.protocol=='named' else ()
+            topology=frozenset((outgoing,actor) for outgoing,actor,*_ in neighbors)
+            key=(region,storage,slot,flip.threshold,flip.protocol,phase)
+            audit.append(('flip_group_candidate',flip.event_id,phase,region,storage,slot,
+                          flip.threshold,flip.protocol,stable_unique(neighbors),
+                          tuple(domains)))
+            flip_candidates.append((key,topology,flip,phase,
+                                    tuple(domain.coordinates for domain in domains)))
 
     flip_groups=defaultdict(list)
     candidates_by_key=defaultdict(list)
@@ -175,31 +194,49 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         topologies={candidate[1] for candidate in candidates}
         maximal=tuple(topology for topology in topologies
                       if not any(topology < other for other in topologies))
-        for _,topology,flip,domains in candidates:
+        for _,topology,flip,phase,domains in candidates:
             compatible=tuple(target for target in maximal if topology <= target)
             if len(compatible)!=1:
-                requirements.append((flip.event_id,'relation_flip_topology_ambiguous',
+                requirements.append((flip.event_id,'relation_flip_topology_ambiguous',phase,
                                      tuple(tuple(sorted(value)) for value in compatible)))
-                audit.append(('flip_group_assignment',flip.event_id,'ambiguous',
+                audit.append(('flip_group_assignment',flip.event_id,phase,'ambiguous',
                               tuple(sorted(topology)),tuple(tuple(sorted(value))
                                                            for value in compatible)))
                 continue
             assigned=compatible[0]
-            audit.append(('flip_group_assignment',flip.event_id,'assigned',
+            audit.append(('flip_group_assignment',flip.event_id,phase,'assigned',
                           tuple(sorted(topology)),tuple(sorted(assigned))))
-            flip_groups[(key,assigned)].append((flip,domains))
+            flip_groups[(key,assigned)].append((flip,phase,domains))
 
-    for ((region,_,_,_,_),_),records in flip_groups.items():
-        domains=[domain for _,values in records for domain in values]
+    for ((region,_,_,_,_,phase),_),records in flip_groups.items():
+        domains=[domain for _,_,values in records for domain in values]
         if region=='body' and not exact_interval(domains,minimum,count):
             requirements.append((records[0][0].event_id,'relation_flip_periodic_domain_incomplete'))
             continue
-        ids=tuple(flip.event_id for flip,_ in records)
-        add(ids,region,Operation(ids[0],ids[0],'protocol','synchronization','barrier_flip','int32',
-            attributes=(('event_semantics','instantaneous'),),disposition='control_endpoint'))
+        ids=tuple(flip.event_id for flip,_,_ in records)
+        identity=scope_id+':periodic:'+str(len(operations))
+        operations[identity]=Operation(identity,ids[0],'protocol','synchronization',
+            'barrier_flip','int32',attributes=(('event_semantics','instantaneous'),
+                                               ('barrier_phase',str(phase))),
+            disposition='control_endpoint')
+        regions[identity]=region
+        for flip_id,member_phase in ((flip.event_id,p) for flip,p,_ in records):
+            flip_event_map[(flip_id,member_phase)]=identity
+            dispositions.append(EventDisposition(flip_id,identity,region,'barrier_flip',
+                                                  domains=(('phase',member_phase),)))
 
     grouped=defaultdict(list)
     unresolved_endpoints=set()
+    def endpoint(identity,domain):
+        if identity not in flip_ids:
+            return event_map.get(identity)
+        phase=None if domain is None else domain.phase
+        mapped=flip_event_map.get((identity,phase))
+        if mapped is not None or phase is not None:
+            return mapped
+        compatible={operation for (event,_),operation in flip_event_map.items()
+                    if event==identity}
+        return next(iter(compatible)) if len(compatible)==1 else None
     for relation in relations:
         if relation.kind=='empty':
             relation_rows.append(RelationDisposition(relation.relation_ref,'empty'))
@@ -214,14 +251,16 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
                 relation.source,relation.target,source_domain=relation.source_domain,
                 target_domain=relation.target_domain))
             continue
-        missing=tuple(identity for identity in (relation.source,relation.target) if identity not in event_map)
+        source=endpoint(relation.source,relation.source_domain)
+        target=endpoint(relation.target,relation.target_domain)
+        missing=tuple(identity for identity,mapped in (
+            (relation.source,source),(relation.target,target)) if mapped is None)
         if missing:
             unresolved_endpoints.update(missing)
             relation_rows.append(RelationDisposition(relation.relation_ref,'unresolved_endpoint',
                 relation.source,relation.target,source_domain=relation.source_domain,
                 target_domain=relation.target_domain,issues=missing))
             continue
-        source,target=event_map[relation.source],event_map[relation.target]
         source_region,target_region=regions[source],regions[target]
         if source_region!=target_region:
             relation_rows.append(RelationDisposition(relation.relation_ref,'serial_boundary',source,target,

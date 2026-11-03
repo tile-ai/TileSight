@@ -8,12 +8,14 @@ from ...value_binding import operation_identity
 from ...participant_domains import specialize_participants
 from ...ws_structure.recognition import ADDRESSED_BARRIERS
 from ...operations import _SYNC_CALLS
+from ..conditions.simplify import simplify as simplify_expression
 
 
 def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', incoming_guards=(), query_index=None, structure_nodes=(), compiler_layout_facts=()):
     from tilelang import tvm
     from .conditions import prepare_operand_guards, excludes_operation
     t = tvm.tirx
+    analyzer = tvm.arith.Analyzer()
     scope = node.ws
     prefix = boundary_ref + ':ws'
     nodes = tuple(walk_structure(node))
@@ -40,7 +42,12 @@ def prepare_ws(node, inventory, *, boundary_ref, bindings=(), mode='cap16', inco
         if value is None or not isinstance(value, t.PrimExpr):
             return value
         env = {b.variable: t.IntImm(b.variable.dtype, b.actual_value) for b in local if b.actual_value is not None}
-        return tvm.arith.Analyzer().simplify(t.stmt_functor.substitute(value, env))
+        # P1 owns structural branch elimination after its loop bindings are
+        # known.  Use the common typed canonicalizer so boolean bitwise forms
+        # emitted by TileLang become ordinary logical expressions before the
+        # arithmetic analyzer decides whether a branch is dead.  P2 still
+        # evaluates genuinely round-dependent predicates on its own axis.
+        return simplify_expression(value, analyzer, env)
 
     inherited = tuple((subst(p.value, bindings), True, node.occurrence, 'inherited_context')
                       for p in node.context.predicates)

@@ -8,7 +8,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 
-from .coordinates import CoordinateMap, OneTimeCoordinateMap, project_relation
+from .coordinates import (CoordinateMap, PhasedCoordinateMap,
+                          OneTimeCoordinateMap, project_relation)
 from ..scheduling_plan.ws_dependency.series import equal_values
 
 
@@ -44,7 +45,7 @@ class GenerationAnchor:
     axis_ref: str
     relation_ref: str
     source_event: str
-    mapping: CoordinateMap
+    mapping: object
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,7 @@ def build_candidate(plan, loop_maps, *, alignment_basis):
             source, role, axis, kind, participants, ownership, tuple(members), dense, coverage))
 
     anchors = []
+    undersampled_axes = set()
     flip_axes = {'barrier:' + f.event_id for f in plan.flips}
     maps.update(one_time_generation_maps(plan, domains))
     for i, relation in enumerate(plan.protocol_relations):
@@ -195,16 +197,29 @@ def build_candidate(plan, loop_maps, *, alignment_basis):
         if relation.reason not in ('arrival_contribution', 'transaction_completion'):
             continue
         a, b = relation.source_coordinates, relation.target_coordinates
+        if a.count == b.count == 1 and a.step > 0 and b.step > 0:
+            # A single occurrence can describe a boundary point, but it cannot
+            # establish the affine recurrence of a periodic barrier generation.
+            # Keep this distinct from an unsupported coordinate expression: the
+            # kernel simply does not contain enough rounds for periodic timing.
+            undersampled_axes.add(axis)
+            continue
         if a.count < 2 or a.count != b.count or a.step <= 0 or b.step <= 0:
             continue
         source = maps[relation.source_loop]
         scale = source.scale * Fraction(a.step, b.step)
         offset = source.scale * a.first + source.offset - scale * b.first
-        mapping = CoordinateMap(axis, source.coordinate_system_id, scale, offset, source.unit)
+        # Barrier generation numbers may encode a stable sub-generation phase
+        # in addition to the logical WS round.  Preserve that phase explicitly;
+        # ordinary loop maps remain strict integer-lattice CoordinateMaps.
+        mapping = PhasedCoordinateMap(axis, source.coordinate_system_id,
+                                      scale, offset, source.unit)
         maps[axis] = mapping
         anchors.append(GenerationAnchor(axis, 'mapped:' + str(i), relation.source, mapping))
     for axis in sorted(flip_axes - maps.keys()):
-        issues.append((axis, 'recurrent_generation_anchor_unavailable'))
+        issues.append((axis, 'periodic_model_minimum_observations_not_met'
+                       if axis in undersampled_axes else
+                       'recurrent_generation_anchor_unavailable'))
     projected = tuple(project_relation(r, maps, relation_ref='mapped:' + str(i))
                       for i, r in enumerate(plan.protocol_relations))
     inventory = tuple((event, family.family_id) for family in families for event in
@@ -227,7 +242,9 @@ def candidate_report(candidate):
     def mapping(m):
         if isinstance(m, OneTimeCoordinateMap):
             return dict(axis_ref=m.axis_ref, kind='one_time', coordinate=m.coordinate)
-        return dict(axis_ref=m.axis_ref, coordinate_system_id=m.coordinate_system_id, unit=m.unit,
+        return dict(axis_ref=m.axis_ref,
+            kind='phased' if isinstance(m, PhasedCoordinateMap) else 'ordinary',
+            coordinate_system_id=m.coordinate_system_id, unit=m.unit,
             scale=(m.scale.numerator, m.scale.denominator), offset=(m.offset.numerator, m.offset.denominator))
     return fact(dict(schema='tilesight-ws-template-candidate/v1', scope_id=candidate.scope_id,
         summary=dict(candidate_construction='completed', backend_status=candidate.backend_status,

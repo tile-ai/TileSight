@@ -32,6 +32,18 @@ class CoordinateMap:
 
 
 @dataclass(frozen=True)
+class PhasedCoordinateMap(CoordinateMap):
+    """Map a protocol generation to ``(logical round, within-round phase)``.
+
+    Ordinary loop coordinates must land directly on the integer logical-round
+    lattice.  A recurring barrier may have several generations per logical
+    round; its affine image may therefore have a fixed fractional residue.  We
+    retain that residue as an explicit phase instead of rounding it or treating
+    it as another loop round.
+    """
+
+
+@dataclass(frozen=True)
 class OneTimeCoordinateMap:
     axis_ref: str
     coordinate: int
@@ -48,6 +60,7 @@ class CoordinateDomain:
     unit: str
     coordinates: Series
     kind: str = 'recurrent'
+    phase: tuple[int, int] = (0, 1)
 
 
 @dataclass(frozen=True)
@@ -84,13 +97,28 @@ def rebase_domain(axis, values, maps):
     step = mapping.scale * values.step
     # An empty family has no observed lattice points. For a singleton the
     # progression stride is not observable and is canonically zero.
-    if values.count and (first.denominator != 1 or values.count > 1 and step.denominator != 1):
+    phase = (0, 1)
+    if isinstance(mapping, PhasedCoordinateMap):
+        # A phase is meaningful only when it is constant for the whole affine
+        # family.  Alternating residues require the P2 family to be split first;
+        # silently materializing or rounding them would change dependency
+        # distance semantics.
+        if values.count > 1 and step.denominator != 1:
+            return None, ('coordinate_phase_varies', axis)
+        if values.count:
+            floor = first.numerator // first.denominator
+            residue = first - floor
+            phase = (residue.numerator, residue.denominator)
+            first = floor
+    elif values.count and (first.denominator != 1 or
+                           values.count > 1 and step.denominator != 1):
         return None, ('coordinate_not_on_integer_lattice', axis)
     if not values.count:
         transformed = Series(0, 0, 0)
     else:
         transformed = Series(int(first), int(step) if values.count > 1 else 0, values.count)
-    return CoordinateDomain(axis, mapping.coordinate_system_id, mapping.unit, transformed), ()
+    return CoordinateDomain(axis, mapping.coordinate_system_id, mapping.unit,
+                            transformed, phase=phase), ()
 
 
 def project_relation(relation, maps, *, relation_ref, provenance=()):

@@ -68,6 +68,36 @@ def test_inner_serial_binding_does_not_replace_primary_coordinate(mode,count,rep
     assert all(o.cost_weight == ((2,1) if count>reps else (1,1)) for o in expanded)
 
 
+def test_bound_inner_coordinate_eliminates_false_boolean_bitwise_arm_in_p1():
+    from tilelang import tvm
+    t=tvm.tirx
+    original=fixture()
+    first=original.body.seq[0]
+    main=first.then_case.seq[1]
+    j=t.Var('inner_condition_coordinate','int32')
+    condition=t.call_intrin('bool',tvm.ir.Op.get('tirx.bitwise_and'),j==0,j==1)
+    choice=t.IfThenElse(condition,t.Evaluate(101),t.Evaluate(202))
+    inner=t.For(j,0,2,t.ForKind.SERIAL,choice)
+    main=t.For(main.loop_var,main.min,main.extent,main.kind,t.SeqStmt([main.body,inner]))
+    first=t.IfThenElse(first.condition,
+        t.SeqStmt([first.then_case.seq[0],main,first.then_case.seq[2]]),None)
+    source=t.AttrStmt(original.node,'thread_extent',256,
+        t.SeqStmt([first,*list(original.body.seq)[1:]]))
+    result,_=run(source,'full')
+    scope,=result.ws_scopes
+    choices=[n for n in walk(scope.root)
+             if n.kind=='guarded_group' and n.condition is not None and
+             'inner_condition_coordinate' not in str(n.condition)]
+    # Both expanded representatives are statically false after P1 binds j.
+    assert len(choices)==2
+    assert all(not bool(int(n.condition)) for n in choices)
+    assert all(dict(n.children)['then'].activation=='inactive' and
+               dict(n.children)['else'].activation=='active' for n in choices)
+    inactive_nodes={x.node_id for n in choices for x in walk(dict(n.children)['then'])}
+    assert inactive_nodes and all(o.activation=='inactive' for o in scope.operations
+                                  if o.owner in inactive_nodes)
+
+
 def test_inactive_ws_retains_normal_prepared_report():
     from tilelang import tvm
     t=tvm.tirx

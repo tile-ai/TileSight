@@ -83,7 +83,7 @@ def test_singleton_cannot_establish_generation_axis_and_other_contributors_survi
         Series(0, 1, 1), Series(0, 1, 1), 'arrival_contribution'),)
     result = candidate(p)
     assert not result.generation_anchors
-    assert result.issues == (('barrier:f', 'recurrent_generation_anchor_unavailable'),)
+    assert result.issues == (('barrier:f', 'periodic_model_minimum_observations_not_met'),)
     assert result.projected_relations[0].source_domain is not None
     assert result.projected_relations[0].target_domain is None
 

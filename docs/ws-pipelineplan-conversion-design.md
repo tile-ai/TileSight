@@ -194,6 +194,25 @@ The concrete grouping and rebinding contract is:
   distance. The consumed barrier-axis issue is recorded, not generalized to
   unrelated coordinate failures.
 
+A recurrent barrier generation may carry a stable sub-generation phase in
+addition to its logical round. Its coordinate contract is therefore
+`(logical_round, phase)` rather than a rounded rational round:
+
+- ordinary loop axes continue to require an integer affine map;
+- only barrier-generation axes may use a phased affine map;
+- one relation family must have a constant phase; an alternating phase remains
+  `coordinate_phase_varies` until P2 splits the family;
+- distinct phases of the same barrier obtain distinct zero-work Product C
+  endpoints, while retaining the same storage, threshold and protocol facts;
+- backend `Dependency.distance` is computed only from `logical_round`; the
+  directed phase endpoint relation preserves the within-round ordering;
+- an intentionally open barrier axis may inherit a phase only when all mapped
+  relations for that flip agree on one phase.
+
+This prevents a barrier map such as `round = generation / 2 + 1/2` from either
+being rejected solely for its fixed half phase or being silently rounded. It
+does not relax the integer-lattice rule for ordinary data coordinates.
+
 A flip whose ordinary peer domains are all one-time remains a prefix boundary
 endpoint. In addition, a flip with an incoming external predecessor and a total
 touched domain of one logical coordinate is a prefix boundary endpoint, even
@@ -334,6 +353,21 @@ the four products, combines reports and returns their immutable results.
 Each step receives a code review before the next step. No catalog-specific
 hotfix is accepted unless it changes an explicit contract above.
 
+### Shared stage wiring
+
+The public staged route and the diagnostic `api.py` stop-after route must call
+the same WS projection-stage orchestrator.  Given source work, P1 execution
+structure and raw P2 analysis, that orchestrator owns the ordered wiring of WS
+task counts, workload ledgers, persistent averages, workload attachment and
+periodic timing projection.  Both callers then pass the resulting projections
+to `assemble_pipeline_output`; calling that assembler with raw WS P2 products
+is a reportable wiring defect, not a WS semantic limitation.
+
+The diagnostic route may stop before Program emission, but it must not omit
+the products needed by the P2/P3 boundary.  Its P2 report records the periodic
+projection report so a full-catalog scan observes the same WS readiness and
+requirements as the staged timing route.
+
 ## Acceptance
 
 - GEMM and GQA retain their reviewed P2 relation sets and current region policy.
@@ -351,3 +385,31 @@ hotfix is accepted unless it changes an explicit contract above.
   visible only in Product B.
 - The four primary examples and all focused unit tests pass before a full WS
   inventory is used as acceptance evidence.
+
+## Open question: persistent audit scalability
+
+The 2026-11-03 full-WS audit had four cases that exceeded the 300-second audit
+limit:
+
+- `attention-dense-fp8-s8192`;
+- `moe-grouped-gemm-tight`;
+- `unmapped-gqa-ws-persistent-causal-8192`;
+- `unmapped-gqa-ws-persistent-noncausal-8192`.
+
+P1 marks all four scopes as persistent.  Keep these timeouts separate from
+semantic failure counts.  The current working hypothesis is that the
+persistent workload-average side path performs task/round substitution and
+count aggregation whose cost grows with the represented loop population.  It
+must not be treated as the confirmed root cause until stage timing separates:
+
+1. persistent recognition and exact-task normalization;
+2. per-operation invocation-count/average construction;
+3. ordinary WS P2 protocol solving;
+4. Products A-C, especially relation projection;
+5. diagnostic report serialization.
+
+Any later optimization must preserve the existing contract: averaging changes
+only Product B quantities; it does not identify slot variants, barriers,
+dependencies, or the periodic body.  Prefer symbolic sums, memoized expression
+evaluation and compact audit summaries over materializing task/round instances.
+Do not weaken semantic diagnostics merely to meet the audit timeout.

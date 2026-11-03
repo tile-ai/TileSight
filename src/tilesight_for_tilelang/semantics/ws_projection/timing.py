@@ -47,17 +47,34 @@ def project_timing(plan, ledger, workload, execution):
         relation_ref=f.relation_ref + ':' + str(f.validity_index) + ':fragment:' + str(i),
         provenance=f.provenance)
         for i, f in enumerate(normalized.families))
-    from .periodic import project_periodic
-    product = project_periodic(plan,candidate,projected,work,workload,execution)
-    pending = [('periodic_conversion_pending', product.requirements)] if product.requirements else []
+    from .periodic import PeriodicProduct, project_periodic
+    undersampled_axes = tuple(axis for axis, reason in candidate.issues
+                              if reason == 'periodic_model_minimum_observations_not_met')
+    # Do not run later conversion stages when the source program contains only
+    # one observation of a recurrent barrier generation.  Their missing-axis
+    # errors would be consequences of a too-small timing sample, not additional
+    # semantic failures.
+    product = (PeriodicProduct(requirements=(
+        ('periodic_model_minimum_observations_not_met', undersampled_axes, 1, 2),))
+        if undersampled_axes else
+        project_periodic(plan,candidate,projected,work,workload,execution))
+    pending = ([] if undersampled_axes else
+               [('periodic_conversion_pending', product.requirements)] if product.requirements else [])
     inherited = []
     inherited.extend((plan.scope_id, 'P1_semantics_pending') for _ in plan.prepared.diagnostics)
     inherited.extend((plan.scope_id, 'P2_semantics_pending') for _ in plan.diagnostics)
     if plan.backend_readiness != 'ready_for_ws_projection':
         inherited.append((plan.scope_id, 'P2_projection_readiness_pending'))
-    if candidate.issues:
+    if undersampled_axes:
+        inherited.append((plan.scope_id, 'periodic_model_minimum_observations_not_met'))
+    if any(reason != 'periodic_model_minimum_observations_not_met'
+           for _, reason in candidate.issues):
         inherited.append((plan.scope_id, 'symbolic_coordinate_inventory_pending'))
-    if normalized.issues or any(r.issues for r in projected):
+    def consequential_axis_issue(issue):
+        return (len(issue) >= 2 and issue[0] == 'coordinate_axis_not_mapped'
+                and issue[1] in undersampled_axes)
+    if normalized.issues or any(any(not consequential_axis_issue(issue) for issue in r.issues)
+                                for r in projected):
         inherited.append((plan.scope_id, 'symbolic_relation_projection_pending'))
     if work.status != 'complete':
         inherited.append((plan.scope_id, 'symbolic_work_allocation_pending'))

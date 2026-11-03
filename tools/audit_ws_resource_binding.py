@@ -67,10 +67,30 @@ def inspect_case(name, output):
         full_details = os.environ.get('WS_AUDIT_FULL_DETAILS') == '1'
         if os.environ.get('WS_AUDIT_DETAILS') == '1' or full_details:
             from tilesight_for_tilelang.progress import fact
+            def coordinate_map_row(mapping):
+                return dict(axis_ref=mapping.axis_ref,
+                    coordinate_system_id=getattr(mapping, 'coordinate_system_id', None),
+                    scale=None if not hasattr(mapping, 'scale') else (
+                        mapping.scale.numerator, mapping.scale.denominator),
+                    offset=None if not hasattr(mapping, 'offset') else (
+                        mapping.offset.numerator, mapping.offset.denominator),
+                    unit=getattr(mapping, 'unit', 'one_time_event'))
+            record['candidate_coordinate_maps'] = tuple(
+                coordinate_map_row(mapping) for mapping in candidate.coordinate_maps)
+            record['candidate_generation_anchors'] = tuple(dict(
+                axis_ref=anchor.axis_ref, relation_ref=anchor.relation_ref,
+                source_event=anchor.source_event, mapping=coordinate_map_row(anchor.mapping))
+                for anchor in candidate.generation_anchors)
+            record['projected_relation_issues'] = fact(tuple(
+                relation for relation in projected if relation.issues))
             record['conversion_requirements'] = fact(result.requirements)
             relation_projection = result.relation_projection
             relations = () if relation_projection is None else relation_projection.relations
             audit = () if relation_projection is None else relation_projection.audit
+            requirement_refs = {row[0] for row in result.requirements
+                                if isinstance(row, (tuple, list)) and row and isinstance(row[0], str)}
+            record['conversion_requirement_relations'] = fact(tuple(
+                row for row in relations if row.relation_ref in requirement_refs))
             record['conversion_relation_dispositions'] = dict(Counter(
                 row.disposition for row in relations))
             record['conversion_audit_kinds'] = dict(Counter(

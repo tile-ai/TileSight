@@ -368,8 +368,16 @@ def profile_request(kernel: KernelRequest, *, tilesight_source_root: Optional[st
                 profile.pipeline_analysis_report = pipeline_analysis_report(pipeline_result)
                 profile.pipeline_analysis_report['inherited_context']['input_issues'] = artifact['input_issues']
                 profile.pipeline_analysis_report['inherited_context']['input_bindings'] = artifact['input_bindings']
+                from .semantics.workload import extract_operation_work
+                from .semantics.workload.binding import bind_source_work
+                from .semantics.ws_projection.stage import project_ws_pipeline
+                ws_work = bind_source_work(result, extract_operation_work(result))
+                ws_stage = project_ws_pipeline(ws_work, execution, pipeline_result)
+                pipeline_result = ws_stage.analysis
+                profile.pipeline_analysis_report['ws_projection'] = tuple(
+                    projection.report for projection in ws_stage.timings)
                 from .semantics.scheduling_plan.pipeline_output import assemble_pipeline_output, pipeline_output_report
-                output = assemble_pipeline_output(pipeline_result)
+                output = assemble_pipeline_output(pipeline_result, ws_stage.timings)
                 profile.pipeline_analysis_report['output'] = pipeline_output_report(output)
                 profile.stage_results['pipeline-analysis'].update(execution_status='completed',
                     coverage_status=profile.pipeline_analysis_report['summary']['coverage_status'],

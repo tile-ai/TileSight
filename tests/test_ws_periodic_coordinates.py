@@ -5,7 +5,8 @@ import pytest
 
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.contracts import MappedRelation
 from tilesight_for_tilelang.semantics.scheduling_plan.ws_dependency.series import Series
-from tilesight_for_tilelang.semantics.ws_projection.coordinates import CoordinateMap, project_relation
+from tilesight_for_tilelang.semantics.ws_projection.coordinates import (
+    CoordinateMap, PhasedCoordinateMap, project_relation)
 
 
 def relation(a, b, source_axis='generation', target_axis='producer'):
@@ -40,6 +41,28 @@ def test_large_count_does_not_expand_and_exact_fraction_is_allowed():
     p = project_relation(relation(Series(0, 2, count), Series(2, 1, count)), maps, relation_ref='large')
     assert p.distance == 2 and p.source_domain.coordinates == Series(0, 1, count)
     assert not p.issues
+
+
+def test_barrier_subgeneration_phase_is_preserved_without_rounding():
+    maps = {'generation': PhasedCoordinateMap(
+                'generation', 'ws', Fraction(1, 2), Fraction(1, 2)),
+            'producer': CoordinateMap('producer', 'ws')}
+    p = project_relation(relation(Series(0, 2, 32), Series(0, 1, 32)),
+                         maps, relation_ref='phase')
+    assert not p.issues and p.kind == 'periodic' and p.distance == 0
+    assert p.source_domain.coordinates == Series(0, 1, 32)
+    assert p.source_domain.phase == (1, 2)
+    assert p.target_domain.phase == (0, 1)
+
+
+def test_barrier_phase_must_be_constant_within_one_relation_family():
+    maps = {'generation': PhasedCoordinateMap(
+                'generation', 'ws', Fraction(1, 2)),
+            'producer': CoordinateMap('producer', 'ws')}
+    p = project_relation(relation(Series(0, 1, 4), Series(0, 1, 4)),
+                         maps, relation_ref='alternating')
+    assert p.kind == 'unresolved' and p.distance is None
+    assert p.issues == (('coordinate_phase_varies', 'generation'),)
 
 
 def test_once_event_remains_boundary_and_cannot_become_recurrent_zero_distance():
