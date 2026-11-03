@@ -140,6 +140,7 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
     event_ops = {i:o for i,o in event_ops.items() if i not in set(controls)}
     placements = event_placements(plan)
     event_work = {w.event_ref:w for w in work.events}
+    event_records = {e.event_id:e for e in plan.events}
     external = {w.event_ref for w in work.events if w.ownership != 'local'}
     families, flips, partition_report = candidate.families, plan.flips, None
     if len(bounds)!=1:
@@ -157,13 +158,15 @@ def project_periodic(plan, candidate, projected, work, workload, execution):
             return PeriodicProduct(requirements=partition.issues,region_partition=partition_report,
                                    control_projection=control_projection)
         event_ops,event_work = bind_boundary_operands(plan,partition,execution),partition.work
+        event_records = {key:event_records[original]
+            for original,key,_,_,_ in partition.slices if original in event_records}
         families,flips,projected = partition.families,partition.flips,partition.relations
         placements = partition.placements
     from .operation_templates import project_operation_templates
     templates = project_operation_templates(plan.scope_id,families,event_ops,placements,
                                              minimum,count,controls,control_projection)
     from .template_work import bind_template_work
-    work_projection = bind_template_work(templates,event_work,count,work.status)
+    work_projection = bind_template_work(templates,work,event_work,event_records,count)
     from .template_relations import project_template_relations
     relation_projection = project_template_relations(plan.scope_id,plan,projected,flips,templates,
         work_projection,placements,minimum,count,external)

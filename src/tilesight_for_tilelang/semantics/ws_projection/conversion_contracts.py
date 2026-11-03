@@ -38,9 +38,22 @@ class WorkAllocation:
 
 
 @dataclass(frozen=True)
+class SourceWorkAllocation:
+    endpoint_ref: str
+    source_work_ref: str | None
+    event_refs: tuple
+    operation_shares: tuple
+    source_quantities: tuple
+    allocated_quantities: tuple
+    participant_partition_error: tuple | None = None
+    issues: tuple = ()
+
+
+@dataclass(frozen=True)
 class TemplateWorkProjection:
     operations: tuple = ()
     allocations: tuple[WorkAllocation, ...] = ()
+    sources: tuple[SourceWorkAllocation, ...] = ()
     requirements: tuple = ()
     audit: tuple = ()
 

@@ -95,6 +95,28 @@ sum(template allocation fraction) == 1
 sum(template total quantity) == source total quantity
 ```
 
+The allocation proof is over the Cartesian product of the source loop
+coordinate and the P2 participant domain.  For an event fragment `e`:
+
+```text
+mass(e) = coordinate_count(e) * volume(participant_cell(e))
+                                  / volume(source_participant_domain)
+share(e) = mass(e) / source_invocation_count
+```
+
+Fractions are accepted only when all participant domains have exact membership,
+use the same physical frame, remain inside the original source domain, and the
+weighted cells form an exact partition at every coordinate.  Disjoint slot
+variants therefore divide by coordinate support; role/actor fragments divide
+by participant volume; a source split in both dimensions uses both factors.
+Overlapping cells, holes, envelopes and unresolved membership produce a local
+Product B ownership finding rather than duplicated cost.
+
+The proof starts from `RowAllocation.source_totals`; it deliberately does not
+sum the legacy per-event totals, because those totals predate collective
+participant allocation and may already contain the duplication Product B is
+responsible for repairing.
+
 The check is per quantity identity, including metric, storage and buffer, and
 per source coordinate when the domain is periodic. Unknown numeric quantities
 remain unknown without erasing a valid operation mapping.
