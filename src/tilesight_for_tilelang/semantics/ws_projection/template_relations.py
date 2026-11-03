@@ -75,12 +75,20 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         if not touching:
             continue
         neighbors,domains,missing=[],[],set()
+        external_seed=False
         for relation in touching:
             outgoing=relation.source==flip.event_id
             peer=relation.target if outgoing else relation.source
             # Flip-to-flip edges are mapped only after every flip has obtained
             # a logical template. They do not define either flip's ownership.
             if peer in flip_ids:
+                continue
+            if peer in external:
+                # An operation outside this WS scope may seed a one-time
+                # barrier before the recurring body. It is a boundary source,
+                # not a missing periodic operation template.
+                external_seed |= not outgoing
+                domains.append(flip_peer_domain(relation,flip.event_id))
                 continue
             if peer not in event_map:
                 missing.add(peer)
@@ -101,12 +109,12 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
         if any(domain is None for domain in domains):
             requirements.append((flip.event_id,'relation_flip_coordinate_missing'))
             continue
-        is_once=all(domain.kind=='one_time' for domain in domains)
+        is_once=(external_seed and
+                 measure(union_terms(domain.coordinates for domain in domains))==1)
         if flip.event_id in placements:
             region=placements[flip.event_id]
-        elif is_once and touching:
-            peer=touching[0].target if touching[0].source==flip.event_id else touching[0].source
-            region=regions[event_map[peer]]
+        elif is_once:
+            region='pre'
         else:
             region='body'
         storage=getattr(flip,'storage_ref',flip.event_id)

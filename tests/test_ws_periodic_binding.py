@@ -210,3 +210,28 @@ def test_product_c_preserves_solved_flip_distance_and_source_coverage():
     assert result.status=='complete'
     logical=next(row.operation_ref for row in result.dispositions if row.event_ref=='flip')
     assert Dependency(logical,'done','op','start',1) in result.dependencies
+
+
+def test_product_c_places_single_use_external_seeded_flip_in_prefix():
+    from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
+    consumer=Operation('consumer','source','actor','copy','copy','float16')
+    templates=OperationTemplateProjection((consumer,),(
+        EventDisposition('consumer','consumer','body','operation'),))
+    work=NS(operations=(consumer,))
+    once=CoordinateDomain(None,None,'one_time_event',Series(0,1,1),'one_time')
+    first=CoordinateDomain('k','logical','logical_round',Series(0,0,1))
+    issue=(('coordinate_axis_not_mapped','barrier:flip'),)
+    relations=(
+        ProjectedRelation('seed','external','done','flip','done',once,None,
+                          'unresolved',None,'arrival',issue),
+        ProjectedRelation('first','flip','done','consumer','start',None,first,
+                          'unresolved',None,'wait',issue))
+    flips=(NS(event_id='flip',storage_ref='barrier',slot=(0,),threshold=1,protocol='mbarrier'),)
+    result=project_template_relations('scope',NS(),relations,flips,templates,work,{},0,4,{'external'})
+    assert result.status=='complete'
+    logical=next(row.operation_ref for row in result.dispositions if row.event_ref=='flip')
+    assert next(row.region for row in result.dispositions if row.event_ref=='flip')=='pre'
+    assert any(row.relation_ref=='seed' and row.disposition=='external_predecessor'
+               for row in result.relations)
+    assert any(row.relation_ref=='first' and row.disposition=='serial_boundary'
+               and row.source==logical and row.target=='consumer' for row in result.relations)

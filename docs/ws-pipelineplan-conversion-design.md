@@ -194,6 +194,13 @@ The concrete grouping and rebinding contract is:
   distance. The consumed barrier-axis issue is recorded, not generalized to
   unrelated coordinate failures.
 
+A flip with an incoming external predecessor and a total touched domain of one
+logical coordinate is a prefix boundary endpoint, even when its sole consumer
+is tagged with a recurrent loop axis. Product C places that zero-work flip in
+`pre`, retains the incoming relation as `external_predecessor`, and records the
+consumer relation as a `pre -> body` serial boundary. It must not manufacture a
+one-iteration periodic barrier template merely to satisfy endpoint mapping.
+
 If P1 region partitioning removes dependency-only controls from the scheduled
 prefix/body/suffix inventory, their original EventWork and participant records
 remain available to Product B. They are needed to prove that the complete
