@@ -49,6 +49,24 @@ def main():
         payload=write_staged_bundle(profile,args.output_dir/name)
         assert profile.failure is None,profile.failure
         assert checks,(name,'WS binding not reached')
+        timing=[]
+        for report in profile.ws_projection_report:
+            binding=report.get('workload_binding')
+            if not binding or not binding['average_enabled']:
+                continue
+            stage=report['conversion_stages']['template_work']
+            reconstruction=[row for row in stage['audit']
+                            if row and row[0]=='average_source_reconstruction']
+            assert binding['replacement']=='applied',(name,binding['replacement'],report['requirements'])
+            assert report['summary']['template_work_status']=='complete',(name,report['requirements'])
+            assert not report['requirements'],(name,report['requirements'])
+            assert reconstruction and all(row[-1] is True for row in reconstruction),name
+            timing.append(dict(scope=report['scope_id'],replacement=binding['replacement'],
+                source_work_status=report['summary']['source_work_status'],
+                template_work_status=report['summary']['template_work_status'],
+                reconstructed_quantities=len(reconstruction)))
+        assert timing,(name,'averaged WS timing consumer not reached')
+        checks.append(dict(timing=timing))
         (args.output_dir/(name+'-audit.json')).write_text(json.dumps(checks,indent=2),encoding='utf-8')
         print(name,json.dumps(checks),flush=True)
 

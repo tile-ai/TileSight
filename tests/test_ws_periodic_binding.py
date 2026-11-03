@@ -188,6 +188,60 @@ def test_product_b_forwards_each_symbolic_partial_source_to_final_requirements()
     assert ('endpoint0','event_issue') in event.requirements
 
 
+def test_product_b_averages_dependency_only_discard_with_the_same_task_weight():
+    q=lambda value:Quantity('operation_count','operations',value,'scalar_invocation')
+    whole=ParticipantDomain(('threadIdx.x',),Box(((0,64),)),True,False)
+    cells=tuple(ParticipantDomain(('threadIdx.x',),Box((bounds,)),True,False)
+                for bounds in ((0,32),(32,64)))
+    operation=Operation('template','source','actor','scalar','add','int32',(q(None),))
+    templates=OperationTemplateProjection((operation,),(
+        EventDisposition('scheduled','template','body','operation'),
+        EventDisposition('control',None,None,'dependency_only_control')))
+    event_work={name:NS(event_ref=name,endpoint_ref='endpoint',source_work_ref='source',
+        ownership='local',coordinates=(Series(0,1,4),),issues=()) for name in ('scheduled','control')}
+    records={name:NS(participants=cells[i],source=NS(operation=NS(participants=whole)))
+             for i,name in enumerate(('scheduled','control'))}
+    symbolic=NS(scope_id='scope',events=tuple(event_work.values()),
+        rows=(NS(endpoint_ref='endpoint',ledger_count=4,source_totals=(q(64.),),issues=()),),
+        issues=(),upstream_issues=(),upstream_status='complete')
+    average=NS(enabled=True,status='complete',issues=(),operations=(
+        NS(operation_ref='original',owner_tasks=2,quantities=(q(32.),),issues=()),))
+    binding=WSWorkBinding('scope',symbolic,average,(
+        WorkLink('original',((0,),(1,)),(
+            WorkTargetLink('endpoint',('scheduled','control'),(0,),'body'),)),),())
+    result=bind_template_work(templates,symbolic,event_work,records,4,binding)
+    assert result.status=='complete'
+    assert result.operations[0].quantities[0].value==4.
+    assert result.sources[0].allocated_quantities[0].value==16.
+    assert result.sources[0].discarded_quantities[0].value==16.
+
+
+def test_product_b_maps_prefix_body_and_finalization_to_explicit_regions():
+    q=lambda value:Quantity('flops','flops',value,'scalar_invocation')
+    whole=ParticipantDomain(('threadIdx.x',),Box(((0,32),)),True,False)
+    phases=(('prefix','pre',12.),('body','body',30.),('finalization','post',18.))
+    operations=[];dispositions=[];event_work={};records={};rows=[];means=[];links=[]
+    for index,(phase,region,value) in enumerate(phases):
+        op='op'+str(index);endpoint='endpoint'+str(index);event='event'+str(index)
+        operations.append(Operation(op,'source'+str(index),'actor','scalar','add','float32',(q(None),)))
+        dispositions.append(EventDisposition(event,op,region,'operation'))
+        event_work[event]=NS(event_ref=event,endpoint_ref=endpoint,source_work_ref='source'+str(index),
+            ownership='local',coordinates=(Series(0,1,3),),issues=())
+        records[event]=NS(participants=whole,source=NS(operation=NS(participants=whole)))
+        rows.append(NS(endpoint_ref=endpoint,ledger_count=3,source_totals=(q(value),),issues=()))
+        means.append(NS(operation_ref='original'+str(index),owner_tasks=1,quantities=(q(value),),issues=()))
+        links.append(WorkLink('original'+str(index),((),),(
+            WorkTargetLink(endpoint,(event,),(),phase),)))
+    symbolic=NS(scope_id='scope',events=tuple(event_work.values()),rows=tuple(rows),
+        issues=(),upstream_issues=(),upstream_status='complete')
+    binding=WSWorkBinding('scope',symbolic,
+        NS(enabled=True,status='complete',operations=tuple(means),issues=()),tuple(links),())
+    result=bind_template_work(OperationTemplateProjection(tuple(operations),tuple(dispositions)),
+        symbolic,event_work,records,3,binding)
+    assert result.status=='complete'
+    assert [op.quantities[0].value for op in result.operations]==[12.,10.,18.]
+
+
 def test_product_c_binds_open_flip_axis_from_solved_peer_occurrences():
     from tilesight_for_tilelang.semantics.ws_projection.template_relations import project_template_relations
     producer=Operation('producer','source-p','actor-p','copy','copy','float32')

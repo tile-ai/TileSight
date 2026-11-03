@@ -303,6 +303,10 @@ def _apply_average_work(projection, binding, regions, periodic_count):
                 requirements.append((operation_ref, target.endpoint_ref,
                                      'average_source_allocation_partial'))
                 continue
+            if not set(source.event_refs).issubset(target.event_refs):
+                requirements.append((operation_ref, target.endpoint_ref,
+                                     'average_event_mapping_mismatch'))
+                continue
             previous = source_owners.setdefault(target.endpoint_ref, operation_ref)
             if previous != operation_ref:
                 requirements.append((target.endpoint_ref, 'average_source_claim_conflict'))
