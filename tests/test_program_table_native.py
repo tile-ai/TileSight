@@ -127,6 +127,42 @@ def test_native_binding_does_not_reapply_multiplicity():
 
 
 @needs_tilelang
+@pytest.mark.parametrize(('dtype', 'issue_units'), (('int8', 1.), ('uint8', 1.), ('int64', 2.)))
+def test_cuda_integer_work_uses_width_derived_int32_throughput(dtype, issue_units):
+    from tilesight_for_tilelang.backend import load
+    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
+        Operation, ProgramTable, Quantity, Region)
+    row = Operation('integer', 'source', 'actor', 'scalar', 'convert', dtype,
+                    (Quantity('operation_count', 'operations', 32., 'scalar_invocation'),))
+    table = ProgramTable('test', Region('root', 'sequence'), (), (row,))
+    result = bind_operations(table, load().sight)
+    work = result.operations['integer'].spec.work_items[0]
+    assert work.dtype.name == dtype
+    assert work.issue_equivalent_flops_per_op == issue_units
+    assert ('integer', 'cuda_integer_uses_int32_throughput:' + dtype) in result.assumptions
+
+
+@needs_tilelang
+@pytest.mark.parametrize('dtype', ('uint8', 'int64'))
+def test_cuda_integer_throughput_reaches_analyze(dtype):
+    from tilesight_for_tilelang.backend import arch, load
+    from tilesight_for_tilelang.semantics.program_binding.analysis import analyze_table
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
+        Launch, Operation, Pipeline, ProgramTable, Quantity, Region)
+    row = Operation('integer', 'source', 'actor', 'scalar', 'bitwise', dtype,
+                    (Quantity('operation_count', 'operations', 32., 'scalar_invocation'),))
+    root = Region('root', 'loop', (Region('body', 'pipeline', pipeline='body'),), trip_count=1)
+    table = ProgramTable('test', root,
+                         (Pipeline('body', ('integer',), ()),), (row,),
+                         Launch('main', (('blockIdx.x', 1),), 32))
+    ts = load()
+    result = analyze_table(table, ts, arch(ts, 'H200_SXM', 'set_to_microbench'))
+    assert not result.requirements
+    assert result.result is not None
+
+
+@needs_tilelang
 def test_real_tables_can_bind_without_original_ir(examples):
     from tilesight_for_tilelang.backend import load
     from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations

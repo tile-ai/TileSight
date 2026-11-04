@@ -125,8 +125,9 @@ not dependency extraction.  The largest families are
 `cross_region_target_constraint_pending`.  Smaller registered gaps cover
 atomic-scalar, RNG, scan, numeric trip counts and fill mappings.
 
-The 46 analyze failures comprise 37 missing CUDA throughput mappings, three
-infeasible periodic resource orderings, four modeling-validation failures and
-two ProgramTable contract failures.  These results establish the next boundary:
-non-WS dependency extraction through P2 is operational, while workload field
-completion and backend operation coverage now limit latency coverage.
+The original 46 analyze failures comprised 37 missing CUDA throughput mappings,
+three infeasible periodic resource orderings, four modeling-validation failures
+and two ProgramTable contract failures.  The 2026-11-04 integer throughput
+mapping resolves all 37 mapping failures.  Current non-WS coverage is therefore
+151 complete latency results, 56 explicit pre-analyze requirements and nine
+post-analyze failures.  See `non-ws-gap-ledger.md` for the classified ledger.

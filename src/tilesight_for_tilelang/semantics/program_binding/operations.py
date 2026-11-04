@@ -4,6 +4,9 @@ from math import prod
 import math
 
 
+_CUDA_INTEGER_BITS = {'bool': 1, 'int8': 8, 'uint8': 8, 'int16': 16, 'int32': 32, 'int64': 64}
+
+
 @dataclass(frozen=True)
 class PrimitiveBindings:
     operations: dict
@@ -167,7 +170,14 @@ def bind_operations(table, sight):
         if compute_dtype == 'bool':
             compute_dtype = 'int32'
             assumptions.append((row.instance_id, 'predicate_instruction_uses_int32_throughput'))
-        work = ScalarWorkSpec(cls, count, engine, compute_dtype, semantic, 1.,
+        issue_units = 1.
+        integer_bits = _CUDA_INTEGER_BITS.get(compute_dtype) if engine == 'cuda' else None
+        if integer_bits is not None and compute_dtype != 'int32':
+            issue_units = float(math.ceil(integer_bits / 32.))
+            assumptions.append((row.instance_id, 'cuda_integer_uses_int32_throughput:' + compute_dtype))
+            if issue_units > 1.:
+                assumptions.append((row.instance_id, 'cuda_integer_issue_units:' + str(int(issue_units))))
+        work = ScalarWorkSpec(cls, count, engine, compute_dtype, semantic, issue_units,
                               attrs={'issue_unit': 'cuda_instruction' if engine == 'cuda' else 'sfu_op'})
         # Shape one describes one aggregate value-producing event. ScalarWorkSpec
         # already holds all lane/element work; no fake storage is allocated here.
