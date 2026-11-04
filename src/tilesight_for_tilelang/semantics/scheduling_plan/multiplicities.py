@@ -156,25 +156,39 @@ def analyze_domains(pipeline, domains, *, minimum=None, extent=None, guards=(),
     common = dict(pipeline_domain=pipeline, domains=domains, guards=guards,
                   pipeline_minimum=start_expr, pipeline_extent=count_expr)
     try:
-        start, count = integer(start_expr, {}), max(0, integer(count_expr, {}))
-        if count == 0:
-            return OperationMultiplicity('empty', '', **common, mean_occurrences=(0, 1),
-                minimum_occurrences=0, maximum_occurrences=0, total_occurrences=0,
-                nonuniform=False, evaluations=evaluations)
         sensitive = any(contains(e, pipeline.variable)
                         for d in domains for e in (d.minimum, d.extent)) or any(
                             contains(g, pipeline.variable) for g in guards)
         if not sensitive:
-            per_round = count_at(0, {pipeline.variable: literal(pipeline.variable, start)})
-            total, smallest, largest = per_round * count, per_round, per_round
+            # Per-round multiplicity does not require a concrete trip count
+            # when every inner domain and guard is invariant to the Pipeline
+            # coordinate.  Keep total_occurrences unknown in that case; the
+            # enclosing loop remains responsible for its own trip count.
+            try:
+                count = max(0, integer(count_expr, {}))
+            except _Unresolved as error:
+                if str(error) != 'contextual_binding_required':
+                    raise
+                count = None
+            if count == 0:
+                return OperationMultiplicity('empty', '', **common, mean_occurrences=(0, 1),
+                    minimum_occurrences=0, maximum_occurrences=0, total_occurrences=0,
+                    nonuniform=False, evaluations=evaluations)
+            per_round = count_at(0, {})
+            total, smallest, largest = (None if count is None else per_round * count), per_round, per_round
         else:
+            start, count = integer(start_expr, {}), max(0, integer(count_expr, {}))
+            if count == 0:
+                return OperationMultiplicity('empty', '', **common, mean_occurrences=(0, 1),
+                    minimum_occurrences=0, maximum_occurrences=0, total_occurrences=0,
+                    nonuniform=False, evaluations=evaluations)
             total, smallest, largest = 0, None, None
             for value in range(start, start + count):
                 current = count_at(0, {pipeline.variable: literal(pipeline.variable, value)})
                 total += current
                 smallest = current if smallest is None else min(smallest, current)
                 largest = current if largest is None else max(largest, current)
-        mean = Fraction(total, count)
+        mean = Fraction(per_round) if not sensitive else Fraction(total, count)
         extents = tuple(LoopExtentSummary(_source(d), low, high)
                         for d, (low, high) in zip(domains, bounds) if low is not None)
         return OperationMultiplicity('resolved', '', **common,

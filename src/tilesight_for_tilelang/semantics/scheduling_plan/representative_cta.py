@@ -137,8 +137,16 @@ def plan_representative_cta(selected, *, evaluation_limit=200_000):
         if node.participation is not None or guard is not None and guard.coordinate_kinds != ('cta',):
             return ''
         if guard is not None and guard.coordinate_kinds == ('cta',):
-            if not guard.attribution_complete or guard.condition.value is None:
+            if not guard.attribution_complete:
                 return 'cta_path_condition_unresolved'
+            if guard.condition.value is None:
+                # The branch still owns both alternatives, but its unavailable
+                # value is not a launch-domain restriction.  This occurs when
+                # a numerical condition combines a known CTA-derived value
+                # with runtime data.  Choosing a physical CTA does not require
+                # choosing that numerical arm; the subsequent reconstruction
+                # keeps or selects the alternatives under the bound CTA.
+                return ''
             predicate = guard.condition.value
             state, _, reason = search((*guards, predicate))
             arm = 'then'

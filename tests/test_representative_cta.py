@@ -140,6 +140,31 @@ def test_unknown_cta_path_keeps_unrelated_pipeline_available():
     assert any(d.code == 'cta_path_condition_unresolved' for d in result.diagnostics)
 
 
+def test_runtime_data_arm_does_not_block_representative_cta_or_constant_inner_weight():
+    from tilelang import tvm
+    from tilesight_for_tilelang.semantics.branch_selection import select_branches
+    from tilesight_for_tilelang.semantics.context import ExpressionContext
+    from tilesight_for_tilelang.semantics.scheduling_plan import normalize_execution_structure
+    from tilesight_for_tilelang.semantics.structure_pass import analyze_structure
+    t=tvm.tirx
+    bx,k,j=(t.Var(name,'int32') for name in ('bx','k','j'))
+    data=t.decl_buffer((1,),'int32',name='runtime_data')
+    out=t.decl_buffer((1,),'int32')
+    context=ExpressionContext({})
+    context.input_buffers.add(data.data)
+    numerical=t.IfThenElse(t.And(bx>=0,data[0]>0),t.Evaluate(1),t.Evaluate(2))
+    pipeline=t.For(k,0,bx+1,t.ForKind.SERIAL,
+        t.For(j,0,64,t.ForKind.SERIAL,t.BufferStore(out,1,[0])),
+        annotations={'tl_pipelined_num_stages':t.IntImm('int32',2)})
+    selected=select_branches(analyze_structure(launch(t,bx,8,t.SeqStmt([numerical,pipeline])),context))
+    assert selected.selections[0].basis=='execution_domain'
+    result=normalize_execution_structure(selected)
+    assert result.representative_cta.status=='chosen' and result.representative_cta.linear_id==0
+    assert all(p['plan'].status=='resolved' for p in result.multiplicity_plans)
+    expanded=[i for i in result.instances if i.bindings]
+    assert expanded and all(i.cost_weight==(4,1) for i in expanded)
+
+
 def test_cta_guards_under_symbolic_alternatives_do_not_constrain_global_choice():
     from tilesight_for_tilelang.semantics.scheduling_plan import normalize_execution_structure
     t, select = setup()

@@ -77,6 +77,20 @@ def test_constant_deep_counts_do_not_multiply_pipeline_count():
 
 
 @needs_tilelang
+def test_constant_inner_count_does_not_require_pipeline_trip_binding():
+    t=native(); k,j,n=(t.Var(x,'int32') for x in ('k','j','n'))
+    r=analyze_domains(domain(k,n),(domain(j,64),))
+    assert r.status=='resolved' and r.mean_occurrences==(64,1)
+    assert r.minimum_occurrences==r.maximum_occurrences==64
+    assert r.total_occurrences is None and not r.nonuniform
+
+    dependent=analyze_domains(domain(k,n),(domain(j,k+1),))
+    assert dependent.status=='unresolved'
+    assert dependent.reason=='contextual_binding_required'
+    assert dependent.mean_occurrences is None
+
+
+@needs_tilelang
 
 def test_segment_domain_averages_only_original_coordinate_interval():
     t=native(); k,j=t.Var('k','int32'),t.Var('j','int32')
