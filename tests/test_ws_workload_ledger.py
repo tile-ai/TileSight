@@ -22,8 +22,10 @@ def test_constant_value_identity_survives_workload_p1_and_backend_without_cost()
     from tilesight_for_tilelang.semantics.workload.binding import bind_source_work
     from tilesight_for_tilelang.semantics.scheduling_plan import normalize_execution_structure
     from tilesight_for_tilelang.semantics.workload.ws_ledger import project_ws_work
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Region, Operation
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.regions import build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Region, Operation, Pipeline, Launch
     from tilesight_for_tilelang.backend import load
     t=tvm.tirx
     tx,k=t.Var('tx','int32'),t.Var('k','int32')
@@ -44,11 +46,14 @@ def test_constant_value_identity_survives_workload_p1_and_backend_without_cost()
     op=next(o for s in p1.ws_scopes for o in s.operations if o.source_operation_id==fact.source_id)
     row=next(r for l in project_ws_work(work,p1) for r in l.rows if r.source_id==fact.source_id)
     assert row.instance_id==op.instance_id and not row.total_quantities and not row.issues
-    table=ProgramTable('test',Region('root','sequence'),(),
-        (Operation('constant',fact.source_id,'actor','value_reference','tl.infinity','float32',()),))
+    table=ProgramTable('test',Region('root','pipeline',pipeline='p'),
+        (Pipeline('p',('constant',),()),),
+        (Operation('constant',fact.source_id,'actor','value_reference','tl.infinity','float32',()),),
+        Launch('main',(('blockIdx.x',1),),256))
+    table=normalize_program(table).table
     sight=load().sight
-    result=bind_operations(table,sight)
-    assert not result.requirements and len(result.operations)==1
+    result=emit_operations(table,sight,build_binding_index(table))
+    assert len(result.operations)==1
     endpoint=result.operations['constant']
     assert not endpoint.reads and not endpoint.writes
     from tilesight.modeling.ir import Timing

@@ -112,12 +112,15 @@ def test_weighted_copy_uses_work_once_without_allocating_larger_tile(store):
         op = table.operations[0]
         table = replace(table, operations=(replace(op, accesses=(replace(op.accesses[1], mode='read'),
                                                                 replace(op.accesses[0], mode='write'))),))
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
+    draft = table
+    table = normalize_program(table).table
     ts = load()
     result = analyze_table(table, ts, arch(ts, 'H200_SXM', 'set_to_microbench'))
     assert not result.requirements and result.result is not None
     bound = tuple(result.program.op_sites())[0].op
     assert bound.bytes == 16384. and bound.access is None
-    assert table.operations[0].accesses[0].extents == (256,)
+    assert draft.operations[0].accesses[0].extents == (256,)
     traffic = result.result.launches['main'].traffic_total
     assert (traffic.payload_write_bytes if store else traffic.payload_read_bytes) == 16384.
     assert any('bytes_only_assume_miss' in reason for _, reason in result.assumptions)
@@ -125,21 +128,25 @@ def test_weighted_copy_uses_work_once_without_allocating_larger_tile(store):
 
 def test_bytes_only_copy_does_not_require_cache_loop_binding():
     from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.regions import build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
     table = weighted_table()
     original = table.operations[0]
     missing = replace(original.accesses[0], projection=('loop:missing',))
     for weight in ((16, 1), (1, 1)):
         op = replace(original, accesses=(missing, original.accesses[1]), multiplicity=weight)
-        result = bind_operations(replace(table, operations=(op,)), load().sight)
-        assert not result.requirements and result.operations['copy'].bytes == 16384.
-        assert any(reason == 'cache_loop_reference_not_bound' for _, reason in result.assumptions)
+        normalized = normalize_program(replace(table, operations=(op,)))
+        result = emit_operations(normalized.table, load().sight, build_binding_index(normalized.table))
+        assert result.operations['copy'].bytes == 16384.
+        assert any(reason == 'cache_loop_reference_not_bound' for _, reason in normalized.assumptions)
 
 
 def test_loop_cache_axis_is_resolved_per_enclosing_region():
     from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
-    from tilesight_for_tilelang.semantics.program_binding.regions import bind_regions
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.regions import emit_regions, build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import Pipeline, Region, ProgramTable
     table = weighted_table()
     op = table.operations[0]
@@ -151,10 +158,11 @@ def test_loop_cache_axis_is_resolved_per_enclosing_region():
         (Region('body'+n, 'pipeline', pipeline='p'+n),), trip_count=3, coordinate_ref='loop:k') for n in 'ab'))
     table = replace(table, root=root, pipelines=tuple(Pipeline('p'+n, (n,), ()) for n in 'ab'), operations=(first, second))
     table = ProgramTable.from_payload(table.payload())
+    table = normalize_program(table).table
     sight = load().sight
-    ops = bind_operations(table, sight)
-    regions = bind_regions(table, sight, ops.operations)
-    assert not ops.requirements and not regions.requirements
+    index = build_binding_index(table)
+    ops = emit_operations(table, sight, index)
+    regions = emit_regions(table, sight, ops.operations, index)
     for n, child in zip('ab', regions.body.children):
         assert ops.operations[n].access.index_map.work_axes == (child.loop_id,)
     assert ops.operations['a'].access.tensor != ops.operations['b'].access.tensor

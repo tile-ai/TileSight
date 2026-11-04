@@ -128,9 +128,17 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         profile.table = run('program-table', lambda: finalize_program(c, projected_work, operands, launch,
             ledger=ledger, launch_issues=launch_issues))
         if not table_only:
-            ts = backend.load(tilesight_source_root)
-            profile.backend_revision = ts.revision
-            profile.binding = run('analyze', lambda: analyze_table(profile.table, ts, backend.arch(ts, arch, arch_profile)))
+            from .semantics.scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
+            if isinstance(profile.table, AnalyzableProgramTable):
+                ts = backend.load(tilesight_source_root)
+                profile.backend_revision = ts.revision
+                profile.binding = run('analyze', lambda: analyze_table(
+                    profile.table, ts, backend.arch(ts, arch, arch_profile)))
+            else:
+                from .semantics.program_binding.analysis import BoundAnalysis
+                profile.binding = run('analyze', lambda: BoundAnalysis(
+                    profile.table.digest, requirements=profile.table.requirements,
+                    assumptions=profile.table.assumptions))
     except Exception as error:
         profile.failure = {'stage': current, 'type': type(error).__name__, 'message': str(error)}
         profile.stages[current] = {'execution_status': 'failed'}

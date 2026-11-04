@@ -12,10 +12,17 @@ def write_staged_bundle(profile, directory):
     (target / 'report.json').write_text(json.dumps(payload, indent=2, allow_nan=False), encoding='utf-8')
     rows = []
     for op in profile.table.operations if profile.table else ():
-        for q in op.quantities or (None,):
-            rows.append((op.instance_id, op.family, op.name, op.actor,
-                         q.metric if q else '', q.value if q else '', q.unit if q else '',
-                         op.disposition, '; '.join(op.issues)))
+        if hasattr(op, 'primitive'):
+            primitive = op.primitive
+            rows.append((op.instance_id, 'primitive', primitive.kind, op.actor,
+                         'primitive_spec', json.dumps({k:v for k,v in vars(primitive).items()
+                                                       if k != 'kind'}, default=str), '',
+                         'closed', ''))
+        else:
+            for q in op.quantities or (None,):
+                rows.append((op.instance_id, op.family, op.name, op.actor,
+                             q.metric if q else '', q.value if q else '', q.unit if q else '',
+                             op.disposition, '; '.join(op.issues)))
     fields = ('Instance', 'Family', 'Operation', 'Issuer', 'Quantity', 'Value', 'Unit', 'Disposition', 'Issues')
     with (target / 'operations.csv').open('w', newline='', encoding='utf-8') as stream:
         writer = csv.writer(stream); writer.writerow(fields); writer.writerows(rows)

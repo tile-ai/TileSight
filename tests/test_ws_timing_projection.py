@@ -60,7 +60,7 @@ def test_completion_targets_do_not_delay_issue_and_preserve_later_consumers():
 
 
 def test_cast_store_uses_target_bytes_and_preserves_both_event_kinds():
-    from tilesight_for_tilelang.semantics.workload.ws_ledger.conversions import converting_stores
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.conversions import converting_stores
     from tilesight_for_tilelang.semantics.model_facts import Operation, Access
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import Dependency as D
     src = Access('in','register','read','float32',(8,),(0,),(8,),element_bytes=4)

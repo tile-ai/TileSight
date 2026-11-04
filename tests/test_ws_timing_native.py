@@ -3,16 +3,19 @@ import pytest
 pytest.importorskip('tilelang')
 from tilesight_for_tilelang import backend
 from tilesight_for_tilelang.semantics.model_facts import Operation, Access, Quantity
-from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Region, Pipeline
-from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Region, Pipeline, Launch
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
+from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+from tilesight_for_tilelang.semantics.program_binding.regions import build_binding_index
 
 
 def bind(row):
     body = Region('body','pipeline',pipeline='p')
-    table = ProgramTable('test',Region('loop','loop',(body,),trip_count=1),
-                         (Pipeline('p',(row.instance_id,),()),),(row,))
-    bound = bind_operations(table,backend.load().sight)
-    assert not bound.requirements
+    table = normalize_program(ProgramTable('test',Region('loop','loop',(body,),trip_count=1),
+                         (Pipeline('p',(row.instance_id,),()),),(row,),
+                         Launch('main', (('blockIdx.x', 1),), 32))).table
+    index = build_binding_index(table)
+    bound = emit_operations(table,backend.load().sight,index)
     return bound.operations[row.instance_id]
 
 

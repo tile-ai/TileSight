@@ -141,15 +141,13 @@ def project_timing(plan, ledger, workload, execution):
     requirements.extend(reuse_issues)
     edges = tuple(Dependency(plan.scope_id + ':' + e.source, e.source_event,
             plan.scope_id + ':' + e.target, e.target_event, 0) for e in mapping.edges) + reuse_edges
-    from ..workload.ws_ledger.conversions import converting_stores
-    operations, edges, conversions = converting_stores(operations, edges)
     pipeline = Pipeline(plan.scope_id + ':finite', tuple(o.instance_id for o in operations),
                         tuple(dict.fromkeys(edges)))
     from ...progress import fact
     report['workload_allocation'] = fact(audits)
     report['requirements'] = requirements
     report['value_reuse_links'] = fact(reuse_edges)
-    report['cost_decomposition'] = conversions
+    report['cost_decomposition'] = 'deferred_to_common_program_normalization'
     report['completion_endpoints'] = 'projected_by_common_program_table_event_lowering'
     report['timing_projection'] = 'pending' if requirements else 'allocated'
     report['assumptions'] = (*report.get('assumptions', ()),

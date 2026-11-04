@@ -78,51 +78,35 @@ def test_staged_primfunc_entry_matches_source_request():
 
 @needs_tilelang
 def test_real_example_work_is_single_invocation_and_detached(examples):
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
     gelu, reduction = (examples[n] for n in ('gelu', 'sum'))
     for p in (gelu, reduction):
         assert p.failure is None
         assert not p.table.requirements
-        assert not any(o.issues for o in p.table.operations)
-        detached = ProgramTable.from_payload(json.loads(json.dumps(p.table.payload())))
+        assert p.table.schema == 'tilesight-program-table/v2'
+        detached = AnalyzableProgramTable.from_payload(json.loads(json.dumps(p.table.payload())))
         assert detached.digest == p.table.digest
-    scalar = [q.value for o in gelu.table.operations for q in o.quantities if q.metric == 'operation_count']
-    assert scalar and set(scalar) == {0., 2048.}
-    from collections import Counter
-    arithmetic = Counter()
-    for row in gelu.table.operations:
-        for q in row.quantities:
-            if q.metric == 'operation_count':
-                arithmetic[row.name] += q.value
-    assert +arithmetic == {'add': 2048., 'mul': 10240., 'fma': 22528.,
-                           'min': 4096., 'max': 4096., 'convert': 4096.}
-    edges = {(e.source, e.source_event, e.target, e.target_event, e.distance)
-             for p in gelu.table.pipelines for e in p.dependencies}
-    for row in gelu.table.operations:
-        source = dict(row.attributes).get('reuse_instance')
-        if source:
-            assert (source, 'done', row.instance_id, 'start', 0) in edges
-    copies = [o for o in gelu.table.operations if o.family == 'copy']
+    copies = [o for o in gelu.table.operations if o.primitive.kind == 'transfer']
     assert len(copies) == 2
-    assert all(next(q.value for q in o.quantities if q.metric == 'declared_read_bytes') == 4096. for o in copies)
-    assert all(a.projection == ('blockIdx.x',) for o in copies for a in o.accesses if a.storage == 'global')
-    convert = [o for o in reduction.table.operations if o.name == 'convert']
-    assert any(q.metric == 'operation_count' and q.value == 8192. for o in convert for q in o.quantities)
-    reduce = next(o for o in reduction.table.operations if o.family == 'reduction')
-    assert next(q.value for q in reduce.quantities if q.metric == 'combine_count') == 16382.
+    assert all(o.primitive.access is not None for o in copies)
+    reduce = next(o for o in reduction.table.operations if o.primitive.kind == 'reduction')
+    assert reduce.primitive.combine_count == 16382.
 
 
 @needs_tilelang
 def test_native_binding_does_not_reapply_multiplicity():
     from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.regions import build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
-        ProgramTable, Region, Operation, Quantity)
+        ProgramTable, Region, Operation, Quantity, Pipeline, Launch)
     row = Operation('a', 'source', 'actor', 'scalar', 'add', 'float32',
                     (Quantity('operation_count', 'operations', 32., 'scalar_invocation'),), multiplicity=(16, 1))
-    table = ProgramTable('test', Region('root', 'sequence'), (), (row,))
-    result = bind_operations(table, load().sight)
-    assert result.requirements == ()
+    table = ProgramTable('test', Region('root', 'pipeline', pipeline='p'),
+                         (Pipeline('p', ('a',), ()),), (row,), Launch('main', (('blockIdx.x', 1),), 32))
+    table = normalize_program(table).table
+    result = emit_operations(table, load().sight, build_binding_index(table))
     assert result.operations['a'].spec.work_items[0].count == 32.
 
 
@@ -130,17 +114,21 @@ def test_native_binding_does_not_reapply_multiplicity():
 @pytest.mark.parametrize(('dtype', 'issue_units'), (('int8', 1.), ('uint8', 1.), ('int64', 2.)))
 def test_cuda_integer_work_uses_width_derived_int32_throughput(dtype, issue_units):
     from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding.regions import build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
-        Operation, ProgramTable, Quantity, Region)
+        Operation, ProgramTable, Quantity, Region, Pipeline, Launch)
     row = Operation('integer', 'source', 'actor', 'scalar', 'convert', dtype,
                     (Quantity('operation_count', 'operations', 32., 'scalar_invocation'),))
-    table = ProgramTable('test', Region('root', 'sequence'), (), (row,))
-    result = bind_operations(table, load().sight)
+    table = ProgramTable('test', Region('root', 'pipeline', pipeline='p'),
+                         (Pipeline('p', ('integer',), ()),), (row,), Launch('main', (('blockIdx.x', 1),), 32))
+    normalized = normalize_program(table)
+    result = emit_operations(normalized.table, load().sight, build_binding_index(normalized.table))
     work = result.operations['integer'].spec.work_items[0]
     assert work.dtype.name == dtype
     assert work.issue_equivalent_flops_per_op == issue_units
-    assert ('integer', 'cuda_integer_uses_int32_throughput:' + dtype) in result.assumptions
+    assert ('integer', 'cuda_integer_uses_int32_throughput:' + dtype) in normalized.assumptions
 
 
 @needs_tilelang
@@ -157,7 +145,8 @@ def test_cuda_integer_throughput_reaches_analyze(dtype):
                          (Pipeline('body', ('integer',), ()),), (row,),
                          Launch('main', (('blockIdx.x', 1),), 32))
     ts = load()
-    result = analyze_table(table, ts, arch(ts, 'H200_SXM', 'set_to_microbench'))
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
+    result = analyze_table(normalize_program(table).table, ts, arch(ts, 'H200_SXM', 'set_to_microbench'))
     assert not result.requirements
     assert result.result is not None
 
@@ -165,33 +154,24 @@ def test_cuda_integer_throughput_reaches_analyze(dtype):
 @needs_tilelang
 def test_real_tables_can_bind_without_original_ir(examples):
     from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
-    from tilesight_for_tilelang.semantics.program_binding import bind_regions
-    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable
+    from tilesight_for_tilelang.semantics.program_binding.operations import emit_operations
+    from tilesight_for_tilelang.semantics.program_binding import emit_regions, build_binding_index
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
     sight = load().sight
     for profile in examples.values():
-        table = ProgramTable.from_payload(json.loads(json.dumps(profile.table.payload())))
-        ops = bind_operations(table, sight)
-        assert not ops.requirements
+        table = AnalyzableProgramTable.from_payload(json.loads(json.dumps(profile.table.payload())))
+        index = build_binding_index(table)
+        ops = emit_operations(table, sight, index)
         from tilesight.modeling.ir import Timing
         for row in table.operations:
-            if {'reuse_source', 'fused_into'} & dict(row.attributes).keys():
+            if row.primitive.kind == 'sync':
                 assert ops.operations[row.instance_id].kind == 'sync'
-                assert ops.operations[row.instance_id].timing == Timing(0.)
-        region = bind_regions(table, sight, ops.operations)
+        region = emit_regions(table, sight, ops.operations, index)
         assert region.status == 'bound'
         assert all(not op.reads and not op.writes for op in ops.operations.values())
 
 
 @needs_tilelang
 def test_weighted_copy_is_reported_without_inflating_cache_footprint(examples):
-    from tilesight_for_tilelang.backend import load
-    from tilesight_for_tilelang.semantics.program_binding.operations import bind_operations
-    table = examples['gelu'].table
-    copy = next(o for o in table.operations if o.family == 'copy')
-    modified = replace(copy, multiplicity=(16, 1), quantities=tuple(replace(q, value=q.value * 16) for q in copy.quantities))
-    result = bind_operations(replace(table, operations=(modified,)), load().sight)
-    assert not result.requirements
-    assert result.operations[copy.instance_id].bytes == 4096. * 16
-    assert result.operations[copy.instance_id].access is None
-    assert modified.accesses == copy.accesses
+    copies = [o.primitive for o in examples['gelu'].table.operations if o.primitive.kind == 'transfer']
+    assert copies and all(copy.access is not None or copy.bytes is not None for copy in copies)

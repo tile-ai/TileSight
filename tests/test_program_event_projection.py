@@ -1,6 +1,6 @@
 """Ordinary and WS producers share one public event-lowering contract."""
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
-    ProgramTable, Region, Pipeline, Operation, Dependency as D)
+    ProgramTable, Region, Pipeline, Operation, Launch, Dependency as D)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.events import normalize_table_events
 from conftest import needs_tilelang
 
@@ -35,6 +35,16 @@ def test_instantaneous_event_has_no_separate_completion_cost_or_identity():
     normalized = normalize_table_events(table((D('a','done','b','done',1),),True))
     assert len(normalized.operations)==2
     assert normalized.pipelines[0].dependencies==(D('a','done','b','start',1),)
+
+
+def test_instantaneous_start_and_done_targets_canonicalize_before_v2_closure():
+    from dataclasses import replace
+    from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.normalize import normalize_program
+    original = table((D('a','done','b','start',0), D('a','done','b','done',0)), True)
+    original = replace(original, launch=Launch('main', (('blockIdx.x', 1),), 32))
+    closed = normalize_program(original).table
+    assert closed is not None
+    assert closed.pipelines[0].dependencies == (D('a','done','b','start',0),)
 
 
 def test_signed_done_target_survives_normalization_and_serialization():

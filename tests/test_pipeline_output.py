@@ -139,10 +139,8 @@ def test_unprojected_input_keeps_source_ownership_and_blocks_partial_latency():
     from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import ProgramTable, Region
     pending_table = ProgramTable('test', Region('root','deferred'), (), (), requirements=table.requirements)
     sight = NS(analyze=lambda *a, **kw: (_ for _ in ()).throw(AssertionError('partial latency must not run')))
-    with patch('tilesight_for_tilelang.semantics.program_binding.analysis.bind_operations',
-               return_value=NS(operations={}, requirements=(), assumptions=())):
-        result = analyze_table(pending_table, NS(sight=sight), None)
-    assert result.result is None and result.requirements
+    with pytest.raises(TypeError, match='closed AnalyzableProgramTable'):
+        analyze_table(pending_table, NS(sight=sight), None)
 
 
 def test_unprojected_input_rejects_executable_placeholder():

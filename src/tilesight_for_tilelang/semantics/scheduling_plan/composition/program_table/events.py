@@ -22,6 +22,9 @@ def project_completion_events(operations, edges, flips=()):
         # A flip's start and done are one instantaneous event. Other done
         # targets wait at a distinct completion marker, without delaying issue.
         links.append(replace(e, source=source, target=target, target_event='start'))
+    # start/done references to an instantaneous event intentionally collapse
+    # to one public start target.  Canonicalize that projection here; closed
+    # validation still rejects duplicate dependencies supplied in V2 itself.
     return tuple(rows), tuple(dict.fromkeys(links)), tuple(sorted(markers.items()))
 
 

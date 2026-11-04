@@ -14,8 +14,6 @@ def assemble_pipeline_plan(scope_id, relations, region_partition=None):
         rows=tuple(operation for identity,operation in operations.items() if regions[identity]==region)
         dependencies=tuple(dependency for dependency in relations.dependencies
                            if regions[dependency.source]==region)
-        from ..workload.ws_ledger.conversions import converting_stores
-        rows,dependencies,_=converting_stores(rows,dependencies)
         serial=region!='body' and region_partition is not None
         if serial and rows:
             from ..serial_regions import serialize_region

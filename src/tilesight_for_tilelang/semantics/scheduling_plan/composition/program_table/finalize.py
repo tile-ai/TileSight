@@ -54,9 +54,13 @@ def finalize_program(composition, work_rows, operand_rows, launch, *, ledger=(),
                     raise ValueError('reused value lies outside its expression pipeline')
                 edges.append(Dependency(source, 'done', identity, 'start', 0))
         pipelines.append(replace(pipeline, dependencies=tuple(dict.fromkeys(edges))))
-    from .events import normalize_table_events
-    final = normalize_table_events(replace(table, operations=tuple(rows), pipelines=tuple(pipelines), ledger=table.ledger + ledger))
-    detached = ProgramTable.from_payload(final.payload())
+    draft = replace(table, operations=tuple(rows), pipelines=tuple(pipelines), ledger=table.ledger + ledger)
+    detached_draft = ProgramTable.from_payload(draft.payload())
     from .validation import validate_table
-    validate_table(detached)
-    return detached
+    validate_table(detached_draft)
+    from .normalize import normalize_program
+    normalized = normalize_program(detached_draft)
+    if normalized.table is None:
+        return ProgramTable.from_payload(normalized.draft.payload())
+    from .contracts import AnalyzableProgramTable
+    return AnalyzableProgramTable.from_payload(normalized.table.payload())
