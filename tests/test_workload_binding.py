@@ -55,3 +55,63 @@ def test_conditional_full_cta_membership_preserves_per_invocation_logical_work()
     assert not source.issues
     row,=project_instance_work(bound,(InstanceInput('i',source.source_id,(),(1,1),domain),))
     assert row.quantities[0].value==256 and not row.issues
+
+
+def test_partial_non_ws_logical_domain_binds_without_a_ws_role():
+    participants = ParticipantDomain(('threadIdx.x',), Box(((0, 32),)), True, False)
+    axis = NS(execution='parallel_element', extent=NS(value=16))
+    operation = NS(occurrence=(0, 0), loop=None,
+                   context=NS(axes=(axis,), participants=participants), children=())
+    entry = NS(occurrence=(0,), loop=axis,
+               context=NS(axes=(axis,), participants=participants),
+               children=(('body', operation),))
+    fact = OperationFact(SourceRef(('root',)), (0, 0), ('value',), 'ctx', 'actor', 'bound',
+        'scalar', 'add', (LocalWorkQuantity('operation_count', 'operations', 1,
+                                           'exact_numeric', 'scalar_invocation'),))
+    bound = bind_source_work(NS(normalized_root=entry), OperationWorkResult((fact,), None))
+    source, = bound.operations
+    assert source.scalar_count == 16
+    assert source.logical_participants == participants
+    assert not source.issues
+    row, = project_instance_work(bound, (InstanceInput('i', source.source_id, (), (1, 1), participants),))
+    assert row.quantities[0].value == 16
+    assert not row.issues
+
+
+def test_partial_non_ws_logical_domain_rejects_a_different_p1_domain():
+    participants = ParticipantDomain(('threadIdx.x',), Box(((0, 32),)), True, False)
+    axis = NS(execution='parallel_element', extent=NS(value=16))
+    operation = NS(occurrence=(0, 0), loop=None,
+                   context=NS(axes=(axis,), participants=participants), children=())
+    entry = NS(occurrence=(0,), loop=axis,
+               context=NS(axes=(axis,), participants=participants),
+               children=(('body', operation),))
+    fact = OperationFact(SourceRef(('root',)), (0, 0), ('value',), 'ctx', 'actor', 'bound',
+        'scalar', 'add', (LocalWorkQuantity('operation_count', 'operations', 1,
+                                           'exact_numeric', 'scalar_invocation'),))
+    bound = bind_source_work(NS(normalized_root=entry), OperationWorkResult((fact,), None))
+    narrower = ParticipantDomain(('threadIdx.x',), Box(((0, 16),)), True, False)
+    row, = project_instance_work(bound, (InstanceInput('i', bound.operations[0].source_id,
+                                                        (), (1, 1), narrower),))
+    assert row.quantities[0].value is None
+    assert 'logical_instance_participant_mismatch' in row.issues
+
+
+def test_unresolved_source_domain_does_not_claim_an_instance_mismatch():
+    uncertain = ParticipantDomain(('threadIdx.x',), Box(((0, 32),)), False, False)
+    axis = NS(execution='parallel_element', extent=NS(value=16))
+    operation = NS(occurrence=(0, 0), loop=None,
+                   context=NS(axes=(axis,), participants=uncertain), children=())
+    entry = NS(occurrence=(0,), loop=axis,
+               context=NS(axes=(axis,), participants=uncertain),
+               children=(('body', operation),))
+    fact = OperationFact(SourceRef(('root',)), (0, 0), ('value',), 'ctx', 'actor', 'bound',
+        'scalar', 'add', (LocalWorkQuantity('operation_count', 'operations', 1,
+                                           'exact_numeric', 'scalar_invocation'),))
+    bound = bind_source_work(NS(normalized_root=entry), OperationWorkResult((fact,), None))
+    exact = ParticipantDomain(('threadIdx.x',), Box(((0, 32),)), True, False)
+    row, = project_instance_work(bound, (InstanceInput('i', bound.operations[0].source_id,
+                                                        (), (1, 1), exact),))
+    assert row.quantities[0].value is None
+    assert 'logical_participant_membership_unresolved' in row.issues
+    assert 'logical_instance_participant_mismatch' not in row.issues

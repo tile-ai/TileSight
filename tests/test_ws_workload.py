@@ -6,7 +6,7 @@ from conftest import needs_tilelang
 pytestmark = needs_tilelang
 
 
-def prepared(*, narrow=False, inactive=False):
+def prepared(*, narrow=False, inactive=False, common=False):
     from tilelang import tvm
     from tilesight_for_tilelang.semantics.structure import WS_SCOPE_ATTRIBUTE
     from tilesight_for_tilelang.semantics.structure_pass import analyze_structure
@@ -21,8 +21,13 @@ def prepared(*, narrow=False, inactive=False):
     if inactive:
         body = t.IfThenElse(t.const(False, 'bool'), body, None)
     loop = t.For(i, 0, 16, t.ForKind.PARALLEL, body)
-    source = t.AttrStmt(iv, 'thread_extent', 256, t.AttrStmt(tx, WS_SCOPE_ATTRIBUTE, 1,
-        t.IfThenElse(tx < 128, loop, t.Evaluate(tx + 1))))
+    roles = t.IfThenElse(tx < 128, loop, t.Evaluate(tx + 1))
+    if common:
+        j = t.Var('j', 'int32')
+        roles = t.SeqStmt([t.For(j, 0, 16, t.ForKind.PARALLEL,
+            t.BufferStore(a, t.BufferLoad(a, [j]) + 2, [j])), roles])
+    source = t.AttrStmt(iv, 'thread_extent', 256,
+        t.AttrStmt(tx, WS_SCOPE_ATTRIBUTE, 1, roles))
     return select_branches(analyze_structure(source))
 
 
@@ -63,6 +68,15 @@ def test_narrow_inner_threads_keep_local_gap_without_whole_ws_rejection():
     assert any('logical_elements_with_partial_participants' in o.issues for o in logical)
     assert result.ws_scopes[0]['workload_issues']
     assert all('ws_conversion_deferred' not in o.issues for o in result.operations)
+
+
+def test_ws_common_logical_work_does_not_require_a_role_owner():
+    from tilesight_for_tilelang.semantics.workload.projection import evaluate
+    result = workload(prepared(common=True))
+    common = [o for o in result.operations if o.ws_ref and o.role_ref is None
+              and o.scalar_domain == 'logical_elements']
+    assert common
+    assert any(evaluate(o.scalar_count, {}) == 16 and not o.issues for o in common)
 
 
 def test_inactive_sites_do_not_query_and_cannot_be_revived():

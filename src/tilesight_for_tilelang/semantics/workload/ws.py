@@ -3,14 +3,6 @@ from ..structure_pass import walk_structure
 from ..ws_structure.reporting import ws_report
 
 
-def exact_domain(domain):
-    if (domain is None or not domain.exact_membership or not getattr(domain, 'reliable', True)
-            or getattr(domain, 'empty', False) or domain.box is None
-            or any(hi <= lo for lo, hi in domain.box.bounds)):
-        return None
-    return (getattr(domain, 'frame', ()), domain.box.bounds)
-
-
 def ownership(structure):
     scopes = tuple(n.ws for n in walk_structure(structure.normalized_root) if getattr(n, 'ws', None))
     owners = {}
@@ -25,21 +17,6 @@ def ownership(structure):
                 raise ValueError('duplicate WS workload owner')
             owners[ref] = (scope, None)
     return scopes, owners
-
-
-def logical_basis(node, elements, role, nodes):
-    """Whole logical iteration of a role, not a fraction inferred from threads."""
-    actual = exact_domain(node.context.participants)
-    if role is None or actual is None or actual != exact_domain(role.participants):
-        return None
-    for axis in elements:
-        entries = [n for n in nodes if getattr(n, 'loop', None) is axis
-                   and node.occurrence[:len(n.occurrence)] == n.occurrence]
-        if not entries or any(exact_domain(n.context.participants) != actual for n in entries):
-            return None
-    return node.context.participants
-
-
 def scope_reports(scopes, rows):
     result = []
     for scope in scopes:

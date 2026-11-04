@@ -45,7 +45,7 @@ def bind_source_work(structure, local_work):
     from .expression_costs import normalize_expression_costs
     if getattr(structure, 'operation_sites', ()):
         local_work = normalize_expression_costs(structure, local_work)
-    from .ws import ownership, logical_basis, scope_reports
+    from .ws import ownership, scope_reports
     nodes = tuple(walk_structure(structure.normalized_root))
     by_ref = {n.occurrence: n for n in nodes}
     scopes, owners = ownership(structure)
@@ -65,9 +65,11 @@ def bind_source_work(structure, local_work):
         has_scalar = any(q.basis == 'scalar_invocation' for q in work.quantities)
         basis = None
         if has_scalar and elements and context.participants is not None and not context.participants.all_threads and not inactive:
-            basis = logical_basis(node, elements, role, nodes)
+            from .counting_domains import resolve_logical_counting_domain
+            resolution = resolve_logical_counting_domain(node, elements, nodes)
+            basis = resolution.domain
             if basis is None:
-                issues.append('logical_elements_with_partial_participants')
+                issues.extend((*resolution.issues, 'logical_elements_with_partial_participants'))
                 scalar = None
         if inactive:
             scalar = 0

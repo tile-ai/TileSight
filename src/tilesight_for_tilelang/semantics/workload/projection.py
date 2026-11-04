@@ -48,10 +48,19 @@ def project_quantities(source, instance):
         if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
             formula = product(q.formula, physical_count(instance.participants))
         elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
-            from .ws import exact_domain
-            basis = exact_domain(source.logical_participants)
-            if basis is None or basis != exact_domain(instance.participants):
+            from .counting_domains import participant_domain_key
+            source_resolution_failed = any(issue in source.issues for issue in (
+                'logical_participant_membership_unresolved',
+                'logical_loop_entry_missing',
+                'logical_loop_participant_mismatch'))
+            basis = participant_domain_key(source.logical_participants)
+            instance_basis = participant_domain_key(instance.participants)
+            if source_resolution_failed:
                 formula = None
+            elif basis is None or basis != instance_basis:
+                formula = None
+                issues.append('logical_instance_participant_membership_unresolved' if instance_basis is None else
+                              'logical_instance_participant_mismatch')
                 issues.append('logical_elements_with_partial_participants')
         local = evaluate(formula, dict(instance.bindings))
         value = float(local * weight) if local is not None and weight is not None else None
