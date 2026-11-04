@@ -41,6 +41,13 @@ class RelationDisposition:
 
 
 @dataclass(frozen=True)
+class ParticipantRecord:
+    instance_id: str
+    domain: object = field(repr=False, compare=False)
+    source: str = 'p3_b'
+
+
+@dataclass(frozen=True)
 class CompositionPlan:
     layout: object = field(repr=False, compare=False)
     analysis: object = field(repr=False, compare=False)
@@ -48,6 +55,7 @@ class CompositionPlan:
     segments: object
     placements: object
     relations: tuple
+    participants: tuple[ParticipantRecord, ...] = ()
     inactive_items: tuple = ()  # (chain, item, position, instances); no execution fence
     diagnostics: tuple = ()
     target_requirements: tuple = ()

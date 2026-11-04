@@ -1,6 +1,7 @@
 """Preserve done-target constraints in the public start-target-only API."""
 from dataclasses import replace
 from .contracts import Operation, Dependency
+from ....model_facts import ParticipantCountFact
 
 
 def project_completion_events(operations, edges, flips=()):
@@ -14,7 +15,9 @@ def project_completion_events(operations, edges, flips=()):
         marker = markers[op.instance_id]
         rows.append(Operation(marker, op.source_id, op.actor, 'synchronization',
             'completion_endpoint', 'int32', disposition='control_endpoint',
-            attributes=(('completes', op.instance_id),)))
+            attributes=(('completes', op.instance_id),),
+            participant_count=ParticipantCountFact('not_applicable', None,
+                                                    source='synthetic_completion')))
         links.append(Dependency(op.instance_id, 'done', marker, 'start', 0))
     for e in edges:
         source = markers.get(e.source,e.source) if e.source_event=='done' else e.source

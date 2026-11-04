@@ -80,21 +80,22 @@ def participant_domain(node):
         value = predicate.value
         definite &= value is not None and (integer(value) == 1 or
             type(value) not in (int, bool) and context.analyzer.can_prove(value))
-    ws = node.context.ws_scope is not None
-    membership = definite
-    if ws:
-        from .participation_predicates import thread_terms
-        spatial = thread_terms((p.value for p in node.context.predicates), node.context.axes)
-        proven = lambda value: value is not None and (integer(value) == 1 or
-            type(value) not in (int, bool) and context.analyzer.can_prove(value))
-        membership = reliable and all(proven(p) for p in spatial)
+    # Physical membership is controlled only by predicates containing a thread
+    # axis.  Logical-element and value predicates still affect ``definite``
+    # execution, but must not turn an all-thread operation into an inexact
+    # participant envelope (for example AvgPool boundary checks).
+    from .participation_predicates import thread_terms
+    spatial = thread_terms((p.value for p in node.context.predicates), node.context.axes)
+    proven = lambda value: value is not None and (integer(value) == 1 or
+        type(value) not in (int, bool) and context.analyzer.can_prove(value))
+    membership = reliable and all(proven(p) for p in spatial)
     if not membership and not node.context.empty:
         reasons.append('participant_predicate_unresolved')
     return ParticipantDomain(frame, Box(tuple(bounds)), bool(definite), bool(full and definite),
         reliable=reliable, reasons=() if membership else tuple(dict.fromkeys(reasons)),
         conditions=conditions, empty=node.context.empty,
-        membership_definite=bool(membership) if ws else None,
-        membership_full_cta=bool(full and membership) if ws else None)
+        membership_definite=bool(membership),
+        membership_full_cta=bool(full and membership))
 
 
 def specialize_participants(node, bindings):
@@ -105,9 +106,8 @@ def specialize_participants(node, bindings):
     from .participation_predicates import thread_terms
     t = tvm.tirx
     original = participant_domain(node)
-    ws = node.context.ws_scope is not None
-    membership_fields = lambda exact, full: (dict(membership_definite=exact, membership_full_cta=full)
-                                             if ws else {})
+    membership_fields = lambda exact, full: dict(
+        membership_definite=exact, membership_full_cta=full)
     actual = {b.variable: t.IntImm(str(b.variable.dtype), b.actual_value)
               for b in bindings if b.actual_value is not None}
     if not actual or not original.reliable or original.empty or not node.context.predicates:
@@ -128,21 +128,23 @@ def specialize_participants(node, bindings):
         value = predicate.value
         if isinstance(value, t.PrimExpr):
             value = t.stmt_functor.substitute(value, actual)
-            if ws:
-                value = context.analyzer.simplify(value)
-        if ws and integer(value) == 0:
+            value = context.analyzer.simplify(value)
+        # A predicate that becomes false after binding this concrete loop
+        # instance means that the occurrence does not execute.  This is an
+        # activation fact, not an estimate of its physical participant subset,
+        # and therefore applies to ordinary and WS paths alike.
+        if integer(value) == 0:
             bounds = original.box.bounds
             return replace(original, box=Box(((bounds[0][0], bounds[0][0]), *bounds[1:])),
                            definite=True, full_cta=False, empty=True, reasons=(),
                            membership_definite=True, membership_full_cta=False)
-        if ws:
-            predicates.append(replace(predicate, value=value))
-            terms = thread_terms((value,), node.context.axes)
-            if not terms:
-                continue
-            value = terms[0]
-            for term in terms[1:]:
-                value = t.And(value, term)
+        predicates.append(replace(predicate, value=value))
+        terms = thread_terms((value,), node.context.axes)
+        if not terms:
+            continue
+        value = terms[0]
+        for term in terms[1:]:
+            value = t.And(value, term)
         result = partition(domain, value)
         if not result.complete:
             return replace(original, **membership_fields(False, False), reasons=tuple(dict.fromkeys((*original.reasons,
@@ -156,8 +158,6 @@ def specialize_participants(node, bindings):
             return replace(original, definite=False, full_cta=False, **membership_fields(False, False),
                            reasons=(*original.reasons, 'instance_participant_union_not_projected'))
         domain = result.domains[0]
-        if not ws:
-            predicates.append(replace(predicate, value=value))
     context = replace(node.context, expressions=snapshot_expressions(domain.expression_context),
                       predicates=tuple(predicates), participation_reasons=(), participants=None)
     return participant_domain(replace(node, context=context))

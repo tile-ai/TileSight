@@ -1,0 +1,129 @@
+from dataclasses import replace
+import pytest
+
+from tilesight_for_tilelang.semantics.model_facts import (
+    Access, Launch, Operation, Pipeline, Quantity, ParticipantCountFact)
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.operation_graph import (
+    normalize_operation_graph)
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
+    ProgramTable, Region, ScalarComputeSpec)
+from tilesight_for_tilelang.semantics.scheduling_plan.composition.tile_work_binding import (
+    bind_tile_work, close_program, tile_work_binding_report)
+
+
+def draft(*operations, trip_count=16):
+    ids = tuple(row.instance_id for row in operations)
+    pipeline = Pipeline('body', ids, ())
+    root = Region('loop:k', 'loop', (Region('body', 'pipeline', pipeline='body'),),
+                  trip_count=trip_count, coordinate_ref='loop:k')
+    return ProgramTable('unit', root, (pipeline,), tuple(operations),
+                        Launch('main', (('blockIdx.x', 1),), 32))
+
+
+def scalar(identity='add', value=7., *, attributes=()):
+    return Operation(identity, 'source:' + identity, 'actor', 'scalar', 'add', 'float32',
+        (Quantity('operation_count', 'operations', value, 'scalar_invocation'),),
+        attributes=attributes)
+
+
+def test_structural_loop_does_not_rescale_projected_quantity():
+    prepared, _ = normalize_operation_graph(draft(scalar(), trip_count=16))
+    result = bind_tile_work(prepared)
+    primitive, = result.operations
+    assert isinstance(primitive.primitive, ScalarComputeSpec)
+    assert primitive.primitive.count == 7.
+    assert result.ledger[0].scale == 1.
+
+
+def test_ws_averaged_scalar_basis_is_not_rescaled():
+    operation = scalar('average', 2.5, attributes=(('ws_average', 'representative_task_mean'),))
+    prepared, _ = normalize_operation_graph(draft(operation, trip_count=64))
+    result = bind_tile_work(prepared)
+    assert result.operations[0].primitive.count == 2.5
+    assert result.operations[0].actor == 'actor'
+
+
+def test_missing_physical_quantity_uses_detached_p3_participant_count_once():
+    quantity = Quantity('operation_count', 'operations', None, 'scalar_invocation',
+        local_value=2., counting_kind='physical_threads', instance_weight=(3, 2))
+    operation = Operation('subset', 'source', 'actor', 'scalar', 'add', 'float32',
+        (quantity,), participant_count=ParticipantCountFact(
+            'exact_subset', 16, ('threadIdx.x',), ((0, 16),)))
+    prepared, _ = normalize_operation_graph(draft(operation))
+    result = bind_tile_work(prepared)
+    assert result.operations[0].primitive.count == 48.
+    assert ('subset', 'tile_count_from_p3_participants:exact_subset') in result.assumptions
+
+
+def test_logical_quantity_does_not_multiply_physical_participants():
+    quantity = Quantity('operation_count', 'operations', None, 'scalar_invocation',
+        local_value=2., counting_kind='logical_elements', domain_count=5.,
+        instance_weight=(1, 1))
+    operation = Operation('logical', 'source', 'actor', 'scalar', 'add', 'float32',
+        (quantity,), participant_count=ParticipantCountFact(
+            'all_threads', 256, ('threadIdx.x',), ((0, 256),)))
+    table = draft(operation)
+    roundtrip = type(table).from_payload(table.payload())
+    assert roundtrip.operations[0].participant_count == operation.participant_count
+    assert roundtrip.operations[0].quantities[0].instance_weight == (1, 1)
+    prepared, _ = normalize_operation_graph(roundtrip)
+    result = bind_tile_work(prepared)
+    assert result.operations[0].primitive.count == 10.
+    assert ('logical', 'tile_count_from_workload_logical_domain') in result.assumptions
+
+
+def test_binding_exactly_partitions_unregistered_operation():
+    unknown = Operation('unknown', 'source', 'actor', 'rng', 'sample', 'float32')
+    prepared, _ = normalize_operation_graph(draft(scalar(), unknown))
+    result = bind_tile_work(prepared)
+    assert [row.instance_id for row in result.operations] == ['add']
+    requirement, = result.requirements
+    assert requirement.instance_id == 'unknown'
+    assert requirement.code == 'primitive_rule_unavailable:rng'
+    report = tile_work_binding_report(result)
+    assert report['execution_status'] == 'completed_with_requirements'
+    closed = close_program(prepared, result)
+    assert closed.schema == 'tilesight-program-table/v1'
+    assert {row.instance_id for row in closed.operations} == {'add', 'unknown'}
+
+
+def test_copy_decomposition_is_final_before_tile_work_binding():
+    copy = Operation('copy', 'source', 'actor', 'copy', 'copy', 'float32',
+        (Quantity('declared_read_bytes', 'bytes', 64., 'tile'),
+         Quantity('declared_write_bytes', 'bytes', 32., 'tile')),
+        (Access('R', 'register', 'read', 'float32', (16,), ('0',), (16,), element_bytes=4.),
+         Access('S', 'smem', 'write', 'float16', (16,), ('0',), (16,), element_bytes=2.)))
+    prepared, graph = normalize_operation_graph(draft(copy))
+    assert {row.instance_id for row in graph.operations} == {'copy:cast', 'copy'}
+    result = bind_tile_work(prepared)
+    assert {row.instance_id for row in result.operations} == {'copy:cast', 'copy'}
+    edge, = prepared.pipelines[0].dependencies
+    assert (edge.source, edge.target) == ('copy:cast', 'copy')
+
+
+def test_reuse_dependency_exists_before_tile_work_binding():
+    source = scalar('source')
+    reuse = scalar('reuse', 0., attributes=(('reuse_instance', 'source'),
+                                            ('reuse_source', 'source-op')))
+    prepared, _ = normalize_operation_graph(draft(source, reuse))
+    edge, = prepared.pipelines[0].dependencies
+    assert (edge.source, edge.source_event, edge.target, edge.target_event) == (
+        'source', 'done', 'reuse', 'start')
+    result = bind_tile_work(prepared)
+    assert {row.instance_id for row in result.operations} == {'source', 'reuse'}
+
+
+def test_binding_is_tied_to_exact_normalized_draft():
+    left, _ = normalize_operation_graph(draft(scalar()))
+    right, _ = normalize_operation_graph(draft(replace(scalar(), actor='different-actor')))
+    binding = bind_tile_work(left)
+    with pytest.raises(ValueError, match='different normalized draft'):
+        close_program(right, binding)
+
+
+def test_binding_rejects_identity_drift_even_with_matching_digest_claim():
+    prepared, _ = normalize_operation_graph(draft(scalar()))
+    binding = bind_tile_work(prepared)
+    malformed = replace(binding, operations=(replace(binding.operations[0], actor='different-actor'),))
+    with pytest.raises(ValueError, match='identity differs'):
+        close_program(prepared, malformed)

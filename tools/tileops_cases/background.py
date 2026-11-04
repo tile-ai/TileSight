@@ -41,7 +41,9 @@ def provenance(args):
             'stop_after': getattr(args, 'stop_after', None),
             'model_route': getattr(args, 'model_route', 'legacy'),
             'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if getattr(args, 'stop_after', None) in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None,
-            'case_selection': args.case or 'all', 'gpu_visible': False}
+            'case_selection': args.case or 'all',
+            'include_deferred_persistent': bool(getattr(args, 'include_deferred_persistent', False)),
+            'gpu_visible': False}
 
 
 def worker(args):
@@ -74,6 +76,8 @@ def start(args):
     if getattr(args, 'pipeline_inner_loop_mode', None):
         command += ['--pipeline-inner-loop-mode', args.pipeline_inner_loop_mode]
     command += ['--model-route', getattr(args, 'model_route', 'legacy')]
+    if getattr(args, 'include_deferred_persistent', False):
+        command += ['--include-deferred-persistent']
     for case in args.case or ():
         command += ['--case', case]
     env = {**os.environ, 'CUDA_VISIBLE_DEVICES': '',
@@ -98,6 +102,7 @@ def main(argv=None):
     parser.add_argument('mode', choices=('start', 'status', '_worker'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--case', action='append')
+    parser.add_argument('--include-deferred-persistent', action='store_true')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--timeout', type=float, default=900)
     parser.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'))

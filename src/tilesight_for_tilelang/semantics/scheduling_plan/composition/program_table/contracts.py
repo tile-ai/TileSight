@@ -7,7 +7,8 @@ from dataclasses import dataclass, fields, is_dataclass
 import hashlib
 import json
 
-from ....model_facts import Quantity, Access, Operation, Launch, Pipeline, Dependency
+from ....model_facts import (Quantity, Access, Operation, Launch, Pipeline,
+                             Dependency, ParticipantCountFact)
 
 
 def _plain(value, path='table'):
@@ -85,10 +86,15 @@ class ProgramTable:
             raise ValueError('unsupported draft program table schema')
         operations = []
         for row in payload['operations']:
-            operations.append(Operation(**{**{k: _tuples(v) for k, v in row.items()},
-                'quantities': tuple(Quantity(**q) for q in row['quantities']),
+            participant = row.get('participant_count')
+            operations.append(Operation(**{**{k: _tuples(v) for k, v in row.items()
+                                               if k != 'participant_count'},
+                'quantities': tuple(Quantity(**{k: _tuples(v) for k, v in q.items()})
+                                    for q in row['quantities']),
                 'accesses': tuple(Access(**{k: _tuples(v) for k, v in a.items()})
-                                  for a in row['accesses'])}))
+                                  for a in row['accesses']),
+                'participant_count': (ParticipantCountFact(**{k: _tuples(v) for k, v in participant.items()})
+                                      if participant is not None else None)}))
         return cls(payload['input_identity'], _region(payload['root']), _pipelines(payload['pipelines']),
                    tuple(operations), _launch(payload['launch']), _tuples(payload['requirements']),
                    _tuples(payload['ledger']), _tuples(payload.get('assumptions', ())))

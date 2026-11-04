@@ -120,6 +120,22 @@ def test_unresolved_membership_is_not_claimed_exact(case):
         assert all(d.box is not None and d.box.bounds == ((0, 256),) for _, d in rows)
 
 
+def test_loop_value_predicate_does_not_narrow_physical_membership():
+    from tilelang import tvm
+    t = tvm.tirx
+    tx, k = (t.Var(n, 'int32') for n in ('tx', 'k'))
+    out = t.decl_buffer((1,), 'int32', scope='local', name='out')
+    body = t.IfThenElse(k < 4, t.BufferStore(out, 1, [0]), None)
+    body = t.For(k, 0, 8, t.ForKind.SERIAL, body,
+                 annotations={'tl_pipelined_num_stages': 2})
+    ix = t.IterVar(tvm.ir.Range(0, 256), tx, t.IterVar.ThreadIndex, 'threadIdx.x')
+    selected = select_branches(analyze_structure(t.AttrStmt(ix, 'thread_extent', 256, body)))
+    stores = [n for n in walk_structure(selected.normalized_root)
+              if n.syntax is not None and n.syntax.kind == 'store']
+    assert stores
+    assert all(participant_domain(n).all_threads for n in stores)
+
+
 @pytest.mark.parametrize('case', ['modulo', 'stride_intersection', 'union', 'multi_axis'])
 def test_partitioned_work_remains_per_invocation(case):
     from tilesight_for_tilelang.semantics.workload import extract_operation_work

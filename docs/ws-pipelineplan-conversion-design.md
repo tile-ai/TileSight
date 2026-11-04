@@ -402,6 +402,15 @@ persistent workload-average side path performs task/round substitution and
 count aggregation whose cost grows with the represented loop population.  It
 must not be treated as the confirmed root cause until stage timing separates:
 
+For the current full-catalog latency milestone, these four persistent cases are
+explicitly deferred.  General catalog scans must exclude them from the
+completion and latency-coverage denominators; an intentional skip is not a
+semantic failure or a missing-latency result.  Finish and account for the full
+non-WS catalog first, then run these cases in a separate persistent-WS audit.
+The separate audit retains the same semantic contracts and diagnostics below;
+this policy changes only scheduling and acceptance accounting, not analysis
+semantics.
+
 1. persistent recognition and exact-task normalization;
 2. per-operation invocation-count/average construction;
 3. ordinary WS P2 protocol solving;

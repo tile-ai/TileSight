@@ -52,6 +52,30 @@ def test_scan_forwards_explicit_staged_route(tmp_path, monkeypatch):
     assert report['summary']['staged']['scope_kinds'] == {'non_ws': 1}
 
 
+def test_full_scan_defers_persistent_cases_but_explicit_audit_can_run_them(tmp_path, monkeypatch):
+    deferred = next(iter(run.DEFERRED_PERSISTENT_CASES))
+    cases = [{'id': name, 'op': 'SampleOp', 'kernel': {'symbol': name}}
+             for name in ('ordinary', deferred)]
+    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))
+    observed = []
+    monkeypatch.setattr(run, 'run_isolated', lambda case_id, *unused: (
+        observed.append(case_id) or {'case_id': case_id, 'status': 'complete', 'estimate_us': 1.0,
+                                     'source_coverage': {'source_semantics_complete': True}}))
+
+    assert run.coverage(args(tmp_path / 'full')) == 0
+    report = json.loads((tmp_path / 'full/coverage.json').read_text())
+    assert observed == ['ordinary']
+    assert report['catalog_cases'] == 2
+    assert report['total_cases'] == 1
+    assert report['deferred_cases'] == [deferred]
+
+    observed.clear()
+    focused = args(tmp_path / 'focused')
+    focused.case = [deferred]
+    assert run.coverage(focused) == 0
+    assert observed == [deferred]
+
+
 def test_staged_summary_attributes_partial_to_requirements():
     result = run.coverage_summary([
         {'status': 'partial', 'stage': 'done', 'model_route': 'staged',

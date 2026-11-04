@@ -21,6 +21,11 @@ def test_nested_loops_headers_and_all_edges_accounted_for():
     root=node('root','sequence',(('0',node('prefix',ops=('p',))),('1',outer),('2',node('suffix',ops=('s',)))))
     b=solve(root,[op(x) for x in ('p','jh','a','kh','b','s')],(inner,))
     result=assemble_chains(b.layout,b)
+    assert {record.instance_id for record in result.participants} == {
+        instance.instance_id for instance in result.layout.pipeline_output.execution.instances
+    }
+    assert {record.instance_id: record.source for record in result.participants}['inside'] == \
+        'p1_frozen_fallback'
     assert tuple(r.edge for r in result.relations)==b.dependencies
     assert set(result.placements)==set(b.consumed_instances)|set(b.boundaries)
     assert {i for s in result.segments.values() for i in s.instance_ids}==set(b.consumed_instances)

@@ -16,6 +16,7 @@ class StagedProfile:
     ws_count_report: dict = field(default_factory=dict)
     ws_projection_report: tuple = ()
     pipeline_output_report: dict = field(default_factory=dict)
+    tile_work_report: dict = field(default_factory=dict)
     failure: dict | None = None
     backend_revision: str | None = None
 
@@ -30,6 +31,7 @@ class StagedProfile:
             'ws_task_counts': self.ws_count_report,
             'ws_projection': self.ws_projection_report,
             'pipeline_output': self.pipeline_output_report,
+            'tile_work_binding': self.tile_work_report,
             'program_table': self.table.payload() if self.table else None,
             'table_digest': self.table.digest if self.table else None,
             'consumed_table_digest': self.binding.table_digest if self.binding else None,
@@ -70,7 +72,7 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
     from .semantics.scheduling_plan.composition import reduce_regions
     from .semantics.scheduling_plan.composition.chains import analyze_chains
     from .semantics.scheduling_plan.composition.assembly import assemble_chains
-    from .semantics.scheduling_plan.composition.program_table.finalize import finalize_program
+    from .semantics.scheduling_plan.composition.program_table.finalize import build_program_draft
     from .semantics.program_binding.analysis import analyze_table
     from . import backend
     profile = StagedProfile()
@@ -125,8 +127,15 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
                 ('input_issues', issues), ('input_bindings', records), ('structure_issues', structure.issues),
                 ('branch_selections', selected.selections), ('P1_branch_selections', p1.selected.selections),
                 ('workload_inherited_issues', work.inherited_issues), ('launch_source', captured.device)))
-        profile.table = run('program-table', lambda: finalize_program(c, projected_work, operands, launch,
+        draft = run('program-draft', lambda: build_program_draft(c, projected_work, operands, launch,
             ledger=ledger, launch_issues=launch_issues))
+        from .semantics.scheduling_plan.composition.operation_graph import normalize_operation_graph
+        prepared, _ = run('operation-graph-normalization', lambda: normalize_operation_graph(draft))
+        from .semantics.scheduling_plan.composition.tile_work_binding import (
+            bind_tile_work, close_program, tile_work_binding_report)
+        tile_work = run('tile-work-binding', lambda: bind_tile_work(prepared))
+        profile.tile_work_report = tile_work_binding_report(tile_work)
+        profile.table = run('program-table', lambda: close_program(prepared, tile_work))
         if not table_only:
             from .semantics.scheduling_plan.composition.program_table.contracts import AnalyzableProgramTable
             if isinstance(profile.table, AnalyzableProgramTable):

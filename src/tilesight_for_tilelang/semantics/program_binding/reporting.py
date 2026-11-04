@@ -64,6 +64,15 @@ def write_staged_bundle(profile, directory):
         page += dump([dict(scope_id=s['scope_id'], status=s['status'], rows=len(s['rows']),
                            sources=len(s['sources']), issues=s['issues']) for s in ws_work['scopes']])
     page += '<h2>Instance projection</h2>' + dump(payload['instance_projection'])
+    if payload.get('tile_work_binding'):
+        tile_work = payload['tile_work_binding']
+        (target / 'tile-work-binding.json').write_text(
+            json.dumps(tile_work, indent=2, allow_nan=False), encoding='utf-8')
+        page += '<h2>Post-P3 tile-work binding</h2><p><a href="tile-work-binding.json">Closed primitive side table and requirements</a></p>'
+        page += dump(dict(status=tile_work['execution_status'],
+                          operations=len(tile_work['operations']),
+                          requirements=tile_work['requirements'],
+                          assumptions=tile_work['assumptions']))
     if payload.get('ws_projection'):
         (target / 'ws-projection.json').write_text(json.dumps(payload['ws_projection'], indent=2, allow_nan=False), encoding='utf-8')
         page += '<h2>WS execution projection</h2><p><a href="ws-projection.json">Event mapping, workload allocation and completion endpoints</a></p>'

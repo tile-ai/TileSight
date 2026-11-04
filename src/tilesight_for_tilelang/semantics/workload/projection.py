@@ -45,6 +45,13 @@ def project_quantities(source, instance):
         issues.append('instance_weight_unresolved')
     quantities = []
     for q, formula in zip(source.fact.quantities, source.formulas):
+        local_value = evaluate(q.formula, dict(instance.bindings))
+        counting_kind = ('collective' if q.basis == 'collective_invocation' else
+                         source.scalar_domain if q.basis == 'scalar_invocation' else
+                         'unresolved')
+        domain_count = (evaluate(source.scalar_count, dict(instance.bindings))
+                        if counting_kind == 'logical_elements' else
+                        1 if counting_kind == 'collective' else None)
         if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
             formula = product(q.formula, physical_count(instance.participants))
         elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
@@ -57,8 +64,10 @@ def project_quantities(source, instance):
             instance_basis = participant_domain_key(instance.participants)
             if source_resolution_failed:
                 formula = None
+                counting_kind = 'unresolved'
             elif basis is None or basis != instance_basis:
                 formula = None
+                counting_kind = 'unresolved'
                 issues.append('logical_instance_participant_membership_unresolved' if instance_basis is None else
                               'logical_instance_participant_mismatch')
                 issues.append('logical_elements_with_partial_participants')
@@ -67,7 +76,11 @@ def project_quantities(source, instance):
         if value is None:
             issues.append('numeric_quantity_unresolved:' + q.metric)
         quantities.append(Quantity(q.metric, q.unit, value, q.basis,
-            storage(q.memory_scope) if q.memory_scope else None, q.buffer_ref))
+            storage(q.memory_scope) if q.memory_scope else None, q.buffer_ref,
+            float(local_value) if type(local_value) in (int, float) else None,
+            counting_kind,
+            float(domain_count) if type(domain_count) in (int, float) else None,
+            instance.weight))
     return tuple(quantities), tuple(dict.fromkeys(issues))
 
 

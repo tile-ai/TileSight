@@ -16,6 +16,24 @@ class Quantity:
     basis: str
     storage: str | None = None
     buffer: str | None = None
+    # Detached inputs for the post-P3 tile aggregation fallback.  ``value`` is
+    # still authoritative whenever it is closed; these fields never authorize
+    # a second scaling of an already closed quantity.
+    local_value: float | None = None
+    counting_kind: str = 'already_closed'
+    domain_count: float | None = None
+    instance_weight: tuple | None = None
+
+
+@dataclass(frozen=True)
+class ParticipantCountFact:
+    """P3-normalized physical membership; contains no compiler expression."""
+    status: str
+    count: int | None
+    frame: tuple = ()
+    bounds: tuple = ()
+    reasons: tuple = ()
+    source: str = 'p3'
 
 
 @dataclass(frozen=True)
@@ -51,6 +69,7 @@ class Operation:
     attributes: tuple = ()
     disposition: str = 'costed'
     issues: tuple = ()
+    participant_count: ParticipantCountFact | None = None
 
 
 @dataclass(frozen=True)

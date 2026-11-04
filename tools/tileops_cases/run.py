@@ -28,6 +28,16 @@ from .core import ROOT, build_source, identity, load_suite, profile_case, profil
 
 REPO = ROOT.parents[1]
 
+# These persistent-WS cases remain available for explicit, focused audits, but
+# are intentionally outside the current full-catalog latency milestone.  Keep
+# this list synchronized with docs/ws-pipelineplan-conversion-design.md.
+DEFERRED_PERSISTENT_CASES = frozenset({
+    'attention-dense-fp8-s8192',
+    'moe-grouped-gemm-tight',
+    'unmapped-gqa-ws-persistent-causal-8192',
+    'unmapped-gqa-ws-persistent-noncausal-8192',
+})
+
 
 def write_json(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -165,7 +175,7 @@ def model_worker(args) -> int:
             operation_findings = tuple(
                 (operation.instance_id, issue)
                 for operation in (profile.table.operations if profile.table else ())
-                for issue in operation.issues)
+                for issue in getattr(operation, 'issues', ()))
             source_findings = tuple((profile.work_report or {}).get('inherited_issues') or ())
             ws_projection = tuple(payload.get('ws_projection') or ())
             ws_projection_complete = payload.get('passes', {}).get('WS-projection', {}).get('execution_status') == 'completed'
@@ -427,7 +437,12 @@ def coverage_summary(results, stop_after=None):
 
 def coverage(args) -> int:
     suite, _snapshot = load_suite()
-    cases = [c for c in suite["cases"] if not args.case or c["id"] in args.case]
+    explicit = set(args.case or ())
+    include_deferred = bool(getattr(args, 'include_deferred_persistent', False))
+    deferred = (set() if explicit or include_deferred else
+                {c['id'] for c in suite['cases'] if c['id'] in DEFERRED_PERSISTENT_CASES})
+    cases = [c for c in suite["cases"]
+             if (not explicit or c["id"] in explicit) and c['id'] not in deferred]
     unknown = set(args.case or ()) - {c['id'] for c in cases}
     if unknown or not cases:
         raise ValueError('unknown or empty case selection: %s' % sorted(unknown))
@@ -439,6 +454,7 @@ def coverage(args) -> int:
         ordered = sorted(results, key=lambda r: r['case_id'])
         write_json(args.output / 'coverage.json', {
             'state': state, 'total_cases': len(cases), 'elapsed_seconds': round(time.time() - started, 2),
+            'catalog_cases': len(suite['cases']), 'deferred_cases': sorted(deferred),
             'analysis_scope': stop_after or 'model',
             'model_route': getattr(args, 'model_route', 'legacy'),
             'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None,
@@ -593,6 +609,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("mode", choices=("list", "check", "model", "coverage", "_model"))
     parser.add_argument("--case", action="append", help="case id (repeatable for coverage)")
+    parser.add_argument('--include-deferred-persistent', action='store_true',
+                        help='include persistent-WS cases deferred by the current full-catalog milestone')
     parser.add_argument("--output", type=Path)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)

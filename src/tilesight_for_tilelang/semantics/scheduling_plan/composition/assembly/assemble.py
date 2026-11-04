@@ -5,7 +5,8 @@ from types import MappingProxyType
 from ..reduction import validate_reduction
 from ..reduction_contracts import ReductionPlan
 from ..chains.contracts import ChainAnalysis
-from .contracts import Region, Segment, Placement, RelationDisposition, CompositionPlan
+from .contracts import (Region, Segment, Placement, RelationDisposition,
+                        ParticipantRecord, CompositionPlan)
 
 
 def assemble_chains(layout, analysis):
@@ -104,6 +105,19 @@ def assemble_chains(layout, analysis):
         if disposition == 'cross_region':
             requirements.append((edge.source, edge.target, 'cross_region_target_constraint_pending'))
     segments = {ref: replace(s, dependencies=tuple(local[ref])) for ref, s in segments.items()}
+    projected_domains = {o.endpoint.endpoint_id:o.domain for o in analysis.operations}
+    instance_domains = {i.instance_id:i.participants
+                        for i in layout.pipeline_output.execution.instances}
+    # Export the complete frozen instance inventory.  ProgramDraft selects its
+    # retained ordinary subset after P2 has replaced loop bodies with periodic
+    # event identities; restricting this table to dependency endpoints would
+    # lose pure expression/value operations that P3-C still places.
+    retained_ids = set(instance_domains)
+    participant_records = tuple(ParticipantRecord(identity,
+        projected_domains.get(identity, instance_domains.get(identity)),
+        'p3_b' if identity in projected_domains else 'p1_frozen_fallback')
+        for identity in sorted(retained_ids))
     return CompositionPlan(layout, analysis, root, MappingProxyType(segments),
-        MappingProxyType(placements), tuple(dispositions), inactive_items=tuple(inactive),
+        MappingProxyType(placements), tuple(dispositions), participant_records,
+        inactive_items=tuple(inactive),
         target_requirements=tuple(requirements))
