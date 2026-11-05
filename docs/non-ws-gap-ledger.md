@@ -136,6 +136,35 @@ persistent-WS workload-average scalability problem documented in
 instead of materialized task/round instances.  Until then, retain the symbolic
 formula and `global_transfer_bytes_unresolved` requirement.
 
+Corrected scope (2026-11-05, supersedes the earlier grouping of TopK/MoE
+conditional activation with persistent averaging): distinguish loop trip
+counts/operation sizes from branch predicates. Trip counts or operation sizes
+depending on an enclosing iteration use workload averaging. For a branch
+predicate depending on a loop coordinate, select a representative path by
+evaluating that predicate at the loop's first executed iteration; do not
+average branch activation over all iterations. This is a fixed-scenario
+approximation, not an exact model of iteration-varying control flow.
+This representative-first-iteration branch policy applies only outside WS.
+Do not apply it to any branch inside a WS scope; WS conditions remain under
+the existing WS preparation/protocol rules.
+
+For TopK's `tx < 256 - (1 << i)` with `i` starting at zero, representative
+evaluation gives `tx < 255`. Preserve the thread coordinate and obtain the
+corresponding participant subset rather than treating all threads as true.
+For MoE's `e_start + b < e_end` with `b` starting at zero, evaluate
+`e_start < e_end`; the boundary values are parameters entering this loop.
+Substitution alone does not resolve unknown parameter values or prove the
+predicate true. Preserve those unresolved facts for the existing scenario
+policy instead of claiming an exact result.
+
+This representative substitution is local to predicate selection: it does not
+replace the symbolic loop axis in addresses or cross-round dependency analysis.
+Use the actual loop entry value, not an unconditional numeric zero; an empty
+loop has no representative iteration. Record the representative predicate,
+chosen path/participant domain and approximation in reports. Implementation
+remains pending; this decision does not change established WS slot/barrier
+protocol handling or authorize a broad structural-pass refactor.
+
 `copy_conversion_needs_explicit_endpoint_mapping` contains 44 requirements and
 44 unique source copies across 24 cases; it is not inflated by instance
 projection.  All are numeric converting copies from `float32` to `float16` or
@@ -184,3 +213,133 @@ gather kernels.
    conversions separately.
 5. Inspect periodic resource-ordering witnesses separately; do not weaken
    dependencies to obtain a schedule.
+
+## Agreed follow-up: non-WS participant-guarded fixed loops
+
+Decision (2026-11-05, not yet implemented): fix the topology in Structure,
+before thread-domain partitioning duplicates a loop into multiple variants.
+For an ordinary, non-WS loop with a common known iteration domain inside a
+partial-thread guard, move the participant guard into the loop body:
+
+```python
+# Before
+if tx % 32 == 0:
+    for k in range(2):
+        store(k)
+
+# After
+for k in range(2):
+    if tx % 32 == 0:
+        store(k)
+```
+
+The MoE fused-topk tail is this pattern: the 16 lane-zero participants should
+share one loop topology. The body retains the original participant domains,
+operation source identities and actor bindings. P1/P2 then analyze one loop;
+P3 consumes its normal loop product instead of merging 16 separately analyzed
+loops or serializing the thread variants. This is topology normalization, not
+first-iteration branch selection and not a change to workload counting.
+
+Apply only to non-WS scopes, with a loop-invariant thread guard and the same
+known iteration domain for its participants. Preserve the loop kind, bounds,
+annotations and operation provenance. Preserve surrounding one-time statements
+and any sibling branch rather than moving them into the loop. Zero-trip loops
+remain empty; no operation becomes active on previously excluded threads.
+WS topology and protocol conditions are excluded from this transformation.
+
+Read-only reproduction from the frozen moe-fused-topk source confirmed one
+participant group containing 16 active single-thread loop variants and 16 empty
+else variants. P3-C reports one compound-group projection requirement and 113
+cross-region requirements, with the latter amplified by its whole-chain
+ordering flag. Validate the structure correction through P2 and P3 before
+deciding whether a separate C change is still necessary; do not add a special
+late loop-merging path to fix this source pattern.
+
+## Agreed follow-up: thread-allreduce binding
+
+Related agreed follow-up: thread-allreduce binding (2026-11-05, not yet
+implemented). Keep the change at the workload boundaries:
+
+- Source-work binding and instance-work projection must consume the existing
+  `collective_group` basis instead of turning it into an unresolved quantity.
+  Count logical combines per reduction group and multiply by independent
+  group count; do not multiply again by the threads inside each group.
+  Existing instance multiplicity accounts for repetitions exactly once.
+- Post-P3 tile-work binding maps the closed allreduce facts to the existing
+  `ReductionComputeSpec`; the Program emitter uses its existing reduction
+  translation. Preserve operation identity, actor and dependency endpoints.
+- P1/P2/P3 structure and dependency analysis remain unchanged. The workload
+  operation decoder already supplies reducer, group axes and logical work;
+  this is not authorization to rederive them downstream from raw IR.
+- Report the logical-reduction cost approximation: mathematical combine count
+  does not include a measured shuffle/shared-memory communication or broadcast
+  cost and is not the physical instruction count of a particular lowering.
+
+## Agreed follow-up: RNG zero-cost approximation
+
+Decision (2026-11-05, not yet implemented): treat RNG initialization and
+sampling as non-dominant costs in this stage. Bind both to zero-duration,
+resource-free events, preserving operation identity, actor, state/result
+dependencies, and the existing workload invocation counts. Missing RNG cost
+rules must not block latency output under this explicit policy.
+
+Reports must record that RNG costs are ignored under the non-dominant-cost
+assumption. Do not replace measured invocation counts with zero or delete the
+operations. This is a final cost-binding policy, not a change to workload
+counting or P2/P3 dependency analysis.
+
+## Agreed follow-up: shared scan cost approximation
+
+Decision (2026-11-05, not yet implemented): model memory and arithmetic work,
+without expanding scan-internal synchronization or segment dependency edges.
+The following effective-add count applies to the inspected TileLang CUDA
+`InclusiveScanLine` implementation (32-lane segments), not every scan algorithm.
+
+For scan-axis length N, let each nonempty segment have active length
+`a_s = min(32, N - 32*s)`. For each independent scan line:
+
+```
+segment_adds(a) = sum(max(a - d, 0) for d in (1, 2, 4, 8, 16))
+line_adds(N) = sum(segment_adds(a_s)) + sum(a_s for s > 0)
+total_adds = independent_line_count * line_adds(N)
+```
+
+The second term adds the preceding segment's carry. For reverse scans, sum the
+active lengths of all segments except the first *visited* segment for the carry
+term; a partial segment can therefore change the total with direction. Zero-length
+lines have zero work; a one-element line needs no add. For four forward lines
+of length 256: `4 * (8 * 129 + 7 * 32) = 5024` effective additions, with 4096
+logical bytes read and 4096 written for float32.
+
+Preserve the original logical combine count as a semantic fact; expose this
+implementation-cost count separately rather than relabeling it as warp
+instructions. The count belongs to workload/cost-description preparation;
+final binding consumes it without rediscovering the scan algorithm. If the
+operation graph is decomposed into read/compute/write, use the common
+normalization boundary and preserve original external dependency endpoints.
+P2/P3 must not gain scan-internal dependency analysis. Report the omission of
+shuffle and internal synchronization costs, and the logical traffic convention.
+
+## Open question: atomic contention and backend cost model (low priority)
+
+Decision (2026-11-05): atomic contention modeling is outside this stage. It
+requires backend modeling work and is deferred at low priority, after the
+current staged latency coverage work.
+
+For the current primitive-binding work, use an explicitly reported
+read-modify-write cost approximation. Preserve atomic source identity,
+read/write effects, and existing dependencies; users of a returned previous
+value must still depend on completion of the atomic operation. This cost
+approximation does not turn the source operation into a non-atomic operation.
+
+Do not interpret ordinary load/store or arithmetic throughput as measured
+atomic throughput. Reports must state that same-address contention, atomic
+serialization costs, and cross-CTA contention are not modeled; the estimate
+is not a conservative latency bound. Logical read/write bytes are likewise
+not a claim about physical atomic memory traffic.
+
+Future backend work should distinguish shared/global atomics, operation and
+dtype, return-value behavior, and contention patterns, with calibration against
+representative kernels. This deferred work must not block implementing the
+current approximation. The decision recorded here is not an implementation
+or validation claim.
