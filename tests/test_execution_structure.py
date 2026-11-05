@@ -64,17 +64,17 @@ def test_element_domain_is_preserved_without_temporal_multiplication():
 
 
 @needs_tilelang
-def test_slot_branch_remains_local_with_both_arms_and_symbolic_loop():
+def test_ordinary_first_round_branch_preserves_symbolic_loop():
     _, t = native(); k = t.Var('k', 'int32'); a = t.decl_buffer((2,), 'float32', scope='shared')
     result, report = run(t.For(k, 0, 8, t.ForKind.SERIAL,
         t.IfThenElse(k % 2 == 0, t.BufferStore(a, t.FloatImm('float32', 1), [0]),
                      t.BufferStore(a, t.FloatImm('float32', 2), [1]))))
     retained = [n for n in tree(result.root) if n.kind == 'guarded_group']
-    assert len(retained) == 1
-    assert report['summary']['diagnostic_codes'] == {'guarded_projection_pending': 1}
-    assert sum(o.site.kind == 'store' for o in result.operations) == 2
+    assert not retained
+    assert not report['summary']['diagnostic_codes']
+    assert sum(o.site.kind == 'store' for o in result.operations) == 1
     assert result.root.kind == 'serial_loop'
-    assert retained[0].original.execution_condition.coordinate_kinds == ('loop',)
+    assert result.root.original.loop.numeric_extent == 8
 
 
 @needs_tilelang
@@ -228,7 +228,7 @@ def test_policy_is_not_silently_accepted_by_other_stages():
 
 
 @needs_tilelang
-def test_sibling_pipelines_keep_storage_and_scope_with_segments():
+def test_sibling_pipelines_keep_storage_and_scope_with_representative_path():
     _,t=native(); a=t.decl_buffer((3,),'float32',scope='shared')
     def loop(count):
         k=t.Var('k','int32')
@@ -236,14 +236,14 @@ def test_sibling_pipelines_keep_storage_and_scope_with_segments():
                           t.BufferStore(a,t.FloatImm('float32',2),[k%3]))
         return t.For(k,0,count,t.ForKind.SERIAL,body,annotations={'tl_pipelined_num_stages':2})
     result,report=run(t.SeqStmt([loop(5),t.Evaluate(a[0]),loop(7)]))
-    assert [n.kind for _,n in result.root.children]==['pipeline_segments','operation','pipeline_segments']
-    assert len(result.pipeline_scopes)==4
-    assert len({p.node_id for p in result.pipeline_scopes})==4
+    assert [n.kind for _,n in result.root.children]==['pipeline_loop','operation','pipeline_loop']
+    assert len(result.pipeline_scopes)==2
+    assert len({p.node_id for p in result.pipeline_scopes})==2
     assert len({i.instance_id for i in result.instances})==len(result.instances)
     assert not report['diagnostics']
     assert len({a['storage_ref'] for op in report['operations'] for a in op['accesses']})==1
     assert result.slot_regions and all(f.slot_count==3 for f in result.slot_regions)
-    assert all(p['plan'].boundary_policy=='sequential_segments_no_cross_segment_overlap' for p in result.segments)
+    assert not result.segments
 
 
 @needs_tilelang
@@ -283,7 +283,7 @@ def test_resolved_symbolic_pipeline_header_is_parameter_not_error():
 def test_unresolved_structural_guard_is_not_an_exact_average():
     from dataclasses import replace
     _,t=native();k=t.Var('k','int32');a=t.decl_buffer((2,),'float32')
-    stmt=t.For(k,0,8,t.ForKind.SERIAL,t.IfThenElse(k%2==0,
+    stmt=t.For(k,0,8,t.ForKind.SERIAL,t.IfThenElse(t.call_extern('int32','unknown',k)>0,
         t.BufferStore(a,t.FloatImm('float32',1),[0]),
         t.BufferStore(a,t.FloatImm('float32',2),[1])),annotations={'tl_pipelined_num_stages':2})
     selected=select_branches(analyze_structure(stmt))

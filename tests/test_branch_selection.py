@@ -104,15 +104,17 @@ def test_repeated_selection_uses_the_parent_partition_containing_the_cta():
 
 
 @needs_tilelang
-def test_loop_choice_preserves_guards_and_iteration_coordinate():
+def test_loop_choice_uses_first_iteration_only_for_predicate():
     from tilesight_for_tilelang.semantics.structure_pass import walk_structure
     t, analyze, select = native()
     k = t.Var('k', 'int32')
     chosen = select(analyze(t.For(k, 0, 8, t.ForKind.SERIAL,
         t.IfThenElse(k < 2, t.Evaluate(k + 1), t.Evaluate(k + 9)))))
-    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].basis == 'resolved'
+    assert chosen.selections[0].representative_bindings[0][2] == 0
     leaves = [n for n in walk_structure(chosen.normalized_root) if n.kind == 'evaluate']
-    assert sum(bool(n.context.predicates) for n in leaves) == 2
+    assert len([n for n in leaves if str(n.syntax.attribute('value')) == 'k + 1']) == 1
+    assert not any(str(n.syntax.attribute('value')) == 'k + 9' for n in leaves)
     assert all(n.context.axes[0].numeric_extent == 8 for n in leaves)
     assert len(chosen.issuers.scopes) == 1
 

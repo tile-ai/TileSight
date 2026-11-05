@@ -94,6 +94,8 @@ def test_scan_logical_combinations(length, combines):
     _, r = run(tile_call('tl.tileop.cumsum', region(a), region(a), 1, False))
     assert amounts(r, 'combine_count')[0].formula == combines
     assert amounts(r, 'flops')[0].formula == combines
+    from tilesight_for_tilelang.semantics.workload.scan_cost import segmented_scan_adds
+    assert amounts(r, 'implementation_add_count')[0].formula == 2 * segmented_scan_adds(length)
     assert not r.operations[0].diagnostics
 
 
@@ -141,6 +143,51 @@ def test_allreduce_literal_schema_and_group_not_thread_basis(literal):
     else:
         assert op.diagnostics == ('allreduce_schema_unavailable',)
         assert not op.quantities
+
+
+@pytest.mark.parametrize('group_filter,expected', [(False, 4), (True, 2)])
+def test_allreduce_counts_independent_groups_from_thread_axes(group_filter, expected):
+    tvm, t = native()
+    from tilesight_for_tilelang.semantics.workload.binding import bind_source_work
+    from tilesight_for_tilelang.semantics.workload.projection import project_instance_work
+    from tilesight_for_tilelang.semantics.scheduling_plan.instance_inputs import InstanceInput
+    from tilesight_for_tilelang.semantics.structure_pass import walk_structure
+    a = t.decl_buffer((1,), 'float32', scope='local')
+    b = t.decl_buffer((1,), 'float32', scope='local')
+    tx, ty = t.Var('tx','int32'), t.Var('ty','int32')
+    x = t.IterVar(tvm.ir.Range(0,32),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    y = t.IterVar(tvm.ir.Range(0,4),ty,t.IterVar.ThreadIndex,'threadIdx.y')
+    lhs, rhs = t.Var('lhs','float32'), t.Var('rhs','float32')
+    reducer = t.CommReducer([lhs],[rhs],[lhs+rhs],[t.const(0,'float32')])
+    call = tile_call('tirx.tvm_thread_allreduce',1,a[0],True,b[0],tx)
+    body = t.IfThenElse(ty < 2,call,None) if group_filter else call
+    s,r = run(t.AttrStmt(y,'thread_extent',4,t.AttrStmt(x,'thread_extent',32,
+        t.AttrStmt(reducer,'reduce_scope',0,body))))
+    op = next(o for o in r.operations if o.family == 'allreduce')
+    assert not op.diagnostics
+    assert dict(op.attributes)['collective_group_count'] == expected
+    bound = bind_source_work(s,r)
+    work = next(o for o in bound.operations if o.fact.family == 'allreduce')
+    nodes = {n.occurrence:n for n in walk_structure(s.normalized_root)}
+    participant = nodes[op.occurrence].context.participants
+    row, = project_instance_work(bound,(InstanceInput('i',work.source_id,(),(1,1),participant),))
+    assert next(q.value for q in row.quantities if q.metric == 'combine_count') == expected*31
+
+
+def test_allreduce_mixed_dtype_tuple_does_not_bind_one_dtype():
+    tvm,t = native()
+    tx = t.Var('tx','int32')
+    x = t.IterVar(tvm.ir.Range(0,32),tx,t.IterVar.ThreadIndex,'threadIdx.x')
+    left = [t.Var('lf','float32'),t.Var('li','int32')]
+    right = [t.Var('rf','float32'),t.Var('ri','int32')]
+    reducer = t.CommReducer(left,right,[a+b for a,b in zip(left,right)],
+                            [t.const(0,'float32'),t.const(0,'int32')])
+    f,i = t.decl_buffer((1,),'float32',scope='local'),t.decl_buffer((1,),'int32',scope='local')
+    call = tile_call('tirx.tvm_thread_allreduce',2,f[0],i[0],True,f[0],i[0],tx)
+    _,r = run(t.AttrStmt(x,'thread_extent',32,t.AttrStmt(reducer,'reduce_scope',0,call)))
+    op = next(o for o in r.operations if o.family == 'allreduce')
+    assert 'allreduce_homogeneous_primitive_unavailable' in op.diagnostics
+    assert dict(op.attributes)['reducer'] is None
 
 
 def test_symbolic_extent_formula_survives_unverified_nonnegativity():

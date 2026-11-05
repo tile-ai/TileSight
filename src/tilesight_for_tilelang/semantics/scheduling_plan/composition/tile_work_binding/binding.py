@@ -64,9 +64,14 @@ def bind_tile_work(table):
                 elif quantity.counting_kind == 'collective':
                     value = float(quantity.local_value * weight)
                     assumptions.append((row.instance_id, 'tile_count_from_collective_invocation'))
+                elif quantity.counting_kind == 'collective_group' and quantity.domain_count is not None:
+                    value = float(quantity.local_value * quantity.domain_count * weight)
+                    assumptions.append((row.instance_id, 'tile_count_from_collective_groups'))
             if value is not None:
                 quantities[quantity.metric] = quantities.get(quantity.metric, 0) + value
         attrs = dict(row.attributes)
+        if attrs.get('cost_approximation'):
+            assumptions.append((row.instance_id, attrs['cost_approximation']))
         spec = None
 
         def amount(metric, *, allow_zero=False):
@@ -120,6 +125,9 @@ def bind_tile_work(table):
             else:
                 spec = SyncSpec()
                 assumptions.append((row.instance_id, 'value_reference'))
+        elif row.family in ('rng_init', 'rng_sample'):
+            spec = SyncSpec()
+            assumptions.append((row.instance_id, 'rng_cost_ignored_non_dominant'))
         elif 'reuse_source' in attrs or 'fused_into' in attrs:
             if any(q.value not in (0, 0.) for q in row.quantities):
                 pending(row, 'normalized_value_endpoint_has_work')
@@ -204,6 +212,27 @@ def bind_tile_work(table):
                     else:
                         spec = TransferSpec('load', 'smem' if is_read else 'register',
                                             'register' if is_read else 'smem', 'ldst', count)
+            elif row.family == 'allreduce':
+                try:
+                    length = int(attrs['reduction_extent'])
+                    groups = int(attrs['collective_group_count'])
+                    components = int(attrs['tuple_size'])
+                    reducer = attrs['reducer']
+                    dtype = attrs['result_dtype']
+                except (KeyError, ValueError, TypeError):
+                    pending(row, 'allreduce_group_geometry_unresolved')
+                else:
+                    count = amount('combine_count', allow_zero=True)
+                    if count is None or min(length, groups, components) <= 0:
+                        pending(row, 'allreduce_group_count_unresolved')
+                    elif reducer not in ('sum', 'min', 'max'):
+                        pending(row, 'allreduce_reducer_mapping_unavailable')
+                    else:
+                        spec = ReductionComputeSpec(reducer, 1, (groups * components, length),
+                            (groups * components,), dtype, dtype, dtype, dtype,
+                            'add' if reducer == 'sum' else reducer, count, 'cuda',
+                            1. if reducer == 'sum' and dtype.startswith(('float', 'bfloat')) else 0., 1., length)
+                        assumptions.append((row.instance_id, 'allreduce_logical_combines_communication_omitted'))
             elif row.family == 'reduction':
                 if len(row.accesses) != 2 or amount('combine_count', allow_zero=True) is None:
                     pending(row, 'reduction_geometry_missing')

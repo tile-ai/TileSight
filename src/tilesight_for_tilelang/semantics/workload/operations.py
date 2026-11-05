@@ -326,6 +326,16 @@ def extract_operation_work(structure):
                 valid = src_ok and dst_ok and axis_ok and same and src is not None and _dtype(src.dtype)[0] == 1
                 if not valid: issues.append('scan_combination_count_unverified')
                 local.append(quantity('combine_count', combines, 'collective_invocation', covered=('scan_axis',), unresolved=not valid))
+                from .scan_cost import segmented_scan_adds
+                length = shape[axis] if axis_ok else None
+                if isinstance(length, t.IntImm):
+                    length = int(length)
+                additions = segmented_scan_adds(length, bool(reverse)) if type(reverse) in (int, bool) else None
+                implementation = _formula('product', *(n for i, n in enumerate(shape) if i != axis),
+                                          additions) if axis_ok and additions is not None else None
+                local.append(quantity('implementation_add_count', implementation, 'collective_invocation',
+                    covered=('scan_axis',), unresolved=not valid or implementation is None))
+                attrs.append(('scan_cost_model', 'cuda_segmented_32_effective_adds'))
                 if src is not None and _dtype(src.dtype)[2]:
                     local.append(quantity('flops', combines, 'collective_invocation', covered=('scan_axis',), unresolved=not valid))
             elif category == 'allreduce':
@@ -377,6 +387,44 @@ def extract_operation_work(structure):
                 attrs += [('tuple_size', size), ('participants_per_group', participants), ('reducer_kinds', kinds),
                           ('predicate', str(call.args[size + 1])), ('reduction_axes', tuple(str(a) for a in axes)),
                           ('combination_convention', 'full_group_with_identity_for_masked_values'), ('lowered_algorithm', 'not_evaluated')]
+                # Publish a closed scalar reducer contract, not a tuple string
+                # for the final binder to reinterpret.
+                component_dtypes = tuple(str(v.dtype) for v in call.args[1:1+size])
+                result_dtypes = tuple(str(v.dtype) for v in getattr(reducer, 'result', ()))
+                homogeneous = (reducer_ok and len(set(kinds)) == 1 and
+                               len(set(component_dtypes + result_dtypes)) == 1)
+                if not homogeneous:
+                    issues.append('allreduce_homogeneous_primitive_unavailable')
+                reducer_name = {'Add': 'sum', 'Min': 'min', 'Max': 'max', 'Mul': 'product'}.get(kinds[0]) if homogeneous else None
+                physical_axes = tuple(a for a in node.context.axes if a.physical_tag and
+                                      a.physical_tag.startswith('threadIdx.'))
+                group_axes = tuple(a for a in physical_axes if not any(
+                    isinstance(v, t.Var) and v.same_as(a.variable) for v in axes))
+                group_count = 1
+                for a in group_axes:
+                    if a.numeric_extent is None:
+                        group_count = None
+                        break
+                    group_count *= a.numeric_extent
+                membership = node.context.participants
+                if membership is not None and membership.exact_membership:
+                    bounds = dict(zip(membership.frame, membership.box.bounds))
+                    group_count = 1
+                    for a in physical_axes:
+                        bound = bounds.get(a.physical_tag)
+                        reduced = any(isinstance(v, t.Var) and v.same_as(a.variable) for v in axes)
+                        if (bound is None or a.numeric_minimum is None or a.numeric_extent is None or
+                                reduced and bound != (a.numeric_minimum, a.numeric_minimum + a.numeric_extent)):
+                            group_count = None
+                            break
+                        if not reduced:
+                            group_count *= bound[1] - bound[0]
+                elif membership is None or not membership.all_threads:
+                    group_count = None
+                if group_count is None:
+                    issues.append('allreduce_group_domain_unresolved')
+                attrs += [('collective_group_count', group_count), ('reduction_extent', participants),
+                          ('reducer', reducer_name), ('result_dtype', str(call.args[1].dtype))]
             emit(path, 'unknown' if category == 'external' else category, name, local, guards, issues, attrs)
 
         def scalar(expr, path, guards=()):

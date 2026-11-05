@@ -141,6 +141,10 @@ def normalize_context(tree, context=None, *, queries=None):
             return [(role, visit(child, replace(nested, engine=nested.engine.fork()), occurrence + (index,)))
                     for index, (role, child) in enumerate(node.children)]
 
+        if kind == 'condition_evaluation':
+            if selecting:
+                return session.condition_node(node, frame, occurrence, _snapshot(node.source, frame))
+            return ContextNode('identity', node.source, occurrence, _snapshot(node.source, frame), syntax=node)
         if kind == 'binding':
             binding = ScopedExpr(node.attribute('value'), None, node.source,
                 protected_variables=tuple(a.variable for a in frame.axes), status='retained')
@@ -210,13 +214,18 @@ def normalize_context(tree, context=None, *, queries=None):
             children = [('body', visit(node.child('body'), nested, occurrence + (0,)))]
         elif kind == 'branch':
             condition = capture(node, 'condition', frame, occurrence)
+            if selecting and not frame.preserve_ws:
+                condition = session.representative_condition(node, condition, frame, occurrence)
             branch = BranchFact(condition, classify_branch_expression(condition, frame.axes))
             diagnostics.extend(condition.diagnostics)
             if selecting:
                 arm = (session.preserve(node, frame) if frame.preserve_ws else session.select(node, condition, frame, occurrence))
-                evaluation = session.condition_node(node, frame, occurrence + (0,), _snapshot(node.source, frame))
+                mask_only = node.attribute('participant_mask_only', False)
+                evaluation = (None if mask_only else
+                    session.condition_node(node, frame, occurrence + (0,), _snapshot(node.source, frame)))
                 if arm != 'preserve_domain':
-                    children.append(('condition', evaluation))
+                    if evaluation is not None:
+                        children.append(('condition', evaluation))
                     child = next((c for role, c in node.children if role == arm), None)
                     if child is not None:
                         route = session.selected_child_route(node, child, arm,
@@ -282,7 +291,8 @@ def normalize_context(tree, context=None, *, queries=None):
                         tuple(dict.fromkeys((*diagnostics, *attribution.attribution_reasons))))
                         if kind == 'execution_group' else None)
                 return ContextNode('sequence', node.source, occurrence, _snapshot(node.source, frame),
-                                   (('condition', evaluation), ('domains', group)), syntax=node)
+                                   ((('condition', evaluation),) if evaluation is not None else ()) +
+                                   (('domains', group),), syntax=node)
         elif kind == 'block_realize':
             predicate = capture(node, 'predicate', frame, occurrence)
             diagnostics.extend(predicate.diagnostics)

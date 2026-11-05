@@ -587,6 +587,8 @@ class StructureResult:
     queries: Optional[StructureQueryLog] = None
     operation_sites: Tuple['OperationSite', ...] = ()
     compiler_layout_facts: tuple = field(default=(), compare=False, repr=False)
+    traversal_root: Optional[StatementNode] = field(default=None, compare=False, repr=False)
+    topology_records: tuple = ()
 
     @property
     def coverage_status(self) -> str:
@@ -605,6 +607,8 @@ class BranchSelection:
     coordinate_ids: Tuple[str, ...] = ()
     attribution_complete: bool = False
     attribution_reasons: Tuple[str, ...] = ()
+    representative_bindings: tuple = ()
+    representative_condition: Optional[str] = None
 
 
 @dataclass(frozen=True)

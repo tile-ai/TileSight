@@ -214,6 +214,18 @@ gather kernels.
 5. Inspect periodic resource-ordering witnesses separately; do not weaken
    dependencies to obtain a schedule.
 
+## Implementation update (2026-11-05)
+
+The following agreed policies are now implemented and independently reviewed:
+ordinary fixed-loop containment, first-round ordinary branch scenarios,
+global/global copy decomposition, atomic RMW approximation, allreduce group
+binding, RNG zero cost, and scan arithmetic/traffic. The dated decisions below
+record their original scope; current evidence and remaining requirements are
+in [latency-coverage-followup-validation.md](latency-coverage-followup-validation.md).
+Full-catalog scanning is complete (213/268 latency outputs, ten gains and no
+coverage losses; six changed estimates need inspection). Persistent/MLA and variable-work averaging
+remain deferred; no new claim of complete latency coverage is made.
+
 ## Agreed follow-up: non-WS participant-guarded fixed loops
 
 Decision (2026-11-05, not yet implemented): fix the topology in Structure,

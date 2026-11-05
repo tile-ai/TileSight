@@ -33,13 +33,16 @@ def _reuse_edges(table):
 
 def _decompose_converting_copies(table):
     from .program_table.conversions import converting_stores
+    from .program_table.decomposition import decompose_operations
     rows = {row.instance_id: row for row in table.operations}
     converted, pipelines, records = [], [], []
     for pipeline in table.pipelines:
         members = tuple(rows[identity] for identity in pipeline.operations)
-        operations, edges, audit = converting_stores(members, pipeline.dependencies)
+        members, edges, implementations = decompose_operations(members, pipeline.dependencies)
+        operations, edges, audit = converting_stores(members, edges)
         converted.extend(operations)
         records.extend((pipeline.pipeline_id,) + tuple(record) for record in audit)
+        records.extend((pipeline.pipeline_id,) + tuple(record) for record in implementations)
         pipelines.append(replace(pipeline,
             operations=tuple(operation.instance_id for operation in operations),
             dependencies=edges))

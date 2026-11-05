@@ -22,11 +22,11 @@ def test_nested_outer_loop_alias_and_mixed_thread_coordinate():
     chosen = select(t.AttrStmt(axis, 'thread_extent', 32, t.For(i, 0, 8, t.ForKind.SERIAL,
         t.SeqStmt([t.Bind(s, i), t.For(j, 0, 3, t.ForKind.SERIAL, branch)]))))
     choice = chosen.selections[0]
-    assert choice.basis == 'execution_domain' and choice.attribution_complete
+    assert choice.basis == 'thread_domain' and choice.attribution_complete
     symbols = {s.symbol_id: s.name for s in chosen.queries.index.symbols}
-    assert {symbols[c] for c in choice.coordinate_ids} == {'i', 'tx'}
-    group = next(n for n in walk_structure(chosen.normalized_root) if n.execution_condition)
-    assert group.execution_condition.coordinate_kinds == ('loop', 'thread')
+    assert {symbols[c] for c in choice.coordinate_ids} == {'tx'}
+    assert choice.representative_bindings[0][1:] == ('i',0)
+    group = next(n for n in walk_structure(chosen.normalized_root) if n.participation)
     assert len(group.children) == 2 and all(c.context.predicates for _, c in group.children)
     assert not chosen.ws_groups
 
@@ -147,8 +147,9 @@ def test_shadowed_alias_name_does_not_change_coordinate_identity():
         t.Bind(first, k), t.Bind(second, 2),
         t.IfThenElse(first < 4, t.Evaluate(1), t.Evaluate(2)),
         t.IfThenElse(second < 4, t.Evaluate(3), t.Evaluate(4))])))
-    assert [s.basis for s in chosen.selections] == ['execution_domain', 'resolved']
-    assert len(chosen.selections[0].coordinate_ids) == 1
+    assert [s.basis for s in chosen.selections] == ['resolved', 'resolved']
+    assert len(chosen.selections[0].representative_bindings) == 1
+    assert not chosen.selections[1].representative_bindings
 
 
 def test_slot_enumeration_retains_outer_and_inner_coordinates():
@@ -159,7 +160,7 @@ def test_slot_enumeration_retains_outer_and_inner_coordinates():
         t.Bind(alias, k % 3), t.For(slot, 0, 3, t.ForKind.UNROLLED,
             t.IfThenElse(alias == slot, t.Evaluate(1), None))])))
     choice = chosen.selections[0]
-    assert choice.basis == 'execution_domain' and len(choice.coordinate_ids) == 2
+    assert choice.basis == 'resolved' and len(choice.representative_bindings) == 2
     loops = [n.loop for n in walk_structure(chosen.normalized_root) if n.loop is not None]
     assert [loop.numeric_extent for loop in loops] == [128, 3]
     assert len(chosen.issuers.scopes) == 1
@@ -178,7 +179,7 @@ def test_thread_coordinate_does_not_hide_incomplete_free_operand():
     assert chosen.coverage_status == 'limited'
 
 
-def test_guarded_alternatives_never_become_sequence_edges():
+def test_selected_first_round_does_not_serialize_unselected_alternatives():
     from tilesight_for_tilelang.semantics.dependency_pass import analyze_dependencies, dependency_report
     from tilesight_for_tilelang.semantics.structure_pass import walk_structure
     t, Context, select = setup()
@@ -188,11 +189,10 @@ def test_guarded_alternatives_never_become_sequence_edges():
         t.IfThenElse(k % 2 == 0, t.BufferStore(s, 1, [0]), t.BufferStore(s, 2, [0]))))
     result = analyze_dependencies(chosen)
     report = dependency_report(result)
-    # Domain guards are represented now; an obsolete diagnostic label is not
-    # the contract. Opposite arms must remain alternatives, never serial edges.
-    assert any(n.execution_condition is not None for n in walk_structure(chosen.normalized_root))
+    assert chosen.selections[0].representative_bindings
+    assert not any(n.execution_condition is not None for n in walk_structure(chosen.normalized_root))
     stores = {e.endpoint_id for e in result.endpoints if e.site.kind == 'store'}
-    assert len(stores) == 2
+    assert len(stores) == 1
     assert not any(r.source in stores and r.target in stores for r in result.relations)
     assert all(r.provenance == 'expression_operand_value' or
                (r.kind == 'issue_order' and r.source not in stores and r.target in stores)
@@ -249,7 +249,8 @@ def test_saved_coordinate_is_not_mistaken_for_numerical_data():
     chosen = select(t.For(k, 0, 8, t.ForKind.SERIAL, t.SeqStmt([
         t.BufferStore(s, k % 3, [0]),
         t.IfThenElse(s[0] == 0, t.Evaluate(1), t.Evaluate(2))])))
-    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].basis == 'resolved'
+    assert chosen.selections[0].representative_bindings[0][1:] == ('k',0)
     assert chosen.selections[0].attribution_complete
 
 
@@ -297,7 +298,9 @@ def test_supplied_symbolic_lookup_keeps_actual_value_dependence():
     ctx.input_buffers.add(a.data)
     chosen = select(t.For(k, 0, 2, t.ForKind.SERIAL,
         t.IfThenElse(a[k] > 0, t.Evaluate(1), t.Evaluate(2))), ctx)
-    assert chosen.selections[0].basis == 'execution_domain'
+    assert chosen.selections[0].basis == 'resolved'
+    assert chosen.selections[0].arm == 'else'
+    assert chosen.selections[0].representative_bindings[0][1:] == ('k',0)
     assert chosen.selections[0].attribution_complete
 
 

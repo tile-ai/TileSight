@@ -1,0 +1,1153 @@
+{
+  "root": "/data/home/ang.gao/tmp/latency-coverage-r2-full-scan",
+  "baseline": "/data/home/ang.gao/tmp/workload-lineage-r4-final-scan",
+  "completed": 268,
+  "status_counts": {
+    "complete": 213,
+    "failed": 34,
+    "partial": 21
+  },
+  "latency_count": 213,
+  "gained_latency": [
+    "dropout-bf16-67108864",
+    "gemv-smallbatch-m1-n2048-k8192",
+    "gemv-smallbatch-m2-n2048-k8192",
+    "mamba-da-cumsum",
+    "moe-align-scatter",
+    "moe-contiguous-gather-aligned",
+    "moe-contiguous-gather-tight",
+    "moe-contiguous-parallel-count",
+    "moe-contiguous-parallel-scatter",
+    "moe-contiguous-tight-scan"
+  ],
+  "lost_latency": [],
+  "changed_latency": [
+    {
+      "case": "attention-dsa-basic-decode-q1-k8192",
+      "before": 1.6917244378584202,
+      "after": 1.5061200220505047
+    },
+    {
+      "case": "attention-paged-prefill-rope_fwd-q8192-cache8192",
+      "before": 4295.306545763537,
+      "after": 4260.188594862187
+    },
+    {
+      "case": "attention-varlen-s8192",
+      "before": 43.683101897049085,
+      "after": 43.66561555825128
+    },
+    {
+      "case": "gdn-merge-bwd-outputs-tl-s8192",
+      "before": 47.69266860156877,
+      "after": 34.494363069882205
+    },
+    {
+      "case": "gla-bwd-fused-s8192",
+      "before": 1739.4255118797887,
+      "after": 1618.9743450333513
+    },
+    {
+      "case": "mamba-decode",
+      "before": 3.2998361426796268,
+      "after": 2.9748374052815874
+    }
+  ],
+  "remaining": [
+    {
+      "case": "attention-bwd-f16-s8192-h16-kv16",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "gemm_scaled_work_needs_semantic_projection": 10
+      },
+      "baseline_requirements": {
+        "gemm_scaled_work_needs_semantic_projection": 10,
+        "primitive_rule_unavailable:atomic_tile": 3
+      }
+    },
+    {
+      "case": "attention-bwd-f16-s8192-h16-kv4",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "gemm_scaled_work_needs_semantic_projection": 10
+      },
+      "baseline_requirements": {
+        "gemm_scaled_work_needs_semantic_projection": 10,
+        "primitive_rule_unavailable:atomic_tile": 3
+      }
+    },
+    {
+      "case": "attention-decode-bs1-f16-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-decode-bs1-rope-f16-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-decode-nosplit-rope-f16-k8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1
+      },
+      "baseline_requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1
+      }
+    },
+    {
+      "case": "attention-decode-split-f16-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-dsa-ws-decode-q1-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "LOWERING_FAILED: TileLang lowering failed after tl.Simplify: T.wgmma_gemm() requires Hopper WGMMA lowering, but constraints were not satisfied. Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"host\":{\"kind\":\"c\",\"tag\":\"\",\"keys\":[\"cpu\"]},\"max_num_threads\":1024,\"thread_warp_size\":32,\"arch\":\"sm_90a\"}, A(scope=shared.dyn, dtype=float16), B(scope=shared.dy"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-mha-paged-decode-split-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-mla-decode-split2-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-nsa-compress-s8192-h16-d128",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "program_loop_trip_count_unresolved": 1
+      },
+      "baseline_requirements": {
+        "program_loop_trip_count_unresolved": 1
+      }
+    },
+    {
+      "case": "attention-nsa-topk-s8192-h16-d128",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "program_loop_trip_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      },
+      "baseline_requirements": {
+        "program_loop_trip_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      }
+    },
+    {
+      "case": "attention-paged-decode-bs1-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-paged-decode-split-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "attention-paged-prefill-fp8-q8192-cache8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "numeric_trip_count_missing": 1,
+        "program_loop_trip_count_unresolved": 1
+      },
+      "baseline_requirements": {
+        "numeric_trip_count_missing": 1,
+        "program_loop_trip_count_unresolved": 1
+      }
+    },
+    {
+      "case": "attention-paged-prefill-plain-q8192-cache8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "numeric_trip_count_missing": 1,
+        "program_loop_trip_count_unresolved": 1
+      },
+      "baseline_requirements": {
+        "numeric_trip_count_missing": 1,
+        "program_loop_trip_count_unresolved": 1
+      }
+    },
+    {
+      "case": "attention-sliding-varlen-s8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1
+      },
+      "baseline_requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1
+      }
+    },
+    {
+      "case": "batchnorm-train-f16-c256-l8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "bmm-fp8-b1-8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "conv2d_symmetric_kernel-explicit-f16",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "conv3d_ndhwc_kernel-explicit-f16",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "deltanet-bwd-parallel-s8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "copy_conversion_needs_explicit_endpoint_mapping": 1
+      },
+      "baseline_requirements": {
+        "copy_conversion_needs_explicit_endpoint_mapping": 1
+      }
+    },
+    {
+      "case": "deltanet-decode-native-b64-h16-d128",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "deltanet-decode-raw-b64-h16-d128",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "deltanet-fwd-output-s8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "copy_conversion_needs_explicit_endpoint_mapping": 1
+      },
+      "baseline_requirements": {
+        "copy_conversion_needs_explicit_endpoint_mapping": 1
+      }
+    },
+    {
+      "case": "engram-bwd",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 5"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "engram-fwd",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "fp8-lightning-indexer",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "fp8-quant",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "reduction_rule_unavailable": 1
+      },
+      "baseline_requirements": {
+        "reduction_rule_unavailable": 1
+      }
+    },
+    {
+      "case": "gated_deltanet-decode-raw-b64-h16-d128",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-prefill-blocksolve-A-bthd-tl-s8192",
+      "status": "failed",
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-prefill-chunk-local-cumsum-bhtd-tl-s8192",
+      "status": "failed",
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) uchar buf_dyn_shmem[];\n  void* g_s = ((void*)((char*)buf_dyn_shmem + 0));\n  void* out_s = ((void*)((char*)buf_dyn_shmem + 128));\n  if (((int)threadIdx.x) < 64) {\n    ((bfloat16_t*)g_s)[((int)threadIdx.x)] = g[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))];\n  }\n  __syncthreads();\n  ((float*)out_s)[0] = ((float)((bfloat16_t*)g_s)[0]);\n  for (int i = 1; i < 64; ++i) {\n    __syncthreads();\n    ((float*)out_s)[i] = (((float*)out_s)[(i - 1)] + ((float)((bfloat16_t*)g_s)[i]));\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 64) {\n    out[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))] = ((bfloat16_t)((float*)out_s)[((int)threadIdx.x)]);\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpue7ioq6g/tvm_kernels.cubin /tmp/tmpue7ioq6g/tvm_kernels.cu\n"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-prefill-chunk-local-cumsum-bthd-tl-s8192",
+      "status": "failed",
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) float acc_s[];\n  if (((int)threadIdx.x) < 16) {\n    acc_s[((int)threadIdx.x)] = 0x0p+0f/*0.000000e+00*/;\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 16) {\n    for (int i = 0; i < 64; ++i) {\n      acc_s[((int)threadIdx.x)] = (acc_s[((int)threadIdx.x)] + ((float)g[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))]));\n      out[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))] = ((bfloat16_t)acc_s[((int)threadIdx.x)]);\n    }\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpr40i8olr/tvm_kernels.cubin /tmp/tmpr40i8olr/tvm_kernels.cu\n"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-prefill-prepare-w-u-bhtd-tl-s8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "fill_storage_mapping_pending": 1
+      },
+      "baseline_requirements": {
+        "fill_storage_mapping_pending": 1
+      }
+    },
+    {
+      "case": "gdn-prefill-prepare-w-u-bthd-tl-s8192",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "fill_storage_mapping_pending": 1
+      },
+      "baseline_requirements": {
+        "fill_storage_mapping_pending": 1
+      }
+    },
+    {
+      "case": "gdn-production-blocksolve-no-gate",
+      "status": "failed",
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-production-chunk-offsets",
+      "status": "failed",
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gdn-production-fused-gdr-s8192",
+      "status": "failed",
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gemm-fp8-blockscaled-8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gemm-fp8-epilogue-8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gemm-w4a16-decode-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gemm-w4a16-dense-k8192",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "gla-decode-native-b64-h16-d128",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "group_conv3d_kernel-explicit-f16",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1,
+        "program_body_empty": 1
+      },
+      "baseline_requirements": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1,
+        "program_body_empty": 1
+      }
+    },
+    {
+      "case": "grouped-gemm-nt-m8192-g8",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "scalar_operation_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      },
+      "baseline_requirements": {
+        "scalar_operation_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      }
+    },
+    {
+      "case": "mhc-pre",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "moe-align-count",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "global_transfer_bytes_unresolved": 1
+      },
+      "baseline_requirements": {
+        "primitive_rule_unavailable:atomic_scalar": 1,
+        "scalar_memory_bytes_unresolved": 2,
+        "scalar_operation_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 2
+      }
+    },
+    {
+      "case": "moe-align-small",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "scalar_operation_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      },
+      "baseline_requirements": {
+        "global_transfer_bytes_unresolved": 2,
+        "scalar_operation_count_unresolved": 1
+      }
+    },
+    {
+      "case": "moe-contiguous-aligned-scan",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "scalar_operation_count_unresolved": 6,
+        "scalar_memory_bytes_unresolved": 1
+      },
+      "baseline_requirements": {
+        "global_transfer_bytes_unresolved": 3,
+        "primitive_rule_unavailable:atomic_scalar": 2,
+        "scalar_operation_count_unresolved": 18,
+        "scalar_memory_bytes_unresolved": 5
+      }
+    },
+    {
+      "case": "moe-fused-topk",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "scalar_operation_count_unresolved": 1
+      },
+      "baseline_requirements": {
+        "compound_group_target_projection_pending": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,1],[\"value\",\"a\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,1],[\"value\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,1],[\"store\"]]:instance:[]": 1,
+        "item:execution:0.0.0.0.0.0.0.0.2:[]": 4,
+        "item:execution:0.0.0.0.0.0.0.0.3:[]": 1,
+        "item:execution:0.0.0.0.0.0.0.0.4:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,5],[\"store\"]]:instance:[]": 1,
+        "item:execution:0.0.0.0.0.0.0.0.6:[]": 2,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:7\"],[0,0,0,0,0,0,0,0,7],[\"value\",\"b\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:7\"],[0,0,0,0,0,0,0,0,7],[\"value\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:7\"],[0,0,0,0,0,0,0,0,7],[\"store\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\"],[0,0,0,0,0,0,0,0,8,0],[\"value\",\"a\"]]:instance:[]": 1,
+        "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\"],[0,0,0,0,0,0,0,0,8,0],[\"value\"]]:instance:[]": 1,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.0:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.1:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.2:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.3:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.4:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.5:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.6:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.7:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.8:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.9:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.10:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.11:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.12:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.13:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.14:[]": 6,
+        "item:execution:0.0.0.0.0.0.0.0.8.1.15:[]": 6,
+        "program_region_deferred": 1,
+        "program_body_empty": 1
+      }
+    },
+    {
+      "case": "rope-position-ids",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "global_transfer_bytes_unresolved": 2,
+        "scalar_operation_count_unresolved": 1
+      },
+      "baseline_requirements": {
+        "primitive_rule_unavailable:atomic_scalar": 1
+      }
+    },
+    {
+      "case": "shared-expert-dense-down",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "shared-expert-dense-gate-up",
+      "status": "failed",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "topk-selector",
+      "status": "partial",
+      "error": null,
+      "requirements": {
+        "scalar_operation_count_unresolved": 38,
+        "global_transfer_bytes_unresolved": 4,
+        "scalar_memory_bytes_unresolved": 10
+      },
+      "baseline_requirements": {
+        "primitive_rule_unavailable:atomic_scalar": 6,
+        "scalar_memory_bytes_unresolved": 11,
+        "scalar_operation_count_unresolved": 39,
+        "global_transfer_bytes_unresolved": 5
+      }
+    },
+    {
+      "case": "unmapped-mha-decode-paged-ws-8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    },
+    {
+      "case": "unmapped-mha-decode-split-8192",
+      "status": "failed",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "requirements": {},
+      "baseline_requirements": {}
+    }
+  ],
+  "failures": [
+    {
+      "case": "attention-decode-bs1-f16-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-decode-bs1-rope-f16-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-decode-split-f16-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-dsa-ws-decode-q1-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "LOWERING_FAILED: TileLang lowering failed after tl.Simplify: T.wgmma_gemm() requires Hopper WGMMA lowering, but constraints were not satisfied. Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"host\":{\"kind\":\"c\",\"tag\":\"\",\"keys\":[\"cpu\"]},\"max_num_threads\":1024,\"thread_warp_size\":32,\"arch\":\"sm_90a\"}, A(scope=shared.dyn, dtype=float16), B(scope=shared.dy"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "LOWERING_FAILED: TileLang lowering failed after tl.Simplify: T.wgmma_gemm() requires Hopper WGMMA lowering, but constraints were not satisfied. Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"host\":{\"kind\":\"c\",\"tag\":\"\",\"keys\":[\"cpu\"]},\"max_num_threads\":1024,\"thread_warp_size\":32,\"arch\":\"sm_90a\"}, A(scope=shared.dyn, dtype=float16), B(scope=shared.dy"
+      }
+    },
+    {
+      "case": "attention-mha-paged-decode-split-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-mla-decode-split2-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-paged-decode-bs1-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "attention-paged-decode-split-k8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "batchnorm-train-f16-c256-l8192",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "bmm-fp8-b1-8192",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case": "conv2d_symmetric_kernel-explicit-f16",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "conv3d_ndhwc_kernel-explicit-f16",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      }
+    },
+    {
+      "case": "deltanet-decode-native-b64-h16-d128",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "deltanet-decode-raw-b64-h16-d128",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "engram-bwd",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 5"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 5"
+      }
+    },
+    {
+      "case": "engram-fwd",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "fp8-lightning-indexer",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case": "gated_deltanet-decode-raw-b64-h16-d128",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "gdn-prefill-blocksolve-A-bthd-tl-s8192",
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      },
+      "baseline_error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      }
+    },
+    {
+      "case": "gdn-prefill-chunk-local-cumsum-bhtd-tl-s8192",
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) uchar buf_dyn_shmem[];\n  void* g_s = ((void*)((char*)buf_dyn_shmem + 0));\n  void* out_s = ((void*)((char*)buf_dyn_shmem + 128));\n  if (((int)threadIdx.x) < 64) {\n    ((bfloat16_t*)g_s)[((int)threadIdx.x)] = g[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))];\n  }\n  __syncthreads();\n  ((float*)out_s)[0] = ((float)((bfloat16_t*)g_s)[0]);\n  for (int i = 1; i < 64; ++i) {\n    __syncthreads();\n    ((float*)out_s)[i] = (((float*)out_s)[(i - 1)] + ((float)((bfloat16_t*)g_s)[i]));\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 64) {\n    out[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))] = ((bfloat16_t)((float*)out_s)[((int)threadIdx.x)]);\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpue7ioq6g/tvm_kernels.cubin /tmp/tmpue7ioq6g/tvm_kernels.cu\n"
+      },
+      "baseline_error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) uchar buf_dyn_shmem[];\n  void* g_s = ((void*)((char*)buf_dyn_shmem + 0));\n  void* out_s = ((void*)((char*)buf_dyn_shmem + 128));\n  if (((int)threadIdx.x) < 64) {\n    ((bfloat16_t*)g_s)[((int)threadIdx.x)] = g[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))];\n  }\n  __syncthreads();\n  ((float*)out_s)[0] = ((float)((bfloat16_t*)g_s)[0]);\n  for (int i = 1; i < 64; ++i) {\n    __syncthreads();\n    ((float*)out_s)[i] = (((float*)out_s)[(i - 1)] + ((float)((bfloat16_t*)g_s)[i]));\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 64) {\n    out[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))] = ((bfloat16_t)((float*)out_s)[((int)threadIdx.x)]);\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpi5pawo_u/tvm_kernels.cubin /tmp/tmpi5pawo_u/tvm_kernels.cu\n"
+      }
+    },
+    {
+      "case": "gdn-prefill-chunk-local-cumsum-bthd-tl-s8192",
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) float acc_s[];\n  if (((int)threadIdx.x) < 16) {\n    acc_s[((int)threadIdx.x)] = 0x0p+0f/*0.000000e+00*/;\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 16) {\n    for (int i = 0; i < 64; ++i) {\n      acc_s[((int)threadIdx.x)] = (acc_s[((int)threadIdx.x)] + ((float)g[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))]));\n      out[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))] = ((bfloat16_t)acc_s[((int)threadIdx.x)]);\n    }\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpr40i8olr/tvm_kernels.cubin /tmp/tmpr40i8olr/tvm_kernels.cu\n"
+      },
+      "baseline_error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) float acc_s[];\n  if (((int)threadIdx.x) < 16) {\n    acc_s[((int)threadIdx.x)] = 0x0p+0f/*0.000000e+00*/;\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 16) {\n    for (int i = 0; i < 64; ++i) {\n      acc_s[((int)threadIdx.x)] = (acc_s[((int)threadIdx.x)] + ((float)g[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))]));\n      out[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))] = ((bfloat16_t)acc_s[((int)threadIdx.x)]);\n    }\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpft57xfr3/tvm_kernels.cubin /tmp/tmpft57xfr3/tvm_kernels.cu\n"
+      }
+    },
+    {
+      "case": "gdn-production-blocksolve-no-gate",
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      },
+      "baseline_error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}"
+      }
+    },
+    {
+      "case": "gdn-production-chunk-offsets",
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      },
+      "baseline_error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      }
+    },
+    {
+      "case": "gdn-production-fused-gdr-s8192",
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      },
+      "baseline_error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available"
+      }
+    },
+    {
+      "case": "gemm-fp8-blockscaled-8192",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case": "gemm-fp8-epilogue-8192",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case": "gemm-w4a16-decode-k8192",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "gemm-w4a16-dense-k8192",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "gla-decode-native-b64-h16-d128",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "mhc-pre",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      }
+    },
+    {
+      "case": "shared-expert-dense-down",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "shared-expert-dense-gate-up",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "baseline_error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case": "unmapped-mha-decode-paged-ws-8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case": "unmapped-mha-decode-split-8192",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      },
+      "baseline_error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    }
+  ]
+}

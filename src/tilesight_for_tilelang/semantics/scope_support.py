@@ -23,7 +23,8 @@ def scope_issue(node):
                        'thread_extent', 'tl.assume', 'warp_specialize'):
             return 'attribute_not_interpreted:' + key
     if node.kind not in ('sequence', 'binding', 'loop', 'branch', 'block_realize',
-                         'block', 'declaration', 'attribute', 'store', 'evaluate'):
+                         'block', 'declaration', 'attribute', 'store', 'evaluate',
+                         'condition_evaluation'):
         return 'structure_not_interpreted:' + node.kind
     return None
 

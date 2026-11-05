@@ -1,0 +1,103 @@
+"""Common cost implementations; source effects and provenance remain explicit."""
+from dataclasses import replace
+
+from ....model_facts import Dependency, Quantity
+
+
+def _register(access, identity, mode):
+    return replace(access, buffer='derived:' + identity, view_ref='derived:' + identity,
+                   storage='register', mode=mode, cache_identity=None, projection=None,
+                   issues=(), assumptions=())
+
+
+def decompose_operations(operations, dependencies):
+    """Expand supported costs once, retaining original done IDs and edge distances."""
+    rows, starts, links, records = [], {}, [], []
+    reserved = {o.instance_id for o in operations}
+    for op in operations:
+        implementation, policy = None, None
+        if op.disposition == 'inactive':
+            rows.append(op)
+            continue
+        quantities = {q.metric: q for q in op.quantities}
+        if (op.family == 'scan' and all(k in quantities and quantities[k].value == 0
+                for k in ('implementation_add_count', 'declared_read_bytes', 'declared_write_bytes'))):
+            rows.append(replace(op, family='control', attributes=op.attributes +
+                (('implementation_source', op.instance_id), ('cost_approximation', 'empty_scan_zero_work'))))
+            records.append((op.instance_id, op.source_id, 'empty_scan_zero_work', (op.instance_id,)))
+            continue
+
+        def derived(suffix, family, name, accesses, work, dtype=None):
+            identity = op.instance_id + suffix
+            if suffix and identity in reserved:
+                raise ValueError('implementation operation ID collision: ' + identity)
+            if suffix:
+                reserved.add(identity)
+            return replace(op, instance_id=identity, family=family, name=name,
+                           dtype=dtype or op.dtype, accesses=tuple(accesses), quantities=tuple(work),
+                           attributes=op.attributes + (('implementation_source', op.instance_id),
+                                                       ('cost_approximation', policy or 'copy_via_register')))
+
+        if (op.family == 'copy' and len(op.accesses) == 2 and
+                all(a.storage == 'global' for a in op.accesses)):
+            src, dst = op.accesses
+            if all(k in quantities for k in ('declared_read_bytes', 'declared_write_bytes')):
+                read, write = quantities['declared_read_bytes'], quantities['declared_write_bytes']
+                register = _register(src, op.instance_id + ':load', 'write')
+                load = derived(':load', 'copy', 'load', (src, register),
+                               (read, replace(read, metric='declared_write_bytes')), src.dtype)
+                store = derived('', 'copy', 'store', (replace(register, mode='read'), dst),
+                                (read, write), dst.dtype)
+                implementation = (load, store)
+        elif op.family in ('atomic_scalar', 'atomic_tile', 'scan'):
+            atomic = op.family.startswith('atomic')
+            known_atomic = op.name in ('tl.atomic_add_elem_op', 'tl.atomic_add_ret_elem_op',
+                                      'tl.tileop.atomicadd')
+            count_key = 'atomic_update_count' if atomic else 'implementation_add_count'
+            if count_key in quantities and (not atomic or known_atomic):
+                count = quantities[count_key]
+                target = next((a for a in op.accesses if 'write' in a.mode), None)
+                source = next((a for a in op.accesses if a.mode == 'read'), None)
+                if target is not None and target.storage in ('smem', 'global'):
+                    policy = ('atomic_rmw_no_contention' if atomic else
+                              'segmented_scan_memory_arithmetic_only')
+                    writes = [q for q in op.quantities if q.metric == 'declared_write_bytes']
+                    target_reads = [q for q in op.quantities if q.metric == 'declared_read_bytes'
+                                    and (not atomic or q.buffer == count.buffer)]
+                    # Buffer identity, rather than metric alone, distinguishes
+                    # atomic-tile update operands from the destination RMW read.
+                    if len(writes) == 1 and len(target_reads) == 1:
+                        read_access = target if atomic else source
+                        if read_access is not None:
+                            loads = [derived(':read', 'scalar', 'load',
+                                (replace(read_access, mode='read'),),
+                                (replace(target_reads[0], metric='read_bytes'),), read_access.dtype)]
+                            if atomic and source is not None and source.storage in ('smem', 'global'):
+                                operand_reads = [q for q in op.quantities
+                                    if q.metric == 'declared_read_bytes' and q.buffer != count.buffer]
+                                if len(operand_reads) != 1:
+                                    rows.append(op)
+                                    continue
+                                loads.append(derived(':operand_read', 'scalar', 'load', (source,),
+                                    (replace(operand_reads[0], metric='read_bytes'),), source.dtype))
+                            work = [replace(count, metric='operation_count')]
+                            if target.dtype.startswith(('float', 'bfloat')):
+                                work.append(replace(count, metric='flops', unit='flops'))
+                            compute = derived(':update', 'scalar', 'add', (), work, target.dtype)
+                            store = derived('', 'scalar', 'store', (replace(target, mode='write'),),
+                                (replace(writes[0], metric='write_bytes'),), target.dtype)
+                            implementation = (*loads, compute, store)
+        if implementation is None:
+            rows.append(op)
+            continue
+        rows.extend(implementation)
+        starts[op.instance_id] = implementation[0].instance_id
+        links.extend(Dependency(a.instance_id, 'done', b.instance_id, 'start', 0)
+                     for a, b in zip(implementation, implementation[1:]))
+        records.append((op.instance_id, op.source_id, policy or 'copy_via_register',
+                        tuple(o.instance_id for o in implementation)))
+    def endpoint(identity, event):
+        return starts.get(identity, identity) if event == 'start' else identity
+    edges = tuple(replace(e, source=endpoint(e.source, e.source_event),
+                          target=endpoint(e.target, e.target_event)) for e in dependencies)
+    return tuple(rows), tuple(dict.fromkeys((*edges, *links))), tuple(records)

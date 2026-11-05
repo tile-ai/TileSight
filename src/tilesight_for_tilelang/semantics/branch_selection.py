@@ -36,6 +36,7 @@ class SelectionQueries(StructureQuerySession):
         self.coordinates = {c.symbol_id: c for c in self.index.coordinates}
         self.coordinate_bindings = {}
         self.route_failures = {}
+        self.representatives = {}
         self.ws_anchors = tuple(n for n in walk_structure(structure.normalized_root) if n.ws is not None)
         self.ws_boundaries = frozenset(n.source for n in self.ws_anchors)
         self.original_nodes = tuple(walk_structure(structure.normalized_root))
@@ -147,9 +148,43 @@ class SelectionQueries(StructureQuerySession):
         result = self._results[condition.query_ref]
         # Selection consumes value provenance. Query logs keep the full access
         # provenance for workload/dependency consumers and for audit.
-        return replace(result, coordinate_ids=result.value_coordinate_ids,
+        coords = result.value_coordinate_ids
+        representative = self.representatives.get(condition.query_ref)
+        if representative is not None:
+            removed = {symbol for symbol, _, _ in representative[0]}
+            coords = tuple(c for c in coords if c not in removed)
+        return replace(result, coordinate_ids=coords,
                        attribution_complete=result.value_attribution_complete,
                        attribution_reasons=result.value_attribution_reasons)
+
+    def representative_condition(self, node, condition, frame, occurrence):
+        """Specialize only an ordinary predicate; never mutate loop context."""
+        if frame.ws_scope is not None or any(
+                s.path[:len(node.source.path)] == node.source.path for s in self.ws_boundaries):
+            return condition
+        result = self._results[condition.query_ref]
+        if condition.value is None or not result.value_attribution_complete:
+            return condition
+        from tilelang import tvm
+        bindings, substitutions = [], {}
+        for symbol in self.index.symbols:
+            if symbol.symbol_id not in result.value_coordinate_ids:
+                continue
+            coordinate = self.coordinates.get(symbol.symbol_id)
+            if coordinate is None or coordinate.kind != 'loop':
+                continue
+            axes = [a for a in frame.axes if a.execution == 'temporal' and a.variable.same_as(symbol.variable)]
+            if len(axes) != 1 or axes[0].numeric_minimum is None or axes[0].numeric_extent == 0:
+                continue
+            value = axes[0].numeric_minimum
+            substitutions[symbol.variable] = tvm.tirx.IntImm(symbol.variable.dtype, value)
+            bindings.append((symbol.symbol_id, str(symbol.variable), value))
+        if not substitutions:
+            return condition
+        residual = tvm.arith.Analyzer().simplify(tvm.tirx.stmt_functor.substitute(condition.value, substitutions))
+        self.representatives[condition.query_ref] = (tuple(bindings), str(residual))
+        return replace(condition, value=residual,
+                       status='constant' if isinstance(residual, tvm.tirx.IntImm) else 'symbolic')
 
     def coordinate_kinds(self, condition):
         return tuple(sorted({self.coordinates[c].kind for c in self.attribution(condition).coordinate_ids}))
@@ -177,7 +212,8 @@ class SelectionQueries(StructureQuerySession):
         self.update(choices=(*self.index.scenario.choices, (node.source, frame.scenario_domain, arm)))
         self.selections.append(BranchSelection(node.source, occurrence, frame.scenario_domain,
             use.use_id, str(use.expression), arm, basis, result.coordinate_ids,
-            result.attribution_complete, result.attribution_reasons))
+            result.attribution_complete, result.attribution_reasons,
+            *self.representatives.get(condition.query_ref, ((), None))))
         if arm != 'preserve_domain':
             for role, child in node.children:
                 if role != arm:
@@ -272,7 +308,7 @@ def select_branches(structure, *, policy='first', coordinate_bindings=()):
         from tilelang import tvm
         variable = symbols[symbol_id].variable
         context.fixed_coordinates[variable] = tvm.tirx.IntImm(variable.dtype, value)
-    root = normalize_context(base.raw_root, context, queries=session)
+    root = normalize_context(base.traversal_root or base.raw_root, context, queries=session)
     product = assemble_structure(base.raw_root, root, session.finish(),
                                  excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=base,
                                  compiler_layout_facts=base.compiler_layout_facts)
@@ -280,6 +316,7 @@ def select_branches(structure, *, policy='first', coordinate_bindings=()):
     missing = tuple(StructureIssue(s, 'selected_occurrence_missing', 'unknown_context', o)
                     for o, (s, _) in session.projection.items() if (s, o) not in represented)
     product = replace(product, issues=(*product.issues, *missing))
+    product = replace(product, traversal_root=base.traversal_root, topology_records=base.topology_records)
     result = SelectedStructureResult(**{f.name: getattr(product, f.name) for f in fields(StructureResult)},
                                    original=base, selections=tuple(session.selections), policy=policy,
                                    exclusions=tuple(session.exclusions),
@@ -303,7 +340,9 @@ def branch_selection_report(result):
         selections=[dict(source=s.source.node_id, occurrence=list(s.occurrence), domain=s.domain,
                          condition_use=s.condition_use, condition=s.condition, arm=s.arm, basis=s.basis,
                          coordinate_ids=list(s.coordinate_ids), attribution_complete=s.attribution_complete,
-                         attribution_reasons=list(s.attribution_reasons))
+                         attribution_reasons=list(s.attribution_reasons),
+                         representative_bindings=list(s.representative_bindings),
+                         representative_condition=s.representative_condition)
                     for s in result.selections])
     nodes = tuple(walk_structure(result.normalized_root))
     ws_paths = tuple(n.occurrence for n in nodes if n.ws is not None)
@@ -335,7 +374,10 @@ def branch_selection_report(result):
     report['notice'] = ('Only established coordinate-independent ordinary branches use the first arm. '
                         'Coordinates used only to address unknown tensor data do not select an execution domain; '
                         'such numerical conditions assume the first arm without evaluating tensor values. '
-                        'Loop/CTA/mixed or incompletely attributed conditions retain guarded alternatives. '
+                        'Outside WS, known enclosing temporal coordinates specialize only predicates '
+                        'at their first executed iteration; representative bindings are recorded per choice. '
+                        'Addresses and loop domains stay symbolic. Residual CTA/mixed or incompletely '
+                        'attributed conditions retain guarded alternatives. '
                         'This is a selected scenario, '
                         'not a worst-case estimate. WS scopes preserve all internal conditions and inactive '
                         'structure for WS preparation; they are not unfinished ordinary selections. '

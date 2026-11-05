@@ -1,4 +1,5 @@
 """Public structure stage: immutable contextual facts, no semantic callbacks."""
+from dataclasses import replace
 
 from .contracts import StructureIssue, StructureResult, ThreadPartitionFact
 from .context_traversal import normalize_context, classify_ws_structure
@@ -24,13 +25,21 @@ def normalize_structure(tree, context=None, *, compiler_layout_facts=()):
     root = normalize_context(tree, context, queries=queries)
     baseline = assemble_structure(tree, root, queries.finish(), compiler_layout_facts=compiler_layout_facts)
     anchors = tuple(n for n in walk_structure(baseline.normalized_root) if n.ws is not None)
-    if not anchors:
+    if anchors:
+        # Discover with ordinary rules, then refine only recognized regions.
+        scoped = StructureQuerySession(tree, index=queries.index, ws_anchors=anchors)
+        root = normalize_context(tree, context, queries=scoped)
+        baseline = assemble_structure(tree, root, scoped.finish(), ws_origin=baseline,
+                                      compiler_layout_facts=compiler_layout_facts)
+    from .structure_topology import participant_loops
+    traversal, records = participant_loops(baseline)
+    if not records:
         return baseline
-    # Discover with ordinary rules, then refine only recognized regions. The
-    # definition inventory is immutable and shared; query results are fresh.
-    scoped = StructureQuerySession(tree, index=queries.index, ws_anchors=anchors)
-    root = normalize_context(tree, context, queries=scoped)
-    return assemble_structure(tree, root, scoped.finish(), ws_origin=baseline, compiler_layout_facts=compiler_layout_facts)
+    replay = StructureQuerySession(tree, index=queries.index, ws_anchors=anchors)
+    root = normalize_context(traversal, context, queries=replay)
+    product = assemble_structure(tree, root, replay.finish(), ws_origin=baseline,
+                                 compiler_layout_facts=compiler_layout_facts)
+    return replace(product, traversal_root=traversal, topology_records=records)
 
 
 def assemble_structure(tree, root, query_log, *, excluded_sources=(), ws_origin=None, compiler_layout_facts=()):
@@ -197,6 +206,7 @@ def structure_report(result):
         )
 
     return fact(dict(schema_version=STRUCTURE_SCHEMA_VERSION, summary=structure_summary(result),
+                topology_transformations=result.topology_records,
                 operation_sites=access_inventory_report(result.operation_sites),
                 raw_tree=syntax_report(result.raw_root), normalized_tree=normalized(result.normalized_root),
                 issuers=None if result.issuers is None else issuer_report(result.issuers),

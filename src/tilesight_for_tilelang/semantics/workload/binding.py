@@ -76,7 +76,9 @@ def bind_source_work(structure, local_work):
         elif has_scalar and not elements and scalar is None:
             issues.append('physical_participant_count_unresolved')
         formulas = tuple(product(q.formula, scalar) if q.basis == 'scalar_invocation' else
-                         q.formula if q.basis == 'collective_invocation' else None for q in work.quantities)
+                         q.formula if q.basis == 'collective_invocation' else
+                         product(q.formula, dict(work.attributes).get('collective_group_count'))
+                         if q.basis == 'collective_group' else None for q in work.quantities)
         result.append(SourceWork(operation_identity(work), work, kind, scalar, formulas, tuple(issues),
             scope.scope_id if scope else None, role.role_id if role else None,
             'inactive' if inactive else 'active', basis))

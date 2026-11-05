@@ -48,10 +48,13 @@ def project_quantities(source, instance):
     for q, formula in zip(source.fact.quantities, source.formulas):
         local_value = evaluate(q.formula, dict(instance.bindings))
         counting_kind = ('collective' if q.basis == 'collective_invocation' else
+                         'collective_group' if q.basis == 'collective_group' else
                          source.scalar_domain if q.basis == 'scalar_invocation' else
                          'unresolved')
         domain_count = (evaluate(source.scalar_count, dict(instance.bindings))
                         if counting_kind == 'logical_elements' else
+                        evaluate(dict(source.fact.attributes).get('collective_group_count'), dict(instance.bindings))
+                        if counting_kind == 'collective_group' else
                         1 if counting_kind == 'collective' else None)
         selected_count = getattr(instance, 'logical_count', None)
         selected_status = getattr(instance, 'logical_count_status', 'not_applicable')
