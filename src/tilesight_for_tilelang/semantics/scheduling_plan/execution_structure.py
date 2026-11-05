@@ -159,6 +159,10 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
                     children=children, reason='inactive_ws_container', original=node)
             return retain(node, 'inactive_selected_region', bindings, pipeline_id, segment, inactive=True)
         syntax = node.syntax
+        if (node.loop is not None and node.loop.execution == 'temporal' and
+                integer_header(node.loop.extent, bindings) == 0 and
+                not any(child.ws is not None for child in _walk(node))):
+            return retain(node, 'proven_zero_trip_loop', bindings, pipeline_id, segment, inactive=True)
         if node.status == 'unknown_context' or node.kind == 'unsupported':
             return retain(node, 'structure_context_deferred', bindings, pipeline_id, segment)
         annotated, stage_value = _pipeline_annotation(node)

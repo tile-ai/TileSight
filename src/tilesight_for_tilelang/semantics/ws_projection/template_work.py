@@ -461,4 +461,26 @@ def bind_template_work(templates, symbolic_work, event_work, event_records, peri
             requirements.append((operation_ref,issue))
     projection = TemplateWorkProjection(tuple(result),tuple(allocations),sources,
         tuple(dict.fromkeys(requirements)),tuple(audit))
-    return _apply_average_work(projection, workload_binding, regions, periodic_count)
+    projection = _apply_average_work(projection, workload_binding, regions, periodic_count)
+    # Only the proven coordinate x participant allocation can authorize an
+    # explicit work amount. A FLOPs/shape mismatch is never such a proof.
+    from ..work_partitions import partition_marker
+    certified = []
+    allocations_by_operation = {row.operation_ref: row for row in projection.allocations}
+    average_blocked = any(row[:2] == ('average_replacement', 'blocked') for row in projection.audit)
+    for operation in projection.operations:
+        owners = tuple(s for s in projection.sources
+                       if operation.instance_id in dict(s.operation_shares))
+        flops = next((q.value for q in operation.quantities if q.metric == 'flops'), None)
+        allocation = allocations_by_operation.get(operation.instance_id)
+        if (operation.family == 'gemm' and flops is not None and owners and
+                allocation is not None and not allocation.issues and not average_blocked and
+                all(not s.issues and
+                    s.participant_partition_error is not None and s.participant_partition_error[0] == 0 and
+                    _quantities_conserved(s.source_quantities, s.allocated_quantities, s.discarded_quantities)
+                    for s in owners)):
+            marker = partition_marker(operation, tuple(s.endpoint_ref for s in owners), flops)
+            if marker is not None:
+                operation = replace(operation, attributes=operation.attributes + (marker,))
+        certified.append(operation)
+    return replace(projection, operations=tuple(certified))

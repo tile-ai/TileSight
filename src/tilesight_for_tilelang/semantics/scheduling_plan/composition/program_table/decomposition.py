@@ -39,7 +39,9 @@ def decompose_operations(operations, dependencies):
                                                        ('cost_approximation', policy or 'copy_via_register')))
 
         if (op.family == 'copy' and len(op.accesses) == 2 and
-                all(a.storage == 'global' for a in op.accesses)):
+                op.accesses[0].storage == 'global' and
+                (op.accesses[1].storage == 'global' or
+                 (op.accesses[1].storage == 'smem' and op.accesses[0].dtype != op.accesses[1].dtype))):
             src, dst = op.accesses
             if all(k in quantities for k in ('declared_read_bytes', 'declared_write_bytes')):
                 read, write = quantities['declared_read_bytes'], quantities['declared_write_bytes']
@@ -49,6 +51,20 @@ def decompose_operations(operations, dependencies):
                 store = derived('', 'copy', 'store', (replace(register, mode='read'), dst),
                                 (read, write), dst.dtype)
                 implementation = (load, store)
+        elif (op.family == 'reduction' and op.name in ('absmax', 'abssum') and
+                len(op.accesses) == 2 and all(a.storage == 'register' for a in op.accesses) and
+                'abs_count' in quantities and 'combine_count' in quantities):
+            # Counts are already closed/scaled upstream.  This is a cost
+            # implementation, not another workload or participation analysis.
+            policy = 'absolute_reduction_via_abs'
+            src, dst = op.accesses
+            intermediate = _register(src, op.instance_id + ':abs', 'write')
+            absolute = derived(':abs', 'scalar', 'abs', (src, intermediate),
+                (replace(quantities['abs_count'], metric='operation_count'),), src.dtype)
+            reduction = derived('', 'reduction', 'max' if op.name == 'absmax' else 'sum',
+                (replace(intermediate, mode='read'), dst),
+                tuple(q for q in op.quantities if q.metric in ('combine_count', 'flops')))
+            implementation = (absolute, reduction)
         elif op.family in ('atomic_scalar', 'atomic_tile', 'scan'):
             atomic = op.family.startswith('atomic')
             known_atomic = op.name in ('tl.atomic_add_elem_op', 'tl.atomic_add_ret_elem_op',

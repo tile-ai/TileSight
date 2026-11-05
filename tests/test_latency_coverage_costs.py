@@ -123,3 +123,50 @@ def test_allreduce_primitive_consumes_closed_group_count_without_thread_rescalin
     spec = result.operations[0].primitive
     assert isinstance(spec, ReductionComputeSpec)
     assert spec.combine_count == 254. and spec.input_shape == (2,128)
+
+
+@pytest.mark.parametrize('kind,reducer', [('absmax', 'max'), ('abssum', 'sum')])
+@pytest.mark.parametrize('clear,combines', [(True, 508.), (False, 512.)])
+def test_absolute_reduction_preserves_work_dtype_and_event_contract(kind, reducer, clear, combines):
+    src = Access('input', 'register', 'read', 'bfloat16', (4,128), (0,0), (4,128), element_bytes=2.)
+    dst = Access('output', 'register', 'conditional_read_write', 'float32', (4,), (0,), (4,), element_bytes=4.)
+    op = Operation('reduce', 'source', 'actor', 'reduction', kind, 'bfloat16',
+        (Quantity('abs_count', 'operations', 256., 'collective_invocation'),
+         Quantity('combine_count', 'operations', combines / 2, 'collective_invocation')),
+        (src, dst), multiplicity=(1,2), attributes=(('axis','1'),('clear',str(int(clear))),
+            ('input_dtype','bfloat16'),('compute_dtype','bfloat16')))
+    edges = (Dependency('before','done','reduce','start',2),
+             Dependency('reduce','done','after','start',3),
+             Dependency('reduce','start','after','start',0),
+             Dependency('reduce','done','reduce','start',1))
+    table = draft(scalar('before'), op, scalar('after'))
+    table = replace(table, pipelines=(replace(table.pipelines[0], dependencies=edges),))
+    normalized, _ = normalize_operation_graph(table)
+    assert normalized.pipelines[0].dependencies == (
+        replace(edges[0], target='reduce:abs'), edges[1],
+        replace(edges[2], source='reduce:abs'), replace(edges[3], target='reduce:abs'),
+        Dependency('reduce:abs','done','reduce','start',0))
+    result = bind_tile_work(normalized)
+    assert not result.requirements
+    absolute, reduction = [o for o in result.operations if o.source_id == 'source']
+    assert absolute.actor == reduction.actor == 'actor'
+    assert absolute.primitive.op_class == 'abs'
+    assert absolute.primitive.count == 256.  # Already scaled; do not multiply again.
+    assert absolute.primitive.result_dtype == 'bfloat16'
+    assert reduction.primitive.reducer == reducer
+    assert reduction.primitive.combine_count == combines / 2
+    assert reduction.primitive.input_dtype == 'bfloat16'
+    assert reduction.primitive.output_dtype == 'float32'
+    assert dict(normalized.operations[2].attributes)['clear'] == str(int(clear))
+    again, _ = normalize_operation_graph(normalized)
+    assert again == normalized
+
+
+def test_absolute_reduction_missing_work_remains_a_requirement():
+    op = Operation('reduce','source','actor','reduction','absmax','float32',
+        (Quantity('combine_count','operations',15.,'collective_invocation'),),
+        (access('a','register','read'), replace(access('b','register','write'), shape=(1,), extents=(1,))),
+        attributes=(('axis','0'),))
+    normalized, _ = normalize_operation_graph(draft(op))
+    assert normalized.operations == (op,)
+    assert bind_tile_work(normalized).requirements

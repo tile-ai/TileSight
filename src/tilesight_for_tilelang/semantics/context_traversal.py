@@ -249,7 +249,8 @@ def normalize_context(tree, context=None, *, queries=None):
                 child = next((child for key, child in node.children if key == role), None)
                 guard = condition if role == 'then' else replace(condition,
                     original=t.Not(condition.original),
-                    value=None if condition.value is None else t.Not(condition.value))
+                    value=None if condition.value is None else t.Not(condition.value),
+                    partial_value=None if condition.partial_value is None else t.Not(condition.partial_value))
                 from .participation_predicates import thread_terms
                 spatial = frame.ws_scope is not None and bool(thread_terms((guard.value,), frame.axes))
                 split = (partition(_effective(frame, thread_only=spatial), guard.value)

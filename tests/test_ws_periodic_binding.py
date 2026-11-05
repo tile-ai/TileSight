@@ -70,13 +70,15 @@ def test_product_a_requirements_are_not_miswired_into_control_projection():
     assert result.dispositions[0].disposition=='unresolved'
 
 
-def _split_collective(overlap=False):
+def _split_collective(overlap=False, certificate=False, unrelated_gap=False):
     q=lambda value:Quantity('flops','flops',value,'collective_invocation')
     whole=ParticipantDomain(('threadIdx.x',),Box(((0,64),)),True,False)
     cells=(ParticipantDomain(('threadIdx.x',),Box(((0,32),)),True,False),
            ParticipantDomain(('threadIdx.x',),Box(((0,32) if overlap else (32,64),)),True,False))
     operations=tuple(Operation('op'+str(i),'source','actor'+str(i),'gemm','gemm','float32',(q(None),))
                      for i in range(2))
+    if certificate:
+        operations=tuple(replace(op, attributes=(('m','2'),('n','2'),('k','4'))) for op in operations)
     templates=OperationTemplateProjection(operations,tuple(EventDisposition(
         'event'+str(i),'op'+str(i),'body','operation') for i in range(2)))
     event_work={f'event{i}':NS(event_ref=f'event{i}',endpoint_ref='endpoint',
@@ -86,6 +88,8 @@ def _split_collective(overlap=False):
                    for i in range(2)}
     symbolic=NS(rows=(NS(endpoint_ref='endpoint',ledger_count=4,source_totals=(q(128.),),
         issues=('work_partition_not_conservative_per_coordinate',)),))
+    if unrelated_gap:
+        symbolic.rows += (NS(endpoint_ref='unrelated',ledger_count=4,source_totals=(q(None),),issues=('unrelated_issue',)),)
     return bind_template_work(templates,symbolic,event_work,event_records,4)
 
 
@@ -453,3 +457,12 @@ def test_product_c_keeps_ordinary_one_time_flip_in_prefix():
                and row.source=='producer' and row.target==logical for row in result.relations)
     assert any(row.relation_ref=='first' and row.disposition=='serial_boundary'
                and row.source==logical and row.target=='consumer' for row in result.relations)
+
+
+def test_partition_certificate_is_local_to_proven_source_budget():
+    from tilesight_for_tilelang.semantics.work_partitions import certified_flops
+    result=_split_collective(certificate=True, unrelated_gap=True)
+    assert result.requirements
+    assert all(certified_flops(op,16.,32.)==16. for op in result.operations)
+    overlap=_split_collective(overlap=True,certificate=True)
+    assert all('work_partition' not in dict(op.attributes) for op in overlap.operations)

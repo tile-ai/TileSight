@@ -1,0 +1,3249 @@
+{
+  "baseline": "latency-coverage-r2-full-scan",
+  "run": "requirements-strengthening-r2-full-scan",
+  "state": {
+    "state": "finished",
+    "pid": 1972780,
+    "exit_code": 0,
+    "seconds": 1664.09,
+    "error": null
+  },
+  "total_cases": 268,
+  "deferred_cases": [
+    "attention-dense-fp8-s8192",
+    "attention-mla-decode-split1-k8192",
+    "moe-grouped-gemm-tight",
+    "unmapped-gqa-ws-persistent-causal-8192",
+    "unmapped-gqa-ws-persistent-noncausal-8192"
+  ],
+  "before_summary": {
+    "cases": 268,
+    "status": {
+      "complete": 213,
+      "partial": 21,
+      "failed": 34
+    },
+    "outcomes": {
+      "latency_complete_semantics": 211,
+      "latency_with_gaps": 2,
+      "no_latency": 55
+    },
+    "reasons": {
+      "done": 21,
+      "Refusal": 15,
+      "UnsupportedError": 9,
+      "ModelingValidationError": 4,
+      "RuntimeError": 4,
+      "InternalError": 2
+    },
+    "staged": {
+      "scope_kinds": {
+        "non_ws": 216,
+        "ws": 31,
+        "unclassified": 21
+      },
+      "failure_stages": {
+        "requirements": 21,
+        "capture": 15,
+        "analyze": 13,
+        "build": 6
+      },
+      "requirement_cases": 21,
+      "requirement_count": 107,
+      "operation_finding_cases": 11,
+      "operation_finding_count": 314,
+      "source_finding_cases": 11,
+      "source_finding_count": 62
+    }
+  },
+  "summary": {
+    "cases": 268,
+    "status": {
+      "complete": 223,
+      "failed": 39,
+      "partial": 6
+    },
+    "outcomes": {
+      "latency_complete_semantics": 219,
+      "latency_with_gaps": 4,
+      "no_latency": 45
+    },
+    "reasons": {
+      "Refusal": 15,
+      "UnsupportedError": 12,
+      "done": 6,
+      "ModelingValidationError": 6,
+      "RuntimeError": 4,
+      "InternalError": 2
+    },
+    "staged": {
+      "scope_kinds": {
+        "non_ws": 216,
+        "ws": 31,
+        "unclassified": 21
+      },
+      "failure_stages": {
+        "analyze": 18,
+        "capture": 15,
+        "requirements": 6,
+        "build": 6
+      },
+      "requirement_cases": 6,
+      "requirement_count": 67,
+      "operation_finding_cases": 4,
+      "operation_finding_count": 251,
+      "source_finding_cases": 8,
+      "source_finding_count": 70
+    }
+  },
+  "latency_gains": [
+    "attention-decode-nosplit-rope-f16-k8192",
+    "attention-nsa-compress-s8192-h16-d128",
+    "attention-paged-prefill-plain-q8192-cache8192",
+    "deltanet-bwd-parallel-s8192",
+    "deltanet-fwd-output-s8192",
+    "gdn-prefill-prepare-w-u-bhtd-tl-s8192",
+    "gdn-prefill-prepare-w-u-bthd-tl-s8192",
+    "moe-align-small",
+    "moe-fused-topk",
+    "rope-position-ids"
+  ],
+  "latency_losses": [],
+  "changed_estimates": [
+    "attention-mha-paged-decode-nosplit-k8192",
+    "attention-paged-prefill-rope_append-q8192-cache8192",
+    "attention-paged-prefill-rope_fwd-q8192-cache8192",
+    "unmapped-mha-decode-nosplit-8192"
+  ],
+  "cases": [
+    {
+      "case_id": "abs-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 66.83255015238316,
+      "estimate_us": 66.83255015238316,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "ada-layernorm-f16-8192x1024",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 22.229522899609698,
+      "estimate_us": 22.229522899609698,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "ada-zero-layernorm-f16-8192x1024",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 27.598226773312387,
+      "estimate_us": 27.598226773312387,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "adaptive_avg_pool2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.5267127857396777,
+      "estimate_us": 0.5267127857396777,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "adaptive_max_pool2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.6712614265519069,
+      "estimate_us": 0.6712614265519069,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "adaptive_max_pool2d_with_indices_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.864100217399847,
+      "estimate_us": 0.864100217399847,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "add-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.88667586663637,
+      "estimate_us": 98.88667586663637,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "additional-conv1d-depthwise-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 2.8427097014248406,
+      "estimate_us": 2.8427097014248406,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "additional-conv2d-depthwise-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 8.869984684233241,
+      "estimate_us": 8.869984684233241,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "alibi-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 81.5854731874646,
+      "estimate_us": 81.5854731874646,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "all-edge-f16-2x8192x64",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.3392600612666286,
+      "estimate_us": 3.3392600612666286,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "all-rows-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 48.46051130091263,
+      "estimate_us": 48.46051130091263,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "amax-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 42.953591348587445,
+      "estimate_us": 42.953591348587445,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "amin-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 45.70810875307504,
+      "estimate_us": 45.70810875307504,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "any-edge-f16-2x8192x64",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.3392600612666286,
+      "estimate_us": 3.3392600612666286,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "any-rows-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 48.46051130091263,
+      "estimate_us": 48.46051130091263,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "argmax-cta-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 117.97453527465265,
+      "estimate_us": 117.97453527465265,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "argmin-cta-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 120.72871647538054,
+      "estimate_us": 120.72871647538054,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-bwd-f16-s8192-h16-kv16",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 10,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "attention-bwd-f16-s8192-h16-kv4",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 10,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "attention-bwd-preprocess-f16-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 40.07475206838485,
+      "estimate_us": 40.07475206838485,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-decode-bs1-f16-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-decode-bs1-rope-f16-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-decode-nosplit-f16-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 75.77378857324324,
+      "estimate_us": 75.77378857324324,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-decode-nosplit-rope-f16-k8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 147.5612193339463,
+      "before_requirements": 2,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-decode-split-f16-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-dsa-basic-decode-q1-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.5061200220505047,
+      "estimate_us": 1.5061200220505047,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-dsa-ws-decode-q1-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "LOWERING_FAILED: TileLang lowering failed after tl.Simplify: T.wgmma_gemm() requires Hopper WGMMA lowering, but constraints were not satisfied. Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"host\":{\"kind\":\"c\",\"tag\":\"\",\"keys\":[\"cpu\"]},\"max_num_threads\":1024,\"thread_warp_size\":32,\"arch\":\"sm_90a\"}, A(scope=shared.dyn, dtype=float16), B(scope=shared.dy"
+      }
+    },
+    {
+      "case_id": "attention-mha-paged-decode-nosplit-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 151.8009344766816,
+      "estimate_us": 151.0654639746462,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-mha-paged-decode-split-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-mla-decode-split2-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-nsa-compress-s8192-h16-d128",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 17.297279999999983,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-nsa-selected-s8192-h16-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 57.93424428200092,
+      "estimate_us": 57.93424428200092,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-nsa-topk-s8192-h16-d128",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 2,
+      "requirements": 1,
+      "scope": "non_ws",
+      "error": null,
+      "requirement_codes": {
+        "global_transfer_bytes_unresolved": 1
+      }
+    },
+    {
+      "case_id": "attention-paged-decode-bs1-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-paged-decode-nosplit-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 75.50205414936407,
+      "estimate_us": 75.50205414936407,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-paged-decode-split-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "attention-paged-prefill-fp8-q8192-cache8192",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 2,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "attention-paged-prefill-plain-q8192-cache8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 4258.403596157762,
+      "before_requirements": 2,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-paged-prefill-rope_append-q8192-cache8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 54.19303200373527,
+      "estimate_us": 16.227518951278284,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-paged-prefill-rope_fwd-q8192-cache8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 4260.188594862187,
+      "estimate_us": 4259.069469179125,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-sliding-f16-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 458.7949295639538,
+      "estimate_us": 458.7949295639538,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "attention-sliding-varlen-s8192",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 2,
+      "requirements": 2,
+      "scope": "ws",
+      "error": null,
+      "requirement_codes": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1
+      }
+    },
+    {
+      "case_id": "attention-varlen-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 43.66561555825128,
+      "estimate_us": 43.66561555825128,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "avg_pool1d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.288720711057084,
+      "estimate_us": 1.288720711057084,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "avg_pool2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 6.035916827148489,
+      "estimate_us": 6.035916827148489,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "avg_pool3d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 7.609302113268492,
+      "estimate_us": 7.609302113268492,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "avg_pool3d_spatial_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.43779906736045493,
+      "estimate_us": 0.43779906736045493,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "batchnorm-bwd-f16-c256-l8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 6.531309571630893,
+      "estimate_us": 6.531309571630893,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "batchnorm-infer-f16-c256-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.3515046940354587,
+      "estimate_us": 3.3515046940354587,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "batchnorm-train-f16-c256-l8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "bitwiseand-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 196.6788523972386,
+      "estimate_us": 196.6788523972386,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "bitwisenot-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 132.57060096872996,
+      "estimate_us": 132.57060096872996,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "bitwiseor-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 196.6788523972386,
+      "estimate_us": 196.6788523972386,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "bitwisexor-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 196.6788523972386,
+      "estimate_us": 196.6788523972386,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "bmm-f16-b2-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 7895.683900140232,
+      "estimate_us": 7895.683900140232,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "bmm-fp8-b1-8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "broadcast-generic-mul-f32-65536x16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.133271439628544,
+      "estimate_us": 3.133271439628544,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "broadcast-row-eq-staged-bf16-8192x128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.9504634798267675,
+      "estimate_us": 0.9504634798267675,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "broadcast-row-mul-f32-8192x128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.133271439628544,
+      "estimate_us": 3.133271439628544,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "ceil-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.27533681095844,
+      "estimate_us": 72.27533681095844,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "clamp-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 74.99673014024636,
+      "estimate_us": 74.99673014024636,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "clamptensor-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 160.3314568876995,
+      "estimate_us": 160.3314568876995,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "conv1d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 8.299997901892855,
+      "estimate_us": 8.299997901892855,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "conv1d_pointwise_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 5.091301899046078,
+      "estimate_us": 5.091301899046078,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "conv2d_1x1_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 10.4010571314255,
+      "estimate_us": 10.4010571314255,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "conv2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 37.63497131799707,
+      "estimate_us": 37.63497131799707,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "conv2d_symmetric_kernel-explicit-f16",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "conv3d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 38.790402065751096,
+      "estimate_us": 38.790402065751096,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "conv3d_ndhwc_kernel-explicit-f16",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      }
+    },
+    {
+      "case_id": "cos-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "count_nonzero-edge-f16-2x8192x64",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 5.139158439021652,
+      "estimate_us": 5.139158439021652,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "count_nonzero-rows-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 48.4745730069889,
+      "estimate_us": 48.4745730069889,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "cumprod-row-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 94.38263426093043,
+      "estimate_us": 94.38263426093043,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "cumsum-row-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 94.38263426093043,
+      "estimate_us": 94.38263426093043,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-bwd-carry-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 284.77126073634435,
+      "estimate_us": 284.77126073634435,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-bwd-carry-s8192-stages1",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 284.77126073634435,
+      "estimate_us": 284.77126073634435,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-bwd-parallel-s8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 203.78411786348778,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-decode-fp32-b64-h16-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 203.90374435833843,
+      "estimate_us": 203.90374435833843,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-decode-native-b64-h16-d128",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "deltanet-decode-raw-b64-h16-d128",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "deltanet-fwd-output-s8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 73.195586200098,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "deltanet-fwd-state-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 205.45623452889322,
+      "estimate_us": 205.45623452889322,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "div-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 104.32946277428404,
+      "estimate_us": 104.32946277428404,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "dropout-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 70.10111166934622,
+      "estimate_us": 70.10111166934622,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "elu-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 91.44431543890472,
+      "estimate_us": 91.44431543890472,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "engram-bwd",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 5"
+      }
+    },
+    {
+      "case_id": "engram-decode",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 6.296775216325198,
+      "estimate_us": 6.296775216325198,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "engram-fwd",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "eq-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371137014508,
+      "estimate_us": 87.21371137014508,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "erf-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 115.81763032864667,
+      "estimate_us": 115.81763032864667,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "exp-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "expm1-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 88.72001621700154,
+      "estimate_us": 88.72001621700154,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "fft-c2c-256-batch32",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.6288819411201862,
+      "estimate_us": 0.6288819411201862,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "floor-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.27533681095844,
+      "estimate_us": 72.27533681095844,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "floordivide-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 107.05085610357456,
+      "estimate_us": 107.05085610357456,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "fp8-lightning-indexer",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "fp8-quant",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "fused-add-layernorm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 224.94616230716628,
+      "estimate_us": 224.94616230716628,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "fused-add-rmsnorm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 46.14087102355555,
+      "estimate_us": 46.14087102355555,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gated_deltanet-decode-fp32-b64-h16-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 204.18306579643942,
+      "estimate_us": 204.18306579643942,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "gated_deltanet-decode-native-b64-h16-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 108.53355436972423,
+      "estimate_us": 108.53355436972423,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "gated_deltanet-decode-raw-b64-h16-d128",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "gdn-bwd-parallel-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 224.1631242328332,
+      "estimate_us": 224.1631242328332,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-dh-correction-from-carry-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 108.6838111347785,
+      "estimate_us": 108.6838111347785,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-dh-recurrence-bwd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 842.1454319470341,
+      "estimate_us": 842.1454319470341,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-dh-segment-boundary-scan-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 17.31565729237916,
+      "estimate_us": 17.31565729237916,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-dh-segment-local-carry-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 45.75693339964538,
+      "estimate_us": 45.75693339964538,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-dh-segment-summary-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 29.661196802068613,
+      "estimate_us": 29.661196802068613,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-h-recurrence-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 524.2397666551003,
+      "estimate_us": 524.2397666551003,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-merge-bwd-outputs-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 34.494363069882205,
+      "estimate_us": 34.494363069882205,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-output-o-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 59.6784280646489,
+      "estimate_us": 59.6784280646489,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-blocksolve-A-bthd-tl-s8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}",
+        "traceback": "s/tileops_cases/run.py\", line 162, in model_worker\n    jit, prim = build_source(case)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 286, in build_source\n    source = source(**arguments)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/gated_deltanet_prefill.py\", line 802, in _prefill_blocksolve_A_bthd_tl\n    return _func(32)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 529, in __call__\n    kernel = self.compile(*args, **kwargs)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 444, in compile\n    kernel_result = compile(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 161, in compile\n    return cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/__init__.py\", line 82, in cached\n    return cache.cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/kernel_cache.py\", line 394, in cached\n    kernel = JITKernel(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 132, in __init__\n    adapter = self._compile_and_create_adapter(func, out_idx)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 258, in _compile_and_create_adapter\n    artifact = tilelang.lower(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 312, in lower\n    host_mod, device_mod, params, target, target_host = lower_to_host_device_ir(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 289, in lower_to_host_device_ir\n    mod = pipeline.lower(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/pass_pipeline/pipeline.py\", line 23, in lower\n    return self._lower(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cuda/pipeline.py\", line 144, in CUDAPassPipelineBody\n    mod = CUDAPassPipelineBodyPrologue(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cuda/pipeline.py\", line 113, in CUDAPassPipelineBodyPrologue\n    mod = tilelang.transform.LayoutInference()(mod)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/tvm/python/tvm/ir/transform.py\", line 171, in __call__\n    return _ffi_transform_api.RunPass(self, mod)\n  File \"python/tvm_ffi/cython/function.pxi\", line 968, in tvm_ffi.core.Function.__call__\n  File \"<unknown>\", line 0, in tvm::transform::Pass::operator()(tvm::IRModule) const\n  File \"<unknown>\", line 0, in tvm::transform::Pass::operator()(tvm::IRModule, tvm::transform::PassContext const&) const\n  File \"<unknown>\", line 0, in tvm::tirx::transform::PrimFuncPassNode::operator()(tvm::IRModule, tvm::transform::PassContext const&) const\n  File \"<unknown>\", line 0, in tvm::tl::LayoutInferencer::Substitute(tvm::tirx::PrimFunc, bool)\n  File \"<unknown>\", line 0, in tvm::tl::BufferUseDefCollector::Run()\n  File \"<unknown>\", line 0, in tvm::tl::BufferUseDefCollector::RunInferStep(int, tvm::tl::InferLevel, bool, tvm::ffi::Map<tvm::tirx::Buffer, tvm::tl::Layout, void>&, tvm::ffi::Map<tvm::tirx::Buffer, tvm::tl::Layout, void> const&, std::deque<int, std::allocator<int> >&, std::vector<bool, std::allocator<bool> >&)\n  File \"<unknown>\", line 0, in tvm::tl::CopyNode::InferLayout(tvm::tl::LayoutInferArgs const&, tvm::tl::InferLevel) const\n  File \"<unknown>\", line 0, in tvm::tl::cuda::Copy::InferLayout(tvm::tl::CopyNode const&, tvm::tl::LayoutInferArgs const&, tvm::tl::InferLevel)\n  File \"/project/src/cuda/op/copy.cc\", line 703, in static tvm::tl::cuda::CopyInst tvm::tl::cuda::Copy::SelectInst(const tvm::tl::CopyNode&, tvm::Target, const tvm::tl::LayoutMap&, tvm::arith::Analyzer*, bool)\ntvm.error.InternalError: Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}\n"
+      }
+    },
+    {
+      "case_id": "gdn-prefill-chunk-local-cumsum-bhtd-tl-s8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) uchar buf_dyn_shmem[];\n  void* g_s = ((void*)((char*)buf_dyn_shmem + 0));\n  void* out_s = ((void*)((char*)buf_dyn_shmem + 128));\n  if (((int)threadIdx.x) < 64) {\n    ((bfloat16_t*)g_s)[((int)threadIdx.x)] = g[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))];\n  }\n  __syncthreads();\n  ((float*)out_s)[0] = ((float)((bfloat16_t*)g_s)[0]);\n  for (int i = 1; i < 64; ++i) {\n    __syncthreads();\n    ((float*)out_s)[i] = (((float*)out_s)[(i - 1)] + ((float)((bfloat16_t*)g_s)[i]));\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 64) {\n    out[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))] = ((bfloat16_t)((float*)out_s)[((int)threadIdx.x)]);\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmp4rbsye25/tvm_kernels.cubin /tmp/tmp4rbsye25/tvm_kernels.cu\n",
+        "traceback": "-packages/tilelang/jit/__init__.py\", line 444, in compile\n    kernel_result = compile(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 161, in compile\n    return cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/__init__.py\", line 82, in cached\n    return cache.cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/kernel_cache.py\", line 394, in cached\n    kernel = JITKernel(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 132, in __init__\n    adapter = self._compile_and_create_adapter(func, out_idx)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 258, in _compile_and_create_adapter\n    artifact = tilelang.lower(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 319, in lower\n    codegen_mod = device_codegen(device_mod, target) if enable_device_compile else device_codegen_without_compile(device_mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 251, in device_codegen\n    return resolve_device_codegen(target).lower(device_mod, target, compile_device=True)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/device_codegen.py\", line 44, in lower\n    return build_func(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/device_codegen.py\", line 22, in build\n    return tvm.ffi.get_global_func(global_func_name)(mod, target)\n  File \"python/tvm_ffi/cython/function.pxi\", line 968, in tvm_ffi.core.Function.__call__\n  File \"<unknown>\", line 0, in tvm::codegen::BuildTileLangCUDA(tvm::IRModule, tvm::Target)\n  File \"<unknown>\", line 0, in TVMFFIPyCallback(void*, TVMFFIAny const*, int, TVMFFIAny*)\n  File \"<unknown>\", line 0, in TVMFFICyErrorSetRaisedFromPyError(_object*)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 166, in tilelang_callback_cuda_compile\n    ptx = nvcc.compile_cuda(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/contrib/nvcc.py\", line 214, in compile_cuda\n    raise RuntimeError(msg)\nRuntimeError: #if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) prefill_chunk_cumsum_bhtd_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) uchar buf_dyn_shmem[];\n  void* g_s = ((void*)((char*)buf_dyn_shmem + 0));\n  void* out_s = ((void*)((char*)buf_dyn_shmem + 128));\n  if (((int)threadIdx.x) < 64) {\n    ((bfloat16_t*)g_s)[((int)threadIdx.x)] = g[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))];\n  }\n  __syncthreads();\n  ((float*)out_s)[0] = ((float)((bfloat16_t*)g_s)[0]);\n  for (int i = 1; i < 64; ++i) {\n    __syncthreads();\n    ((float*)out_s)[i] = (((float*)out_s)[(i - 1)] + ((float)((bfloat16_t*)g_s)[i]));\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 64) {\n    out[((((int)blockIdx.x) * 64) + ((int)threadIdx.x))] = ((bfloat16_t)((float*)out_s)[((int)threadIdx.x)]);\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmp4rbsye25/tvm_kernels.cubin /tmp/tmp4rbsye25/tvm_kernels.cu\n\n"
+      }
+    },
+    {
+      "case_id": "gdn-prefill-chunk-local-cumsum-bthd-tl-s8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "RuntimeError",
+        "message": "#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) float acc_s[];\n  if (((int)threadIdx.x) < 16) {\n    acc_s[((int)threadIdx.x)] = 0x0p+0f/*0.000000e+00*/;\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 16) {\n    for (int i = 0; i < 64; ++i) {\n      acc_s[((int)threadIdx.x)] = (acc_s[((int)threadIdx.x)] + ((float)g[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))]));\n      out[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))] = ((bfloat16_t)acc_s[((int)threadIdx.x)]);\n    }\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpu7jrsrhp/tvm_kernels.cubin /tmp/tmpu7jrsrhp/tvm_kernels.cu\n",
+        "traceback": "_func()\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 529, in __call__\n    kernel = self.compile(*args, **kwargs)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 444, in compile\n    kernel_result = compile(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 161, in compile\n    return cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/__init__.py\", line 82, in cached\n    return cache.cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/kernel_cache.py\", line 394, in cached\n    kernel = JITKernel(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 132, in __init__\n    adapter = self._compile_and_create_adapter(func, out_idx)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 258, in _compile_and_create_adapter\n    artifact = tilelang.lower(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 319, in lower\n    codegen_mod = device_codegen(device_mod, target) if enable_device_compile else device_codegen_without_compile(device_mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 251, in device_codegen\n    return resolve_device_codegen(target).lower(device_mod, target, compile_device=True)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/device_codegen.py\", line 44, in lower\n    return build_func(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/device_codegen.py\", line 22, in build\n    return tvm.ffi.get_global_func(global_func_name)(mod, target)\n  File \"python/tvm_ffi/cython/function.pxi\", line 968, in tvm_ffi.core.Function.__call__\n  File \"<unknown>\", line 0, in tvm::codegen::BuildTileLangCUDA(tvm::IRModule, tvm::Target)\n  File \"<unknown>\", line 0, in TVMFFIPyCallback(void*, TVMFFIAny const*, int, TVMFFIAny*)\n  File \"<unknown>\", line 0, in TVMFFICyErrorSetRaisedFromPyError(_object*)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 166, in tilelang_callback_cuda_compile\n    ptx = nvcc.compile_cuda(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/contrib/nvcc.py\", line 214, in compile_cuda\n    raise RuntimeError(msg)\nRuntimeError: #if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1940\n#define _tl_orig_alignas alignas\n#define alignas(N) _tl_orig_alignas((N) <= 64 ? (N) : 64)\n#include <cuda.h>\n#undef alignas\n#define alignas _tl_orig_alignas\n#endif\n#include <tl_templates/cuda/reduce.h>\n#include <tl_templates/cuda/scan.h>\n#include <tl_templates/cuda/ldsm.h>\n#include <tl_templates/cuda/threadblock_swizzle.h>\n#include <tl_templates/cuda/debug.h>\n#ifdef ENABLE_BF16\n#include <tl_templates/cuda/cuda_bf16_fallbacks.cuh>\n#endif\n\nextern \"C\" __global__ void chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out);\nextern \"C\" __global__ void __launch_bounds__(128, 1) chunk_cumsum_bthd_kernel_kernel(const bfloat16_t* __restrict__ g, bfloat16_t* __restrict__ out) {\n  extern __shared__ __align__(1024) float acc_s[];\n  if (((int)threadIdx.x) < 16) {\n    acc_s[((int)threadIdx.x)] = 0x0p+0f/*0.000000e+00*/;\n  }\n  __syncthreads();\n  if (((int)threadIdx.x) < 16) {\n    for (int i = 0; i < 64; ++i) {\n      acc_s[((int)threadIdx.x)] = (acc_s[((int)threadIdx.x)] + ((float)g[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))]));\n      out[(((((int)blockIdx.y) * 1024) + (i * 16)) + ((int)threadIdx.x))] = ((bfloat16_t)acc_s[((int)threadIdx.x)]);\n    }\n  }\n}\n\n\nCompilation error:\nnvcc fatal   : Value 'c++20' is not defined for option 'std'\n\nCommand: /usr/bin/nvcc -ccbin=/usr/bin/g++ --cubin -O3 -lineinfo -arch=sm_50 -std=c++20 -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/../src -I/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/cutlass/include -O3 -DENABLE_BF16 --use_fast_math -o /tmp/tmpu7jrsrhp/tvm_kernels.cubin /tmp/tmpu7jrsrhp/tvm_kernels.cu\n\n"
+      }
+    },
+    {
+      "case_id": "gdn-prefill-dense-group-start-scan-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 20.592731767706113,
+      "estimate_us": 20.592731767706113,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-group-transition-summary-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 209.04714629161958,
+      "estimate_us": 209.04714629161958,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-grouped-replay-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 125.45434420519703,
+      "estimate_us": 125.45434420519703,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-h-recurrence-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 525.966147951337,
+      "estimate_us": 525.966147951337,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-output-o-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 70.46732637250328,
+      "estimate_us": 70.46732637250328,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-prepare-w-u-bhtd-tl-s8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 75.15456365120129,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-prepare-w-u-bthd-tl-s8192",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 82.25672763108254,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-prefill-recompute-w-u-from-A-bthd-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 54.87465451897486,
+      "estimate_us": 54.87465451897486,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gdn-production-blocksolve-no-gate",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "InternalError",
+        "message": "Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}",
+        "traceback": "s/tileops_cases/run.py\", line 162, in model_worker\n    jit, prim = build_source(case)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 286, in build_source\n    source = source(**arguments)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/gated_deltanet_prefill.py\", line 802, in _prefill_blocksolve_A_bthd_tl\n    return _func(32)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 529, in __call__\n    kernel = self.compile(*args, **kwargs)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 444, in compile\n    kernel_result = compile(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/__init__.py\", line 161, in compile\n    return cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/__init__.py\", line 82, in cached\n    return cache.cached(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cache/kernel_cache.py\", line 394, in cached\n    kernel = JITKernel(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 132, in __init__\n    adapter = self._compile_and_create_adapter(func, out_idx)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/jit/kernel.py\", line 258, in _compile_and_create_adapter\n    artifact = tilelang.lower(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 312, in lower\n    host_mod, device_mod, params, target, target_host = lower_to_host_device_ir(\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/engine/lower.py\", line 289, in lower_to_host_device_ir\n    mod = pipeline.lower(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/backend/pass_pipeline/pipeline.py\", line 23, in lower\n    return self._lower(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cuda/pipeline.py\", line 144, in CUDAPassPipelineBody\n    mod = CUDAPassPipelineBodyPrologue(mod, target)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/cuda/pipeline.py\", line 113, in CUDAPassPipelineBodyPrologue\n    mod = tilelang.transform.LayoutInference()(mod)\n  File \"/usr/local/lib/python3.10/dist-packages/tilelang/3rdparty/tvm/python/tvm/ir/transform.py\", line 171, in __call__\n    return _ffi_transform_api.RunPass(self, mod)\n  File \"python/tvm_ffi/cython/function.pxi\", line 968, in tvm_ffi.core.Function.__call__\n  File \"<unknown>\", line 0, in tvm::transform::Pass::operator()(tvm::IRModule) const\n  File \"<unknown>\", line 0, in tvm::transform::Pass::operator()(tvm::IRModule, tvm::transform::PassContext const&) const\n  File \"<unknown>\", line 0, in tvm::tirx::transform::PrimFuncPassNode::operator()(tvm::IRModule, tvm::transform::PassContext const&) const\n  File \"<unknown>\", line 0, in tvm::tl::LayoutInferencer::Substitute(tvm::tirx::PrimFunc, bool)\n  File \"<unknown>\", line 0, in tvm::tl::BufferUseDefCollector::Run()\n  File \"<unknown>\", line 0, in tvm::tl::BufferUseDefCollector::RunInferStep(int, tvm::tl::InferLevel, bool, tvm::ffi::Map<tvm::tirx::Buffer, tvm::tl::Layout, void>&, tvm::ffi::Map<tvm::tirx::Buffer, tvm::tl::Layout, void> const&, std::deque<int, std::allocator<int> >&, std::vector<bool, std::allocator<bool> >&)\n  File \"<unknown>\", line 0, in tvm::tl::CopyNode::InferLayout(tvm::tl::LayoutInferArgs const&, tvm::tl::InferLevel) const\n  File \"<unknown>\", line 0, in tvm::tl::cuda::Copy::InferLayout(tvm::tl::CopyNode const&, tvm::tl::LayoutInferArgs const&, tvm::tl::InferLevel)\n  File \"/project/src/cuda/op/copy.cc\", line 703, in static tvm::tl::cuda::CopyInst tvm::tl::cuda::Copy::SelectInst(const tvm::tl::CopyNode&, tvm::Target, const tvm::tl::LayoutMap&, tvm::arith::Analyzer*, bool)\ntvm.error.InternalError: Check failed: (result.supported) is false: T.async_copy is only supported on targets with cp.async support (SM80+). Got target={\"kind\":\"cuda\",\"tag\":\"\",\"keys\":[\"cuda\",\"gpu\"],\"arch\":\"sm_50\",\"max_num_threads\":1024,\"thread_warp_size\":32}\n"
+      }
+    },
+    {
+      "case_id": "gdn-production-chunk-offsets",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available",
+        "traceback": "Traceback (most recent call last):\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/run.py\", line 162, in model_worker\n    jit, prim = build_source(case)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 272, in build_source\n    source = resolve_symbol(spec, root)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 247, in resolve_symbol\n    module = importlib.import_module(module_name)\n  File \"/usr/lib/python3.10/importlib/__init__.py\", line 126, in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n  File \"<frozen importlib._bootstrap>\", line 1050, in _gcd_import\n  File \"<frozen importlib._bootstrap>\", line 1027, in _find_and_load\n  File \"<frozen importlib._bootstrap>\", line 992, in _find_and_load_unlocked\n  File \"<frozen importlib._bootstrap>\", line 241, in _call_with_frames_removed\n  File \"<frozen importlib._bootstrap>\", line 1050, in _gcd_import\n  File \"<frozen importlib._bootstrap>\", line 1027, in _find_and_load\n  File \"<frozen importlib._bootstrap>\", line 1006, in _find_and_load_unlocked\n  File \"<frozen importlib._bootstrap>\", line 688, in _load_unlocked\n  File \"<frozen importlib._bootstrap_external>\", line 883, in exec_module\n  File \"<frozen importlib._bootstrap>\", line 241, in _call_with_frames_removed\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/prefill/__init__.py\", line 10, in <module>\n    from .fused_fwd import fused_gdr_fwd  # noqa: E402\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/prefill/fused_fwd.py\", line 16, in <module>\n    MULTI_PROCESSOR_COUNT = torch.cuda.get_device_properties().multi_processor_count\n  File \"/usr/local/lib/python3.10/dist-packages/torch/cuda/__init__.py\", line 737, in get_device_properties\n    _lazy_init()  # will define _get_device_properties\n  File \"/usr/local/lib/python3.10/dist-packages/torch/cuda/__init__.py\", line 529, in _lazy_init\n    torch._C._cuda_init()\nRuntimeError: No CUDA GPUs are available\n"
+      }
+    },
+    {
+      "case_id": "gdn-production-fused-gdr-s8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": null,
+      "requirements": null,
+      "scope": null,
+      "error": {
+        "type": "RuntimeError",
+        "message": "No CUDA GPUs are available",
+        "traceback": "Traceback (most recent call last):\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/run.py\", line 162, in model_worker\n    jit, prim = build_source(case)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 272, in build_source\n    source = resolve_symbol(spec, root)\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/core.py\", line 247, in resolve_symbol\n    module = importlib.import_module(module_name)\n  File \"/usr/lib/python3.10/importlib/__init__.py\", line 126, in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n  File \"<frozen importlib._bootstrap>\", line 1050, in _gcd_import\n  File \"<frozen importlib._bootstrap>\", line 1027, in _find_and_load\n  File \"<frozen importlib._bootstrap>\", line 992, in _find_and_load_unlocked\n  File \"<frozen importlib._bootstrap>\", line 241, in _call_with_frames_removed\n  File \"<frozen importlib._bootstrap>\", line 1050, in _gcd_import\n  File \"<frozen importlib._bootstrap>\", line 1027, in _find_and_load\n  File \"<frozen importlib._bootstrap>\", line 1006, in _find_and_load_unlocked\n  File \"<frozen importlib._bootstrap>\", line 688, in _load_unlocked\n  File \"<frozen importlib._bootstrap_external>\", line 883, in exec_module\n  File \"<frozen importlib._bootstrap>\", line 241, in _call_with_frames_removed\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/prefill/__init__.py\", line 10, in <module>\n    from .fused_fwd import fused_gdr_fwd  # noqa: E402\n  File \"/tmp/requirements-strengthening-r2-checkout/tools/tileops_cases/sources/src/tileops/kernels/linear_attention/gated_deltanet/prefill/fused_fwd.py\", line 16, in <module>\n    MULTI_PROCESSOR_COUNT = torch.cuda.get_device_properties().multi_processor_count\n  File \"/usr/local/lib/python3.10/dist-packages/torch/cuda/__init__.py\", line 737, in get_device_properties\n    _lazy_init()  # will define _get_device_properties\n  File \"/usr/local/lib/python3.10/dist-packages/torch/cuda/__init__.py\", line 529, in _lazy_init\n    torch._C._cuda_init()\nRuntimeError: No CUDA GPUs are available\n"
+      }
+    },
+    {
+      "case_id": "gdn-reduce-dh-recurrence-partials-tl-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 36.598496698585016,
+      "estimate_us": 36.598496698585016,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "ge-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371137014508,
+      "estimate_us": 87.21371137014508,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gelu-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 126.70320364580769,
+      "estimate_us": 126.70320364580769,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "geluandmul-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 129.17630746187456,
+      "estimate_us": 129.17630746187456,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gelutanh-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 105.04837644180148,
+      "estimate_us": 105.04837644180148,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gelutanhandmul-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 104.84613535364718,
+      "estimate_us": 104.84613535364718,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gemm-fp8-blockscaled-8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "gemm-fp8-epilogue-8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      }
+    },
+    {
+      "case_id": "gemm-w4a16-decode-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "gemm-w4a16-dense-k8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "gemm-ws-f16-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1766.870153169972,
+      "estimate_us": 1766.870153169972,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "gemv-smallbatch-m1-n2048-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 12.787770489028155,
+      "estimate_us": 12.787770489028155,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gemv-smallbatch-m2-n2048-k8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 17.31494468435736,
+      "estimate_us": 17.31494468435736,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-bwd-fused-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1618.9743450333513,
+      "estimate_us": 1618.9743450333513,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-bwd-state-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 396.7296813779261,
+      "estimate_us": 396.7296813779261,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-decode-fp32-b64-h16-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 91.03655748732308,
+      "estimate_us": 91.03655748732308,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-decode-native-b64-h16-d128",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "gla-fwd-cumsum-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 31.72662868981027,
+      "estimate_us": 31.72662868981027,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-fwd-output-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1044.62307049543,
+      "estimate_us": 1044.62307049543,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gla-fwd-state-s8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 435.77226220362877,
+      "estimate_us": 435.77226220362877,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gqa-ws-f16-s8192-h16-kv4-d128",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1095.2393596617326,
+      "estimate_us": 1095.2393596617326,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "group_conv1d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 5.106167754983473,
+      "estimate_us": 5.106167754983473,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "group_conv2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 48.51057075593618,
+      "estimate_us": 48.51057075593618,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "group_conv3d_kernel-explicit-f16",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 3,
+      "requirements": 3,
+      "scope": "ws",
+      "error": null,
+      "requirement_codes": {
+        "periodic_conversion_pending": 1,
+        "program_region_deferred": 1,
+        "program_body_empty": 1
+      }
+    },
+    {
+      "case_id": "grouped-gemm-nt-m8192-g8",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 2,
+      "requirements": 2,
+      "scope": "non_ws",
+      "error": null,
+      "requirement_codes": {
+        "scalar_operation_count_unresolved": 1,
+        "global_transfer_bytes_unresolved": 1
+      }
+    },
+    {
+      "case_id": "groupnorm-affine-f16-m8192-d256",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 4.750677399597331,
+      "estimate_us": 4.750677399597331,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "groupnorm-no-affine-f16-8192x256",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 2.7231573995973344,
+      "estimate_us": 2.7231573995973344,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "gt-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371137014508,
+      "estimate_us": 87.21371137014508,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "hardsigmoid-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 80.43951679882197,
+      "estimate_us": 80.43951679882197,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "hardswish-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 83.16091037716036,
+      "estimate_us": 83.16091037716036,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "hardtanh-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 74.99673014024636,
+      "estimate_us": 74.99673014024636,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "inf-norm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 49.52007321293139,
+      "estimate_us": 49.52007321293139,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "instancenorm-affine-f16-8192x1024",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 10.880557597482955,
+      "estimate_us": 10.880557597482955,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "instancenorm-no-affine-f16-8192x1024",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 10.871628986203387,
+      "estimate_us": 10.871628986203387,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "isfinite-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 59.510778372987275,
+      "estimate_us": 59.510778372987275,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "isinf-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 76.38315533121377,
+      "estimate_us": 76.38315533121377,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "isnan-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 59.510778372987275,
+      "estimate_us": 59.510778372987275,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "l1-norm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 43.461005161877075,
+      "estimate_us": 43.461005161877075,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "l2-norm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 43.46303669165676,
+      "estimate_us": 43.46303669165676,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "layer_norm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 151.80003805367343,
+      "estimate_us": 151.80003805367343,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "le-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371137014508,
+      "estimate_us": 87.21371137014508,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "leakyrelu-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.28114809806979,
+      "estimate_us": 72.28114809806979,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "lerp-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 104.33527406139635,
+      "estimate_us": 104.33527406139635,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "lerptensor-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 133.66510080283473,
+      "estimate_us": 133.66510080283473,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "log-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "log1p-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 88.72001621700154,
+      "estimate_us": 88.72001621700154,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "log_softmax-single-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 113.56376709984754,
+      "estimate_us": 113.56376709984754,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "logicaland-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 91.56780997987167,
+      "estimate_us": 91.56780997987167,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "logicalnot-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 55.15958565589136,
+      "estimate_us": 55.15958565589136,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "logicalor-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 91.56780997987167,
+      "estimate_us": 91.56780997987167,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "logsumexp-single-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 65.10746569791232,
+      "estimate_us": 65.10746569791232,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "lt-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371137014508,
+      "estimate_us": 87.21371137014508,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-cb",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.2951037738700881,
+      "estimate_us": 0.2951037738700881,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-chunk-scan",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.259833848817822,
+      "estimate_us": 1.259833848817822,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-chunk-state",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.5175971697080731,
+      "estimate_us": 0.5175971697080731,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-da-cumsum",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.164721897271895,
+      "estimate_us": 0.164721897271895,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-decode",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 2.9748374052815874,
+      "estimate_us": 2.9748374052815874,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mamba-state-passing",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.31091968308263634,
+      "estimate_us": 0.31091968308263634,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "maskedfill-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 82.8596130095102,
+      "estimate_us": 82.8596130095102,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "maskedfilltensorvalue-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.21371161921603,
+      "estimate_us": 87.21371161921603,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool1d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 9.194766518029107,
+      "estimate_us": 9.194766518029107,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool1d_with_indices_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 24.953294602552457,
+      "estimate_us": 24.953294602552457,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool2d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 87.76208996957295,
+      "estimate_us": 87.76208996957295,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool2d_with_indices_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 173.40508853055,
+      "estimate_us": 173.40508853055,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool3d_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 20.670449803372428,
+      "estimate_us": 20.670449803372428,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "max_pool3d_with_indices_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 73.64300118976116,
+      "estimate_us": 73.64300118976116,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "maximum-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.88667586663637,
+      "estimate_us": 98.88667586663637,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mean-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 42.953927552347245,
+      "estimate_us": 42.953927552347245,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mean_pooling_fwd_kernel-explicit-f16",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 39.197164300576915,
+      "estimate_us": 39.197164300576915,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mhc-post",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.044425915946987526,
+      "estimate_us": 0.044425915946987526,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mhc-pre",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 4"
+      }
+    },
+    {
+      "case_id": "minimum-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.88667586663637,
+      "estimate_us": 98.88667586663637,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mish-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 102.32698311251127,
+      "estimate_us": 102.32698311251127,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-align-count",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "moe-align-scatter",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.03776499509676989,
+      "estimate_us": 0.03776499509676989,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-align-small",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.503622731700217,
+      "before_requirements": 2,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-aligned-scan",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 7,
+      "requirements": 7,
+      "scope": "non_ws",
+      "error": null,
+      "requirement_codes": {
+        "scalar_operation_count_unresolved": 6,
+        "scalar_memory_bytes_unresolved": 1
+      }
+    },
+    {
+      "case_id": "moe-contiguous-gather-aligned",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.3034057142857143,
+      "estimate_us": 1.3034057142857143,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-gather-tight",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.1585828571428571,
+      "estimate_us": 1.1585828571428571,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-parallel-count",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.03887073550082374,
+      "estimate_us": 0.03887073550082374,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-parallel-prefix",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.21919020465972885,
+      "estimate_us": 0.21919020465972885,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-parallel-scatter",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.24454826830409146,
+      "estimate_us": 0.24454826830409146,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-contiguous-tight-scan",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.29543296763536664,
+      "estimate_us": 0.29543296763536664,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-fused-topk",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.7040309441464737,
+      "before_requirements": 1,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "moe-unpermute",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1.1610262528228235,
+      "estimate_us": 1.1610262528228235,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "mul-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.88667586663637,
+      "estimate_us": 98.88667586663637,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "nantonum-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 92.96360668350901,
+      "estimate_us": 92.96360668350901,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "ne-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 89.9321993049515,
+      "estimate_us": 89.9321993049515,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "neg-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 66.83255015238316,
+      "estimate_us": 66.83255015238316,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "pow-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 352.6735174905714,
+      "estimate_us": 352.6735174905714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "prelu-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 101.61097483947981,
+      "estimate_us": 101.61097483947981,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "prod-row-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 12.309183016099306,
+      "estimate_us": 12.309183016099306,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "reciprocal-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.27533681095844,
+      "estimate_us": 72.27533681095844,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "relu-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 69.55684912522645,
+      "estimate_us": 69.55684912522645,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "remainder-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 112.49945404926716,
+      "estimate_us": 112.49945404926716,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "rms_norm-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 121.1851378373352,
+      "estimate_us": 121.1851378373352,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "rope-position-ids",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.21259493181782854,
+      "before_requirements": 3,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "rope-ropeneoxkernel-1d",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.05902970634607272,
+      "estimate_us": 0.05902970634607272,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "rope-ropenonneoxkernel-1d",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.056843913996345946,
+      "estimate_us": 0.056843913996345946,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "round-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.27533681095844,
+      "estimate_us": 72.27533681095844,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "rsqrt-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "selu-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 102.32698311251127,
+      "estimate_us": 102.32698311251127,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "shared-expert-dense-down",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "shared-expert-dense-gate-up",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      }
+    },
+    {
+      "case_id": "shared-expert-silu-leaf",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.29656195757895265,
+      "estimate_us": 0.29656195757895265,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sigmoid-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 96.88419645392919,
+      "estimate_us": 96.88419645392919,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sign-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 83.16091037716036,
+      "estimate_us": 83.16091037716036,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "silu-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 96.88419645392919,
+      "estimate_us": 96.88419645392919,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "siluandmul-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 104.11996586108395,
+      "estimate_us": 104.11996586108395,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sin-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sinusoidal-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 4.9874856126530736,
+      "estimate_us": 4.9874856126530736,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "softmax-single-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.051812133038,
+      "estimate_us": 98.051812133038,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "softplus-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 107.88899484496423,
+      "estimate_us": 107.88899484496423,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sqrt-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "std-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 51.218502684310096,
+      "estimate_us": 51.218502684310096,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sub-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 98.88667586663637,
+      "estimate_us": 98.88667586663637,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "sum-simple-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 42.953591348587445,
+      "estimate_us": 42.953591348587445,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "tanh-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 85.998622887714,
+      "estimate_us": 85.998622887714,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "topk-selector",
+      "before_status": "partial",
+      "status": "partial",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 52,
+      "requirements": 52,
+      "scope": "non_ws",
+      "error": null,
+      "requirement_codes": {
+        "scalar_operation_count_unresolved": 38,
+        "global_transfer_bytes_unresolved": 4,
+        "scalar_memory_bytes_unresolved": 10
+      }
+    },
+    {
+      "case_id": "trunc-regcopy-bf16-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 72.27533681095844,
+      "estimate_us": 72.27533681095844,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-bitwiseandboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-bitwiseorboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-bitwisexorboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-divtruncfwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 3.176988605544767,
+      "estimate_us": 3.176988605544767,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-eqboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.9122792778104333,
+      "estimate_us": 0.9122792778104333,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-geboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.9122792778104333,
+      "estimate_us": 0.9122792778104333,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-gemm-basic-f16-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 6584.787414273482,
+      "estimate_us": 6584.787414273482,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-gqa-general-prefill-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 40.25215740793756,
+      "estimate_us": 40.25215740793756,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-gqa-wgmma-prefill-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 1189.518782647063,
+      "estimate_us": 1189.518782647063,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-gtboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.9122792778104333,
+      "estimate_us": 0.9122792778104333,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-leboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192457,
+      "estimate_us": 0.8423339226192457,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-logicalandboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-logicalnotboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.5848710654766446,
+      "estimate_us": 0.5848710654766446,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-logicalorboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-ltboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192457,
+      "estimate_us": 0.8423339226192457,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-mha-decode-nosplit-8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 150.96561622028807,
+      "estimate_us": 150.965616220288,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "ws",
+      "error": null
+    },
+    {
+      "case_id": "unmapped-mha-decode-paged-ws-8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "unmapped-mha-decode-split-8192",
+      "before_status": "failed",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "unclassified",
+      "error": {
+        "stage": "capture",
+        "type": "Refusal",
+        "message": "KERNEL_COUNT_UNSUPPORTED: expected exactly one device kernel, found 2"
+      }
+    },
+    {
+      "case_id": "unmapped-neboolstoragefwdkernel-1048576",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 0.8423339226192461,
+      "estimate_us": 0.8423339226192461,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "var-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 51.216471154530446,
+      "estimate_us": 51.216471154530446,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "var_mean-f16-8192x8192",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 51.22076771725642,
+      "estimate_us": 51.22076771725642,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    },
+    {
+      "case_id": "where-explicit-67108864",
+      "before_status": "complete",
+      "status": "complete",
+      "before_estimate_us": 114.91373897284583,
+      "estimate_us": 114.91373897284583,
+      "before_requirements": 0,
+      "requirements": 0,
+      "scope": "non_ws",
+      "error": null
+    }
+  ]
+}

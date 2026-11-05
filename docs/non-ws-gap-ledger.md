@@ -355,3 +355,24 @@ dtype, return-value behavior, and contention patterns, with calibration against
 representative kernels. This deferred work must not block implementing the
 current approximation. The decision recorded here is not an implementation
 or validation claim.
+
+## Newly reachable analyze gaps after requirements strengthening
+
+2026-11-05 targeted evidence (not a new refusal policy): the nine-item
+[requirements strengthening](requirements-strengthening-validation.md) round
+closes the previous pre-analyze requirements, exposing these backend outcomes:
+
+- `fp8-quant` and `attention-paged-prefill-fp8-q8192-cache8192`: public analyze
+  rejects `float8_e4m3fn`. Retain actual storage/compute dtypes; do not relabel
+  FP8 as another dtype merely to obtain latency. A supported dtype/throughput
+  mapping requires a separate design and numerical check.
+- `moe-align-count` and both `attention-bwd-f16-s8192-h16-kv16/kv4` variants:
+  analyze reports no feasible periodic resource ordering. The latter use
+  certified half-budget tensor operations; pre-analyze work conservation is
+  established, but no scheduling feasibility or timing claim follows from it.
+  Inspect the emitted constraints and backend search separately; do not delete
+  dependency edges or alter actor identities to suppress the error.
+
+These were previously blocked by requirements and are newly reachable failures,
+not losses of previously emitted latency. The full scan must verify that claim
+case by case. No backend changes or scan-driven hotfixes are included this round.

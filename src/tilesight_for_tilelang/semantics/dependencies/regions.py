@@ -61,6 +61,13 @@ def _safe(expr, context):
         return True
     if isinstance(expr, t.Var):
         return tvm.DataType(str(expr.dtype)).lanes == 1 and str(expr.dtype).startswith(('int', 'uint'))
+    if isinstance(expr, t.Call) and getattr(expr.op, 'name', '') in ('tir.shift_right', 'tirx.shift_right'):
+        if len(expr.args) != 2 or not all(_safe(a, context) for a in expr.args):
+            return False
+        value, shift = (_bounds(a, context) for a in expr.args)
+        dtype = tvm.DataType(str(expr.args[0].dtype))
+        return (value is not None and shift is not None and dtype.lanes == 1 and
+                str(dtype).startswith(('int', 'uint')) and 0 <= shift[0] <= shift[1] < dtype.bits)
     if isinstance(expr, t.Cast):
         if not _safe(expr.value, context):
             return False

@@ -1,0 +1,1004 @@
+{
+  "baseline": "latency-coverage-r2-full-scan",
+  "runs": [
+    "requirements-strengthening-r1-targeted",
+    "requirements-strengthening-r2-targeted"
+  ],
+  "cases": [
+    {
+      "case_id": "attention-bwd-f16-s8192-h16-kv16",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 10,
+      "requirements": 0,
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,10],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,10],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,12],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "float16",
+            "result_dtype": "float16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]",
+          "primitive": {
+            "m": 64,
+            "n": 128,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]",
+          "primitive": {
+            "m": 64,
+            "n": 128,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        }
+      ],
+      "selected_assumptions": [
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:7",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:8",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:16",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:17",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:19",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:20",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:29",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:30",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:33",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:34",
+          "partitioned_gemm_explicit_tensor_work"
+        ]
+      ]
+    },
+    {
+      "case_id": "attention-bwd-f16-s8192-h16-kv4",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 10,
+      "requirements": 0,
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,10],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,10],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 64,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,12],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "float16",
+            "result_dtype": "float16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]",
+          "primitive": {
+            "m": 128,
+            "n": 128,
+            "k": 64,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]",
+          "primitive": {
+            "m": 64,
+            "n": 128,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]",
+          "primitive": {
+            "m": 64,
+            "n": 128,
+            "k": 128,
+            "batch": 1,
+            "a_dtype": "float16",
+            "b_dtype": "float16",
+            "result_dtype": "float32",
+            "compute_dtype": "float16",
+            "accumulation_dtype": "float32",
+            "engine": "tensor",
+            "kind": "gemm",
+            "assigned_flops": 1048576.0
+          }
+        }
+      ],
+      "selected_assumptions": [
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:7",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:8",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:16",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:17",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:19",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:20",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:29",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:30",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:33",
+          "partitioned_gemm_explicit_tensor_work"
+        ],
+        [
+          "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:periodic:34",
+          "partitioned_gemm_explicit_tensor_work"
+        ]
+      ]
+    },
+    {
+      "case_id": "attention-nsa-compress-s8192-h16-d128",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 17.297279999999983,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "attention-paged-prefill-fp8-q8192-cache8192",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 2,
+      "requirements": 0,
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:10\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,0,0,10,0,5],[\"value\"]]",
+          "primitive": {
+            "reducer": "max",
+            "axis": 1,
+            "input_shape": [
+              64,
+              64
+            ],
+            "output_shape": [
+              64
+            ],
+            "input_dtype": "float32",
+            "output_dtype": "float32",
+            "compute_dtype": "float32",
+            "accumulation_dtype": "float32",
+            "combine_class": "max",
+            "combine_count": 4096.0,
+            "engine": "cuda",
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "tile_step": 64,
+            "kind": "reduction"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:10\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,10,0,10],[\"value\"]]",
+          "primitive": {
+            "reducer": "sum",
+            "axis": 1,
+            "input_shape": [
+              64,
+              64
+            ],
+            "output_shape": [
+              64
+            ],
+            "input_dtype": "float32",
+            "output_dtype": "float32",
+            "compute_dtype": "float32",
+            "accumulation_dtype": "float32",
+            "combine_class": "add",
+            "combine_count": 4032.0,
+            "engine": "cuda",
+            "semantic_flops_per_op": 1.0,
+            "issue_units": 1.0,
+            "tile_step": 64,
+            "kind": "reduction"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:10\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,10,0,12],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "float16",
+            "result_dtype": "float16",
+            "count": 4096.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "attention-paged-prefill-plain-q8192-cache8192",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 4258.403596157762,
+      "before_requirements": 2,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,0,0,8,0,5],[\"value\"]]",
+          "primitive": {
+            "reducer": "max",
+            "axis": 1,
+            "input_shape": [
+              64,
+              64
+            ],
+            "output_shape": [
+              64
+            ],
+            "input_dtype": "float32",
+            "output_dtype": "float32",
+            "compute_dtype": "float32",
+            "accumulation_dtype": "float32",
+            "combine_class": "max",
+            "combine_count": 4096.0,
+            "engine": "cuda",
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "tile_step": 64,
+            "kind": "reduction"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,8,0,10],[\"value\"]]",
+          "primitive": {
+            "reducer": "sum",
+            "axis": 1,
+            "input_shape": [
+              64,
+              64
+            ],
+            "output_shape": [
+              64
+            ],
+            "input_dtype": "float32",
+            "output_dtype": "float32",
+            "compute_dtype": "float32",
+            "accumulation_dtype": "float32",
+            "combine_class": "add",
+            "combine_count": 4032.0,
+            "engine": "cuda",
+            "semantic_flops_per_op": 1.0,
+            "issue_units": 1.0,
+            "tile_step": 64,
+            "kind": "reduction"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,8,0,12],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "float16",
+            "result_dtype": "float16",
+            "count": 4096.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "deltanet-bwd-parallel-s8192",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 203.78411786348778,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,0,0,5],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 16384.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,19],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:27\"],[0,0,0,0,0,0,0,0,0,0,27],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:30\"],[0,0,0,0,0,0,0,0,0,0,30],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "deltanet-fwd-output-s8192",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 73.195586200098,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,0,2],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 16384.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:10\"],[0,0,0,0,0,0,0,0,0,0,10],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "fp8-quant",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": {
+        "stage": "analyze",
+        "type": "ModelingValidationError",
+        "message": "unsupported dtype 'float8_e4m3fn'"
+      },
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,1],[\"value\"]]",
+          "primitive": {
+            "op_class": "abs",
+            "engine": "cuda",
+            "input_dtype": "bfloat16",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 512.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,1],[\"value\"]]",
+          "primitive": {
+            "reducer": "max",
+            "axis": 1,
+            "input_shape": [
+              4,
+              128
+            ],
+            "output_shape": [
+              4
+            ],
+            "input_dtype": "bfloat16",
+            "output_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "accumulation_dtype": "float32",
+            "combine_class": "max",
+            "combine_count": 508.0,
+            "engine": "cuda",
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "tile_step": 128,
+            "kind": "reduction"
+          }
+        }
+      ],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "gdn-prefill-prepare-w-u-bhtd-tl-s8192",
+      "run": "requirements-strengthening-r2-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 75.15456365120129,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:10\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,0,0,10,0,5],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 4096.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,13],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        },
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:17\"],[0,0,0,0,0,0,0,0,0,0,17],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 8192.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": [
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\"],[0,0,0,0,0,0,0,0,0,0,8],[\"value\"]]:instance:[]",
+          "shared_fill_constant_generation_cost_omitted"
+        ]
+      ]
+    },
+    {
+      "case_id": "gdn-prefill-prepare-w-u-bthd-tl-s8192",
+      "run": "requirements-strengthening-r2-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 82.25672763108254,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [
+        {
+          "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:9\",\"body\",\"item:5\"],[0,0,0,0,0,0,0,0,0,0,9,0,5],[\"value\"]]",
+          "primitive": {
+            "op_class": "cast",
+            "engine": "cuda",
+            "input_dtype": "float32",
+            "compute_dtype": "bfloat16",
+            "result_dtype": "bfloat16",
+            "count": 4096.0,
+            "semantic_flops_per_op": 0.0,
+            "issue_units": 1.0,
+            "kind": "scalar"
+          }
+        }
+      ],
+      "selected_assumptions": [
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:7\"],[0,0,0,0,0,0,0,0,0,0,7],[\"value\"]]:instance:[]",
+          "shared_fill_constant_generation_cost_omitted"
+        ]
+      ]
+    },
+    {
+      "case_id": "moe-align-count",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "failed",
+      "before_estimate_us": null,
+      "estimate_us": null,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "selected_cost_facts": [],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "moe-align-small",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.503622731700217,
+      "before_requirements": 2,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [],
+      "selected_assumptions": []
+    },
+    {
+      "case_id": "moe-fused-topk",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.7040309441464737,
+      "before_requirements": 1,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [],
+      "selected_assumptions": [
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:6\",\"body\",\"item:7\",\"body\",\"then\"],[0,0,0,0,0,0,0,0,6,0,7,0,1,0],[\"value\"]]:instance:[]",
+          "tile_count_from_p3_participants:assumed_equality"
+        ],
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:6\",\"body\",\"item:7\",\"body\",\"then\"],[0,0,0,0,0,0,0,0,6,0,7,0,1,0],[\"value\"]]:instance:[]",
+          "unknown_equality_selector_assumed_uniform_and_one_legal_match_per_domain"
+        ],
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:6\",\"body\",\"item:7\",\"body\",\"then\"],[0,0,0,0,0,0,0,0,6,0,7,0,1,0],[\"store\"]]:instance:[]",
+          "tile_count_from_p3_participants:assumed_equality"
+        ],
+        [
+          "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:6\",\"body\",\"item:7\",\"body\",\"then\"],[0,0,0,0,0,0,0,0,6,0,7,0,1,0],[\"store\"]]:instance:[]",
+          "unknown_equality_selector_assumed_uniform_and_one_legal_match_per_domain"
+        ]
+      ]
+    },
+    {
+      "case_id": "rope-position-ids",
+      "run": "requirements-strengthening-r1-targeted",
+      "before_status": "partial",
+      "status": "complete",
+      "before_estimate_us": null,
+      "estimate_us": 0.21259493181782854,
+      "before_requirements": 3,
+      "requirements": 0,
+      "error": null,
+      "selected_cost_facts": [],
+      "selected_assumptions": []
+    }
+  ]
+}

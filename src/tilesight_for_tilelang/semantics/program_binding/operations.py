@@ -32,10 +32,21 @@ def emit_operations(table, sight, index):
                 compute_dtype=primitive.compute_dtype)
             operations[row.instance_id] = sight.Compute(identity, spec, **common)
         elif isinstance(primitive, GemmComputeSpec):
-            spec = GemmOpSpec(identity, m=primitive.m, n=primitive.n, k=primitive.k,
-                a_storage_dtype=primitive.a_dtype, b_storage_dtype=primitive.b_dtype,
-                result_storage_dtype=primitive.result_dtype, compute_dtype=primitive.compute_dtype,
-                accumulation_dtype=primitive.accumulation_dtype)
+            if primitive.assigned_flops is None:
+                spec = GemmOpSpec(identity, m=primitive.m, n=primitive.n, k=primitive.k,
+                    a_storage_dtype=primitive.a_dtype, b_storage_dtype=primitive.b_dtype,
+                    result_storage_dtype=primitive.result_dtype, compute_dtype=primitive.compute_dtype,
+                    accumulation_dtype=primitive.accumulation_dtype)
+            else:
+                work = ScalarWorkSpec('mma', primitive.assigned_flops / 2, primitive.engine,
+                    primitive.compute_dtype, 2., 2.,
+                    attrs={'accumulation_dtype': primitive.accumulation_dtype})
+                spec = ElementwiseOpSpec(identity,
+                    (TensorOperandSpec('work', (1,), primitive.a_dtype),),
+                    TensorResultSpec('result', (1,), primitive.result_dtype), (work,),
+                    compute_dtype=primitive.compute_dtype, accumulation_dtype=primitive.accumulation_dtype,
+                    attrs={'source_family': 'gemm', 'source_mnk': (primitive.m, primitive.n, primitive.k),
+                           'source_operand_dtypes': (primitive.a_dtype, primitive.b_dtype)})
             operations[row.instance_id] = sight.Compute(identity, spec, engine=primitive.engine, **common)
         elif isinstance(primitive, ReductionComputeSpec):
             work = ScalarWorkSpec(primitive.combine_class, primitive.combine_count,

@@ -26,6 +26,8 @@ class ParticipantDomain:
     empty: bool = False
     membership_definite: bool | None = None
     membership_full_cta: bool | None = None
+    workload_count_estimate: int | None = None
+    workload_count_assumptions: tuple = ()
 
     @property
     def exact_membership(self):
@@ -91,11 +93,16 @@ def participant_domain(node):
     membership = reliable and all(proven(p) for p in spatial)
     if not membership and not node.context.empty:
         reasons.append('participant_predicate_unresolved')
+    estimate, assumptions = None, ()
+    if reliable and not membership and not node.context.empty:
+        from .participant_counts import equality_count
+        estimate, assumptions = equality_count(node.context.predicates, axes, bounds, context)
     return ParticipantDomain(frame, Box(tuple(bounds)), bool(definite), bool(full and definite),
         reliable=reliable, reasons=() if membership else tuple(dict.fromkeys(reasons)),
         conditions=conditions, empty=node.context.empty,
         membership_definite=bool(membership),
-        membership_full_cta=bool(full and membership))
+        membership_full_cta=bool(full and membership),
+        workload_count_estimate=estimate, workload_count_assumptions=assumptions)
 
 
 def specialize_participants(node, bindings):

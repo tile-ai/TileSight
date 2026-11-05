@@ -175,3 +175,42 @@ zero-cost event instead of producing unresolved zero-byte transfers. Review
 also verified nested guard ownership and three successive selection passes.
 
 See `latency-coverage-followup-validation.md` for evidence and remaining cases.
+
+## Follow-up requirements discussion (2026-11-05)
+
+The following incremental policies were agreed after inspecting the frozen
+full-scan reports. They are not full-scan-validated fixes yet.
+
+| Item | Agreed boundary and treatment | Implementation status |
+| --- | --- | --- |
+| MoE align count representative path | Ordinary branch selection must specialize known first-iteration coordinates even when residual data values are unknown, then apply the existing residual branch policy. Do not replace address/dependency loop axes or change WS selection. | Pending |
+| Fused TopK unknown equality participation | Workload-count fallback may assume one legal matching thread-coordinate value per relevant domain (one lane per active warp here). Record the assumption; do not invent a concrete actor or override a proven empty domain. | Pending |
+| DeltaNet global FP32 to shared BF16 copy | Extend existing post-P3 graph normalization to load, cast, store; retain endpoint and distance mappings and consume existing byte/element counts. | Pending |
+| GDN shared fill | Extend final tile-work binding to shared stores using declared write bytes; omit separate constant-generation cost with an explicit approximation. | Pending |
+| FP8 quant absmax, and abssum | Post-P3 graph normalization splits abs then max/sum reduction using existing counts and dtypes. Retain actor/source identity and the original completion endpoint. | Local implementation started; 30 focused unit tests passed. Native FP8 quant rerun, review and broader validation not yet performed; uncommitted. |
+| NSA Compress zero-trip representative loop | A proven zero trip count is empty execution, not an unresolved bound. Remove the loop in P1 bound-loop normalization with an audit record; keep surrounding operations and the chosen representative CTA. Retain CTA-load-variation notice. | Agreed; pending |
+| Paged Prefill plain/FP8 representative CTA | Extend the expression safety check used by P1 to support integer right shift with validated operand types and shift bounds before simplification. Do not bypass safety or approximate an otherwise resolvable trip count. | Agreed; pending |
+| Attention backward partitioned GEMM | Preserve the existing M/N/K-consistent binding. Only explicitly marked, valid work partitions may use assigned FLOPs via explicit tensor MMA work; retain source shape as provenance, keep actor/dependency endpoints, and do not rescale the assigned amount. Unmarked inconsistencies remain requirements. | Agreed; pending implementation. Backend interface probe passed; full case not rerun. |
+
+The partitioned GEMM interface probe used the existing TileSight public
+`ElementwiseOpSpec` work container with `ScalarWorkSpec('mma', FLOPs/2,
+engine='tensor', semantic_flops_per_op=2, issue_equivalent_flops_per_op=2)`.
+This retains tensor-engine scheduling through the same `program/analyze`.
+On H100 SXM, full 2,097,152 FLOPs matched `GemmOpSpec(128,64,128)` at
+279.781420765 ns tensor service; 1,048,576 FLOPs used 139.890710383 ns.
+Both `resource_ii` and `periodic_best`, including snapshot roundtrip, passed.
+This establishes API feasibility only, not Attention backward correctness or
+full-program latency equivalence. No backend changes or monkey patches.
+
+Implementation was paused at the user's request to continue discussing the
+remaining requirements. The abs-reduction change is not a latency-coverage
+result yet; do not update the frozen full-scan totals from unit-test evidence.
+
+## Implementation follow-up
+
+The user subsequently authorized the complete round. The approved nine-item
+plan and its implementation now live in
+[requirements-strengthening-plan.md](requirements-strengthening-plan.md).
+The discussion table above records the earlier approval checkpoint, not current
+implementation status. See the new validation report for targeted evidence and
+the frozen full-catalog comparison.

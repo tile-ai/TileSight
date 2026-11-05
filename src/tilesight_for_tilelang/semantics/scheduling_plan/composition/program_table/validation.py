@@ -149,6 +149,9 @@ def validate_analyzable_table(table):
                 raise ValueError('invalid GEMM primitive geometry')
             if primitive.batch != 1 or primitive.engine != 'tensor':
                 raise ValueError('unsupported GEMM primitive policy')
+            if primitive.assigned_flops is not None and (
+                    not math.isfinite(primitive.assigned_flops) or primitive.assigned_flops < 0):
+                raise ValueError('invalid GEMM assigned work')
         elif isinstance(primitive, ReductionComputeSpec):
             if (primitive.engine not in ('cuda', 'sfu') or
                     not primitive.input_shape or not primitive.output_shape or

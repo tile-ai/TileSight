@@ -53,11 +53,13 @@ def bind_tile_work(table):
                 weight = Fraction(*quantity.instance_weight)
                 if quantity.counting_kind == 'physical_threads':
                     participants = row.participant_count
-                    if (participants is not None and participants.status in ('all_threads', 'exact_subset')
+                    if (participants is not None and participants.status in ('all_threads', 'exact_subset', 'assumed_equality')
                             and participants.count is not None):
                         value = float(quantity.local_value * participants.count * weight)
                         assumptions.append((row.instance_id,
                                             'tile_count_from_p3_participants:' + participants.status))
+                        if participants.status == 'assumed_equality':
+                            assumptions.extend((row.instance_id, reason) for reason in participants.reasons)
                 elif quantity.counting_kind == 'logical_elements' and quantity.domain_count is not None:
                     value = float(quantity.local_value * quantity.domain_count * weight)
                     assumptions.append((row.instance_id, 'tile_count_from_workload_logical_domain'))
@@ -152,17 +154,28 @@ def bind_tile_work(table):
                 except (KeyError, ValueError, TypeError, IndexError):
                     pending(row, 'gemm_geometry_missing')
                 else:
-                    if not isclose(quantities.get('flops', -1), 2 * m * n * k):
+                    from ....work_partitions import certified_flops
+                    assigned = certified_flops(row, quantities.get('flops'), 2 * m * n * k)
+                    matches = isclose(quantities.get('flops', -1), 2 * m * n * k)
+                    if not matches and assigned is None:
                         pending(row, 'gemm_scaled_work_needs_semantic_projection')
                     elif batch != 1:
                         pending(row, 'batched_gemm_primitive_unavailable')
                     else:
                         spec = GemmComputeSpec(m, n, k, batch, a.dtype, b.dtype,
                             c.dtype, attrs.get('compute_dtype', a.dtype),
-                            attrs.get('accumulation_dtype', c.dtype), attrs.get('engine', 'tensor'))
+                            attrs.get('accumulation_dtype', c.dtype), attrs.get('engine', 'tensor'),
+                            assigned_flops=None if matches else assigned)
+                        if not matches:
+                            assumptions.append((row.instance_id, 'partitioned_gemm_explicit_tensor_work'))
             elif row.family == 'fill':
                 count = amount('declared_write_elements', allow_zero=True)
-                if len(row.accesses) != 1 or row.accesses[0].storage != 'register' or count is None:
+                if (len(row.accesses) == 1 and row.accesses[0].storage == 'smem' and
+                        amount('declared_write_bytes', allow_zero=True) is not None):
+                    spec = TransferSpec('load', 'register', 'smem', 'ldst',
+                                        amount('declared_write_bytes', allow_zero=True))
+                    assumptions.append((row.instance_id, 'shared_fill_constant_generation_cost_omitted'))
+                elif len(row.accesses) != 1 or row.accesses[0].storage != 'register' or count is None:
                     pending(row, 'fill_storage_mapping_pending')
                 else:
                     spec = ScalarComputeSpec('mov', 'cuda', row.dtype, row.dtype, row.dtype,

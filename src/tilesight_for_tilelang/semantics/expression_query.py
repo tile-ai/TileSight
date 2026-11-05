@@ -6,6 +6,7 @@ protected coordinates or requested forms. No kernel or data computation is run.
 """
 
 from dataclasses import dataclass, replace
+from contextlib import ExitStack
 
 from .contracts import QueryResult, QueryEntryFact
 from .expression_index import expression_children, private_cell
@@ -102,6 +103,13 @@ class ExpressionResolver:
             if isinstance(expr, (t.EQ, t.NE, t.LT, t.LE, t.GT, t.GE)):
                 return safe_simplification(expr.a) and safe_simplification(expr.b)
             return _safe_value(expr, seed)
+
+        def established_constraints(analyzer):
+            stack = ExitStack()
+            for predicate in assumptions:
+                if predicate is not None and safe_simplification(predicate):
+                    stack.enter_context(analyzer.constraint_scope(predicate))
+            return stack
 
         def leaf(identity, expression, status, reason, *, external=False, data=False):
             identity = (identity, str(expression.dtype),
@@ -275,7 +283,10 @@ class ExpressionResolver:
                             lookup.vmap = {v: x for v, x in lookup.vmap.items()
                                            if isinstance(x, t.IntImm) and v not in protected}
                             try:
-                                value = lookup.subst(read, preserve_evaluation=True, symbolic=True)
+                                # Bounds use the current path, never a sibling
+                                # path or the conditions of a historical round.
+                                with established_constraints(lookup.analyzer) if not overrides and not history_depth else ExitStack():
+                                    value = lookup.subst(read, preserve_evaluation=True, symbolic=True)
                                 loads = []
                                 t.stmt_functor.post_order_visit(value,
                                     lambda n: loads.append(n) if isinstance(n, t.BufferLoad) else None)
@@ -659,6 +670,15 @@ class ExpressionResolver:
         ws_values = WSValueQueries(self, t, seed, query_use, query_definition, entry_value, finish, leaf,
                                   prepared_loop_domain)
         value = query_use(root.use_id, child_path=request.child_path)
+        if (value.status == 'symbolic' and str(value.expression.dtype) == 'bool' and
+                safe_simplification(value.expression)):
+            # Prove only this requested Boolean. Do not specialize canonical
+            # address/loop coordinates through a range-aware simplifier.
+            with established_constraints(seed.analyzer):
+                if seed.analyzer.can_prove(value.expression):
+                    value = replace(value, expression=t.const(True, 'bool'), status='constant')
+                elif seed.analyzer.can_prove(t.Not(value.expression)):
+                    value = replace(value, expression=t.const(False, 'bool'), status='constant')
         bounds = None
         if request.requested_form == 'range' and value.status in ('constant', 'symbolic'):
             if not safe_simplification(value.expression):

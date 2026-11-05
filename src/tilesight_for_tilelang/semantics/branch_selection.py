@@ -163,7 +163,10 @@ class SelectionQueries(StructureQuerySession):
                 s.path[:len(node.source.path)] == node.source.path for s in self.ws_boundaries):
             return condition
         result = self._results[condition.query_ref]
-        if condition.value is None or not result.value_attribution_complete:
+        if not result.value_attribution_complete:
+            return condition
+        value = condition.value if condition.value is not None else result.value
+        if value is None:
             return condition
         from tilelang import tvm
         bindings, substitutions = [], {}
@@ -176,13 +179,18 @@ class SelectionQueries(StructureQuerySession):
             axes = [a for a in frame.axes if a.execution == 'temporal' and a.variable.same_as(symbol.variable)]
             if len(axes) != 1 or axes[0].numeric_minimum is None or axes[0].numeric_extent == 0:
                 continue
-            value = axes[0].numeric_minimum
-            substitutions[symbol.variable] = tvm.tirx.IntImm(symbol.variable.dtype, value)
-            bindings.append((symbol.symbol_id, str(symbol.variable), value))
+            minimum = axes[0].numeric_minimum
+            substitutions[symbol.variable] = tvm.tirx.IntImm(symbol.variable.dtype, minimum)
+            bindings.append((symbol.symbol_id, str(symbol.variable), minimum))
         if not substitutions:
             return condition
-        residual = tvm.arith.Analyzer().simplify(tvm.tirx.stmt_functor.substitute(condition.value, substitutions))
+        residual = tvm.tirx.stmt_functor.substitute(value, substitutions)
         self.representatives[condition.query_ref] = (tuple(bindings), str(residual))
+        if condition.value is None:
+            # Only attribution is specialized. Opaque data leaves are not
+            # a proof of truth, arithmetic safety, or legal memory evaluation.
+            return condition
+        residual = tvm.arith.Analyzer().simplify(residual)
         return replace(condition, value=residual,
                        status='constant' if isinstance(residual, tvm.tirx.IntImm) else 'symbolic')
 

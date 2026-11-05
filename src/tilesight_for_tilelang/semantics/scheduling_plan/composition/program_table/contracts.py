@@ -150,6 +150,7 @@ class GemmComputeSpec:
     accumulation_dtype: str
     engine: str = 'tensor'
     kind: str = 'gemm'
+    assigned_flops: float | None = None
 
 
 @dataclass(frozen=True)

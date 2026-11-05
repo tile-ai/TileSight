@@ -16,6 +16,11 @@ def _participant_fact(domain, launch, source='p3'):
     bounds = tuple(getattr(box, 'bounds', ())) if box is not None else ()
     reasons = tuple(getattr(domain, 'reasons', ()))
     if not getattr(domain, 'exact_membership', False) or not bounds:
+        estimate = getattr(domain, 'workload_count_estimate', None)
+        if (getattr(domain, 'reliable', False) and not getattr(domain, 'empty', False) and
+                type(estimate) is int and estimate > 0):
+            return ParticipantCountFact('assumed_equality', estimate, frame, bounds,
+                tuple(domain.workload_count_assumptions), source)
         return ParticipantCountFact('unresolved', None, frame, bounds,
                                     reasons or ('participant_membership_unresolved',), source)
     count = prod(hi - lo for lo, hi in bounds)

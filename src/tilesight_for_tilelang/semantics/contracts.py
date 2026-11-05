@@ -274,6 +274,8 @@ class ScopedExpr:
     diagnostics: Tuple[str, ...] = ()
     query_ref: Optional[str] = None
     upper_bound: Optional['ExpressionUpperBound'] = None
+    # Partial query expression for workload-only estimates. Never a value proof.
+    partial_value: Any = field(default=None, compare=False, repr=False)
 
     @property
     def integer_value(self) -> Optional[int]:
