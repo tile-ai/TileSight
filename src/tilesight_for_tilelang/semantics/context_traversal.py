@@ -27,6 +27,7 @@ class _Frame:
     participation_reasons: tuple = ()
     preserve_ws: bool = False
     ws_scope: object = None
+    domain_route: tuple = ()
 
 
 def _effective(frame, *, thread_only=False):
@@ -88,7 +89,9 @@ def normalize_context(tree, context=None, *, queries=None):
         if session.owns_ws(node, _snapshot(node.source, frame), occurrence):
             frame = replace(frame, ws_scope=node.source)
         if selecting and frame.preserve_ws:
-            session.register(occurrence, frame.scenario_domain, node.source)
+            session.register(occurrence, frame.scenario_domain, node.source,
+                             frame.domain_route, transformation='inactive',
+                             domain_box=session.placement_domain(frame))
         loop = None
         if frame.preserve_ws and node.kind == 'loop':
             # Keep dead loop syntax without querying runtime data in its header.
@@ -108,7 +111,8 @@ def normalize_context(tree, context=None, *, queries=None):
                 s.path[:len(node.source.path)] == node.source.path for s in session.ws_boundaries)):
             frame = replace(frame, preserve_ws=True)
         if selecting:
-            session.register(occurrence, frame.scenario_domain, node.source)
+            session.register(occurrence, frame.scenario_domain, node.source, frame.domain_route,
+                             domain_box=session.placement_domain(frame))
         if frame.empty:
             if selecting and not frame.preserve_ws:
                 session.exclude(node, occurrence, 'inactive_domain')
@@ -215,7 +219,10 @@ def normalize_context(tree, context=None, *, queries=None):
                     children.append(('condition', evaluation))
                     child = next((c for role, c in node.children if role == arm), None)
                     if child is not None:
-                        children.append(('selected', visit(child, frame, occurrence + (1,))))
+                        route = session.selected_child_route(node, child, arm,
+                                                             frame.domain_route)
+                        children.append(('selected', visit(child, replace(frame, domain_route=route),
+                                                          occurrence + (1,))))
                     # An assumed arm is not a proof of a predicate or a narrowed range.
                     return ContextNode('sequence', node.source, occurrence, _snapshot(node.source, frame),
                                        tuple(children), syntax=node)
@@ -243,21 +250,28 @@ def normalize_context(tree, context=None, *, queries=None):
                 arms = ([replace(frame, engine=q.expression_context, empty=q.empty) for q in domains]
                         if domains else [replace(frame, engine=frame.engine.fork(),
                             empty=split is not None and split.complete)])
-                for arm in arms:
+                for arm_ordinal, arm in enumerate(arms):
                     if split is not None and not split.complete:
                         arm = replace(arm, participation_reasons=tuple(dict.fromkeys(
                             (*arm.participation_reasons, *(r for d in split.unresolved for r in d.gaps)))))
                     arm = replace(arm, predicates=arm.predicates + (guard,))
+                    route = frame.domain_route + ((node.source.path, role, arm_ordinal),)
+                    arm = replace(arm, domain_route=route)
                     path = occurrence + ((1, len(children)) if selecting else (len(children),))
                     if selecting:
                         arm = replace(arm, scenario_domain=session.fork_domain(frame.scenario_domain, path))
-                        session.register(path, arm.scenario_domain, node.source if child is None else child.source)
+                        session.register(path, arm.scenario_domain,
+                                         node.source if child is None else child.source,
+                                         arm.domain_route,
+                                         domain_box=session.placement_domain(arm))
                     parsed = (ContextNode('identity', node.source, path, _snapshot(node.source, arm),
                         status='inactive' if arm.empty else 'interpreted') if child is None else visit(child, arm, path))
                     children.append((role, parsed))
             if selecting:
                 group_path = occurrence + (1,)
-                session.register(group_path, frame.scenario_domain, node.source)
+                session.register(group_path, frame.scenario_domain, node.source,
+                                 frame.domain_route, placement_role='group',
+                                 domain_box=session.placement_domain(frame))
                 attribution = session.attribution(condition)
                 group = ContextNode(kind, node.source, group_path, _snapshot(node.source, frame),
                     tuple(children), node,

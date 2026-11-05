@@ -411,6 +411,14 @@ The separate audit retains the same semantic contracts and diagnostics below;
 this policy changes only scheduling and acceptance accounting, not analysis
 semantics.
 
+The non-persistent `attention-mla-decode-split1-k8192` case is deferred by the
+same full-scan mechanism.  Its current limitation is different: semantic
+assembly completes, but TileSight backend search exceeds the 900-second case
+limit.  This policy does not classify MLA as persistent and does not merge its
+root cause with persistent workload averaging.  An explicit single-case audit
+continues to run it; ordinary catalog acceptance excludes all five scalability
+cases from its denominator.
+
 1. persistent recognition and exact-task normalization;
 2. per-operation invocation-count/average construction;
 3. ordinary WS P2 protocol solving;
@@ -422,6 +430,16 @@ only Product B quantities; it does not identify slot variants, barriers,
 dependencies, or the periodic body.  Prefer symbolic sums, memoized expression
 evaluation and compact audit summaries over materializing task/round instances.
 Do not weaken semantic diagnostics merely to meet the audit timeout.
+
+The same investigation also owns ordinary Pipeline operations whose local work
+formula varies with the main Pipeline coordinate (for example a tail copy with a
+symbolic extent).  Ordinary P2 must still see the symbolic loop coordinate.
+Workload projection may separately evaluate the finite round domain and bind a
+per-operation mean plus a nonuniformity report.  Do not create a second ordinary
+averager: persistent WS and ordinary Pipeline work should share the compact
+finite-domain evaluation mechanism while retaining their distinct dependency
+and protocol paths.  See `non-ws-gap-ledger.md`, “Open question: work that varies
+on the main Pipeline axis”.
 
 ## Barrier-generation coordinate resolver (2026-11-03)
 

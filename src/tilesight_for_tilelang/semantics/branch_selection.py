@@ -6,7 +6,8 @@ selects, conditional stores and effect definitions keep their original meaning.
 """
 from dataclasses import fields, replace
 
-from .contracts import (BranchSelection, ContextNode, QueryScenario,
+from .contracts import (BranchSelection, ContextNode, OperationLineageStep,
+                        OperationProjection, PlacementTransition, QueryScenario,
                         SelectedStructureResult, StatementNode, StructureResult, StructureIssue)
 from .context_traversal import normalize_context
 from .expression_query import ExpressionResolver
@@ -16,7 +17,7 @@ from .structure_queries import StructureQuerySession
 
 
 class SelectionQueries(StructureQuerySession):
-    def __init__(self, structure):
+    def __init__(self, structure, lineage_parent=None):
         # Reuse stable source, symbol, use and reference IDs from structure.
         self.index = replace(structure.queries.index, scenario=QueryScenario())
         self.root_uses = structure.queries.root_uses
@@ -26,7 +27,15 @@ class SelectionQueries(StructureQuerySession):
         self.selections = []
         self.exclusions = []
         self.projection = {}
+        self.transitions = []
+        self.lineage_parent = lineage_parent
+        self.parent_transitions = {}
+        for transition in getattr(lineage_parent, 'placement_transitions', ()):
+            key = (transition.source, transition.current_route, transition.placement_role)
+            self.parent_transitions.setdefault(key, []).append(transition)
         self.coordinates = {c.symbol_id: c for c in self.index.coordinates}
+        self.coordinate_bindings = {}
+        self.route_failures = {}
         self.ws_anchors = tuple(n for n in walk_structure(structure.normalized_root) if n.ws is not None)
         self.ws_boundaries = frozenset(n.source for n in self.ws_anchors)
         self.original_nodes = tuple(walk_structure(structure.normalized_root))
@@ -44,7 +53,50 @@ class SelectionQueries(StructureQuerySession):
         self._resolver = ExpressionResolver(self.index)
         return super().capture(*args, **kwargs)
 
-    def register(self, occurrence, domain, source):
+    def placement_domain(self, frame):
+        from .value_binding import number
+        coordinate_ids = set(self.coordinates)
+        result = []
+        for symbol in self.index.symbols:
+            if symbol.symbol_id not in coordinate_ids:
+                continue
+            bounds = frame.engine.ranges.get(symbol.variable)
+            if bounds is None:
+                continue
+            minimum = number(bounds.min, {})
+            extent = number(bounds.extent, {})
+            if type(minimum) is int and type(extent) is int:
+                result.append((symbol.symbol_id, minimum, extent))
+        return tuple(sorted(result))
+
+    def selected_child_route(self, branch, child, arm, parent_route):
+        edge_prefix = (branch.source.path, arm)
+        if self.lineage_parent is None:
+            return parent_route + ((*edge_prefix, 0),)
+        candidates = [transition for transition in self.lineage_parent.placement_transitions
+            if transition.source == child.source and transition.placement_role == 'node'
+            and len(transition.current_route) == len(parent_route) + 1
+            and transition.current_route[:-1] == parent_route
+            and transition.current_route[-1][:2] == edge_prefix]
+        bindings = self.coordinate_bindings
+        matches = []
+        for transition in candidates:
+            box = dict((symbol, (minimum, extent))
+                       for symbol, minimum, extent in transition.domain_box)
+            if all(symbol not in box or box[symbol][0] <= value <
+                   box[symbol][0] + box[symbol][1]
+                   for symbol, value in bindings.items()):
+                matches.append(transition)
+        if len(matches) == 1:
+            return parent_route + (matches[0].current_route[-1],)
+        route = parent_route + ((*edge_prefix, 'unresolved'),)
+        self.route_failures[(child.source, route, 'node')] = (
+            'workload_lineage_parent_missing' if not matches else
+            'workload_lineage_ambiguous')
+        return route
+
+    def register(self, occurrence, domain, source, route=(), placement_role='node',
+                 transformation=None, domain_box=()):
         expected = (source, domain)
         if occurrence in self.projection and self.projection[occurrence] != expected:
             raise ValueError('scenario occurrence has two source/domain origins')
@@ -53,8 +105,35 @@ class SelectionQueries(StructureQuerySession):
         if occurrence in known:
             if known[occurrence] != domain:
                 raise ValueError('scenario occurrence has two execution domains')
+        else:
+            self.update(occurrences=(*self.index.scenario.occurrences, (occurrence, domain)))
+        key = (source, occurrence, placement_role)
+        if any((t.source, t.current_occurrence, t.placement_role) == key for t in self.transitions):
             return
-        self.update(occurrences=(*self.index.scenario.occurrences, (occurrence, domain)))
+        parent_occurrence = parent_route = None
+        diagnostics = ()
+        relation = 'inactive' if transformation == 'inactive' else 'retained'
+        route_failure = self.route_failures.get((source, tuple(route), placement_role))
+        if route_failure is not None:
+            action = 'unresolved'
+            diagnostics = (route_failure,)
+            relation = 'unresolved'
+        elif self.lineage_parent is None:
+            action = transformation or 'initial_selection'
+        else:
+            candidates = self.parent_transitions.get((source, route, placement_role), ())
+            if len(candidates) == 1:
+                parent_occurrence = candidates[0].current_occurrence
+                parent_route = candidates[0].current_route
+                action = transformation or ('retained' if parent_occurrence == occurrence else 'wrapper_remove')
+            else:
+                action = 'unresolved'
+                diagnostics = (('workload_lineage_ambiguous' if candidates else
+                                'workload_lineage_parent_missing'),)
+                relation = 'unresolved'
+        self.transitions.append(PlacementTransition(source, occurrence, tuple(route), placement_role,
+            parent_occurrence, parent_route, action, relation, diagnostics,
+            tuple(domain_box)))
 
     def fork_domain(self, parent, occurrence):
         key = 'domain:' + '.'.join(map(str, occurrence))
@@ -113,26 +192,79 @@ class SelectionQueries(StructureQuerySession):
 
     def condition_node(self, node, frame, occurrence, snapshot):
         from tilelang import tvm
-        self.register(occurrence, frame.scenario_domain, node.source)
+        route = frame.domain_route + ((node.source.path, 'condition', 0),)
+        self.register(occurrence, frame.scenario_domain, node.source, route,
+                      placement_role='condition', domain_box=self.placement_domain(frame))
         use = self._uses[node.source, 'condition']
         syntax = StatementNode('evaluate', node.source, tvm.tirx.Evaluate(use.expression),
                                (('value', use.expression), ('selection_condition_use', use.use_id)))
         return ContextNode('evaluate', node.source, occurrence, snapshot, syntax=syntax)
 
 
+def _route_ref(route):
+    import json
+    return 'domain-route:' + json.dumps(route, separators=(',', ':'), ensure_ascii=True)
+
+
+def _operation_projections(product, parent, transitions):
+    from .value_binding import operation_identity
+    by_current = {(t.source, t.current_occurrence): t for t in transitions
+                  if t.placement_role in ('node', 'condition')}
+    parent_sites = {(s.source, s.occurrence, s.use_id, s.expression_path): s
+                    for s in getattr(parent, 'operation_sites', ())}
+    parent_projection = {p.current_operation_id: p
+                         for p in getattr(parent, 'operation_projections', ())}
+    result = []
+    for site in product.operation_sites:
+        current = operation_identity(site)
+        transition = by_current.get((site.source, site.occurrence))
+        if transition is None:
+            result.append(OperationProjection(current, None, None, current, None,
+                _route_ref(()), None, 'unresolved', 'unresolved', 'unresolved',
+                diagnostics=('workload_lineage_transition_missing',)))
+            continue
+        route_ref = _route_ref(transition.current_route)
+        if parent is None:
+            result.append(OperationProjection(current, None, current, current, None,
+                route_ref, None, transition.transformation, transition.domain_relation,
+                'owner', lineage=(OperationLineageStep(transition.transformation, None, current),),
+                diagnostics=transition.diagnostics))
+            continue
+        key = (site.source, transition.parent_occurrence, site.use_id, site.expression_path)
+        parent_site = parent_sites.get(key)
+        previous = operation_identity(parent_site) if parent_site is not None else None
+        inherited = parent_projection.get(previous)
+        diagnostics = list(transition.diagnostics)
+        if parent_site is None:
+            diagnostics.append('workload_lineage_operation_anchor_mismatch')
+        elif inherited is None:
+            diagnostics.append('workload_lineage_parent_projection_missing')
+        workload_ref = inherited.workload_ref if inherited is not None else None
+        lineage = ((*inherited.lineage, OperationLineageStep(
+            transition.transformation, previous, current)) if inherited is not None else ())
+        result.append(OperationProjection(current, previous, workload_ref, current, previous,
+            route_ref, _route_ref(transition.parent_route or ()), transition.transformation,
+            transition.domain_relation if not diagnostics else 'unresolved',
+            inherited.charging_relation if inherited is not None else 'unresolved',
+            inherited.charge_ref if inherited is not None else None, lineage,
+            tuple(dict.fromkeys(diagnostics))))
+    return tuple(result)
+
+
 def select_branches(structure, *, policy='first', coordinate_bindings=()):
     if policy != 'first':
         raise ValueError('only explicit first-arm scenario selection is supported')
-    if isinstance(structure, SelectedStructureResult):
-        raise ValueError('branch selection requires the original StructureResult')
-    if structure.queries is None:
+    lineage_parent = structure if isinstance(structure, SelectedStructureResult) else None
+    base = structure.original if lineage_parent is not None else structure
+    if base.queries is None:
         raise ValueError('branch selection requires the structure query inventory')
-    session = SelectionQueries(structure)
-    context = restore_expressions(structure.normalized_root.context.expressions)
+    session = SelectionQueries(base, lineage_parent)
+    context = restore_expressions(base.normalized_root.context.expressions)
     coordinates = {c.symbol_id: c for c in session.index.coordinates}
     symbols = {s.symbol_id: s for s in session.index.symbols}
     if len(dict(coordinate_bindings)) != len(coordinate_bindings):
         raise ValueError('duplicate representative coordinate binding')
+    session.coordinate_bindings = dict(coordinate_bindings)
     for symbol_id, value in coordinate_bindings:
         coordinate = coordinates.get(symbol_id)
         if coordinate is None or coordinate.kind != 'cta' or type(value) is not int:
@@ -140,19 +272,22 @@ def select_branches(structure, *, policy='first', coordinate_bindings=()):
         from tilelang import tvm
         variable = symbols[symbol_id].variable
         context.fixed_coordinates[variable] = tvm.tirx.IntImm(variable.dtype, value)
-    root = normalize_context(structure.raw_root, context, queries=session)
-    product = assemble_structure(structure.raw_root, root, session.finish(),
-                                 excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=structure,
-                                 compiler_layout_facts=structure.compiler_layout_facts)
+    root = normalize_context(base.raw_root, context, queries=session)
+    product = assemble_structure(base.raw_root, root, session.finish(),
+                                 excluded_sources=(s for s, _, _ in session.exclusions), ws_origin=base,
+                                 compiler_layout_facts=base.compiler_layout_facts)
     represented = {(n.source, n.occurrence) for n in walk_structure(root)}
     missing = tuple(StructureIssue(s, 'selected_occurrence_missing', 'unknown_context', o)
                     for o, (s, _) in session.projection.items() if (s, o) not in represented)
     product = replace(product, issues=(*product.issues, *missing))
-    return SelectedStructureResult(**{f.name: getattr(product, f.name) for f in fields(StructureResult)},
-                                   original=structure, selections=tuple(session.selections), policy=policy,
+    result = SelectedStructureResult(**{f.name: getattr(product, f.name) for f in fields(StructureResult)},
+                                   original=base, selections=tuple(session.selections), policy=policy,
                                    exclusions=tuple(session.exclusions),
                                    coordinate_bindings=tuple(coordinate_bindings),
-                                   normalization_projection=tuple((s, o, d) for o, (s, d) in session.projection.items()))
+                                   normalization_projection=tuple((s, o, d) for o, (s, d) in session.projection.items()),
+                                   placement_transitions=tuple(session.transitions))
+    return replace(result, operation_projections=_operation_projections(
+        result, lineage_parent, result.placement_transitions))
 
 
 def branch_selection_report(result):
@@ -218,6 +353,24 @@ def branch_selection_report(result):
         for n in walk_structure(result.normalized_root)]
     report['normalization_projection'] = [dict(source=s.node_id, selected_occurrence=list(o), domain=d)
                                           for s, o, d in result.normalization_projection]
+    report['placement_transitions'] = [dict(source=t.source.node_id,
+        current_occurrence=list(t.current_occurrence), current_route=t.current_route,
+        placement_role=t.placement_role,
+        parent_occurrence=None if t.parent_occurrence is None else list(t.parent_occurrence),
+        parent_route=t.parent_route, transformation=t.transformation,
+        domain_relation=t.domain_relation, diagnostics=list(t.diagnostics),
+        domain_box=[dict(symbol_id=s, minimum=m, extent=e)
+                    for s, m, e in t.domain_box])
+        for t in result.placement_transitions]
+    report['operation_projections'] = [dict(current_operation_id=p.current_operation_id,
+        parent_operation_id=p.parent_operation_id, workload_ref=p.workload_ref,
+        current_placement=p.current_placement, parent_placement=p.parent_placement,
+        current_domain_ref=p.current_domain_ref, parent_domain_ref=p.parent_domain_ref,
+        transformation=p.transformation, domain_relation=p.domain_relation,
+        charging_relation=p.charging_relation, charge_ref=p.charge_ref,
+        diagnostics=list(p.diagnostics), lineage=[dict(transformation=s.transformation,
+            input_placement=s.input_placement, output_placement=s.output_placement)
+            for s in p.lineage]) for p in result.operation_projections]
     selected_sources = {n.source for n in walk_structure(result.normalized_root)}
     report['excluded_sources'] = sorted({s.node_id for s, _, _ in result.exclusions
                                          if s not in selected_sources})

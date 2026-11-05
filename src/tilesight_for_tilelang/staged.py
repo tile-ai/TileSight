@@ -101,10 +101,14 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         work = run('workload', lambda: bind_source_work(selected, extract_operation_work(selected)))
         profile.work_report = source_work_report(work)
         p1 = run('P1', lambda: normalize_execution_structure(selected, inner_loop_mode=inner_loop_mode))
-        inputs = instance_inputs(p1)
+        from .semantics.workload.instance_projection import build_instance_work_projection
+        work_projection = run('instance-work-projection', lambda: build_instance_work_projection(p1))
+        inputs = instance_inputs(p1, work_projection)
         projected_work = run('instance-work', lambda: project_instance_work(work, inputs))
         operands = run('instance-operands', lambda: project_operands(p1, inputs))
-        profile.projection_report = {'work': fact(projected_work), 'operands': fact(operands)}
+        profile.projection_report = {'lineage': fact(work_projection),
+                                     'work': fact(projected_work),
+                                     'operands': fact(operands)}
         p2 = run('P2', lambda: analyze_pipeline_scopes(p1))
         from .semantics.ws_projection.stage import project_ws_pipeline
         ws_stage = run('WS-projection', lambda: project_ws_pipeline(work, p1, p2))

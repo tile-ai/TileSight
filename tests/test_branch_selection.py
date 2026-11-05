@@ -56,6 +56,54 @@ def test_selected_assignments_feed_later_choice_and_loop_without_mutating_origin
 
 
 @needs_tilelang
+def test_repeated_selection_keeps_traversal_owned_workload_lineage():
+    from tilesight_for_tilelang.semantics.value_binding import operation_identity
+    t, analyze, select = native()
+    bx = t.Var('bx', 'int32')
+    axis = t.IterVar(None, bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    out = t.decl_buffer((8,), 'int32')
+    first = select(analyze(t.AttrStmt(axis, 'thread_extent', 8,
+        t.IfThenElse(bx >= 2, t.BufferStore(out, bx + 1, [bx]), None))))
+    coordinate = next(c for c in first.queries.index.coordinates if c.kind == 'cta')
+    second = select(first, coordinate_bindings=((coordinate.symbol_id, 2),))
+    third = select(second, coordinate_bindings=((coordinate.symbol_id, 2),))
+    first_ids = {operation_identity(site) for site in first.operation_sites}
+    assert second.operation_projections and third.operation_projections
+    assert all(p.workload_ref in first_ids for p in second.operation_projections)
+    assert all(p.workload_ref in first_ids for p in third.operation_projections)
+    assert all(not p.diagnostics for p in (*second.operation_projections,
+                                           *third.operation_projections))
+    assert any(p.current_operation_id != p.workload_ref for p in second.operation_projections)
+    assert all(len(p.lineage) == 3 for p in third.operation_projections)
+
+
+@needs_tilelang
+def test_repeated_selection_uses_the_parent_partition_containing_the_cta():
+    from tilesight_for_tilelang.semantics.value_binding import operation_identity
+    t, analyze, select = native()
+    bx = t.Var('bx', 'int32')
+    axis = t.IterVar(None, bx, t.IterVar.ThreadIndex, 'blockIdx.x')
+    out = t.decl_buffer((8,), 'int32')
+    first = select(analyze(t.AttrStmt(axis, 'thread_extent', 8,
+        t.IfThenElse(bx != 4, t.BufferStore(out, bx + 1, [bx]), None))))
+    coordinate = next(c for c in first.queries.index.coordinates if c.kind == 'cta')
+    first_sites = {operation_identity(site): site for site in first.operation_sites}
+    transitions = {(transition.source, transition.current_occurrence): transition
+                   for transition in first.placement_transitions}
+    expected = {identity for identity, site in first_sites.items() if site.kind == 'store'
+                and any(symbol == coordinate.symbol_id and minimum <= 5 < minimum + extent
+                        for symbol, minimum, extent in
+                        transitions[(site.source, site.occurrence)].domain_box)}
+    assert len(expected) == 1
+    second = select(first, coordinate_bindings=((coordinate.symbol_id, 5),))
+    second_sites = {operation_identity(site): site for site in second.operation_sites}
+    actual = {projection.workload_ref for projection in second.operation_projections
+              if second_sites[projection.current_operation_id].kind == 'store'}
+    assert actual == expected
+    assert all(not projection.diagnostics for projection in second.operation_projections)
+
+
+@needs_tilelang
 def test_loop_choice_preserves_guards_and_iteration_coordinate():
     from tilesight_for_tilelang.semantics.structure_pass import walk_structure
     t, analyze, select = native()

@@ -40,7 +40,8 @@ def test_workload_ids_join_real_p1_instances_without_rekeying():
     selected = select_branches(normalize_structure(extract_structure(captured.planned.body), context))
     work = bind_source_work(selected, extract_operation_work(selected))
     p1 = normalize_execution_structure(selected)
-    projected = project_instance_work(work, instance_inputs(p1))
+    from tilesight_for_tilelang.semantics.workload.instance_projection import build_instance_work_projection
+    projected = project_instance_work(work, instance_inputs(p1, build_instance_work_projection(p1)))
     assert {i.source_id for i in projected} == {o.source_id for o in work.operations}
     assert len(projected) == len(p1.instances) == 177
     assert all(not i.issues for i in projected)

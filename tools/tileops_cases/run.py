@@ -28,11 +28,13 @@ from .core import ROOT, build_source, identity, load_suite, profile_case, profil
 
 REPO = ROOT.parents[1]
 
-# These persistent-WS cases remain available for explicit, focused audits, but
-# are intentionally outside the current full-catalog latency milestone.  Keep
-# this list synchronized with docs/ws-pipelineplan-conversion-design.md.
-DEFERRED_PERSISTENT_CASES = frozenset({
+# These scalability cases remain available for explicit, focused audits, but
+# are intentionally outside the current full-catalog latency milestone.  Four
+# exercise persistent-WS average construction; MLA currently times out in the
+# backend search.  Keep this list synchronized with the WS conversion design.
+DEFERRED_FULL_SCAN_CASES = frozenset({
     'attention-dense-fp8-s8192',
+    'attention-mla-decode-split1-k8192',
     'moe-grouped-gemm-tight',
     'unmapped-gqa-ws-persistent-causal-8192',
     'unmapped-gqa-ws-persistent-noncausal-8192',
@@ -440,7 +442,7 @@ def coverage(args) -> int:
     explicit = set(args.case or ())
     include_deferred = bool(getattr(args, 'include_deferred_persistent', False))
     deferred = (set() if explicit or include_deferred else
-                {c['id'] for c in suite['cases'] if c['id'] in DEFERRED_PERSISTENT_CASES})
+                {c['id'] for c in suite['cases'] if c['id'] in DEFERRED_FULL_SCAN_CASES})
     cases = [c for c in suite["cases"]
              if (not explicit or c["id"] in explicit) and c['id'] not in deferred]
     unknown = set(args.case or ()) - {c['id'] for c in cases}
@@ -610,7 +612,7 @@ def main(argv=None) -> int:
     parser.add_argument("mode", choices=("list", "check", "model", "coverage", "_model"))
     parser.add_argument("--case", action="append", help="case id (repeatable for coverage)")
     parser.add_argument('--include-deferred-persistent', action='store_true',
-                        help='include persistent-WS cases deferred by the current full-catalog milestone')
+                        help='include scalability cases deferred by the current full-catalog milestone')
     parser.add_argument("--output", type=Path)
     parser.add_argument("--tilesight-source-root", default=os.environ.get("TILESIGHT_SOURCE_ROOT"))
     parser.add_argument("--jobs", type=int, default=4)

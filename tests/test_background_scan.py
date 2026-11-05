@@ -52,8 +52,9 @@ def test_scan_forwards_explicit_staged_route(tmp_path, monkeypatch):
     assert report['summary']['staged']['scope_kinds'] == {'non_ws': 1}
 
 
-def test_full_scan_defers_persistent_cases_but_explicit_audit_can_run_them(tmp_path, monkeypatch):
-    deferred = next(iter(run.DEFERRED_PERSISTENT_CASES))
+@pytest.mark.parametrize('deferred', sorted(run.DEFERRED_FULL_SCAN_CASES))
+def test_full_scan_defers_scalability_cases_but_explicit_audit_can_run_them(
+        tmp_path, monkeypatch, deferred):
     cases = [{'id': name, 'op': 'SampleOp', 'kernel': {'symbol': name}}
              for name in ('ordinary', deferred)]
     monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))

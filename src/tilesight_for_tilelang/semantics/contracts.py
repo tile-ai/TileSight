@@ -608,6 +608,46 @@ class BranchSelection:
 
 
 @dataclass(frozen=True)
+class PlacementTransition:
+    """Traversal-owned placement edge; never inferred from normalized paths."""
+
+    source: SourceRef
+    current_occurrence: Tuple[int, ...]
+    current_route: tuple
+    placement_role: str
+    parent_occurrence: Optional[Tuple[int, ...]] = None
+    parent_route: Optional[tuple] = None
+    transformation: str = 'initial_selection'
+    domain_relation: str = 'retained'
+    diagnostics: Tuple[str, ...] = ()
+    domain_box: Tuple[Tuple[str, int, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class OperationLineageStep:
+    transformation: str
+    input_placement: Optional[str]
+    output_placement: str
+
+
+@dataclass(frozen=True)
+class OperationProjection:
+    current_operation_id: str
+    parent_operation_id: Optional[str]
+    workload_ref: Optional[str]
+    current_placement: str
+    parent_placement: Optional[str]
+    current_domain_ref: str
+    parent_domain_ref: Optional[str]
+    transformation: str
+    domain_relation: str
+    charging_relation: str
+    charge_ref: Optional[str] = None
+    lineage: Tuple[OperationLineageStep, ...] = ()
+    diagnostics: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SelectedStructureResult(StructureResult):
     original: Optional[StructureResult] = field(default=None, repr=False, compare=False)
     selections: Tuple[BranchSelection, ...] = ()
@@ -615,6 +655,8 @@ class SelectedStructureResult(StructureResult):
     exclusions: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
     normalization_projection: Tuple[Tuple[SourceRef, Tuple[int, ...], str], ...] = ()
     coordinate_bindings: Tuple[Tuple[str, int], ...] = ()
+    placement_transitions: Tuple[PlacementTransition, ...] = ()
+    operation_projections: Tuple[OperationProjection, ...] = ()
 
 
 @dataclass(frozen=True)

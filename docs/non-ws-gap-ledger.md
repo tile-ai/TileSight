@@ -78,6 +78,64 @@ held when the participant domain is not represented as one reliable exact box.
 The later primitive binder still rejects the whole row when it sees either an
 issue or a `None` quantity; that admission change remains separate.
 
+### Source identity after scenario normalization
+
+The source-work identity join is not an operation-vocabulary gap.  Workload is
+bound before P1, while representative-CTA selection may normalize the selected
+tree again.  Removing a structural wrapper can change an occurrence such as
+`then/body` into `then` even though the underlying source operation and its
+expression path are unchanged.  An exact join on the normalized occurrence then
+loses an existing workload fact.
+
+The source structure and local workload fact are authoritative.  A normalized
+occurrence is only a scenario-local placement.  Because an operation may pass
+through more than one normalization (initial selection, representative-CTA
+selection, segmentation and later structural reduction), this cannot be a
+single old-ID/new-ID repair.  Every operation carries one immutable source-work
+identity plus a composable lineage of scenario-local placements.  A transform
+copies the immutable identity to every retained or cloned operation and appends
+one provenance step; removing another wrapper later does the same.
+
+Do not overload `OperationInstance.source_operation_id`: P2 uses that field to
+look up the current `PlannedOperation`, so changing its meaning would alter the
+P2 interface and dependency logic.  A detached adapter after P1 publishes a
+side table from the current operation/instance to its immutable `workload_ref`
+and lineage; it is not stored in `ExecutionStructure` or `PipelineOutput`.
+`instance_inputs` consumes that table when joining workload; P2 and P3 ignore it and
+continue to consume the unchanged current operation ID and instance topology.
+Instance-work must not walk the lineage or recover an owner by fuzzy path
+matching.  A transform that genuinely merges several source operations must
+publish an explicit multi-source aggregation instead of choosing one identity.
+
+The P1-to-instance-work handoff also carries the selected
+logical-element/participant domain so
+that choosing an arm can close a previously conditional count without rerunning
+workload classification.  Reports retain the lineage for auditing, while normal
+workload consumers use only the immutable source-work reference and current
+instance ID.  P2's contracts and consumers remain unchanged.
+
+Remove this gap only after tests cover repeated wrapper removal, multiple
+selection passes, one-to-many clones, repeated normalized occurrences and
+ambiguous source paths, and demonstrate that one source fact is neither lost nor
+charged twice.
+
+### Open question: work that varies on the main Pipeline axis
+
+The NSA symbolic-copy rows are not missing copy rules.  Their declared byte
+formula is retained, but it depends on the main Pipeline variable.  P1 keeps
+that variable symbolic for P2 cross-round dependency analysis, so ordinary
+instance bindings cannot reduce the formula to one number.
+
+Do not expand or concretize the dependency loop to make workload numeric.  The
+future design should give workload projection a separate finite evaluation
+domain, evaluate each operation per round, bind the mean to the periodic
+template and report whether the distribution is nonuniform.  A singleton domain
+is exact.  This is deliberately deferred and must be solved together with the
+persistent-WS workload-average scalability problem documented in
+`ws-pipelineplan-conversion-design.md`; both need a compact evaluation strategy
+instead of materialized task/round instances.  Until then, retain the symbolic
+formula and `global_transfer_bytes_unresolved` requirement.
+
 `copy_conversion_needs_explicit_endpoint_mapping` contains 44 requirements and
 44 unique source copies across 24 cases; it is not inflated by instance
 projection.  All are numeric converting copies from `float32` to `float16` or

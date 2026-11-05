@@ -81,7 +81,7 @@ def build_program_draft(composition, work_rows, operand_rows, launch, *, ledger=
         rows.append(Operation(identity, w.source_id, o.actor, w.family, w.name, o.dtype,
             w.quantities, o.accesses, w.multiplicity,
             w.attributes + ((('compute_dtype', o.compute_dtype),('input_dtype',o.input_dtype)) if o.compute_dtype else ()),
-            issues=w.issues, participant_count=_participant_fact(
+            disposition=w.disposition, issues=w.issues, participant_count=_participant_fact(
                 participant_domains[identity][0], launch, participant_domains[identity][1])))
     draft = replace(table, operations=tuple(rows), ledger=table.ledger + ledger)
     detached_draft = ProgramTable.from_payload(draft.payload())

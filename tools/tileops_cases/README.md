@@ -50,12 +50,13 @@ python -m tools.tileops_cases.background start --output /path/to/full-scan --job
 python -m tools.tileops_cases.background status --output /path/to/full-scan
 ```
 
-Full scans currently defer the four persistent-WS scalability cases recorded in
-`docs/ws-pipelineplan-conversion-design.md`. They are listed in
+Full scans currently defer the five scalability cases recorded in
+`docs/ws-pipelineplan-conversion-design.md`: four persistent-WS workload-audit
+cases and one MLA backend-search timeout. They are listed in
 `coverage.json.deferred_cases` and are not included in `total_cases` or latency
 coverage. An explicit `--case CASE_ID` still runs a deferred case for a focused
 audit. Use `--include-deferred-persistent` only for a deliberate full persistent
-audit.
+and MLA scalability audit.
 
 To run the explicit structure/workload/P1/P2/P3/ProgramTable route through
 TileSight `analyze`, select it explicitly:

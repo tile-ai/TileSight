@@ -2,11 +2,11 @@ from dataclasses import replace
 import pytest
 
 from tilesight_for_tilelang.semantics.model_facts import (
-    Access, Launch, Operation, Pipeline, Quantity, ParticipantCountFact)
+    Access, Dependency, Launch, Operation, Pipeline, Quantity, ParticipantCountFact)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.operation_graph import (
     normalize_operation_graph)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.program_table.contracts import (
-    ProgramTable, Region, ScalarComputeSpec)
+    ProgramTable, Region, ScalarComputeSpec, SyncSpec)
 from tilesight_for_tilelang.semantics.scheduling_plan.composition.tile_work_binding import (
     bind_tile_work, close_program, tile_work_binding_report)
 
@@ -85,6 +85,38 @@ def test_binding_exactly_partitions_unregistered_operation():
     closed = close_program(prepared, result)
     assert closed.schema == 'tilesight-program-table/v1'
     assert {row.instance_id for row in closed.operations} == {'add', 'unknown'}
+
+
+def test_proven_inactive_operation_is_retained_as_zero_work():
+    inactive = Operation('dead', 'source:dead', 'actor', 'scalar', 'store', 'float32',
+                         disposition='inactive')
+    prepared, _ = normalize_operation_graph(draft(inactive))
+    result = bind_tile_work(prepared)
+    assert result.requirements == ()
+    assert isinstance(result.operations[0].primitive, SyncSpec)
+    assert ('dead', 'inactive_zero_work') in result.assumptions
+
+
+def test_inactive_zero_work_preserves_surrounding_dependency_chain():
+    before, after = scalar('before'), scalar('after')
+    inactive = Operation('dead', 'source:dead', 'actor', 'scalar', 'store', 'float32',
+                         disposition='inactive')
+    dependencies = (
+        Dependency('before', 'done', 'dead', 'start', 0),
+        Dependency('dead', 'done', 'after', 'start', 0),
+    )
+    pipeline = Pipeline('body', ('before', 'dead', 'after'), dependencies)
+    root = Region('body', 'pipeline', pipeline='body')
+    table = ProgramTable('unit', root, (pipeline,), (before, inactive, after),
+                         Launch('main', (('blockIdx.x', 1),), 32))
+    prepared, _ = normalize_operation_graph(table)
+    result = bind_tile_work(prepared)
+    closed = close_program(prepared, result)
+    assert closed.pipelines[0].operations == ('before', 'dead', 'after')
+    assert closed.pipelines[0].dependencies == dependencies
+    zero = next(row.primitive for row in result.operations if row.instance_id == 'dead')
+    assert isinstance(zero, SyncSpec)
+    assert zero.timing_seconds == 0.
 
 
 def test_copy_decomposition_is_final_before_tile_work_binding():

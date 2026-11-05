@@ -18,6 +18,7 @@ class InstanceWork:
     multiplicity: tuple
     attributes: tuple
     issues: tuple = ()
+    disposition: str = 'costed'
 
 
 def evaluate(formula, bindings):
@@ -39,7 +40,7 @@ def evaluate(formula, bindings):
 
 def project_quantities(source, instance):
     """Bind declared quantities only; source reuse references remain upstream."""
-    issues = list(source.issues)
+    issues = [*source.issues, *getattr(instance, 'diagnostics', ())]
     weight = Fraction(*instance.weight) if instance.weight else None
     if weight is None:
         issues.append('instance_weight_unresolved')
@@ -52,7 +53,13 @@ def project_quantities(source, instance):
         domain_count = (evaluate(source.scalar_count, dict(instance.bindings))
                         if counting_kind == 'logical_elements' else
                         1 if counting_kind == 'collective' else None)
-        if q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
+        selected_count = getattr(instance, 'logical_count', None)
+        selected_status = getattr(instance, 'logical_count_status', 'not_applicable')
+        if (q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements'
+                and selected_status in ('exact', 'symbolic', 'inactive')):
+            formula = product(q.formula, selected_count)
+            domain_count = evaluate(selected_count, dict(instance.bindings))
+        elif q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
             formula = product(q.formula, physical_count(instance.participants))
         elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):
             from .counting_domains import participant_domain_key
@@ -86,17 +93,23 @@ def project_quantities(source, instance):
 
 def project_instance_work(workload, inputs):
     sources = {o.source_id: o for o in workload.operations}
-    instances = {(i.source_id, i.scope_key): i.instance_id for i in inputs}
+    grouped = {}
+    for item in inputs:
+        if getattr(item, 'charging_relation', 'owner') == 'owner':
+            grouped.setdefault((item.source_id, item.scope_key), []).append(item.instance_id)
+    instances = {key: values[0] for key, values in grouped.items() if len(values) == 1}
     rows = []
     for instance in inputs:
         source = sources.get(instance.source_id)
         if source is None:
             rows.append(InstanceWork(instance.instance_id, instance.source_id, 'unknown', '', (),
-                                     instance.weight or (), (), ('workload_fact_missing',)))
+                                     instance.weight or (), (), tuple(dict.fromkeys((
+                                         *getattr(instance, 'diagnostics', ()), 'workload_fact_missing')))))
             continue
-        if source.activation == 'inactive':
+        if source.activation == 'inactive' or getattr(instance, 'activation', 'active') == 'inactive':
             rows.append(InstanceWork(instance.instance_id, instance.source_id, source.fact.family,
-                source.fact.name, (), instance.weight or (), (('activation', 'inactive'),)))
+                source.fact.name, (), instance.weight or (), (('activation', 'inactive'),),
+                disposition='inactive'))
             continue
         work = source.fact
         quantities, quantity_issues = project_quantities(source, instance)
@@ -104,8 +117,11 @@ def project_instance_work(workload, inputs):
         attributes = list(work.attributes)
         reuse = dict(attributes).get('reuse_source')
         if reuse:
+            candidates = grouped.get((reuse, instance.scope_key), ())
             target = instances.get((reuse, instance.scope_key))
-            if target is None:
+            if len(candidates) > 1:
+                issues.append('reused_value_instance_ambiguous')
+            elif target is None:
                 issues.append('reused_value_instance_missing')
             else:
                 attributes.append(('reuse_instance', target))

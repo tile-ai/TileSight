@@ -76,7 +76,7 @@ def normalize_execution_structure(selected, *, inner_loop_mode='cap16'):
     representative_cta = plan_representative_cta(selected)
     if representative_cta.status == 'chosen':
         from ..branch_selection import select_branches
-        selected = select_branches(selected.original,
+        selected = select_branches(selected,
                                    coordinate_bindings=representative_cta.coordinate_bindings)
     nodes = tuple(_walk(selected.normalized_root))
     by_key = {(n.source.path, n.occurrence): n for n in nodes}

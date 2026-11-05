@@ -22,7 +22,11 @@ def project_operands(execution, inputs):
     sources = {o.operation_id: o for o in execution.operations}
     rows = []
     for instance in inputs:
-        source = sources[instance.source_id]
+        # Access semantics belong to the current P1 placement, while
+        # ``source_id`` is the immutable workload identity used by the final
+        # work/operand join.  Normalization may change the former repeatedly.
+        current_id = instance.current_operation_id or instance.source_id
+        source = sources[current_id]
         site = source.site
         from .scoped_context import restore_expressions
         context = restore_expressions(source.context.context.expressions)

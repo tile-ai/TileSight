@@ -108,7 +108,10 @@ def bind_tile_work(table):
             return TransferSpec(constructor, src, dst, engine,
                                 None if cache is not None else byte_count, cache)
 
-        if attrs.get('cost_policy') == 'dependency_only_integer_bookkeeping':
+        if row.disposition == 'inactive':
+            spec = SyncSpec()
+            assumptions.append((row.instance_id, 'inactive_zero_work'))
+        elif attrs.get('cost_policy') == 'dependency_only_integer_bookkeeping':
             spec = SyncSpec()
             assumptions.append((row.instance_id, 'dependency_only_integer_bookkeeping'))
         elif row.family == 'value_reference':
