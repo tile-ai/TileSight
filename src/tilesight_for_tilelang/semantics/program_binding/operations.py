@@ -1,5 +1,6 @@
 """Mechanical emission of closed primitive specifications."""
 from dataclasses import dataclass
+from .dtypes import bind_primitive_dtypes
 
 from ..scheduling_plan.composition.program_table.contracts import (
     ScalarComputeSpec, GemmComputeSpec, ReductionComputeSpec, TransferSpec,
@@ -19,7 +20,7 @@ def emit_operations(table, sight, index):
     for ordinal, row in enumerate(table.operations):
         identity = 'op_' + str(ordinal)
         common = dict(actor=row.actor, metadata=(('source_instance', row.instance_id),))
-        primitive = row.primitive
+        primitive = bind_primitive_dtypes(row.primitive)
         if isinstance(primitive, SyncSpec):
             operations[row.instance_id] = sight.Sync(identity, timing=Timing(primitive.timing_seconds), **common)
         elif isinstance(primitive, ScalarComputeSpec):

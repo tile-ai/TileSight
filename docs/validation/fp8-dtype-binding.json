@@ -1,0 +1,148 @@
+﻿{
+  "targets": [
+    {
+      "case": "attention-paged-prefill-fp8-q8192-cache8192",
+      "estimate_us": null,
+      "failure": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/region_1/op_40: cuda throughput unsupported (no architecture throughput mapping)"
+      },
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true,
+      "failed_primitive": {
+        "op_class": "convert",
+        "engine": "cuda",
+        "input_dtype": "float32",
+        "compute_dtype": "float8_e4m3fn",
+        "result_dtype": "float8_e4m3fn",
+        "count": 8192.0,
+        "semantic_flops_per_op": 0.0,
+        "issue_units": 1.0,
+        "kind": "scalar"
+      }
+    },
+    {
+      "case": "bmm-fp8-b1-8192",
+      "estimate_us": 965.9857214490446,
+      "failure": null,
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true
+    },
+    {
+      "case": "fp8-lightning-indexer",
+      "estimate_us": 3.801007744254863,
+      "failure": null,
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true
+    },
+    {
+      "case": "fp8-quant",
+      "estimate_us": null,
+      "failure": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/region_1/op_19: cuda throughput unsupported (no architecture throughput mapping)"
+      },
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true,
+      "failed_primitive": {
+        "op_class": "convert",
+        "engine": "cuda",
+        "input_dtype": "float32",
+        "compute_dtype": "float8_e4m3fn",
+        "result_dtype": "float8_e4m3fn",
+        "count": 512.0,
+        "semantic_flops_per_op": 0.0,
+        "issue_units": 1.0,
+        "kind": "scalar"
+      }
+    },
+    {
+      "case": "gemm-fp8-blockscaled-8192",
+      "estimate_us": null,
+      "failure": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/region_3/op_3: cuda throughput unsupported (no architecture throughput mapping)"
+      },
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true,
+      "failed_primitive": {
+        "op_class": "conditional",
+        "engine": "cuda",
+        "input_dtype": "float8_e4m3fn",
+        "compute_dtype": "float8_e4m3fn",
+        "result_dtype": "float8_e4m3fn",
+        "count": 16384.0,
+        "semantic_flops_per_op": 0.0,
+        "issue_units": 1.0,
+        "kind": "scalar"
+      }
+    },
+    {
+      "case": "gemm-fp8-epilogue-8192",
+      "estimate_us": null,
+      "failure": {
+        "stage": "analyze",
+        "type": "UnsupportedError",
+        "message": "main/region_3/op_3: cuda throughput unsupported (no architecture throughput mapping)"
+      },
+      "source_program_table_unchanged": true,
+      "requirements_unchanged": true,
+      "failed_primitive": {
+        "op_class": "conditional",
+        "engine": "cuda",
+        "input_dtype": "float8_e4m3fn",
+        "compute_dtype": "float8_e4m3fn",
+        "result_dtype": "float8_e4m3fn",
+        "count": 16384.0,
+        "semantic_flops_per_op": 0.0,
+        "issue_units": 1.0,
+        "kind": "scalar"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "case": "gemm",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0017648001684481603,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "gqa",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0005614463536699903,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "gelu",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0001267032036458077,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "sum",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 4.363539435386268e-05,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    }
+  ]
+}
