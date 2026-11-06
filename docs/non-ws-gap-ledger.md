@@ -334,6 +334,11 @@ shuffle and internal synchronization costs, and the logical traffic convention.
 
 ## Open question: atomic contention and backend cost model (low priority)
 
+Backend follow-up is consolidated as TS-03 in
+[TileSight backend open questions](tilesight-backend-open-questions.md).
+The 2026-11-06 decision defers these backend questions for later discussion
+with the authors; the approximation below remains in force.
+
 Decision (2026-11-05): atomic contention modeling is outside this stage. It
 requires backend modeling work and is deferred at low priority, after the
 current staged latency coverage work.
@@ -534,3 +539,8 @@ same 39 failed cases. No previously available latency is lost; all shared
 latency values match the logical-boundary baseline. Five deferred cases remain
 excluded. The remaining four requirement cases are deferred while analyze
 failures are investigated.
+
+The source-to-Program dependency semantic audit is now deferred separately as
+[frontend FE-01](frontend-open-questions.md#fe-01-semantic-correctness-of-dependencies-submitted-to-analyze),
+covering ordinary and WS paths. The backend's failure to find existing feasible
+orderings does not establish that all emitted dependencies are correct.

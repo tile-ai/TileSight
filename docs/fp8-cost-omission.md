@@ -18,6 +18,7 @@ are changed. The public Program emitter remains a mechanical translator.
 
 This is a cost approximation, not a claim that the corresponding instructions
 are free on GPU. A calibrated backend cost model remains deferred.
+It is tracked as TS-04 in [TileSight backend open questions](tilesight-backend-open-questions.md).
 
 ## Validation
 
@@ -41,4 +42,5 @@ previously failing cases, with exactly seven corresponding assumptions.
 | fp8-lightning-indexer | 3.801007744254863 | 0 |
 
 [Comparison evidence](validation/fp8-cost-omission.json). This was a targeted
-validation; no new full-corpus scan was run.
+validation. The subsequent [full-corpus checkpoint](release-readiness-scan.md)
+confirms all six recoveries and unchanged latency for the 225 prior successes.

@@ -1,0 +1,2394 @@
+﻿{
+  "backend_revision": "75428c41b7a1127497151a3db4316a1223d342cf",
+  "source_scan": "/data/home/ang.gao/tmp/logical-priority-r2-full-scan",
+  "production_options_changed": false,
+  "case_count": 12,
+  "cases": [
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {
+          "phase_count": 42,
+          "base_constraint_count": 154,
+          "iteration_offsets": [
+            0
+          ],
+          "resource_use_counts": {
+            "ddr": 6,
+            "l1_5": 6,
+            "l2": 6,
+            "smem": 9,
+            "tma": 4,
+            "cuda": 11,
+            "ldst": 7,
+            "register": 7,
+            "sfu": 1,
+            "tensor": 10
+          },
+          "attempts": {
+            "cuda | feasible": 1,
+            "cuda | positive zero-distance cycle makes this ordering infeasible": 33,
+            "cuda,ddr | feasible": 1,
+            "cuda,ddr | positive zero-distance cycle makes this ordering infeasible": 19,
+            "cuda,ddr,l1_5 | feasible": 1,
+            "cuda,ddr,l1_5 | positive zero-distance cycle makes this ordering infeasible": 19,
+            "cuda,ddr,l1_5,l2 | feasible": 1,
+            "cuda,ddr,l1_5,l2 | positive zero-distance cycle makes this ordering infeasible": 18,
+            "cuda,ddr,l1_5,l2,ldst | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst | positive zero-distance cycle makes this ordering infeasible": 23,
+            "cuda,ddr,l1_5,l2,ldst,register | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register | positive zero-distance cycle makes this ordering infeasible": 23,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem | positive zero-distance cycle makes this ordering infeasible": 29,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem,tensor | positive zero-distance cycle makes this ordering infeasible": 29
+          },
+          "topology_complete": true,
+          "flattened_phases": [
+            "op_2",
+            "op_3",
+            "op_4",
+            "op_5",
+            "op_6",
+            "op_9",
+            "op_10",
+            "op_11",
+            "op_12",
+            "op_13",
+            "op_14",
+            "op_15",
+            "op_18",
+            "op_21",
+            "op_22",
+            "op_23",
+            "op_24",
+            "op_25",
+            "op_26",
+            "op_27",
+            "op_28",
+            "op_31",
+            "op_32",
+            "op_35",
+            "op_36",
+            "op_37",
+            "op_38",
+            "op_39",
+            "op_7",
+            "op_16",
+            "op_19",
+            "op_29",
+            "op_33",
+            "op_8",
+            "op_17",
+            "op_20",
+            "op_30",
+            "op_34",
+            "op_40",
+            "op_41",
+            "op_42",
+            "op_43"
+          ],
+          "default_order_conflicts": [
+            {
+              "resource": "tensor",
+              "resource_edge": "resource:tensor:op_33->op_8",
+              "dependency_path": [
+                {
+                  "name": "op_8",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((256, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 64,
+                    "k": 128,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "cast",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "result_dtype": "float16",
+                    "count": 8192.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,12],[\"value\"]]"
+                },
+                {
+                  "name": "op_19",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 128,
+                    "k": 64,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]"
+                },
+                {
+                  "name": "op_29",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 128,
+                    "k": 64,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]"
+                },
+                {
+                  "name": "op_31",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "register",
+                    "dst_storage": "smem",
+                    "engine": "ldst",
+                    "bytes": 16384.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:22\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,22],[\"value\"]]"
+                },
+                {
+                  "name": "op_33",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 64,
+                    "n": 128,
+                    "k": 128,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]"
+                }
+              ]
+            }
+          ],
+          "candidate_orders": {
+            "ddr": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "l1_5": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "l2": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "smem": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_37"
+            ],
+            "tma": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5"
+            ],
+            "cuda": [
+              "op_6",
+              "op_10",
+              "op_12",
+              "op_15",
+              "op_18",
+              "op_24",
+              "op_25",
+              "op_26",
+              "op_27",
+              "op_32",
+              "op_38"
+            ],
+            "ldst": [
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_36",
+              "op_37",
+              "op_39"
+            ],
+            "register": [
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_36",
+              "op_37",
+              "op_39"
+            ],
+            "sfu": [
+              "op_13"
+            ],
+            "tensor": [
+              "op_7",
+              "op_8",
+              "op_16",
+              "op_17",
+              "op_19",
+              "op_20",
+              "op_29",
+              "op_30",
+              "op_33",
+              "op_34"
+            ]
+          },
+          "candidate_feasible": true,
+          "candidate_ii_s": 4.1435153709510264e-06,
+          "program_region_context": [
+            [
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "chain:execution::[]"
+              },
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.0.2:[]:regions"
+              },
+              {
+                "kind": "loop",
+                "trip_count": 128,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.0.2:[]"
+              },
+              {
+                "kind": "pipeline",
+                "trip_count": null,
+                "region_id": "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:body:body"
+              }
+            ]
+          ]
+        }
+      ],
+      "case": "attention-bwd-f16-s8192-h16-kv16",
+      "seconds": 13.978765048086643
+    },
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {
+          "phase_count": 42,
+          "base_constraint_count": 154,
+          "iteration_offsets": [
+            0
+          ],
+          "resource_use_counts": {
+            "ddr": 6,
+            "l1_5": 6,
+            "l2": 6,
+            "smem": 9,
+            "tma": 4,
+            "cuda": 11,
+            "ldst": 7,
+            "register": 7,
+            "sfu": 1,
+            "tensor": 10
+          },
+          "attempts": {
+            "cuda | feasible": 1,
+            "cuda | positive zero-distance cycle makes this ordering infeasible": 33,
+            "cuda,ddr | feasible": 1,
+            "cuda,ddr | positive zero-distance cycle makes this ordering infeasible": 18,
+            "cuda,ddr,l1_5 | feasible": 1,
+            "cuda,ddr,l1_5 | positive zero-distance cycle makes this ordering infeasible": 19,
+            "cuda,ddr,l1_5,l2 | feasible": 1,
+            "cuda,ddr,l1_5,l2 | positive zero-distance cycle makes this ordering infeasible": 18,
+            "cuda,ddr,l1_5,l2,ldst | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst | positive zero-distance cycle makes this ordering infeasible": 23,
+            "cuda,ddr,l1_5,l2,ldst,register | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register | positive zero-distance cycle makes this ordering infeasible": 23,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem | feasible": 1,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem | positive zero-distance cycle makes this ordering infeasible": 29,
+            "cuda,ddr,l1_5,l2,ldst,register,sfu,smem,tensor | positive zero-distance cycle makes this ordering infeasible": 29
+          },
+          "topology_complete": true,
+          "flattened_phases": [
+            "op_2",
+            "op_3",
+            "op_4",
+            "op_5",
+            "op_6",
+            "op_9",
+            "op_10",
+            "op_11",
+            "op_12",
+            "op_13",
+            "op_14",
+            "op_15",
+            "op_18",
+            "op_21",
+            "op_22",
+            "op_23",
+            "op_24",
+            "op_25",
+            "op_26",
+            "op_27",
+            "op_28",
+            "op_31",
+            "op_32",
+            "op_35",
+            "op_36",
+            "op_37",
+            "op_38",
+            "op_39",
+            "op_7",
+            "op_16",
+            "op_19",
+            "op_29",
+            "op_33",
+            "op_8",
+            "op_17",
+            "op_20",
+            "op_30",
+            "op_34",
+            "op_40",
+            "op_41",
+            "op_42",
+            "op_43"
+          ],
+          "default_order_conflicts": [
+            {
+              "resource": "tensor",
+              "resource_edge": "resource:tensor:op_33->op_8",
+              "dependency_path": [
+                {
+                  "name": "op_8",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((256, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 64,
+                    "k": 128,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:3\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,3],[\"value\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "cast",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "result_dtype": "float16",
+                    "count": 8192.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,12],[\"value\"]]"
+                },
+                {
+                  "name": "op_19",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 128,
+                    "k": 64,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:13\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,13],[\"value\"]]"
+                },
+                {
+                  "name": "op_29",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 128,
+                    "n": 128,
+                    "k": 64,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:19\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,19],[\"value\"]]"
+                },
+                {
+                  "name": "op_31",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 384), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "register",
+                    "dst_storage": "smem",
+                    "engine": "ldst",
+                    "bytes": 16384.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:22\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,22],[\"value\"]]"
+                },
+                {
+                  "name": "op_33",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "m": 64,
+                    "n": 128,
+                    "k": 128,
+                    "batch": 1,
+                    "a_dtype": "float16",
+                    "b_dtype": "float16",
+                    "result_dtype": "float32",
+                    "compute_dtype": "float16",
+                    "accumulation_dtype": "float32",
+                    "engine": "tensor",
+                    "kind": "gemm",
+                    "assigned_flops": 1048576.0
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:2\",\"body\",\"else\",\"item:2\",\"body\",\"item:24\"],[0,0,0,0,0,0,0,0,0,0,2,0,1,1,2,0,24],[\"value\"]]"
+                }
+              ]
+            }
+          ],
+          "candidate_orders": {
+            "ddr": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "l1_5": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "l2": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_36",
+              "op_39"
+            ],
+            "smem": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5",
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_37"
+            ],
+            "tma": [
+              "op_2",
+              "op_3",
+              "op_4",
+              "op_5"
+            ],
+            "cuda": [
+              "op_6",
+              "op_10",
+              "op_12",
+              "op_15",
+              "op_18",
+              "op_24",
+              "op_25",
+              "op_26",
+              "op_27",
+              "op_32",
+              "op_38"
+            ],
+            "ldst": [
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_36",
+              "op_37",
+              "op_39"
+            ],
+            "register": [
+              "op_11",
+              "op_23",
+              "op_31",
+              "op_35",
+              "op_36",
+              "op_37",
+              "op_39"
+            ],
+            "sfu": [
+              "op_13"
+            ],
+            "tensor": [
+              "op_7",
+              "op_8",
+              "op_16",
+              "op_17",
+              "op_19",
+              "op_20",
+              "op_29",
+              "op_30",
+              "op_33",
+              "op_34"
+            ]
+          },
+          "candidate_feasible": true,
+          "candidate_ii_s": 4.1435153709510264e-06,
+          "program_region_context": [
+            [
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "chain:execution::[]"
+              },
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.0.2:[]:regions"
+              },
+              {
+                "kind": "loop",
+                "trip_count": 128,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.0.2:[]"
+              },
+              {
+                "kind": "pipeline",
+                "trip_count": null,
+                "region_id": "execution:0.0.0.0.0.0.0.0.0.0.2:[]:ws:body:body"
+              }
+            ]
+          ]
+        }
+      ],
+      "case": "attention-bwd-f16-s8192-h16-kv4",
+      "seconds": 1.338213943876326
+    },
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {
+          "phase_count": 27,
+          "base_constraint_count": 51,
+          "iteration_offsets": [
+            0
+          ],
+          "resource_use_counts": {
+            "cuda": 17,
+            "sfu": 1,
+            "ddr": 6,
+            "l2": 6,
+            "ldst": 6,
+            "register": 6,
+            "l1_5": 4
+          },
+          "attempts": {
+            "cuda | positive zero-distance cycle makes this ordering infeasible": 52
+          },
+          "topology_complete": true,
+          "flattened_phases": [
+            "op_11",
+            "op_12",
+            "op_13",
+            "op_14",
+            "op_15",
+            "op_16",
+            "op_17",
+            "op_18",
+            "op_19",
+            "op_20",
+            "op_21",
+            "op_22",
+            "op_23",
+            "op_24",
+            "op_25",
+            "op_26",
+            "op_32",
+            "op_27",
+            "op_28",
+            "op_29",
+            "op_30",
+            "op_31",
+            "op_33",
+            "op_34",
+            "op_35",
+            "op_36",
+            "op_37"
+          ],
+          "default_order_conflicts": [
+            {
+              "resource": "cuda",
+              "resource_edge": "resource:cuda:op_32->op_28",
+              "dependency_path": [
+                {
+                  "name": "op_28",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.11.1.0",
+                  "primitive": {
+                    "op_class": "mul",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 1.0,
+                    "semantic_flops_per_op": 1.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:11\",\"then\"],[0,0,0,0,0,0,0,0,11,1,0],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_30",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.11.1.0",
+                  "primitive": {
+                    "op_class": "add",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 1.0,
+                    "semantic_flops_per_op": 1.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:11\",\"then\"],[0,0,0,0,0,0,0,0,11,1,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_31",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.11.1.0",
+                  "primitive": {
+                    "constructor": "store",
+                    "src_storage": "register",
+                    "dst_storage": "global",
+                    "engine": "ldst",
+                    "bytes": null,
+                    "access": {
+                      "tensor": "view:61a0d7d9016eacb34c42b64e",
+                      "projection": [
+                        {
+                          "axis": "blockIdx.x",
+                          "kind": "launch"
+                        }
+                      ],
+                      "extents": [
+                        1
+                      ],
+                      "element_bytes": 4.0,
+                      "tensor_shape": [
+                        256
+                      ]
+                    },
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:11\",\"then\"],[0,0,0,0,0,0,0,0,11,1,0],[\"store\"]]"
+                },
+                {
+                  "name": "op_32",
+                  "actor": "issuer:cta",
+                  "primitive": {
+                    "op_class": "cmp",
+                    "engine": "cuda",
+                    "input_dtype": "int32",
+                    "compute_dtype": "int32",
+                    "result_dtype": "bool",
+                    "count": 256.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:12\"],[0,0,0,0,0,0,0,0,12,0],[\"value\"]]"
+                }
+              ]
+            }
+          ],
+          "candidate_orders": {
+            "cuda": [
+              "op_11",
+              "op_12",
+              "op_14",
+              "op_16",
+              "op_18",
+              "op_19",
+              "op_21",
+              "op_24",
+              "op_25",
+              "op_26",
+              "op_28",
+              "op_29",
+              "op_30",
+              "op_32",
+              "op_34",
+              "op_35",
+              "op_36"
+            ],
+            "sfu": [
+              "op_20"
+            ],
+            "ddr": [
+              "op_22",
+              "op_23",
+              "op_27",
+              "op_31",
+              "op_33",
+              "op_37"
+            ],
+            "l2": [
+              "op_22",
+              "op_23",
+              "op_27",
+              "op_31",
+              "op_33",
+              "op_37"
+            ],
+            "ldst": [
+              "op_22",
+              "op_23",
+              "op_27",
+              "op_31",
+              "op_33",
+              "op_37"
+            ],
+            "register": [
+              "op_22",
+              "op_23",
+              "op_27",
+              "op_31",
+              "op_33",
+              "op_37"
+            ],
+            "l1_5": [
+              "op_27",
+              "op_31",
+              "op_33",
+              "op_37"
+            ]
+          },
+          "candidate_feasible": true,
+          "candidate_ii_s": 9.147357834357419e-08,
+          "program_region_context": [
+            [
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "chain:execution::[]"
+              },
+              {
+                "kind": "loop",
+                "trip_count": 1,
+                "region_id": "segment:chain:execution::[]:2"
+              },
+              {
+                "kind": "pipeline",
+                "trip_count": null,
+                "region_id": "segment:chain:execution::[]:2:body"
+              }
+            ]
+          ]
+        }
+      ],
+      "case": "batchnorm-train-f16-c256-l8192",
+      "seconds": 0.13866078574210405
+    },
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {
+          "phase_count": 227,
+          "base_constraint_count": 2550,
+          "iteration_offsets": [
+            0
+          ],
+          "resource_use_counts": {
+            "ddr": 33,
+            "l1_5": 1,
+            "l2": 33,
+            "smem": 17,
+            "tma": 1,
+            "ldst": 48,
+            "register": 48,
+            "cuda": 80
+          },
+          "attempts": {
+            "cuda | positive zero-distance cycle makes this ordering infeasible": 120
+          },
+          "topology_complete": true,
+          "flattened_phases": [
+            "op_2",
+            "op_3",
+            "op_4",
+            "op_5",
+            "op_6",
+            "op_7",
+            "op_8",
+            "op_9",
+            "op_10",
+            "op_11",
+            "op_12",
+            "op_13",
+            "op_14",
+            "op_15",
+            "op_16",
+            "op_17",
+            "op_18",
+            "op_19",
+            "op_20",
+            "op_21",
+            "op_22",
+            "op_23",
+            "op_24",
+            "op_25",
+            "op_26",
+            "op_27",
+            "op_28",
+            "op_29",
+            "op_30",
+            "op_31",
+            "op_32",
+            "op_33",
+            "op_34",
+            "op_35",
+            "op_36",
+            "op_37",
+            "op_38",
+            "op_39",
+            "op_40",
+            "op_41",
+            "op_42",
+            "op_43",
+            "op_44",
+            "op_45",
+            "op_46",
+            "op_47",
+            "op_48",
+            "op_49",
+            "op_50",
+            "op_51",
+            "op_52",
+            "op_53",
+            "op_54",
+            "op_55",
+            "op_56",
+            "op_57",
+            "op_58",
+            "op_59",
+            "op_60",
+            "op_61",
+            "op_62",
+            "op_63",
+            "op_64",
+            "op_65",
+            "op_66",
+            "op_67",
+            "op_68",
+            "op_69",
+            "op_70",
+            "op_71",
+            "op_72",
+            "op_73",
+            "op_74",
+            "op_75",
+            "op_76",
+            "op_77",
+            "op_78",
+            "op_79",
+            "op_80",
+            "op_81",
+            "op_82",
+            "op_83",
+            "op_84",
+            "op_85",
+            "op_86",
+            "op_87",
+            "op_88",
+            "op_89",
+            "op_90",
+            "op_91",
+            "op_92",
+            "op_93",
+            "op_94",
+            "op_95",
+            "op_96",
+            "op_97",
+            "op_98",
+            "op_99",
+            "op_100",
+            "op_101",
+            "op_102",
+            "op_103",
+            "op_104",
+            "op_105",
+            "op_106",
+            "op_107",
+            "op_108",
+            "op_109",
+            "op_110",
+            "op_111",
+            "op_112",
+            "op_113",
+            "op_114",
+            "op_115",
+            "op_116",
+            "op_117",
+            "op_118",
+            "op_119",
+            "op_120",
+            "op_121",
+            "op_122",
+            "op_123",
+            "op_124",
+            "op_125",
+            "op_126",
+            "op_127",
+            "op_128",
+            "op_129",
+            "op_130",
+            "op_131",
+            "op_132",
+            "op_133",
+            "op_134",
+            "op_135",
+            "op_136",
+            "op_137",
+            "op_138",
+            "op_139",
+            "op_140",
+            "op_141",
+            "op_142",
+            "op_143",
+            "op_144",
+            "op_145",
+            "op_146",
+            "op_147",
+            "op_148",
+            "op_149",
+            "op_150",
+            "op_151",
+            "op_152",
+            "op_153",
+            "op_154",
+            "op_155",
+            "op_156",
+            "op_157",
+            "op_158",
+            "op_159",
+            "op_160",
+            "op_161",
+            "op_162",
+            "op_163",
+            "op_164",
+            "op_165",
+            "op_166",
+            "op_167",
+            "op_168",
+            "op_169",
+            "op_170",
+            "op_171",
+            "op_172",
+            "op_173",
+            "op_174",
+            "op_175",
+            "op_176",
+            "op_177",
+            "op_178",
+            "op_179",
+            "op_180",
+            "op_181",
+            "op_182",
+            "op_183",
+            "op_184",
+            "op_185",
+            "op_186",
+            "op_187",
+            "op_188",
+            "op_189",
+            "op_190",
+            "op_191",
+            "op_192",
+            "op_193",
+            "op_194",
+            "op_195",
+            "op_196",
+            "op_197",
+            "op_198",
+            "op_199",
+            "op_200",
+            "op_201",
+            "op_202",
+            "op_203",
+            "op_204",
+            "op_205",
+            "op_206",
+            "op_207",
+            "op_208",
+            "op_209",
+            "op_210",
+            "op_211",
+            "op_212",
+            "op_213",
+            "op_214",
+            "op_215",
+            "op_216",
+            "op_217",
+            "op_218",
+            "op_219",
+            "op_220",
+            "op_221",
+            "op_222",
+            "op_223",
+            "op_224",
+            "op_225",
+            "op_226",
+            "op_227",
+            "op_228"
+          ],
+          "default_order_conflicts": [
+            {
+              "resource": "ddr",
+              "resource_edge": "resource:ddr:op_18->op_35",
+              "dependency_path": [
+                {
+                  "name": "op_35",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_51",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\"]]"
+                },
+                {
+                  "name": "op_67",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "smem",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_83",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_99",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_147",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"store\"]]"
+                },
+                {
+                  "name": "op_163",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_225",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"store\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\",\"value\"]]"
+                }
+              ]
+            },
+            {
+              "resource": "l2",
+              "resource_edge": "resource:l2:op_18->op_35",
+              "dependency_path": [
+                {
+                  "name": "op_35",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_51",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\"]]"
+                },
+                {
+                  "name": "op_67",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "smem",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_83",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_99",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_147",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"store\"]]"
+                },
+                {
+                  "name": "op_163",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_225",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"store\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\",\"value\"]]"
+                }
+              ]
+            },
+            {
+              "resource": "ldst",
+              "resource_edge": "resource:ldst:op_18->op_35",
+              "dependency_path": [
+                {
+                  "name": "op_35",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_51",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\"]]"
+                },
+                {
+                  "name": "op_67",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "smem",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_83",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_99",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_147",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"store\"]]"
+                },
+                {
+                  "name": "op_163",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_225",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"store\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\",\"value\"]]"
+                }
+              ]
+            },
+            {
+              "resource": "register",
+              "resource_edge": "resource:register:op_18->op_35",
+              "dependency_path": [
+                {
+                  "name": "op_35",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_51",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\"]]"
+                },
+                {
+                  "name": "op_67",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "smem",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_83",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_99",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_147",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"store\"]]"
+                },
+                {
+                  "name": "op_163",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_225",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"store\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\",\"value\"]]"
+                }
+              ]
+            },
+            {
+              "resource": "cuda",
+              "resource_edge": "resource:cuda:op_34->op_51",
+              "dependency_path": [
+                {
+                  "name": "op_51",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,1],[\"value\"]]"
+                },
+                {
+                  "name": "op_67",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "smem",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_83",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_99",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_147",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:1\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,1],[\"store\"]]"
+                },
+                {
+                  "name": "op_163",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"value\",\"a\"]]"
+                },
+                {
+                  "name": "op_225",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:2\",\"body\",\"item:2\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,2,0,2],[\"store\"]]"
+                },
+                {
+                  "name": "op_18",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "constructor": "load",
+                    "src_storage": "global",
+                    "dst_storage": "register",
+                    "engine": "ldst",
+                    "bytes": 256.0,
+                    "access": null,
+                    "kind": "transfer"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\",\"value\"]]"
+                },
+                {
+                  "name": "op_34",
+                  "actor": "(('threadIdx.x', 'threadIdx.y', 'threadIdx.z'), ((128, 256), (0, 1), (0, 1)))",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 128.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:1\",\"body\",\"else\",\"item:2\",\"body\",\"item:1\",\"body\",\"item:0\"],[0,0,0,0,0,0,0,0,0,1,0,1,1,2,0,1,0,0],[\"value\"]]"
+                }
+              ]
+            }
+          ],
+          "candidate_orders": {
+            "ddr": [
+              "op_2",
+              "op_3",
+              "op_35",
+              "op_4",
+              "op_36",
+              "op_5",
+              "op_37",
+              "op_6",
+              "op_38",
+              "op_7",
+              "op_39",
+              "op_8",
+              "op_40",
+              "op_9",
+              "op_41",
+              "op_10",
+              "op_42",
+              "op_11",
+              "op_43",
+              "op_12",
+              "op_44",
+              "op_13",
+              "op_45",
+              "op_14",
+              "op_46",
+              "op_15",
+              "op_47",
+              "op_16",
+              "op_48",
+              "op_17",
+              "op_49",
+              "op_18",
+              "op_50"
+            ],
+            "l1_5": [
+              "op_2"
+            ],
+            "l2": [
+              "op_2",
+              "op_3",
+              "op_35",
+              "op_4",
+              "op_36",
+              "op_5",
+              "op_37",
+              "op_6",
+              "op_38",
+              "op_7",
+              "op_39",
+              "op_8",
+              "op_40",
+              "op_9",
+              "op_41",
+              "op_10",
+              "op_42",
+              "op_11",
+              "op_43",
+              "op_12",
+              "op_44",
+              "op_13",
+              "op_45",
+              "op_14",
+              "op_46",
+              "op_15",
+              "op_47",
+              "op_16",
+              "op_48",
+              "op_17",
+              "op_49",
+              "op_18",
+              "op_50"
+            ],
+            "smem": [
+              "op_2",
+              "op_67",
+              "op_68",
+              "op_69",
+              "op_70",
+              "op_71",
+              "op_72",
+              "op_73",
+              "op_74",
+              "op_75",
+              "op_76",
+              "op_77",
+              "op_78",
+              "op_79",
+              "op_80",
+              "op_81",
+              "op_82"
+            ],
+            "tma": [
+              "op_2"
+            ],
+            "ldst": [
+              "op_3",
+              "op_35",
+              "op_67",
+              "op_4",
+              "op_36",
+              "op_68",
+              "op_5",
+              "op_37",
+              "op_69",
+              "op_6",
+              "op_38",
+              "op_70",
+              "op_7",
+              "op_39",
+              "op_71",
+              "op_8",
+              "op_40",
+              "op_72",
+              "op_9",
+              "op_41",
+              "op_73",
+              "op_10",
+              "op_42",
+              "op_74",
+              "op_11",
+              "op_43",
+              "op_75",
+              "op_12",
+              "op_44",
+              "op_76",
+              "op_13",
+              "op_45",
+              "op_77",
+              "op_14",
+              "op_46",
+              "op_78",
+              "op_15",
+              "op_47",
+              "op_79",
+              "op_16",
+              "op_48",
+              "op_80",
+              "op_17",
+              "op_49",
+              "op_81",
+              "op_18",
+              "op_50",
+              "op_82"
+            ],
+            "register": [
+              "op_3",
+              "op_35",
+              "op_67",
+              "op_4",
+              "op_36",
+              "op_68",
+              "op_5",
+              "op_37",
+              "op_69",
+              "op_6",
+              "op_38",
+              "op_70",
+              "op_7",
+              "op_39",
+              "op_71",
+              "op_8",
+              "op_40",
+              "op_72",
+              "op_9",
+              "op_41",
+              "op_73",
+              "op_10",
+              "op_42",
+              "op_74",
+              "op_11",
+              "op_43",
+              "op_75",
+              "op_12",
+              "op_44",
+              "op_76",
+              "op_13",
+              "op_45",
+              "op_77",
+              "op_14",
+              "op_46",
+              "op_78",
+              "op_15",
+              "op_47",
+              "op_79",
+              "op_16",
+              "op_48",
+              "op_80",
+              "op_17",
+              "op_49",
+              "op_81",
+              "op_18",
+              "op_50",
+              "op_82"
+            ],
+            "cuda": [
+              "op_19",
+              "op_51",
+              "op_83",
+              "op_131",
+              "op_195",
+              "op_20",
+              "op_52",
+              "op_84",
+              "op_132",
+              "op_196",
+              "op_21",
+              "op_53",
+              "op_85",
+              "op_133",
+              "op_197",
+              "op_22",
+              "op_54",
+              "op_86",
+              "op_134",
+              "op_198",
+              "op_23",
+              "op_55",
+              "op_87",
+              "op_135",
+              "op_199",
+              "op_24",
+              "op_56",
+              "op_88",
+              "op_136",
+              "op_200",
+              "op_25",
+              "op_57",
+              "op_89",
+              "op_137",
+              "op_201",
+              "op_26",
+              "op_58",
+              "op_90",
+              "op_138",
+              "op_202",
+              "op_27",
+              "op_59",
+              "op_91",
+              "op_139",
+              "op_203",
+              "op_28",
+              "op_60",
+              "op_92",
+              "op_140",
+              "op_204",
+              "op_29",
+              "op_61",
+              "op_93",
+              "op_141",
+              "op_205",
+              "op_30",
+              "op_62",
+              "op_94",
+              "op_142",
+              "op_206",
+              "op_31",
+              "op_63",
+              "op_95",
+              "op_143",
+              "op_207",
+              "op_32",
+              "op_64",
+              "op_96",
+              "op_144",
+              "op_208",
+              "op_33",
+              "op_65",
+              "op_97",
+              "op_145",
+              "op_209",
+              "op_34",
+              "op_66",
+              "op_98",
+              "op_146",
+              "op_210"
+            ]
+          },
+          "candidate_feasible": true,
+          "candidate_ii_s": 4.367779492667156e-07,
+          "program_region_context": [
+            [
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "chain:execution::[]"
+              },
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.1:[]:regions"
+              },
+              {
+                "kind": "loop",
+                "trip_count": 8,
+                "region_id": "loop:execution:0.0.0.0.0.0.0.0.0.1:[]"
+              },
+              {
+                "kind": "pipeline",
+                "trip_count": null,
+                "region_id": "execution:0.0.0.0.0.0.0.0.0.1:[]:ws:body:body"
+              }
+            ]
+          ]
+        }
+      ],
+      "case": "deltanet-decode-native-b64-h16-d128",
+      "seconds": 32.43975856807083
+    },
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {
+          "phase_count": 91,
+          "base_constraint_count": 236,
+          "iteration_offsets": [
+            0
+          ],
+          "resource_use_counts": {
+            "cuda": 55,
+            "ddr": 16,
+            "l2": 16,
+            "ldst": 16,
+            "register": 16
+          },
+          "attempts": {
+            "cuda | positive zero-distance cycle makes this ordering infeasible": 120
+          },
+          "topology_complete": true,
+          "flattened_phases": [
+            "op_20",
+            "op_21",
+            "op_22",
+            "op_23",
+            "op_24",
+            "op_25",
+            "op_106",
+            "op_107",
+            "op_108",
+            "op_109",
+            "op_110",
+            "op_26",
+            "op_27",
+            "op_28",
+            "op_29",
+            "op_30",
+            "op_31",
+            "op_32",
+            "op_33",
+            "op_34",
+            "op_35",
+            "op_36",
+            "op_37",
+            "op_38",
+            "op_39",
+            "op_40",
+            "op_41",
+            "op_42",
+            "op_43",
+            "op_44",
+            "op_45",
+            "op_46",
+            "op_47",
+            "op_48",
+            "op_49",
+            "op_50",
+            "op_51",
+            "op_52",
+            "op_53",
+            "op_54",
+            "op_55",
+            "op_56",
+            "op_57",
+            "op_58",
+            "op_59",
+            "op_60",
+            "op_61",
+            "op_62",
+            "op_63",
+            "op_64",
+            "op_65",
+            "op_66",
+            "op_67",
+            "op_68",
+            "op_69",
+            "op_70",
+            "op_71",
+            "op_72",
+            "op_73",
+            "op_74",
+            "op_75",
+            "op_76",
+            "op_77",
+            "op_78",
+            "op_79",
+            "op_80",
+            "op_81",
+            "op_82",
+            "op_83",
+            "op_84",
+            "op_85",
+            "op_86",
+            "op_87",
+            "op_88",
+            "op_89",
+            "op_90",
+            "op_91",
+            "op_92",
+            "op_93",
+            "op_94",
+            "op_95",
+            "op_96",
+            "op_97",
+            "op_98",
+            "op_99",
+            "op_100",
+            "op_101",
+            "op_102",
+            "op_103",
+            "op_104",
+            "op_105"
+          ],
+          "default_order_conflicts": [
+            {
+              "resource": "cuda",
+              "resource_edge": "resource:cuda:op_109->op_27",
+              "dependency_path": [
+                {
+                  "name": "op_27",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.8.1.0",
+                  "primitive": {
+                    "op_class": "convert",
+                    "engine": "cuda",
+                    "input_dtype": "bfloat16",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 1.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"then\"],[0,0,0,0,0,0,0,0,8,1,0],[\"value\",\"b\",\"a\"]]"
+                },
+                {
+                  "name": "op_28",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.8.1.0",
+                  "primitive": {
+                    "op_class": "sub",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 1.0,
+                    "semantic_flops_per_op": 1.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"then\"],[0,0,0,0,0,0,0,0,8,1,0],[\"value\",\"b\"]]"
+                },
+                {
+                  "name": "op_29",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.8.1.0",
+                  "primitive": {
+                    "op_class": "mul",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 1.0,
+                    "semantic_flops_per_op": 1.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"then\"],[0,0,0,0,0,0,0,0,8,1,0],[\"value\"]]"
+                },
+                {
+                  "name": "op_30",
+                  "actor": "issuer:0.0.0.0.0.0.0.0.8.1.0",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:8\",\"then\"],[0,0,0,0,0,0,0,0,8,1,0],[\"store\"]]"
+                },
+                {
+                  "name": "op_106",
+                  "actor": "issuer:cta",
+                  "primitive": {
+                    "timing_seconds": 0.0,
+                    "kind": "sync"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:9\"],[0,0,0,0,0,0,0,0,9],[\"value\",\"arg:1\"]]"
+                },
+                {
+                  "name": "op_109",
+                  "actor": "issuer:cta",
+                  "primitive": {
+                    "op_class": "shfl",
+                    "engine": "cuda",
+                    "input_dtype": "float32",
+                    "compute_dtype": "float32",
+                    "result_dtype": "float32",
+                    "count": 32.0,
+                    "semantic_flops_per_op": 0.0,
+                    "issue_units": 1.0,
+                    "kind": "scalar"
+                  },
+                  "source_id": "operation:[[\"root\",\"block\",\"body\",\"body\",\"body\",\"body\",\"body\",\"block\",\"body\",\"item:9\"],[0,0,0,0,0,0,0,0,9],[\"value\"]]"
+                }
+              ]
+            }
+          ],
+          "candidate_orders": {
+            "cuda": [
+              "op_22",
+              "op_23",
+              "op_24",
+              "op_25",
+              "op_27",
+              "op_28",
+              "op_29",
+              "op_32",
+              "op_33",
+              "op_34",
+              "op_37",
+              "op_38",
+              "op_39",
+              "op_42",
+              "op_43",
+              "op_44",
+              "op_47",
+              "op_48",
+              "op_49",
+              "op_52",
+              "op_53",
+              "op_54",
+              "op_57",
+              "op_58",
+              "op_59",
+              "op_62",
+              "op_63",
+              "op_64",
+              "op_67",
+              "op_68",
+              "op_69",
+              "op_72",
+              "op_73",
+              "op_74",
+              "op_77",
+              "op_78",
+              "op_79",
+              "op_82",
+              "op_83",
+              "op_84",
+              "op_87",
+              "op_88",
+              "op_89",
+              "op_92",
+              "op_93",
+              "op_94",
+              "op_97",
+              "op_98",
+              "op_99",
+              "op_102",
+              "op_103",
+              "op_104",
+              "op_107",
+              "op_108",
+              "op_109"
+            ],
+            "ddr": [
+              "op_26",
+              "op_31",
+              "op_36",
+              "op_41",
+              "op_46",
+              "op_51",
+              "op_56",
+              "op_61",
+              "op_66",
+              "op_71",
+              "op_76",
+              "op_81",
+              "op_86",
+              "op_91",
+              "op_96",
+              "op_101"
+            ],
+            "l2": [
+              "op_26",
+              "op_31",
+              "op_36",
+              "op_41",
+              "op_46",
+              "op_51",
+              "op_56",
+              "op_61",
+              "op_66",
+              "op_71",
+              "op_76",
+              "op_81",
+              "op_86",
+              "op_91",
+              "op_96",
+              "op_101"
+            ],
+            "ldst": [
+              "op_26",
+              "op_31",
+              "op_36",
+              "op_41",
+              "op_46",
+              "op_51",
+              "op_56",
+              "op_61",
+              "op_66",
+              "op_71",
+              "op_76",
+              "op_81",
+              "op_86",
+              "op_91",
+              "op_96",
+              "op_101"
+            ],
+            "register": [
+              "op_26",
+              "op_31",
+              "op_36",
+              "op_41",
+              "op_46",
+              "op_51",
+              "op_56",
+              "op_61",
+              "op_66",
+              "op_71",
+              "op_76",
+              "op_81",
+              "op_86",
+              "op_91",
+              "op_96",
+              "op_101"
+            ]
+          },
+          "candidate_feasible": true,
+          "candidate_ii_s": 2.626930654634679e-09,
+          "program_region_context": [
+            [
+              {
+                "kind": "sequence",
+                "trip_count": null,
+                "region_id": "chain:execution::[]"
+              },
+              {
+                "kind": "loop",
+                "trip_count": 1,
+                "region_id": "segment:chain:execution::[]:4"
+              },
+              {
+                "kind": "pipeline",
+                "trip_count": null,
+                "region_id": "segment:chain:execution::[]:4:body"
+              }
+            ]
+          ]
+        }
+      ],
+      "case": "deltanet-decode-raw-b64-h16-d128",
+      "seconds": 1.5390362441539764
+    },
+    {
+      "replay_error": {
+        "type": "UnsupportedError",
+        "message": "main/default: no feasible periodic resource ordering found"
+      },
+      "failed_regions": [
+        {

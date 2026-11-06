@@ -513,6 +513,11 @@ Raw comparisons are preserved under `ws-timing-20261102-r30/comparison` and
 
 ### Open question: cross-actor resource-window placement (2026-11-02)
 
+Status update (2026-11-06): deferred for author discussion as TS-05 in
+[TileSight backend open questions](tilesight-backend-open-questions.md).
+The experiments below are historical evidence, not pending authorization to
+tune production resource windows.
+
 The explicit dependency table does not contain `op_28 -> op_38, distance=1`.
 TileSight `_resource_constraints` generates it as the CUDA resource order's
 last-to-first edge. The current common binder supplies empty actor sequences

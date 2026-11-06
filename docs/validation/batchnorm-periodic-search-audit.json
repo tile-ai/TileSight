@@ -1,0 +1,99 @@
+﻿{
+  "case": "batchnorm-train-f16-c256-l8192",
+  "phases": 27,
+  "resource_use_counts": {
+    "cuda": 17,
+    "sfu": 1,
+    "ddr": 6,
+    "l2": 6,
+    "ldst": 6,
+    "register": 6,
+    "l1_5": 4
+  },
+  "cuda_candidates": 52,
+  "candidate_results": {
+    "positive zero-distance cycle makes this ordering infeasible": 52
+  },
+  "first_cuda_candidate": [
+    "op_11",
+    "op_12",
+    "op_14",
+    "op_16",
+    "op_18",
+    "op_19",
+    "op_21",
+    "op_24",
+    "op_25",
+    "op_26",
+    "op_32",
+    "op_28",
+    "op_29",
+    "op_30",
+    "op_34",
+    "op_35",
+    "op_36"
+  ],
+  "topology_candidate": {
+    "cuda": [
+      "op_11",
+      "op_12",
+      "op_14",
+      "op_16",
+      "op_18",
+      "op_19",
+      "op_21",
+      "op_24",
+      "op_25",
+      "op_26",
+      "op_28",
+      "op_29",
+      "op_30",
+      "op_32",
+      "op_34",
+      "op_35",
+      "op_36"
+    ],
+    "sfu": [
+      "op_20"
+    ],
+    "ddr": [
+      "op_22",
+      "op_23",
+      "op_27",
+      "op_31",
+      "op_33",
+      "op_37"
+    ],
+    "l2": [
+      "op_22",
+      "op_23",
+      "op_27",
+      "op_31",
+      "op_33",
+      "op_37"
+    ],
+    "ldst": [
+      "op_22",
+      "op_23",
+      "op_27",
+      "op_31",
+      "op_33",
+      "op_37"
+    ],
+    "register": [
+      "op_22",
+      "op_23",
+      "op_27",
+      "op_31",
+      "op_33",
+      "op_37"
+    ],
+    "l1_5": [
+      "op_27",
+      "op_31",
+      "op_33",
+      "op_37"
+    ]
+  },
+  "topology_candidate_ii_s": 9.147357834357419e-08
+}

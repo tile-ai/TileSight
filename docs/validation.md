@@ -1,5 +1,13 @@
 # Validation
 
+## Staged full-corpus checkpoint (2026-11-06)
+
+The current staged route produces latency for 231 of 268 selected cases, with
+five explicitly deferred cases. All 225 previous latency outputs are unchanged;
+six FP8 cases recover. The remaining 4 requirement, 21 build/capture and 12
+analyze cases are unchanged. See the [frozen scan and comparison](release-readiness-scan.md).
+The older sections below are historical validation of earlier routes.
+
 ## Guarded global read recovery, R1a (2026-10-15)
 
 This bounded stage recovers lazy, zero-origin prefix reads from global memory.

@@ -130,6 +130,15 @@ fitted.
 
 ## Reports
 
+The latest [staged full-corpus checkpoint](docs/release-readiness-scan.md)
+records 231 latency outputs from 268 selected cases, five explicit deferrals,
+and the remaining build/capture, frontend and backend gaps.
+
+Deferred backend capabilities and cost assumptions are collected in
+[TileSight backend open questions](docs/tilesight-backend-open-questions.md).
+Deferred frontend validation is tracked in
+[Frontend open questions](docs/frontend-open-questions.md).
+
 `--report-dir` writes `report.json` (the source of truth), `report.html`,
 `tables/*.csv` and `trace.perfetto.json` (TileSight's timeline of one CTA per
 SM; open in [Perfetto](https://ui.perfetto.dev)). Diagnoses:

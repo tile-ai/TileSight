@@ -1,0 +1,18 @@
+﻿[
+  {
+    "case": "shared-expert-dense-down",
+    "smem_candidate_count": 99,
+    "smem_alone_results": {
+      "positive zero-distance cycle makes this ordering infeasible": 99
+    },
+    "topology_smem_order_in_default_candidates": false
+  },
+  {
+    "case": "shared-expert-dense-gate-up",
+    "smem_candidate_count": 99,
+    "smem_alone_results": {
+      "positive zero-distance cycle makes this ordering infeasible": 99
+    },
+    "topology_smem_order_in_default_candidates": false
+  }
+]
