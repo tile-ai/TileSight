@@ -115,7 +115,37 @@ and the analysis of these historical differences. Synthetic joint-interface
 tests are not new NCU measurements; incompatible historical observations are
 not relabeled to pass the identity checks.
 
-## Joint analysis
+## Staged runtime and joint analysis
+
+The multi-pass route now has a separate closed-Program joint entry. It does not
+call the legacy parser or residency estimator. Runtime collection requires access
+to NVIDIA GPU performance counters. Synthetic counter tests validate wiring,
+not prediction accuracy; real-device joint acceptance remains pending.
+
+```bash
+python examples/run.py sum --model-route staged --mode all --device-uuid GPU-... --ncu /path/to/ncu --output-dir reports/staged-sum
+python examples/run.py sum --model-route staged --mode joint --observation /path/to/observation.json --output-dir reports/staged-joint
+```
+
+Set `TILESIGHT_SOURCE_ROOT` to the pinned clean backend checkout. The Python API
+exports `profile_staged_request` and `joint_staged`. The source CLI also accepts
+`--model-route staged --observation ...` for an existing observation.
+
+Staged association checks compiled source, physical XYZ dimensions, device,
+target, pass configs and supplied-input digest. Its driver applies declared
+flat/fill bindings, uses zeros otherwise, and restores input values after warmup.
+Old observations without input provenance are retained as unassociated rather
+than silently adopted. Unsupported runtime input layouts are explicit failures.
+
+Joint re-analysis retains the identical Program, overlays SM clock, supported
+traffic totals and the NCU occupancy-limit-based residency assumption through
+public Context, and records each accepted/rejected step. Unknown spill counters
+do not prove zero spills. Measured duration is comparison-only. JSON/HTML and
+`joint-comparison.csv` keep baseline, measured and joint results separate; the
+mode's exit status rejects unassociated or failed joint analysis. See the
+[runtime measurement guide](docs/runtime-measurement.md).
+
+## Legacy joint analysis
 
 `examples/run.py --mode capture` (or `ncu.capture` with a request) runs the
 kernel once under NCU through `python -m tilesight_for_tilelang.driver`, which

@@ -5,8 +5,8 @@
 ``ENTRY.json`` holds the ``KernelRequest`` fields plus optional ``compile_flags``.
 The kernel is compiled by TileLang with the request's target and pass configs,
 called ``--warmup`` times, and then once more between ``cudaProfilerStart`` and
-``cudaProfilerStop`` (capture with ``profile_from_start=off``). Every buffer
-argument is a zero tensor. The receipt records the device and the SHA-256 of
+``cudaProfilerStop`` (capture with ``profile_from_start=off``). Buffers use declared
+binding contents or zero defaults, restored after warmup. The receipt records the device and the SHA-256 of
 the compiled CUDA source, which the joint analysis compares with the model's.
 """
 
@@ -19,6 +19,32 @@ import subprocess
 from typing import Any, Dict, List
 
 from .entry import KernelRequest, resolve
+from .runtime_identity import INPUT_POLICY, bindings_digest
+
+
+def validate_content(value, size):
+    """Same flat-values/fill convention as input bindings; no silent truncation."""
+    import math
+    if isinstance(value, dict) and set(value) == {'fill'}:
+        values = [value['fill']]
+    elif isinstance(value, (list, tuple)) and len(value) == size:
+        values = value
+    else:
+        raise ValueError('buffer contents require exact flat values or a fill record')
+    if any(type(v) not in (int, float, bool) or not math.isfinite(v) for v in values):
+        raise ValueError('buffer contents must be finite numeric values')
+    return value
+
+
+def contiguous_layout(shape, strides, offset):
+    """Explicit contiguous strides are equivalent to omitted strides."""
+    if offset != 0:
+        return False
+    expected, step = [], 1
+    for extent in reversed(shape):
+        expected.insert(0, step)
+        step *= extent
+    return not strides or list(strides) == expected
 
 
 def _shape(buffer: Any, bindings: Dict[str, int]) -> List[int]:
@@ -54,15 +80,46 @@ def main(argv: Any = None) -> int:
                               compile_flags=compile_flags)
     source = kernel.get_kernel_source()
     bindings = dict(request.bindings)
-    tensors = []
+    tensors, buffer_inputs = [], []
+    used_contents = set()
     for param in prim_func.params:
         buffer = prim_func.buffer_map.get(param)
         if buffer is None:
-            raise ValueError("scalar parameter %s is not supported by this driver" % param)
+            name = str(param.name)
+            if not str(param.dtype).startswith(('int', 'uint')) or type(bindings.get(name)) is not int:
+                raise ValueError('driver requires a bound integer scalar: ' + name)
+            tensors.append(bindings[name])
+            continue
+        shape = _shape(buffer, bindings)
+        strides = [int(getattr(x, 'value', bindings.get(str(x), -1))) for x in buffer.strides]
+        if not contiguous_layout(shape, strides, int(getattr(buffer.elem_offset, 'value', -1))):
+            raise ValueError('driver requires contiguous zero-offset input buffers')
         dtype = getattr(torch, str(buffer.dtype))
-        tensors.append(torch.zeros(_shape(buffer, bindings), dtype=dtype, device="cuda"))
+        tensor = torch.zeros(shape, dtype=dtype, device='cuda')
+        content = bindings.get(buffer.name)
+        if content is not None:
+            validate_content(content, tensor.numel())
+            used_contents.add(buffer.name)
+        tensors.append(tensor)
+        buffer_inputs.append((tensor, content))
+    unused = {name for name, value in bindings.items() if type(value) is not int} - used_contents
+    if unused:
+        raise ValueError('input contents do not name original kernel buffers: ' + ', '.join(sorted(unused)))
+
+    def reset_inputs():
+        for tensor, content in buffer_inputs:
+            if content is None:
+                tensor.zero_()
+            elif isinstance(content, dict):
+                tensor.fill_(content['fill'])
+            else:
+                tensor.copy_(torch.tensor(content, dtype=tensor.dtype, device=tensor.device).reshape(tensor.shape))
+
+    reset_inputs()
     for _ in range(args.warmup):
         kernel(*tensors)
+    torch.cuda.synchronize()
+    reset_inputs()
     torch.cuda.synchronize()
     properties = torch.cuda.get_device_properties(0)
     uuid = str(properties.uuid)
@@ -74,8 +131,11 @@ def main(argv: Any = None) -> int:
         "nvidia_smi_clocks_sm_mem_driver": clocks, "tilelang_version": tilelang.__version__,
         "kernel_source_sha256": hashlib.sha256(source.encode()).hexdigest(),
         "pass_configs": {k: v for k, v in resolved.pass_configs}, "compile_flags": compile_flags,
-        "inputs": [{"shape": list(t.shape), "dtype": str(t.dtype).replace("torch.", "")} for t in tensors],
-        "input_values": "zeros", "warmup": args.warmup, "target_calls": 1,
+        "target_arch": request.target_arch, "bindings_digest": bindings_digest(bindings),
+        "input_policy": INPUT_POLICY,
+        "inputs": [{"shape": list(t.shape), "dtype": str(t.dtype).replace("torch.", "")}
+                   if isinstance(t, torch.Tensor) else {"scalar": t} for t in tensors],
+        "input_values": "declared_bindings_or_zeros", "warmup": args.warmup, "target_calls": 1,
     }
     with open(args.receipt, "w", encoding="utf-8") as stream:
         json.dump(receipt, stream, indent=1)

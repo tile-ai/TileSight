@@ -319,7 +319,8 @@ def _available_metrics(ncu: str, directory: Path, env: Dict[str, str]) -> set:
     result = _run([ncu, "--query-metrics", "--query-metrics-mode", "all", "--csv"], env=env)
     (directory / "metric-query.csv").write_text(result.stdout, encoding="utf-8")
     if result.returncode:
-        raise RuntimeError("NCU metric query failed (exit %d): %s" % (result.returncode, result.stderr.strip()[-300:]))
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError("NCU metric query failed (exit %d): %s" % (result.returncode, detail[-600:]))
     rows = list(csv.reader(io.StringIO(result.stdout)))
     header = next((i for i, row in enumerate(rows) if "Metric name" in row), None)
     if header is None:

@@ -67,15 +67,28 @@ def run_capture(name: str, directory: Path, args: argparse.Namespace) -> Path:
     return directory / "ncu" / "observation.json"
 
 
-def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None) -> dict:
+def run_model(name: str, directory: Path, args: argparse.Namespace, observation: Path = None,
+              baseline=None) -> dict:
     if getattr(args, 'model_route', 'legacy') == 'staged':
         from tilesight_for_tilelang.staged import profile_staged_request
         from tilesight_for_tilelang.semantics.program_binding.reporting import write_staged_bundle
-        profile = profile_staged_request(request(name), tilesight_source_root=args.tilesight_source_root,
+        profile = baseline or profile_staged_request(request(name), tilesight_source_root=args.tilesight_source_root,
                                          inner_loop_mode=args.pipeline_inner_loop_mode or 'cap16')
+        if observation is not None:
+            from tilesight_for_tilelang.staged_joint import joint_staged
+            from tilesight_for_tilelang.ncu import read_json
+            if profile.binding and profile.binding.result is not None:
+                profile = joint_staged(profile, read_json(observation))
+            else:
+                from dataclasses import replace
+                profile = replace(profile, observation=dict(status='unavailable',
+                    reason='staged baseline has no complete backend result'))
         payload = write_staged_bundle(profile, directory)
+        if hasattr(args, '_staged_baselines') and observation is None:
+            args._staged_baselines[name] = profile
         return {'case': name, 'model_route': 'staged', 'status': payload['status'],
                 'estimate': payload['estimate'], 'failure': payload['failure'],
+                'joint_status': (payload.get('observation') or {}).get('status'),
                 'requirements': len(payload['requirements']), 'output': str(directory)}
     profile = profile_request(request(name), tilesight_source_root=args.tilesight_source_root,
                               stop_after=getattr(args, 'stop_after', None),
@@ -123,8 +136,9 @@ def main(argv=None) -> int:
     parser.add_argument("--observation", type=Path, help="existing observation.json for --mode joint (one case)")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args(argv)
-    if args.model_route == 'staged' and (args.mode != 'model' or args.stop_after):
-        parser.error('--model-route staged currently requires --mode model without --stop-after')
+    if args.model_route == 'staged' and args.stop_after:
+        parser.error('--model-route staged does not accept --stop-after')
+    args._staged_baselines = {}
     if args.pipeline_inner_loop_mode is not None and args.model_route != 'staged' and args.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         parser.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if args.stop_after and args.mode != 'model':
@@ -148,9 +162,11 @@ def main(argv=None) -> int:
             print(json.dumps(summary), flush=True)
             status = max(status, 0 if summary["status"] == "complete" else 3)
         if args.mode in ("joint", "all"):
-            summary = run_model(name, directory / "joint", args, observation)
+            summary = run_model(name, directory / "joint", args, observation,
+                                baseline=args._staged_baselines.get(name))
             print(json.dumps(summary), flush=True)
-            status = max(status, 0 if summary["status"] == "complete" else 3)
+            joint_ok = args.model_route != 'staged' or summary.get('joint_status') == 'complete'
+            status = max(status, 0 if summary["status"] == "complete" and joint_ok else 3)
     return status
 
 

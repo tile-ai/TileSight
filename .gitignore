@@ -16,3 +16,7 @@ dist/
 artifacts/
 reports/
 .ruff_cache/
+# Local authoring, generated documents and snapshot-transfer archives.
+tmp/
+output/
+/structure-entry-*.tar

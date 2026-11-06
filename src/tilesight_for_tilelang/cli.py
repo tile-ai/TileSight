@@ -49,6 +49,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", default="H200_SXM", help="TileSight architecture class")
     p.add_argument("--arch-profile", default="set_to_microbench", help="method that sets the architecture constants")
     p.add_argument("--observation", metavar="OBSERVATION.json", help="NCU observation for a joint analysis")
+    p.add_argument('--model-route', choices=('legacy', 'staged'), default='legacy')
     p.add_argument('--stop-after', choices=('structure', 'selection', 'workload', 'dependency', 'execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'), help='inspect a stage without scheduling or timing')
     p.add_argument('--pipeline-inner-loop-mode', choices=('full', 'cap16'), default=None)
     p.add_argument("--overwrite", action="store_true", help="replace existing report files")
@@ -71,7 +72,9 @@ def _check_targets(arguments: argparse.Namespace) -> Optional[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = parser()
     arguments = p.parse_args(argv)
-    if arguments.pipeline_inner_loop_mode is not None and arguments.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
+    if arguments.model_route == 'staged' and arguments.stop_after:
+        p.error('--model-route staged does not accept --stop-after')
+    if arguments.pipeline_inner_loop_mode is not None and arguments.model_route != 'staged' and arguments.stop_after not in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition'):
         p.error('--pipeline-inner-loop-mode requires --stop-after execution-structure, pipeline-analysis, region-layout, region-segments or region-composition')
     if arguments.stop_after and arguments.observation:
         p.error('--stop-after cannot be combined with --observation')
@@ -87,6 +90,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if arguments.observation:
             from .joint import load_observation
             observation = load_observation(arguments.observation)
+        if arguments.model_route == 'staged':
+            from .entry import KernelRequest
+            from .staged import profile_staged_request
+            from .semantics.program_binding.reporting import write_staged_bundle
+            kernel = KernelRequest(file, function,
+                _json_object(arguments.factory_args, '--factory-args'),
+                _json_object(arguments.specialization, '--specialization'), arguments.target,
+                None if arguments.pass_configs is None else _json_object(arguments.pass_configs, '--pass-configs'),
+                _json_object(arguments.bindings, '--bindings'), arguments.prim_func)
+            staged = profile_staged_request(kernel, tilesight_source_root=arguments.tilesight_source_root,
+                arch=arguments.arch, arch_profile=arguments.arch_profile,
+                inner_loop_mode=arguments.pipeline_inner_loop_mode or 'cap16')
+            if observation is not None and staged.binding and staged.binding.result is not None:
+                from .staged_joint import joint_staged
+                staged = joint_staged(staged, observation)
+            payload = staged.payload()
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(payload, indent=2, allow_nan=False), encoding='utf-8')
+            if arguments.report_dir:
+                write_staged_bundle(staged, arguments.report_dir)
+            joint_ok = observation is None or (payload.get('observation') or {}).get('status') == 'complete'
+            print('staged: ' + payload['status'] + ('; joint incomplete' if not joint_ok else ''))
+            return 0 if payload['status'] == 'complete' and joint_ok else 3
         profile = profile_source_file(
             file, function,
             factory_args=_json_object(arguments.factory_args, "--factory-args"),

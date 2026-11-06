@@ -19,10 +19,17 @@ class StagedProfile:
     tile_work_report: dict = field(default_factory=dict)
     failure: dict | None = None
     backend_revision: str | None = None
+    identity: dict = field(default_factory=dict)
+    observation: dict | None = None
+    baseline_binding: object = None
+    arch_name: str = ''
+    arch_profile: str = ''
+    backend_source_root: str | None = None
 
     def payload(self):
         result = self.binding.result if self.binding else None
         launch = result.launches['main'] if result is not None else None
+        baseline = self.baseline_binding.result if self.baseline_binding else result
         return {'schema': 'tilesight-staged-analysis/v1', 'model_route': 'staged',
             'status': 'failed' if self.failure else 'complete' if result is not None else 'pending',
             'passes': self.stages, 'failure': self.failure, 'backend_revision': self.backend_revision,
@@ -38,8 +45,12 @@ class StagedProfile:
             'requirements': fact(self.binding.requirements) if self.binding else [],
             'assumptions': fact(self.binding.assumptions) if self.binding else [],
             'operation_ids': dict(self.binding.operation_ids or {}) if self.binding else {},
+            'identity': self.identity, 'observation': self.observation,
+            'baseline_estimate': {'kernel_body_s': baseline.launches['main'].kernel_body_s,
+                                  'residency': 1} if baseline is not None else None,
             'scheduling': scheduling_summary(result),
-            'estimate': {'kernel_body_s': launch.kernel_body_s, 'residency': 1} if launch else None}
+            'estimate': {'kernel_body_s': launch.kernel_body_s,
+                         'residency': self.binding.residency} if launch else None}
 
 
 def scheduling_summary(result):
@@ -75,7 +86,8 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
     from .semantics.scheduling_plan.composition.program_table.finalize import build_program_draft
     from .semantics.program_binding.analysis import analyze_table
     from . import backend
-    profile = StagedProfile()
+    profile = StagedProfile(arch_name=arch, arch_profile=arch_profile,
+                            backend_source_root=tilesight_source_root)
     current = 'entry'
     def run(name, fn):
         nonlocal current
@@ -94,6 +106,8 @@ def profile_staged_request(kernel, *, tilesight_source_root=None, arch='H200_SXM
         captured = run('capture', lambda: capture(source, target_arch=kernel.target_arch,
                                                   pass_configs=pass_configs))
         launch, launch_issues = run('launch-facts', lambda: project_launch(captured.device, dict(kernel.bindings)))
+        from .runtime_identity import capture_identity
+        profile.identity = capture_identity(kernel, captured, launch)
         context, records, issues = input_context(captured.planned, dict(kernel.bindings), require_complete=False)
         structure = run('structure', lambda: normalize_structure(extract_structure(captured.planned.body), context,
             compiler_layout_facts=captured.shared_layout_facts))

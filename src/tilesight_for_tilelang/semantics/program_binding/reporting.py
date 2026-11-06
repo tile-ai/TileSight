@@ -27,7 +27,7 @@ def write_staged_bundle(profile, directory):
     with (target / 'operations.csv').open('w', newline='', encoding='utf-8') as stream:
         writer = csv.writer(stream); writer.writerow(fields); writer.writerows(rows)
     estimate = payload['estimate']
-    summary = f"Kernel latency: {estimate['kernel_body_s'] * 1e6:.6f} us; residency: 1 CTA/SM." if estimate else 'No complete latency result.'
+    summary = f"Kernel latency: {estimate['kernel_body_s'] * 1e6:.6f} us; residency: {estimate['residency']} CTA/SM." if estimate else 'No complete latency result.'
     if any(g['ii'] is not None and g['ii'].get('search_complete') is False
            for region in payload['scheduling'] for g in region['groups']):
         summary += ' Candidate schedule; search incomplete.'
@@ -39,6 +39,15 @@ def write_staged_bundle(profile, directory):
     page += '<h1>Staged model report</h1><p>' + html.escape(summary) + '</p>'
     page += '<p>Route: structure → selection → workload → P1 → P2 → P3 → detached table → Program/analyze.</p>'
     page += '<p>Table SHA-256: ' + html.escape(payload['table_digest'] or 'unavailable') + '</p>'
+    page += '<h2>Runtime association identity</h2>' + dump(payload.get('identity', {}))
+    if payload.get('observation'):
+        record = payload['observation']
+        page += '<h2>NCU measurement and joint analysis</h2>' + dump(record)
+        page += '<p>Measured duration is comparison-only. Residency uses occupancy limits, not measured dynamic occupancy.</p>'
+        with (target / 'joint-comparison.csv').open('w', newline='', encoding='utf-8') as stream:
+            writer = csv.DictWriter(stream, fieldnames=('quantity', 'unit', 'baseline', 'measured', 'joint'))
+            writer.writeheader(); writer.writerows(record.get('comparison_rows', ()))
+        (target / 'joint.json').write_text(json.dumps(record, indent=2, allow_nan=False), encoding='utf-8')
     page += '<h2>Pass execution</h2>' + dump(payload['passes'])
     page += '<h2>Periodic scheduling bounds and search status</h2>' + dump(payload['scheduling'])
     if payload.get('pipeline_output'):

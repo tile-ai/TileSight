@@ -10,5 +10,8 @@ __version__ = "0.5.0"
 from .api import Profile, dumps, profile_primfunc, profile_request, profile_source_file  # noqa: E402
 from .entry import KernelRequest  # noqa: E402
 from .errors import Refusal  # noqa: E402
+from .staged import StagedProfile, profile_staged_request, profile_staged_primfunc  # noqa: E402
+from .staged_joint import joint_staged  # noqa: E402
 
-__all__ = ["KernelRequest", "Profile", "Refusal", "dumps", "profile_primfunc", "profile_request", "profile_source_file"]
+__all__ = ["KernelRequest", "Profile", "Refusal", "dumps", "profile_primfunc", "profile_request", "profile_source_file",
+           "StagedProfile", "profile_staged_request", "profile_staged_primfunc", "joint_staged"]

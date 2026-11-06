@@ -26,6 +26,7 @@ class BoundAnalysis:
     assumptions: tuple = ()
     operation_ids: object = None
     region_ids: object = None
+    residency: int = 1
 
 
 def analyze_table(table, ts, arch, *, residency=1):
@@ -37,7 +38,7 @@ def analyze_table(table, ts, arch, *, residency=1):
     validate_analyzable_table(table)
     index = build_binding_index(table)
     primitives = emit_operations(table, ts.sight, index)
-    result = BoundAnalysis(table.digest,
+    result = BoundAnalysis(table.digest, residency=residency,
         assumptions=table.assumptions + (('launch', 'fixed_residency:' + str(residency)),
             ('launch', 'capacity_and_occupancy_not_analyzed; device_shared_bytes_retained_in_table'),))
     regions = emit_regions(table, ts.sight, primitives.operations, index)
@@ -53,3 +54,18 @@ def analyze_table(table, ts, arch, *, residency=1):
         settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
     result.result = ts.sight.analyze(result.program, arch, options=settings)
     return result
+
+
+def reanalyze_bound(table, baseline, ts, arch, context, *, residency=1):
+    """Re-evaluate the identical public Program; do not emit or parse it again."""
+    if baseline.table_digest != table.digest or baseline.program is None or baseline.result is None:
+        raise ValueError('joint analysis requires the matching completed baseline')
+    from ...backend import options
+    settings = _with_cuda_integer_throughput(options(ts))
+    if table.policy.missing_traffic_policy is not None:
+        settings = replace(settings, missing_traffic_policy=table.policy.missing_traffic_policy)
+    result = ts.sight.analyze(baseline.program, arch, options=settings, context=context)
+    return replace(baseline, result=result, residency=residency,
+        assumptions=tuple(a for a in baseline.assumptions
+                          if a[0] != 'launch' or not a[1].startswith('fixed_residency:')) +
+                    (('launch', 'joint_context_residency:' + str(residency)),))
