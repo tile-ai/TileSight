@@ -154,7 +154,7 @@ def bind_symbolic_work(plan, ledger, *, fragment_limit=16384):
                 support = None
         quantities = row.total_quantities if row else ()
         weighted_error = None
-        if row and quantities and support is not None and row.invocation_count != support:
+        if row and quantities and support is not None and row.invocation_count is not None and row.invocation_count != support:
             issues.append('work_invocation_count_mismatch')
         if row and quantities and any(q.value != 0 for q in quantities):
             if any(q.value is None for q in quantities):

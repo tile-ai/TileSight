@@ -1,0 +1,127 @@
+﻿{
+  "baseline": "/data/home/ang.gao/tmp/logical-boundary-r1-full-scan",
+  "current": "/data/home/ang.gao/tmp/representative-logical-r1-full-scan",
+  "state": {
+    "state": "finished",
+    "pid": 2724998,
+    "exit_code": 0,
+    "seconds": 1762.08,
+    "error": null
+  },
+  "before": {
+    "cases": 268,
+    "latency": 221,
+    "requirements": 103,
+    "requirement_cases": 8,
+    "failed": 39
+  },
+  "after": {
+    "cases": 268,
+    "latency": 224,
+    "requirements": 65,
+    "requirement_cases": 5,
+    "failed": 39
+  },
+  "outcome_changes": [
+    {
+      "case": "avg_pool2d_kernel-explicit-f16",
+      "old_status": "partial",
+      "new_status": "complete",
+      "old_latency_us": null,
+      "new_latency_us": 5.799851253377997
+    },
+    {
+      "case": "avg_pool3d_kernel-explicit-f16",
+      "old_status": "partial",
+      "new_status": "complete",
+      "old_latency_us": null,
+      "new_latency_us": 7.412580801793081
+    },
+    {
+      "case": "mamba-cb",
+      "old_status": "partial",
+      "new_status": "complete",
+      "old_latency_us": null,
+      "new_latency_us": 0.2794999643462786
+    },
+    {
+      "case": "max_pool2d_with_indices_kernel-explicit-f16",
+      "old_status": "partial",
+      "new_status": "complete",
+      "old_latency_us": null,
+      "new_latency_us": 173.40508853055
+    },
+    {
+      "case": "rope-position-ids",
+      "old_status": "complete",
+      "new_status": "partial",
+      "old_latency_us": 0.21259493181782854,
+      "new_latency_us": null
+    }
+  ],
+  "timing_changes": [
+    {
+      "case": "attention-decode-nosplit-rope-f16-k8192",
+      "old_latency_us": 147.5612193339463,
+      "new_latency_us": 148.01100437465564
+    },
+    {
+      "case": "fft-c2c-256-batch32",
+      "old_latency_us": 0.6288819411201862,
+      "new_latency_us": 2.0399552324979577
+    },
+    {
+      "case": "gdn-merge-bwd-outputs-tl-s8192",
+      "old_latency_us": 34.494363069882205,
+      "new_latency_us": 47.13310576003873
+    },
+    {
+      "case": "mamba-decode",
+      "old_latency_us": 2.9748374052815874,
+      "new_latency_us": 3.4827849422792725
+    }
+  ],
+  "requirements": [
+    {
+      "case": "attention-nsa-topk-s8192-h16-d128",
+      "count": 1,
+      "reasons": [
+        "global_transfer_bytes_unresolved"
+      ]
+    },
+    {
+      "case": "grouped-gemm-nt-m8192-g8",
+      "count": 2,
+      "reasons": [
+        "global_transfer_bytes_unresolved",
+        "scalar_operation_count_unresolved"
+      ]
+    },
+    {
+      "case": "moe-contiguous-aligned-scan",
+      "count": 7,
+      "reasons": [
+        "scalar_memory_bytes_unresolved",
+        "scalar_operation_count_unresolved"
+      ]
+    },
+    {
+      "case": "rope-position-ids",
+      "count": 3,
+      "reasons": [
+        "global_transfer_bytes_unresolved",
+        "scalar_operation_count_unresolved"
+      ]
+    },
+    {
+      "case": "topk-selector",
+      "count": 52,
+      "reasons": [
+        "global_transfer_bytes_unresolved",
+        "scalar_memory_bytes_unresolved",
+        "scalar_operation_count_unresolved"
+      ]
+    }
+  ],
+  "failed_case_sets_equal": true
+}

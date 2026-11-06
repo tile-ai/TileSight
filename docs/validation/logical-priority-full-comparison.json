@@ -1,0 +1,119 @@
+﻿{
+  "scan": "logical-priority-r2-full-scan",
+  "summary": {
+    "cases": 268,
+    "status": {
+      "complete": 225,
+      "failed": 39,
+      "partial": 4
+    },
+    "outcomes": {
+      "latency_complete_semantics": 220,
+      "latency_with_gaps": 5,
+      "no_latency": 43
+    },
+    "reasons": {
+      "Refusal": 15,
+      "UnsupportedError": 12,
+      "ModelingValidationError": 6,
+      "done": 4,
+      "RuntimeError": 4,
+      "InternalError": 2
+    },
+    "staged": {
+      "scope_kinds": {
+        "non_ws": 216,
+        "ws": 31,
+        "unclassified": 21
+      },
+      "failure_stages": {
+        "analyze": 18,
+        "capture": 15,
+        "requirements": 4,
+        "build": 6
+      },
+      "requirement_cases": 4,
+      "requirement_count": 62,
+      "operation_finding_cases": 4,
+      "operation_finding_count": 254,
+      "source_finding_cases": 9,
+      "source_finding_count": 67
+    }
+  },
+  "deferred_cases": [
+    "attention-dense-fp8-s8192",
+    "attention-mla-decode-split1-k8192",
+    "moe-grouped-gemm-tight",
+    "unmapped-gqa-ws-persistent-causal-8192",
+    "unmapped-gqa-ws-persistent-noncausal-8192"
+  ],
+  "comparisons": {
+    "representative-logical-r1-full-scan": {
+      "gained": [
+        "rope-position-ids"
+      ],
+      "lost": [],
+      "latency_changed": [
+        {
+          "case": "attention-decode-nosplit-rope-f16-k8192",
+          "old_us": 148.01100437465564,
+          "new_us": 147.5612193339463
+        },
+        {
+          "case": "fft-c2c-256-batch32",
+          "old_us": 2.0399552324979577,
+          "new_us": 0.6288819411201862
+        },
+        {
+          "case": "gdn-merge-bwd-outputs-tl-s8192",
+          "old_us": 47.13310576003873,
+          "new_us": 34.494363069882205
+        },
+        {
+          "case": "mamba-decode",
+          "old_us": 3.4827849422792725,
+          "new_us": 2.9748374052815874
+        }
+      ],
+      "failed_set_changes": []
+    },
+    "logical-boundary-r1-full-scan": {
+      "gained": [
+        "avg_pool2d_kernel-explicit-f16",
+        "avg_pool3d_kernel-explicit-f16",
+        "mamba-cb",
+        "max_pool2d_with_indices_kernel-explicit-f16"
+      ],
+      "lost": [],
+      "latency_changed": [],
+      "failed_set_changes": []
+    }
+  },
+  "requirements": [
+    {
+      "case": "attention-nsa-topk-s8192-h16-d128",
+      "count": 1,
+      "scope": "non_ws"
+    },
+    {
+      "case": "grouped-gemm-nt-m8192-g8",
+      "count": 2,
+      "scope": "non_ws"
+    },
+    {
+      "case": "moe-contiguous-aligned-scan",
+      "count": 7,
+      "scope": "non_ws"
+    },
+    {
+      "case": "topk-selector",
+      "count": 52,
+      "scope": "non_ws"
+    }
+  ],
+  "scope_latency": {
+    "non_ws": 204,
+    "ws": 21,
+    "unclassified": 0
+  }
+}

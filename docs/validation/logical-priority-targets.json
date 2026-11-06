@@ -1,0 +1,1320 @@
+﻿{
+  "targets": [
+    {
+      "case": "avg_pool2d_kernel-explicit-f16",
+      "estimate": {
+        "kernel_body_s": 5.799851253377997e-06,
+        "residency": 1
+      },
+      "before_estimate": null,
+      "last_estimate": {
+        "kernel_body_s": 5.799851253377997e-06,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "1 <= (bx * 256 + i) // 56 * 2 + kh - (bx * 256 + i) // 3136 * 112 and (bx * 256 + i) // 56 * 2 + kh - (bx * 256 + i) // 3136 * 112 < 113 and 1 <= (bx * 256 + i) % 56 * 2 + kw",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1/body/body:condition",
+          "coordinate_ids": [],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1:6",
+              "kh",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/body:7",
+              "kw",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+              "i",
+              0
+            ]
+          ],
+          "representative_condition": "1 <= T.Add(T.Add(0, 256) // 56 * 2, 0) - T.Add(0, 256) // 3136 * 112 and T.Add(T.Add(0, 256) // 56 * 2, 0) - T.Add(0, 256) // 3136 * 112 < 113 and 1 <= T.Add(T.Add(0, 32) % 56 * 2, 0)",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:1",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "avg_pool3d_kernel-explicit-f16",
+      "estimate": {
+        "kernel_body_s": 7.412580801793081e-06,
+        "residency": 1
+      },
+      "before_estimate": null,
+      "last_estimate": {
+        "kernel_body_s": 7.412580801793081e-06,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "bx * 256 + i < 144000",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:0:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body:5"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:0"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "bx * 256 + i < 144000",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body:5"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:1"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "1 <= (bx * 256 + i) // 225 * 2 + kd - (bx * 256 + i) // 1125 * 10 and (bx * 256 + i) // 225 * 2 + kd - (bx * 256 + i) // 1125 * 10 < 9 and 1 <= (bx * 256 + i) // 15 * 2 + kh - (bx * 256 + i) // 225 * 30 and (bx * 256 + i) // 15 * 2 + kh - (bx * 256 + i) // 225 * 30 < 29 and 1 <= (bx * 256 + i) % 15 * 2 + kw and (bx * 256 + i) % 15 * 2 + kw < 29",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body/body/body:condition",
+          "coordinate_ids": [],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then:6",
+              "kd",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body:7",
+              "kh",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body/body:8",
+              "kw",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+              "i",
+              0
+            ]
+          ],
+          "representative_condition": "1 <= T.Add(T.Add(0, 256) // 225 * 2, 0) - T.Add(0, 256) // 1125 * 10 and T.Add(T.Add(0, 256) // 225 * 2, 0) - T.Add(0, 256) // 1125 * 10 < 9 and 1 <= T.Add(T.Add(0, 256) // 15 * 2, 0) - T.Add(0, 256) // 225 * 30 and T.Add(T.Add(0, 256) // 15 * 2, 0) - T.Add(0, 256) // 225 * 30 < 29 and 1 <= T.Add(T.Add(0, 1) % 15 * 2, 0) and T.Add(T.Add(0, 1) % 15 * 2, 0) < 29",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:1",
+              "then",
+              "body",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "bx * 256 + i < 144000",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:2:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body:5"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:2"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "max_pool2d_with_indices_kernel-explicit-f16",
+      "estimate": {
+        "kernel_body_s": 0.00017340508853054998,
+        "residency": 1
+      },
+      "before_estimate": null,
+      "last_estimate": {
+        "kernel_body_s": 0.00017340508853054998,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "1 <= (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 and (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 < 113",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:2/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body:6"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:2:7",
+              "kh",
+              0
+            ]
+          ],
+          "representative_condition": "T.bool(True)",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "body",
+              "item:2",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "gdn-merge-bwd-outputs-tl-s8192",
+      "estimate": {
+        "kernel_body_s": 3.44943630698822e-05,
+        "residency": 1
+      },
+      "before_estimate": {
+        "kernel_body_s": 3.44943630698822e-05,
+        "residency": 1
+      },
+      "last_estimate": {
+        "kernel_body_s": 4.713310576003873e-05,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "n <= j",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/body/block/body/item:1/body/item:1/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:1:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:1/body/item:1:14",
+              "j",
+              0
+            ]
+          ],
+          "representative_condition": "n <= 0",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:1",
+              "body",
+              "item:1",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "mamba-cb",
+      "estimate": {
+        "kernel_body_s": 2.794999643462786e-07,
+        "residency": 1
+      },
+      "before_estimate": null,
+      "last_estimate": {
+        "kernel_body_s": 2.794999643462786e-07,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "then",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "ss <= ll",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2/body/body:condition",
+          "coordinate_ids": [],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2:16",
+              "ll",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2/body:17",
+              "ss",
+              0
+            ]
+          ],
+          "representative_condition": "T.LE(0, 0)",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:2",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "mamba-decode",
+      "estimate": {
+        "kernel_body_s": 2.974837405281587e-06,
+        "residency": 1
+      },
+      "before_estimate": {
+        "kernel_body_s": 2.974837405281587e-06,
+        "residency": 1
+      },
+      "last_estimate": {
+        "kernel_body_s": 3.4827849422792724e-06,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "nn < T.shift_right(32, _d + 1)",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:5/body/item:0/body/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:5/body/item:0/body:31"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            5,
+            0,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [
+            [
+              "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:5:29",
+              "_d",
+              0
+            ]
+          ],
+          "representative_condition": "nn < T.shift_right(32, T.Add(0, 1))",
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:5",
+              "body",
+              "item:0",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "nn == 0",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:6/body/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:6/body:33"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            6,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:6",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "rope-position-ids",
+      "estimate": {
+        "kernel_body_s": 2.1259493181782854e-07,
+        "residency": 1
+      },
+      "before_estimate": {
+        "kernel_body_s": 2.1259493181782854e-07,
+        "residency": 1
+      },
+      "last_estimate": null,
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "bx * 256 + i < 16",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/item:0/body/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body/item:0:4"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "else",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "resolved",
+          "condition": "position_ids[bx * 2048 + i * 8 + j] != T.max(0, T.min(position_ids[bx * 2048 + i * 8 + j], 255))",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/item:0/body/body/then:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/block/body/item:0:4",
+            "symbol:stmt:root/block/body/body/body/body/body/block/body/item:0/body:5"
+          ],
+          "domain": "domain:0.0.0.0.0.0.0.0.0.0.0.1.0",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "body",
+              "then"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "fft-c2c-256-batch32",
+      "estimate": {
+        "kernel_body_s": 6.288819411201862e-07,
+        "residency": 1
+      },
+      "before_estimate": {
+        "kernel_body_s": 6.288819411201862e-07,
+        "residency": 1
+      },
+      "last_estimate": {
+        "kernel_body_s": 2.0399552324979577e-06,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:0/body/item:0:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:0:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "item:0"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:0/body/item:1:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:0:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "item:1"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:0/body/item:2:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:0:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "item:2"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:0/body/item:3:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:0:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "item:3"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:0/body/item:4:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:0:13"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "item:4"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 128",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:3/body/item:0/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:3/body/item:0:19"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:3",
+              "body",
+              "item:0",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:4/body/item:0:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:4:26"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:4",
+              "body",
+              "item:0"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:4/body/item:1:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:4:26"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            1
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:4",
+              "body",
+              "item:1"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        },
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 256",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/block/body/item:4/body/item:2:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/block/body/item:4:26"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            2
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:4",
+              "body",
+              "item:2"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "attention-decode-nosplit-rope-f16-k8192",
+      "estimate": {
+        "kernel_body_s": 0.0001475612193339463,
+        "residency": 1
+      },
+      "before_estimate": {
+        "kernel_body_s": 0.0001475612193339463,
+        "residency": 1
+      },
+      "last_estimate": {
+        "kernel_body_s": 0.00014801100437465564,
+        "residency": 1
+      },
+      "requirements": [],
+      "choices": [
+        {
+          "arm": "preserve_domain",
+          "attribution_complete": true,
+          "attribution_reasons": [],
+          "basis": "execution_domain",
+          "condition": "i < 4",
+          "condition_use": "use:stmt:root/block/body/body/body/body/body/body/body/body/block/body/item:0/body/body:condition",
+          "coordinate_ids": [
+            "symbol:stmt:root/block/body/body/body/body/body/body/body/body/block/body/item:0:19"
+          ],
+          "domain": "root",
+          "occurrence": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "representative_bindings": [],
+          "representative_condition": null,
+          "source": {
+            "path": [
+              "root",
+              "block",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "body",
+              "block",
+              "body",
+              "item:0",
+              "body",
+              "body"
+            ],
+            "span": null,
+            "type": "SourceRef"
+          },
+          "type": "BranchSelection"
+        }
+      ],
+      "lineage_diagnostics": []
+    }
+  ],
+  "examples": [
+    {
+      "report": "gemm/report.json",
+      "estimate": {
+        "kernel_body_s": 0.0017648001684481603,
+        "residency": 1
+      },
+      "estimate_equal": true,
+      "workload_equal": true
+    },
+    {
+      "report": "gqa/report.json",
+      "estimate": {
+        "kernel_body_s": 0.0005614463536699903,
+        "residency": 1
+      },
+      "estimate_equal": true,
+      "workload_equal": true
+    },
+    {
+      "report": "gelu/report.json",
+      "estimate": {
+        "kernel_body_s": 0.0001267032036458077,
+        "residency": 1
+      },
+      "estimate_equal": true,
+      "workload_equal": true
+    },
+    {
+      "report": "sum/report.json",
+      "estimate": {
+        "kernel_body_s": 4.363539435386268e-05,
+        "residency": 1
+      },
+      "estimate_equal": true,
+      "workload_equal": true
+    }
+  ]
+}

@@ -62,6 +62,10 @@ def project_quantities(source, instance):
                 and selected_status in ('exact', 'symbolic', 'inactive')):
             formula = product(q.formula, selected_count)
             domain_count = evaluate(selected_count, dict(instance.bindings))
+        elif (q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements'
+              and selected_status == 'unresolved'):
+            formula, domain_count = None, None
+            issues.append('logical_element_selection_unresolved')
         elif q.basis == 'scalar_invocation' and source.scalar_domain == 'physical_threads' and instance.participants is not None:
             formula = product(q.formula, physical_count(instance.participants))
         elif q.basis == 'scalar_invocation' and source.scalar_domain == 'logical_elements' and (source.logical_participants is not None or instance.participants is not None and not instance.participants.all_threads):

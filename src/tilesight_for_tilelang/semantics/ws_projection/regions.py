@@ -126,6 +126,9 @@ def partition_regions(plan,candidate,relations,operations,work,placements,minimu
     flip_ids={f.event_id for f in plan.flips}
     once_flips={}
     for f in plan.flips:
+        if placements.get(f.event_id) in ('pre', 'post'):
+            once_flips[f.event_id] = placements[f.event_id]
+            continue
         values=incoming[f.event_id]
         if not values or not all(r.target_domain is not None and r.target_domain.kind=='one_time' for r in values):
             continue

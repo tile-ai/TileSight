@@ -56,6 +56,16 @@ def test_all_members_missing_same_rounds_is_detected_against_ledger():
     assert work.status == 'partial'
 
 
+def test_unknown_invocation_count_keeps_origin_issue_without_false_mismatch():
+    p, ledger = fixture()
+    ledger.rows[0].invocation_count = None
+    ledger.rows[0].issues = ('logical_element_predicate_unresolved',)
+    work = bind_symbolic_work(p, ledger)
+    assert work.status == 'partial'
+    assert 'logical_element_predicate_unresolved' in work.rows[0].issues
+    assert 'work_invocation_count_mismatch' not in work.rows[0].issues
+
+
 def test_unknown_domain_quantity_and_axis_never_become_zero_or_partial_allocation():
     p, ledger = fixture()
     p.event_domains = (replace(p.event_domains[0], status='unresolved', issues=('source-predicate-pending',)), p.event_domains[1])

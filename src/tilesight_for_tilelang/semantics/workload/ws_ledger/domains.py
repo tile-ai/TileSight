@@ -20,7 +20,7 @@ def bound_environment(operation, common):
     return env
 
 
-def select_rounds(operation, loop, common, *, limit=65536):
+def select_rounds(operation, loop, common, *, limit=65536, occurrence_predicates=None):
     from tilelang import tvm
     t = tvm.tirx
     env = bound_environment(operation, common)
@@ -65,7 +65,7 @@ def select_rounds(operation, loop, common, *, limit=65536):
 
     def selection(start, length):
         unknown = False
-        for expression, polarity, _, _ in operation.predicates:
+        for expression, polarity, _, _ in (operation.predicates if occurrence_predicates is None else occurrence_predicates):
             selected = truth(expression, start, length)
             if selected is not None and selected != bool(polarity):
                 return False, False

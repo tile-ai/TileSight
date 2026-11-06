@@ -356,6 +356,133 @@ representative kernels. This deferred work must not block implementing the
 current approximation. The decision recorded here is not an implementation
 or validation claim.
 
+## Priority follow-up: logical-element predicates across pass contracts
+
+Decision (2026-11-05): design this first in the next implementation round,
+explicitly identify each pass's inputs and consumers, then implement and run
+the full corpus for regression validation. Ordinary shared-value tracing below
+remains deferred; Grouped GEMM is still its first validation case.
+
+Current `group_conv3d_kernel-explicit-f16` evidence: representative CTA
+`bx=by=bz=0`, exact consumer membership `[128,256)`, logical axes `i,j` each
+`[0,64)`, and a resolved output guard `i < 32`. The two affected operations are
+outside the main loop. `ws_ledger.domains.select_rounds` treats this element
+predicate as whole-operation activation, so `invocation_count=None` and
+`workload_structural_condition_unresolved` propagate into periodic conversion.
+The later invocation mismatch compares an unknown source count with event
+support; it is not independent evidence of duplicated events.
+
+Design requirements: distinguish occurrence/round activation, physical actor
+membership and logical valid-access domains. Define where element domains are
+established and transformed, how workload counts them, and how dependency
+analysis retains partial read/write coverage. P3/backend binding must consume
+prepared facts rather than reinterpret the predicate. Preserve the predicate's
+semantic information; simply dropping it would bind the existing full `64*64`
+formula and overcount. Reference output work for each valid CTA is `32*64`
+float16 elements: 4096 shared-read bytes and 4096 global-write bytes.
+
+This is a design priority and observed failure, not an implemented fix. After
+contract review and implementation, run targeted examples plus the full corpus,
+checking quantities, dependency coverage, latency availability and justified
+numerical changes.
+
+## Open question: ordinary-path demanded shared-value tracing
+
+Decision (2026-11-05): defer implementation while reviewing the remaining
+requirements. Do not globally enable the WS value-query path in this round.
+
+Investigation priority (user-confirmed, 2026-11-05):
+
+1. `grouped-gemm-nt-m8192-g8`: first validation case, without atomic updates.
+   Supplied `batch_sizes=[1024]*8` gives
+   `s_cum=[0,16,32,48,64,80,96,112,128]`. Follow the finite shared prefix,
+   binary-search group selection, row offset and `actual_rows` in that order.
+   Every valid CTA has `actual_rows=64`; invalid CTAs must not inherit this fact.
+   The two remaining requirements are output scalar-conversion count and global
+   store bytes. Check this reference before widening ordinary-path coverage.
+2. `moe-contiguous-aligned-scan`: investigate synchronized atomic histogram
+   final values and the downstream prefix only after the first case.
+3. `topk-selector`: atomic return values and predicate counts remain the separate,
+   later open question below; success on final counter values does not solve it.
+
+This ordering does not start implementation or authorize global enablement.
+
+The current `moe-contiguous-aligned-scan` fixture supplies all 8192 `flat_ids`
+values (`arange(8192) % 8`). Its synchronized atomic histogram has 1024 entries
+per expert; 128-aligned prefix accumulation therefore gives
+`offsets = [0,1024,2048,3072,4096,5120,6144,7168,8192]`.
+These values are derivable from supplied inputs, not inherently unknown runtime
+data. This calculation is an independent reference, not an implemented resolver
+capability.
+
+The first current stop is `expression_query.py`: ordinary shared reads with a
+definition version do not enter the WS-only demanded-memory query path and
+return `memory_version_unresolved`. The `row < offsets[8]` guard surrounds the
+four-iteration binary-search Pipeline inside an outer 18-iteration serial loop.
+Its unresolved membership propagates into six scalar-count and one scalar-memory
+byte requirements. The inner `offsets[middle + 1]` query is a separate follow-up.
+
+Proposed investigation:
+
+1. Opt in the Grouped GEMM fixture first, without changing the default ordinary
+   route. Verify its shared writes and finite recurrence, then group and row
+   selection. Follow with MoE publication and atomic-histogram final-value
+   semantics separately. Existing WS support must not be assumed to cover
+   either whole chain.
+2. An unsupported query retains its unresolved result; never substitute stale
+   initialization or a partially accumulated value. Bound recursive work.
+3. Verify selected branches, participant domains, loop structure and work
+   quantities against the supplied-input reference before considering latency.
+4. Before broader enablement, compare the full ordinary-path corpus: previous
+   latency availability, justified numerical changes, new failures and timeouts.
+   Existing failed cases have no successful latency to regress, but global
+   enablement can change previously assumed paths and query cost elsewhere.
+
+Current fallback is deliberately recorded separately: dependency analysis can
+continue under existing conservative rules; an unresolved thread inequality
+does not automatically turn its possible participant envelope into an exact
+workload count. The unknown-equality count estimate does not cover inequalities.
+Using the known envelope as an upper participant-count estimate is a discussed
+alternative, **not an approved or implemented policy**. It must not establish
+exact actor membership or barrier contribution counts.
+
+This belongs to upstream value-query preparation, not P3 or tile-work binding.
+
+## Open question: atomic return values used in workload predicates
+
+Decision (2026-11-05): defer value/count inference for atomic-return predicates;
+do not add a new approximation or expand shared tracing in this round.
+
+Representative evidence is the `topk-selector` same-iteration sequence:
+
+```python
+if bin_id > threshold:
+    pos = atomic_add(histogram[bin_id + 1], 1)
+    if pos < 32:
+        output[pos] = input_idx
+```
+
+The current resolver reaches the assignment but reports
+`call_rule_unavailable:tl.atomic_add_ret_elem_op`, alongside pointer/shared
+value reasons. Atomic read/write effects and cost descriptions exist; they do
+not supply the returned old value. Removing the enclosing loop would not add
+this missing value rule. The enclosing loop separately affects the counter's
+incoming state and accumulated updates.
+
+Future design must distinguish synchronized final counter values from per-thread
+atomic return values. Concurrent threads may receive different old values under
+different legal atomic orders. For workload, a count of successful predicates
+may be sufficient without assigning a specific return value to every thread;
+establish the initial counter, participating updates, increment, address groups,
+overflow assumptions and prior-round effects before claiming such a count.
+Do not infer exact actor membership or scheduling order from a workload count.
+
+This fixture supplies `index_score` content as well as starts/ends; its failure
+must not be described simply as missing input data. The current 52 requirements
+include other paths, so this example is not evidence that all 52 have the same
+root cause. This semantic question is distinct from the low-priority atomic
+contention timing model above. No implementation or full-coverage claim is made.
+
 ## Newly reachable analyze gaps after requirements strengthening
 
 2026-11-05 targeted evidence (not a new refusal policy): the nine-item
@@ -376,3 +503,34 @@ closes the previous pre-analyze requirements, exposing these backend outcomes:
 These were previously blocked by requirements and are newly reachable failures,
 not losses of previously emitted latency. The full scan must verify that claim
 case by case. No backend changes or scan-driven hotfixes are included this round.
+
+## Representative logical-element branches (plan approved in discussion)
+
+The logical-domain contract scan exposes AvgPool2D, AvgPool3D, MaxPool2D with
+indices and Mamba CB: their source formulas exist, but selected logical counts were already
+unresolved. The previous full-domain fallback produced numeric work without an
+exact selected count. Removing that fallback loses their latency output; this is
+recorded explicitly in [validation](logical-domain-boundary-validation.md).
+
+The user rejected exact finite logical-element counting as out of scope. Extend
+the ordinary representative-path policy to known minimum logical coordinates,
+specializing only branch predicates. Physical threads and WS remain unchanged.
+See [the reviewed-work plan](representative-logical-branch-plan.md). The old
+implicit full-domain fallback must not be restored; selected-path provenance
+and the approximation are recorded explicitly. The four targeted cases now
+produce latency with zero requirements; four staged examples retain identical
+workload, Program tables (excluding run identity) and latency. Independent review
+approved; [full-scan validation](representative-logical-branch-validation.md)
+finished with 224 latency results, one new `rope-position-ids` latency loss and
+four changed latency values requiring follow-up. This is not a clean regression
+acceptance and does not claim exact branch-dependent workload.
+
+The subsequent [priority correction](logical-branch-priority-fix.md) restores
+exact logical masks before fallback. Nine targeted cases pass: RoPE's latency
+is restored, all four changed timings return to the earlier baseline, and the
+four representative-path gains remain. Full-corpus revalidation completed:
+268 cases, 225 latency outputs, four requirement cases (62 records), and the
+same 39 failed cases. No previously available latency is lost; all shared
+latency values match the logical-boundary baseline. Five deferred cases remain
+excluded. The remaining four requirement cases are deferred while analyze
+failures are investigated.

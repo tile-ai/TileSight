@@ -9,7 +9,7 @@ from dataclasses import fields, replace
 from .contracts import (BranchSelection, ContextNode, OperationLineageStep,
                         OperationProjection, PlacementTransition, QueryScenario,
                         SelectedStructureResult, StatementNode, StructureResult, StructureIssue)
-from .context_traversal import normalize_context
+from .context_traversal import normalize_context, _effective
 from .expression_query import ExpressionResolver
 from .scoped_context import restore_expressions
 from .structure_pass import assemble_structure, structure_report, walk_structure
@@ -37,6 +37,7 @@ class SelectionQueries(StructureQuerySession):
         self.coordinate_bindings = {}
         self.route_failures = {}
         self.representatives = {}
+        self.exact_element_conditions = set()
         self.ws_anchors = tuple(n for n in walk_structure(structure.normalized_root) if n.ws is not None)
         self.ws_boundaries = frozenset(n.source for n in self.ws_anchors)
         self.original_nodes = tuple(walk_structure(structure.normalized_root))
@@ -170,16 +171,65 @@ class SelectionQueries(StructureQuerySession):
             return condition
         from tilelang import tvm
         bindings, substitutions = [], {}
+        logical = []
         for symbol in self.index.symbols:
             if symbol.symbol_id not in result.value_coordinate_ids:
                 continue
             coordinate = self.coordinates.get(symbol.symbol_id)
             if coordinate is None or coordinate.kind != 'loop':
                 continue
-            axes = [a for a in frame.axes if a.execution == 'temporal' and a.variable.same_as(symbol.variable)]
+            axes = [a for a in frame.axes
+                    if a.execution in ('temporal', 'parallel_element')
+                    and a.variable.same_as(symbol.variable)]
             if len(axes) != 1 or axes[0].numeric_minimum is None or axes[0].numeric_extent == 0:
                 continue
             minimum = axes[0].numeric_minimum
+            if axes[0].execution == 'parallel_element':
+                logical.append((symbol, minimum))
+                continue
+            substitutions[symbol.variable] = tvm.tirx.IntImm(symbol.variable.dtype, minimum)
+            bindings.append((symbol.symbol_id, str(symbol.variable), minimum))
+        # Temporal first-round policy precedes logical-domain counting. Exact
+        # element masks must survive: choosing a representative is a fallback,
+        # not permission to enlarge a known access/work domain to the full tile.
+        residual = tvm.tirx.stmt_functor.substitute(value, substitutions)
+        remaining = set(result.value_coordinate_ids) - {b[0] for b in bindings}
+        # Mixed thread/element masks do not yet have an exact separable work
+        # contract. Keep their existing representative + thread-domain route.
+        logical_only = all(self.coordinates[c].kind == 'loop' for c in remaining)
+        if logical and logical_only and condition.value is not None:
+            from .dependencies.domains import partition
+            domain = _effective(frame)
+            if all(partition(domain, predicate).complete
+                   for predicate in (residual, tvm.tirx.Not(residual))):
+                self.exact_element_conditions.add(condition.query_ref)
+                if bindings:
+                    self.representatives[condition.query_ref] = (tuple(bindings), str(residual))
+                return replace(condition, value=residual)
+        if logical:
+            from .dependencies.domains import partition
+            domain = _effective(frame)
+            guard = tvm.tirx.const(True, 'bool')
+            for predicate in frame.predicates:
+                if predicate.value is None:
+                    return condition  # No established legal representative.
+                guard = tvm.tirx.And(guard, predicate.value)
+            support = partition(domain, guard)
+            if not support.complete or not support.domains:
+                return condition
+            candidates = []
+            for part in support.domains:
+                point = []
+                for symbol, declared_minimum in logical:
+                    bounds = part.expression_context.ranges.get(symbol.variable)
+                    minimum = bounds.min if bounds is not None else None
+                    if minimum is not None and not isinstance(minimum, tvm.tirx.IntImm):
+                        return condition
+                    point.append(int(minimum) if minimum is not None else declared_minimum)
+                candidates.append(tuple(point))
+            # Minima belong to one joint box, not unrelated per-axis boxes.
+            logical = [(symbol, minimum) for (symbol, _), minimum in zip(logical, min(candidates))]
+        for symbol, minimum in logical:
             substitutions[symbol.variable] = tvm.tirx.IntImm(symbol.variable.dtype, minimum)
             bindings.append((symbol.symbol_id, str(symbol.variable), minimum))
         if not substitutions:
@@ -382,8 +432,11 @@ def branch_selection_report(result):
     report['notice'] = ('Only established coordinate-independent ordinary branches use the first arm. '
                         'Coordinates used only to address unknown tensor data do not select an execution domain; '
                         'such numerical conditions assume the first arm without evaluating tensor values. '
-                        'Outside WS, known enclosing temporal coordinates specialize only predicates '
-                        'at their first executed iteration; representative bindings are recorded per choice. '
+                        'Outside WS, known temporal coordinates select the first iteration. Exact logical '
+                        'element partitions are preserved before falling back to logical-coordinate minima. '
+                        'Only predicates are specialized. This representative-path approximation '
+                        'does not prove the original predicate over the full domain; representative '
+                        'bindings are recorded per choice, including resolved choices. '
                         'Addresses and loop domains stay symbolic. Residual CTA/mixed or incompletely '
                         'attributed conditions retain guarded alternatives. '
                         'This is a selected scenario, '

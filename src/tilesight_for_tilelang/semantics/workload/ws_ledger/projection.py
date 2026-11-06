@@ -7,6 +7,7 @@ from .contracts import WorkLedger, WorkRow, SourceTotal
 from .domains import bound_environment, select_rounds
 from .ownership import ownership, owned_tasks
 from ..projection import project_quantities
+from ..logical_domains import logical_element_domain, separate_predicates, variables
 from ...model_facts import Quantity
 from ...value_binding import storage
 from ...scheduling_plan.instance_inputs import InstanceInput, common_bindings
@@ -22,7 +23,7 @@ def prototype(source, value=None):
                  for q in source.fact.quantities)
 
 
-def integrate(source, op, loop, domain, common, limit):
+def integrate(source, op, loop, domain, common, limit, logical_audit=None):
     count = domain.count
     if count is None:
         return prototype(source), prototype(source), None, domain.issues
@@ -30,10 +31,22 @@ def integrate(source, op, loop, domain, common, limit):
         return prototype(source, 0.), prototype(source, 0.), False, ()
     env = bound_environment(op, common)
     def project(bindings):
+        logical = (logical_element_domain(op.context, bindings, predicates=op.predicates)
+                   if source.scalar_domain == 'logical_elements' else None)
+        if logical is not None and logical.status != 'not_applicable' and logical_audit is not None:
+            logical_audit.append((tuple((str(v), n) for v, n in bindings.items()), logical))
         return project_quantities(source, InstanceInput(op.instance_id, source.source_id,
-            tuple(bindings.items()), op.cost_weight, op.participants))
+            tuple(bindings.items()), op.cost_weight, op.participants,
+            logical_count=logical.count if logical else None,
+            logical_count_status=logical.status if logical else 'not_applicable',
+            diagnostics=logical.issues if logical else ()))
     base, issues = project(env)
-    if all(q.value is not None for q in base):
+    logical_terms = separate_predicates(op.context.context, op.predicates)[0] if source.scalar_domain == 'logical_elements' else ()
+    round_sensitive = loop is not None and (any(loop.header.variable in variables(p) for p,_,_ in logical_terms)
+        or any(loop.header.variable in variables(getattr(getattr(a,'extent',None),'value',None))
+               or loop.header.variable in variables(getattr(getattr(a,'minimum',None),'value',None))
+               for a in op.context.context.axes if a.execution in ('parallel_element','serial_element')))
+    if all(q.value is not None for q in base) and not round_sensitive:
         return tuple(replace(q, value=q.value*count) for q in base), base, False, issues
     if not loop:
         return base, base, None, issues
@@ -99,7 +112,7 @@ def build_ledger(scope, workload, common=(), *, integration_limit=65536):
         tasks, task_issues = task_cache[axis_refs]
         specs[key] = (source, tasks, task_issues)
         loop = loops[stack[0]] if len(stack)==1 else None
-        issues, assumptions = [], []
+        issues, assumptions, logical_audit = [], [], []
         if len(stack)>1:
             issues.append('workload_nested_retained_loop_pending')
         if coordinates is None and not dead and op.activation != 'inactive':
@@ -112,11 +125,14 @@ def build_ledger(scope, workload, common=(), *, integration_limit=65536):
             count, represented, totals, average, variable = None, None, (), (), False
             basis = 'zero_work_reference; protocol_counts_not_evaluated'
         else:
-            domain = select_rounds(modeled, loop, common, limit=integration_limit) if not issues else None
+            residual = (separate_predicates(modeled.context.context, modeled.predicates)[1]
+                        if source and source.scalar_domain == 'logical_elements' else None)
+            domain = select_rounds(modeled, loop, common, limit=integration_limit,
+                                   occurrence_predicates=residual) if not issues else None
             count = domain.count if domain else None
             represented = Fraction(count) * Fraction(*op.cost_weight) if count is not None and op.cost_weight else None
             if domain and source:
-                totals, average, variable, findings = integrate(source, modeled, loop, domain, common, integration_limit)
+                totals, average, variable, findings = integrate(source, modeled, loop, domain, common, integration_limit, logical_audit)
                 issues.extend(findings)
                 if domain.possible_value_work:
                     assumptions.append(('possible_declared_value_work', tuple(
@@ -126,7 +142,7 @@ def build_ledger(scope, workload, common=(), *, integration_limit=65536):
             basis = 'possible_declared_value_work' if assumptions else 'declared_operation_work'
         row = WorkRow(op.instance_id, op.source_operation_id, op.role_ref, phase, axis_refs,
             coordinates, loop.loop_ref if loop else None, count, rational(represented), op.cost_weight,
-            totals, average, variable, basis, tuple(assumptions), tuple(dict.fromkeys(issues)))
+            totals, average, variable, basis, tuple(assumptions), tuple(dict.fromkeys(issues)), tuple(logical_audit))
         rows.append(row); groups[key].append(row)
 
     aggregates = []

@@ -179,7 +179,10 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
             # while a stable phase obtains its own zero-work endpoint.
             slot=getattr(flip,'slot',()) if flip.protocol=='named' else ()
             topology=frozenset((outgoing,actor) for outgoing,actor,*_ in neighbors)
-            key=(region,storage,slot,flip.threshold,flip.protocol,phase)
+            # Finite generations are separate execution occurrences even when
+            # storage, phase and participant topology are identical.
+            occurrence = flip.event_id if ':generation:' in flip.event_id else None
+            key=(region,storage,slot,flip.threshold,flip.protocol,phase,occurrence)
             audit.append(('flip_group_candidate',flip.event_id,phase,region,storage,slot,
                           flip.threshold,flip.protocol,stable_unique(neighbors),
                           tuple(domains)))
@@ -208,7 +211,7 @@ def project_template_relations(scope_id, plan, relations, flips, templates, work
                           tuple(sorted(topology)),tuple(sorted(assigned))))
             flip_groups[(key,assigned)].append((flip,phase,domains))
 
-    for ((region,_,_,_,_,phase),_),records in flip_groups.items():
+    for ((region,_,_,_,_,phase,_),_),records in flip_groups.items():
         domains=[domain for _,_,values in records for domain in values]
         if region=='body' and not exact_interval(domains,minimum,count):
             requirements.append((records[0][0].event_id,'relation_flip_periodic_domain_incomplete'))

@@ -253,13 +253,19 @@ def normalize_context(tree, context=None, *, queries=None):
                     partial_value=None if condition.partial_value is None else t.Not(condition.partial_value))
                 from .participation_predicates import thread_terms
                 spatial = frame.ws_scope is not None and bool(thread_terms((guard.value,), frame.axes))
+                exact_elements = selecting and condition.query_ref in session.exact_element_conditions
                 split = (partition(_effective(frame, thread_only=spatial), guard.value)
-                         if guard.value is not None and (kind != 'execution_group'
+                         if guard.value is not None and (kind != 'execution_group' or exact_elements
                              or frame.preserve_ws and condition.integer_value is not None) else None)
                 domains = split.domains if split is not None and split.complete else ()
+                # One union arm owns one tile workload. Its complete guard is
+                # already counted by the workload query; do not clone that
+                # full-union count once per box.
+                if exact_elements and len(domains) > 1:
+                    domains = ()
                 arms = ([replace(frame, engine=q.expression_context, empty=q.empty) for q in domains]
                         if domains else [replace(frame, engine=frame.engine.fork(),
-                            empty=split is not None and split.complete)])
+                            empty=split is not None and split.complete and not split.domains)])
                 for arm_ordinal, arm in enumerate(arms):
                     if split is not None and not split.complete:
                         arm = replace(arm, participation_reasons=tuple(dict.fromkeys(

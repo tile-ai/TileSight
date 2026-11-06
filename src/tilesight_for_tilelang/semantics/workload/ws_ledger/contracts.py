@@ -21,6 +21,8 @@ class WorkRow:
     assumptions: tuple = ()
     issues: tuple = ()
 
+    logical_domains: tuple = ()
+
 
 @dataclass(frozen=True)
 class SourceTotal:

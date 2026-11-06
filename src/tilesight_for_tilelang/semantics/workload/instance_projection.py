@@ -1,12 +1,7 @@
 """Detached P1 facts for workload projection; P2 and P3 never import this."""
 from dataclasses import dataclass, replace
 import json
-from math import prod
 
-from ..contracts import EffectiveDomain, ExecutionAxis, LocalWorkFormula
-from ..dependencies.domains import partition
-from ..scoped_context import restore_expressions
-from ..value_binding import number
 from .counting_domains import participant_domain_key
 
 
@@ -26,75 +21,11 @@ class InstanceWorkProjection:
     diagnostics: tuple = ()
 
 
-def _integer(value):
-    return value if type(value) is int else int(value) if type(value).__name__ == 'IntImm' else None
-
-
-def _variables(expression):
-    if expression is None:
-        return set()
-    from tilelang import tvm
-    result = set()
-    tvm.tirx.stmt_functor.post_order_visit(expression,
-        lambda node: result.add(node) if isinstance(node, tvm.tirx.Var) else None)
-    return result
-
-
 def _selected_logical_count(node, bindings):
-    elements = tuple(a for a in node.context.axes
-                     if a.execution in ('parallel_element', 'serial_element'))
-    if not elements:
-        return None, 'not_applicable', ()
-    from tilelang import tvm
-    engine = restore_expressions(node.context.expressions)
-    replacements = {b.variable: tvm.tirx.IntImm(b.variable.dtype, b.actual_value)
-                    for b in bindings if b.actual_value is not None}
-    for variable, value in replacements.items():
-        engine.bind_value(variable, value)
-    axes = tuple(ExecutionAxis(a.source, a.variable, a.numeric_minimum, a.numeric_extent,
-                              a.execution, a.physical_tag) for a in node.context.axes
-                 if a.numeric_minimum is not None and a.numeric_extent is not None)
-    domains = (EffectiveDomain(engine, axes=axes, empty=node.context.empty),)
-    element_variables = {a.variable for a in elements}
-    thread_variables = {a.variable for a in node.context.axes if a.execution == 'thread'}
-    for predicate in node.context.predicates:
-        value = predicate.value
-        if value is None:
-            used = _variables(predicate.original)
-            if used & element_variables:
-                return None, 'unresolved', ((
-                    'logical_thread_mixed_predicate_unresolved'
-                    if used & thread_variables else
-                    'logical_element_predicate_unresolved'),)
-            continue
-        if replacements:
-            value = tvm.tirx.stmt_functor.substitute(value, replacements)
-        used = _variables(value)
-        if not used & element_variables:
-            continue
-        if used & thread_variables:
-            return None, 'unresolved', ('logical_thread_mixed_predicate_unresolved',)
-        narrowed = []
-        for domain in domains:
-            result = partition(domain, value)
-            if not result.complete:
-                return None, 'unresolved', tuple(dict.fromkeys(
-                    r for item in result.unresolved for r in item.gaps))
-            narrowed.extend(result.domains)
-        domains = tuple(narrowed)
-    total = 0
-    for domain in domains:
-        count = 1
-        for axis in elements:
-            interval = domain.expression_context.ranges.get(axis.variable)
-            extent = (_integer(interval.extent) if interval is not None else
-                      axis.numeric_extent if axis.numeric_extent is not None else
-                      number(axis.extent.value, replacements))
-            if extent is None:
-                return None, 'unresolved', ('logical_element_extent_unresolved',)
-            count *= extent
-        total += count
-    return total, 'exact', ()
+    from .logical_domains import logical_element_domain
+    env = {b.variable: b.actual_value for b in bindings if b.actual_value is not None}
+    result = logical_element_domain(node, env)
+    return result.count, result.status, result.issues
 
 
 def _scope(instance, projection):

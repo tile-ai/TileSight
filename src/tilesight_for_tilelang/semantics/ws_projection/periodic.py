@@ -136,6 +136,13 @@ def project_periodic(plan, candidate, projected, work, workload, execution,
         for i,op in event_ops.items()}
     event_work = {w.event_ref:w for w in work.events}
     event_records = {e.event_id:e for e in plan.events}
+    placements = event_placements(plan)
+    external = {w.event_ref for w in work.events if w.ownership != 'local'}
+    from .finite_boundaries import normalize_finite_boundaries
+    finite = normalize_finite_boundaries(projected, plan.flips, placements, minimum, count, external)
+    if finite.issues:
+        return PeriodicProduct(requirements=finite.issues, relation_audit=finite.audit)
+    projected, flips, placements = finite.relations, finite.flips, finite.placements
     from .dispatch import selector_events, eliminate_controls
     controls = selector_events(plan,event_ops)
     projected,control_audit = eliminate_controls(projected,controls)
@@ -149,12 +156,10 @@ def project_periodic(plan, candidate, projected, work, workload, execution,
     control_event_records = {event_ref:event_records[event_ref] for event_ref in controls
                              if event_ref in event_records}
     event_ops = {i:o for i,o in event_ops.items() if i not in set(controls)}
-    placements = event_placements(plan)
-    external = {w.event_ref for w in work.events if w.ownership != 'local'}
-    families, flips, partition_report = candidate.families, plan.flips, None
+    families, partition_report = candidate.families, None
     if len(bounds)!=1:
         from .regions import partition_regions,bind_boundary_operands
-        partition = partition_regions(plan,candidate,projected,event_ops,event_work,placements,minimum,count)
+        partition = partition_regions(replace(plan, flips=flips),candidate,projected,event_ops,event_work,placements,minimum,count)
         partition_report = dict(minimum=minimum,count=count,slices=partition.slices,
             relations=partition.relation_audit,issues=partition.issues,
             entry_relations=tuple(r for r in partition.relations
@@ -182,6 +187,7 @@ def project_periodic(plan, candidate, projected, work, workload, execution,
     from .template_relations import project_template_relations
     relation_projection = project_template_relations(plan.scope_id,plan,projected,flips,templates,
         work_projection,placements,minimum,count,external)
+    relation_projection = replace(relation_projection, audit=(*finite.audit, *relation_projection.audit))
     from .assembly import assemble_pipeline_plan
     assembly = assemble_pipeline_plan(plan.scope_id,relation_projection,partition_report)
     requirements = tuple(dict.fromkeys((*templates.requirements,*work_projection.requirements,

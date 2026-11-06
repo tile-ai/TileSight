@@ -1,0 +1,20 @@
+[
+  {
+    "case": "batchnorm-train-f16-c256-l8192",
+    "status": "complete",
+    "estimate_us": 7.851271452253331,
+    "seconds": 0.31776986131444573
+  },
+  {
+    "case": "gated_deltanet-decode-raw-b64-h16-d128",
+    "status": "complete",
+    "estimate_us": 24.129620605936836,
+    "seconds": 39.034042379353195
+  },
+  {
+    "case": "attention-bwd-f16-s8192-h16-kv4",
+    "status": "complete",
+    "estimate_us": 4332.526606636034,
+    "seconds": 1.4597534448839724
+  }
+]

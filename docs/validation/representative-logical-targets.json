@@ -1,0 +1,767 @@
+﻿{
+  "targets": [
+    {
+      "case": "avg_pool2d_kernel-explicit-f16",
+      "latency_us": 5.799851253377997,
+      "requirements": [],
+      "selected": {
+        "representative_cta": {
+          "conditions": [
+            {
+              "arm": "then",
+              "condition": "1 < bx * 256 // 56 * 2 - bx * 256 // 3136 * 112 and bx * 256 // 56 * 2 - bx * 256 // 3136 * 112 < 113 and 1 < bx * 32 % 56",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:1/body/body"
+            }
+          ],
+          "coordinate_bindings": [
+            [
+              "symbol:stmt:root/block/body:0",
+              1
+            ]
+          ],
+          "coordinates": [
+            [
+              "blockIdx.x",
+              1
+            ],
+            [
+              "blockIdx.y",
+              0
+            ],
+            [
+              "blockIdx.z",
+              0
+            ]
+          ],
+          "evaluation_limit": 200000,
+          "evaluations": 4,
+          "grid": [
+            1568,
+            1,
+            1
+          ],
+          "linear_id": 1,
+          "may_vary_by_cta": true,
+          "policy": "first_feasible_arm_then_smallest_linear_cta_x_fastest",
+          "reason": "",
+          "status": "chosen",
+          "type": "RepresentativeCta"
+        },
+        "P1_branch_selections": [
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "1 <= (bx * 256 + i) // 56 * 2 + kh - (bx * 256 + i) // 3136 * 112 and (bx * 256 + i) // 56 * 2 + kh - (bx * 256 + i) // 3136 * 112 < 113 and 1 <= (bx * 256 + i) % 56 * 2 + kw",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1/body/body:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+                "i",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1:6",
+                "kh",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/body:7",
+                "kw",
+                0
+              ]
+            ],
+            "representative_condition": "1 <= T.Add(T.Add(0, 256) // 56 * 2, 0) - T.Add(0, 256) // 3136 * 112 and T.Add(T.Add(0, 256) // 56 * 2, 0) - T.Add(0, 256) // 3136 * 112 < 113 and 1 <= T.Add(T.Add(0, 32) % 56 * 2, 0)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:1",
+                "body",
+                "body"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          }
+        ]
+      },
+      "logical_counts": [
+        "256"
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "avg_pool3d_kernel-explicit-f16",
+      "latency_us": 7.412580801793081,
+      "requirements": [],
+      "selected": {
+        "representative_cta": {
+          "conditions": [
+            {
+              "arm": "then",
+              "condition": "bx < 563",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:0"
+            },
+            {
+              "arm": "then",
+              "condition": "bx < 563",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:1"
+            },
+            {
+              "arm": "then",
+              "condition": "1 < bx * 256 // 225 * 2 - bx * 256 // 1125 * 10 and bx * 256 // 225 * 2 - bx * 256 // 1125 * 10 < 9 and 1 < bx * 256 // 15 * 2 - bx * 256 // 225 * 30 and bx * 256 // 15 * 2 - bx * 256 // 225 * 30 < 29 and 1 <= bx % 15",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body/body/body"
+            },
+            {
+              "arm": "then",
+              "condition": "bx < 563",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                2,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:2"
+            }
+          ],
+          "coordinate_bindings": [
+            [
+              "symbol:stmt:root/block/body:0",
+              1
+            ]
+          ],
+          "coordinates": [
+            [
+              "blockIdx.x",
+              1
+            ],
+            [
+              "blockIdx.y",
+              0
+            ],
+            [
+              "blockIdx.z",
+              0
+            ]
+          ],
+          "evaluation_limit": 200000,
+          "evaluations": 8,
+          "grid": [
+            563,
+            1,
+            1
+          ],
+          "linear_id": 1,
+          "may_vary_by_cta": true,
+          "policy": "first_feasible_arm_then_smallest_linear_cta_x_fastest",
+          "reason": "",
+          "status": "chosen",
+          "type": "RepresentativeCta"
+        },
+        "P1_branch_selections": [
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "bx * 256 + i < 144000",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:0:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+                "i",
+                0
+              ]
+            ],
+            "representative_condition": "T.bool(True)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:0"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          },
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "bx * 256 + i < 144000",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+                "i",
+                0
+              ]
+            ],
+            "representative_condition": "T.bool(True)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:1"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          },
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "1 <= (bx * 256 + i) // 225 * 2 + kd - (bx * 256 + i) // 1125 * 10 and (bx * 256 + i) // 225 * 2 + kd - (bx * 256 + i) // 1125 * 10 < 9 and 1 <= (bx * 256 + i) // 15 * 2 + kh - (bx * 256 + i) // 225 * 30 and (bx * 256 + i) // 15 * 2 + kh - (bx * 256 + i) // 225 * 30 < 29 and 1 <= (bx * 256 + i) % 15 * 2 + kw and (bx * 256 + i) % 15 * 2 + kw < 29",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body/body/body:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0,
+              0
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+                "i",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then:6",
+                "kd",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body:7",
+                "kh",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:1/then/body/body:8",
+                "kw",
+                0
+              ]
+            ],
+            "representative_condition": "1 <= T.Add(T.Add(0, 256) // 225 * 2, 0) - T.Add(0, 256) // 1125 * 10 and T.Add(T.Add(0, 256) // 225 * 2, 0) - T.Add(0, 256) // 1125 * 10 < 9 and 1 <= T.Add(T.Add(0, 256) // 15 * 2, 0) - T.Add(0, 256) // 225 * 30 and T.Add(T.Add(0, 256) // 15 * 2, 0) - T.Add(0, 256) // 225 * 30 < 29 and 1 <= T.Add(T.Add(0, 1) % 15 * 2, 0) and T.Add(T.Add(0, 1) % 15 * 2, 0) < 29",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:1",
+                "then",
+                "body",
+                "body",
+                "body"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          },
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "bx * 256 + i < 144000",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:2:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:5",
+                "i",
+                0
+              ]
+            ],
+            "representative_condition": "T.bool(True)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:2"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          }
+        ]
+      },
+      "logical_counts": [
+        "256"
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "max_pool2d_with_indices_kernel-explicit-f16",
+      "latency_us": 173.40508853055,
+      "requirements": [],
+      "selected": {
+        "representative_cta": {
+          "conditions": [
+            {
+              "arm": "then",
+              "condition": "1 < bx * 512 // 56 * 2 - bx * 512 // 3136 * 112 and bx * 512 // 56 * 2 - bx * 512 // 3136 * 112 < 113",
+              "excluded_infeasible_arms": [],
+              "occurrence": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                2,
+                0,
+                1
+              ],
+              "source": "stmt:root/block/body/body/body/body/body/block/body/body/item:2/body"
+            }
+          ],
+          "coordinate_bindings": [
+            [
+              "symbol:stmt:root/block/body:0",
+              1
+            ]
+          ],
+          "coordinates": [
+            [
+              "blockIdx.x",
+              1
+            ],
+            [
+              "blockIdx.y",
+              0
+            ],
+            [
+              "blockIdx.z",
+              0
+            ]
+          ],
+          "evaluation_limit": 200000,
+          "evaluations": 4,
+          "grid": [
+            12544,
+            1,
+            1
+          ],
+          "linear_id": 1,
+          "may_vary_by_cta": true,
+          "policy": "first_feasible_arm_then_smallest_linear_cta_x_fastest",
+          "reason": "",
+          "status": "chosen",
+          "type": "RepresentativeCta"
+        },
+        "P1_branch_selections": [
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "1 <= (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 and (bx * 512 + i) // 56 * 2 + kh - (bx * 512 + i) // 3136 * 112 < 113",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/block/body/body/item:2/body:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body:6",
+                "i",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/block/body/body/item:2:7",
+                "kh",
+                0
+              ]
+            ],
+            "representative_condition": "T.bool(True)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "body",
+                "item:2",
+                "body"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          }
+        ]
+      },
+      "logical_counts": [
+        "512"
+      ],
+      "lineage_diagnostics": []
+    },
+    {
+      "case": "mamba-cb",
+      "latency_us": 0.2794999643462786,
+      "requirements": [],
+      "selected": {
+        "representative_cta": {
+          "conditions": [],
+          "coordinate_bindings": [
+            [
+              "symbol:stmt:root/block/body:0",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body:1",
+              0
+            ],
+            [
+              "symbol:stmt:root/block/body/body/body:2",
+              0
+            ]
+          ],
+          "coordinates": [
+            [
+              "blockIdx.x",
+              0
+            ],
+            [
+              "blockIdx.y",
+              0
+            ],
+            [
+              "blockIdx.z",
+              0
+            ]
+          ],
+          "evaluation_limit": 200000,
+          "evaluations": 0,
+          "grid": [
+            1,
+            1,
+            8
+          ],
+          "linear_id": 0,
+          "may_vary_by_cta": true,
+          "policy": "first_feasible_arm_then_smallest_linear_cta_x_fastest",
+          "reason": "",
+          "status": "chosen",
+          "type": "RepresentativeCta"
+        },
+        "P1_branch_selections": [
+          {
+            "arm": "then",
+            "attribution_complete": true,
+            "attribution_reasons": [],
+            "basis": "resolved",
+            "condition": "ss <= ll",
+            "condition_use": "use:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2/body/body:condition",
+            "coordinate_ids": [],
+            "domain": "root",
+            "occurrence": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            "representative_bindings": [
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2:16",
+                "ll",
+                0
+              ],
+              [
+                "symbol:stmt:root/block/body/body/body/body/body/body/body/block/body/item:2/body:17",
+                "ss",
+                0
+              ]
+            ],
+            "representative_condition": "T.LE(0, 0)",
+            "source": {
+              "path": [
+                "root",
+                "block",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "body",
+                "block",
+                "body",
+                "item:2",
+                "body",
+                "body"
+              ],
+              "span": null,
+              "type": "SourceRef"
+            },
+            "type": "BranchSelection"
+          }
+        ]
+      },
+      "logical_counts": [
+        "4096",
+        "None"
+      ],
+      "lineage_diagnostics": []
+    }
+  ],
+  "examples": [
+    {
+      "report": "gemm/report.json",
+      "estimate_equal": true,
+      "workload_equal": true,
+      "program_table_equal_except_run_identity": true,
+      "estimate": {
+        "kernel_body_s": 0.0017648001684481603,
+        "residency": 1
+      }
+    },
+    {
+      "report": "gqa/report.json",
+      "estimate_equal": true,
+      "workload_equal": true,
+      "program_table_equal_except_run_identity": true,
+      "estimate": {
+        "kernel_body_s": 0.0005614463536699903,
+        "residency": 1
+      }
+    },
+    {
+      "report": "gelu/report.json",
+      "estimate_equal": true,
+      "workload_equal": true,
+      "program_table_equal_except_run_identity": true,
+      "estimate": {
+        "kernel_body_s": 0.0001267032036458077,
+        "residency": 1
+      }
+    },
+    {
+      "report": "sum/report.json",
+      "estimate_equal": true,
+      "workload_equal": true,
+      "program_table_equal_except_run_identity": true,
+      "estimate": {
+        "kernel_body_s": 4.363539435386268e-05,
+        "residency": 1
+      }
+    }
+  ]
+}
