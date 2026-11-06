@@ -1,0 +1,112 @@
+﻿{
+  "targets": [
+    {
+      "case": "attention-paged-prefill-fp8-q8192-cache8192",
+      "estimate_us": 3735.089821408543,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 2,
+      "assumption_count": 2
+    },
+    {
+      "case": "bmm-fp8-b1-8192",
+      "estimate_us": 965.9857214490446,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 0,
+      "assumption_count": 0
+    },
+    {
+      "case": "fp8-lightning-indexer",
+      "estimate_us": 3.801007744254863,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 0,
+      "assumption_count": 0
+    },
+    {
+      "case": "fp8-quant",
+      "estimate_us": 0.028267201998420855,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 1,
+      "assumption_count": 1
+    },
+    {
+      "case": "gemm-fp8-blockscaled-8192",
+      "estimate_us": 3687.0218331375054,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 2,
+      "assumption_count": 2
+    },
+    {
+      "case": "gemm-fp8-epilogue-8192",
+      "estimate_us": 2616.99786354143,
+      "failure": null,
+      "structure_unchanged": true,
+      "dependencies_unchanged": true,
+      "identities_unchanged": true,
+      "workload_unchanged": true,
+      "omitted_cost_count": 2,
+      "assumption_count": 2
+    }
+  ],
+  "examples": [
+    {
+      "case": "gemm",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0017648001684481603,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "gqa",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0005614463536699903,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "gelu",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 0.0001267032036458077,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    },
+    {
+      "case": "sum",
+      "status": "complete",
+      "estimate": {
+        "kernel_body_s": 4.363539435386268e-05,
+        "residency": 1
+      },
+      "estimate_unchanged": true,
+      "source_workload_unchanged": true
+    }
+  ]
+}

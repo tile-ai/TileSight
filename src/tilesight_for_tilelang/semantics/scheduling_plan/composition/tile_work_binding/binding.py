@@ -10,6 +10,7 @@ from .contracts import (TileWorkBindingResult, TileWorkLedgerEntry,
 
 
 _CUDA_INTEGER_BITS = {'bool': 1, 'int8': 8, 'uint8': 8, 'int16': 16, 'int32': 32, 'int64': 64}
+_FP8_E4M3 = frozenset(('float8_e4m3fn', 'float8_e4m3', 'fp8_e4m3'))
 
 
 def _operation_coordinates(table):
@@ -285,6 +286,15 @@ def bind_tile_work(table):
                     semantic = quantities.get('flops', 0.) / count if count else 0.
                     spec = ScalarComputeSpec(row.name, engine, attrs.get('input_dtype', row.dtype),
                                              compute_dtype, row.dtype, count, semantic, issue_units)
+                    # Explicit cost approximation for the two audited FP8 operations.
+                    # Retain the event and its edges; source work remains in the draft.
+                    if (engine == 'cuda' and compute_dtype in _FP8_E4M3 and
+                            row.dtype in _FP8_E4M3 and (
+                                (row.name == 'convert' and spec.input_dtype in ('float32', 'fp32')) or
+                                (row.name == 'conditional' and spec.input_dtype in _FP8_E4M3))):
+                        spec = SyncSpec()
+                        assumptions.append((row.instance_id,
+                            'fp8_cuda_' + row.name + '_compute_cost_omitted; dependencies_retained'))
             else:
                 pending(row, 'primitive_rule_unavailable:' + row.family)
 

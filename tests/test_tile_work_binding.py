@@ -43,6 +43,38 @@ def test_ws_averaged_scalar_basis_is_not_rescaled():
     assert result.operations[0].actor == 'actor'
 
 
+@pytest.mark.parametrize('name,input_dtype', [('convert', 'float32'), ('conditional', 'float8_e4m3fn')])
+def test_audited_fp8_cost_omission_retains_events_and_source_work(name, input_dtype):
+    row = replace(scalar('fp8'), name=name, dtype='float8_e4m3fn',
+                  attributes=(('input_dtype', input_dtype), ('compute_dtype', 'float8_e4m3fn')))
+    table = draft(row)
+    result = bind_tile_work(table)
+    assert not result.requirements
+    event, = result.operations
+    assert event.primitive == SyncSpec()
+    assert (event.instance_id, event.source_id, event.actor) == (row.instance_id, row.source_id, row.actor)
+    assert result.assumptions == ((row.instance_id,
+        'fp8_cuda_' + name + '_compute_cost_omitted; dependencies_retained'),)
+    closed = close_program(table, result)
+    assert closed.root == table.root and closed.pipelines == table.pipelines
+    assert row.quantities[0].value == 7.
+
+
+@pytest.mark.parametrize('name,input_dtype,dtype', [
+    ('add', 'float8_e4m3fn', 'float8_e4m3fn'),
+    ('convert', 'float8_e4m3fn', 'float32'),
+    ('convert', 'float16', 'float8_e4m3fn'),
+    ('conditional', 'float32', 'float32'),
+    ('convert', 'float32', 'float8_e5m2'),
+])
+def test_fp8_cost_omission_does_not_cover_other_operations(name, input_dtype, dtype):
+    row = replace(scalar(), name=name, dtype=dtype,
+                  attributes=(('input_dtype', input_dtype), ('compute_dtype', dtype)))
+    result = bind_tile_work(draft(row))
+    assert isinstance(result.operations[0].primitive, ScalarComputeSpec)
+    assert not result.assumptions
+
+
 def test_missing_physical_quantity_uses_detached_p3_participant_count_once():
     quantity = Quantity('operation_count', 'operations', None, 'scalar_invocation',
         local_value=2., counting_kind='physical_threads', instance_weight=(3, 2))
