@@ -25,6 +25,7 @@ import uuid
 from pathlib import Path
 
 from .core import ROOT, build_source, identity, load_suite, profile_case, profile_staged_case
+from .suite_registry import BASELINE, SUITES, suite_root
 
 REPO = ROOT.parents[1]
 
@@ -136,8 +137,8 @@ def write_csv(results, path: Path) -> None:
                              (r.get('staged') or {}).get('source_finding_count', 0)))
 
 
-def find_case(case_id: str):
-    suite, snapshot = load_suite()
+def find_case(case_id: str, suite_name=BASELINE):
+    suite, snapshot = load_suite(suite_root(suite_name))
     matches = [case for case in suite["cases"] if case["id"] == case_id]
     if len(matches) != 1:
         raise ValueError("unknown case: %s" % case_id)
@@ -150,6 +151,8 @@ def model_worker(args) -> int:
     model_route = getattr(args, 'model_route', 'legacy')
     result = {"case_id": args.case, "status": "failed", "stage": "case",
               "model_route": model_route}
+    suite_name = getattr(args, 'suite', BASELINE)
+    result['suite'] = suite_name
     result['attempt'] = getattr(args, 'attempt', None)
     stop_after = getattr(args, 'stop_after', None)
     if stop_after:
@@ -157,13 +160,14 @@ def model_worker(args) -> int:
         result['pipeline_inner_loop_mode'] = (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None
     started = time.time()
     try:
-        case, snapshot = find_case(args.case)
+        root = suite_root(suite_name)
+        case, snapshot = find_case(args.case, suite_name)
         result["stage"] = "build"
-        jit, prim = build_source(case)
+        jit, prim = build_source(case, root)
         script = prim.script()
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "kernel.tir.txt").write_text(script, encoding="utf-8")
-        result["identity"] = identity(case, snapshot, script)
+        result["identity"] = identity(case, snapshot, script, root)
         result["stage"] = "profile"
         if model_route == 'staged' and stop_after:
             raise ValueError('the staged model route runs the complete explicit pass pipeline; use the existing stop-after route for pass scans')
@@ -262,7 +266,7 @@ def model_worker(args) -> int:
 
 
 def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: float, stop_after=None,
-                 pipeline_inner_loop_mode=None, model_route='legacy') -> dict:
+                 pipeline_inner_loop_mode=None, model_route='legacy', suite_name=BASELINE) -> dict:
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "",
            "PYTHONPATH": os.pathsep.join([str(REPO / "src"), str(REPO), os.environ.get("PYTHONPATH", "")])}
     if tilesight_source_root:
@@ -270,7 +274,8 @@ def run_isolated(case_id: str, output: Path, tilesight_source_root, timeout: flo
     output.mkdir(parents=True, exist_ok=True)
     attempt = uuid.uuid4().hex
     command = [sys.executable, "-m", "tools.tileops_cases.run", "_model", "--case", case_id,
-               "--output", str(output), '--attempt', attempt, '--model-route', model_route]
+               "--output", str(output), '--attempt', attempt, '--model-route', model_route,
+               '--suite', suite_name]
     if stop_after:
         command += ['--stop-after', stop_after]
     if pipeline_inner_loop_mode is not None:
@@ -438,11 +443,15 @@ def coverage_summary(results, stop_after=None):
 
 
 def coverage(args) -> int:
-    suite, _snapshot = load_suite()
+    suite_name = getattr(args, 'suite', BASELINE)
+    suite, _snapshot = load_suite(suite_root(suite_name))
     explicit = set(args.case or ())
     include_deferred = bool(getattr(args, 'include_deferred_persistent', False))
-    deferred = (set() if explicit or include_deferred else
+    deferred = (set() if explicit or include_deferred or suite_name != BASELINE else
                 {c['id'] for c in suite['cases'] if c['id'] in DEFERRED_FULL_SCAN_CASES})
+    skip_reasons = {c['id']: c['skip'] for c in suite['cases'] if c.get('skip')}
+    if not explicit:
+        deferred.update(skip_reasons)
     cases = [c for c in suite["cases"]
              if (not explicit or c["id"] in explicit) and c['id'] not in deferred]
     unknown = set(args.case or ()) - {c['id'] for c in cases}
@@ -457,6 +466,9 @@ def coverage(args) -> int:
         write_json(args.output / 'coverage.json', {
             'state': state, 'total_cases': len(cases), 'elapsed_seconds': round(time.time() - started, 2),
             'catalog_cases': len(suite['cases']), 'deferred_cases': sorted(deferred),
+            'kernel_inventory': suite.get('inventory_summary'),
+            'declared_skips': skip_reasons,
+            'suite': suite_name, 'tileops_commit': _snapshot.get('commit'),
             'analysis_scope': stop_after or 'model',
             'model_route': getattr(args, 'model_route', 'legacy'),
             'pipeline_inner_loop_mode': (getattr(args, 'pipeline_inner_loop_mode', None) or 'cap16') if stop_after in ('execution-structure', 'pipeline-analysis', 'region-layout', 'region-segments', 'region-composition') else None,
@@ -465,7 +477,7 @@ def coverage(args) -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(run_isolated, c["id"], args.output / c["id"], args.tilesight_source_root,
                                args.timeout, stop_after, getattr(args, 'pipeline_inner_loop_mode', None),
-                               getattr(args, 'model_route', 'legacy')): c for c in cases}
+                               getattr(args, 'model_route', 'legacy'), suite_name): c for c in cases}
         for future in concurrent.futures.as_completed(futures):
             case = futures[future]
             try:
@@ -474,6 +486,7 @@ def coverage(args) -> int:
                 row = {'case_id': case['id'], 'status': 'failed', 'stage': 'worker',
                        'error': {'type': type(error).__name__, 'message': str(error)}}
             row["op"] = case["op"]
+            row['suite'] = suite_name
             if stop_after:
                 row['analysis_scope'] = stop_after
             row["kernel"] = case["kernel"]["symbol"]
@@ -609,8 +622,9 @@ def write_workload_ledger(results, path, summary):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("mode", choices=("list", "check", "model", "coverage", "_model"))
+    parser.add_argument("mode", choices=("list", "check", "inventory", "model", "coverage", "_model"))
     parser.add_argument("--case", action="append", help="case id (repeatable for coverage)")
+    parser.add_argument('--suite', choices=SUITES, default=BASELINE)
     parser.add_argument('--include-deferred-persistent', action='store_true',
                         help='include scalability cases deferred by the current full-catalog milestone')
     parser.add_argument("--output", type=Path)
@@ -627,13 +641,24 @@ def main(argv=None) -> int:
     if args.model_route == 'staged' and args.stop_after is not None:
         parser.error('--model-route staged runs the complete staged route and cannot be combined with --stop-after')
     if args.mode == "list":
-        suite, _ = load_suite()
+        suite, _ = load_suite(suite_root(args.suite))
         for case in suite["cases"]:
             print("%-60s %-40s %s" % (case["id"], case["op"], case["kernel"]["symbol"]))
         return 0
+    if args.mode == 'inventory':
+        if not (suite_root(args.suite) / 'kernels.yaml').is_file():
+            parser.error('inventory requires a suite with a central kernels.yaml (use --suite tileops-v0.1.0)')
+        from .inventory import audit_catalog
+        print(json.dumps(audit_catalog(suite_root(args.suite)), indent=2))
+        return 0
     if args.mode == "check":
-        suite, snapshot = load_suite()
+        suite, snapshot = load_suite(suite_root(args.suite))
         print("%d cases, snapshot %s (TileOps %s): OK" % (len(suite["cases"]), snapshot["id"], snapshot["commit"]))
+        if suite.get('inventory_scope') == 'kernel_subclasses':
+            from .inventory import audit_catalog
+            inventory = audit_catalog(suite_root(args.suite))
+            inventory.pop('kernel_cases')
+            print(json.dumps(inventory, sort_keys=True))
         return 0
     if args.output is None:
         parser.error("--output is required")
@@ -644,7 +669,7 @@ def main(argv=None) -> int:
         if not args.case or len(args.case) != 1:
             parser.error("model needs exactly one --case")
         result = run_isolated(args.case[0], args.output, args.tilesight_source_root, args.timeout,
-                              args.stop_after, args.pipeline_inner_loop_mode, args.model_route)
+                              args.stop_after, args.pipeline_inner_loop_mode, args.model_route, args.suite)
         print(json.dumps({k: result.get(k) for k in ("case_id", "status", "estimate_us", "refusal", "error",
                                                    "source_coverage", "passes", "structure", "analysis_scope",
                                                    "workload", "dependency", "input_issues", "report_status")}, default=str))

@@ -110,8 +110,18 @@ def validate_case(case, snapshot, root=ROOT):
         raise ValueError('builder arguments must be mappings')
     if builder['form'] == 'jit' and builder['arguments']:
         raise ValueError('direct JIT uses tir_arguments only')
-    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy', 'registered_body_factory'):
+    if builder.get('shim') not in (None, 'gelu_regcopy', 'registered_unary_regcopy', 'registered_body_factory', 'registered_static_body'):
         raise ValueError('unknown fixture shim')
+    if builder.get('shim') == 'registered_static_body':
+        args = builder['arguments']
+        if 'source_root' in args:
+            raise ValueError('fixture cannot override selected source root')
+        for ref in (args['factory'], args['body'], args['registry']):
+            path = inside(root / snapshot['source_root'], ref['path'])
+            if ref['path'] not in snapshot['files'] or not symbol_exists(path, ref['symbol']):
+                raise ValueError('static body fixture must reference original snapshot symbols')
+    elif builder.get('shim') and root.resolve() != ROOT.resolve():
+        raise ValueError('legacy fixture shims require the baseline snapshot')
     if builder.get('shim') == 'registered_unary_regcopy':
         body = builder['arguments']
         body_path = inside(root / snapshot['source_root'], body['body_path'])
@@ -193,8 +203,9 @@ def validate_case(case, snapshot, root=ROOT):
 
 
 def load_suite(root=ROOT):
+    from .catalog import read_catalog
     snapshot = verify_snapshot(root)
-    suite = load_yaml(root / 'cases.yaml')
+    suite = read_catalog(root, snapshot)
     if suite.get('schema_version') != 'tileops-explicit-cases/v1' or suite['snapshot'] != snapshot['id']:
         raise ValueError('case/snapshot schema or identity mismatch')
     resolution_keys = set()
@@ -273,6 +284,9 @@ def build_source(case, root=ROOT):
     if spec.get('shim'):
         from . import builders
         source = getattr(builders, spec['shim'])
+        if spec['shim'] == 'registered_static_body':
+            from functools import partial
+            source = partial(source, source_root=root)
     if spec['form'] == 'factory_to_jit':
         try:
             find_jit(source)
@@ -281,7 +295,7 @@ def build_source(case, root=ROOT):
         else:
             raise TypeError('factory_to_jit must not call a JIT as an ordinary factory')
         arguments = dict(spec['arguments'])
-        arguments.update({name: original_record(record) for name, record in spec.get('record_arguments', {}).items()})
+        arguments.update({name: original_record(record, root=root) for name, record in spec.get('record_arguments', {}).items()})
         inspect.signature(source).bind(**arguments)
         source = source(**arguments)
         from .fixture_values import select_factory_result
@@ -302,10 +316,13 @@ def adapter_revision(root=ROOT):
 
 
 def identity(case, snapshot, script, root=ROOT):
+    from .catalog import catalog_files
     # A dirty tools worktree is identified by content as well as the base commit.
     tools_files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                   for p in sorted(root.glob('*.py'))}
+                   for p in sorted(ROOT.glob('*.py'))}
     payload = {'case': case, 'snapshot_id': snapshot['id'],
+               'catalog_files': {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                 for p in catalog_files(root)},
                'snapshot_digest': digest(snapshot), 'tileops_revision': snapshot['commit'],
                'adapter_revision': adapter_revision(root), 'tools_files': tools_files,
                'primfunc_sha256': hashlib.sha256(script.encode()).hexdigest()}

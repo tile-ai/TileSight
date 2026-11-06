@@ -84,14 +84,15 @@ def validate_fixture(spec):
         raise ValueError('fixture integer values exceed dtype range')
 
 
-def original_record(spec):
+def original_record(spec, *, root=None):
     """Construct only the explicitly named upstream dataclass or NamedTuple."""
-    from .core import resolve_symbol
-    record_type = resolve_symbol(spec)
+    from .core import ROOT, resolve_symbol
+    root = ROOT if root is None else root
+    record_type = resolve_symbol(spec, root)
     if not inspect.isclass(record_type) or not (dataclasses.is_dataclass(record_type) or
             issubclass(record_type, tuple) and hasattr(record_type, '_fields')):
         raise TypeError('fixture record must be an original dataclass or NamedTuple')
-    fields = {name: fixture_literal(value) for name, value in spec['fields'].items()}
+    fields = {name: fixture_literal(value, root=root) for name, value in spec['fields'].items()}
     for key in spec.get('tuple_fields', ()):
         if key not in fields or not isinstance(fields[key], list):
             raise ValueError('tuple field must name a recorded list')
@@ -100,11 +101,11 @@ def original_record(spec):
     return record_type(**fields)
 
 
-def fixture_literal(value):
+def fixture_literal(value, *, root=None):
     if isinstance(value, dict) and set(value) == {'enum'}:
-        from .core import resolve_symbol
+        from .core import ROOT, resolve_symbol
         spec = value['enum']
-        enum_type = resolve_symbol(spec)
+        enum_type = resolve_symbol(spec, ROOT if root is None else root)
         if not inspect.isclass(enum_type) or not issubclass(enum_type, enum.Enum):
             raise TypeError('fixture enum must name an original Enum class')
         return enum_type[spec['member']]
@@ -114,7 +115,7 @@ def fixture_literal(value):
         import torch
         return getattr(torch, value['torch_dtype'])
     if isinstance(value, dict) and set(value) == {'record'}:
-        return original_record(value['record'])
+        return original_record(value['record'], root=root)
     return value
 
 

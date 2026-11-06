@@ -16,6 +16,8 @@ import sys
 import time
 
 from .run import REPO, coverage, write_json
+from .suite_registry import BASELINE, SUITES, suite_root
+from .catalog import catalog_files
 
 
 def revision(root):
@@ -26,15 +28,18 @@ def revision(root):
 
 def provenance(args):
     """Fingerprint code and catalog even when the frozen checkout has an overlay."""
+    suite_name = getattr(args, 'suite', BASELINE)
+    root = suite_root(suite_name)
     paths = sorted(set(REPO.joinpath('src').rglob('*.py')) |
                    set(REPO.joinpath('examples').rglob('*.py')) |
                    {p for p in REPO.joinpath('tools').rglob('*.py') if 'sources' not in p.parts} |
-                   {REPO / 'tools/tileops_cases/cases.yaml', REPO / 'tools/tileops_cases/snapshot.json'})
+                   set(catalog_files(root)))
     hashes = {p.relative_to(REPO).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
-    snapshot = json.loads((REPO / 'tools/tileops_cases/snapshot.json').read_text(encoding='utf-8'))
+    snapshot = json.loads((root / 'snapshot.json').read_text(encoding='utf-8'))
     return {'schema': 'tileops-background-model/v1', 'created_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             'repository': str(REPO), 'base_commit': revision(REPO), 'python': sys.version,
             'python_executable': sys.executable, 'tileops_commit': snapshot['commit'],
+            'suite': suite_name, 'snapshot_id': snapshot['id'],
             'tilesight_source_root': args.tilesight_source_root,
             'tilesight_commit': revision(args.tilesight_source_root) if args.tilesight_source_root else None,
             'file_sha256': hashes, 'jobs': args.jobs, 'timeout_seconds': args.timeout,
@@ -76,6 +81,7 @@ def start(args):
     if getattr(args, 'pipeline_inner_loop_mode', None):
         command += ['--pipeline-inner-loop-mode', args.pipeline_inner_loop_mode]
     command += ['--model-route', getattr(args, 'model_route', 'legacy')]
+    command += ['--suite', getattr(args, 'suite', BASELINE)]
     if getattr(args, 'include_deferred_persistent', False):
         command += ['--include-deferred-persistent']
     for case in args.case or ():
@@ -102,6 +108,7 @@ def main(argv=None):
     parser.add_argument('mode', choices=('start', 'status', '_worker'))
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--case', action='append')
+    parser.add_argument('--suite', choices=SUITES, default=BASELINE)
     parser.add_argument('--include-deferred-persistent', action='store_true')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--timeout', type=float, default=900)

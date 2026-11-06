@@ -1,0 +1,12 @@
+schema_version: tileops-environment/v1
+python: '>=3.12'
+packages:
+  tilelang: ==0.1.12
+  torch: ==2.13.0
+  pyyaml: ==6.0.1
+  numpy: ==2.5.4
+  scipy: ==1.18.1
+notes:
+- Validated integration environment; constraints do not install or update packages
+  implicitly.
+- Exact transitive environment lock is retained in validation evidence.

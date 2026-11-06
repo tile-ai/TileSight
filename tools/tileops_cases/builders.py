@@ -10,6 +10,26 @@ import hashlib
 import json
 
 
+def registered_static_body(*, factory, body, registry, arguments,
+                           source_root, op_parameter='op_name'):
+    """Register an original static body in the selected snapshot's registry."""
+    import inspect
+    from .core import digest, resolve_symbol
+
+    if op_parameter in arguments:
+        raise ValueError('registration must not overwrite an explicit argument')
+    operation = resolve_symbol(body, source_root)
+    if not callable(operation):
+        raise TypeError('original body must be callable')
+    register = resolve_symbol(registry, source_root)
+    constructor = resolve_symbol(factory, source_root)
+    key = 'tilesight_explicit_static:' + digest(dict(factory=factory, body=body, arguments=arguments))
+    register(key, operation)
+    kwargs = {**arguments, op_parameter: key}
+    inspect.signature(constructor).bind(**kwargs)
+    return constructor(**kwargs)
+
+
 def gelu_regcopy(*, N, dtype, output_dtype, threads, num_per_thread):
     from tileops.kernels.elementwise._builders import _make_unary_regcopy
     from tileops.kernels.elementwise._op_body import register_op_func

@@ -161,8 +161,8 @@ def test_report_failure_retains_completed_structure_facts(tmp_path, monkeypatch)
     profile = api.Profile('complete', {}, stop_after='structure',
         structure_report={'summary': {'coverage_status': 'limited', 'issues': []}},
         stage_results={'structure': {'execution_status': 'completed'}})
-    monkeypatch.setattr(run, 'find_case', lambda _: ({}, {}))
-    monkeypatch.setattr(run, 'build_source', lambda _: (None, NS(script=lambda: 'tir')))
+    monkeypatch.setattr(run, 'find_case', lambda *args: ({}, {}))
+    monkeypatch.setattr(run, 'build_source', lambda *args: (None, NS(script=lambda: 'tir')))
     monkeypatch.setattr(run, 'identity', lambda *a: {})
     monkeypatch.setattr(run, 'profile_case', lambda *a, **kw: profile)
     def fail_output(*a, **kw):

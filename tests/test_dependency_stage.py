@@ -191,8 +191,8 @@ def test_fake_structure_entry_keeps_inherited_issues_and_failure_attribution(mon
 def test_worker_keeps_summary_when_bundle_fails(tmp_path, monkeypatch):
     from tools.tileops_cases import run
     from tilesight_for_tilelang import report
-    monkeypatch.setattr(run, 'find_case', lambda case: ({}, {}))
-    monkeypatch.setattr(run, 'build_source', lambda case: (None, NS(script=lambda: 'test')))
+    monkeypatch.setattr(run, 'find_case', lambda *args: ({}, {}))
+    monkeypatch.setattr(run, 'build_source', lambda *args: (None, NS(script=lambda: 'test')))
     monkeypatch.setattr(run, 'identity', lambda *args: {'test': 'identity'})
     monkeypatch.setattr(run, 'profile_case', lambda *a, **kw: report_profile())
     def fail(*args, **kwargs):

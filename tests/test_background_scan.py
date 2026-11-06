@@ -12,7 +12,7 @@ def args(path, **changes):
 
 def test_scan_checkpoints_keep_qualified_estimates_and_worker_failures(tmp_path, monkeypatch):
     cases = [{'id': n, 'op': 'SampleOp', 'kernel': {'symbol': n}} for n in ('good', 'gap', 'crash')]
-    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))
+    monkeypatch.setattr(run, 'load_suite', lambda root: ({'cases': cases}, {}))
     def isolated(case_id, *unused):
         if case_id == 'crash': raise RuntimeError('worker startup failed')
         return {'case_id': case_id, 'status': 'complete', 'estimate_us': 1.0,
@@ -33,9 +33,10 @@ def test_scan_checkpoints_keep_qualified_estimates_and_worker_failures(tmp_path,
 
 def test_scan_forwards_explicit_staged_route(tmp_path, monkeypatch):
     cases = [{'id': 'plain', 'op': 'SampleOp', 'kernel': {'symbol': 'Kernel'}}]
-    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))
+    monkeypatch.setattr(run, 'load_suite', lambda root: ({'cases': cases}, {}))
     observed = []
-    def isolated(case_id, output, source, timeout, stop_after, loop_mode, model_route):
+    def isolated(case_id, output, source, timeout, stop_after, loop_mode, model_route, suite_name):
+        assert suite_name == 'baseline'
         observed.append((case_id, stop_after, loop_mode, model_route))
         return {'case_id': case_id, 'status': 'complete', 'estimate_us': 1.0,
                 'model_route': model_route, 'staged': {'scope_kind': 'non_ws', 'ws_scope_count': 0,
@@ -57,7 +58,7 @@ def test_full_scan_defers_scalability_cases_but_explicit_audit_can_run_them(
         tmp_path, monkeypatch, deferred):
     cases = [{'id': name, 'op': 'SampleOp', 'kernel': {'symbol': name}}
              for name in ('ordinary', deferred)]
-    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': cases}, {}))
+    monkeypatch.setattr(run, 'load_suite', lambda root: ({'cases': cases}, {}))
     observed = []
     monkeypatch.setattr(run, 'run_isolated', lambda case_id, *unused: (
         observed.append(case_id) or {'case_id': case_id, 'status': 'complete', 'estimate_us': 1.0,
@@ -90,7 +91,7 @@ def test_staged_summary_attributes_partial_to_requirements():
 
 
 def test_staged_worker_keeps_route_on_early_case_failure(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, 'find_case', lambda unused: (_ for _ in ()).throw(RuntimeError('early')))
+    monkeypatch.setattr(run, 'find_case', lambda *unused: (_ for _ in ()).throw(RuntimeError('early')))
     config = NS(case='broken', output=tmp_path, attempt='attempt', model_route='staged',
                 stop_after=None, pipeline_inner_loop_mode=None, tilesight_source_root=None)
     assert run.model_worker(config) == 2
@@ -100,7 +101,7 @@ def test_staged_worker_keeps_route_on_early_case_failure(tmp_path, monkeypatch):
 
 
 def test_unknown_selection_does_not_report_empty_success(tmp_path, monkeypatch):
-    monkeypatch.setattr(run, 'load_suite', lambda: ({'cases': []}, {}))
+    monkeypatch.setattr(run, 'load_suite', lambda root: ({'cases': []}, {}))
     with pytest.raises(ValueError, match='unknown or empty'):
         run.coverage(args(tmp_path))
 

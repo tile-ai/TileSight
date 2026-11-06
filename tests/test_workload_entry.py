@@ -200,8 +200,8 @@ def test_workload_report_failure_keeps_analysis_summary(tmp_path, monkeypatch):
         structure_report={'summary': {'coverage_status': 'limited', 'issues': []}},
         workload_report={'summary': {'coverage_status': 'complete', 'diagnostic_codes': {}}},
         stage_results={'structure': {'execution_status': 'completed'}, 'workload': {'execution_status': 'completed'}})
-    monkeypatch.setattr(run, 'find_case', lambda _: ({}, {}))
-    monkeypatch.setattr(run, 'build_source', lambda _: (None, NS(script=lambda: 'tir')))
+    monkeypatch.setattr(run, 'find_case', lambda *args: ({}, {}))
+    monkeypatch.setattr(run, 'build_source', lambda *args: (None, NS(script=lambda: 'tir')))
     monkeypatch.setattr(run, 'identity', lambda *a: {})
     monkeypatch.setattr(run, 'profile_case', lambda *a, **kw: p)
     def fail(*a, **kw):

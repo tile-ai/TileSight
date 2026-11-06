@@ -197,3 +197,38 @@ python -m tools.tileops_cases.background status --output reports/p2-scan
 no applicable Pipeline, local/inherited diagnostics, and failures at their actual
 stage. Full per-case reports retain relations and diagnostics. `run.json` freezes
 source hashes, catalog/dependency revisions, and scan options. The scan hides GPUs.
+## Fixed release suite
+
+`--suite tileops-v0.1.0` selects the frozen TileOps
+`f7e03a75943550060729167a54f8bfe2f9f242d3` snapshot. The default `baseline`
+continues to select the original 273-case catalog. Each worker loads only one
+snapshot. Configured cases do not represent complete release coverage.
+
+The subsequent fixed-source inventory now accounts for 396 declarations:
+73 configured, 266 awaiting configuration, 51 shared parents/templates and six
+PyTorch fallback implementations. The 73 configured cases have an entry scan;
+this is not full-release latency coverage. Use `inventory` below to inspect the
+current kernel/case associations, or read the [suite guide](../../docs/tileops-suites.md).
+
+Use a separate Python 3.12 environment with TileLang 0.1.12, Torch 2.13.0,
+PyYAML and the pinned TileSight checkout's dependencies (NumPy and SciPy).
+No GPU execution or Op dispatch/autotuning is required.
+
+```sh
+python -m tools.tileops_cases.run check --suite tileops-v0.1.0
+python -m tools.tileops_cases.run list --suite tileops-v0.1.0
+python -m tools.tileops_cases.run inventory --suite tileops-v0.1.0
+python -m tools.tileops_cases.background start --suite tileops-v0.1.0 --model-route staged --tilesight-source-root /path/to/pinned/tilesight --output reports/tileops-v010 --jobs 2 --timeout 600
+python -m tools.tileops_cases.background status --output reports/tileops-v010
+```
+
+Suite, upstream commit, catalog hashes and shared executor hashes are recorded
+in the run provenance. See the [suite guide](../../docs/tileops-suites.md).
+
+The release configuration is centralized under `suites/tileops-v0.1.0/`:
+`snapshot.json` pins the sources, `environment.yaml` declares dependencies,
+`kernels.yaml` owns original entry/registration definitions, and `cases.yaml`
+references those kernel IDs with explicit input and tile parameters. To add a
+new workload for an existing kernel, edit only the case table. Source-entry
+overrides and parameter defaults in kernel definitions are rejected. All CLI
+modes use the same loader; reports retain the expanded configuration and hashes.

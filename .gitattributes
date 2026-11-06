@@ -4,6 +4,7 @@ artifacts/*-h200.txt whitespace=-trailing-space
 tests/fixtures/historical-baselines/*.json -text whitespace=cr-at-eol
 tools/data/historical-baselines/*.json -text whitespace=cr-at-eol
 experiments/data/historical-baselines/*.json -text whitespace=cr-at-eol
+tools/tileops_cases/suites/*/sources/** -text
 tools/tileops_cases/provenance/*.json -text whitespace=cr-at-eol
 tools/tileops_cases/provenance/*.md -text whitespace=cr-at-eol
 tools/tileops_cases/provenance/index.json text eol=lf
