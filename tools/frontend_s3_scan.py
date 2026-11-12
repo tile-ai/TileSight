@@ -1,0 +1,175 @@
+"""Run S1–S3 against examples and BOTH pinned TileOps catalogs in isolated workers.
+
+No backend, representative selection, work averaging or legacy parser admission.
+The existing capture and fixed kernel adapters are the only shared entry layer.
+"""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import traceback
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+
+
+def write(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(obj, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+    temporary.replace(path)
+
+
+def catalog(suite):
+    if suite == 'examples':
+        data = json.loads((ROOT / 'examples/cases.json').read_text())
+        return list(data['cases'])
+    from tools.tileops_cases.core import load_suite
+    from tools.tileops_cases.suite_registry import suite_root
+    data, _ = load_suite(suite_root(suite))
+    return [c['id'] for c in data['cases']]
+
+
+def worker(suite, case_id, directory, compare_existing=False, stop_after="S3"):
+    from tilesight_for_tilelang.capture import capture
+    from tilesight_for_tilelang.frontend import analyze_s3
+    from tilesight_for_tilelang.frontend.pipeline import report
+    started = time.perf_counter()
+    row = dict(suite=suite, case=case_id)
+    stage = 'entry'
+    try:
+        if suite == 'examples':
+            from examples.run import request
+            from tilesight_for_tilelang.entry import resolve
+            req = request(case_id)
+            resolved = resolve(req)
+            prim, configs, bindings, arch = resolved.prim_func, dict(resolved.pass_configs), req.bindings, req.target_arch
+        else:
+            from tools.tileops_cases.core import load_suite, build_source, bindings as input_bindings
+            from tools.tileops_cases.suite_registry import suite_root
+            root = suite_root(suite)
+            data, snapshot = load_suite(root)
+            case = next(c for c in data['cases'] if c['id'] == case_id)
+            jit, prim = build_source(case, root)
+            configs, bindings, arch = dict(getattr(jit, 'pass_configs', None) or {}), input_bindings(case, prim), case['target']['architecture']
+            row['tileops_revision'] = snapshot['commit']
+        stage = 'capture'
+        captured = capture(prim, target_arch=arch, pass_configs=configs)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'middle.py').write_text(captured.planned.script(), encoding='utf-8')
+        row['middle_digest'] = captured.planned_sha256
+        row['compiler'] = dict(captured.compiler)
+        stage = 'S1-S3'
+        module = analyze_s3(captured.planned, bindings=bindings, device=captured.device,
+                            source_digest=captured.planned_sha256)
+        source_module = module
+        if stop_after == 'S4':
+            from tilesight_for_tilelang.frontend.scenarios import select_scenarios
+            stage = 'S4'
+            s4_start = time.perf_counter()
+            module = select_scenarios(module)
+            module.stages['S4'] = dict(status='completed', seconds=time.perf_counter() - s4_start)
+        full = report(module)
+        from tilesight_for_tilelang.frontend.audit import audit_source
+        full['source_audit'] = audit_source(captured.planned, module)
+        write(directory / 'frontend.json', full)
+        row.update(status='contract_failed' if full['summary']['contract_errors'] else 'completed',
+                   summary=full['summary'], findings=full['findings'], stages=full['stages'],
+                   source_audit=full['source_audit'])
+        if full['source_audit']['errors']:
+            row['status'] = 'contract_failed'
+        row['seconds'] = time.perf_counter() - started
+        write(directory / 'result.json', row)
+        if compare_existing:
+            try:
+                from tools.frontend_s3_comparison import compare
+                comparison = compare(captured, bindings, source_module)
+                comparison["scope"] = "source S3 facts before S4 representative choices"
+                write(directory / 'comparison.json', comparison)
+                row['comparison'] = comparison
+            except Exception:
+                row['comparison_error'] = traceback.format_exc()
+    except Exception as error:
+        row.update(status='failed', failure_stage=stage, error=type(error).__name__,
+                   message=str(error), traceback=traceback.format_exc())
+    row['seconds'] = time.perf_counter() - started
+    write(directory / 'result.json', row)
+    return row
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--suites', nargs='+', choices=('examples', 'baseline', 'tileops-v0.1.0'),
+                   default=['examples', 'baseline', 'tileops-v0.1.0'])
+    p.add_argument('--case')
+    p.add_argument('--stop-after', choices=('S3', 'S4'), default='S3')
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--timeout', type=int, default=180)
+    p.add_argument('--worker', action='store_true')
+    p.add_argument('--compare-existing', action='store_true')
+    p.add_argument('--include-deferred', action='store_true', help='explicitly probe cases deferred by the existing full-scan policy')
+    args = p.parse_args()
+    if args.worker:
+        worker(args.suites[0], args.case, args.output, args.compare_existing, args.stop_after)
+        return
+    if args.output.exists() and any(args.output.iterdir()):
+        p.error('output is not empty; select a new directory')
+    tasks = [(suite, cid) for suite in args.suites for cid in catalog(suite)
+             if not args.case or cid == args.case]
+    if not tasks:
+        p.error('no matching cases')
+    code = hashlib.sha256()
+    for source in sorted((ROOT / 'src/tilesight_for_tilelang/frontend').glob('*.py')):
+        code.update(source.name.encode())
+        code.update(source.read_bytes())
+    from tools.tileops_cases.suite_registry import suite_root
+    catalog_hashes = {suite: {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(suite_root(suite).glob('*.yaml'))} for suite in args.suites if suite != 'examples'}
+    write(args.output / 'manifest.json', dict(frontend_digest=code.hexdigest(), tasks=tasks,
+        runner_digest=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), catalog_hashes=catalog_hashes,
+        examples_digest=hashlib.sha256((ROOT / 'examples/cases.json').read_bytes()).hexdigest(),
+        timeout=args.timeout, scope='S1-' + args.stop_after + '; not latency or complete frontend coverage'))
+    total = len(tasks)
+    from tools.tileops_cases.run import DEFERRED_FULL_SCAN_CASES
+    deferred = [(s, c) for s, c in tasks if s == 'baseline' and c in DEFERRED_FULL_SCAN_CASES
+                and not args.include_deferred and not args.case]
+    rows = [dict(suite=s, case=c, status='deferred', reason='existing_full_scan_policy') for s, c in deferred]
+    tasks = [t for t in tasks if t not in deferred]
+    def run(task):
+        suite, cid = task
+        dest = args.output / suite / cid
+        dest.mkdir(parents=True, exist_ok=True)
+        command = [sys.executable, str(Path(__file__).resolve()), '--worker', '--suites', suite,
+                   '--case', cid, '--output', str(dest), '--stop-after', args.stop_after]
+        if args.compare_existing:
+            command.append('--compare-existing')
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES='', PYTHONPATH=str(ROOT / 'src'))
+        with (dest / 'worker.log').open('w', encoding='utf-8') as log:
+            try:
+                process = subprocess.run(command, env=env, stdout=log, stderr=log, timeout=args.timeout)
+                if (dest / 'result.json').exists():
+                    return json.loads((dest / 'result.json').read_text())
+                return dict(suite=suite, case=cid, status='worker_failed', exit_code=process.returncode)
+            except subprocess.TimeoutExpired:
+                if (dest / 'result.json').exists():
+                    row = json.loads((dest / 'result.json').read_text())
+                    row['comparison_status'] = 'timeout'
+                    row['comparison_timeout_seconds'] = args.timeout
+                    return row
+                return dict(suite=suite, case=cid, status='timeout', seconds=args.timeout)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for future in concurrent.futures.as_completed([pool.submit(run, t) for t in tasks]):
+            row = future.result()
+            rows.append(row)
+            write(args.output / 'results.json', rows)
+            print(f"{len(rows)}/{total} {row['suite']} {row['case']} {row['status']}", flush=True)
+
+
+if __name__ == '__main__':
+    main()
